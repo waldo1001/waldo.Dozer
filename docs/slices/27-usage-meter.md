@@ -1,8 +1,8 @@
 # Slice 27: Usage meter above the composer
 
-**Released 2026-11-05** by waldo's request (decision 102). `todo`. One slice, one Sonnet session. Depends on: 06 (session manager),
+**Released 2026-11-05** by waldo's request (decision 104). `todo`. One slice, one Sonnet session. Depends on: 06 (session manager),
 07 (chat UI), 12 (the model-cache pattern this copies), 14c (accounts), 22 (`onRateLimitEvent`). Decisions: 5, 43, 62, 65, 76, 80, 86, 90,
-91 (P11), **102**, and the `P<n>` below (answered at release; until then the coder follows each recommendation). Owns:
+91 (P11), **104**, 106, and the `P<n>` below (answered at release; until then the coder follows each recommendation). Owns:
 `src/main/usage/**`, `src/main/appSettings/**`, `src/main/ipc/{usage,settings}.ts`,
 `src/renderer/src/chat/{UsageBand.tsx,usageBand.ts,useAccountUsage.ts}`, `scripts/probe-usage.ts`,
 `tests/{usageAdapter,usageMeter,usageSessions,usageBand,appSettings}.test.ts`; edits to shared files under "Files".
@@ -17,7 +17,7 @@ in the terminal: `5h ██░░░░░░░░ 24% ↻1h32m   7d ███�
 the figures; the countdown ticks in the window. One app-wide switch in Settings (default on) turns the band and its usage requests off.
 
 Out of scope: drawing mods (`ui.render` trees) or any generic mod system, and anything built on the CLI's internal surface protocol
-(decision 102); the session cost/token totals and the `behaviors` section of the usage answer; `seven_day_opus`, `seven_day_sonnet`,
+(decision 104); the session cost/token totals and the `behaviors` section of the usage answer; `seven_day_opus`, `seven_day_sonnet`,
 `seven_day_oauth_apps` and `extra_usage` (P3); a periodic poll (P2); per-profile or per-account switches; the band in the archive
 replay, the chat fixture or the sidebar; changing slice 22's banner, notice or Needs me texts; moving `notifications.json`
 (decision 50) into the new settings file.
@@ -219,12 +219,12 @@ plan). Exit 1 only when (a) or (b) fails.
 
 ```ts
 // src/shared/contracts.ts (add only)
-/** Decision 102: app-wide settings, not per profile or account. Stored in `<CLAUNES_HOME>/app-settings.json`. */
+/** Decision 104: app-wide settings, not per profile or account. Stored in `<CLAUNES_HOME>/app-settings.json`. */
 export interface AppSettings {
   /** Usage band above the composer and its usage requests. Default true. */
   usageMeter: boolean
 }
-/** Decision 102: one plan window of an account, as the band shows it. */
+/** Decision 104: one plan window of an account, as the band shows it. */
 export interface UsageWindow {
   /** `five_hour`, `seven_day` or `model:<display_name>`. */
   key: string
@@ -234,7 +234,7 @@ export interface UsageWindow {
   percent: number
   resetsAt: IsoDate | null
 }
-/** Decision 102: the figures of one account, shared by its sessions. */
+/** Decision 104: the figures of one account, shared by its sessions. */
 export interface AccountUsage {
   accountId: AccountId
   windows: UsageWindow[]
@@ -243,21 +243,21 @@ export interface AccountUsage {
   sessionIds: SessionId[]
 }
 // in ClaunesApi:
-  /** Decision 102. */
+  /** Decision 104. */
   settings: {
     get(): Promise<AppSettings>
     /** Validates (`Unknown setting: <key>`, `usageMeter must be true or false`), saves, applies at once, emits `settings:changed`. */
     update(changes: Partial<AppSettings>): Promise<AppSettings>
   }
-  /** Decision 102. */
+  /** Decision 104. */
   usage: {
     /** The account's current figures; null when the meter is off, nothing is known, or no process of the account runs. Never calls the SDK. */
     get(accountId: AccountId): Promise<AccountUsage | null>
   }
 // in ClaunesEvents:
-  /** Decision 102. */
+  /** Decision 104. */
   'settings:changed': AppSettings
-  /** Decision 102: new figures for an account, or null when they went away. */
+  /** Decision 104: new figures for an account, or null when they went away. */
   'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
 ```
 
@@ -283,7 +283,7 @@ export interface UsageHooks {
   refresh(accountId: AccountId, reason: UsageRefreshReason): void
 }
 // SessionManagerDeps:
-  /** Slice 27 (decision 102): the usage meter. Without it nothing is measured. */
+  /** Slice 27 (decision 104): the usage meter. Without it nothing is measured. */
   usage?: UsageHooks
 ```
 
@@ -359,7 +359,7 @@ Followed: 5 (SDK in main), 43 (land on main), 62 (limits belong to an account), 
 started through `accountFor`), 76 (no process before the first send), 80 (nothing new on the command line), 86 (roles), 90 and 91 P11
 (slice 22's `rejected` handling stays as it is), **102** (built-in band instead of mods; one app-wide setting, default on).
 
-Answered at release: all as recommended (decision 104).
+Answered at release: all as recommended (decision 106).
 
 - **P1. Call frequency.** Recommended: at most one usage call per account per 60 s, triggers inside the window collapse into one trailing
   call (B4.3). Alternative: 30 s (fresher after a burst of turns, twice the calls) or 120 s. Why: `rate_limit_event` may arrive on every

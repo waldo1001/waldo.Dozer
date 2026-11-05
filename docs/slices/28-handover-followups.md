@@ -1,6 +1,6 @@
 # Slice 28: Account handover follow-ups (send race, failed first fork)
 
-`queued`: P1-P7 decided as recommended (decision 103); 28a released, 28b blocked on M1 (probe P-C). Never in parallel with 26 or 27. Depends on: 22 (22a `a1bb9e0`/`707f5be`, 22b `2feca80`, both on main). Decisions: 43, 65,
+`queued`: P1-P7 decided as recommended (decision 105); 28a released, 28b blocked on M1 (probe P-C). Never in parallel with 26 or 27. Depends on: 22 (22a `a1bb9e0`/`707f5be`, 22b `2feca80`, both on main). Decisions: 43, 65,
 76, 80, 86, 90, 91. Two slices, in order, both main process only: **28a** the send race (no probe, can start once released),
 then **28b** the failed first fork (blocked on probe P-C, run by waldo as M1). Owns: see "Files".
 
@@ -43,8 +43,8 @@ failed continuation Done when the source is handed over again (P7); the probe of
 | Harness `createHarness(profiles, accounts, extra)` passes `extra.handover`; `flush()` | `tests/fakes/sessionsHarness.ts:94-136` | New test files build their own small setup with it |
 | `buildUserMessage` is a direct import of `./attachments` in the manager (no seam) | `manager.ts:32`, `src/main/sessions/attachments.ts:123` | 28a's race test holds it with `vi.mock(…, importOriginal)` in its own test file |
 | The renderer already offers a new handover from a Done source (`handoverButtonState` enabled for `done`) and a `Continued from` link on a continuation | `src/renderer/src/handover/model.ts:5-9`, `tests/handoverModel.test.ts:21`; `src/renderer/src/overview/SessionView.tsx:92-93` | No renderer change is needed for "a new handover" (P5) |
-| Slice 27 (usage meter, released, decision 102) adds one line each in `launch` (after 618-625), at the end of `pump` (664), in `closeRun`, `onRateLimitEvent` and `onTurnResult` (after `denyPending`), and one dep line in `singleton.ts` | `docs/slices/27-usage-meter.md:40-44, 137` | The same functions as 28b (and `send`'s neighbourhood): 28 never runs in parallel with 27; the second to land re-reads `manager.ts` |
-| Slice 26 (released, decision 99) edits `send`, `start`, `rehydrate` in `manager.ts` and says it must not run in parallel with the 22 follow-ups; slice 24a adds one word (`export`) to `assertNotSourceDir` | `docs/slices/26-session-history.md:3, 32, 323`; `docs/slices/24-terminal.md:46, 482` | 27 never in parallel with 26; 24a's one-word edit merges trivially |
+| Slice 27 (usage meter, released, decision 104) adds one line each in `launch` (after 618-625), at the end of `pump` (664), in `closeRun`, `onRateLimitEvent` and `onTurnResult` (after `denyPending`), and one dep line in `singleton.ts` | `docs/slices/27-usage-meter.md:40-44, 137` | The same functions as 28b (and `send`'s neighbourhood): 28 never runs in parallel with 27; the second to land re-reads `manager.ts` |
+| Slice 26 (released, decision 101) edits `send`, `start`, `rehydrate` in `manager.ts` and says it must not run in parallel with the 22 follow-ups; slice 24a adds one word (`export`) to `assertNotSourceDir` | `docs/slices/26-session-history.md:3, 32, 323`; `docs/slices/24-terminal.md:46, 482` | 27 never in parallel with 26; 24a's one-word edit merges trivially |
 
 ## Probes (28b, step 1, before any 28b production code)
 
@@ -166,7 +166,7 @@ No change to `src/shared/contracts.ts`, the IPC, the preload or the renderer.
 
 Follows 90 and 91 (handover mechanism, P4 source Done, P8 reuse), 76 (`started` keeps its meaning: never had a process), 65
 (`accountFor` still guards every launch), 62/63/69 (the new dep only reads), 80 (no new argv; `--fork-session` is already
-classified), 43/86 (workflow). Decided (decision 103), each as its (a) option: P2, P5, P6, P7 by waldo; P1, P3, P4 by Claude as recommended:
+classified), 43/86 (workflow). Decided (decision 105), each as its (a) option: P2, P5, P6, P7 by waldo; P1, P3, P4 by Claude as recommended:
 
 - **P1 When the epoch rises.** (a, recommended) Only when a handover succeeds (A2). A send racing a handover that failed then goes
   through, as the existing test "is possible again after a handover that failed" expects, and the refusal text can say what

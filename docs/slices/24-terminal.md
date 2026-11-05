@@ -1,6 +1,6 @@
 # Slice 24: Terminal tab and "Run" on shell code blocks
 
-**Released by waldo 2026-11-05.** The `P<n>` choices below are decision 98 (all as recommended). Before coding, re-run the "Verified against the code" table (checked at commit `f57c8c3`,
+**Released by waldo 2026-11-05.** The `P<n>` choices below are decision 100 (all as recommended). Before coding, re-run the "Verified against the code" table (checked at commit `f57c8c3`,
 2026-11-05; slices 17, 21 and 21b are queued and edit some of the same files).
 
 `ready`. Two slices, in order (24b needs 24a's IPC; they never run in parallel):
@@ -353,7 +353,7 @@ session's account, never `~/.claude`, **96** Run immediately, panel switches to 
 
 Also followed: 5, 16, 26, 62, 65, 78, 80, 84, 86.
 
-Choices this spec makes (proposed by Claude; released by waldo as decision 98, all as recommended):
+Choices this spec makes (proposed by Claude; released by waldo as decision 100, all as recommended):
 
 | Id | Choice (recommended first) | Why |
 |---|---|---|

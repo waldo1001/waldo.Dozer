@@ -1,6 +1,6 @@
 # Slice 26: Earlier messages after a restart
 
-**Released 2026-11-05** (P1-P9 as recommended, decision 99). The "Verified against the code" table was checked at `fc3b777`; no file under `src/` or `tests/` changed up to the release commit. Re-check it at Step 1 if `manager.ts` moved since (slice 22 follow-ups and 24a also edit it).
+**Released 2026-11-05** (P1-P9 as recommended, decision 101). The "Verified against the code" table was checked at `fc3b777`; no file under `src/` or `tests/` changed up to the release commit. Re-check it at Step 1 if `manager.ts` moved since (slice 22 follow-ups and 24a also edit it).
 
 `ready`. One slice, main process only. Depends on: 06 (session manager), 11 (`archive/replay.ts`), 22 (`handover/source.ts`,
 `continuedFromId`). Decisions: 22, 29, 62, 63, 65, 69, 76, 78, 80, 90 and the `P<n>` below. Owns: `src/main/sessions/history.ts`,

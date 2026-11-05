@@ -4,7 +4,7 @@
 proposed decisions below their numbers in `DECISIONS.md`, and re-run the "Verified against the code" list (it was checked at commit
 `1a76c40`, 2026-11-05; other sessions keep changing the code).
 
-**Decision 98 (P1):** slice 24b builds the panel frame (button, Cmd+\, `claunes.panel`, widths, narrow rule) with only a Terminal tab. At release, this spec drops its frame work and adds its tabs to `src/renderer/src/panel/RightPanel.tsx` and the `tab` field of `claunes.panel`.
+**Decision 100 (P1):** slice 24b builds the panel frame (button, Cmd+\, `claunes.panel`, widths, narrow rule) with only a Terminal tab. At release, this spec drops its frame work and adds its tabs to `src/renderer/src/panel/RightPanel.tsx` and the `tab` field of `claunes.panel`.
 
 Later wave. Three slices, in order: **17a** probes, **17b** panel, environment and files, **17c** context, connectors and tasks.
 Depends on 14c, Spaces (77, 78), attachments (79). Decisions: 5, 6, 26, 43, 44, 45, 62, 63, 65, 79, and the proposed ones below.

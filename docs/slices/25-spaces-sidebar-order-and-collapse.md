@@ -1,6 +1,6 @@
 # Slice 25: Spaces sidebar: open spaces first, no folder hint, collapsible spaces
 
-**Released by waldo 2026-11-05** (P1 = decision 100, P2-P7 = decision 101, all as recommended). Before coding, re-run "Verified against the code": slice 23 (`f57c8c3`) landed after it and changed the `SpacesSection` function, `spaces.css` and the Spaces header (section fold, filter chip, `SectionToggle` imported from `Sidebar.tsx`). Depends on: the spaces work of decisions 77 and 78 (`b297815`), **slice 20 landed on `main`**
+**Released by waldo 2026-11-05** (P1 = decision 102, P2-P7 = decision 103, all as recommended). Before coding, re-run "Verified against the code": slice 23 (`f57c8c3`) landed after it and changed the `SpacesSection` function, `spaces.css` and the Spaces header (section fold, filter chip, `SectionToggle` imported from `Sidebar.tsx`). Depends on: the spaces work of decisions 77 and 78 (`b297815`), **slice 20 landed on `main`**
 (it edits the same five files; see "Coordination with slice 20"). Decisions: 77, 78, 20, 26, 43, 86, plus **P1 to P7** below.
 Owns: see "Files". One slice, one Sonnet session: the three parts share `buildSpaces.ts`, `spaces/model.ts`,
 `SpacesSection.tsx` and their tests.
@@ -117,7 +117,7 @@ Numbering is `B<n>`; each names its file and function. Strings are literal.
 7. **B7 Toggle control.** The header becomes: `<button className="sp-expand" aria-expanded={expanded} aria-label={expanded ?
    \`Collapse ${space.name}\` : \`Expand ${space.name}\`} disabled={space.historyCount === 0} onClick={onToggleExpanded}><span
    className="sp-caret" aria-hidden>{expanded ? '▾' : '▸'}</span></button>` as the first child of `.sp-head`, before `.sp-name`;
-   `.sp-name` gets `onClick={space.historyCount > 0 ? onToggleExpanded : undefined}` (clicking the name toggles too). A space
+   `.sp-name` gets NO `onClick` (decision 107: a click on the name selects the space, which slice 21b adds; only the caret toggles). A space
    with `historyCount === 0` has nothing to expand: its button is disabled and `visibility: hidden` (width kept, so names align).
    The button is a real button, so Enter and Space work and it is reachable with Tab; the "+" and "…" buttons and the `onContextMenu`
    of `.sp-head` are untouched (clicks on them do not reach `.sp-name`). `toggleExpanded(expanded, path)` in `model.ts` returns a new
@@ -177,7 +177,7 @@ open spaces first, then newest activity. Hidden spaces are included, flagged."
 .sp-expand { flex: none; width: 16px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; -webkit-app-region: no-drag; }
 .sp-expand:hover { color: var(--text); }
 .sp-expand:disabled { visibility: hidden; }
-.sp-name { cursor: default; }
+.sp-name { cursor: default; } /* slice 21b sets pointer when it adds the select click (decision 107) */
 .sp-done-label { padding: 3px 6px 2px 12px; color: var(--muted); font-size: 12px; }
 ```
 
