@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CheckResult, Diagnostics } from '../../shared/diagnostics'
+import { ChatFixtureRoute, chatFixtureRequested } from './chat/ChatFixtureRoute'
 import { api } from './lib/api'
 
 function Row({ label, result }: { label: string; result: CheckResult }): React.JSX.Element {
@@ -20,6 +21,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void api.diagnostics.get().then(setDiagnostics)
   }, [])
+  if (chatFixtureRequested()) return <ChatFixtureRoute />
   return (
     <main>
       <h1>Claunes Agents</h1>

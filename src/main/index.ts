@@ -23,10 +23,11 @@ function createWindow(): void {
       sandbox: true
     }
   })
+  const fixture = process.env['CLAUNES_FIXTURE'] // slice 07: CLAUNES_FIXTURE=chat opens the chat fixture route
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void window.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + (fixture ? `?fixture=${fixture}` : ''))
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
+    void window.loadFile(join(__dirname, '../renderer/index.html'), fixture ? { query: { fixture } } : undefined)
   }
 }
 

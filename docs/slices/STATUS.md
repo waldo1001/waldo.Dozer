@@ -10,7 +10,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 04 MCP drift | done (84134d6) | Profiles come from an injected function; reads `profiles.json` until slice 02's `ProfileStore` is wired (TODO in `src/main/ipc/mcp.ts`). |
 | 05 App shell | todo | wave 2 |
 | 06 Session manager | done | Fake-SDK tests only; real-account smoke failed on an expired OAuth refresh, rerun needs waldo (see README) |
-| 07 Chat UI | todo | |
+| 07 Chat UI | done (see git log: Slice 07) | `ChatPane` renders any `ChatEvent[]`; fixture route `CLAUNES_FIXTURE=chat`. Markdown links are inert until main opens them externally; no image previews until the CSP allows `img-src data:`. |
 | 08 Overview | todo | wave 2 |
 | 09 Archive copy | todo | |
 | 10 Archive index | todo | wave 2 |

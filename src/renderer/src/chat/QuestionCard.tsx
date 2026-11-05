@@ -1,0 +1,128 @@
+import { useMemo, useState } from 'react'
+import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
+import { buildAnswerInput, isQuestionAnswerable, parseQuestions } from './answers'
+import type { QuestionDef, QuestionSelection, Selections } from './answers'
+
+interface Props {
+  request: PermissionRequest
+  answer: PermissionAnswer | null
+  active: boolean
+  readOnly: boolean
+  onAnswer: (requestId: string, answer: PermissionAnswer) => void
+}
+
+const EMPTY: QuestionSelection = { selected: [], otherChosen: false, otherText: '' }
+
+function QuestionBlock({
+  question,
+  selection,
+  onChange
+}: {
+  question: QuestionDef
+  selection: QuestionSelection
+  onChange: (next: QuestionSelection) => void
+}): React.JSX.Element {
+  const kind = question.multiSelect ? 'checkbox' : 'radio'
+  function toggle(label: string): void {
+    if (question.multiSelect) {
+      const selected = selection.selected.includes(label) ? selection.selected.filter((l) => l !== label) : [...selection.selected, label]
+      onChange({ ...selection, selected })
+    } else {
+      onChange({ ...selection, selected: [label], otherChosen: false })
+    }
+  }
+  return (
+    <fieldset className="question">
+      <legend>
+        {question.header && <span className="question-chip">{question.header}</span>}
+        <span>{question.question}</span>
+      </legend>
+      {question.options.map((option) => (
+        <label key={option.label} className="question-option">
+          <input
+            type={kind}
+            name={question.question}
+            checked={selection.selected.includes(option.label) && !(selection.otherChosen && !question.multiSelect)}
+            onChange={() => toggle(option.label)}
+          />
+          <span>
+            <span className="question-label">{option.label}</span>
+            {option.description && <span className="question-description">{option.description}</span>}
+          </span>
+        </label>
+      ))}
+      <label className="question-option">
+        <input
+          type={kind}
+          name={question.question}
+          checked={selection.otherChosen}
+          onChange={() =>
+            onChange(
+              question.multiSelect
+                ? { ...selection, otherChosen: !selection.otherChosen }
+                : { selected: [], otherChosen: true, otherText: selection.otherText }
+            )
+          }
+        />
+        <span className="question-label">Other</span>
+        <input
+          type="text"
+          className="question-other"
+          value={selection.otherText}
+          aria-label={`Other answer for ${question.header || question.question}`}
+          placeholder="Type your own answer"
+          onFocus={() => {
+            if (!selection.otherChosen) {
+              onChange(question.multiSelect ? { ...selection, otherChosen: true } : { selected: [], otherChosen: true, otherText: selection.otherText })
+            }
+          }}
+          onChange={(event) => onChange({ ...selection, otherChosen: true, otherText: event.target.value })}
+        />
+      </label>
+    </fieldset>
+  )
+}
+
+export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
+  const questions = useMemo(() => parseQuestions(request.input), [request.input])
+  const [selections, setSelections] = useState<Selections>({})
+
+  if (answer !== null || !active || readOnly) {
+    const answers = answer?.kind === 'answer' ? (answer.updatedInput['answers'] as Record<string, string> | undefined) : undefined
+    return (
+      <div className="question-card resolved">
+        {questions.map((q) => (
+          <div key={q.question} className="question-summary">
+            <span className="question-chip">{q.header || 'Question'}</span>
+            <span>{q.question}</span>
+            <strong>{answers?.[q.question] ?? (answer === null ? 'Not answered' : 'Dismissed')}</strong>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  const ready = isQuestionAnswerable(questions, selections)
+  return (
+    <div className="question-card pending" role="group" aria-label="Question from Claude">
+      {questions.map((q) => (
+        <QuestionBlock
+          key={q.question}
+          question={q}
+          selection={selections[q.question] ?? EMPTY}
+          onChange={(next) => setSelections({ ...selections, [q.question]: next })}
+        />
+      ))}
+      <div className="permission-actions">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!ready}
+          onClick={() => onAnswer(request.id, { kind: 'answer', updatedInput: buildAnswerInput(request.input, selections) })}
+        >
+          Submit
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -156,3 +156,9 @@ passes the JSON as an argument, so it is visible in the process list while it ru
   `{ ...input, answers: { [question]: 'label' } }` as in the docs until a real call confirms it.
 - Resuming (sdk.d.ts:2176, not run): `options.sessionId` must not be combined with `resume`; the manager passes `sessionId` for a new session and
   `resume` (the same id) when it restarts a finished one.
+
+## AskUserQuestion answers (verified by slice 07 in sdk-tools.d.ts, not yet with a live call)
+
+`AskUserQuestionOutput.answers` (sdk-tools.d.ts:3961) is `{ [question text]: string }`; a multi-select answer is the chosen
+labels joined with ", ". The permission input accepts the same `answers` map (sdk-tools.d.ts:2676), plus optional
+`annotations`. The chat pane's `buildAnswerInput` produces exactly this; slice 06 should confirm it once with a real call.

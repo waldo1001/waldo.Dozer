@@ -15,6 +15,17 @@ every profile at start and every 15 minutes and emits `profile:auth`. `auth.logi
 Try it: in the app's DevTools console run `await window.claunes.auth.status('<profile id>')`. Until slice 02 lands the
 profile list is empty, so every id is unknown.
 
+## Chat pane
+
+`src/renderer/src/chat/ChatPane.tsx` renders a `ChatEvent[]` log like a Claude Desktop conversation: streamed markdown with
+highlighted code (no raw HTML, no remote images), collapsed tool cards (Edit/Write/MultiEdit show before/after, subagent
+steps nest inside their parent), collapsed thinking, permission and question cards, a composer (Enter sends, Shift+Enter
+newline) and a Stop button while the session works. Files are attached by dropping or pasting them (5 MB each, sent as
+data URLs, decision 47). Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
+
+To try it without a session: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FIXTURE=chat npm run dev` opens the app on a canned
+30-event log (`?fixture=chat`); the permission card at the bottom can be answered and the composer used.
+
 ## MCP servers across profiles
 
 `window.claunes.mcp.drift()` lists every user-scope MCP server found in any profile's `<configDir>/.claude.json` plus the

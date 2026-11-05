@@ -1,0 +1,103 @@
+import { useLayoutEffect, useRef } from 'react'
+import type { PermissionAnswer } from '../../../shared/contracts'
+import { AssistantMessage } from './AssistantMessage'
+import { describeAttachment } from './attachments'
+import { formatBytes, formatCost, formatDuration } from './format'
+import type { ChatItem, ChatView } from './model'
+import { PermissionCard } from './PermissionCard'
+import { QuestionCard } from './QuestionCard'
+
+interface Props {
+  view: ChatView
+  readOnly: boolean
+  onAnswer: (requestId: string, answer: PermissionAnswer) => void
+}
+
+const NEAR_BOTTOM = 96
+
+function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }): React.JSX.Element | null {
+  const live = view.status === 'working' || view.status === 'waiting'
+  switch (item.kind) {
+    case 'user':
+      return (
+        <div className="user-message">
+          {item.attachments.length > 0 && (
+            <ul className="attachment-chips">
+              {item.attachments.map((url, index) => {
+                const info = describeAttachment(url)
+                return (
+                  <li key={index} className="chip">
+                    <span className="chip-name">{info.label}</span>
+                    <span className="chip-size">{formatBytes(info.bytes)}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {item.text && <div className="user-text">{item.text}</div>}
+        </div>
+      )
+    case 'assistant':
+      return <AssistantMessage item={item} live={live} />
+    case 'permission': {
+      const active = live
+      return item.request.toolName === 'AskUserQuestion' ? (
+        <QuestionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
+      ) : (
+        <PermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
+      )
+    }
+    case 'notice':
+      return <div className={`notice ${item.level}`}>{item.text}</div>
+    case 'turn': {
+      const parts = [formatDuration(item.durationMs), formatCost(item.costUsd)].filter(Boolean).join(' · ')
+      return (
+        <div className={`turn ${item.success ? 'success' : 'failure'}`}>
+          {item.success ? parts : `Turn failed${item.errors.length ? `: ${item.errors.join('; ')}` : ''}`}
+        </div>
+      )
+    }
+  }
+}
+
+/** Scrolls to the newest content unless the user scrolled up to read. */
+export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Element {
+  const scroller = useRef<HTMLDivElement>(null)
+  const stuck = useRef(true)
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && stuck.current) el.scrollTop = el.scrollHeight
+  })
+
+  return (
+    <div
+      className="chat-scroll"
+      ref={scroller}
+      onScroll={(event) => {
+        const el = event.currentTarget
+        stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
+      }}
+    >
+      <div className="chat-column">
+        {view.items.length === 0 && <div className="chat-empty">Nothing here yet.</div>}
+        {view.items.map((item, index) => (
+          <ItemView key={itemKey(item, index)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function itemKey(item: ChatItem, index: number): string {
+  switch (item.kind) {
+    case 'user':
+      return 'u:' + item.id
+    case 'assistant':
+      return 'a:' + item.messageId
+    case 'permission':
+      return 'p:' + item.request.id
+    default:
+      return `${item.kind}:${index}`
+  }
+}
