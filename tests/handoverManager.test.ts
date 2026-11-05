@@ -26,6 +26,8 @@ interface Options {
   locate?: HandoverSource | undefined
   copied?: HandoverCopyResult
   extraProfiles?: Profile[]
+  /** Slice 22b review: makes the start of a process (`launch`) wait on the login shell PATH, so a test can hold it. */
+  loginShellPath?: () => Promise<string>
 }
 
 function setup(options: Options = {}) {
@@ -48,7 +50,7 @@ function setup(options: Options = {}) {
       return options.copied ?? COPIED
     }
   }
-  const h = createHarness(profiles, accounts, { handover })
+  const h = createHarness(profiles, accounts, { handover, ...(options.loginShellPath ? { loginShellPath: options.loginShellPath } : {}) })
   runs = h.runs
   return { ...h, handover, order, calls, accounts, profilesList: profiles }
 }
@@ -290,6 +292,36 @@ describe('a send during a handover', () => {
     await handover
     expect(h.runs).toHaveLength(1) // the refused send launched nothing
     expect(get(h, s.id).status).toBe('done')
+  })
+
+  it('that is still starting its process when the handover begins is refused, leaves no process and no working status, and the handover succeeds', async () => {
+    let held = false
+    let release: () => void = () => undefined
+    const gate = new Promise<string>((resolve) => (release = () => resolve('/opt/test/bin:/usr/bin')))
+    const h = setup({ loginShellPath: () => (held ? gate : Promise.resolve('/opt/test/bin:/usr/bin')) })
+    const s = await limitedSession(h)
+    // A first handover fails, which stops the process: the next send has to start one (ensureRun).
+    const realCopy = h.handover.copy
+    h.handover.copy = async () => {
+      throw new Error('copy failed')
+    }
+    await expect(h.manager.continueOnAccount(s.id, 'pb')).rejects.toThrow('copy failed')
+    h.handover.copy = realCopy
+    expect(h.runs).toHaveLength(1)
+
+    held = true
+    const send = h.manager.send(s.id, 'one more thing').then(() => 'sent', (e: Error) => e.message)
+    await flush() // the send is past its checks and waits for its process to start
+    const handover = h.manager.continueOnAccount(s.id, 'pb')
+    await flush()
+    release()
+    expect(await send).toBe('This session is being continued on another account. Wait for it to finish.')
+    const created = await handover
+    expect(created.continuedFromId).toBe(s.id)
+    expect(get(h, s.id).status).toBe('done')
+    expect(h.runs).toHaveLength(2) // the process the refused send had started ...
+    expect(h.runs[1]!.closed).toBe(true) // ... was stopped again by the handover
+    expect(h.events(s.id).some((e) => e.type === 'user_message')).toBe(false)
   })
 
   it('is possible again after a handover that failed', async () => {

@@ -8,6 +8,8 @@ import { makeArchiveFilesRepo } from '../src/main/db/repositories'
 import { archiveFilesForSession, locateHandoverSource, type ArchiveFileForHandover } from '../src/main/handover/source'
 
 const ID = '11111111-1111-4111-8111-111111111111'
+const T1 = '2026-11-01T10:00:00.000Z'
+const T2 = '2026-11-02T10:00:00.000Z'
 let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'claunes-handover-source-'))
@@ -55,9 +57,9 @@ describe('locateHandoverSource: the archive', () => {
     const v2 = put(join(root, 'arch', 'main.v2.jsonl.gz'), gzipSync(Buffer.from('new and longer content')))
     const sub = put(join(root, 'arch', 'agent-1.jsonl'), 'sub')
     return [
-      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}.jsonl`, archivePath: v1, version: 1, compressed: false },
-      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}.jsonl`, archivePath: v2, version: 2, compressed: true },
-      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}/subagents/agent-1.jsonl`, archivePath: sub, version: 1, compressed: false }
+      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}.jsonl`, archivePath: v1, version: 1, compressed: false, copiedAt: T1 },
+      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}.jsonl`, archivePath: v2, version: 2, compressed: true, copiedAt: T2 },
+      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}/subagents/agent-1.jsonl`, archivePath: sub, version: 1, compressed: false, copiedAt: T1 }
     ]
   }
 
@@ -72,17 +74,33 @@ describe('locateHandoverSource: the archive', () => {
     expect(source?.bytes).toBe(main!.bytes + 3)
   })
 
-  it('plans one file per target path even when a moved home gives two source paths (highest version wins)', async () => {
+  it('plans one file per target path even when a moved home gives two source paths: the newer copy wins, versions are not compared across source paths', async () => {
     const old = put(join(root, 'arch', 'old-main.jsonl'), 'older home, version 3')
-    const moved = put(join(root, 'arch', 'moved-main.jsonl'), 'new home, version 1')
+    const moved = put(join(root, 'arch', 'moved-main.jsonl'), 'new home, version 1, newer content')
     const rows: ArchiveFileForHandover[] = [
-      { sourcePath: `/old/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: old, version: 3, compressed: false },
-      { sourcePath: `/new/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: moved, version: 1, compressed: false }
+      { sourcePath: `/old/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: old, version: 3, compressed: false, copiedAt: T1 },
+      { sourcePath: `/new/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: moved, version: 1, compressed: false, copiedAt: T2 }
     ]
     const source = await locateHandoverSource({ summary: { id: ID, projectPath: '/tmp/p' }, sourceAccount: undefined, sourceAccountId: 'A', archiveFiles: () => rows })
     expect(source?.files).toHaveLength(1)
-    expect(source?.files[0]).toMatchObject({ relPath: `projects/-tmp-p/${ID}.jsonl`, from: old })
-    expect(source?.bytes).toBe('older home, version 3'.length)
+    expect(source?.files[0]).toMatchObject({ relPath: `projects/-tmp-p/${ID}.jsonl`, from: moved })
+    expect(source?.bytes).toBe('new home, version 1, newer content'.length)
+  })
+
+  it('inside one source path the highest version wins, and the newest source path is chosen by copied_at, whatever the row order', async () => {
+    const a1 = put(join(root, 'arch', 'a1.jsonl'), 'a-v1')
+    const a2 = put(join(root, 'arch', 'a2.jsonl'), 'a-v2 (latest of the old home)')
+    const b1 = put(join(root, 'arch', 'b1.jsonl'), 'b-v1')
+    const b2 = put(join(root, 'arch', 'b2.jsonl'), 'b-v2 (latest of the new home)')
+    const rows: ArchiveFileForHandover[] = [
+      { sourcePath: `/new/projects/-tmp-p/${ID}.jsonl`, archivePath: b2, version: 2, compressed: false, copiedAt: '2026-11-04T10:00:00.000Z' },
+      { sourcePath: `/old/projects/-tmp-p/${ID}.jsonl`, archivePath: a2, version: 3, compressed: false, copiedAt: '2026-11-02T10:00:00.000Z' },
+      { sourcePath: `/new/projects/-tmp-p/${ID}.jsonl`, archivePath: b1, version: 1, compressed: false, copiedAt: '2026-11-03T10:00:00.000Z' },
+      { sourcePath: `/old/projects/-tmp-p/${ID}.jsonl`, archivePath: a1, version: 1, compressed: false, copiedAt: '2026-11-01T10:00:00.000Z' }
+    ]
+    const source = await locateHandoverSource({ summary: { id: ID, projectPath: '/tmp/p' }, sourceAccount: undefined, sourceAccountId: 'A', archiveFiles: () => rows })
+    expect(source?.files).toHaveLength(1)
+    expect(source?.files[0]?.from).toBe(b2)
   })
 
   it('is used when the source account is deleted (no account at all)', async () => {
@@ -100,9 +118,9 @@ describe('locateHandoverSource: the archive', () => {
   it('ignores a row whose source_path lacks the projects/<slug>/<id> shape, and gives nothing without a main row', async () => {
     const stray = put(join(root, 'arch', 'stray.jsonl'), 'x')
     const rows: ArchiveFileForHandover[] = [
-      { sourcePath: `${sourceRoot}/elsewhere/-tmp-p/${ID}.jsonl`, archivePath: stray, version: 1, compressed: false },
-      { sourcePath: `${sourceRoot}/projects/-tmp-p/other.jsonl`, archivePath: stray, version: 1, compressed: false },
-      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}/subagents/agent-1.jsonl`, archivePath: stray, version: 1, compressed: false }
+      { sourcePath: `${sourceRoot}/elsewhere/-tmp-p/${ID}.jsonl`, archivePath: stray, version: 1, compressed: false, copiedAt: T1 },
+      { sourcePath: `${sourceRoot}/projects/-tmp-p/other.jsonl`, archivePath: stray, version: 1, compressed: false, copiedAt: T1 },
+      { sourcePath: `${sourceRoot}/projects/-tmp-p/${ID}/subagents/agent-1.jsonl`, archivePath: stray, version: 1, compressed: false, copiedAt: T1 }
     ]
     const source = await locateHandoverSource({ summary: { id: ID, projectPath: '/tmp/p' }, sourceAccount: undefined, sourceAccountId: 'A', archiveFiles: () => rows })
     expect(source).toBeUndefined()
@@ -135,6 +153,6 @@ describe('archiveFilesForSession', () => {
     repo.upsert(row('other', 'A', '/a/projects/s/y.jsonl'))
     const found = archiveFilesForSession(cdb, ID, 'A')
     expect(found.map((f) => [f.sourcePath, f.version]).sort()).toEqual([['/a/projects/s/x.jsonl', 1], ['/a/projects/s/x.jsonl', 2]])
-    expect(found[0]).toMatchObject({ archivePath: expect.any(String), compressed: false })
+    expect(found[0]).toMatchObject({ archivePath: expect.any(String), compressed: false, copiedAt: '2026-11-05T10:00:00.000Z' })
   })
 })
