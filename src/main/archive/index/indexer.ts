@@ -18,6 +18,8 @@ export interface IndexTarget {
   sourcePath: string
   version: number
   profileId: string
+  /** Slice 14a: the root id the copy came from (an account id, `claude-home` or a fixture); stored as `account_id`. Defaults to `profileId`. */
+  accountId?: string
   /** From `attributionFor(profileId, entry.sourceMtime, manifest.createdAt)`; 'mixed' marks a pre-install import. */
   attribution: 'exact' | 'mixed'
   /** Uncompressed size of the archive copy (manifest `bytesCopied`). Unknown (omitted) means "run the pass". */
@@ -335,7 +337,9 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
   const origin: SessionOrigin = base?.origin ?? (target.attribution === 'mixed' ? 'import' : 'external')
   return {
     id: sessionId,
-    profileId: target.profileId,
+    // A session Claunes started keeps its profile; a transcript from outside has only the root it was found in.
+    profileId: base?.profileId || target.profileId,
+    accountId: base?.accountId ?? target.accountId ?? target.profileId,
     projectPath: base?.projectPath || d.cwd || '',
     title,
     titleSource,

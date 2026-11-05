@@ -1,6 +1,4 @@
 import { PERMISSION_MODES, SHARED_ITEMS, type NewProfile, type Profile } from '../../shared/contracts'
-import { log } from '../platform/log'
-import { prepareConfigDir } from '../profiles/configDir'
 import { deleteProfile } from '../profiles/delete'
 import { getProfileStore } from '../profiles/instance'
 import { ProfileError } from '../profiles/store'
@@ -23,9 +21,16 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
   str('color')
   str('icon')
   if (!partial) for (const key of ['name', 'color', 'icon']) if (out[key] === undefined) throw new ProfileError(`"${key}" is required.`)
-  if (input['shareFromId'] !== undefined) {
-    if (input['shareFromId'] !== null && typeof input['shareFromId'] !== 'string') throw new ProfileError('"shareFromId" must be an id or null.')
-    out['shareFromId'] = input['shareFromId']
+  // Decision 62: sharing always comes from ~/.claude. A `shareFromId` from an older renderer is read and dropped.
+  if (input['shareFromId'] !== undefined && input['shareFromId'] !== null && typeof input['shareFromId'] !== 'string') throw new ProfileError('"shareFromId" must be an id or null.')
+  if (input['accountId'] !== undefined) {
+    if (input['accountId'] !== null && (typeof input['accountId'] !== 'string' || input['accountId'].length === 0 || input['accountId'].length > 200)) throw new ProfileError('"accountId" must be an id or null.')
+    out['accountId'] = input['accountId']
+  }
+  if (input['mcpServerNames'] !== undefined) {
+    const names = input['mcpServerNames']
+    if (!Array.isArray(names) || names.length > 200 || names.some((n) => typeof n !== 'string' || n.trim().length === 0 || n.length > 200)) throw new ProfileError('"mcpServerNames" must be a list of server names.')
+    out['mcpServerNames'] = [...new Set(names.map((n: string) => n.trim()))]
   }
   if (input['sharedItems'] !== undefined) {
     const items = input['sharedItems']
@@ -54,32 +59,23 @@ const parseId = (id: unknown): string => {
 
 export function registerProfiles(): void {
   // Lazy: a corrupt profiles.json must surface as an error on the call, not crash the registration.
-  const store = {
-    list: () => getProfileStore().list(),
-    create: (i: NewProfile) => getProfileStore().create(i),
-    update: (id: string, c: Partial<NewProfile>) => getProfileStore().update(id, c),
-    ensureDefault: () => getProfileStore().ensureDefault(),
-    get raw() {
-      return getProfileStore()
-    }
-  }
   registerGroup('profiles', {
-    list: async () => store.list(),
-    create: async (input: NewProfile): Promise<Profile> => {
-      const created = store.create(parseNewProfile(input, false) as NewProfile)
-      try {
-        prepareConfigDir(created, store.raw)
-      } catch (error) {
-        log('error', 'profiles', 'prepareConfigDir failed after create', { profileId: created.id, error: error instanceof Error ? error.message : String(error) })
-      }
-      return created
-    },
+    list: async () => getProfileStore().list(),
+    create: async (input: NewProfile): Promise<Profile> => getProfileStore().create(parseNewProfile(input, false) as NewProfile),
     update: async (id, changes): Promise<Profile> => {
-      const updated = store.update(parseId(id), parseNewProfile(changes, true))
-      prepareConfigDir(updated, store.raw)
-      return updated
+      const parsed = parseNewProfile(changes, true)
+      const store = getProfileStore()
+      const current = store.get(parseId(id))
+      // Switching account under a running session would split its transcript from its login.
+      if (current && parsed.accountId !== undefined && parsed.accountId !== current.accountId && isProfileBusy(current.id)) {
+        throw new ProfileError(`"${current.name}" still has running sessions. Stop them before attaching another account.`)
+      }
+      return store.update(parseId(id), parsed)
     },
-    delete: async (id) => deleteProfile(parseId(id), { store: store.raw, isBusy: isProfileBusy, trash: moveToTrash }),
-    ensureDefault: async () => store.ensureDefault()
+    delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash }),
+    // Decision 65: ~/.claude is no profile any more; there is nothing to adopt. Kept only because the contract is add-only.
+    ensureDefault: async () => {
+      throw new ProfileError('There is no default profile any more: ~/.claude is the read-only setup source.')
+    }
   })
 }

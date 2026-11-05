@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuthService } from '../src/main/auth/service'
-import { FakeCli, LOGGED_IN_JSON, makeProfile } from './authFakes'
+import { FakeCli, LOGGED_IN_JSON, makeAccount } from './authFakes'
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -14,14 +14,14 @@ describe('createAuthService', () => {
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-  const setup = (profileOverrides = {}) => {
-    const profile = makeProfile({ id: 'p1', configDir: dir, ...profileOverrides })
+  const setup = (accountOverrides = {}) => {
+    const account = makeAccount({ id: 'p1', configDir: dir, ...accountOverrides })
     const cli = new FakeCli()
     const emitStatus = vi.fn()
     const emitOutput = vi.fn()
     const persist = vi.fn()
     const service = createAuthService({
-      profiles: () => [profile],
+      accounts: () => [account],
       persist,
       emitStatus,
       emitOutput,
@@ -30,10 +30,10 @@ describe('createAuthService', () => {
       log: vi.fn(),
       interval: 3_600_000
     })
-    return { profile, cli, emitStatus, emitOutput, persist, service }
+    return { account, cli, emitStatus, emitOutput, persist, service }
   }
 
-  it('runs every CLI call with the scrubbed env of the profile config dir', async () => {
+  it('runs every CLI call with the scrubbed env of the account config dir', async () => {
     const { cli, service } = setup()
     await service.status('p1')
     const env = cli.runs.at(-1)!.env
@@ -53,11 +53,11 @@ describe('createAuthService', () => {
     service.stop()
   })
 
-  it('rejects an unknown or deleted profile', async () => {
+  it('rejects an unknown or deleted account', async () => {
     const { service } = setup({ id: 'p1' })
-    await expect(service.status('nope')).rejects.toThrow(/Unknown profile/)
-    await expect(service.login('nope')).rejects.toThrow(/Unknown profile/)
-    await expect(service.logout('nope')).rejects.toThrow(/Unknown profile/)
+    await expect(service.status('nope')).rejects.toThrow(/Unknown account/)
+    await expect(service.login('nope')).rejects.toThrow(/Unknown account/)
+    await expect(service.logout('nope')).rejects.toThrow(/Unknown account/)
     service.stop()
   })
 
@@ -104,7 +104,7 @@ describe('createAuthService', () => {
     service.stop()
   })
 
-  it('the start-up check covers the profile list and recheck serves the session manager', async () => {
+  it('the start-up check covers the account list and recheck serves the session manager', async () => {
     const { cli, service } = setup()
     await tick()
     expect(cli.runs).toHaveLength(1)
@@ -112,6 +112,40 @@ describe('createAuthService', () => {
     const status = await service.recheck('p1')
     expect(status?.state).toBe('needs_login')
     expect(LOGGED_IN_JSON).toBeTruthy()
+    service.stop()
+  })
+  it('two accounts are checked independently with their own config dir', async () => {
+    const one = makeAccount({ id: 'a1', configDir: join(dir, 'one') })
+    const two = makeAccount({ id: 'a2', label: 'Test-Acc-Two', configDir: join(dir, 'two') })
+    const cli = new FakeCli()
+    const service = createAuthService({ accounts: () => [one, two], persist: vi.fn(), emitStatus: vi.fn(), emitOutput: vi.fn(), cli, baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' }, log: vi.fn(), interval: 3_600_000 })
+    await tick()
+    expect(cli.runs.map((r) => r.env['CLAUDE_CONFIG_DIR']).sort()).toEqual([join(dir, 'one'), join(dir, 'two')])
+    service.stop()
+  })
+
+  it('the session manager may report a PROFILE id: it is mapped to the account, and unknown ids are ignored', async () => {
+    const account = makeAccount({ id: 'a1', configDir: dir })
+    const emitStatus = vi.fn()
+    const service = createAuthService({
+      accounts: () => [account],
+      accountOfProfile: (id) => (id === 'profile-1' ? 'a1' : null),
+      persist: vi.fn(),
+      emitStatus,
+      emitOutput: vi.fn(),
+      cli: new FakeCli(),
+      baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' },
+      log: vi.fn(),
+      interval: 3_600_000
+    })
+    await tick()
+    emitStatus.mockClear()
+    service.markNeedsLogin('profile-1')
+    expect(emitStatus).toHaveBeenCalledWith('a1', expect.objectContaining({ state: 'needs_login' }))
+    emitStatus.mockClear()
+    service.markNeedsLogin('unknown-profile')
+    expect(emitStatus).not.toHaveBeenCalled()
+    expect(await service.recheck('profile-1')).toMatchObject({ state: 'needs_login' })
     service.stop()
   })
 })

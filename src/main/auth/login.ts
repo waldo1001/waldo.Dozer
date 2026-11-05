@@ -1,4 +1,4 @@
-import type { AccountStatus, Profile } from '../../shared/contracts'
+import type { Account, AccountStatus } from '../../shared/contracts'
 import { checkAccount, errorStatus, tail, type AuthDeps } from './status'
 
 export const LOGIN_TIMEOUT_MS = 10 * 60_000
@@ -12,7 +12,7 @@ export interface LoginDeps extends AuthDeps {
  * pasted-code prompt that has no trailing newline). Resolves after the process closes; it does NOT decide whether the
  * account is the right one, the UI asks the user and calls logout on "wrong account".
  */
-export async function login(profile: Profile, deps: LoginDeps, onOutput: (text: string) => void): Promise<AccountStatus> {
+export async function login(account: Account, deps: LoginDeps, onOutput: (text: string) => void): Promise<AccountStatus> {
   let child
   try {
     child = deps.cli.start(['auth', 'login', '--claudeai'], deps.env)
@@ -46,11 +46,11 @@ export async function login(profile: Profile, deps: LoginDeps, onOutput: (text: 
   if (outcome.kind === 'timeout') return errorStatus(deps, 'login timed out after 10 minutes')
   if (outcome.kind === 'spawn') return errorStatus(deps, `could not run claude auth login: ${outcome.message}`)
   if (outcome.code !== 0) return errorStatus(deps, tail(errorText) || `claude auth login exited with code ${outcome.code ?? 'none'}`)
-  return checkAccount(profile, deps)
+  return checkAccount(account, deps)
 }
 
-/** `claude auth logout` for the profile's config dir. Used for "wrong account, try again" (decision 17). */
-export async function logout(_profile: Profile, deps: AuthDeps): Promise<void> {
+/** `claude auth logout` for the account's config dir. Used for "wrong account, try again" (decision 17). */
+export async function logout(_account: Account, deps: AuthDeps): Promise<void> {
   const result = await deps.cli.run(['auth', 'logout'], deps.env)
   if (result.code !== 0) throw new Error(`claude auth logout failed: ${tail(result.stderr) || `exit ${result.code ?? 'none'}`}`)
 }

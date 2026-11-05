@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startAuthMonitor } from '../src/main/auth/monitor'
-import type { AccountStatus, Profile } from '../src/shared/contracts'
-import { makeProfile } from './authFakes'
+import type { AccountStatus, Account } from '../src/shared/contracts'
+import { makeAccount } from './authFakes'
 
 function status(email: string | null, state: AccountStatus['state'] = 'logged_in'): AccountStatus {
   return { state, email, organization: null, subscriptionType: null, checkedAt: '2026-11-05T10:00:00.000Z', accountChanged: false, warnings: [] }
@@ -11,18 +11,18 @@ describe('startAuthMonitor', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  const setup = (profiles: Profile[]) => {
-    const check = vi.fn(async (p: Profile) => status(`${p.id}@example.com`))
+  const setup = (accounts: Account[]) => {
+    const check = vi.fn(async (p: Account) => status(`${p.id}@example.com`))
     const onStatus = vi.fn()
     const persist = vi.fn()
-    const monitor = startAuthMonitor({ profiles: () => profiles, check, onStatus, persist })
+    const monitor = startAuthMonitor({ accounts: () => accounts, check, onStatus, persist })
     return { check, onStatus, persist, monitor }
   }
-  const a = makeProfile({ id: 'a', name: 'Test-A' })
-  const b = makeProfile({ id: 'b', name: 'Test-B' })
+  const a = makeAccount({ id: 'a', label: 'Test-A' })
+  const b = makeAccount({ id: 'b', label: 'Test-B' })
 
-  it('checks every live profile at start and again after each interval', async () => {
-    const deleted = makeProfile({ id: 'gone', deletedAt: '2026-11-05T00:00:00.000Z' })
+  it('checks every live account at start and again after each interval', async () => {
+    const deleted = makeAccount({ id: 'gone', deletedAt: '2026-11-05T00:00:00.000Z' })
     const { check } = setup([a, b, deleted])
     await vi.advanceTimersByTimeAsync(0)
     expect(check.mock.calls.map((c) => c[0].id).sort()).toEqual(['a', 'b'])
@@ -34,7 +34,7 @@ describe('startAuthMonitor', () => {
     expect(check).toHaveBeenCalledTimes(6)
   })
 
-  it('hands each result to onStatus with the profile id and stores it', async () => {
+  it('hands each result to onStatus with the account id and stores it', async () => {
     const { onStatus, monitor } = setup([a, b])
     await vi.advanceTimersByTimeAsync(0)
     expect(onStatus).toHaveBeenCalledTimes(2)
@@ -54,15 +54,15 @@ describe('startAuthMonitor', () => {
   })
 
   it('keeps the stored email when the check has none (logged out), so a later account change is still noticed', async () => {
-    const profile = makeProfile({ id: 'a', lastAccountEmail: 'old@example.com' })
+    const account = makeAccount({ id: 'a', lastAccountEmail: 'old@example.com' })
     const check = vi.fn(async () => status(null, 'needs_login'))
     const persist = vi.fn()
-    startAuthMonitor({ profiles: () => [profile], check, onStatus: vi.fn(), persist })
+    startAuthMonitor({ accounts: () => [account], check, onStatus: vi.fn(), persist })
     await vi.advanceTimersByTimeAsync(0)
     expect(persist).toHaveBeenCalledWith('a', expect.objectContaining({ lastAccountEmail: 'old@example.com', lastAuthState: 'needs_login' }))
   })
 
-  it('recheck runs exactly one profile and reports it', async () => {
+  it('recheck runs exactly one account and reports it', async () => {
     const { check, onStatus, monitor } = setup([a, b])
     await vi.advanceTimersByTimeAsync(0)
     check.mockClear()
@@ -74,7 +74,7 @@ describe('startAuthMonitor', () => {
     expect(result?.email).toBe('b@example.com')
   })
 
-  it('recheck of an unknown or deleted profile does nothing', async () => {
+  it('recheck of an unknown or deleted account does nothing', async () => {
     const { check, monitor } = setup([a])
     await vi.advanceTimersByTimeAsync(0)
     check.mockClear()
@@ -83,12 +83,12 @@ describe('startAuthMonitor', () => {
   })
 
   it('one failing check does not stop the others or the next round', async () => {
-    const check = vi.fn(async (p: Profile) => {
+    const check = vi.fn(async (p: Account) => {
       if (p.id === 'a') throw new Error('boom')
       return status('b@example.com')
     })
     const onStatus = vi.fn()
-    startAuthMonitor({ profiles: () => [a, b], check, onStatus, persist: vi.fn() })
+    startAuthMonitor({ accounts: () => [a, b], check, onStatus, persist: vi.fn() })
     await vi.advanceTimersByTimeAsync(15 * 60_000)
     expect(onStatus.mock.calls.filter((c) => c[0] === 'b')).toHaveLength(2)
     expect(check).toHaveBeenCalledTimes(4)

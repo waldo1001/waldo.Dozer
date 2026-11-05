@@ -21,6 +21,37 @@ profile without a live account is refused, and sessions never run on `~/.claude`
 Check it without a login: `scripts/probe-setup-options.ts` (header has the two commands) runs the real options through the SDK on
 fixtures and prints PASS/FAIL per check. With `CLAUNES_FAKE_SDK=1` every run writes a `fake-sdk: run started` debug line to
 `<CLAUNES_HOME>/logs/` with its config dir, setup plugins, setting sources and MCP server names.
+## Accounts (slice 14a, decisions 62 to 66)
+
+**Main process only; the renderer has not been switched yet (slice 14c).** An **account** is one Claude login in its own
+config dir `~/.claunes/accounts/<id>/claude` (created empty; `claude` itself writes the login, transcripts and
+`.claude.json` there, Claunes writes nothing else). A **profile** is a named setup attached to one account
+(`Profile.accountId`); several profiles may share an account. `~/.claude` is only the read-only setup source.
+
+- `window.claunes.accounts.{list,create,update,delete,status,login,logout,acknowledgeAccountChange,mcpServers}`.
+  `status` runs `claude auth status --json` with the account's config dir (`needs_login` for a fresh one); login output streams as
+  `account:auth-output`, status changes as `account:auth`. A monitor re-checks every account at start and every 15 minutes.
+- `profiles.create/update` take `accountId` (null = not attached yet; sessions refuse an unattached profile) and `mcpServerNames`.
+  New profiles share all six items from `~/.claude` by default. `Profile.configDir` is the attached account's config dir on read
+  (compatibility only, never written); `shareFromId` is ignored and `profiles.ensureDefault` is gone (it throws).
+- **Deletes** refuse while sessions run. An account also refuses while a profile uses it; its folder goes to the Trash.
+  A profile's `profiles/<id>` folder goes to the Trash (an account migrated from before keeps its `claude` dir there, untouched).
+- `accounts.mcpServers()` lists the user-scope MCP servers in `~/.claude.json` and `~/.claude/.claude.json` (name, source file,
+  transport, `hasSecrets`; values never leave main). Drift and sync are gone. `readMcpServerConfigs(names)` in
+  `src/main/mcp/servers.ts` is what slice 14b passes to sessions.
+- `profiles.json` is **version 2** (`accounts` + `profiles`). A version 1 file is migrated on first start (decision 66): every live
+  profile becomes an account **with the same id and config dir** plus the same profile attached to it, the old links of shared items
+  inside those config dirs are removed (symlinks only, a real file stays), the old `~/.claude` record and deleted profiles are dropped.
+- Archive: roots are every live account (attributed `exact`, whatever the age) and `~/.claude` as `claude-home` (always `mixed`),
+  the latter only while `CLAUNES_HOME` is unset. `sessions` and `archive_files` have an `account_id` column (migration 003);
+  `archive.search({ accountIds })` filters by it and hits carry `accountId`. The cleanupPeriodDays offer (decision 31) is retired:
+  `cleanupOffers()` is always empty.
+- **Breaking for the renderer until 14c** (old calls fail at runtime, the code still type-checks): `api.auth.*`, `api.mcp.*`,
+  `profile:auth` and `profile:auth-output` no longer exist; `profiles.ensureDefault()` throws. Expect the profile screens,
+  the login sheet, the MCP section and the archive cleanup card of the current renderer to show errors.
+
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run app`, launch the built app with `--remote-debugging-port=9365
+--user-data-dir=$CLAUNES_HOME/electron-user-data`, and in its DevTools run `await window.claunes.accounts.create({ label: 'Test-A' })`.
 
 ## App shell and profile screens
 
@@ -54,28 +85,15 @@ Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`.
 
 ## Account status and login
 
-Slice 03, main process only, no UI yet: `window.claunes.auth.status(profileId)` runs the bundled
-`claude auth status --json` with the profile's own config dir and answers `logged_in`, `needs_login` or `error`, with
-health-check warnings (`apiKeyHelper` or credential variables in the profile's `settings.json`). A monitor re-checks
-every profile at start and every 15 minutes and emits `profile:auth`. `auth.login(profileId)` runs
-`claude auth login --claudeai` (output streams as `profile:auth-output`) and `auth.logout(profileId)` signs out.
-Try it: in the app's DevTools console run `await window.claunes.auth.status('<profile id>')`. The results are stored on the profile
-(`lastAccountEmail`, `lastAuthState`, `lastAuthCheckedAt`) in `profiles.json`.
+Replaced by accounts (slice 14a, see "Accounts" above): `window.claunes.accounts.status(accountId)` and friends, `account:auth`,
+`account:auth-output`. The auth results are stored on the account in `profiles.json`.
 
-## Profiles and sharing links
+## Profiles
 
-`window.claunes.profiles.{list,create,update,delete,ensureDefault}` manage `~/.claunes/profiles.json` (`CLAUNES_HOME`
-overrides the folder). At start `~/.claude` is adopted once as the source-only default profile **~/.claude** (decision 60,
-telemetry off; an existing default profile keeps its name); the app never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
-`sharedItems` become symlinks to the source profile's `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and
-`settings.json`. Login data is never linked. Without a list of items, sharing a profile links all of them; a new
-profile's telemetry defaults to on (no override). Items missing in the source are created empty there, so a link is
-never dangling. A real file or folder in the way is reported and left alone. Links are re-checked for every profile at
-app start.
-
-Deleting refuses the default profile, a profile with running sessions and a profile others still share from; otherwise
-the links are removed and `profiles/<id>` goes to the Trash. Try it: `window.claunes.profiles.create({ name: 'Test-A',
-color: '#336699', icon: 'A', shareFromId: <default id>, sharedItems: ['skills'] })` in a scratch `CLAUNES_HOME`.
+`window.claunes.profiles.{list,create,update,delete}` manage `~/.claunes/profiles.json` (version 2, `CLAUNES_HOME` overrides the
+folder); see "Accounts" above for the model. The symlinks of decision 11 are gone (decision 63): a profile's shared items are
+injected per session by slice 14b, and nothing is linked into a config dir. Name, color (`#rrggbb`) and icon (one emoji or letter)
+are validated; a profile's telemetry defaults to on (no override).
 
 ## Chat pane
 
@@ -88,14 +106,9 @@ data URLs, decision 47). Props: `events`, `onSend`, `onAnswer`, `onStop`, `readO
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the
 bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment variable is gone since slice 08.)
 
-## MCP servers across profiles
+## MCP servers
 
-`window.claunes.mcp.drift()` lists every user-scope MCP server found in any profile's `<configDir>/.claude.json` plus the
-plain terminal's `~/.claude.json` (source id `terminal`, read only), with where each is present or missing and whether its
-env or headers look like secrets (the UI should warn before copying). `sync(name, fromId, toIds)` copies one server through
-`claude mcp add-json <name> <json> --scope user`, run with the target profile's env; it never overwrites a server the
-target already has, and `syncDetailed` returns one `{ profileId, ok, message }` per target. No result or log line carries
-env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUNES_HOME`.
+Replaced by `window.claunes.accounts.mcpServers()` (slice 14a, decision 63): names only, no sync, no drift. See "Accounts" above.
 
 ## Archive browser
 
@@ -112,16 +125,13 @@ are archived but not indexed, which the empty-result text says.
 - **Export Markdown** (`archive.saveExport`: save dialog, then `## You` / `## Claude` sections, tool calls as collapsed
   `<details>` with their result). The export is faithful, not redacted; the save dialog and the confirmation say it can contain
   secrets from tool output. The file is written owner-only.
-- **cleanupPeriodDays offer** (decision 31): a card per source profile whose `settings.json` has the key absent or below 365. Only
-  Apply writes: JSON read, key set, temp file beside the real file, rename; every other key stays, an invalid file is refused, a
-  symlinked `settings.json` is written through (the link stays), and a change by someone else during the write aborts it. A profile
-  that links its settings gets no offer (apply on the source). "No thanks" and Apply both record `cleanupOfferedAt` on the profile, so
-  it is offered once.
+- **cleanupPeriodDays offer** (decision 31): retired in slice 14a (decisions 62 and 63): `archive.cleanupOffers()` is always empty and
+  Apply / No thanks are refused, so Claunes writes to no config dir. The card in the renderer goes in 14c.
 - **At session end** a finished turn or session copies its transcript at once (`archive/sessionEnd.ts`, fed by the session summaries),
   and the background import pauses while any session is working.
 
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 CLAUNES_ARCHIVE_FIXTURE_ROOT=<copy of a config dir holding projects/> npm run dev`,
-wait for the import line to disappear, open Archive and search. The cleanup card is never offered for the `~/.claude` profile (decision 60), so there is nothing to press there.
+wait for the import line to disappear, open Archive and search. There is no cleanup card any more (slice 14a).
 
 ## What works now
 
@@ -134,8 +144,8 @@ wait for the import line to disappear, open Archive and search. The cleanup card
   destructively: a live watcher (3 s debounce, 30 s max wait, 60 s rescan), a one-off background import (oldest first,
   resumable through `<archive>/manifest.json`) and gzip of files whose source is older than 24 h (the only delete: a plain
   copy whose `.gz` was just verified byte-identical). A shrunk or rewritten source becomes `<name>.v2.jsonl`; the old
-  copy stays. It only reads config dirs. The roots come from `archiveRoots()`: every profile, the default profile
-  (`~/.claude`) only while `CLAUNES_HOME` is unset, plus a smoke fixture. Try it with
+  copy stays. It only reads config dirs. The roots come from `archiveRoots()`: every live account (root id = account id), `~/.claude`
+  (as `claude-home`) only while `CLAUNES_HOME` is unset, plus a smoke fixture. Try it with
   `CLAUNES_HOME=$(mktemp -d) CLAUNES_ARCHIVE_FIXTURE_ROOT=<a copy of a config dir with projects/> npm run dev` and look
   in `$CLAUNES_HOME/archive`. A scratch `CLAUNES_HOME` never imports the real `~/.claude`; the real app does, once, in
   the background, and labels what predates the install `mixed` (decision 30).

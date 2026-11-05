@@ -161,6 +161,8 @@ export interface ArchiveFileRow {
   sessionId: string
   /** NULL for imported transcripts of unknown account (decision 30). */
   profileId: string | null
+  /** Slice 14a: the account (or `claude-home`) whose config dir the transcript came from. */
+  accountId?: string | null
   sourcePath: string
   archivePath: string
   version: number
@@ -174,6 +176,7 @@ export interface ArchiveFileRow {
 interface ArchiveFileDbRow {
   session_id: string
   profile_id: string | null
+  account_id: string | null
   source_path: string
   archive_path: string
   version: number
@@ -190,15 +193,16 @@ export function makeArchiveFilesRepo(cdb: ClaunesDb) {
     /** Same (source_path, version) replaces the row; a new version adds one (archive copies are never overwritten). */
     upsert(row: ArchiveFileRow): void {
       db.prepare(
-        `INSERT INTO archive_files (session_id, profile_id, source_path, archive_path, version, bytes_copied, source_size, source_mtime, compressed, copied_at)
-         VALUES (@session_id, @profile_id, @source_path, @archive_path, @version, @bytes_copied, @source_size, @source_mtime, @compressed, @copied_at)
+        `INSERT INTO archive_files (session_id, profile_id, account_id, source_path, archive_path, version, bytes_copied, source_size, source_mtime, compressed, copied_at)
+         VALUES (@session_id, @profile_id, @account_id, @source_path, @archive_path, @version, @bytes_copied, @source_size, @source_mtime, @compressed, @copied_at)
          ON CONFLICT(source_path, version) DO UPDATE SET
-           session_id = excluded.session_id, profile_id = excluded.profile_id, archive_path = excluded.archive_path,
+           session_id = excluded.session_id, profile_id = excluded.profile_id, account_id = excluded.account_id, archive_path = excluded.archive_path,
            bytes_copied = excluded.bytes_copied, source_size = excluded.source_size, source_mtime = excluded.source_mtime,
            compressed = excluded.compressed, copied_at = excluded.copied_at`
       ).run({
         session_id: row.sessionId,
         profile_id: row.profileId,
+        account_id: row.accountId ?? null,
         source_path: row.sourcePath,
         archive_path: row.archivePath,
         version: row.version,
@@ -218,6 +222,7 @@ export function makeArchiveFilesRepo(cdb: ClaunesDb) {
       return rows.map((r) => ({
         sessionId: r.session_id,
         profileId: r.profile_id,
+        accountId: r.account_id,
         sourcePath: r.source_path,
         archivePath: r.archive_path,
         version: r.version,

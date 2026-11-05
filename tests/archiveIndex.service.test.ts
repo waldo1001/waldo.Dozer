@@ -18,26 +18,76 @@ function transcript(id: string, word: string): string {
   return [userLine(`start ${word}`, { sessionId: id }), assistantLine([{ type: 'text', text: `answer ${word}` }], { sessionId: id }), toolResultLine(`output ${word}out`, 't1', { sessionId: id })].join('\n') + '\n'
 }
 
-describe('archiveRoots and the default profile', () => {
-  const profiles = () => [
-    { id: 'test-d', configDir: '/Users/x/.claude', isDefault: true },
-    { id: 'test-i', configDir: '/h/profiles/test-i/claude', isDefault: false }
-  ]
-  it('includes the default profile (~/.claude) when CLAUNES_HOME is not set', () => {
-    expect(archiveRoots({}, profiles)).toEqual([
-      { profileId: 'test-d', configDir: '/Users/x/.claude' },
-      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }
+describe('archiveRoots and ~/.claude', () => {
+  const accounts = () => [{ id: 'test-i', configDir: '/h/accounts/test-i/claude' }]
+  it('includes ~/.claude (as claude-home) when CLAUNES_HOME is not set', () => {
+    expect(archiveRoots({}, accounts, '/Users/x/.claude')).toEqual([
+      { profileId: 'test-i', configDir: '/h/accounts/test-i/claude' },
+      { profileId: 'claude-home', configDir: '/Users/x/.claude' }
     ])
   })
-  it('leaves the default profile out when CLAUNES_HOME is set, so a scratch home never imports the real folder', () => {
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch' }, profiles)).toEqual([{ profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }])
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch', [FIXTURE_ROOT_ENV]: '/tmp/f' }, profiles)).toEqual([
-      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' },
+  it('leaves ~/.claude out when CLAUNES_HOME is set, so a scratch home never imports the real folder', () => {
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch' }, accounts, '/Users/x/.claude')).toEqual([{ profileId: 'test-i', configDir: '/h/accounts/test-i/claude' }])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch', [FIXTURE_ROOT_ENV]: '/tmp/f' }, accounts, '/Users/x/.claude')).toEqual([
+      { profileId: 'test-i', configDir: '/h/accounts/test-i/claude' },
       { profileId: 'fixture', configDir: '/tmp/f' }
     ])
   })
-  it('an empty profile list stays empty without the default', () => {
-    expect(archiveRoots({}, () => [])).toEqual([])
+})
+
+describe('archive index and accounts (decision 62)', () => {
+  const A1 = '10000010-0000-4000-8000-000000000010'
+  const A2 = '10000011-0000-4000-8000-000000000011'
+  const A3 = '10000012-0000-4000-8000-000000000012'
+
+  it('stores the account id, attributes an account dir exact whatever its age, ~/.claude mixed, and filters by account', async () => {
+    const base = join(t.dir(), 'accounts')
+    const cfgA = join(base, 'acc-one', 'claude')
+    const cfgB = join(base, 'acc-two', 'claude')
+    const cfgHome = join(base, 'dot-claude')
+    write(join(proj(cfgA), `${A1}.jsonl`), transcript(A1, 'quokka'))
+    write(join(proj(cfgB), `${A2}.jsonl`), transcript(A2, 'quokka'))
+    write(join(proj(cfgHome), `${A3}.jsonl`), transcript(A3, 'quokka'))
+    for (const [cfg, id] of [[cfgA, A1], [cfgB, A2], [cfgHome, A3]] as const) setMtime(join(proj(cfg), `${id}.jsonl`), new Date('2026-01-01T00:00:00Z')) // all predate the install
+    const archive = join(base, 'archive')
+    const index = createArchiveIndex({ db: () => t.cdb(), archiveRoot: archive, accountIds: () => ['acc-one', 'acc-two'] })
+    const handle = await startArchiveCopy({
+      roots: () => [{ profileId: 'acc-one', configDir: cfgA }, { profileId: 'acc-two', configDir: cfgB }, { profileId: 'claude-home', configDir: cfgHome }],
+      archiveRoot: archive, onCopied: index.onCopied, onProgress: index.onImportProgress, onPass: index.onPass
+    })
+    await handle.background
+    await index.idle()
+
+    const sessions = makeSessionsRepo(t.cdb())
+    expect(sessions.get(A1)).toMatchObject({ accountId: 'acc-one' })
+    expect(sessions.get(A3)).toMatchObject({ accountId: 'claude-home' })
+    const all = search(t.cdb(), { text: 'quokkaout' })
+    expect(all.map((h) => [h.sessionId, h.accountId, h.attribution]).sort()).toEqual([[A1, 'acc-one', 'exact'], [A2, 'acc-two', 'exact'], [A3, 'claude-home', 'mixed']].sort())
+    expect(search(t.cdb(), { text: 'quokkaout', accountIds: ['acc-one'] }).map((h) => h.sessionId)).toEqual([A1])
+    expect(search(t.cdb(), { text: 'quokkaout', accountIds: ['acc-two', 'claude-home'] }).map((h) => h.sessionId).sort()).toEqual([A2, A3].sort())
+    expect(makeArchiveFilesRepo(t.cdb()).bySource(join(proj(cfgA), `${A1}.jsonl`))[0]).toMatchObject({ accountId: 'acc-one' })
+
+    await handle.stop()
+    await index.stop()
+  })
+
+  it('a session Claunes started keeps the row the manager wrote (profile and account); the indexer adds only derived data', async () => {
+    const base = join(t.dir(), 'accounts-live')
+    const cfg = join(base, 'acc-live', 'claude')
+    const id = '10000013-0000-4000-8000-000000000013'
+    write(join(proj(cfg), `${id}.jsonl`), transcript(id, 'bilby'))
+    makeSessionsRepo(t.cdb()).upsert({
+      id, profileId: 'profile-xyz', accountId: 'acc-live', projectPath: '/work/demo', title: 'mine', titleSource: 'first_message', origin: 'claunes', status: 'done', waitingKind: null, unread: false,
+      needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-03-01T10:00:00.000Z', endedAt: null, turns: 0
+    })
+    const archive = join(base, 'archive')
+    const index = createArchiveIndex({ db: () => t.cdb(), archiveRoot: archive, accountIds: () => ['acc-live'] })
+    const handle = await startArchiveCopy({ roots: () => [{ profileId: 'acc-live', configDir: cfg }], archiveRoot: archive, onCopied: index.onCopied, onProgress: index.onImportProgress, onPass: index.onPass })
+    await handle.background
+    await index.idle()
+    expect(makeSessionsRepo(t.cdb()).get(id)).toMatchObject({ profileId: 'profile-xyz', accountId: 'acc-live' })
+    await handle.stop()
+    await index.stop()
   })
 })
 

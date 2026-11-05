@@ -13,10 +13,14 @@ export const paths = {
   home: (env?: NodeJS.ProcessEnv) => claunesHome(env),
   profilesFile: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles.json'),
   profileConfigDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId, 'claude'),
+  /** Decision 62: an account's config dir (login, transcripts, .claude.json). Claunes writes nothing else into it. */
+  accountConfigDir: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'claude'),
+  /** Decision 63: the folder of one profile's injected setup (built by slice 14b). */
+  profileDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId),
   archive: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'archive'),
   retros: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'retros'),
   logs: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'logs'),
   database: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'claunes.db'),
-  /** Decision 10: the adopted default profile's config dir. */
+  /** Decision 65: `~/.claude`, the read-only setup source (items, settings, plugins, MCP servers) and an archive root. Never a session or login target. */
   defaultClaudeDir: () => join(homedir(), '.claude')
 }

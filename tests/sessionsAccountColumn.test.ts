@@ -40,12 +40,12 @@ describe('sessions.account_id (slice 14b, decision 62)', () => {
     expect(repo.get('s2')).not.toHaveProperty('accountId')
   })
 
-  it('migrates a database of the previous version in place and keeps its rows', () => {
+  it('migrates a database of the previous version in place and keeps its rows (14a backfills account_id from profile_id: a migrated profile and its account share an id)', () => {
     cdb = openDatabase(join(dir, 'c.db'), [migration001, migration002])
     cdb.db.prepare("INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('old', 'p1', '/w', 'claunes', 'idle', '2026-11-05T10:00:00.000Z')").run()
     migrate(cdb.db, ALL_MIGRATIONS)
     const row = cdb.db.prepare("SELECT id, profile_id, account_id FROM sessions WHERE id = 'old'").get()
-    expect(row).toEqual({ id: 'old', profile_id: 'p1', account_id: null })
+    expect(row).toEqual({ id: 'old', profile_id: 'p1', account_id: 'p1' })
   })
 
   it('is safe when another slice already added the column', () => {

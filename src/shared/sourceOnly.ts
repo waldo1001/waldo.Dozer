@@ -1,3 +1,7 @@
+/**
+ * DEPRECATED (slice 14a, decisions 65 and 72): there is no source-only profile any more; `~/.claude` is a plain read-only source and
+ * has no profile or account. Only the renderer still imports this file; slice 14c deletes it together with those imports.
+ */
 import type { Profile } from './contracts'
 
 /**

@@ -212,6 +212,8 @@ export type ContentBlock =
 export interface ArchiveSearchQuery {
   text: string
   profileIds?: ProfileId[]
+  /** Slice 14a (add-only): archive filter by account. */
+  accountIds?: AccountId[]
   projectPath?: string
   from?: IsoDate
   to?: IsoDate
@@ -222,6 +224,8 @@ export interface ArchiveSearchQuery {
 export interface ArchiveHit {
   sessionId: SessionId
   profileId: ProfileId | null
+  /** Slice 14a (add-only): the account whose config dir holds the transcript (an account id, or `claude-home` for `~/.claude`). */
+  accountId?: AccountId | null
   projectPath: string
   title: string
   startedAt: IsoDate
@@ -311,7 +315,11 @@ export interface ClaunesApi {
     /** Decision 63: the MCP servers a profile can select. */
     mcpServers(): Promise<McpServerOption[]>
   }
-  /** Superseded by `accounts` (decision 62); slice 14a removes it. */
+  /**
+   * REMOVED in slice 14a (decision 62): no main handler, not in `API_GROUPS`, so `api.auth` does not exist at runtime.
+   * The declaration stays only so the renderer still type-checks until slice 14c switches it to `accounts`; 14c deletes it.
+   * @deprecated use `accounts`.
+   */
   auth: {
     status(id: ProfileId): Promise<AccountStatus>
     /** Starts `claude auth login` for the profile; resolves when the CLI exits. */
@@ -320,6 +328,11 @@ export interface ClaunesApi {
     /** Slice 05 (add-only): the user has seen the account-change warning; clears `Profile.pendingAccountChange`. */
     acknowledgeAccountChange(id: ProfileId): Promise<void>
   }
+  /**
+   * REMOVED in slice 14a (decision 63: no sync, no drift): no main handler, not in `API_GROUPS`. Declaration kept only
+   * until slice 14c removes the old MCP section of the renderer, which deletes this and the three types above it.
+   * @deprecated use `accounts.mcpServers()`.
+   */
   mcp: {
     drift(): Promise<McpServerDrift[]>
     /** Copies one server from a source profile to target profiles through `claude mcp add-json`. */
@@ -379,9 +392,9 @@ export interface ClaunesEvents {
   /** Decision 62. */
   'account:auth': { accountId: AccountId; status: AccountStatus }
   'account:auth-output': { accountId: AccountId; text: string }
-  /** Superseded by `account:auth` (decision 62); slice 14a removes it. */
+  /** REMOVED in slice 14a: main never sends it. Declaration kept until 14c. @deprecated use `account:auth`. */
   'profile:auth': { profileId: ProfileId; status: AccountStatus }
-  /** Raw text of a running `claude auth login` (browser hint, pasted-code prompt), for the login dialog. */
+  /** REMOVED in slice 14a: main never sends it. Declaration kept until 14c. @deprecated use `account:auth-output`. */
   'profile:auth-output': { profileId: ProfileId; text: string }
   'archive:progress': ArchiveProgress
   /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */

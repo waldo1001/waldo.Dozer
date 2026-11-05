@@ -243,3 +243,9 @@ Claunes choices on top of that, all conservative and reversible (`src/main/setup
   setup, plugin, hook or MCP server starts for a title. A resume of a session whose profile was deleted gets the account env, the
   project's own settings and telemetry off, and a notice.
 - `sessions` never run on a config dir that is, or is inside, `~/.claude` (decision 65), whatever record points there.
+
+## Observed in slice 14a (CLI 2.1.318, packaged app, scratch `CLAUNES_HOME`, 2026-11-05)
+
+- `claude auth status --json` run with `CLAUDE_CONFIG_DIR` set to a fresh EMPTY directory exits 1 with `loggedIn: false`, so the account is
+  `needs_login`, and it creates `.claude.json`, `.claude.json.lock/` and `backups/` inside that directory. So an account folder
+  is empty only until the first status check; those files are `claude`'s own writes, not Claunes'.

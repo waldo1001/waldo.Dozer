@@ -168,6 +168,14 @@ describe('sessionsRepo', () => {
     expect(sessionsRepo.get('nope')).toBeUndefined()
   })
 
+  it('stores the account id (slice 14a) and leaves it out of the summary when unknown', () => {
+    const base = { id: 's9', profileId: 'p1', projectPath: '/x', title: 't', titleSource: 'first_message' as const, origin: 'claunes' as const, status: 'idle' as const, waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default' as const, startedAt: '2026-11-05T10:00:00.000Z', endedAt: null, turns: 0 }
+    sessionsRepo.upsert({ ...base, accountId: 'acc-1' })
+    expect(sessionsRepo.get('s9')?.accountId).toBe('acc-1')
+    sessionsRepo.upsert({ ...base, id: 's10' })
+    expect(sessionsRepo.get('s10')).not.toHaveProperty('accountId')
+  })
+
   it('upsert on the same id updates instead of duplicating', () => {
     sessionsRepo.upsert(summary())
     sessionsRepo.upsert(summary({ turns: 2, title: 'New' }))

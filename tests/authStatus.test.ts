@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkAccount, parseAuthStatus } from '../src/main/auth/status'
-import { FakeCli, LOGGED_IN_JSON, LOGGED_OUT_JSON, makeProfile } from './authFakes'
+import { FakeCli, LOGGED_IN_JSON, LOGGED_OUT_JSON, makeAccount } from './authFakes'
 
 describe('parseAuthStatus', () => {
   it('reads a logged-in answer with email, organisation and subscription', () => {
@@ -33,10 +33,10 @@ describe('parseAuthStatus', () => {
 describe('checkAccount', () => {
   const env = { CLAUDE_CONFIG_DIR: '/tmp/x' }
   const fixed = () => new Date('2026-11-05T10:00:00.000Z')
-  const run = (cli: FakeCli, profile = makeProfile(), warnings: string[] = []) =>
-    checkAccount(profile, { cli, env, settingsWarnings: () => warnings, now: fixed })
+  const run = (cli: FakeCli, account = makeAccount(), warnings: string[] = []) =>
+    checkAccount(account, { cli, env, settingsWarnings: () => warnings, now: fixed })
 
-  it('asks the CLI for the status of the profile config dir', async () => {
+  it('asks the CLI for the status of the account config dir', async () => {
     const cli = new FakeCli()
     await run(cli)
     expect(cli.runs).toHaveLength(1)
@@ -94,20 +94,20 @@ describe('checkAccount', () => {
   it('flags accountChanged only when a stored email differs from the current one (decision 40)', async () => {
     const cli = new FakeCli()
     cli.results = [{ code: 0, stdout: LOGGED_IN_JSON, stderr: '' }]
-    expect((await run(cli, makeProfile({ lastAccountEmail: 'other@example.com' }))).accountChanged).toBe(true)
-    expect((await run(cli, makeProfile({ lastAccountEmail: 'test.user@example.com' }))).accountChanged).toBe(false)
-    expect((await run(cli, makeProfile({ lastAccountEmail: null }))).accountChanged).toBe(false)
+    expect((await run(cli, makeAccount({ lastAccountEmail: 'other@example.com' }))).accountChanged).toBe(true)
+    expect((await run(cli, makeAccount({ lastAccountEmail: 'test.user@example.com' }))).accountChanged).toBe(false)
+    expect((await run(cli, makeAccount({ lastAccountEmail: null }))).accountChanged).toBe(false)
   })
 
   it('does not flag a change while logged out', async () => {
     const cli = new FakeCli()
     cli.results = [{ code: 1, stdout: LOGGED_OUT_JSON, stderr: '' }]
-    expect((await run(cli, makeProfile({ lastAccountEmail: 'other@example.com' }))).accountChanged).toBe(false)
+    expect((await run(cli, makeAccount({ lastAccountEmail: 'other@example.com' }))).accountChanged).toBe(false)
   })
 
   it('carries the settings warnings', async () => {
     const cli = new FakeCli()
-    const status = await run(cli, makeProfile(), ['apiKeyHelper is set'])
+    const status = await run(cli, makeAccount(), ['apiKeyHelper is set'])
     expect(status.warnings).toEqual(['apiKeyHelper is set'])
   })
 })

@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog } from 'electron'
-import { applyCleanupForProfile, cleanupOffers, dismissCleanupForProfile } from '../archive/cleanupOffer'
+import { applyCleanup, cleanupOffers, dismissCleanup } from '../archive/cleanupOffer'
 import { exportMarkdown, saveExport } from '../archive/export'
 import { getArchiveIndex } from '../archive/index/instance'
 import { search } from '../archive/index/search'
@@ -35,13 +35,9 @@ export function registerArchive(): void {
       const row = getDb().db.prepare('SELECT COUNT(DISTINCT source_path) AS n FROM archive_files').get() as { n: number }
       return { importedFiles: row.n, pendingFiles: 0, archiveBytes: 0, indexBytes: 0 }
     },
-    // Decision 31. Listing is read-only; only applyCleanup writes, and only the renderer's Apply button calls it.
-    cleanupOffers: async () => cleanupOffers(getProfileStore().list()),
-    applyCleanup: async (profileId) => {
-      applyCleanupForProfile(getProfileStore(), parseId(profileId, 'profile id'))
-    },
-    dismissCleanup: async (profileId) => {
-      dismissCleanupForProfile(getProfileStore(), parseId(profileId, 'profile id'))
-    }
+    // Decision 31 no longer applies (decisions 62 and 63): nothing is offered and nothing is written to a config dir.
+    cleanupOffers: async () => cleanupOffers(),
+    applyCleanup: async (profileId) => applyCleanup(parseId(profileId, 'profile id')),
+    dismissCleanup: async (profileId) => dismissCleanup(parseId(profileId, 'profile id'))
   })
 }

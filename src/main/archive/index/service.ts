@@ -26,6 +26,8 @@ export interface ArchiveIndexOptions {
   emitEveryMs?: number
   /** Slice length, yield function and the like; see IndexOptions. */
   index?: IndexOptions
+  /** Slice 14a: every account id ever stored (deleted ones too). A copy from one of their config dirs is attributed `exact` (decision 62). */
+  accountIds?: () => Iterable<string>
 }
 
 export interface ArchiveIndex {
@@ -124,7 +126,7 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
             const sig = signature(entry, where.profileId, where.sessionId)
             if (mirrored.get(key) === sig) continue
             repo.upsert({
-              sessionId: where.sessionId, profileId: where.profileId, sourcePath, archivePath: entry.archivePath, version: entry.version,
+              sessionId: where.sessionId, profileId: where.profileId, accountId: where.profileId, sourcePath, archivePath: entry.archivePath, version: entry.version,
               bytesCopied: entry.bytesCopied, sourceSize: entry.sourceSize, sourceMtime: entry.sourceMtime, compressed: entry.compressed,
               copiedAt: entry.copiedAt
             })
@@ -160,8 +162,8 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
         await indexFile(
           options.db(),
           {
-            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId,
-            attribution: attributionFor(where.profileId, entry.sourceMtime, manifest!.createdAt), size: entry.bytesCopied, sourceMtime: entry.sourceMtime
+            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId, accountId: where.profileId,
+            attribution: attributionFor(where.profileId, entry.sourceMtime, manifest!.createdAt, options.accountIds ? new Set(options.accountIds()) : undefined), size: entry.bytesCopied, sourceMtime: entry.sourceMtime
           },
           { ...options.index, shouldStop: () => stopped }
         )

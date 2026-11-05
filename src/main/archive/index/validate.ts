@@ -28,6 +28,13 @@ export function parseSearchQuery(value: unknown): ArchiveSearchQuery {
     }
     query.profileIds = profileIds as string[]
   }
+  const accountIds = value['accountIds']
+  if (accountIds !== undefined && accountIds !== null) {
+    if (!Array.isArray(accountIds) || accountIds.length > 100 || accountIds.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 200)) {
+      throw new Error('Invalid account ids')
+    }
+    query.accountIds = accountIds as string[]
+  }
   const projectPath = optionalString(value['projectPath'], 'project path', 4000)
   if (projectPath !== undefined) query.projectPath = projectPath
   const from = optionalString(value['from'], 'from date', 64)

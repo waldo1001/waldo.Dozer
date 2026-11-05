@@ -1,15 +1,13 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { prepareConfigDir } from '../src/main/profiles/configDir'
-import { deleteProfile } from '../src/main/profiles/delete'
+import { deleteAccount, deleteProfile } from '../src/main/profiles/delete'
 import { ProfileError, ProfileStore } from '../src/main/profiles/store'
 
 let home: string
 let env: NodeJS.ProcessEnv
 let store: ProfileStore
-let fakeClaude: string
 const trashed: string[] = []
 const trash = async (p: string) => {
   trashed.push(p)
@@ -18,86 +16,127 @@ const trash = async (p: string) => {
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-delete-')))
   env = { CLAUNES_HOME: home }
-  fakeClaude = join(home, 'fake-dot-claude')
-  mkdirSync(join(fakeClaude, 'skills'), { recursive: true })
-  writeFileSync(join(fakeClaude, 'skills', 'keep.md'), 'keep')
-  store = new ProfileStore(join(home, 'profiles.json'), { env })
+  store = new ProfileStore(join(home, 'profiles.json'), { env, sourceDir: join(home, 'fake-dot-claude') })
   trashed.length = 0
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-const deps = (busy = false) => ({ store, isBusy: () => busy, trash, env })
+const profileDeps = (busy = false) => ({ store, isBusy: () => busy, trash, env })
+const accountDeps = (busy = false) => ({ store, isBusy: () => busy, trash, env })
 
-describe('deleteProfile (decision 19)', () => {
-  it('refuses the default profile', async () => {
-    const d = store.ensureDefault(fakeClaude)
-    await expect(deleteProfile(d.id, deps())).rejects.toThrow(/default/i)
+describe('deleteAccount (decision 62)', () => {
+  it('refuses while a live profile is attached and names it', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    store.create({ name: 'Test-A', color: '#336699', icon: 'A', accountId: a.id })
+    await expect(deleteAccount(a.id, accountDeps())).rejects.toThrow(/Test-A/)
     expect(trashed).toEqual([])
-    expect(store.get(d.id)).toBeDefined()
+    expect(store.getAccount(a.id)).toBeDefined()
   })
 
-  it('refuses a busy profile', async () => {
-    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
-    await expect(deleteProfile(p.id, deps(true))).rejects.toThrow(/session/i)
+  it('refuses while a session of the account runs', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    await expect(deleteAccount(a.id, accountDeps(true))).rejects.toThrow(/session/i)
     expect(trashed).toEqual([])
-    expect(store.get(p.id)).toBeDefined()
+    expect(store.getAccount(a.id)).toBeDefined()
   })
 
-  it('refuses an unknown profile', async () => {
-    await expect(deleteProfile('nope', deps())).rejects.toThrow(ProfileError)
+  it('refuses an unknown account', async () => {
+    await expect(deleteAccount('nope', accountDeps())).rejects.toThrow(ProfileError)
   })
 
-  it('refuses a profile other profiles still share from', async () => {
-    const src = store.create({ name: 'Test-S', color: '#336699', icon: 'S' })
-    store.create({ name: 'Test-T', color: '#336699', icon: 'T', shareFromId: src.id, sharedItems: ['skills'] })
-    await expect(deleteProfile(src.id, deps())).rejects.toThrow(/Test-T/)
-    expect(trashed).toEqual([])
+  it('moves the account folder (login and transcripts included) to the Trash and marks it deleted', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    writeFileSync(join(a.configDir, '.claude.json'), '{}')
+    await deleteAccount(a.id, accountDeps())
+    expect(trashed).toEqual([join(home, 'accounts', a.id)])
+    expect(store.getAccount(a.id)).toBeUndefined()
   })
 
-  it('unlinks shared items first, trashes the profile folder, marks deleted, leaves the source untouched', async () => {
-    const d = store.ensureDefault(fakeClaude)
-    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A', shareFromId: d.id, sharedItems: ['skills'] })
-    prepareConfigDir(p, store)
-    expect(lstatSync(join(p.configDir, 'skills')).isSymbolicLink()).toBe(true)
-    writeFileSync(join(p.configDir, 'own.txt'), 'own')
-
-    let linkedWhenTrashed: boolean | undefined
-    await deleteProfile(p.id, {
-      ...deps(),
-      trash: async (path) => {
-        linkedWhenTrashed = existsSync(join(p.configDir, 'skills'))
-        trashed.push(path)
-      }
-    })
-
-    expect(trashed).toEqual([join(home, 'profiles', p.id)])
-    expect(linkedWhenTrashed).toBe(false)
-    expect(store.get(p.id)).toBeUndefined()
-    expect(store.list().map((x) => x.id)).toEqual([d.id])
-    expect(readFileSync(join(fakeClaude, 'skills', 'keep.md'), 'utf8')).toBe('keep')
+  it('a profile that is already deleted no longer blocks it', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A', accountId: a.id })
+    store.markDeleted(p.id)
+    await deleteAccount(a.id, accountDeps())
+    expect(store.getAccount(a.id)).toBeUndefined()
   })
 
-  it('keeps the profile when the trash fails', async () => {
-    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
-    mkdirSync(p.configDir, { recursive: true })
+  it('keeps the account when the trash fails', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
     await expect(
-      deleteProfile(p.id, {
-        ...deps(),
+      deleteAccount(a.id, {
+        ...accountDeps(),
         trash: async () => {
           throw new Error('no trash')
         }
       })
     ).rejects.toThrow('no trash')
-    expect(store.get(p.id)).toBeDefined()
-    rmSync(p.configDir, { recursive: true, force: true })
+    expect(store.getAccount(a.id)).toBeDefined()
   })
 
-  it('refuses a profile whose config dir lies outside the Claunes home', async () => {
-    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
-    // simulate a hand-edited profiles.json pointing somewhere real
-    const tampered = { ...p, configDir: fakeClaude }
-    ;(store as unknown as { data: { profiles: unknown[] } }).data.profiles = [tampered]
-    await expect(deleteProfile(p.id, deps())).rejects.toThrow(/outside/i)
+  it('a migrated account (config dir under profiles/<id>/claude) moves only that config dir', async () => {
+    const dir = join(home, 'profiles', 'old', 'claude')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(home, 'profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: 'old', name: 'Test-Old', color: '#336699', icon: 'O', configDir: dir, isDefault: false, shareFromId: null, sharedItems: [], defaultModel: null, defaultPermissionMode: 'default', telemetryEnabled: true, lastAccountEmail: null, lastAuthState: 'unknown', lastAuthCheckedAt: null, createdAt: '2026-11-05T00:00:00.000Z', deletedAt: null }] }))
+    const migrated = new ProfileStore(join(home, 'profiles.json'), { env })
+    migrated.markDeleted('old')
+    await deleteAccount('old', { store: migrated, isBusy: () => false, trash, env })
+    expect(trashed).toEqual([dir])
+  })
+
+  it('refuses a config dir outside the Claunes home', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    ;(store as unknown as { data: { accounts: Array<{ configDir: string }> } }).data.accounts[0]!.configDir = join(tmpdir(), 'somewhere-real')
+    await expect(deleteAccount(a.id, accountDeps())).rejects.toThrow(/outside/i)
     expect(trashed).toEqual([])
+  })
+})
+
+describe('deleteProfile (decision 19, after 62)', () => {
+  it('refuses a busy profile and an unknown one', async () => {
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
+    await expect(deleteProfile(p.id, profileDeps(true))).rejects.toThrow(/session/i)
+    await expect(deleteProfile('nope', profileDeps())).rejects.toThrow(ProfileError)
+    expect(trashed).toEqual([])
+    expect(store.get(p.id)).toBeDefined()
+  })
+
+  it('moves profiles/<id> (the injected setup, slice 14b) to the Trash when it exists and marks the profile deleted', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A', accountId: a.id })
+    mkdirSync(join(home, 'profiles', p.id, 'setup'), { recursive: true })
+    await deleteProfile(p.id, profileDeps())
+    expect(trashed).toEqual([join(home, 'profiles', p.id)])
+    expect(store.get(p.id)).toBeUndefined()
+    // the account and its login stay
+    expect(store.getAccount(a.id)).toBeDefined()
+    expect(existsSync(a.configDir)).toBe(true)
+  })
+
+  it('with no setup folder yet, nothing is moved', async () => {
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
+    await deleteProfile(p.id, profileDeps())
+    expect(trashed).toEqual([])
+    expect(store.get(p.id)).toBeUndefined()
+  })
+
+  it('a migrated profile folder still holds the account config dir: only the other entries move, the login stays', async () => {
+    const dir = join(home, 'profiles', 'old', 'claude')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '.credentials.json'), 'LOGIN')
+    mkdirSync(join(home, 'profiles', 'old', 'setup'), { recursive: true })
+    writeFileSync(join(home, 'profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: 'old', name: 'Test-Old', color: '#336699', icon: 'O', configDir: dir, isDefault: false, shareFromId: null, sharedItems: [], defaultModel: null, defaultPermissionMode: 'default', telemetryEnabled: true, lastAccountEmail: null, lastAuthState: 'unknown', lastAuthCheckedAt: null, createdAt: '2026-11-05T00:00:00.000Z', deletedAt: null }] }))
+    const migrated = new ProfileStore(join(home, 'profiles.json'), { env })
+    await deleteProfile('old', { store: migrated, isBusy: () => false, trash, env })
+    expect(trashed).toEqual([join(home, 'profiles', 'old', 'setup')])
+    expect(readFileSync(join(dir, '.credentials.json'), 'utf8')).toBe('LOGIN')
+    expect(migrated.get('old')).toBeUndefined()
+    expect(migrated.getAccount('old')).toBeDefined()
+  })
+
+  it('keeps the profile when the trash fails', async () => {
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A' })
+    mkdirSync(join(home, 'profiles', p.id), { recursive: true })
+    await expect(deleteProfile(p.id, { ...profileDeps(), trash: async () => { throw new Error('no trash') } })).rejects.toThrow('no trash')
+    expect(store.get(p.id)).toBeDefined()
   })
 })

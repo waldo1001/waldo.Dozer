@@ -23,6 +23,7 @@ interface RankedRow {
 interface SessionRow {
   id: string
   profile_id: string | null
+  account_id: string | null
   project_path: string
   title: string
   started_at: string
@@ -62,6 +63,10 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
     }
     if (named.length < query.profileIds.length) parts.push('s.profile_id IS NULL')
     where.push(`(${parts.join(' OR ')})`)
+  }
+  if (query.accountIds && query.accountIds.length > 0) {
+    where.push(`s.account_id IN (${query.accountIds.map(() => '?').join(', ')})`)
+    params.push(...query.accountIds)
   }
   if (query.projectPath) {
     where.push('s.project_path = ?')
@@ -104,7 +109,7 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
   if (page.length === 0) return []
   const snippetStmt = db.prepare(`SELECT snippet(session_fts, 2, '[[', ']]', '…', 12) AS snip FROM session_fts WHERE session_fts MATCH ? AND rowid = ?`)
   const sessionStmt = db.prepare(
-    `SELECT s.id, s.profile_id, s.project_path, s.title, s.started_at, s.ended_at, s.turns, s.attribution,
+    `SELECT s.id, s.profile_id, s.account_id, s.project_path, s.title, s.started_at, s.ended_at, s.turns, s.attribution,
             (SELECT i.source_path FROM index_state i WHERE i.session_id = s.id ORDER BY i.ord LIMIT 1) AS source_path
      FROM sessions s WHERE s.id = ?`
   )
@@ -116,6 +121,7 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
     hits.push({
       sessionId: s.id,
       profileId: s.profile_id,
+      accountId: s.account_id,
       projectPath: s.project_path,
       title: s.title,
       startedAt: s.started_at,

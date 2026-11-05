@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuthService } from '../src/main/auth/service'
 import { handleAuthFailure } from '../src/main/overview/authFailure'
 import { isAuthFailureText } from '../src/main/sessions/authError'
-import { FakeCli, LOGGED_IN_JSON, makeProfile } from './authFakes'
+import { FakeCli, LOGGED_IN_JSON, makeAccount } from './authFakes'
 
 describe('isAuthFailureText', () => {
   it('recognizes the observed failure and its relatives', () => {
@@ -27,7 +27,7 @@ describe('isAuthFailureText', () => {
 })
 
 describe('handleAuthFailure', () => {
-  it('rechecks the profile and then forces needs_login', async () => {
+  it('rechecks the account and then forces needs_login', async () => {
     const order: string[] = []
     const auth = {
       recheck: vi.fn(async (id: string) => {
@@ -58,15 +58,15 @@ describe('AuthService.markNeedsLogin', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
   function setup() {
-    const profile = makeProfile({ id: 'p1', configDir: dir })
+    const account = makeAccount({ id: 'p1', configDir: dir })
     const cli = new FakeCli()
     const emitStatus = vi.fn()
     const persist = vi.fn()
-    const service = createAuthService({ profiles: () => [profile], persist, emitStatus, emitOutput: vi.fn(), cli, baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' }, log: vi.fn(), interval: 3_600_000 })
+    const service = createAuthService({ accounts: () => [account], persist, emitStatus, emitOutput: vi.fn(), cli, baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' }, log: vi.fn(), interval: 3_600_000 })
     return { service, cli, emitStatus, persist }
   }
 
-  it('makes the profile needs_login (stored and emitted) although `claude auth status` still says logged in', async () => {
+  it('makes the account needs_login (stored and emitted) although `claude auth status` still says logged in', async () => {
     const { service, cli, emitStatus, persist } = setup()
     cli.results = [{ code: 0, stdout: LOGGED_IN_JSON, stderr: '' }]
     expect((await service.status('p1')).state).toBe('logged_in')
@@ -89,11 +89,11 @@ describe('AuthService.markNeedsLogin', () => {
     expect((await service.status('p1')).state).toBe('logged_in')
   })
 
-  it('leaves other profiles alone', async () => {
-    const p1 = makeProfile({ id: 'p1', configDir: dir })
-    const p2 = makeProfile({ id: 'p2', configDir: dir })
+  it('leaves other accounts alone', async () => {
+    const p1 = makeAccount({ id: 'p1', configDir: dir })
+    const p2 = makeAccount({ id: 'p2', configDir: dir })
     const cli = new FakeCli()
-    const service = createAuthService({ profiles: () => [p1, p2], persist: vi.fn(), emitStatus: vi.fn(), emitOutput: vi.fn(), cli, baseEnv: { PATH: '/usr/bin' }, log: vi.fn(), interval: 3_600_000 })
+    const service = createAuthService({ accounts: () => [p1, p2], persist: vi.fn(), emitStatus: vi.fn(), emitOutput: vi.fn(), cli, baseEnv: { PATH: '/usr/bin' }, log: vi.fn(), interval: 3_600_000 })
     service.markNeedsLogin('p1')
     expect((await service.status('p2')).state).toBe('logged_in')
   })

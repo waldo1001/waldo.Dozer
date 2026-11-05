@@ -2,10 +2,12 @@ import type { Migration } from '../migrate'
 import { migration001 } from './001_initial'
 import { migration002 } from './002_archive_fts'
 import { migration003 } from './003_session_account'
+import { migration004 } from './004_account_backfill'
 
 /** Strictly increasing by version. Slice 10 added `002_archive_fts.ts` here. */
 export const ALL_MIGRATIONS: readonly Migration[] = [
   migration001,
   migration002,
-  migration003
+  migration003,
+  migration004
 ]

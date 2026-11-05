@@ -8,26 +8,27 @@ import { append, line, makeConfigDir, setMtime, useScratch } from './archiveCopy
 const s = useScratch()
 
 describe('archiveRoots', () => {
-  it('is empty by default: no profile list, no roots', () => {
-    expect(archiveRoots({})).toEqual([])
-    expect(archiveRoots({ HOME: '/Users/x' })).toEqual([])
+  it('without CLAUNES_HOME and without accounts the only root is ~/.claude; with CLAUNES_HOME nothing', () => {
+    expect(archiveRoots({}, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: '/Users/x/.claude' }])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' })).toEqual([])
   })
-  it('takes the profile store roots, the default profile included when CLAUNES_HOME is unset (slice 10)', () => {
-    const profiles = () => [
-      { id: 'test-d', configDir: '/Users/x/.claude', isDefault: true },
-      { id: 'test-i', configDir: '/h/profiles/test-i/claude', isDefault: false }
-    ]
-    expect(archiveRoots({}, profiles)).toEqual([
-      { profileId: 'test-d', configDir: '/Users/x/.claude' },
-      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }
+  it('takes every live account config dir under the account id, and ~/.claude only when CLAUNES_HOME is unset (decisions 62 and 65)', () => {
+    const accounts = () => [{ id: 'acc-1', configDir: '/h/accounts/acc-1/claude' }, { id: 'acc-2', configDir: '/h/accounts/acc-2/claude' }]
+    expect(archiveRoots({}, accounts, '/Users/x/.claude')).toEqual([
+      { profileId: 'acc-1', configDir: '/h/accounts/acc-1/claude' },
+      { profileId: 'acc-2', configDir: '/h/accounts/acc-2/claude' },
+      { profileId: 'claude-home', configDir: '/Users/x/.claude' }
     ])
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, profiles)).toEqual([{ profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, accounts, '/Users/x/.claude')).toEqual([
+      { profileId: 'acc-1', configDir: '/h/accounts/acc-1/claude' },
+      { profileId: 'acc-2', configDir: '/h/accounts/acc-2/claude' }
+    ])
   })
-  it('survives a throwing profile list', () => {
-    expect(archiveRoots({}, () => { throw new Error('boom') })).toEqual([])
+  it('survives a throwing account list', () => {
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, () => { throw new Error('boom') })).toEqual([])
   })
   it('honours the fixture root only together with CLAUNES_HOME', () => {
-    expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f' })).toEqual([])
+    expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f' }, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: '/Users/x/.claude' }])
     expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f', CLAUNES_HOME: '/tmp/h' })).toEqual([{ profileId: 'fixture', configDir: '/tmp/f' }])
   })
 })

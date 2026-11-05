@@ -1,46 +1,42 @@
-import { isSourceOnly } from '../../shared/sourceOnly'
-import type { AccountStatus, PendingAccountChange, Profile, ProfileId } from '../../shared/contracts'
+import type { Account, AccountId, AccountStatus, PendingAccountChange } from '../../shared/contracts'
 
 export const AUTH_CHECK_INTERVAL_MS = 15 * 60_000
 
-export type AuthFieldsToPersist = Pick<Profile, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt'> & {
-  /** Slice 05: set when a check sees the account change, null when it is acknowledged; absent = leave as stored. */
+export type AuthFieldsToPersist = Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt'> & {
+  /** Set when a check sees the account change, null when it is acknowledged; absent = leave as stored. */
   pendingAccountChange?: PendingAccountChange | null
 }
 
 export interface AuthMonitorOptions {
-  profiles: () => Profile[]
-  check: (profile: Profile) => Promise<AccountStatus>
-  onStatus: (profileId: ProfileId, status: AccountStatus) => void
-  /** Slice 02's store provides this; until it is merged the caller passes a no-op. */
-  persist: (profileId: ProfileId, fields: AuthFieldsToPersist) => void
+  accounts: () => Account[]
+  check: (account: Account) => Promise<AccountStatus>
+  onStatus: (accountId: AccountId, status: AccountStatus) => void
+  /** The profile store writes the auth fields back to the account. */
+  persist: (accountId: AccountId, fields: AuthFieldsToPersist) => void
   interval?: number
-  onError?: (profileId: ProfileId, error: unknown) => void
+  onError?: (accountId: AccountId, error: unknown) => void
 }
 
 export interface AuthMonitor {
   checkAll(): Promise<void>
-  /** Decision 18: the session manager calls this on an auth error. Resolves null for an unknown or deleted profile. */
-  recheck(profileId: ProfileId): Promise<AccountStatus | null>
+  /** Decision 18: the session manager calls this on an auth error. Resolves null for an unknown or deleted account. */
+  recheck(accountId: AccountId): Promise<AccountStatus | null>
   /** Stores, persists and reports a status obtained elsewhere (the login flow), exactly like a scheduled check. */
-  record(profile: Profile, status: AccountStatus, options?: { forgetEmail?: boolean; clearAccountChange?: boolean }): void
-  /** Slice 05: the user has seen the account-change warning. Clears the stored flag and reports the cleared status. */
-  acknowledge(profileId: ProfileId): void
-  getLastStatus(profileId: ProfileId): AccountStatus | null
+  record(account: Account, status: AccountStatus, options?: { forgetEmail?: boolean; clearAccountChange?: boolean }): void
+  /** The user has seen the account-change warning. Clears the stored flag and reports the cleared status. */
+  acknowledge(accountId: AccountId): void
+  getLastStatus(accountId: AccountId): AccountStatus | null
   stop(): void
 }
 
-/** Decision 60: a source-only profile (Terminal on ~/.claude) is never checked, logged in or logged out by Claunes. */
-export const isCheckable = (profile: Profile): boolean => profile.deletedAt === null && !isSourceOnly(profile)
-
-/** Decision 18: checks all live profiles now and every `interval`; running sessions are never touched. */
+/** Decision 18: checks all live accounts now and every `interval`; running sessions are never touched. */
 export function startAuthMonitor(options: AuthMonitorOptions): AuthMonitor {
-  const last = new Map<ProfileId, AccountStatus>()
-  const live = (): Profile[] => options.profiles().filter(isCheckable)
+  const last = new Map<AccountId, AccountStatus>()
+  const live = (): Account[] => options.accounts().filter((a) => a.deletedAt === null)
 
-  function record(profile: Profile, status: AccountStatus, recordOptions: { forgetEmail?: boolean; clearAccountChange?: boolean } = {}): void {
-    // Re-read the stored profile: an acknowledge that happened while this check was running must win.
-    const stored = live().find((p) => p.id === profile.id) ?? profile
+  function record(account: Account, status: AccountStatus, recordOptions: { forgetEmail?: boolean; clearAccountChange?: boolean } = {}): void {
+    // Re-read the stored account: an acknowledge that happened while this check was running must win.
+    const stored = live().find((a) => a.id === account.id) ?? account
     let pending: PendingAccountChange | null = recordOptions.clearAccountChange ? null : (stored.pendingAccountChange ?? null)
     let patch: PendingAccountChange | null | undefined = recordOptions.clearAccountChange ? null : undefined
     if (!recordOptions.clearAccountChange && status.accountChanged && status.email !== null) {
@@ -48,25 +44,25 @@ export function startAuthMonitor(options: AuthMonitorOptions): AuthMonitor {
       pending = { from: pending?.from ?? stored.lastAccountEmail ?? 'unknown', to: status.email, since: pending?.since ?? status.checkedAt }
       patch = pending
     }
-    // Sticky (slice 05): stays reported until acknowledged, but only while there is a login to be wrong about.
+    // Sticky: stays reported until acknowledged, but only while there is a login to be wrong about.
     const reported: AccountStatus = { ...status, accountChanged: status.state === 'logged_in' && (status.accountChanged || pending !== null) }
-    last.set(profile.id, reported)
-    options.persist(profile.id, {
-      lastAccountEmail: recordOptions.forgetEmail ? null : (status.email ?? profile.lastAccountEmail),
+    last.set(account.id, reported)
+    options.persist(account.id, {
+      lastAccountEmail: recordOptions.forgetEmail ? null : (status.email ?? account.lastAccountEmail),
       lastAuthState: status.state,
       lastAuthCheckedAt: status.checkedAt,
       ...(patch !== undefined ? { pendingAccountChange: patch } : {})
     })
-    options.onStatus(profile.id, reported)
+    options.onStatus(account.id, reported)
   }
 
-  async function checkOne(profile: Profile): Promise<AccountStatus | null> {
+  async function checkOne(account: Account): Promise<AccountStatus | null> {
     try {
-      const status = await options.check(profile)
-      record(profile, status)
+      const status = await options.check(account)
+      record(account, status)
       return status
     } catch (error) {
-      options.onError?.(profile.id, error)
+      options.onError?.(account.id, error)
       return null
     }
   }
@@ -80,28 +76,28 @@ export function startAuthMonitor(options: AuthMonitorOptions): AuthMonitor {
 
   return {
     checkAll,
-    async recheck(profileId) {
-      const profile = live().find((p) => p.id === profileId)
-      return profile ? checkOne(profile) : null
+    async recheck(accountId) {
+      const account = live().find((a) => a.id === accountId)
+      return account ? checkOne(account) : null
     },
     record,
-    acknowledge(profileId) {
-      const profile = live().find((p) => p.id === profileId)
-      if (!profile) return
-      options.persist(profileId, {
-        lastAccountEmail: profile.lastAccountEmail,
-        lastAuthState: profile.lastAuthState,
-        lastAuthCheckedAt: profile.lastAuthCheckedAt,
+    acknowledge(accountId) {
+      const account = live().find((a) => a.id === accountId)
+      if (!account) return
+      options.persist(accountId, {
+        lastAccountEmail: account.lastAccountEmail,
+        lastAuthState: account.lastAuthState,
+        lastAuthCheckedAt: account.lastAuthCheckedAt,
         pendingAccountChange: null
       })
-      const previous = last.get(profileId)
+      const previous = last.get(accountId)
       if (previous) {
         const cleared = { ...previous, accountChanged: false }
-        last.set(profileId, cleared)
-        options.onStatus(profileId, cleared)
+        last.set(accountId, cleared)
+        options.onStatus(accountId, cleared)
       }
     },
-    getLastStatus: (profileId) => last.get(profileId) ?? null,
+    getLastStatus: (accountId) => last.get(accountId) ?? null,
     stop: () => clearInterval(timer)
   }
 }

@@ -1,9 +1,9 @@
-import type { AccountStatus, Profile } from '../../shared/contracts'
+import type { Account, AccountStatus } from '../../shared/contracts'
 import type { CliRunner } from '../platform/cli'
 
 export interface AuthDeps {
   cli: CliRunner
-  /** Already built with buildSessionEnv() for this profile. */
+  /** Already built with buildSessionEnv() for this account. */
   env: Record<string, string>
   settingsWarnings: () => string[]
   now?: () => Date
@@ -53,10 +53,10 @@ export function errorStatus(deps: Pick<AuthDeps, 'now' | 'settingsWarnings'>, me
 }
 
 /**
- * Decision 17/18/40. NOTE (observed, CLI 2.1.318): a logged-out `auth status --json` prints valid JSON and exits 1,
+ * Decision 17/18/40 (per account since decision 62). NOTE (observed, CLI 2.1.318): a logged-out `auth status --json` prints valid JSON and exits 1,
  * so the JSON wins over the exit code; `error` is only for output that is not the status JSON.
  */
-export async function checkAccount(profile: Profile, deps: AuthDeps): Promise<AccountStatus> {
+export async function checkAccount(account: Account, deps: AuthDeps): Promise<AccountStatus> {
   const now = deps.now ?? (() => new Date())
   const result = await deps.cli.run(['auth', 'status', '--json'], deps.env)
   if (result.code === null) return errorStatus(deps, tail(result.stderr) || 'claude auth status did not finish (timed out or could not start)')
@@ -72,7 +72,7 @@ export async function checkAccount(profile: Profile, deps: AuthDeps): Promise<Ac
     organization: parsed.organization,
     subscriptionType: parsed.subscriptionType,
     checkedAt: now().toISOString(),
-    accountChanged: parsed.loggedIn && parsed.email !== null && profile.lastAccountEmail !== null && parsed.email !== profile.lastAccountEmail,
+    accountChanged: parsed.loggedIn && parsed.email !== null && account.lastAccountEmail !== null && parsed.email !== account.lastAccountEmail,
     warnings: deps.settingsWarnings()
   }
 }

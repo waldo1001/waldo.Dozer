@@ -124,6 +124,16 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 66 | Existing data | Profiles made before 62 become one account (keeping their config dir, login and transcripts) plus one attached profile with the same name; symlinks Claunes made in those config dirs are removed (symlinks only). The old `~/.claude` profile record is dropped. | Only test homes have such data today. Decided by Claude. | 2026-11-05 |
 | 67 | Smoke runs | Every launch of the app for a check passes `--user-data-dir` in the scratch folder. | A smoke run once shared the real app's Chromium data. | 2026-11-05 |
 
+## Added by slice 14a (decided by Claude, conservative and reversible)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 68 | Migrated account ids | A v1 profile becomes an account with the SAME id as the profile (and keeps its config dir), plus the same profile attached to it. A profile that shared from `~/.claude` keeps its item list; one that shared from another Claunes profile shares nothing (the source is `~/.claude` now). | The archive folder `<archive>/<id>`, `sessions.profile_id` and `archive_files.profile_id` stay valid, nothing is copied twice, and migration 003 can backfill `account_id` from `profile_id`. | 2026-11-05 |
+| 69 | cleanupPeriodDays offer retired | `archive.cleanupOffers()` returns `[]` and Apply / No thanks are refused. Supersedes 31 and 54. | `~/.claude` is a source only (65) and an account's user settings are not read by sessions (63), so there is nothing to write. | 2026-11-05 |
+| 70 | Archive root ids and attribution | Account dirs are archive roots under the account id and attributed `exact` whatever the age; `~/.claude` is the root `claude-home`, always `mixed`, and only while `CLAUNES_HOME` is unset. `ArchiveRoot.profileId` holds this root id. | Follows 30, 62 and 65. | 2026-11-05 |
+| 71 | Profile folder on delete | `profiles/<id>` goes to the Trash, except an entry that is or holds a live account's config dir (a migrated account lives in `profiles/<id>/claude`). | A profile delete must never take a login with it. | 2026-11-05 |
+| 72 | Removed contract surface | `auth` and `mcp` leave `API_GROUPS` and main, and `profiles.ensureDefault` throws, in 14a; their TypeScript declarations stay marked deprecated so the unchanged renderer still type-checks, and 14c deletes them. `shared/sourceOnly.ts` stays until 14b/14c remove their last imports. | A red `npm run typecheck` cannot land (decision 43). | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.

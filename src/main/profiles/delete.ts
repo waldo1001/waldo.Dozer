@@ -1,38 +1,70 @@
-import { existsSync } from 'node:fs'
-import { join, relative, isAbsolute } from 'node:path'
-import type { ProfileId } from '../../shared/contracts'
+import { existsSync, readdirSync } from 'node:fs'
+import { isAbsolute, join, relative } from 'node:path'
+import type { AccountId, ProfileId } from '../../shared/contracts'
 import { paths } from '../platform/paths'
-import { applyLinks, inspectPath, planLinks } from './links'
 import { ProfileError, type ProfileStore } from './store'
 
-export interface DeleteDeps {
+export interface DeleteDeps<Id extends string> {
   store: ProfileStore
-  isBusy: (id: ProfileId) => boolean
+  isBusy: (id: Id) => boolean
   /** Moves a path to the Trash. Injected so tests never use the real one. */
   trash: (path: string) => Promise<void>
   env?: NodeJS.ProcessEnv
 }
 
-/** Decision 19: refuse while sessions run, unlink shared items, move the profile folder to the Trash, mark deleted. */
-export async function deleteProfile(id: ProfileId, { store, isBusy, trash, env }: DeleteDeps): Promise<void> {
+const inside = (parent: string, child: string): boolean => {
+  const rel = relative(parent, child)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+}
+
+/**
+ * Decision 62: an account can go when no live profile uses it and none of its sessions runs. Its config dir (login,
+ * transcripts) moves to the Trash: the whole `accounts/<id>` folder, or, for an account migrated from a v1 profile
+ * (decision 66), only its `claude` config dir, because `profiles/<id>` may also hold a profile's setup.
+ */
+export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }: DeleteDeps<AccountId>): Promise<void> {
+  const account = store.getAccount(id)
+  if (!account) throw new ProfileError('This account no longer exists.')
+  const attached = store.list().filter((p) => p.accountId === id)
+  if (attached.length > 0) {
+    const many = attached.length > 1
+    throw new ProfileError(`${attached.map((p) => `"${p.name}"`).join(', ')} ${many ? 'use' : 'uses'} "${account.label}". Attach ${many ? 'them' : 'it'} to another account or delete ${many ? 'them' : 'it'} first.`)
+  }
+  if (isBusy(id)) throw new ProfileError(`"${account.label}" still has running sessions. Stop them first.`)
+
+  const home = paths.home(env)
+  if (!inside(home, account.configDir)) {
+    throw new ProfileError(`The config folder of "${account.label}" is outside the Claunes folder; it will not be moved.`)
+  }
+  const ownFolder = join(home, 'accounts', id)
+  const target = account.configDir === join(ownFolder, 'claude') ? ownFolder : account.configDir
+  if (existsSync(target)) await trash(target)
+  store.markAccountDeleted(id)
+}
+
+/**
+ * Decision 19, after 62: refuse while sessions run, move the profile's own folder (`profiles/<id>`, where slice 14b
+ * builds the injected setup) to the Trash, mark the profile deleted. The account and its login are never touched. A
+ * migrated profile's folder may still hold the account's config dir: then only the other entries move.
+ */
+export async function deleteProfile(id: ProfileId, { store, isBusy, trash, env }: DeleteDeps<ProfileId>): Promise<void> {
   const profile = store.get(id)
   if (!profile) throw new ProfileError('This profile no longer exists.')
-  if (profile.isDefault) throw new ProfileError('The default profile uses ~/.claude and cannot be deleted from the app.')
   if (isBusy(id)) throw new ProfileError(`"${profile.name}" still has running sessions. Stop them first.`)
-  const dependants = store.list().filter((p) => p.shareFromId === id)
-  if (dependants.length > 0) {
-    throw new ProfileError(`${dependants.map((p) => `"${p.name}"`).join(', ')} share from "${profile.name}". Stop sharing first.`)
-  }
 
-  const profilesRoot = join(paths.home(env), 'profiles')
-  const folder = join(profilesRoot, id)
-  const rel = relative(folder, profile.configDir)
-  if (rel.startsWith('..') || isAbsolute(rel)) {
-    throw new ProfileError(`The config folder of "${profile.name}" is outside the Claunes folder; it will not be moved.`)
+  const folder = paths.profileDir(id, env)
+  if (existsSync(folder)) {
+    const accountDirs = store.listAccounts().map((a) => a.configDir).filter((dir) => dir === folder || inside(folder, dir))
+    if (accountDirs.length === 0) {
+      await trash(folder)
+    } else if (!accountDirs.includes(folder)) {
+      // Keep every entry that is, or contains, a live account's config dir.
+      const keep = new Set(accountDirs.map((dir) => join(folder, relative(folder, dir).split('/')[0] ?? '')))
+      for (const entry of readdirSync(folder)) {
+        const path = join(folder, entry)
+        if (!keep.has(path)) await trash(path)
+      }
+    }
   }
-
-  // Unlink first, so the copy in the Trash holds no links into the source profile.
-  applyLinks(planLinks(profile.configDir, null, [], inspectPath))
-  if (existsSync(folder)) await trash(folder)
   store.markDeleted(id)
 }

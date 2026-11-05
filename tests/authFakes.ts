@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import type { CliResult, CliRunner } from '../src/main/platform/cli'
-import type { Profile } from '../src/shared/contracts'
+import type { Account, Profile } from '../src/shared/contracts'
 
 export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -20,6 +20,21 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     lastAccountEmail: null,
     lastAuthState: 'unknown',
     lastAuthCheckedAt: null,
+    createdAt: '2026-11-05T00:00:00.000Z',
+    deletedAt: null,
+    ...overrides
+  }
+}
+
+export function makeAccount(overrides: Partial<Account> = {}): Account {
+  return {
+    id: 'a1',
+    label: 'Test-Acc-One',
+    configDir: '/tmp/claunes-test/a1/claude',
+    lastAccountEmail: null,
+    lastAuthState: 'unknown',
+    lastAuthCheckedAt: null,
+    pendingAccountChange: null,
     createdAt: '2026-11-05T00:00:00.000Z',
     deletedAt: null,
     ...overrides

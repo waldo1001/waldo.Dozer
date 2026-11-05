@@ -5,7 +5,6 @@ import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { startAuthService } from './ipc/auth'
 import { log } from './platform/log'
-import { prepareAllConfigDirs } from './profiles/configDir'
 import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
@@ -62,11 +61,10 @@ registerAllIpc()
 getDb()
 app.on('will-quit', () => closeDb())
 
-// Slice 02: adopt ~/.claude as the default profile (decision 10) and self-heal every profile's links.
+// Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
+// read-only source now: there is no default profile to adopt and no link to repair.
 try {
-  const profileStore = getProfileStore()
-  profileStore.ensureDefault()
-  prepareAllConfigDirs(profileStore)
+  getProfileStore()
 } catch (error) {
   log('error', 'profiles', 'startup failed', { error: error instanceof Error ? error.message : String(error) })
 }
@@ -83,12 +81,13 @@ void app.whenReady().then(async () => {
   }
   void getLoginShellPath()
   startAuthService({
-    profiles: () => getProfileStore().list(),
-    persist: (profileId, fields) => {
+    accounts: () => getProfileStore().listAccounts(),
+    accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
+    persist: (accountId, fields) => {
       try {
-        getProfileStore().update(profileId, fields)
+        getProfileStore().updateAccount(accountId, fields)
       } catch (error) {
-        log('warn', 'profiles', 'could not store auth state', { profileId, error: error instanceof Error ? error.message : String(error) })
+        log('warn', 'profiles', 'could not store auth state', { accountId, error: error instanceof Error ? error.message : String(error) })
       }
     },
     loginShellPath: loginShellPathNow
@@ -98,24 +97,28 @@ void app.whenReady().then(async () => {
   // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
   const sessionEnd = createSessionEndCopier({
     transcriptPath: (summary) => {
-      const profile = getProfileStore().get(summary.profileId)
-      return profile ? findTranscript(profile.configDir, summary.projectPath, summary.id) : undefined
+      // The transcript lives in the config dir of the account the session ran under (decision 62).
+      const store = getProfileStore()
+      const account = store.getAccount(summary.accountId ?? store.get(summary.profileId)?.accountId ?? '')
+      return account ? findTranscript(account.configDir, summary.projectPath, summary.id) : undefined
     },
     copyNow: async (sourcePath) => {
       await archiveCopy?.copyNow(sourcePath)
     }
   })
   onSessionSummary(sessionEnd.observe)
-  // Slice 09: roots come from an injected function (the profile store, the default profile only without CLAUNES_HOME,
-  // plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
+  // Slice 09, decisions 62 and 65: roots come from an injected function (every live account, ~/.claude only without
+  // CLAUNES_HOME, plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
   archiveIndex = createArchiveIndex({
     db: getDb,
     archiveRoot: paths.archive(),
-    emit: (progress) => emitEvent(allWindows, 'archive:progress', progress)
+    emit: (progress) => emitEvent(allWindows, 'archive:progress', progress),
+    // A transcript in an account's config dir is attributed to that account exactly (decision 62).
+    accountIds: () => getProfileStore().allAccountIds()
   })
   setArchiveIndex(archiveIndex)
   startArchiveCopy({
-    roots: () => archiveRoots(process.env, () => getProfileStore().list()),
+    roots: () => archiveRoots(process.env, () => getProfileStore().listAccounts(), getProfileStore().sourceDir()),
     idle: sessionEnd.idle,
     onCopied: archiveIndex.onCopied,
     onProgress: archiveIndex.onImportProgress,

@@ -30,4 +30,28 @@ describe('parseNewProfile (renderer input is untrusted)', () => {
   it('dedupes shared items', () => {
     expect(parseNewProfile({ ...ok, sharedItems: ['skills', 'skills'] }, false)).toMatchObject({ sharedItems: ['skills'] })
   })
+
+  it('accepts accountId (an id or null) and mcpServerNames (trimmed, unique) and refuses other types (decisions 62 and 63)', () => {
+    expect(parseNewProfile({ ...ok, accountId: 'acc-1', mcpServerNames: ['a', ' a ', 'b'] }, false)).toEqual({ ...ok, accountId: 'acc-1', mcpServerNames: ['a', 'b'] })
+    expect(parseNewProfile({ accountId: null }, true)).toEqual({ accountId: null })
+    for (const bad of [5, '', 'x'.repeat(201), {}]) expect(() => parseNewProfile({ ...ok, accountId: bad }, false)).toThrow(ProfileError)
+    for (const bad of ['a', [5], [''], ['  '], ['x'.repeat(201)], new Array(201).fill('n')]) expect(() => parseNewProfile({ ...ok, mcpServerNames: bad }, false)).toThrow(ProfileError)
+  })
+
+  it('reads a shareFromId from an older renderer and drops it: sharing always comes from ~/.claude', () => {
+    expect(parseNewProfile({ ...ok, shareFromId: 'some-profile' }, false)).toEqual(ok)
+    expect(() => parseNewProfile({ ...ok, shareFromId: 5 }, false)).toThrow(ProfileError)
+  })
+})
+
+describe('API groups (decisions 62 and 63)', () => {
+  it('the auth and mcp groups are gone from the IPC surface; accounts is there', async () => {
+    const { API_GROUPS, isApiChannel } = await import('../src/shared/ipc')
+    expect(API_GROUPS).toContain('accounts')
+    expect(API_GROUPS).not.toContain('auth')
+    expect(API_GROUPS).not.toContain('mcp')
+    expect(isApiChannel('auth:login')).toBe(false)
+    expect(isApiChannel('mcp:sync')).toBe(false)
+    expect(isApiChannel('accounts:login')).toBe(true)
+  })
 })

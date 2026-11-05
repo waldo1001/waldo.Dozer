@@ -1,32 +1,35 @@
-import type { Profile } from '../../../shared/contracts'
+import { join } from 'node:path'
+import type { Account } from '../../../shared/contracts'
+import { paths } from '../../platform/paths'
+import { SOURCE_ROOT_ID } from './attribution'
 import type { ArchiveRoot } from './copier'
 
-/** Smoke-test hook: a config dir (holding a `projects/` folder) archived as profile `fixture`. */
+/** Smoke-test hook: a config dir (holding a `projects/` folder) archived as root `fixture`. */
 export const FIXTURE_ROOT_ENV = 'CLAUNES_ARCHIVE_FIXTURE_ROOT'
 
+export { SOURCE_ROOT_ID }
+
 /**
- * Where the archive copier reads from: every profile of the store, plus the smoke fixture root (honoured only when
- * `CLAUNES_HOME` is set too, so a fixture's archive can never land in the real `~/.claunes`). The copier only
- * reads these folders.
- *
- * The default profile (`~/.claude`, decision 10) is included ONLY while `CLAUNES_HOME` is unset, i.e. in the real
- * app. A run with a scratch home (tests, smoke, measurements) never imports the real 3.8 GB: it sees the other
- * profiles of its own scratch store and the fixture root. Its transcripts predate the install, so they are
- * attributed 'mixed' (decision 30; `attributionFor`).
+ * Where the archive copier reads from (it only reads these folders; `ArchiveRoot.profileId` is the ROOT id, which is
+ * the folder name in the archive and what the index stores as the account):
+ *  - every live account's config dir, under the account id (decision 62; sessions there are attributed `exact`);
+ *  - `~/.claude`, under `claude-home`, ONLY while `CLAUNES_HOME` is unset, i.e. in the real app. A run with a scratch
+ *    home (tests, smoke, measurements) never imports the real 3.8 GB;
+ *  - the smoke fixture root, honoured only together with `CLAUNES_HOME`, so a fixture's archive can never land in the
+ *    real `~/.claunes`.
  */
 export function archiveRoots(
   env: NodeJS.ProcessEnv = process.env,
-  profiles: () => Pick<Profile, 'id' | 'configDir' | 'isDefault'>[] = () => []
+  accounts: () => Pick<Account, 'id' | 'configDir'>[] = () => [],
+  sourceDir: string = paths.defaultClaudeDir()
 ): ArchiveRoot[] {
   const roots: ArchiveRoot[] = []
   try {
-    for (const p of profiles()) {
-      if (p.isDefault && env['CLAUNES_HOME']) continue
-      roots.push({ profileId: p.id, configDir: p.configDir })
-    }
+    for (const a of accounts()) roots.push({ profileId: a.id, configDir: a.configDir })
   } catch {
-    // A broken profile list must never stop the archive; try again on the next rescan.
+    // A broken account list must never stop the archive; try again on the next rescan.
   }
+  if (!env['CLAUNES_HOME']) roots.push({ profileId: SOURCE_ROOT_ID, configDir: join(sourceDir) })
   const fixture = env[FIXTURE_ROOT_ENV]
   if (fixture && env['CLAUNES_HOME']) roots.push({ profileId: 'fixture', configDir: fixture })
   return roots
