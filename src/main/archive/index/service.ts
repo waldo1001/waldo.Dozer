@@ -11,6 +11,9 @@ import { indexFile, resetIndex, sessionIdFor, type IndexOptions } from './indexe
 export interface ArchiveStatus {
   importedFiles: number
   pendingFiles: number
+  /** Slice 11 (add-only): the background import (files done of files found) and the transcripts left to index. */
+  copy?: { done: number; total: number }
+  indexing?: number
   archiveBytes: number
   indexBytes: number
 }
@@ -19,7 +22,7 @@ export interface ArchiveIndexOptions {
   db: () => ClaunesDb
   archiveRoot: string
   /** Receives `archive:progress` payloads, throttled by `emitEveryMs`. */
-  emit?: (progress: { importedFiles: number; pendingFiles: number }) => void
+  emit?: (progress: { importedFiles: number; pendingFiles: number; copy?: { done: number; total: number }; indexing?: number }) => void
   emitEveryMs?: number
   /** Slice length, yield function and the like; see IndexOptions. */
   index?: IndexOptions
@@ -90,12 +93,17 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
     }
   }
 
+  const extras = (): { copy?: { done: number; total: number }; indexing: number } => ({
+    ...(importProgress.total > 0 ? { copy: { done: importProgress.done, total: importProgress.total } } : {}),
+    indexing: queued.size + (running ? 1 : 0)
+  })
+
   const emit = (force = false): void => {
     if (!options.emit) return
     const now = Date.now()
     if (!force && now - lastEmit < emitEveryMs) return
     lastEmit = now
-    options.emit({ importedFiles: importedFiles(), pendingFiles: pending() })
+    options.emit({ importedFiles: importedFiles(), pendingFiles: pending(), ...extras() })
   }
 
   const signature = (e: ManifestEntry, profileId: string, sessionId: string): string =>
@@ -252,7 +260,7 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
       const dbFile = options.db().db.name
       let indexBytes = 0
       for (const suffix of ['', '-wal', '-shm']) indexBytes += (await fs.stat(dbFile + suffix).catch(() => undefined))?.size ?? 0
-      return { importedFiles: importedFiles(), pendingFiles: pending(), archiveBytes: sizeCache.bytes, indexBytes }
+      return { importedFiles: importedFiles(), pendingFiles: pending(), ...extras(), archiveBytes: sizeCache.bytes, indexBytes }
     },
     stop: async () => {
       stopped = true

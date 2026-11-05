@@ -95,7 +95,7 @@ describe('archive index wired to the copier', () => {
     expect(status.archiveBytes).toBeGreaterThan(0)
     expect(status.indexBytes).toBeGreaterThan(0)
     expect(progress.length).toBeGreaterThan(0)
-    expect(progress[progress.length - 1]).toEqual({ importedFiles: status.importedFiles, pendingFiles: 0 })
+    expect(progress[progress.length - 1]).toMatchObject({ importedFiles: status.importedFiles, pendingFiles: 0, indexing: 0 })
 
     await handle.stop()
     await index.stop()

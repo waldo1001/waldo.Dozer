@@ -122,3 +122,12 @@ Run on 2026-11-05 with SDK and bundled CLI 2.1.318. Probes used fixture config d
 | Other account manager | `clauth` is installed, with profiles `dynex`, `ifacto.cons`, `ifacto.dev`. `~/.claude/.credentials.json` is its symlink, and `clauth switch` repoints it. | The `~/.claude` account can change outside Claunes. |
 | 30-day cleanup | Unexplained. `.last-cleanup` is from today, no setting raises the period, yet 1,040 transcripts are older than 30 days. | Don't rely on either behaviour. The archive protects them from phase 4. |
 | Can the Playbook target another folder? | No sign of it in the installed code, not proven. | Not needed under decisions 9 and 10. |
+
+## Added by slice 11
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 52 | Resume profile | Always the hit's own profile id; no choice for "mixed" imports. Disabled with a reason when the transcript or the profile is gone. | A transcript exists only in the config dir it was written to, and slice 10 keeps the real profile id. Decided by waldo's brief. | 2026-11-05 |
+| 53 | Markdown export | Not redacted; the save dialog and the confirmation say it can contain secrets from tool output; the file is written owner-only (0600). | It is the user's own explicit copy. File mode decided by Claude (conservative, reversible). | 2026-11-05 |
+| 54 | cleanupPeriodDays offer | One card per source profile (a profile linking `settings.json` gets none). Apply and "No thanks" both set `Profile.cleanupOfferedAt`, so it is asked once. The write is atomic, preserves other keys, refuses invalid JSON, goes through a symlink, and aborts if the file changed meanwhile. Re-serializing normalizes hand-made formatting to the file's indent. | Decision 31 plus waldo's brief. "Declining counts as answered" and the re-serialize trade-off decided by Claude (conservative, reversible: clear `cleanupOfferedAt` to be asked again). | 2026-11-05 |
+| 55 | Copy at session end | Observes session summaries: a working/waiting to idle/error/interrupted change, or done, calls the archive handle's `copyNow` for that session's transcript. The import's `idle` is "no session is working". | Decision 29. Observing summaries leaves the session manager untouched. Decided by Claude. | 2026-11-05 |

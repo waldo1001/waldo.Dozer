@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
-import { toolSummary } from './summary'
+import { toolSummary } from '../../../shared/toolSummary'
 
 interface Props {
   request: PermissionRequest

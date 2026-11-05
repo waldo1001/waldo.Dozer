@@ -1,3 +1,4 @@
+import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, SessionRoute, TreeSlot } from './overview/Slots'
@@ -12,6 +13,7 @@ function Detail(): React.JSX.Element {
   const { route } = state
   if (route.kind === 'profile') return <ProfileScreen key={String(route['profileId'])} profileId={String(route['profileId'])} />
   if (route.kind === 'settings') return <SettingsScreen />
+  if (route.kind === 'archive') return <ArchiveBrowser />
   if (route.kind === 'session') return <SessionRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
   // The chat fixture, reached from Settings ("Chat fixture").
   if (route.kind === 'fixture') {
@@ -33,7 +35,12 @@ export function App(): React.JSX.Element {
   return (
     <ShellProvider>
       <OverviewProvider>
-        <Layout top={<NeedsMeSlot />} tree={<TreeSlot />}>
+        <Layout top={
+            <>
+              <ArchiveEntry />
+              <NeedsMeSlot />
+            </>
+          } tree={<TreeSlot />}>
           <Detail />
         </Layout>
       </OverviewProvider>

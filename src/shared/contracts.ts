@@ -52,6 +52,8 @@ export interface Profile {
   lastAuthCheckedAt: IsoDate | null
   /** Slice 05 (add-only, optional so older profiles.json files and literals stay valid): null/absent = nothing to confirm. */
   pendingAccountChange?: PendingAccountChange | null
+  /** Slice 11 (add-only, optional): when the one-time `cleanupPeriodDays` offer (decision 31) was answered for this profile. */
+  cleanupOfferedAt?: IsoDate | null
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
@@ -191,6 +193,26 @@ export interface ArchiveHit {
   resumable: boolean
 }
 
+/** Slice 11, decision 31: a proposal to raise `cleanupPeriodDays` in the settings.json of a source profile. Nothing is written until Apply. */
+export interface CleanupOffer {
+  profileId: ProfileId
+  profileName: string
+  configDir: string
+  /** The current value, or null when the key is absent (Claude Code then uses its default of 30 days). */
+  currentDays: number | null
+  proposedDays: number
+}
+
+/** Progress of the archive copy and index (`archive.status()` and the `archive:progress` event). */
+export interface ArchiveProgress {
+  importedFiles: number
+  pendingFiles: number
+  /** Slice 11 (add-only): the background import, files done of files found. Absent in older payloads. */
+  copy?: { done: number; total: number }
+  /** Slice 11 (add-only): transcripts waiting to be indexed or being indexed. */
+  indexing?: number
+}
+
 export interface McpServerDrift {
   name: string
   /** Profile ids that have this server. */
@@ -281,7 +303,15 @@ export interface ClaunesApi {
     /** Events reconstructed from the archived transcript, rendered read-only with the chat renderer. */
     replay(sessionId: SessionId): Promise<ChatEvent[]>
     exportMarkdown(sessionId: SessionId): Promise<string>
-    status(): Promise<{ importedFiles: number; pendingFiles: number; archiveBytes: number; indexBytes: number }>
+    status(): Promise<ArchiveProgress & { archiveBytes: number; indexBytes: number }>
+    /** Slice 11: opens a save dialog and writes the Markdown export (`saved` is false when cancelled). The text is not redacted. */
+    saveExport(sessionId: SessionId): Promise<{ saved: boolean; path: string | null }>
+    /** Slice 11, decision 31: offers that are still open. Read-only. */
+    cleanupOffers(): Promise<CleanupOffer[]>
+    /** Slice 11: the user clicked Apply. Writes `cleanupPeriodDays` into the source profile's settings.json (through a link if it is one). */
+    applyCleanup(profileId: ProfileId): Promise<void>
+    /** Slice 11: the user declined; the offer is not shown again for this profile. Writes nothing to the config dir. */
+    dismissCleanup(profileId: ProfileId): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -292,7 +322,7 @@ export interface ClaunesEvents {
   'profile:auth': { profileId: ProfileId; status: AccountStatus }
   /** Raw text of a running `claude auth login` (browser hint, pasted-code prompt), for the login dialog. */
   'profile:auth-output': { profileId: ProfileId; text: string }
-  'archive:progress': { importedFiles: number; pendingFiles: number }
+  'archive:progress': ArchiveProgress
   /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */
   'app:quit-requested': { workingSessions: SessionSummary[] }
   /** Slice 08: a notification was clicked; the renderer selects that session. */

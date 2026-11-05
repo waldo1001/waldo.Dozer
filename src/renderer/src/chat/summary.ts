@@ -1,51 +1,6 @@
-const BASH_LIMIT = 60
+import { toolSummary } from '../../../shared/toolSummary'
 
-function str(input: Record<string, unknown>, key: string): string | null {
-  const value = input[key]
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
-
-function truncate(text: string, limit: number): string {
-  return text.length > limit ? text.slice(0, limit) + '…' : text
-}
-
-/** One line shown on a collapsed tool card. Pure. */
-export function toolSummary(name: string, input: Record<string, unknown>): string {
-  if (name.startsWith('mcp__')) {
-    const rest = name.slice('mcp__'.length)
-    const cut = rest.indexOf('__')
-    return cut > 0 ? `${rest.slice(0, cut)}: ${rest.slice(cut + 2)}` : rest
-  }
-  switch (name) {
-    case 'Bash': {
-      const command = str(input, 'command')
-      return command ? truncate(command.replace(/\s*\n\s*/g, ' ').trim(), BASH_LIMIT) : ''
-    }
-    case 'Read':
-    case 'Edit':
-    case 'Write':
-    case 'MultiEdit':
-      return str(input, 'file_path') ?? ''
-    case 'NotebookEdit':
-      return str(input, 'notebook_path') ?? ''
-    case 'Agent':
-    case 'Task':
-      return str(input, 'description') ?? str(input, 'subagent_type') ?? ''
-    case 'Grep':
-    case 'Glob':
-      return str(input, 'pattern') ?? ''
-    case 'WebFetch':
-      return str(input, 'url') ?? ''
-    case 'WebSearch':
-      return str(input, 'query') ?? ''
-    default: {
-      for (const value of Object.values(input)) {
-        if (typeof value === 'string' && value.length > 0) return truncate(value.replace(/\s*\n\s*/g, ' ').trim(), BASH_LIMIT)
-      }
-      return ''
-    }
-  }
-}
+export { toolSummary }
 
 export interface EditPair {
   before: string

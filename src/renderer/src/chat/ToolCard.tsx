@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ViewBlock } from './model'
-import { editPairs, toolSummary } from './summary'
+import { toolSummary } from '../../../shared/toolSummary'
+import { editPairs } from './summary'
 
 type ToolBlock = Extract<ViewBlock, { type: 'tool' }>
 

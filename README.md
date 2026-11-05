@@ -65,6 +65,32 @@ env or headers look like secrets (the UI should warn before copying). `sync(name
 target already has, and `syncDetailed` returns one `{ profileId, ok, message }` per target. No result or log line carries
 env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUNES_HOME`.
 
+## Archive browser
+
+Slice 11. "Archive" at the top of the sidebar opens a search over every archived session (all profiles, and sessions from before
+Claunes). Filters: profile, project, date range. Each result shows title, profile, project, date and a snippet with the match
+highlighted; the right side replays the session read-only with the chat renderer (`archive.replay`, built from the archived file,
+gzip or plain, newest version; one tool result is cut at 50,000 characters and 20,000 events, the export has no cut). A calm line
+at the top shows "Importing 120 of 3,477" or "Indexing N sessions" while the background work runs. Sub-agent and tool-result files
+are archived but not indexed, which the empty-result text says.
+
+- **Resume** always runs under the hit's own profile (a transcript exists only in the config dir it was written to; imported "mixed"
+  sessions keep their real profile id), with the message you type as the first turn. It is disabled, with the reason, when
+  Claude Code no longer has the transcript or the profile is deleted. A session Claunes already knows shows "Open session" instead.
+- **Export Markdown** (`archive.saveExport`: save dialog, then `## You` / `## Claude` sections, tool calls as collapsed
+  `<details>` with their result). The export is faithful, not redacted; the save dialog and the confirmation say it can contain
+  secrets from tool output. The file is written owner-only.
+- **cleanupPeriodDays offer** (decision 31): a card per source profile whose `settings.json` has the key absent or below 365. Only
+  Apply writes: JSON read, key set, temp file beside the real file, rename; every other key stays, an invalid file is refused, a
+  symlinked `settings.json` is written through (the link stays), and a change by someone else during the write aborts it. A profile
+  that links its settings gets no offer (apply on the source). "No thanks" and Apply both record `cleanupOfferedAt` on the profile, so
+  it is offered once.
+- **At session end** a finished turn or session copies its transcript at once (`archive/sessionEnd.ts`, fed by the session summaries),
+  and the background import pauses while any session is working.
+
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 CLAUNES_ARCHIVE_FIXTURE_ROOT=<copy of a config dir holding projects/> npm run dev`,
+wait for the import line to disappear, open Archive and search. Never press Apply on the Dynex card unless you mean it: that is the real `~/.claude`.
+
 ## What works now
 
 - Database (slice 01): at startup the app opens `claunes.db` under `~/.claunes` (or `CLAUNES_HOME`) in WAL mode and

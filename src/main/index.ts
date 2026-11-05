@@ -11,7 +11,8 @@ import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 import { startOverview } from './overview/runtime'
-import { useSdkClient } from './sessions/singleton'
+import { onSessionSummary, useSdkClient } from './sessions/singleton'
+import { createSessionEndCopier, findTranscript } from './archive/sessionEnd'
 import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
@@ -94,6 +95,17 @@ void app.whenReady().then(async () => {
   })
   startOverview({ openWindow: createWindow })
   createWindow()
+  // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
+  const sessionEnd = createSessionEndCopier({
+    transcriptPath: (summary) => {
+      const profile = getProfileStore().get(summary.profileId)
+      return profile ? findTranscript(profile.configDir, summary.projectPath, summary.id) : undefined
+    },
+    copyNow: async (sourcePath) => {
+      await archiveCopy?.copyNow(sourcePath)
+    }
+  })
+  onSessionSummary(sessionEnd.observe)
   // Slice 09: roots come from an injected function (the profile store, the default profile only without CLAUNES_HOME,
   // plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
   archiveIndex = createArchiveIndex({
@@ -104,6 +116,7 @@ void app.whenReady().then(async () => {
   setArchiveIndex(archiveIndex)
   startArchiveCopy({
     roots: () => archiveRoots(process.env, () => getProfileStore().list()),
+    idle: sessionEnd.idle,
     onCopied: archiveIndex.onCopied,
     onProgress: archiveIndex.onImportProgress,
     onPass: archiveIndex.onPass
