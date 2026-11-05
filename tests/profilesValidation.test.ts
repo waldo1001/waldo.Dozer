@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { shareSources, validateProfileForm, type ProfileFormValues } from '../src/renderer/src/profiles/validation'
+import { SHARED_ITEMS, type Profile } from '../src/shared/contracts'
+import { defaultSharing, shareSources, validateProfileForm, type ProfileFormValues } from '../src/renderer/src/profiles/validation'
 import { makeProfile } from './authFakes'
 
 const values = (overrides: Partial<ProfileFormValues> = {}): ProfileFormValues => ({
@@ -67,5 +68,16 @@ describe('shareSources', () => {
 
   it('offers nothing when others share from the edited profile', () => {
     expect(shareSources([makeProfile({ id: 'z', name: 'Z' }), makeProfile({ id: 'w', name: 'W', shareFromId: 'z' })], 'z')).toEqual([])
+  })
+})
+
+describe('defaultSharing (decision 9)', () => {
+  const base = { shareFromId: null } as unknown as Profile
+  it('shares every item from the default profile', () => {
+    const source = { ...base, id: 'd', isDefault: true } as Profile
+    expect(defaultSharing([{ ...base, id: 'x', isDefault: false } as Profile, source])).toEqual({ shareFromId: 'd', sharedItems: [...SHARED_ITEMS] })
+  })
+  it('shares nothing when there is no default profile', () => {
+    expect(defaultSharing([{ ...base, id: 'x', isDefault: false } as Profile])).toEqual({ shareFromId: null, sharedItems: [] })
   })
 })

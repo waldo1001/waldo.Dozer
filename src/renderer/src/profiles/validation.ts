@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
 
 /** Mirror of slice 02's ProfileStore rules (src/main/profiles/store.ts), for instant feedback. Main still decides. */
 export interface ProfileFormValues {
@@ -22,6 +22,12 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 export function shareSources(profiles: Profile[], editingId: ProfileId | null): Profile[] {
   if (editingId !== null && profiles.some((p) => p.shareFromId === editingId)) return []
   return profiles.filter((p) => p.id !== editingId && p.shareFromId === null)
+}
+
+/** Decision 9: a new profile shares everything from the default profile unless switched off in the form. */
+export function defaultSharing(profiles: Profile[]): { shareFromId: ProfileId | null; sharedItems: SharedItem[] } {
+  const source = profiles.find((p) => p.isDefault && p.shareFromId === null)
+  return source ? { shareFromId: source.id, sharedItems: [...SHARED_ITEMS] } : { shareFromId: null, sharedItems: [] }
 }
 
 /** `profiles` is the live list; `editingId` is the profile being edited, or null when creating. */

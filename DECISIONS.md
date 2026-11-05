@@ -98,6 +98,15 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 50 | Notification settings | Until a settings screen exists, switches live in an optional `<home>/notifications.json`; all on by default. | Decision 23 says configurable. Decided by Claude (conservative, reversible). | 2026-11-05 |
 | 51 | New session without a first message | The dialog requires a first message. | A session always starts with a turn (`SessionManager.start`). Decided by Claude. | 2026-11-05 |
 
+## Added by the slice sessions and the final check (waiting for waldo's review)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 56 | What the index covers | Top-level session transcripts only. Sub-agent and tool-result files are archived but not searchable. | Decided by slice 10 for a one-file-per-session model. They hold about 54 % of the bytes, so decision 32's "any error an agent ever saw" is only partly met. Easy to extend. | 2026-11-05 |
+| 57 | Account of old transcripts | They keep their profile id and get `attribution = mixed`. Transcript `session-owner` lines carry `accountUuid`, which could attribute them exactly; not used yet. | Decided by slice 10; resume needs the owning config dir. | 2026-11-05 |
+| 58 | New profile form | Share from the default profile, all items on, by default. | Decided in the final check: follows decision 9; the form had defaulted to nothing. | 2026-11-05 |
+| 59 | Default profile login | OPEN, for waldo. A real session on `~/.claude` failed its token refresh, and `.credentials.json`, clauth's symlink, was gone afterwards. Cause not established. See `docs/HANDOFF.md`. | Decision 40 assumed Claunes and clauth coexist on this folder; that is now in doubt. | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.

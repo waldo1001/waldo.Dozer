@@ -188,6 +188,7 @@ Pushing tag `v$(cat VERSION)` builds a GitHub release. It needs these repository
 
 ## Docs
 
+- `docs/HANDOFF.md`: where the MVP stands, what to do first, what was not verified.
 - `DECISIONS.md`: every decision and the spike results.
 - `docs/SDK-FACTS.md`: verified Agent SDK, CLI and config-file facts.
 - `docs/slices/`: the development slices, their waves and status; `.claude/skills/claunes-slice` is how one gets done.

@@ -5,7 +5,7 @@ import { useModels } from '../chat/pickers/useModels'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { shareSources, validateProfileForm, type ProfileFormValues } from './validation'
+import { shareSources, validateProfileForm, type ProfileFormValues, defaultSharing } from './validation'
 
 export const SWATCHES = ['#d97757', '#c96442', '#b08a3e', '#5b8c5a', '#3f8f8b', '#4f7cac', '#7a6bb0', '#a8577e']
 
@@ -27,13 +27,13 @@ const ITEM_LABELS: Record<SharedItem, string> = {
   'settings.json': 'Settings'
 }
 
-function initial(profile: Profile | undefined): ProfileFormValues {
+function initial(profile: Profile | undefined, profiles: Profile[]): ProfileFormValues {
+  const sharing = profile ? { shareFromId: profile.shareFromId, sharedItems: profile.sharedItems } : defaultSharing(profiles)
   return {
     name: profile?.name ?? '',
     color: profile?.color ?? SWATCHES[0]!,
     icon: profile?.icon ?? '',
-    shareFromId: profile?.shareFromId ?? null,
-    sharedItems: profile?.sharedItems ?? [],
+    ...sharing,
     telemetryEnabled: profile?.telemetryEnabled ?? true,
     defaultModel: profile?.defaultModel ?? '',
     defaultPermissionMode: profile?.defaultPermissionMode ?? 'default'
@@ -43,7 +43,7 @@ function initial(profile: Profile | undefined): ProfileFormValues {
 /** Create (no `profile`) and edit. Validation mirrors slice 02 for instant feedback; main stays the authority. */
 export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
   const { state, refresh } = useShell()
-  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile))
+  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, state.profiles))
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
