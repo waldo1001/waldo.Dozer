@@ -1,6 +1,6 @@
 # Slice 21: Session tabs per space and two panes side by side
 
-**Queued, not approved.** `STATUS.md` says `blocked (not approved yet)`; do not start until waldo releases it. At release: give the
+**Released 2026-11-05 (decision 97, P1-P7 as recommended).** Before coding: re-run the "Verified against the code" table. Was: give the
 `P<n>` choices below their numbers in `DECISIONS.md`, drop 21a if P4 picks option (a), and re-run the "Verified against the code"
 table (checked at commit `5a89331`, 2026-11-05; slices 18 and 20 keep changing the code).
 
