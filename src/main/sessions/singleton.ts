@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron'
 import { emitEvent } from '../ipc/registry'
 import { bundledClaudePath } from '../platform/cli'
+import { getLoginShellPath } from '../profiles/loginShell'
 import { SessionManager } from './manager'
 import { getProfile } from './profileLookup'
 import { InMemorySessionRepository } from './repository'
@@ -16,8 +17,8 @@ export function sessionManager(): SessionManager {
     // Slice 08 swaps in the database-backed repository.
     repository: new InMemorySessionRepository(),
     emit: (event, payload) => emitEvent(() => BrowserWindow.getAllWindows(), event, payload),
-    claudePath: bundledClaudePath()
-    // TODO(slice 02): loginShellPath: getLoginShellPath
+    claudePath: bundledClaudePath(),
+    loginShellPath: getLoginShellPath
   })
   return manager
 }

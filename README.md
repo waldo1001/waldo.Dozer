@@ -12,8 +12,23 @@ Slice 03, main process only, no UI yet: `window.claunes.auth.status(profileId)` 
 health-check warnings (`apiKeyHelper` or credential variables in the profile's `settings.json`). A monitor re-checks
 every profile at start and every 15 minutes and emits `profile:auth`. `auth.login(profileId)` runs
 `claude auth login --claudeai` (output streams as `profile:auth-output`) and `auth.logout(profileId)` signs out.
-Try it: in the app's DevTools console run `await window.claunes.auth.status('<profile id>')`. Until slice 02 lands the
-profile list is empty, so every id is unknown.
+Try it: in the app's DevTools console run `await window.claunes.auth.status('<profile id>')`. The results are stored on the profile
+(`lastAccountEmail`, `lastAuthState`, `lastAuthCheckedAt`) in `profiles.json`.
+
+## Profiles and sharing links
+
+`window.claunes.profiles.{list,create,update,delete,ensureDefault}` manage `~/.claunes/profiles.json` (`CLAUNES_HOME`
+overrides the folder). At start `~/.claude` is adopted once as the **Dynex** default profile (telemetry off); the app
+never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
+`sharedItems` become symlinks to the source profile's `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and
+`settings.json`. Login data is never linked. Without a list of items, sharing a profile links all of them; a new
+profile's telemetry defaults to on (no override). Items missing in the source are created empty there, so a link is
+never dangling. A real file or folder in the way is reported and left alone. Links are re-checked for every profile at
+app start.
+
+Deleting refuses the default profile, a profile with running sessions and a profile others still share from; otherwise
+the links are removed and `profiles/<id>` goes to the Trash. Try it: `window.claunes.profiles.create({ name: 'Test-A',
+color: '#336699', icon: 'A', shareFromId: <default id>, sharedItems: ['skills'] })` in a scratch `CLAUNES_HOME`.
 
 ## Chat pane
 

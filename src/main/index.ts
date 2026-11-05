@@ -3,6 +3,10 @@ import { app, BrowserWindow } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { startAuthService } from './ipc/auth'
+import { log } from './platform/log'
+import { prepareAllConfigDirs } from './profiles/configDir'
+import { getProfileStore } from './profiles/instance'
+import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -36,9 +40,28 @@ registerAllIpc()
 getDb()
 app.on('will-quit', () => closeDb())
 
+// Slice 02: adopt ~/.claude as the default profile (decision 10) and self-heal every profile's links.
+try {
+  const profileStore = getProfileStore()
+  profileStore.ensureDefault()
+  prepareAllConfigDirs(profileStore)
+} catch (error) {
+  log('error', 'profiles', 'startup failed', { error: error instanceof Error ? error.message : String(error) })
+}
+
 void app.whenReady().then(() => {
-  // TODO slice 02: pass ProfileStore.list() and its update-by-id as `persist` (the auth monitor then checks real profiles).
-  startAuthService({ profiles: () => [], persist: () => undefined })
+  void getLoginShellPath()
+  startAuthService({
+    profiles: () => getProfileStore().list(),
+    persist: (profileId, fields) => {
+      try {
+        getProfileStore().update(profileId, fields)
+      } catch (error) {
+        log('warn', 'profiles', 'could not store auth state', { profileId, error: error instanceof Error ? error.message : String(error) })
+      }
+    },
+    loginShellPath: loginShellPathNow
+  })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
