@@ -217,6 +217,12 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
 - Notifications (decision 23): waiting = banner with sound, finished and error = silent banner, nothing for the session in view (the
   window must be focused). Optional switches in `<home>/notifications.json`: `{"enabled":true,"waiting":true,"finished":true,"error":true}`.
   The dock badge counts waiting sessions only.
+- Out of usage, continue on another account (decision 90, slice 22a, main process only so far): a `rate_limit_event` with
+  `status: 'rejected'` sets `usageLimit` on the session, writes one notice per turn (`Out of usage: 5-hour limit, resets at 14:05. ...`)
+  and puts it in Needs me after the waiting ones. `sessions.handoverPreview(id)` and `sessions.continueOnAccount(id, profileId)`
+  copy the transcript (new files only) into another logged-in account's config dir and create a linked session that forks it on
+  its first message; the source is marked Done. The banner, dialog and links arrive with slice 22b. Try it with the fake SDK
+  (`CLAUNES_FAKE_SDK=1`): send `please hit the usage limit`, then read `sessions.list()` and call `handoverPreview`.
 - Quit (Cmd+Q) with working sessions asks first; "Interrupt and quit" marks them `interrupted`. After a crash they also become
   `interrupted` at the next start. Sending a message to an interrupted or done session resumes it.
 - Titles: the first message, replaced after the first turn by a generated 3-6 word title (a one-turn haiku query, nothing persisted),
