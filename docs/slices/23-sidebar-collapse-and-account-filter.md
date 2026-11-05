@@ -5,7 +5,7 @@ the `P<n>` choices below their numbers in `DECISIONS.md` and re-run the "Verifie
 
 `queued`. One slice, one Sonnet session (both parts edit `Sidebar.tsx` and `SpacesSection.tsx`, so they cannot be split into
 parallel slices with disjoint files). Depends on: slice 14c (accounts in the sidebar), the spaces work of decisions 77/78, and
-**the Spaces-sidebar slice `21-spaces-sidebar-order-and-collapse.md` landed first if it is released before this one** (see
+**the Spaces-sidebar slice `25-spaces-sidebar-order-and-collapse.md` landed first if it is released before this one** (see
 "Coordination"). Decisions: 18, 26, 62, 67, 77, 78, 90, 91, plus **P1 to P8** below. Owns: see "Files".
 
 waldo's request (verbatim): "I would like to be able to collaps "Profiles", "Accounts" and "Spaces". and while clicking an
@@ -25,7 +25,7 @@ says what is shown and clears the filter.
 filters are new in this slice; the profile filter is P1.
 
 **Out of scope, by name:** filtering Needs me, Cmd+K or Cmd+1..9 (decision 26 unchanged); filtering the Done/history group or
-the Archive; collapsing the Needs me / Archive slot (`top`); a per-space collapse (that is slice 21's, see "Two different
+the Archive; collapsing the Needs me / Archive slot (`top`); a per-space collapse (that is slice 25's, see "Two different
 collapses"); multi-select filters (two accounts at once); remembering the filter across restarts (P6); any main-process,
 IPC, contract or database change.
 
@@ -59,7 +59,7 @@ IPC, contract or database change.
 | Tests run in vitest `environment: 'node'`, no DOM library | `vitest.config.mts`; `package.json` | Every rule is a pure function; components only wire them |
 | `scripts/eval-window.mjs` exists on main (awaits promises) | `ls scripts`; `scripts/eval-window.mjs:1-3` | The smoke uses it |
 | Sidebar, `store.ts`, `ShellProvider.tsx`, `styles.css` belong to slice 05 (done); no queued slice edits `Sidebar.tsx` or `store.ts` | `docs/slices/README.md` (05 row); `docs/slices/21-session-tabs.md:433` lists `store.ts`, `Sidebar.tsx` as not touched | No conflict there |
-| `SpacesSection.tsx` is edited by queued slice 21 (spaces sidebar: `SpaceBlock`, `doneOpen` → `expanded`, `.sp-hint`) and by queued 21b (one line on `.sp-name`) | `docs/slices/21-spaces-sidebar-order-and-collapse.md` "Files"; `docs/slices/21-session-tabs.md:426` | Ordering rule in "Coordination"; this slice's hunks are in the `SpacesSection` function only |
+| `SpacesSection.tsx` is edited by queued slice 25 (spaces sidebar: `SpaceBlock`, `doneOpen` → `expanded`, `.sp-hint`) and by queued 21b (one line on `.sp-name`) | `docs/slices/25-spaces-sidebar-order-and-collapse.md` "Files"; `docs/slices/21-session-tabs.md:426` | Ordering rule in "Coordination"; this slice's hunks are in the `SpacesSection` function only |
 
 ## Behaviour
 
@@ -86,7 +86,7 @@ IPC, contract or database change.
    note, the "Hidden spaces (n)" group); the footer `New session ⌘N` stays. Every per-space "+" is inside the fold, so it is
    reachable whenever Spaces is expanded. Cmd+N, Cmd+K, Cmd+1..9 and Needs me work regardless of folding.
 4. **B4 Two different collapses.** This slice's **section fold** hides a whole sidebar section; its names are
-   `collapsedSections`, `section-toggle`, `section-caret`, key `claunes.sidebar.collapsed`. Slice 21's **per-space collapse**
+   `collapsedSections`, `section-toggle`, `section-caret`, key `claunes.sidebar.collapsed`. Slice 25's **per-space collapse**
    hides one space's Done history; its names are `expanded`, `sp-expand`, `sp-caret`, key `claunes.spaces.expanded` (only under
    its P5 alternative). Neither reads or writes the other's state; folding Spaces and unfolding it keeps every space's own state.
 
@@ -227,13 +227,13 @@ stays visible when folded; the footer `New session ⌘N` never folds; `filtering
 
 ## Coordination
 
-- **Slice 21 (spaces sidebar: order, folder hint, per-space collapse; queued).** Overlap: `SpacesSection.tsx` and `spaces.css`.
-  21 edits `SpaceBlock` (caret, `expanded`, hint) and replaces `doneOpen` in the `SpacesSection` function; this slice edits the
+- **Slice 25 (spaces sidebar, renumbered from a second 21: order, folder hint, per-space collapse; queued).** Overlap: `SpacesSection.tsx` and `spaces.css`.
+  25 edits `SpaceBlock` (caret, `expanded`, hint) and replaces `doneOpen` in the `SpacesSection` function; this slice edits the
   `SpacesSection` function only (header, chip, the spaces fed to `visibleSpaces`, the hidden group condition) and appends to
   `spaces.css`. They never run in parallel: whichever is released second branches from `main` after the first has landed. If both
-  are released together, 21 first (it is older and larger). The filtered spaces carry `historyCount: 0`, which disables 21's caret
-  (`disabled={space.historyCount === 0}`) and hides today's Done toggle alike, so B8 works on either side of 21.
-- **Slice 21b (session tabs; queued, same number 21).** Overlap: one line in `SpacesSection.tsx` (`.sp-name` onClick). Trivial; same
+  are released together, 25 first (it is older and larger). The filtered spaces carry `historyCount: 0`, which disables 25's caret
+  (`disabled={space.historyCount === 0}`) and hides today's Done toggle alike, so B8 works on either side of 25.
+- **Slice 21b (session tabs; queued).** Overlap: one line in `SpacesSection.tsx` (`.sp-name` onClick). Trivial; same
   "second branches after the first lands" rule.
 - **Slice 22b (handover UI).** Landed (`2feca80`) while this spec was written; it edited `handover/**`, `SessionView.tsx`, `NeedsMe.tsx`, `manager.ts`: no overlap.
 - **Slice 17 (right panel; queued).** No file in common found (`grep -n "Sidebar.tsx\|SpacesSection\|store.ts" docs/slices/17-right-panel.md` before starting; stop if it lists one).
