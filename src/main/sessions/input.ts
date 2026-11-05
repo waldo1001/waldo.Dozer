@@ -36,7 +36,7 @@ export class PromptQueue implements AsyncIterable<SDKUserMessage> {
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
 const IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
-/** Decision 47: attachments arrive as data URLs. Images and PDFs become content blocks, text files become text blocks. */
+/** The old attachment form (decision 47, superseded by 79 but still accepted): a bare data URL becomes one content block. */
 export function attachmentBlocks(dataUrls: string[]): Array<Record<string, unknown>> {
   return dataUrls.map((url) => {
     const match = /^data:([^;,]+)((?:;[^;,]+)*?)(;base64)?,(.*)$/s.exec(url)
@@ -58,7 +58,13 @@ export function attachmentBlocks(dataUrls: string[]): Array<Record<string, unkno
   })
 }
 
+/** Wraps already built content (a string, or text and attachment blocks) as the SDK's user message. */
+export function makeUserMessage(sessionId: string, content: SDKUserMessage['message']['content']): SDKUserMessage {
+  return { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: sessionId }
+}
+
+/** A plain-text prompt or one with legacy data-URL attachments (title requests use it). Picked files go through `buildUserMessage`. */
 export function userMessage(sessionId: string, text: string, attachments: string[] = []): SDKUserMessage {
   const content = attachments.length === 0 ? text : [{ type: 'text', text }, ...attachmentBlocks(attachments)]
-  return { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: sessionId } as SDKUserMessage
+  return makeUserMessage(sessionId, content as unknown as SDKUserMessage['message']['content'])
 }

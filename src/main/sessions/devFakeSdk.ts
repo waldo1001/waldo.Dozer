@@ -39,11 +39,34 @@ export interface DevFakeSdkOptions {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
+/** The user's own text: the first text block, without the `Attached file:` lines, so file names and contents never pick a script. */
 function promptText(message: SDKUserMessage): string {
   const content = (message as unknown as { message?: { content?: unknown } }).message?.content
-  if (typeof content === 'string') return content
+  const strip = (text: string): string => text.split('\n').filter((line) => !line.startsWith('Attached file: ')).join('\n')
+  if (typeof content === 'string') return strip(content)
   if (!Array.isArray(content)) return ''
-  return content.map((block) => (isObject(block) && block['type'] === 'text' && typeof block['text'] === 'string' ? block['text'] : '')).join('\n')
+  const first = content.find((block) => isObject(block) && block['type'] === 'text' && typeof block['text'] === 'string')
+  return isObject(first) ? strip(String(first['text'])) : ''
+}
+
+/**
+ * Decision 79 (smoke): what the user message carried, as block types and sizes only (never text, paths or data), e.g.
+ * `["text 120 B", "image 4.1 KB", "document 20.5 KB"]`. Written to the debug log and echoed in the reply when the
+ * message had anything besides one text block.
+ */
+export function describeBlocks(message: SDKUserMessage): string[] {
+  const content = (message as unknown as { message?: { content?: unknown } }).message?.content
+  if (typeof content === 'string') return [`text ${content.length} chars`]
+  if (!Array.isArray(content)) return []
+  return content.map((block) => {
+    if (!isObject(block)) return 'unknown'
+    const type = String(block['type'])
+    if (type === 'text') return `text ${String(block['text'] ?? '').length} chars`
+    const source = block['source']
+    const data = isObject(source) && typeof source['data'] === 'string' ? source['data'] : ''
+    const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
+    return `${type} ${Math.floor((data.length * 3) / 4) - padding} bytes`
+  })
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -137,7 +160,9 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       const controller = new AbortController()
       turn = controller
       try {
-        yield* isTitleRequest ? titleTurn(promptText(user)) : scriptTurn(promptText(user), controller.signal)
+        const blocks = isTitleRequest ? [] : describeBlocks(user)
+        if (blocks.length > 0) log('debug', 'fake-sdk', 'user message received', { sessionId, blocks })
+        yield* isTitleRequest ? titleTurn(promptText(user)) : scriptTurn(promptText(user), controller.signal, blocks)
       } finally {
         turn = null
       }
@@ -166,7 +191,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     yield resultError(sessionId, ['Interrupted by the user'])
   }
 
-  async function* scriptTurn(text: string, signal: AbortSignal): AsyncGenerator<SDKMessage> {
+  async function* scriptTurn(text: string, signal: AbortSignal, blocks: string[] = []): AsyncGenerator<SDKMessage> {
     const lower = text.toLowerCase()
     const canUseTool = options.canUseTool
     const ask = async (toolName: string, input: Record<string, unknown>, toolUseID: string): Promise<PermissionResult | null> =>
@@ -254,8 +279,9 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     }
 
     const said = text.replace(/\s+/g, ' ').trim().slice(0, 60)
+    const received = blocks.length > 1 ? `\n\nReceived: ${blocks.join(', ')}` : ''
     yield* streamed(
-      `Here is a **fake** reply from the Fake SDK.\n\nYou said: "${said}"\n\n- No Claude process was started\n- Nothing was written to any config dir\n\n\`\`\`ts\nconst answer = 42\n\`\`\``,
+      `Here is a **fake** reply from the Fake SDK.\n\nYou said: "${said}"${received}\n\n- No Claude process was started\n- Nothing was written to any config dir\n\n\`\`\`ts\nconst answer = 42\n\`\`\``,
       signal
     )
     if (signal.aborted) return yield* interrupted()

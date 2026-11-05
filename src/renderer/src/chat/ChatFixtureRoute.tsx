@@ -20,7 +20,17 @@ export function ChatFixtureRoute(): React.JSX.Element {
       <ChatPane
         events={events}
         onSend={(text, attachments) =>
-          append({ type: 'user_message', id: `fx-${++counter}`, text, attachments, at: now() }, { type: 'status', status: 'working', waitingKind: null, at: now() })
+          append(
+            {
+              type: 'user_message',
+              id: `fx-${++counter}`,
+              text,
+              attachments: attachments.filter((a): a is string => typeof a === 'string'),
+              files: attachments.flatMap((a) => (typeof a === 'string' ? [] : [{ name: a.name, kind: a.kind, size: 0, delivery: 'inline' as const }])),
+              at: now()
+            },
+            { type: 'status', status: 'working', waitingKind: null, at: now() }
+          )
         }
         onAnswer={(requestId, answer) => append({ type: 'permission_resolved', requestId, answer }, { type: 'status', status: 'working', waitingKind: null, at: now() })}
         onStop={() => append({ type: 'status', status: 'idle', waitingKind: null, at: now() })}

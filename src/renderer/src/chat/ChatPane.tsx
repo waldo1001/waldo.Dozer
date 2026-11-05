@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { PermissionAnswer } from '../../../shared/contracts'
-import type { ChatEvent } from '../../../shared/contracts'
+import type { ChatEvent, PermissionAnswer, SendAttachment } from '../../../shared/contracts'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
@@ -10,7 +9,7 @@ import './chat.css'
 
 export interface ChatPaneProps {
   events: ChatEvent[]
-  onSend: (text: string, attachments: string[]) => void
+  onSend: (text: string, attachments: SendAttachment[]) => void
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
   onStop: () => void
   /** Archive replay (slice 11): no composer, no answering. */
@@ -56,7 +55,7 @@ export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, c
           </div>
         </div>
       )}
-      {dragging && <div className="drop-hint">Drop files to attach (5 MB each)</div>}
+      {dragging && <div className="drop-hint">Drop files to attach</div>}
     </div>
   )
 }

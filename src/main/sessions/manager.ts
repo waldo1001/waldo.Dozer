@@ -14,6 +14,7 @@ import {
   type PermissionRequest,
   type Profile,
   type ProfileId,
+  type SendAttachment,
   type SessionId,
   type SessionSummary,
   type WaitingKind
@@ -22,7 +23,8 @@ import { canTransition, transition, type SessionEvent } from '../../shared/sessi
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
-import { PromptQueue, userMessage } from './input'
+import { buildUserMessage, type BuiltMessage } from './attachments'
+import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
 import type { SessionRepository } from './repository'
@@ -194,7 +196,7 @@ export class SessionManager {
       return { ...live.summary }
     }
     const firstMessage = request.firstMessage ?? ''
-    const first = userMessage(id, firstMessage, request.attachments ?? [])
+    const first = await buildUserMessage(id, firstMessage, request.attachments ?? [])
     this.sessions.set(id, live)
     try {
       await this.launch(live, request.resumeSessionId !== undefined)
@@ -202,19 +204,19 @@ export class SessionManager {
       this.sessions.delete(id)
       throw error
     }
-    this.beginTurn(live, firstMessage, request.attachments ?? [], first)
+    this.beginTurn(live, firstMessage, first)
     return { ...live.summary }
   }
 
-  async send(id: SessionId, text: string, attachments: string[] = []): Promise<void> {
+  async send(id: SessionId, text: string, attachments: SendAttachment[] = []): Promise<void> {
     const live = this.require(id)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
-    const message = userMessage(id, text, attachments)
+    const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
     const wasEmpty = live.summary.started === false
     if (!live.run) await this.ensureRun(live)
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
-    this.beginTurn(live, text, attachments, message)
+    this.beginTurn(live, text, built)
   }
 
   async answer(id: SessionId, requestId: string, answer: PermissionAnswer): Promise<void> {
@@ -532,14 +534,16 @@ export class SessionManager {
     }
   }
 
-  private beginTurn(live: LiveSession, text: string, attachments: string[], message: ReturnType<typeof userMessage>): void {
+  private beginTurn(live: LiveSession, text: string, built: BuiltMessage): void {
     this.apply(live, 'send')
     live.authReported = false
     live.summary.unread = false
     live.summary.needsMeSince = null
     live.summary.endedAt = null
-    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments, at: this.now().toISOString() })
-    live.queue.push(message)
+    const at = this.now().toISOString()
+    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built.legacy, ...(built.files.length > 0 ? { files: built.files } : {}), at })
+    for (const reason of built.skipped) this.notice(live, 'warning', `Not attached: ${reason}`)
+    live.queue.push(built.message)
     this.publish(live)
   }
 

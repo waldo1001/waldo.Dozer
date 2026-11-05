@@ -1,4 +1,4 @@
-/** Decision 47: drag-and-drop only, sent as data URLs, 5 MB each. */
+/** Decision 47 (superseded by 79, kept for old data-URL attachments and the legacy validator): 5 MB each. */
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 
 export type AttachmentCheck = { ok: true } | { ok: false; reason: string }

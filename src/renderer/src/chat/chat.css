@@ -666,3 +666,51 @@
     animation: none;
   }
 }
+
+/* Attachments (decision 79): calm chips, one muted note, a quiet paperclip. */
+.chat .composer-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--c-muted);
+  font-size: 12.5px;
+}
+.chat .composer-spacer {
+  flex: 1;
+}
+.chat .attach-button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+.chat .attach-button:hover:not(:disabled) {
+  background: var(--c-surface-2);
+  color: var(--c-fg);
+}
+.chat .attach-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chat .attachment-chips li.chip {
+  max-width: 100%;
+  color: var(--c-fg);
+}
+.chat .chip .kind-icon {
+  flex: none;
+  color: var(--c-muted);
+}
+.chat .chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.chat .chip button:hover {
+  color: var(--c-fg);
+}

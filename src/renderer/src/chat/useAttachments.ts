@@ -1,14 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
-import { validateAttachment } from './attachments'
-
-export interface DraftAttachment {
-  id: number
-  name: string
-  size: number
-  dataUrl: string
-}
-
-export const MAX_ATTACHMENTS = 10
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { deliveryNotes } from '../../../shared/attachmentKinds'
+import { api } from '../lib/api'
+import { addDrafts, classifyDrop, deliveryOf, removeDraft, type DraftAttachment, type NewDraft } from './attachmentState'
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -19,57 +12,87 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-/**
- * Decision 47: attachments come from drag-and-drop (or paste) only, are read as data URLs and stay under 5 MB each.
- * The session manager receives them as `attachments: string[]` of data URLs.
- */
-export function useAttachments(): {
+export interface AttachmentsApi {
   items: DraftAttachment[]
+  /** How each item will reach Claude, same order as `items`. */
+  delivery: Array<'inline' | 'path'>
+  /** Calm notes about files that go as a path, and about files that could not be added. */
+  notes: string[]
   error: string | null
+  /** Files dropped on the pane or pasted (data URLs). */
   addFiles: (files: FileList | File[]) => Promise<void>
+  /** The native picker (decision 79): several files, sent by path. */
+  pick: () => Promise<void>
   remove: (id: number) => void
   clear: () => void
-} {
-  const [items, setItems] = useState<DraftAttachment[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const nextId = useRef(1)
-  const count = useRef(0)
+}
 
-  const addFiles = useCallback(async (files: FileList | File[]) => {
-    const problems: string[] = []
-    const added: DraftAttachment[] = []
-    for (const file of Array.from(files)) {
-      const check = validateAttachment(file)
-      if (!check.ok) {
-        problems.push(check.reason)
-        continue
-      }
-      if (count.current + added.length >= MAX_ATTACHMENTS) {
-        problems.push(`At most ${MAX_ATTACHMENTS} attachments per message.`)
-        break
-      }
-      try {
-        added.push({ id: nextId.current++, name: file.name, size: file.size, dataUrl: await readAsDataUrl(file) })
-      } catch {
-        problems.push(`${file.name} could not be read.`)
-      }
-    }
-    count.current += added.length
-    setItems((current) => [...current, ...added])
-    setError(problems.length > 0 ? problems.join(' ') : null)
+/**
+ * Decision 79 (supersedes 47): files come from the paperclip (native picker, by path) or from drag-and-drop and paste
+ * (data URL, 5 MB). State lives here; the rules are in `attachmentState`.
+ */
+export function useAttachments(): AttachmentsApi {
+  const [items, setItems] = useState<DraftAttachment[]>([])
+  const [problems, setProblems] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const current = useRef<DraftAttachment[]>([])
+
+  const commit = useCallback((incoming: NewDraft[], extraProblems: string[]) => {
+    const result = addDrafts(current.current, incoming)
+    current.current = result.items
+    setItems(result.items)
+    setProblems([...extraProblems, ...result.problems])
   }, [])
 
+  const addFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const incoming: NewDraft[] = []
+      const rejected: string[] = []
+      let failed: string | null = null
+      for (const file of Array.from(files)) {
+        try {
+          const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
+          const check = classifyDrop(file, head)
+          if (!check.ok) {
+            rejected.push(check.reason)
+            continue
+          }
+          incoming.push({ name: file.name, size: file.size, kind: check.kind, dataUrl: await readAsDataUrl(file) })
+        } catch {
+          failed = `${file.name} could not be read.`
+        }
+      }
+      setError(failed)
+      commit(incoming, rejected)
+    },
+    [commit]
+  )
+
+  const pick = useCallback(async () => {
+    try {
+      const picked = await api.sessions.pickFiles()
+      setError(null)
+      commit(picked, [])
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught))
+    }
+  }, [commit])
+
   const remove = useCallback((id: number) => {
-    count.current = Math.max(0, count.current - 1)
-    setItems((current) => current.filter((item) => item.id !== id))
+    current.current = removeDraft(current.current, id)
+    setItems(current.current)
+    setProblems([])
     setError(null)
   }, [])
 
   const clear = useCallback(() => {
-    count.current = 0
+    current.current = []
     setItems([])
+    setProblems([])
     setError(null)
   }, [])
 
-  return { items, error, addFiles, remove, clear }
+  const delivery = useMemo(() => deliveryOf(items), [items])
+  const notes = useMemo(() => [...problems, ...deliveryNotes(items, delivery)], [problems, items, delivery])
+  return { items, delivery, notes, error, addFiles, pick, remove, clear }
 }

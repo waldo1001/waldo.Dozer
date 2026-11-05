@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { PERMISSION_MODES, type NewSessionRequest, type PermissionAnswer, type PermissionMode } from '../../shared/contracts'
+import { PERMISSION_MODES, type AttachmentKind, type FileAttachment, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
 
 /** The renderer is untrusted input: every argument of api.sessions.* passes through here before it reaches the manager. */
 
@@ -25,17 +25,45 @@ export function parseMode(value: unknown): PermissionMode {
   return value as PermissionMode
 }
 
-export function parseAttachments(value: unknown): string[] {
-  if (value === undefined || value === null) return []
-  if (!Array.isArray(value) || value.length > MAX_ATTACHMENTS) throw new Error('Invalid attachments')
-  return value.map((item) => {
-    if (typeof item !== 'string' || !item.startsWith('data:')) throw new Error('Attachments must be data URLs')
-    if (item.length > MAX_ATTACHMENT_DATA_URL_LENGTH) throw new Error('An attachment is larger than 5 MB')
-    return item
-  })
+const ATTACHMENT_KINDS: readonly AttachmentKind[] = ['image', 'pdf', 'text', 'other']
+
+function parseDataUrl(value: unknown): string {
+  if (typeof value !== 'string' || !value.startsWith('data:')) throw new Error('Attachments must be data URLs')
+  if (value.length > MAX_ATTACHMENT_DATA_URL_LENGTH) throw new Error('An attachment is larger than 5 MB')
+  return value
 }
 
-export function parseNewSessionRequest(value: unknown): NewSessionRequest {
+function parseFileAttachment(item: Record<string, unknown>, isGranted: (path: string) => boolean): FileAttachment {
+  const name = item['name']
+  const kind = item['kind']
+  if (typeof name !== 'string' || name.length === 0 || name.length > 500) throw new Error('Invalid attachment name')
+  if (typeof kind !== 'string' || !(ATTACHMENT_KINDS as readonly string[]).includes(kind)) throw new Error('Invalid attachment kind')
+  const file: FileAttachment = { name, kind: kind as AttachmentKind }
+  if (item['path'] !== undefined) {
+    const path = item['path']
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('An attachment path must be absolute')
+    // Decision 79: main reads only files the user picked (or dropped and handed over as data).
+    if (!isGranted(path)) throw new Error('That file was not picked')
+    file.path = path
+  } else if (item['dataUrl'] !== undefined) {
+    file.dataUrl = parseDataUrl(item['dataUrl'])
+  } else {
+    throw new Error('An attachment needs a path or a data URL')
+  }
+  return file
+}
+
+/**
+ * Old form: bare data URL strings. New form (decision 79): `{ path | dataUrl, name, kind }`. A path is accepted only
+ * when `isGranted` says the picker handed it out; without a check no path is accepted.
+ */
+export function parseAttachments(value: unknown, isGranted: (path: string) => boolean = () => false): SendAttachment[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value) || value.length > MAX_ATTACHMENTS) throw new Error('Invalid attachments')
+  return value.map((item): SendAttachment => (isObject(item) ? parseFileAttachment(item, isGranted) : parseDataUrl(item)))
+}
+
+export function parseNewSessionRequest(value: unknown, isGranted?: (path: string) => boolean): NewSessionRequest {
   if (!isObject(value)) throw new Error('Invalid session request')
   const projectPath = parseText(value['projectPath'], 'project path')
   if (!isAbsolute(projectPath)) throw new Error('The project path must be absolute')
@@ -44,7 +72,7 @@ export function parseNewSessionRequest(value: unknown): NewSessionRequest {
     projectPath
   }
   if (value['firstMessage'] !== undefined) request.firstMessage = parseText(value['firstMessage'], 'first message')
-  const attachments = parseAttachments(value['attachments'])
+  const attachments = parseAttachments(value['attachments'], isGranted)
   if (attachments.length > 0) request.attachments = attachments
   if (value['model'] !== undefined) request.model = parseId(value['model'], 'model')
   if (value['permissionMode'] !== undefined) request.permissionMode = parseMode(value['permissionMode'])

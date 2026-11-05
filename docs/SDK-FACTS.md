@@ -10,7 +10,9 @@ When the SDK version changes, re-verify the line references before trusting them
   `AsyncIterable<SDKUserMessage>` for a live session that stays open across turns. Claunes always uses the
   iterable: one `query()` per Claunes session, pushing each user message into the iterable.
 - `SDKUserMessage` (sdk.d.ts:6655): `{ type: 'user', message: { role: 'user', content: string | ContentBlockParam[] }, parent_tool_use_id: null, session_id: string }`.
-  Attachments go in as content blocks (image or document) next to the text block.
+  Attachments go in as content blocks (image or document) next to the text block. Checked against `@anthropic-ai/sdk` 1.5.0
+  `messages.d.ts` (decision 79): image `{ type: 'image', source: { type: 'base64', media_type: 'image/png'|'image/jpeg'|'image/gif'|'image/webp', data } }`;
+  PDF `{ type: 'document', title?, source: { type: 'base64', media_type: 'application/pdf', data } }`. Types only: no real model call has accepted them yet.
 - Useful `Options` (sdk.d.ts: Options type): `cwd`, `env`, `pathToClaudeCodeExecutable`, `canUseTool`,
   `includePartialMessages`, `permissionMode`, `model`, `resume`, `sessionId`, `forkSession`, `settings`,
   `settingSources`, `abortController`, `stderr`, `title`, `maxTurns`, `persistSession`, `onUserDialog`.

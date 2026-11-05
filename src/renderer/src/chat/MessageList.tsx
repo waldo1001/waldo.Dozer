@@ -3,6 +3,7 @@ import type { PermissionAnswer } from '../../../shared/contracts'
 import { AssistantMessage } from './AssistantMessage'
 import { describeAttachment } from './attachments'
 import { formatBytes, formatCost, formatDuration } from './format'
+import { KindIcon } from './KindIcon'
 import type { ChatItem, ChatView } from './model'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './pickers/PlanCard'
@@ -22,8 +23,15 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
     case 'user':
       return (
         <div className="user-message">
-          {item.attachments.length > 0 && (
+          {(item.files?.length ?? 0) + item.attachments.length > 0 && (
             <ul className="attachment-chips">
+              {(item.files ?? []).map((file, index) => (
+                <li key={`f${index}`} className="chip" title={file.delivery === 'path' ? 'Sent as a path Claude can read' : file.name}>
+                  <KindIcon kind={file.kind} />
+                  <span className="chip-name">{file.name}</span>
+                  {file.size > 0 && <span className="chip-size">{formatBytes(file.size)}</span>}
+                </li>
+              ))}
               {item.attachments.map((url, index) => {
                 const info = describeAttachment(url)
                 return (

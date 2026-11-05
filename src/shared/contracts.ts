@@ -158,12 +158,48 @@ export interface ModelList {
   note: string | null
 }
 
+/**
+ * Decision 79 (add-only): what a chat attachment is. `image` and `pdf` travel as content blocks, `text` as a text block
+ * with the file name, `other` (and anything over a limit) as its absolute path in the message.
+ */
+export type AttachmentKind = 'image' | 'pdf' | 'text' | 'other'
+
+/** What `sessions.pickFiles()` returns for each file the user picked. The path is the grant: only picked paths can be sent. */
+export interface PickedFile {
+  path: string
+  name: string
+  size: number
+  kind: AttachmentKind
+}
+
+/**
+ * An attachment of `sessions.send` / `NewSessionRequest`. A picked file travels as its `path` (main reads it and decides,
+ * the `kind` is only a hint); a dropped file travels as a `dataUrl` (5 MB, the sandboxed renderer has no path).
+ * The old form, a bare data URL string, is still accepted.
+ */
+export interface FileAttachment {
+  name: string
+  kind: AttachmentKind
+  path?: string
+  dataUrl?: string
+}
+export type SendAttachment = string | FileAttachment
+
+/** How one attached file reached Claude, as shown in the chat (decision 79). Never holds file content. */
+export interface AttachmentNote {
+  name: string
+  kind: AttachmentKind
+  size: number
+  /** `inline`: a content block. `path`: its absolute path in the message text. */
+  delivery: 'inline' | 'path'
+}
+
 export interface NewSessionRequest {
   profileId: ProfileId
   projectPath: string
   /** Decision 76: optional. Without it the session is created empty and the first `sessions.send` starts it. A resume needs it. */
   firstMessage?: string
-  attachments?: string[]
+  attachments?: SendAttachment[]
   model?: string
   permissionMode?: PermissionMode
   /** Resume an existing Claude Code session id under the same profile. */
@@ -195,7 +231,8 @@ export type PermissionAnswer =
 
 /** Content shown in the chat, normalized from SDK messages. Extend with new `type`s; keep existing ones. */
 export type ChatEvent =
-  | { type: 'user_message'; id: string; text: string; attachments: string[]; at: IsoDate }
+  /** `attachments`: old data URLs. `files` (decision 79, add-only): names and delivery of picked or dropped files; absent when there are none. */
+  | { type: 'user_message'; id: string; text: string; attachments: string[]; files?: AttachmentNote[]; at: IsoDate }
   /** `parentToolUseId` (slice 06, add-only): set on events from a subagent; render them inside that tool card, collapsed. */
   | { type: 'text_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }
   | { type: 'thinking_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }
@@ -328,7 +365,7 @@ export interface ClaunesApi {
   sessions: {
     list(): Promise<SessionSummary[]>
     start(request: NewSessionRequest): Promise<SessionSummary>
-    send(id: SessionId, text: string, attachments?: string[]): Promise<void>
+    send(id: SessionId, text: string, attachments?: SendAttachment[]): Promise<void>
     answer(id: SessionId, requestId: string, answer: PermissionAnswer): Promise<void>
     stop(id: SessionId): Promise<void>
     markDone(id: SessionId): Promise<void>
@@ -350,6 +387,8 @@ export interface ClaunesApi {
     recentProjects(): Promise<string[]>
     /** Slice 08: native folder picker (dialog.showOpenDialog in main); null when cancelled. */
     pickFolder(): Promise<string | null>
+    /** Decision 79 (add-only): native multi-file picker (dialog.showOpenDialog in main). Cancelled: an empty list. The paths it returns may be sent as attachments. */
+    pickFiles(): Promise<PickedFile[]>
     /** Decisions 77, 78: every project folder with its active sessions, Done and history group, remembered profile, newest activity first. Hidden spaces are included, flagged. */
     spaces(): Promise<Space[]>
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */

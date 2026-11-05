@@ -103,8 +103,15 @@ are validated; a profile's telemetry defaults to on (no override).
 `src/renderer/src/chat/ChatPane.tsx` renders a `ChatEvent[]` log like a Claude Desktop conversation: streamed markdown with
 highlighted code (no raw HTML, no remote images), collapsed tool cards (Edit/Write/MultiEdit show before/after, subagent
 steps nest inside their parent), collapsed thinking, permission and question cards, a composer (Enter sends, Shift+Enter
-newline) and a Stop button while the session works. Files are attached by dropping or pasting them (5 MB each, sent as
-data URLs, decision 47). Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
+newline) and a Stop button while the session works. Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
+
+**Attaching files (decision 79).** The paperclip in the composer (or Cmd+Shift+A) opens the native file picker (several
+files); dropping or pasting files works too. Images and PDFs reach Claude as content blocks, text and code files as text
+with their name, and everything else (zip, office files, big files) as its absolute path in the message, so Claude reads
+it with its tools. Chips show name, size and kind and can be removed; a calm note says when a file goes as a path. Dropped
+files are limited to 5 MB and to images, PDFs and text (the renderer has no file path); use the paperclip for the rest.
+To try it with the fake SDK: `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_PICK=/abs/a.png,/abs/b.zip` makes the paperclip pick those
+files without a dialog, and the fake reply lists the block types it received.
 
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the
 bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment variable is gone since slice 08.)

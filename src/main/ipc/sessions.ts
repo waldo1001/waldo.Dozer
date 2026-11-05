@@ -4,6 +4,7 @@ import { projectsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession } from '../overview/viewed'
 import { parseAnswer, parseAttachments, parseId, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
+import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
 import { spacesService } from '../spaces/instance'
 import { registerGroup } from './registry'
@@ -22,14 +23,14 @@ export function registerSessions(): void {
   registerGroup('sessions', {
     list: async () => sessionManager().list(),
     start: async (request) => {
-      const parsed = parseNewSessionRequest(request)
+      const parsed = parseNewSessionRequest(request, isGrantedPath)
       assertDirectory(parsed.projectPath)
       const started = await sessionManager().start(parsed)
       // Slice 08 feeds recentProjects; decision 77 also remembers the profile that started the session in this space.
       spacesService().recordStart({ projectPath: parsed.projectPath, profileId: started.profileId })
       return started
     },
-    send: async (id, text, attachments) => sessionManager().send(parseId(id), parseText(text), parseAttachments(attachments)),
+    send: async (id, text, attachments) => sessionManager().send(parseId(id), parseText(text), parseAttachments(attachments, isGrantedPath)),
     answer: async (id, requestId, answer) => sessionManager().answer(parseId(id), parseId(requestId, 'request id'), parseAnswer(answer)),
     stop: async (id) => sessionManager().stop(parseId(id)),
     markDone: async (id) => sessionManager().markDone(parseId(id)),
@@ -63,6 +64,8 @@ export function registerSessions(): void {
     spaces: async () => spacesService().list(),
     hideSpace: async (path) => spacesService().hide(path as string),
     unhideSpace: async (path) => spacesService().unhide(path as string),
+    // Decision 79
+    pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
       return result.canceled ? null : (result.filePaths[0] ?? null)
