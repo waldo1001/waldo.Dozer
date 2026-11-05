@@ -236,6 +236,14 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 `AskUserQuestion`; anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
+## One instance per data dir (slice 18b, decision 84)
+
+The main process takes `app.requestSingleInstanceLock()` before it opens the database or touches the run files. A second launch
+on the same data dir (a double-click, `open`, `deploy.sh`) focuses the running window (restoring it if minimized) and exits at once.
+The lock is keyed on Electron's `userData` path, and `--user-data-dir` changes that path (checked in the smoke: a second launch on
+the same `--user-data-dir` exited within about a second while the first kept answering; a launch with another `--user-data-dir`
+ran next to it), so a test copy never collides with the real app and no `app.setPath` fallback is needed.
+
 ## Requirements
 
 Apple Silicon Mac and Node 24.
@@ -268,6 +276,15 @@ is never mistaken for the real app. `scripts/smoke.sh` also hides the window and
 .app>` launches a copy built by `build-app-copy.sh` instead of building `dist/`. Every session Claunes starts carries
 `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP=<running .app>` so a session knows it runs inside the app it is changing
 (`CLAUDE.md`, "Working on Claunes from inside Claunes").
+
+**Deploy (slice 18b, decisions 81, 82).** `scripts/deploy.sh` installs the signed release into `/Applications/Claunes Agents.app`
+(latest, `--version X.Y.Z`, a local `--zip`, or `--local`). It downloads with `gh` (the repo is private), checks the SHA-256, the
+Developer ID team (`92A2K3Q7NH`), `codesign` and Gatekeeper, stages the verified bundle under `builds/release-<version>/` and only
+then installs; the previous install goes to the Trash through Finder, and older `release-*` stages are pruned. It never kills a
+process and never overwrites a running bundle: when a copy runs from the target it exits 3 and tells you to quit (Cmd+Q) and rerun.
+`--quit` asks the app politely once and waits up to 60 s; it is refused inside a Claunes session (`CLAUNES_AGENTS_SESSION=1`), where
+the script stages, prints the `open` command and leaves the switch to you. `--dry-run` prints the plan. The `claunes-deploy` skill
+drives it. Try it on a scratch folder: `scripts/deploy.sh --zip <zip> --dest <scratch> --builds-dir <scratch>/builds --no-launch --dry-run`.
 
 Signed build, notarized when credentials are given:
 

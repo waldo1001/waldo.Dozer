@@ -1,0 +1,178 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { writeFakeApp, writeFakeRelease } from './fakes/fakeAppBundle'
+
+const SCRIPT = resolve(__dirname, '../scripts/deploy.sh')
+const dirs: string[] = []
+const children: ChildProcess[] = []
+
+afterEach(() => {
+  for (const c of children.splice(0)) c.kill()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function scratch(): string {
+  const d = mkdtempSync(join(tmpdir(), 'claunes-deploy-'))
+  dirs.push(d)
+  return d
+}
+
+interface Setup {
+  root: string
+  dest: string
+  builds: string
+  zip: string
+  sha: string
+}
+
+function setup(version = '1.2.3'): Setup {
+  const root = scratch()
+  const dest = join(root, 'dest')
+  const builds = join(root, 'builds')
+  mkdirSync(dest)
+  const { zip, sha } = writeFakeRelease(join(root, 'dl'), version)
+  return { root, dest, builds, zip, sha }
+}
+
+const BASE_ENV = { DEPLOY_NO_NETWORK: '1', DEPLOY_SKIP_GATEKEEPER: '1', DEPLOY_TEAM_ID: 'not set' }
+
+function run(args: string[], env: Record<string, string> = {}) {
+  return spawnSync('zsh', [SCRIPT, ...args], {
+    encoding: 'utf8',
+    env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...BASE_ENV, ...env }
+  })
+}
+
+function common(s: Setup): string[] {
+  return ['--dest', s.dest, '--builds-dir', s.builds]
+}
+
+function out(r: { stdout: string; stderr: string }): string {
+  return r.stdout + r.stderr
+}
+
+async function sleeperFrom(path: string): Promise<ChildProcess> {
+  // A harmless process whose command line contains the path stands in for a running copy.
+  const c = spawn('zsh', ['-c', 'sleep 30; true', path], { stdio: 'ignore' })
+  children.push(c)
+  // Wait until the process is visible to pgrep (a fixed sleep is flaky under load).
+  const escaped = path.replace(/[[\].*^$+?(){}|\\]/g, '\\$&')
+  for (let i = 0; i < 60; i++) {
+    if (spawnSync('pgrep', ['-f', '--', escaped], { stdio: 'ignore' }).status === 0) break
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return c
+}
+
+describe('scripts/deploy.sh', () => {
+  it('1: a corrupted .sha256 stops with a SHA-256 message and installs nothing', () => {
+    const s = setup()
+    writeFileSync(s.sha, `${'0'.repeat(64)}  waldo.Claunes.Agents-1.2.3.zip\n`)
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'])
+    expect(r.status).toBe(1)
+    expect(out(r)).toContain('SHA-256')
+    expect(readdirSync(s.dest)).toEqual([])
+    expect(existsSync(s.builds)).toBe(false)
+  })
+
+  it('2: a bundle that is not signed by the team stops and installs nothing', () => {
+    const s = setup()
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { DEPLOY_TEAM_ID: '92A2K3Q7NH' })
+    expect(r.status).toBe(1)
+    expect(out(r)).toContain('not signed by team')
+    expect(readdirSync(s.dest)).toEqual([])
+  })
+
+  it('3: happy path installs, stages, and prints the open line inside a session', () => {
+    const s = setup('1.2.3')
+    const r = run([...common(s), '--zip', s.zip], { CLAUNES_AGENTS_SESSION: '1' })
+    expect(r.status).toBe(0)
+    const plist = readFileSync(join(s.dest, 'Claunes Agents.app/Contents/Info.plist'), 'utf8')
+    expect(plist).toContain('<string>1.2.3</string>')
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Claunes Agents.app/Contents/Info.plist'))).toBe(true)
+    expect(r.stdout).toContain(`open "${join(s.dest, 'Claunes Agents.app')}"`)
+    expect(r.stdout).not.toContain('would launch')
+  })
+
+  it('3b: --no-launch prints no launch plan', () => {
+    const s = setup()
+    const r = run([...common(s), '--zip', s.zip, '--no-launch', '--dry-run'])
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('would install:')
+    expect(r.stdout).not.toContain('would launch')
+    expect(readdirSync(s.dest)).toEqual([])
+  })
+
+  it('4: a copy running from the target stops with exit 3, the stage stays, and a re-run installs from the stage', async () => {
+    const s = setup('1.2.3')
+    const target = join(s.dest, 'Claunes Agents.app')
+    const sleeper = await sleeperFrom(join(target, 'Contents/MacOS/Claunes Agents'))
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'])
+    expect(r.status).toBe(3)
+    expect(out(r)).toContain('Quit it')
+    expect(out(r)).not.toContain('would trash')
+    expect(existsSync(target)).toBe(false)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Claunes Agents.app'))).toBe(true)
+    sleeper.kill()
+    for (let i = 0; i < 60 && !sleeper.killed; i++) await new Promise((res) => setTimeout(res, 50))
+    await new Promise((res) => setTimeout(res, 300))
+    const again = run([...common(s), '--version', '1.2.3', '--no-launch'])
+    expect(again.status).toBe(0)
+    expect(readFileSync(join(target, 'Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
+  })
+
+  it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
+    const s = setup()
+    const target = join(s.dest, 'Claunes Agents.app')
+    await sleeperFrom(join(target, 'Contents/MacOS/Claunes Agents'))
+    const inside = run([...common(s), '--zip', s.zip, '--quit', '--no-launch'], { CLAUNES_AGENTS_SESSION: '1' })
+    expect(inside.status).toBe(3)
+    expect(out(inside)).not.toContain('would quit')
+    expect(out(inside)).toContain('Quit it')
+    const outside = run([...common(s), '--zip', s.zip, '--quit', '--dry-run', '--no-launch'])
+    expect(outside.status).toBe(0)
+    expect(outside.stdout).toContain('would quit')
+    expect(existsSync(target)).toBe(false)
+  })
+
+  it('6: --dry-run with a previous install plans the trash and the install and touches nothing', () => {
+    const s = setup('1.2.3')
+    const target = join(s.dest, 'Claunes Agents.app')
+    writeFakeApp(s.dest, '0.9.0')
+    const r = run([...common(s), '--zip', s.zip, '--dry-run', '--no-launch'])
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain(`would trash: ${target}`)
+    expect(r.stdout).toContain(`would install: ${target}`)
+    expect(readFileSync(join(target, 'Contents/Info.plist'), 'utf8')).toContain('<string>0.9.0</string>')
+    expect(existsSync(s.builds)).toBe(false)
+  })
+
+  it('7: --prune-only --dry-run lists only release folders nothing runs from', async () => {
+    const root = scratch()
+    const builds = join(root, 'builds')
+    for (const d of ['release-1.0.0', 'release-1.0.1', '20261105-090000', 'notes']) mkdirSync(join(builds, d), { recursive: true })
+    await sleeperFrom(join(builds, 'release-1.0.0/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents'))
+    const r = run(['--prune-only', '--dry-run', '--builds-dir', builds, '--dest', join(root, 'dest')])
+    expect(r.status).toBe(0)
+    const trashed = r.stdout.split('\n').filter((l) => l.startsWith('would trash: '))
+    expect(trashed).toEqual([`would trash: ${join(builds, 'release-1.0.1')}`])
+  })
+
+  it('8: --version without a stage and without network names the download it would have made', () => {
+    const root = scratch()
+    const r = run(['--dry-run', '--version', '9.9.9', '--dest', join(root, 'dest'), '--builds-dir', join(root, 'builds')])
+    expect(r.status).toBe(1)
+    expect(out(r)).toContain('waldo.Claunes.Agents-9.9.9.zip')
+  })
+
+  it('never kills, never rm -rf on an install, never touches /Applications by default in tests', () => {
+    const text = readFileSync(SCRIPT, 'utf8')
+    expect(text).not.toMatch(/(^|[\s;&|(])(kill|pkill|killall)\s/m)
+    expect(text).not.toMatch(/rm\s+-[a-z]*r[a-z]*f?\s+["$]*(TARGET|DEST|STAGE)/)
+    expect(text).toContain('CLAUNES_AGENTS_SESSION')
+    expect(text).toContain('92A2K3Q7NH')
+  })
+})
