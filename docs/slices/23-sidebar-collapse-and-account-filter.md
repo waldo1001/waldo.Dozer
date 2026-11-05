@@ -94,7 +94,7 @@ IPC, contract or database change.
 
 5. **B5 Which sessions match** (`src/renderer/src/spaces/sessionFilter.ts`). A session belongs to an account by
    `sessionAccountId(s, profiles)` = `s.accountId` when it is a non-empty string, else the `accountId` of the profile with
-   `id === s.profileId` (deleted profiles included in the lookup), else `null`. Account filter: `sessionAccountId(s, profiles) ===
+   `id === s.profileId` (the live profiles of the shell, `state.profiles`), else `null`. Account filter: `sessionAccountId(s, profiles) ===
    filter.accountId`. Profile filter: `s.profileId === filter.profileId`. So an account filter is **not** the union of its
    profiles' sessions: a session started on account A by profile P keeps matching A after P was attached to account B (P4). A
    handover continuation matches its target account; its source is Done and is no open session (decision 91).
@@ -223,7 +223,7 @@ Open choices, recommendation first; each gets a number when waldo releases the s
   the filter, and their matching sessions are not shown.
 
 Concrete choices this spec makes (reversible, no `P`): no toggle on a second click of the active row; the error note of Profiles
-stays visible when folded; the footer `New session ⌘N` never folds; `filtering` marks the active filter row.
+stays visible when folded; the footer `New session ⌘N` never folds; `filtering` marks the active filter row; the "Show fewer" link is hidden while a filter is on (`showAll` is forced then, so there is no 15 cut to undo).
 
 ## Coordination
 
@@ -288,12 +288,13 @@ export CLAUNES_HOME=$(mktemp -d)
 mkdir -p "$CLAUNES_HOME/x" "$CLAUNES_HOME/y"
 CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9333          # TEST COPY banner, "app left running, pid <PID>"
 E() { node scripts/eval-window.mjs 9333 "$1"; }
-E "window.claunes.accounts.create({label:'Test-A'}).then(a => (window.__a = a.id))"
-E "window.claunes.accounts.create({label:'Test-B'}).then(a => (window.__b = a.id))"
-E "window.claunes.profiles.create({name:'Test-PA', color:'#336699', icon:'A', accountId: window.__a}).then(p => (window.__pa = p.id))"
-E "window.claunes.profiles.create({name:'Test-PB', color:'#993366', icon:'B', accountId: window.__b}).then(p => (window.__pb = p.id))"
-E "window.claunes.sessions.start({profileId: window.__pa, projectPath: '$CLAUNES_HOME/x'})"
-E "window.claunes.sessions.start({profileId: window.__pb, projectPath: '$CLAUNES_HOME/y'})"
+# eval-window prints the JSON of the result; keep the ids in shell variables, because location.reload() wipes window.__* (and any window state)
+A=$(E "window.claunes.accounts.create({label:'Test-A'}).then(a => a.id)" | tr -d '"')
+B=$(E "window.claunes.accounts.create({label:'Test-B'}).then(a => a.id)" | tr -d '"')
+PA=$(E "window.claunes.profiles.create({name:'Test-PA', color:'#336699', icon:'A', accountId: '$A'}).then(p => p.id)" | tr -d '"')
+PB=$(E "window.claunes.profiles.create({name:'Test-PB', color:'#993366', icon:'B', accountId: '$B'}).then(p => p.id)" | tr -d '"')
+E "window.claunes.sessions.start({profileId: '$PA', projectPath: '$CLAUNES_HOME/x'})"
+E "window.claunes.sessions.start({profileId: '$PB', projectPath: '$CLAUNES_HOME/y'})"
 E "location.reload()"; sleep 2                                   # the sidebar picks up the new accounts and profiles
 # Part A: fold and "+"
 E "[...document.querySelectorAll('.section-toggle')].map(b => [b.textContent, b.getAttribute('aria-expanded')])"   # [["▾Profiles","true"],["▾Accounts","true"],["▾Spaces","true"]]
@@ -304,7 +305,7 @@ E "window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'})); localStor
 E "[...document.querySelectorAll('[aria-label=\"Accounts\"] .profile-row')].find(b => b.textContent.includes('Test-A')).click(); new Promise(r => setTimeout(r, 200)).then(() => [document.querySelector('.sp-filter-chip')?.textContent, [...document.querySelectorAll('.sp-title')].map(e => e.textContent)])"
 #   ["Open sessions on Test-A×", ["x"]]
 E "document.querySelector('.sp-session').click(); new Promise(r => setTimeout(r, 200)).then(() => document.querySelector('.sp-filter-chip') !== null)"   # true: the filter survives a session click
-E "window.claunes.profiles.update(window.__pa, {accountId: window.__b}).then(p => p.accountId === window.__b)"   # true: allowed, x's session is idle (ipc/profiles.ts:70)
+E "window.claunes.profiles.update('$PA', {accountId: '$B'}).then(p => p.accountId === '$B')"   # true: allowed, x's session is idle (ipc/profiles.ts:70)
 E "new Promise(r => setTimeout(r, 800)).then(() => [...document.querySelectorAll('.sp-title')].map(e => e.textContent))"   # ["x"]: still under Test-A (recorded account)
 E "document.querySelector('[aria-label=\"Show all spaces\"]').click(); new Promise(r => setTimeout(r, 200)).then(() => [...document.querySelectorAll('.sp-title')].map(e => e.textContent).sort())"   # ["x","y"]
 E "[...document.querySelectorAll('.section-toggle')][2].click(); [...document.querySelectorAll('[aria-label=\"Accounts\"] .profile-row')].find(b => b.textContent.includes('Test-B')).click(); new Promise(r => setTimeout(r, 200)).then(() => [document.querySelector('#section-spaces') !== null, [...document.querySelectorAll('.sp-title')].map(e => e.textContent)])"

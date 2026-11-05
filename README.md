@@ -205,6 +205,19 @@ Claunes session, Open session. The group shows the newest 50; "Show all in Archi
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
+## Fold the sidebar, filter Spaces by account or profile (slice 23, decision 92)
+
+- **Profiles**, **Accounts** and **Spaces** each fold away with the caret in their header. The fold is remembered across restarts
+  (a layout preference, kept in the window's local storage). The "+" of Profiles and Accounts stays visible and works while folded;
+  the Spaces footer "New session" never folds.
+- Clicking an **account** or a **profile** in the sidebar still opens its screen and now also narrows Spaces to the open sessions
+  (every non-Done session) of that account or profile. A chip says what is shown ("Open sessions on Test-A"); its x, or "Show all
+  spaces", clears it. The filter survives clicking a session or another screen, is not remembered after a restart, and unfolds Spaces
+  if it was folded. A session counts for the account it was started on, even if its profile moved to another account since.
+  While filtered there are no Done rows and hidden spaces with a matching session are listed.
+- Try it: click one of your accounts and check that only its open sessions show under Spaces, open one, and check the chip stays;
+  fold Spaces, click another account (Spaces unfolds), fold a section, quit and reopen.
+
 ## Many sessions, Needs me, shortcuts (slice 08)
 
 The sidebar groups sessions by folder (see **Spaces** below); sessions carry badges (🟢 working, 🟠 waiting, ⚪ idle, bold when unread, 🔴 error, ⏸ interrupted).
