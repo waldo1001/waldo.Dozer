@@ -1,0 +1,191 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { SessionSummary, Space } from '../../../shared/contracts'
+import { useOverview } from '../overview/OverviewProvider'
+import { statusBadge } from '../overview/sessionTree'
+import { useShell } from '../shell/ShellProvider'
+import { historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from './model'
+import './spaces.css'
+
+function shortDate(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+interface SpaceBlockProps {
+  space: Space
+  activeId: string | null
+  doneOpen: boolean
+  menuOpen: boolean
+  onToggleDone(): void
+  onOpenMenu(open: boolean): void
+}
+
+function SpaceBlock({ space, activeId, doneOpen, menuOpen, onToggleDone, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
+  const { selectSession, openNewSession, hideSpace } = useOverview()
+  const { select } = useShell()
+  const profileHint = space.lastProfileId ? undefined : 'No profile remembered yet: pick one in the dialog'
+  return (
+    <div className="sp-space">
+      <div
+        className="sp-head"
+        title={space.path}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          onOpenMenu(true)
+        }}
+      >
+        <div className="sp-name">
+          <span className="sp-title">{space.name}</span>
+          <span className="sp-hint">{pathHint(space.path)}</span>
+        </div>
+        <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(space.lastProfileId ?? undefined, space.path)}>
+          +
+        </button>
+        <button className="sp-act" aria-label={`More for ${space.name}`} title="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onOpenMenu(!menuOpen)}>
+          …
+        </button>
+        {menuOpen && (
+          <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              role="menuitem"
+              onClick={() => {
+                onOpenMenu(false)
+                void hideSpace(space.path)
+              }}
+            >
+              Hide space
+            </button>
+          </div>
+        )}
+      </div>
+      {space.active.map((s) => (
+        <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} title={`${s.status}${s.unread ? ' (unread)' : ''}`}>
+          <span className="tr-badge">{statusBadge(s.status)}</span>
+          <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+        </button>
+      ))}
+      {space.historyCount > 0 && (
+        <>
+          <button className="sp-done-toggle" aria-expanded={doneOpen} onClick={onToggleDone}>
+            <span className="sp-caret" aria-hidden>
+              {doneOpen ? '▾' : '▸'}
+            </span>
+            Done ({space.historyCount})
+          </button>
+          {doneOpen && (
+            <>
+              {space.done.map((s: SessionSummary) => (
+                <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} title={`${s.title || 'Untitled'}`}>
+                  <span className="sp-session-title">{s.title || 'Untitled'}</span>
+                  {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
+                  <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
+                </button>
+              ))}
+              {shouldOfferArchiveLink(space) && (
+                <button className="sp-link" onClick={() => select({ kind: 'archive', projectPath: space.path })}>
+                  Show all {space.historyCount} in Archive
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
+export function SpacesSection(): React.JSX.Element {
+  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace } = useOverview()
+  const { state } = useShell()
+  const [query, setQuery] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
+  const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set())
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+
+  const route = state.route
+  const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
+  const { shown, more } = useMemo(() => visibleSpaces(spaces, { query, showAll }), [spaces, query, showAll])
+  const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
+
+  useEffect(() => {
+    if (menuFor === null) return
+    const close = (): void => setMenuFor(null)
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuFor])
+
+  return (
+    <nav className="sp-section" aria-label="Spaces">
+      <div className="section-head">
+        <span>Spaces</span>
+      </div>
+      <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {shown.map((space) => (
+        <SpaceBlock
+          key={space.path}
+          space={space}
+          activeId={activeId}
+          doneOpen={doneOpen.has(space.path)}
+          menuOpen={menuFor === space.path}
+          onToggleDone={() =>
+            setDoneOpen((current) => {
+              const next = new Set(current)
+              if (!next.delete(space.path)) next.add(space.path)
+              return next
+            })
+          }
+          onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
+        />
+      ))}
+      {more > 0 && (
+        <button className="sp-link" onClick={() => setShowAll(true)}>
+          Show all ({more} more)
+        </button>
+      )}
+      {showAll && query.trim() === '' && more === 0 && shown.length > 15 && (
+        <button className="sp-link" onClick={() => setShowAll(false)}>
+          Show fewer
+        </button>
+      )}
+      {spacesLoaded && shown.length === 0 && (
+        <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : 'Every space is hidden.'}</p>
+      )}
+      {hidden.length > 0 && (
+        <div className="sp-hidden">
+          <button className="sp-done-toggle" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
+            <span className="sp-caret" aria-hidden>
+              {showHidden ? '▾' : '▸'}
+            </span>
+            Hidden spaces ({hidden.length})
+          </button>
+          {showHidden &&
+            hidden.map((space) => (
+              <div key={space.path} className="sp-head hidden-row" title={space.path}>
+                <div className="sp-name">
+                  <span className="sp-title">{space.name}</span>
+                  <span className="sp-hint">{pathHint(space.path)}</span>
+                </div>
+                <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
+                  Show
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
+      <div className="ov-sidebar-foot">
+        <button className="ov-button" onClick={() => openNewSession()}>
+          New session <kbd>⌘N</kbd>
+        </button>
+      </div>
+    </nav>
+  )
+}

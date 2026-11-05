@@ -47,13 +47,19 @@ function isPlainFile(path: string): boolean {
  */
 export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] {
   const match = buildMatch(query.text ?? '')
-  if (match === '') return []
+  const listing = match === ''
+  // Without text the query lists sessions (newest first), but only when a folder or ids narrow it: the sidebar's "Show all in Archive".
+  if (listing && !query.projectPath && !(query.sessionIds && query.sessionIds.length > 0)) return []
   const limit = Math.max(1, Math.min(query.limit ?? DEFAULT_LIMIT, 500))
   const offset = Math.max(0, query.offset ?? 0)
   const { db } = cdb
 
-  const where: string[] = ['session_fts MATCH ?']
-  const params: unknown[] = [match]
+  const where: string[] = listing ? [] : ['session_fts MATCH ?']
+  const params: unknown[] = listing ? [] : [match]
+  if (query.sessionIds && query.sessionIds.length > 0) {
+    where.push(`s.id IN (${query.sessionIds.map(() => '?').join(', ')})`)
+    params.push(...query.sessionIds)
+  }
   if (query.profileIds && query.profileIds.length > 0) {
     const named = query.profileIds.filter((id) => id !== '')
     const parts: string[] = []
@@ -81,6 +87,13 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
     params.push(query.to)
   }
 
+  if (listing) {
+    const rows = db
+      .prepare(`SELECT s.id AS sid FROM sessions s WHERE ${where.join(' AND ')} ORDER BY s.started_at DESC, s.id LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as { sid: string }[]
+    return hitsFor(rows.map((r) => ({ rid: 0, sid: r.sid })), '')
+  }
+
   const sql = `SELECT session_fts.rowid AS rid, session_fts.session_id AS sid
                FROM session_fts JOIN sessions s ON s.id = session_fts.session_id
                WHERE ${where.join(' AND ')}
@@ -105,32 +118,35 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
     return [] // an FTS5 syntax problem in odd user input is "no results", not an error dialog
   }
 
-  const page = best.slice(offset, wanted)
-  if (page.length === 0) return []
-  const snippetStmt = db.prepare(`SELECT snippet(session_fts, 2, '[[', ']]', '…', 12) AS snip FROM session_fts WHERE session_fts MATCH ? AND rowid = ?`)
-  const sessionStmt = db.prepare(
-    `SELECT s.id, s.profile_id, s.account_id, s.project_path, s.title, s.started_at, s.ended_at, s.turns, s.attribution,
-            (SELECT i.source_path FROM index_state i WHERE i.session_id = s.id ORDER BY i.ord LIMIT 1) AS source_path
-     FROM sessions s WHERE s.id = ?`
-  )
-  const hits: ArchiveHit[] = []
-  for (const row of page) {
-    const s = sessionStmt.get(row.sid) as SessionRow | undefined
-    if (!s) continue
-    const snip = (snippetStmt.get(match, row.rid) as { snip: string } | undefined)?.snip ?? ''
-    hits.push({
-      sessionId: s.id,
-      profileId: s.profile_id,
-      accountId: s.account_id,
-      projectPath: s.project_path,
-      title: s.title,
-      startedAt: s.started_at,
-      endedAt: s.ended_at,
-      turns: s.turns,
-      snippet: snip,
-      attribution: s.attribution,
-      resumable: s.source_path !== null && s.source_path.endsWith('.jsonl') && isPlainFile(s.source_path)
-    })
+  return hitsFor(best.slice(offset, wanted), match)
+
+  function hitsFor(page: RankedRow[], matchText: string): ArchiveHit[] {
+    if (page.length === 0) return []
+    const snippetStmt = matchText === '' ? undefined : db.prepare(`SELECT snippet(session_fts, 2, '[[', ']]', '…', 12) AS snip FROM session_fts WHERE session_fts MATCH ? AND rowid = ?`)
+    const sessionStmt = db.prepare(
+      `SELECT s.id, s.profile_id, s.account_id, s.project_path, s.title, s.started_at, s.ended_at, s.turns, s.attribution,
+              (SELECT i.source_path FROM index_state i WHERE i.session_id = s.id ORDER BY i.ord LIMIT 1) AS source_path
+       FROM sessions s WHERE s.id = ?`
+    )
+    const hits: ArchiveHit[] = []
+    for (const row of page) {
+      const s = sessionStmt.get(row.sid) as SessionRow | undefined
+      if (!s) continue
+      const snip = (snippetStmt?.get(matchText, row.rid) as { snip: string } | undefined)?.snip ?? ''
+      hits.push({
+        sessionId: s.id,
+        profileId: s.profile_id,
+        accountId: s.account_id,
+        projectPath: s.project_path,
+        title: s.title,
+        startedAt: s.started_at,
+        endedAt: s.ended_at,
+        turns: s.turns,
+        snippet: snip,
+        attribution: s.attribution,
+        resumable: s.source_path !== null && s.source_path.endsWith('.jsonl') && isPlainFile(s.source_path)
+      })
+    }
+    return hits
   }
-  return hits
 }

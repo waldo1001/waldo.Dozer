@@ -2,6 +2,7 @@ import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, SessionRoute, TreeSlot } from './overview/Slots'
+import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
@@ -17,6 +18,7 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'account') return <AccountScreen key={String(route['accountId'])} accountId={String(route['accountId'])} />
   if (route.kind === 'settings') return <SettingsScreen />
   if (route.kind === 'archive') return <ArchiveBrowser />
+  if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
   if (route.kind === 'session') return <SessionRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
   // The chat fixture, reached from Settings ("Chat fixture").
   if (route.kind === 'fixture') {

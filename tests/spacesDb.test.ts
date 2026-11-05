@@ -28,7 +28,7 @@ describe('the projects migration', () => {
     const before = ALL_MIGRATIONS.filter((m) => m.name !== 'project_spaces')
     cdb = openDatabase(file, before)
     expect(columns('projects')).not.toContain('hidden_at')
-    makeProjectsRepo(cdb).touch('/w/old', '2026-11-01T10:00:00.000Z')
+    cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
     cdb.close()
 
     cdb = openDatabase(file)

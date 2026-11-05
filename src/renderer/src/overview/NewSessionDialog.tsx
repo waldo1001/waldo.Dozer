@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
+import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
 import { projectName } from './sessionTree'
 
 export interface NewSessionDialogProps {
@@ -10,15 +11,22 @@ export interface NewSessionDialogProps {
   accounts: Account[]
   authByAccount: Record<string, AccountStatus>
   initialProfileId?: string
+  /** Decision 77: opened from a space's "+", the folder is prefilled. */
+  initialProjectPath?: string
+  /** Decision 77: space path -> the profile last used there; chosen folders preselect it. */
+  rememberedProfiles?: Record<string, string | null>
   onStarted(summary: SessionSummary): void
   onClose(): void
 }
 
 /** Profile and project folder (recent list, typed path or picker). Decision 76: Start opens an empty chat; the first prompt is typed there. */
-export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
+export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, initialProjectPath, rememberedProfiles = {}, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
   const live = profiles
-  const [profileId, setProfileId] = useState(live.find((p) => p.id === initialProfileId)?.id ?? live[0]?.id ?? '')
-  const [projectPath, setProjectPath] = useState('')
+  const context = useMemo(() => ({ startableIds: live.map((p) => p.id), remembered: rememberedProfiles }), [live, rememberedProfiles])
+  const [prefill, setPrefill] = useState(() => initialPrefill({ ...context, initialProfileId, initialProjectPath }))
+  const { profileId, projectPath } = prefill
+  const setProfileId = (id: string): void => setPrefill((current) => chooseProfile(current, id))
+  const setProjectPath = (path: string): void => setPrefill((current) => chooseFolder(current, path, context))
   const [recent, setRecent] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -26,9 +34,15 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   useEffect(() => {
     void api.sessions.recentProjects().then((paths) => {
       setRecent(paths)
-      setProjectPath((current) => current || paths[0] || '')
+      setPrefill((current) => (current.projectPath || !paths[0] ? current : chooseFolder(current, paths[0], context)))
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // The profile list can arrive or refresh after the dialog opened: keep the selection valid so Start does not stay disabled.
+  useEffect(() => {
+    setPrefill((current) => reconcileProfile(current, context))
+  }, [context])
 
   const profile = live.find((p) => p.id === profileId)
   const optionText = (p: Profile): string => {

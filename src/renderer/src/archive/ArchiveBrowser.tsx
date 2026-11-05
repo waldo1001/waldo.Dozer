@@ -55,13 +55,16 @@ function useProgressLine(): string | null {
   return progressLine(progress)
 }
 
-interface DetailProps {
+export interface DetailProps {
   hit: ArchiveHit
   profile: Profile | undefined
   accountLabel: string
+  /** A Claunes session without an archive copy (for example on the fake SDK) shows its live log instead of an error. */
+  liveFallback?: boolean
 }
 
-function Detail({ hit, profile, accountLabel }: DetailProps): React.JSX.Element {
+/** Read-only replay of one archived session with Export and Resume (also used by a space's Done group). */
+export function Detail({ hit, profile, accountLabel, liveFallback = false }: DetailProps): React.JSX.Element {
   const { profiles, accounts, summaries, selectSession } = useOverview()
   const [events, setEvents] = useState<ChatEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,12 +80,19 @@ function Detail({ hit, profile, accountLabel }: DetailProps): React.JSX.Element 
     setMessage('')
     api.archive.replay(hit.sessionId).then(
       (list) => live && setEvents(list),
-      (e) => live && setError(friendlyError(e))
+      (e) => {
+        if (!live) return
+        if (!liveFallback) return setError(friendlyError(e))
+        api.sessions.events(hit.sessionId).then(
+          (list) => live && (list.length > 0 ? setEvents(list) : setError(friendlyError(e))),
+          () => live && setError(friendlyError(e))
+        )
+      }
     )
     return () => {
       live = false
     }
-  }, [hit.sessionId])
+  }, [hit.sessionId, liveFallback])
 
   const resume = resumeState(hit, profiles, accounts, summaries)
 
@@ -175,7 +185,13 @@ function Detail({ hit, profile, accountLabel }: DetailProps): React.JSX.Element 
 
 export function ArchiveBrowser(): React.JSX.Element {
   const { profiles, accounts } = useOverview()
-  const [form, setForm] = useState<SearchForm>(EMPTY_FORM)
+  const { state } = useShell()
+  // A space's "Show all in Archive" opens the browser with the folder filter set and lists its sessions without a search text.
+  const routeProject = state.route.kind === 'archive' && typeof state.route['projectPath'] === 'string' ? String(state.route['projectPath']) : ''
+  const [form, setForm] = useState<SearchForm>({ ...EMPTY_FORM, projectPath: routeProject })
+  useEffect(() => {
+    if (routeProject !== '') setForm((current) => ({ ...current, projectPath: routeProject }))
+  }, [routeProject])
   const [hits, setHits] = useState<ArchiveHit[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +206,7 @@ export function ArchiveBrowser(): React.JSX.Element {
 
   const text = form.text.trim()
   useEffect(() => {
-    if (text === '') {
+    if (text === '' && form.projectPath === '') {
       setHits(null)
       setError(null)
       return

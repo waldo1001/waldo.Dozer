@@ -2,7 +2,7 @@ import { accountOfSummary } from '../accounts/labels'
 import { useShell } from '../shell/ShellProvider'
 import { NeedsMe } from './NeedsMe'
 import { SessionView } from './SessionView'
-import { Tree } from './Tree'
+import { SpacesSection } from '../spaces/SpacesSection'
 import { useOverview } from './OverviewProvider'
 
 /** Layout slot `top`: the Fake SDK badge (CLAUNES_FAKE_SDK=1) and Needs me. */
@@ -22,19 +22,9 @@ export function NeedsMeSlot(): React.JSX.Element {
   )
 }
 
-/** Layout slot `tree`: Profile -> Project -> Session, plus the New session button. */
+/** Layout slot `tree`: the Spaces section (decisions 77, 78), plus the New session button. */
 export function TreeSlot(): React.JSX.Element {
-  const { summaries, profiles, selectedId, selectSession, openNewSession } = useOverview()
-  return (
-    <>
-      <Tree sessions={summaries} profiles={profiles} selectedId={selectedId} onSelect={selectSession} onNewSession={openNewSession} />
-      <div className="ov-sidebar-foot">
-        <button className="ov-button" onClick={() => openNewSession()}>
-          New session <kbd>⌘N</kbd>
-        </button>
-      </div>
-    </>
-  )
+  return <SpacesSection />
 }
 
 /** Detail route `{ kind: 'session', sessionId }`. */

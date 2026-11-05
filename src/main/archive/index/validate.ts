@@ -35,6 +35,13 @@ export function parseSearchQuery(value: unknown): ArchiveSearchQuery {
     }
     query.accountIds = accountIds as string[]
   }
+  const sessionIds = value['sessionIds']
+  if (sessionIds !== undefined && sessionIds !== null) {
+    if (!Array.isArray(sessionIds) || sessionIds.length > 100 || sessionIds.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 200)) {
+      throw new Error('Invalid session ids')
+    }
+    query.sessionIds = sessionIds as string[]
+  }
   const projectPath = optionalString(value['projectPath'], 'project path', 4000)
   if (projectPath !== undefined) query.projectPath = projectPath
   const from = optionalString(value['from'], 'from date', 64)

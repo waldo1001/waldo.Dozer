@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
 import { SPACES_SHOWN, filterSpaces, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from '../src/renderer/src/spaces/model'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
@@ -66,5 +67,12 @@ describe('small helpers', () => {
   it('offers the Archive link only when the done list was cut', () => {
     expect(shouldOfferArchiveLink(space('a', { done: [summary()], historyCount: 1 }))).toBe(false)
     expect(shouldOfferArchiveLink(space('a', { done: [summary()], historyCount: 80 }))).toBe(true)
+  })
+})
+
+describe('the archive link of a space', () => {
+  it('lists a folder without text and with a generous limit; a text search keeps the default', () => {
+    expect(buildQuery({ ...EMPTY_FORM, projectPath: '/w/a' })).toEqual({ text: '', projectPath: '/w/a', limit: 500 })
+    expect(buildQuery({ ...EMPTY_FORM, text: 'bug', projectPath: '/w/a' })).toEqual({ text: 'bug', projectPath: '/w/a' })
   })
 })

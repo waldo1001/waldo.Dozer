@@ -172,10 +172,26 @@ wait for the import line to disappear, open Archive and search. There is no clea
   `CLAUNES_HOME`: subscribe with `window.claunes.on('session:event', console.log)`, then
   `await window.claunes.sessions.start({profileId:'default', projectPath:'<a scratch git folder>', firstMessage:'Reply with the single word pong and stop.'})`.
 
+## Spaces (decisions 77, 78)
+
+A space is a project folder. The **Spaces** section of the sidebar lists every folder you ever worked in, including the ones that
+only exist as imported history, newest activity first: its name, a hint of where it lives, its live sessions with their badges
+and, collapsed, **Done (n)**. Done sessions no longer vanish: they stay under their space, newest first, with the imported
+and outside-Claunes ones marked "history". Click one to read it read-only (the archive replay), then Resume it or, for a Done
+Claunes session, Open session. The group shows the newest 50; "Show all in Archive" opens the archive listing that folder.
+
+- **+** on a space starts a new session there with the profile last used in that folder preselected (you can pick another). Cmd+N
+  does the same once a folder is chosen. The profile is remembered per folder on every start.
+- **...** (or right-click) hides a space; **Hidden spaces** at the bottom brings it back. Hiding deletes nothing, and starting a
+  session in a hidden folder shows it again.
+- With many folders only the 15 most recent show, plus **Show all**; the filter field at the top searches all folders by name.
+- Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", then press **+** on the
+  other space. Needs me and Cmd+1..9 work as before.
+
 ## Many sessions, Needs me, shortcuts (slice 08)
 
-The sidebar shows Profile -> Project -> Session with badges (🟢 working, 🟠 waiting, ⚪ idle, bold when unread, 🔴 error, ⏸ interrupted).
-Done sessions leave the tree. **Needs me** (decision 20) lists waiting sessions oldest first, then unread finished ones; opening one
+The sidebar groups sessions by folder (see **Spaces** below); sessions carry badges (🟢 working, 🟠 waiting, ⚪ idle, bold when unread, 🔴 error, ⏸ interrupted).
+Done sessions move into their space's Done group. **Needs me** (decision 20) lists waiting sessions oldest first, then unread finished ones; opening one
 clears it. A profile whose login is dead (also when a running session hits "Failed to authenticate: OAuth session expired...") shows
 a "needs login" badge and an entry with a Log in button; other sessions keep running.
 

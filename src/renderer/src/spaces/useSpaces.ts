@@ -1,0 +1,62 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Space } from '../../../shared/contracts'
+import { api } from '../lib/api'
+
+/**
+ * The spaces of `api.sessions.spaces()`, refreshed (debounced) when a session changes and, more slowly, while the
+ * archive import brings in history. Hide and unhide refresh at once.
+ */
+export function useSpaces(): { spaces: Space[]; loaded: boolean; refresh(): void; hide(path: string): Promise<void>; unhide(path: string): Promise<void> } {
+  const [spaces, setSpaces] = useState<Space[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const sequence = useRef(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(() => {
+    const mine = ++sequence.current
+    void api.sessions
+      .spaces()
+      .then((list) => {
+        if (mine !== sequence.current) return
+        setSpaces(list)
+        setLoaded(true)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  const schedule = useCallback(
+    (delay: number, replace: boolean) => {
+      if (timer.current !== null) {
+        if (!replace) return
+        clearTimeout(timer.current)
+      }
+      timer.current = setTimeout(() => {
+        timer.current = null
+        load()
+      }, delay)
+    },
+    [load]
+  )
+
+  useEffect(() => {
+    load()
+    const offSummary = api.on('session:summary', () => schedule(400, true))
+    const offProgress = api.on('archive:progress', () => schedule(4000, false))
+    return () => {
+      offSummary()
+      offProgress()
+      if (timer.current !== null) clearTimeout(timer.current)
+    }
+  }, [load, schedule])
+
+  const hide = useCallback(async (path: string) => {
+    await api.sessions.hideSpace(path)
+    load()
+  }, [load])
+  const unhide = useCallback(async (path: string) => {
+    await api.sessions.unhideSpace(path)
+    load()
+  }, [load])
+
+  return { spaces, loaded, refresh: load, hide, unhide }
+}

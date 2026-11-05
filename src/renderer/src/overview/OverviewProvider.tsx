@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { Account, AccountStatus, Profile, SessionId, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
 import { loginAccountsOf } from '../accounts/labels'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
 import { useShell } from '../shell/ShellProvider'
+import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
@@ -23,7 +24,13 @@ export interface OverviewValue {
   loginAccounts: Account[]
   selectedId: SessionId | null
   selectSession(id: SessionId): void
-  openNewSession(profileId?: string): void
+  /** `projectPath` (a space's "+") prefills the folder; the profile preselected is `profileId`, else the folder's remembered one (decision 77). */
+  openNewSession(profileId?: string, projectPath?: string): void
+  /** Decisions 77, 78: every project folder with its sessions; hidden ones are flagged. */
+  spaces: Space[]
+  spacesLoaded: boolean
+  hideSpace(path: string): Promise<void>
+  unhideSpace(path: string): Promise<void>
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean
 }
@@ -44,7 +51,7 @@ function upsert(list: SessionSummary[], summary: SessionSummary): SessionSummary
   return next
 }
 
-type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string } | null
+type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectPath?: string } | null
 
 /**
  * Slice 08's state and dialogs inside slice 05's ShellProvider: live session summaries, the Needs me order, the keyboard
@@ -56,6 +63,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [fakeSdk, setFakeSdk] = useState(false)
+  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace } = useSpaces()
 
   const selectSession = useCallback((sessionId: SessionId) => {
     select({ kind: 'session', sessionId })
@@ -90,11 +98,12 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const selectedId = state.route.kind === 'session' ? String(state.route['sessionId']) : null
 
   const openNewSession = useCallback(
-    (profileId?: string) => {
+    (profileId?: string, projectPath?: string) => {
       void refresh()
-      setDialog({ kind: 'new', profileId })
+      refreshSpaces()
+      setDialog({ kind: 'new', profileId, projectPath })
     },
-    [refresh]
+    [refresh, refreshSpaces]
   )
 
   useEffect(() => {
@@ -125,15 +134,17 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     return () => window.removeEventListener('keydown', onKey)
   }, [needsMe, summaries, selectedId, selectSession, openNewSession])
 
+  const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
+
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
       {children}
       {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} initialProjectPath={dialog.projectPath} rememberedProfiles={remembered} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
       <QuitDialog />
     </OverviewContext.Provider>
   )

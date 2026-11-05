@@ -1,0 +1,82 @@
+import type { IsoDate, Profile, SessionSummary, Space } from '../../shared/contracts'
+
+/** Decision 78: the done and history group of a space is bounded; `historyCount` still reports the total. */
+export const HISTORY_LIMIT = 50
+
+/** The slice of a projects row that spaces need (`ProjectRecord`). */
+export interface SpaceProject {
+  path: string
+  /** `''` for a row that only holds a hide flag: not activity. */
+  lastUsedAt: IsoDate
+  lastProfileId: string | null
+  hiddenAt: IsoDate | null
+}
+
+function folderName(path: string): string {
+  const parts = path.split('/').filter((part) => part.length > 0)
+  return parts.length === 0 ? path : parts[parts.length - 1]!
+}
+
+/** The newest of a session's start and end. ISO strings compare as text. */
+function activityOf(s: Pick<SessionSummary, 'startedAt' | 'endedAt'>): IsoDate {
+  return s.endedAt !== null && s.endedAt > s.startedAt ? s.endedAt : s.startedAt
+}
+
+const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
+  const x = activityOf(a)
+  const y = activityOf(b)
+  return x < y ? 1 : x > y ? -1 : a.id < b.id ? -1 : 1
+}
+
+/**
+ * Spaces (decisions 77, 78): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
+ * outside) and the projects table, newest activity first. Live Claunes sessions are `active`; done ones and everything
+ * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
+ * session's, and null once that profile is deleted or unknown.
+ */
+export function buildSpaces(
+  sessions: readonly SessionSummary[],
+  projects: readonly SpaceProject[],
+  profiles: readonly Pick<Profile, 'id' | 'deletedAt'>[],
+  options: { historyLimit?: number } = {}
+): Space[] {
+  const limit = options.historyLimit ?? HISTORY_LIMIT
+  const liveProfiles = new Set(profiles.filter((p) => p.deletedAt === null).map((p) => p.id))
+  const byPath = new Map<string, SessionSummary[]>()
+  for (const s of sessions) {
+    if (s.projectPath === '') continue
+    const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
+    const list = byPath.get(key)
+    if (list) list.push(s)
+    else byPath.set(key, [s])
+  }
+  const projectByPath = new Map<string, SpaceProject>()
+  for (const p of projects) {
+    if (p.path === '') continue
+    const key = p.path.length > 1 ? p.path.replace(/\/+$/, '') : p.path
+    projectByPath.set(key, p)
+    if (!byPath.has(key)) byPath.set(key, [])
+  }
+
+  const spaces: Space[] = []
+  for (const [path, all] of byPath) {
+    const project = projectByPath.get(path)
+    const ordered = [...all].sort(newestFirst)
+    const active = ordered.filter((s) => s.origin === 'claunes' && s.status !== 'done')
+    const finished = ordered.filter((s) => !(s.origin === 'claunes' && s.status !== 'done'))
+    const stored = project?.lastProfileId ?? null
+    const candidate = stored ?? ordered.find((s) => s.origin === 'claunes' && s.profileId !== '')?.profileId ?? null
+    const lastActivityAt = ordered[0] ? activityOf(ordered[0]) : (project?.lastUsedAt ?? '')
+    spaces.push({
+      path,
+      name: folderName(path),
+      lastActivityAt,
+      lastProfileId: candidate !== null && liveProfiles.has(candidate) ? candidate : null,
+      active,
+      done: finished.slice(0, limit),
+      historyCount: finished.length,
+      hidden: project?.hiddenAt != null
+    })
+  }
+  return spaces.sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : a.name.localeCompare(b.name)))
+}

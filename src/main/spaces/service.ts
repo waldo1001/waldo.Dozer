@@ -1,0 +1,42 @@
+import { isAbsolute } from 'node:path'
+import type { Profile, SessionSummary, Space } from '../../shared/contracts'
+import type { ProjectRecord } from '../db/repositories'
+import { buildSpaces } from './buildSpaces'
+
+export interface SpacesDeps {
+  sessions: { list(): SessionSummary[] }
+  projects: {
+    touch(path: string, at?: string, profileId?: string): void
+    list(): ProjectRecord[]
+    setHidden(path: string, at: string | null): void
+  }
+  profiles(): Pick<Profile, 'id' | 'deletedAt'>[]
+  now?: () => Date
+}
+
+function assertFolder(path: unknown): string {
+  if (typeof path !== 'string' || path.length === 0 || path.length > 4000 || !isAbsolute(path)) throw new Error('The space path must be an absolute folder path')
+  return path
+}
+
+/** Decisions 77, 78: reads spaces from the database, hides and shows them, and records which profile started a session where. */
+export function createSpacesService(deps: SpacesDeps) {
+  const now = (): Date => (deps.now ?? (() => new Date()))()
+  return {
+    list(): Space[] {
+      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles())
+    },
+    hide(path: string): void {
+      deps.projects.setHidden(assertFolder(path), now().toISOString())
+    },
+    unhide(path: string): void {
+      deps.projects.setHidden(assertFolder(path), null)
+    },
+    /** Whenever a session starts: the folder becomes recent and its remembered profile is the one that started it. */
+    recordStart(start: { projectPath: string; profileId: string }): void {
+      deps.projects.touch(start.projectPath, now().toISOString(), start.profileId)
+    }
+  }
+}
+
+export type SpacesService = ReturnType<typeof createSpacesService>

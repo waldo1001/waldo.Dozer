@@ -5,6 +5,7 @@ import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession } from '../overview/viewed'
 import { parseAnswer, parseAttachments, parseId, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { sessionManager } from '../sessions/singleton'
+import { spacesService } from '../spaces/instance'
 import { registerGroup } from './registry'
 
 function assertDirectory(path: string): void {
@@ -24,7 +25,8 @@ export function registerSessions(): void {
       const parsed = parseNewSessionRequest(request)
       assertDirectory(parsed.projectPath)
       const started = await sessionManager().start(parsed)
-      projectsRepo.touch(parsed.projectPath) // slice 08: feeds recentProjects
+      // Slice 08 feeds recentProjects; decision 77 also remembers the profile that started the session in this space.
+      spacesService().recordStart({ projectPath: parsed.projectPath, profileId: started.profileId })
       return started
     },
     send: async (id, text, attachments) => sessionManager().send(parseId(id), parseText(text), parseAttachments(attachments)),
@@ -57,6 +59,10 @@ export function registerSessions(): void {
           }
         })
         .slice(0, 10),
+    // Decisions 77, 78
+    spaces: async () => spacesService().list(),
+    hideSpace: async (path) => spacesService().hide(path as string),
+    unhideSpace: async (path) => spacesService().unhide(path as string),
     pickFolder: async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
       return result.canceled ? null : (result.filePaths[0] ?? null)

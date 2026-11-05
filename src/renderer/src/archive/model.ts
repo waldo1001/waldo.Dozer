@@ -96,6 +96,8 @@ export const EMPTY_FORM: SearchForm = { text: '', profileId: '', accountId: '', 
 
 export function buildQuery(form: SearchForm): ArchiveSearchQuery {
   const query: ArchiveSearchQuery = { text: form.text.trim() }
+  // No text but a folder: a listing of that folder's sessions (a space's "Show all in Archive"), not a bounded search.
+  if (query.text === '' && form.projectPath) query.limit = 500
   if (form.profileId) query.profileIds = [form.profileId]
   if (form.accountId) query.accountIds = [form.accountId]
   if (form.projectPath) query.projectPath = form.projectPath

@@ -1,0 +1,210 @@
+/* Decisions 77, 78: the Spaces section of the sidebar. Scoped to .sp-* so it cannot leak. Calm: no borders, hover and selection tints only. */
+.sp-section {
+  padding: 0 0 6px;
+}
+.sp-filter {
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--hover);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+.sp-filter:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.sp-space {
+  margin-bottom: 8px;
+}
+.sp-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 2px 3px 8px;
+  border-radius: 7px;
+}
+.sp-head:hover {
+  background: var(--hover);
+}
+.sp-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sp-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-hint {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-act {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  -webkit-app-region: no-drag;
+}
+.sp-act.text {
+  font-size: 12px;
+  opacity: 1;
+}
+.sp-head:hover .sp-act,
+.sp-head:focus-within .sp-act,
+.sp-act[aria-expanded='true'] {
+  opacity: 1;
+}
+.sp-act:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+.sp-menu {
+  position: absolute;
+  top: 100%;
+  right: 4px;
+  z-index: 20;
+  min-width: 130px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16);
+}
+.sp-menu button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.sp-menu button:hover {
+  background: var(--hover);
+}
+.sp-session {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px 3px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.sp-session:hover {
+  background: var(--hover);
+}
+.sp-session.selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.sp-session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-session-title.unread {
+  font-weight: 700;
+}
+.sp-session.done {
+  padding-left: 26px;
+  color: var(--muted);
+}
+.sp-session.done.selected {
+  color: var(--text);
+}
+.sp-marker {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.sp-date {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sp-done-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 3px 6px 3px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.sp-done-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sp-caret {
+  display: inline-block;
+  width: 10px;
+  font-size: 10px;
+}
+.sp-link {
+  display: block;
+  width: 100%;
+  padding: 3px 8px 3px 26px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.sp-link:hover {
+  text-decoration: underline;
+}
+.sp-hidden {
+  margin-top: 6px;
+}
+.sp-head.hidden-row .sp-title {
+  font-weight: 500;
+  color: var(--muted);
+}

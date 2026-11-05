@@ -142,19 +142,49 @@ export interface ProjectRow {
   lastUsedAt: IsoDate
 }
 
+/** Decisions 77, 78: a project row with the remembered profile and the hidden flag of its space. */
+export interface ProjectRecord extends ProjectRow {
+  /** The profile last used to start a session in this folder (a profile id; may point at a deleted profile). */
+  lastProfileId: string | null
+  hiddenAt: IsoDate | null
+}
+
 export function makeProjectsRepo(cdb: ClaunesDb) {
   const { db } = cdb
   return {
-    touch(path: string, at: IsoDate = new Date().toISOString()): void {
+    /**
+     * Records a start in `path`. `profileId` (when given) becomes the remembered profile of the space; without it the stored
+     * one stays. Starting a session shows a hidden space again (an active session must not vanish from the sidebar).
+     */
+    touch(path: string, at: IsoDate = new Date().toISOString(), profileId?: string): void {
       db.prepare(
-        'INSERT INTO projects (path, last_used_at) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET last_used_at = excluded.last_used_at'
-      ).run(path, at)
+        `INSERT INTO projects (path, last_used_at, last_profile_id) VALUES (@path, @at, @profile)
+         ON CONFLICT(path) DO UPDATE SET last_used_at = excluded.last_used_at, hidden_at = NULL,
+           last_profile_id = COALESCE(excluded.last_profile_id, projects.last_profile_id)`
+      ).run({ path, at, profile: profileId ?? null })
     },
+    /** Folders that were used to start a session, newest first. A row that only holds a hide flag (`last_used_at` empty) is not a recent project. */
     recent(limit: number): ProjectRow[] {
       const rows = db
-        .prepare('SELECT path, last_used_at FROM projects ORDER BY last_used_at DESC, id DESC LIMIT ?')
+        .prepare("SELECT path, last_used_at FROM projects WHERE last_used_at <> '' ORDER BY last_used_at DESC, id DESC LIMIT ?")
         .all(limit) as { path: string; last_used_at: string }[]
       return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at }))
+    },
+    list(): ProjectRecord[] {
+      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at FROM projects ORDER BY id').all() as {
+        path: string
+        last_used_at: string
+        last_profile_id: string | null
+        hidden_at: string | null
+      }[]
+      return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at, lastProfileId: r.last_profile_id, hiddenAt: r.hidden_at }))
+    },
+    /** Hides (`at` = a timestamp) or shows (`null`) a space. A folder with no row yet gets one that is not a recent project. */
+    setHidden(path: string, at: IsoDate | null): void {
+      db.prepare(
+        `INSERT INTO projects (path, last_used_at, hidden_at) VALUES (@path, '', @at)
+         ON CONFLICT(path) DO UPDATE SET hidden_at = excluded.hidden_at`
+      ).run({ path, at })
     }
   }
 }
@@ -255,7 +285,9 @@ export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
 
 export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
   touch: (...a) => makeProjectsRepo(getDb()).touch(...a),
-  recent: (...a) => makeProjectsRepo(getDb()).recent(...a)
+  recent: (...a) => makeProjectsRepo(getDb()).recent(...a),
+  list: (...a) => makeProjectsRepo(getDb()).list(...a),
+  setHidden: (...a) => makeProjectsRepo(getDb()).setHidden(...a)
 }
 
 export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {

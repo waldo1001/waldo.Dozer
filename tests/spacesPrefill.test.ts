@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseFolder, chooseProfile, initialPrefill } from '../src/renderer/src/overview/prefill'
+import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from '../src/renderer/src/overview/prefill'
 
 const startable = ['p1', 'p2', 'p3']
 const remembered = { '/w/a': 'p2', '/w/b': 'p3', '/w/c': null, '/w/d': 'deleted' }
@@ -48,5 +48,29 @@ describe('chooseFolder (Cmd+N: the remembered profile follows the folder)', () =
   it('keeps the current profile for an unknown folder, a folder without memory, or a remembered profile that cannot start', () => {
     const a = chooseFolder(start, '/w/a', { startableIds: startable, remembered })
     for (const path of ['/w/unknown', '/w/c', '/w/d']) expect(chooseFolder(a, path, { startableIds: startable, remembered }).profileId).toBe('p2')
+  })
+})
+
+describe('reconcileProfile (the profile list arrives after the dialog opened)', () => {
+  it('selects the first profile when the list was empty at mount, so Start is not stuck disabled', () => {
+    const mounted = initialPrefill({ startableIds: [], remembered })
+    expect(mounted.profileId).toBe('')
+    expect(reconcileProfile(mounted, { startableIds: startable, remembered }).profileId).toBe('p1')
+  })
+
+  it('prefers the remembered profile of the folder over the first one', () => {
+    const mounted = initialPrefill({ startableIds: [], remembered, initialProjectPath: '/w/b' })
+    expect(reconcileProfile(mounted, { startableIds: startable, remembered }).profileId).toBe('p3')
+  })
+
+  it('keeps a selection that is still startable, including one the user picked', () => {
+    const picked = chooseProfile(initialPrefill({ startableIds: startable, remembered }), 'p2')
+    expect(reconcileProfile(picked, { startableIds: ['p3', 'p2'], remembered })).toBe(picked)
+  })
+
+  it('moves off a profile that disappeared from the list, and clears when none is left', () => {
+    const picked = chooseProfile(initialPrefill({ startableIds: startable, remembered }), 'p2')
+    expect(reconcileProfile(picked, { startableIds: ['p3'], remembered }).profileId).toBe('p3')
+    expect(reconcileProfile(picked, { startableIds: [], remembered }).profileId).toBe('')
   })
 })
