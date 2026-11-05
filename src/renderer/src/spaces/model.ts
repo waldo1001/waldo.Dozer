@@ -103,3 +103,8 @@ export function autoExpand(state: AutoExpandState, spaces: readonly Pick<Space, 
   if (!owner) return state
   return { expanded: new Set([...state.expanded, owner.path]), lastAuto: selectedId }
 }
+
+/** Slice 30: the Archive route of a space's "Show all" link: the folder plus its rolled-up Claude worktrees. */
+export function archiveRouteOf(space: Pick<Space, 'path' | 'worktreePaths'>): { kind: 'archive'; projectPath: string; alsoProjectPaths: string[] } {
+  return { kind: 'archive', projectPath: space.path, alsoProjectPaths: space.worktreePaths ?? [] }
+}

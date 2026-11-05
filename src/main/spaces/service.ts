@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path'
 import type { Profile, SessionSummary, Space } from '../../shared/contracts'
 import type { ProjectRecord } from '../db/repositories'
 import { buildSpaces } from './buildSpaces'
+import type { FolderClass } from './folderClass'
 
 export interface SpacesDeps {
   sessions: { list(): SessionSummary[] }
@@ -12,6 +13,8 @@ export interface SpacesDeps {
     setDefaultProfile(path: string, profileId: string | null): void
   }
   profiles(): Pick<Profile, 'id' | 'deletedAt'>[]
+  /** Decision 112: what a folder is. Required, so forgetting it is a type error. */
+  classifyFolder(path: string): FolderClass
   now?: () => Date
 }
 
@@ -25,7 +28,7 @@ export function createSpacesService(deps: SpacesDeps) {
   const now = (): Date => (deps.now ?? (() => new Date()))()
   return {
     list(): Space[] {
-      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles())
+      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder })
     },
     hide(path: string): void {
       deps.projects.setHidden(assertFolder(path), now().toISOString())

@@ -300,6 +300,8 @@ export interface Space {
   historyCount: number
   /** Decision 78: hidden by the user; listed under "Hidden spaces". */
   hidden: boolean
+  /** Claude worktree folders (`<path>/.claude/worktrees/<name>`) whose sessions are in this space's Done group; `buildSpaces` always sets it. Optional for fixtures. */
+  worktreePaths?: string[]
 }
 
 export interface ArchiveSearchQuery {
@@ -313,6 +315,8 @@ export interface ArchiveSearchQuery {
   /** Slice 14a (add-only): archive filter by account. */
   accountIds?: AccountId[]
   projectPath?: string
+  /** Add-only: more folders, used only together with `projectPath` (a space's "Show all in Archive"). At most 500. */
+  alsoProjectPaths?: string[]
   from?: IsoDate
   to?: IsoDate
   limit?: number
@@ -450,7 +454,7 @@ export interface ClaunesApi {
     pickFolder(): Promise<string | null>
     /** Decision 79 (add-only): native multi-file picker (dialog.showOpenDialog in main). Cancelled: an empty list. The paths it returns may be sent as attachments. */
     pickFiles(): Promise<PickedFile[]>
-    /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. */
+    /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. A space is a repo root or a folder Claunes started in (decision draft, slice 30). */
     spaces(): Promise<Space[]>
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>

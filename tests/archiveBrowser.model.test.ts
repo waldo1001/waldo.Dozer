@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ArchiveHit, SessionSummary } from '../src/shared/contracts'
 import { SOURCE_ROOT_ID } from '../src/main/archive/copy/roots'
-import { CLAUDE_HOME_ROOT, EMPTY_RESULT_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts } from '../src/renderer/src/archive/model'
+import { CLAUDE_HOME_ROOT, EMPTY_FORM, EMPTY_RESULT_NOTE, buildQuery, routeArchiveFilter, worktreesNote, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts } from '../src/renderer/src/archive/model'
 import { makeAccount, makeProfile } from './authFakes'
 
 const hit = (over: Partial<ArchiveHit> = {}): ArchiveHit => ({
@@ -115,5 +115,26 @@ describe('empty result note', () => {
     expect(EMPTY_RESULT_NOTE).toMatch(/sub-agent/i)
     expect(EMPTY_RESULT_NOTE).toMatch(/tool-result/i)
     expect(EMPTY_RESULT_NOTE.length).toBeLessThan(160)
+  })
+})
+
+describe('slice 30: folder plus worktrees', () => {
+  it('T31 buildQuery carries alsoProjectPaths only with a folder, at most 500', () => {
+    expect(buildQuery({ ...EMPTY_FORM, projectPath: '/w', alsoProjectPaths: ['/w/x'] })).toEqual({ text: '', projectPath: '/w', alsoProjectPaths: ['/w/x'], limit: 500 })
+    expect('alsoProjectPaths' in buildQuery({ ...EMPTY_FORM, projectPath: '/w', alsoProjectPaths: [] })).toBe(false)
+    expect('alsoProjectPaths' in buildQuery({ ...EMPTY_FORM, projectPath: '', alsoProjectPaths: ['/w/x'] })).toBe(false)
+    expect(buildQuery({ ...EMPTY_FORM, projectPath: '/w', alsoProjectPaths: Array.from({ length: 501 }, (_, i) => `/w/${i}`) }).alsoProjectPaths).toHaveLength(500)
+  })
+
+  it('T32 routeArchiveFilter reads both keys defensively', () => {
+    expect(routeArchiveFilter({ kind: 'archive', projectPath: '/w', alsoProjectPaths: ['/x', 3] })).toEqual({ projectPath: '/w', alsoProjectPaths: ['/x'] })
+    expect(routeArchiveFilter({ kind: 'archive' })).toEqual({ projectPath: '', alsoProjectPaths: [] })
+    expect(routeArchiveFilter({ kind: 'home', projectPath: '/w' })).toEqual({ projectPath: '', alsoProjectPaths: [] })
+  })
+
+  it('T33 worktreesNote', () => {
+    expect(worktreesNote(0)).toBeNull()
+    expect(worktreesNote(1)).toBe('Includes 1 Claude worktree of this folder')
+    expect(worktreesNote(2)).toBe('Includes 2 Claude worktrees of this folder')
   })
 })

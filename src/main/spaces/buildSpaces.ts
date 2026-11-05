@@ -1,4 +1,5 @@
 import type { IsoDate, Profile, SessionSummary, Space } from '../../shared/contracts'
+import type { FolderClass } from './folderClass'
 
 /** Decision 78: the done and history group of a space is bounded; `historyCount` still reports the total. */
 export const HISTORY_LIMIT = 50
@@ -40,20 +41,32 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
 }
 
 /**
- * Spaces (decisions 77, 78, 102): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
- * outside) and the projects table, open spaces (at least one live Claunes session) first, then newest activity, then name,
- * then path. Live Claunes sessions are `active`; done ones and everything
+ * Spaces (decisions 77, 78, 102, 112): one per distinct project path that qualifies, open spaces (at least one live Claunes
+ * session) first, then newest activity, then name, then path. Live Claunes sessions are `active`; done ones and everything
  * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
  * session's, and null once that profile is deleted or unknown. The pinned profile (decision 88) is the stored one only, with
  * the same liveness filter; it never falls back to anything.
+ *
+ * Decision draft of slice 30: a space is a repo root or a folder Claunes started in; Claude worktrees roll up into the parent.
+ * `options.classify` decides what a folder is (absent: every path is a repo, so only grouping is tested).
  */
 export function buildSpaces(
   sessions: readonly SessionSummary[],
   projects: readonly SpaceProject[],
   profiles: readonly Pick<Profile, 'id' | 'deletedAt'>[],
-  options: { historyLimit?: number } = {}
+  options: { historyLimit?: number; classify?: (path: string) => FolderClass } = {}
 ): Space[] {
   const limit = options.historyLimit ?? HISTORY_LIMIT
+  const classifyRaw = options.classify ?? ((): FolderClass => ({ kind: 'repo' }))
+  const memo = new Map<string, FolderClass>()
+  const classify = (path: string): FolderClass => {
+    let kind = memo.get(path)
+    if (kind === undefined) {
+      kind = classifyRaw(path)
+      memo.set(path, kind)
+    }
+    return kind
+  }
   const liveProfiles = new Set(profiles.filter((p) => p.deletedAt === null).map((p) => p.id))
   const byPath = new Map<string, SessionSummary[]>()
   for (const s of sessions) {
@@ -71,10 +84,36 @@ export function buildSpaces(
     if (!byPath.has(key)) byPath.set(key, [])
   }
 
-  const spaces: Space[] = []
+  // B1: rule 2 first (a Claunes session or a row written by recordStart), then the classifier.
+  const isRule2 = (path: string): boolean => (byPath.get(path) ?? []).some((s) => s.origin === 'claunes') || (projectByPath.get(path)?.lastUsedAt ?? '') !== ''
+  const kept = new Set<string>()
+  const worktrees: { path: string; parent: string }[] = []
   for (const [path, all] of byPath) {
+    if (isRule2(path)) {
+      kept.add(path)
+      continue
+    }
+    const kind = classify(path)
+    if (kind.kind === 'repo') kept.add(path)
+    else if (kind.kind === 'worktree' && all.length > 0) worktrees.push({ path, parent: kind.parent })
+  }
+
+  // B4: a worktree with sessions joins its parent when the parent is a space, or a real repo (which then becomes one).
+  const rolled = new Map<string, string[]>()
+  for (const { path, parent } of worktrees) {
+    if (!kept.has(parent) && !isRule2(parent) && classify(parent).kind !== 'repo') continue
+    kept.add(parent)
+    const list = rolled.get(parent)
+    if (list) list.push(path)
+    else rolled.set(parent, [path])
+  }
+
+  const spaces: Space[] = []
+  for (const path of kept) {
     const project = projectByPath.get(path)
-    const ordered = [...all].sort(newestFirst)
+    const worktreePaths = (rolled.get(path) ?? []).sort((a, b) => a.localeCompare(b))
+    const own = byPath.get(path) ?? []
+    const ordered = [...own, ...worktreePaths.flatMap((w) => byPath.get(w) ?? [])].sort(newestFirst)
     const active = ordered.filter((s) => s.origin === 'claunes' && s.status !== 'done')
     const finished = ordered.filter((s) => !(s.origin === 'claunes' && s.status !== 'done'))
     const stored = project?.lastProfileId ?? null
@@ -90,7 +129,8 @@ export function buildSpaces(
       active,
       done: finished.slice(0, limit),
       historyCount: finished.length,
-      hidden: project?.hiddenAt != null
+      hidden: project?.hiddenAt != null,
+      worktreePaths
     })
   }
   return spaces.sort(compareSpaces)
