@@ -31,6 +31,14 @@ env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUN
   `sessionsRepo`, `projectsRepo` and `archiveFilesRepo` from `src/main/db`. Try it:
   `CLAUNES_HOME=$(mktemp -d) npm run dev`, then `sqlite3 $CLAUNES_HOME/claunes.db 'select * from schema_migrations'`.
 
+- Session manager (slice 06): `window.claunes.sessions.*` runs Claude Code sessions in the main process, one SDK query
+  per session with the scrubbed env of the profile, and emits `session:event` / `session:summary`. Permissions and
+  `AskUserQuestion` come through `sessions.answer`; "allow for this session" forwards session-destination rules only.
+  Summaries are in memory (slice 08 swaps in the database). Until slice 02 lands, only the profile id `default`
+  (the adopted `~/.claude`) is known (`src/main/sessions/profileLookup.ts`). Try it in a built app with a scratch
+  `CLAUNES_HOME`: subscribe with `window.claunes.on('session:event', console.log)`, then
+  `await window.claunes.sessions.start({profileId:'default', projectPath:'<a scratch git folder>', firstMessage:'Reply with the single word pong and stop.'})`.
+
 ## Requirements
 
 Apple Silicon Mac and Node 24.

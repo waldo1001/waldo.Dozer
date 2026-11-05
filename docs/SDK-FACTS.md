@@ -143,3 +143,16 @@ passes the JSON as an argument, so it is visible in the process list while it ru
   `email`, `orgName` and `orgId` are all `null`. So the account email may be missing even when logged in, and the
   account-changed check (decision 40) cannot fire for such a profile. Whether a fresh `claude auth login` into a
   Claunes profile fills them is a manual check (slice 03 final report).
+
+## Observed in slice 06 (2026-11-05)
+
+- Observed: a turn that cannot authenticate (the default profile's login reported `loggedIn: true` by `claude auth status`,
+  but the OAuth refresh failed when a session ran) does not throw. The stream delivers `system/init`, an `assistant`
+  message whose text is the error ("Failed to authenticate: OAuth session expired and could not be refreshed"), then a
+  `result` with `is_error: true` and that text in `errors[]`. The manager shows it as `turn_failed` (status `error`).
+  `claude auth status` therefore does not prove the login works; slice 03's health check should not rely on it alone.
+- Not yet observed: the exact `answers` shape accepted by `AskUserQuestion`. The real run could not complete (expired
+  login). The manager returns whatever `updatedInput` the UI passes in an `answer` reply, so the UI must send
+  `{ ...input, answers: { [question]: 'label' } }` as in the docs until a real call confirms it.
+- Resuming: `options.sessionId` must not be combined with `resume`; the manager passes `sessionId` for a new session and
+  `resume` (the same id) when it restarts a finished one.
