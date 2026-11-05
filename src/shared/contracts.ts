@@ -54,6 +54,12 @@ export interface Profile {
   pendingAccountChange?: PendingAccountChange | null
   /** Slice 11 (add-only, optional): when the one-time `cleanupPeriodDays` offer (decision 31) was answered for this profile. */
   cleanupOfferedAt?: IsoDate | null
+  /**
+   * Decision 60 (add-only, optional on disk, absent = true): false marks a SOURCE-ONLY profile, the Terminal profile on
+   * `~/.claude`. Claunes never starts, resumes or sends to a session on it and never runs `claude auth` for it. Use
+   * `isSourceOnly()` from `shared/sourceOnly`. Set by the profile store only; the renderer cannot change it.
+   */
+  sessionsAllowed?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }

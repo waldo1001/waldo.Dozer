@@ -1,3 +1,4 @@
+import { isSourceOnly } from '../../shared/sourceOnly'
 import type { AccountStatus, PendingAccountChange, Profile, ProfileId } from '../../shared/contracts'
 
 export const AUTH_CHECK_INTERVAL_MS = 15 * 60_000
@@ -29,10 +30,13 @@ export interface AuthMonitor {
   stop(): void
 }
 
+/** Decision 60: a source-only profile (Terminal on ~/.claude) is never checked, logged in or logged out by Claunes. */
+export const isCheckable = (profile: Profile): boolean => profile.deletedAt === null && !isSourceOnly(profile)
+
 /** Decision 18: checks all live profiles now and every `interval`; running sessions are never touched. */
 export function startAuthMonitor(options: AuthMonitorOptions): AuthMonitor {
   const last = new Map<ProfileId, AccountStatus>()
-  const live = (): Profile[] => options.profiles().filter((p) => p.deletedAt === null)
+  const live = (): Profile[] => options.profiles().filter(isCheckable)
 
   function record(profile: Profile, status: AccountStatus, recordOptions: { forgetEmail?: boolean; clearAccountChange?: boolean } = {}): void {
     // Re-read the stored profile: an acknowledge that happened while this check was running must win.

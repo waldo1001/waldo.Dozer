@@ -17,8 +17,21 @@ resulting account with "That's right" / "Wrong account, log out". When the accou
 `clauth switch`), a warning stays on its screen until you dismiss it (`Profile.pendingAccountChange`,
 `auth.acknowledgeAccountChange`). Links in chat markdown open in the system browser; the app window never navigates
 (`src/shared/externalUrl.ts`, `setWindowOpenHandler` and `will-navigate` in `src/main/index.ts`).
-Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from Dynex, open its MCP section, delete it.
+Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from ~/.claude, open its MCP section, delete it.
 Settings has a "Chat fixture" button.
+
+## Source-only `~/.claude` and the Dynex profile (decision 60)
+
+`~/.claude` is shared by the terminal `claude` (login managed by clauth) and Claude Desktop's Code tab, so Claunes treats it as a
+**source only**: the default profile, named "~/.claude", icon "~", grey, muted in the sidebar with a "source" badge. It stays a
+share-from source, an MCP drift source and a read-only archive root. Claunes never starts, resumes or sends to a session on it,
+never runs `claude auth status`, `login` or `logout` for it, never syncs MCP servers into it and never offers the
+cleanupPeriodDays change for it; all of that is refused in the main process (`Profile.sessionsAllowed === false`,
+`src/shared/sourceOnly.ts`), and the renderer cannot change the flag. Its screen shows a card instead of the account;
+the new-session dialog does not list it; in the archive, Resume for its sessions is disabled ("Resume it in the terminal or
+Claude Desktop"), "Open read-only" still works. While no other profile exists, the home view offers **Create your Dynex
+profile**: the normal form prefilled with Dynex, "D", `#d97757`, sharing everything from ~/.claude, telemetry off. Then log in.
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`.
 
 ## Account status and login
 
@@ -33,8 +46,8 @@ Try it: in the app's DevTools console run `await window.claunes.auth.status('<pr
 ## Profiles and sharing links
 
 `window.claunes.profiles.{list,create,update,delete,ensureDefault}` manage `~/.claunes/profiles.json` (`CLAUNES_HOME`
-overrides the folder). At start `~/.claude` is adopted once as the **Dynex** default profile (telemetry off); the app
-never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
+overrides the folder). At start `~/.claude` is adopted once as the source-only default profile **~/.claude** (decision 60,
+telemetry off; a default profile still named Dynex is renamed); the app never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
 `sharedItems` become symlinks to the source profile's `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and
 `settings.json`. Login data is never linked. Without a list of items, sharing a profile links all of them; a new
 profile's telemetry defaults to on (no override). Items missing in the source are created empty there, so a link is
@@ -89,7 +102,7 @@ are archived but not indexed, which the empty-result text says.
   and the background import pauses while any session is working.
 
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 CLAUNES_ARCHIVE_FIXTURE_ROOT=<copy of a config dir holding projects/> npm run dev`,
-wait for the import line to disappear, open Archive and search. Never press Apply on the Dynex card unless you mean it: that is the real `~/.claude`.
+wait for the import line to disappear, open Archive and search. The cleanup card is never offered for the `~/.claude` profile (decision 60), so there is nothing to press there.
 
 ## What works now
 

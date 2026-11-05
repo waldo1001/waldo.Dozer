@@ -1,4 +1,5 @@
 import type { AccountStatus, Profile, ProfileId } from '../../shared/contracts'
+import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import { log as defaultLog } from '../platform/log'
 import { cliRunner, type CliRunner } from '../platform/cli'
 import { buildSessionEnv } from '../profiles/env'
@@ -53,12 +54,20 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     return profile
   }
 
+  /** Decision 60: login and logout never reach a source-only profile. */
+  const findLoginable = (profileId: ProfileId): Profile => {
+    const profile = find(profileId)
+    if (isSourceOnly(profile)) throw new Error(sourceOnlyMessage(profile.name, 'login'))
+    return profile
+  }
+
   /** Profiles forced to needs_login by markNeedsLogin; cleared by a successful login. */
   const forced = new Set<ProfileId>()
 
   const monitor: AuthMonitor = startAuthMonitor({
     profiles: options.profiles,
     check: (profile) => {
+      log('debug', 'auth', 'claude auth status', { profileId: profile.id })
       const pending = checkAccount(profile, deps(profile))
       // Unforced profiles get the promise untouched (no extra tick); forced ones never flip back to logged_in by a check.
       return forced.has(profile.id) ? pending.then((status) => (status.state === 'logged_in' ? { ...status, state: 'needs_login' as const } : status)) : pending
@@ -74,12 +83,15 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
   return {
     async status(profileId) {
       const profile = find(profileId)
+      // Decision 60: no CLI call; the state stays unknown, so it can never become "needs login".
+      if (isSourceOnly(profile)) log('debug', 'auth', 'status skipped: source-only profile', { profileId: profile.id })
+      if (isSourceOnly(profile)) return { state: 'unknown', email: null, organization: null, subscriptionType: null, checkedAt: new Date().toISOString(), accountChanged: false, warnings: [] }
       const status = await monitor.recheck(profile.id)
       if (!status) throw new Error(`Status check failed for profile ${profileId}`)
       return status
     },
     async login(profileId) {
-      const profile = find(profileId)
+      const profile = findLoginable(profileId)
       const running = logins.get(profile.id)
       if (running) return running
       log('info', 'auth', 'login started', { profileId })
@@ -95,7 +107,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       return pending
     },
     async logout(profileId) {
-      const profile = find(profileId)
+      const profile = findLoginable(profileId)
       log('info', 'auth', 'logout', { profileId })
       await logout(profile, deps(profile))
       // The user left that account on purpose (decision 17, "wrong account"): forget it so the next login is not flagged.
@@ -111,6 +123,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     recheck: (profileId) => monitor.recheck(profileId),
     markNeedsLogin(profileId) {
       const profile = find(profileId)
+      if (isSourceOnly(profile)) return
       forced.add(profile.id)
       const last = monitor.getLastStatus(profile.id)
       monitor.record(profile, {

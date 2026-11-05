@@ -100,7 +100,7 @@ describe('ProfileStore auth fields (slice 03)', () => {
     const s = store()
     const d = s.ensureDefault(fakeDefault())
     s.update(d.id, { lastAuthState: 'needs_login' })
-    expect(s.get(d.id)).toMatchObject({ name: 'Dynex', lastAuthState: 'needs_login' })
+    expect(s.get(d.id)).toMatchObject({ name: '~/.claude', lastAuthState: 'needs_login' })
   })
 })
 
@@ -171,11 +171,11 @@ describe('ProfileStore validation', () => {
   })
 })
 
-describe('ensureDefault (decision 10)', () => {
-  it('adopts the given default dir once, with telemetry off', () => {
+describe('ensureDefault (decisions 10 and 60)', () => {
+  it('adopts the given default dir once as the source-only ~/.claude profile, with telemetry off', () => {
     const s = store()
     const p = s.ensureDefault(fakeDefault())
-    expect(p).toMatchObject({ name: 'Dynex', icon: 'D', color: '#d97757', isDefault: true, configDir: fakeDefault(), telemetryEnabled: false, shareFromId: null })
+    expect(p).toMatchObject({ name: '~/.claude', icon: '~', color: '#8a8a8a', isDefault: true, sessionsAllowed: false, configDir: fakeDefault(), telemetryEnabled: false, shareFromId: null })
     const again = store().ensureDefault(fakeDefault())
     expect(again.id).toBe(p.id)
     expect(store().list()).toHaveLength(1)
@@ -186,11 +186,11 @@ describe('ensureDefault (decision 10)', () => {
     expect(existsSync(fakeDefault())).toBe(false)
   })
 
-  it('does not collide with a user profile already called Dynex', () => {
+  it('does not collide with a user profile already called ~/.claude', () => {
     const s = store()
-    s.create({ ...base, name: 'Dynex' })
+    s.create({ ...base, name: '~/.claude' })
     const d = s.ensureDefault(fakeDefault())
     expect(d.isDefault).toBe(true)
-    expect(d.name).toBe('Dynex (default)')
+    expect(d.name).toBe('~/.claude (default)')
   })
 })

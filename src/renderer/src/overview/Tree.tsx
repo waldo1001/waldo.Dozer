@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { Profile, SessionSummary } from '../../../shared/contracts'
+import { isSourceOnly } from '../../../shared/sourceOnly'
 import { buildTree, statusBadge } from './sessionTree'
 
 export interface TreeProps {
@@ -12,7 +13,8 @@ export interface TreeProps {
 
 /** Profile -> Project -> Session with status badges (slice 08, behaviour 1). Done sessions are not shown (decision 27). */
 export function Tree({ sessions, profiles, selectedId, onSelect, onNewSession }: TreeProps): React.JSX.Element {
-  const tree = useMemo(() => buildTree(sessions, profiles), [sessions, profiles])
+  // Decision 60: a source-only profile has no "+" and appears only while old Claunes sessions of it are listed.
+  const tree = useMemo(() => buildTree(sessions, profiles).filter(({ profile, projects }) => !isSourceOnly(profile) || projects.length > 0), [sessions, profiles])
   return (
     <nav className="ov-tree" aria-label="Sessions">
       {tree.map(({ profile, projects }) => (
@@ -20,9 +22,11 @@ export function Tree({ sessions, profiles, selectedId, onSelect, onNewSession }:
           <div className="tr-profile-head">
             <span className="tr-dot" style={{ background: profile.color }} aria-hidden />
             <span className="tr-profile-name">{profile.name}</span>
-            <button className="tr-add" title={`New session in ${profile.name}`} aria-label={`New session in ${profile.name}`} onClick={() => onNewSession(profile.id)}>
-              +
-            </button>
+            {isSourceOnly(profile) ? null : (
+              <button className="tr-add" title={`New session in ${profile.name}`} aria-label={`New session in ${profile.name}`} onClick={() => onNewSession(profile.id)}>
+                +
+              </button>
+            )}
           </div>
           {projects.map((project) => (
             <div key={project.path} className="tr-project">

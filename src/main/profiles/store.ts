@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PERMISSION_MODES, SHARED_ITEMS, type NewProfile, type Profile, type ProfileId, type SharedItem } from '../../shared/contracts'
+import { migrateDefaultProfile, SOURCE_PROFILE_COLOR, SOURCE_PROFILE_ICON, SOURCE_PROFILE_NAME } from '../../shared/sourceOnly'
 import { paths } from '../platform/paths'
 
 /** A problem the user can fix; the message is shown as is. */
@@ -60,6 +61,8 @@ export class ProfileStore {
       icon: input.icon,
       configDir: paths.profileConfigDir(id, this.options.env),
       isDefault: false,
+      // Decision 60: only the default profile is source-only, and only the store decides that.
+      sessionsAllowed: true,
       shareFromId,
       // Decision 9: everything is shared by default; items are turned off per profile.
       sharedItems: input.sharedItems ?? (shareFromId ? [...SHARED_ITEMS] : []),
@@ -111,20 +114,23 @@ export class ProfileStore {
   }
 
   /**
-   * Decision 10: adopts ~/.claude as the Dynex profile, once. The directory itself is neither created nor touched.
-   * `defaultDir` is a parameter so tests never name the real folder.
+   * Decisions 10 and 60: adopts ~/.claude as the source-only "~/.claude" profile, once. The directory itself is neither
+   * created nor touched. An existing default profile still called "Dynex" (the pre-60 name) is renamed to "~/.claude"
+   * with the new icon and color, keeping its id; a name the user chose is kept. `defaultDir` is a parameter so tests
+   * never name the real folder.
    */
   ensureDefault(defaultDir: string = paths.defaultClaudeDir()): Profile {
-    const existing = this.list().find((p) => p.isDefault)
-    if (existing) return existing
-    const taken = this.list().some((p) => p.name.toLowerCase() === 'dynex')
+    const index = this.data.profiles.findIndex((p) => p.deletedAt === null && p.isDefault)
+    if (index >= 0) return this.migrateDefault(index)
+    const taken = this.list().some((p) => p.name.toLowerCase() === SOURCE_PROFILE_NAME.toLowerCase())
     const profile: Profile = {
       id: randomUUID(),
-      name: taken ? 'Dynex (default)' : 'Dynex',
-      color: '#d97757',
-      icon: 'D',
+      name: taken ? `${SOURCE_PROFILE_NAME} (default)` : SOURCE_PROFILE_NAME,
+      color: SOURCE_PROFILE_COLOR,
+      icon: SOURCE_PROFILE_ICON,
       configDir: defaultDir,
       isDefault: true,
+      sessionsAllowed: false,
       shareFromId: null,
       sharedItems: [],
       defaultModel: null,
@@ -139,6 +145,20 @@ export class ProfileStore {
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
     return this.get(profile.id)!
+  }
+
+  private migrateDefault(index: number): Profile {
+    const previous = this.data.profiles[index]!
+    const changes = migrateDefaultProfile(previous)
+    if (!changes) return this.get(previous.id)!
+    const next: Profile = { ...previous, ...changes }
+    if (changes.name !== undefined) {
+      const clash = this.data.profiles.some((p) => p.deletedAt === null && p.id !== previous.id && p.name.toLowerCase() === changes.name!.toLowerCase())
+      if (clash) next.name = `${changes.name} (default)`
+    }
+    this.data.profiles[index] = next
+    this.persist(() => (this.data.profiles[index] = previous))
+    return this.get(previous.id)!
   }
 
   /** Writes the whole document: temp file first, then rename over the real one. */
@@ -171,7 +191,8 @@ export class ProfileStore {
     if (!doc || doc.version !== 1 || !Array.isArray(doc.profiles)) {
       throw new ProfileError(`The profiles file ${this.file} has an unknown format. It was left as it is.`)
     }
-    return { version: 1, profiles: doc.profiles }
+    // Decision 60: the default profile (~/.claude) never allows sessions, whatever an older or edited file says.
+    return { version: 1, profiles: doc.profiles.map((p) => (p.isDefault && p.sessionsAllowed !== false ? { ...p, sessionsAllowed: false } : p)) }
   }
 
   private validate(profile: Profile): void {

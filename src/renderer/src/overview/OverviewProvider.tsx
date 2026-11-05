@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Profile, SessionId, SessionSummary } from '../../../shared/contracts'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
-import { authStateOf } from '../shell/store'
 import { useShell } from '../shell/ShellProvider'
 import { NewSessionDialog } from './NewSessionDialog'
+import { loginProfilesOf, startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
 import { matchShortcut } from './shortcuts'
@@ -80,7 +80,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
 
   const profiles = useMemo(() => state.profiles.filter((p) => p.deletedAt === null), [state.profiles])
   const needsMe = useMemo(() => needsMeList(summaries), [summaries])
-  const loginProfiles = useMemo(() => profiles.filter((p) => authStateOf(p, state.authByProfile) === 'needs_login'), [profiles, state.authByProfile])
+  const loginProfiles = useMemo(() => loginProfilesOf(profiles, state.authByProfile), [profiles, state.authByProfile])
   const selectedId = state.route.kind === 'session' ? String(state.route['sessionId']) : null
 
   const openNewSession = useCallback(
@@ -127,7 +127,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     <OverviewContext.Provider value={value}>
       {children}
       {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} onSelect={selectSession} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'new' && <NewSessionDialog profiles={profiles} initialProfileId={dialog.profileId} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles)} initialProfileId={dialog.profileId} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
       <QuitDialog />
     </OverviewContext.Provider>
   )

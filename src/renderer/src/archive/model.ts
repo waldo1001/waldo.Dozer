@@ -1,4 +1,5 @@
 import type { ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
+import { RESUME_IN_TERMINAL_REASON, isSourceOnly } from '../../../shared/sourceOnly'
 
 /** Pure helpers of the archive browser (slice 11); the component only wires them to the API. */
 
@@ -43,6 +44,7 @@ export function resumeState(hit: ArchiveHit, profiles: Profile[], sessions: Pick
   if (sessions.some((s) => s.id === hit.sessionId && s.origin === 'claunes')) return { kind: 'open', sessionId: hit.sessionId }
   const profile = hit.profileId ? profiles.find((p) => p.id === hit.profileId && p.deletedAt === null) : undefined
   if (!profile) return { kind: 'disabled', reason: 'The profile this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }
+  if (isSourceOnly(profile)) return { kind: 'disabled', reason: RESUME_IN_TERMINAL_REASON } // decision 60
   if (!hit.resumable) return { kind: 'disabled', reason: 'Claude Code no longer has this transcript (it was cleaned up). The archive copy is read-only.' }
   return { kind: 'enabled', profileId: profile.id }
 }

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { AccountStatus, Profile, ProfileId } from '../../../shared/contracts'
+import { isSourceOnly } from '../../../shared/sourceOnly'
 import { api } from '../lib/api'
+import type { ProfileFormValues } from '../profiles/validation'
 import { friendlyError } from './errors'
 import { initialShellState, shellReducer, type Route, type ShellState } from './store'
 
@@ -13,7 +15,10 @@ export interface ShellContextValue {
   checkNow(profileId: ProfileId): Promise<AccountStatus>
   profileById(id: ProfileId): Profile | undefined
   creating: boolean
-  openCreate(): void
+  /** Decision 60 (add-only): form values the "New profile" sheet opens with, or null for the empty form. */
+  createPrefill: ProfileFormValues | null
+  /** Opens the "New profile" sheet, optionally prefilled (the Dynex onboarding card). */
+  openCreate(prefill?: ProfileFormValues): void
   closeCreate(): void
 }
 
@@ -29,6 +34,7 @@ export function useShell(): ShellContextValue {
 export function ShellProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [state, dispatch] = useReducer(shellReducer, initialShellState)
   const [creating, setCreating] = useState(false)
+  const [createPrefill, setCreatePrefill] = useState<ProfileFormValues | null>(null)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const selectedOnce = useRef(false)
 
@@ -63,7 +69,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
     if (!state.loaded || selectedOnce.current) return
     selectedOnce.current = true
     const only = state.profiles.length === 1 ? state.profiles[0] : undefined
-    if (only && state.route.kind === 'home') dispatch({ type: 'select', route: { kind: 'profile', profileId: only.id } })
+    // Decision 60: a source-only profile alone is not opened; the home view offers to create the first real profile.
+    if (only && !isSourceOnly(only) && state.route.kind === 'home') dispatch({ type: 'select', route: { kind: 'profile', profileId: only.id } })
   }, [state.loaded, state.profiles, state.route.kind])
 
   const checkNow = useCallback(async (profileId: ProfileId) => {
@@ -84,10 +91,17 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       checkNow,
       profileById: (id) => state.profiles.find((p) => p.id === id),
       creating,
-      openCreate: () => setCreating(true),
-      closeCreate: () => setCreating(false)
+      createPrefill,
+      openCreate: (prefill) => {
+        setCreatePrefill(prefill ?? null)
+        setCreating(true)
+      },
+      closeCreate: () => {
+        setCreating(false)
+        setCreatePrefill(null)
+      }
     }),
-    [state, refresh, checkNow, creating]
+    [state, refresh, checkNow, creating, createPrefill]
   )
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>
 }

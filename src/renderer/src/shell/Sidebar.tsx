@@ -1,4 +1,5 @@
 import type { Profile } from '../../../shared/contracts'
+import { isSourceOnly } from '../../../shared/sourceOnly'
 import { useShell } from './ShellProvider'
 import { authStateOf, sortedProfiles } from './store'
 
@@ -31,7 +32,7 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
       <div className="sidebar-section">
         <div className="section-head">
           <span>Profiles</span>
-          <button className="icon-button" onClick={openCreate} title="New profile" aria-label="New profile">
+          <button className="icon-button" onClick={() => openCreate()} title="New profile" aria-label="New profile">
             +
           </button>
         </div>
@@ -39,13 +40,17 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
           {sortedProfiles(state.profiles).map((profile) => (
             <li key={profile.id}>
               <button
-                className={profile.id === selectedId ? 'profile-row selected' : 'profile-row'}
+                className={`${profile.id === selectedId ? 'profile-row selected' : 'profile-row'}${isSourceOnly(profile) ? ' source' : ''}`}
                 onClick={() => select({ kind: 'profile', profileId: profile.id })}
                 aria-current={profile.id === selectedId ? 'page' : undefined}
               >
                 <ProfileIcon profile={profile} />
                 <span className="profile-name">{profile.name}</span>
-                <AuthBadge state={authStateOf(profile, state.authByProfile)} />
+                {isSourceOnly(profile) ? (
+                  <span className="badge-pill source" title="Source only: shared skills, settings and MCP servers; no sessions or login">source</span>
+                ) : (
+                  <AuthBadge state={authStateOf(profile, state.authByProfile)} />
+                )}
               </button>
             </li>
           ))}

@@ -44,6 +44,11 @@ describe('resumeState', () => {
       expect(state.kind === 'disabled' && state.reason).toMatch(/profile/i)
     }
   })
+  it('is disabled for a source-only profile, with the terminal reason (decision 60)', () => {
+    const terminal = profile('term', { sessionsAllowed: false })
+    expect(resumeState(hit({ profileId: 'term' }), [terminal], [])).toEqual({ kind: 'disabled', reason: 'Resume it in the terminal or Claude Desktop' })
+    expect(resumeState(hit({ profileId: 'term', resumable: false }), [terminal], []).kind).toBe('disabled')
+  })
   it('offers to open a session Claunes already knows instead of starting a second one', () => {
     const known = { id: 's1', origin: 'claunes' } as SessionSummary
     expect(resumeState(hit(), profiles, [known])).toEqual({ kind: 'open', sessionId: 's1' })

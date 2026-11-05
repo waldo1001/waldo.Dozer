@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { PERMISSION_MODES, SHARED_ITEMS, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { useModels } from '../chat/pickers/useModels'
+import { isSourceOnly } from '../../../shared/sourceOnly'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
@@ -27,7 +28,8 @@ const ITEM_LABELS: Record<SharedItem, string> = {
   'settings.json': 'Settings'
 }
 
-function initial(profile: Profile | undefined, profiles: Profile[]): ProfileFormValues {
+function initial(profile: Profile | undefined, profiles: Profile[], prefill?: ProfileFormValues): ProfileFormValues {
+  if (!profile && prefill) return prefill
   const sharing = profile ? { shareFromId: profile.shareFromId, sharedItems: profile.sharedItems } : defaultSharing(profiles)
   return {
     name: profile?.name ?? '',
@@ -41,13 +43,14 @@ function initial(profile: Profile | undefined, profiles: Profile[]): ProfileForm
 }
 
 /** Create (no `profile`) and edit. Validation mirrors slice 02 for instant feedback; main stays the authority. */
-export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
+export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: Profile; /** Values a new profile starts with (decision 60: the Dynex onboarding). */ prefill?: ProfileFormValues; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
   const { state, refresh } = useShell()
-  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, state.profiles))
+  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, state.profiles, prefill))
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const editingId = profile?.id ?? null
+  const sourceOnly = profile !== undefined && isSourceOnly(profile) // decision 60: no sessions there, so no session defaults to set
   const models = useModels(editingId)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, editingId), [values, state.profiles, editingId])
   const sources = useMemo(() => shareSources(state.profiles, editingId), [state.profiles, editingId])
@@ -150,6 +153,8 @@ export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; 
         </div>
       )}
 
+      {sourceOnly ? null : (
+      <>
       <label className="field row">
         <input type="checkbox" role="switch" checked={values.telemetryEnabled} onChange={(e) => set('telemetryEnabled', e.target.checked)} />
         <span>
@@ -177,6 +182,8 @@ export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; 
         </select>
         {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
       </label>
+      </>
+      )}
 
       {failure ? (
         <p className="form-error" role="alert">

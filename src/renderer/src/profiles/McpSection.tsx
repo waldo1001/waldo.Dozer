@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 
 /** Decision 14: drift across profiles, one click to copy a missing server here through `claude mcp`. */
-export function McpSection({ profile }: { profile: Profile }): React.JSX.Element {
+export function McpSection({ profile, readOnly = false }: { profile: Profile; /** Decision 60: a source-only profile is shown but never a copy target. */ readOnly?: boolean }): React.JSX.Element {
   const [servers, setServers] = useState<McpServerDrift[] | null>(null)
   const [sources, setSources] = useState<McpSourceInfo[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -90,10 +90,10 @@ export function McpSection({ profile }: { profile: Profile }): React.JSX.Element
                       </span>
                     ) : null}
                   </td>
-                  <td>{here ? <span className="ok-text">yes</span> : <span className="warn-text">missing</span>}</td>
+                  <td>{here ? <span className="ok-text">yes</span> : <span className={readOnly ? 'muted' : 'warn-text'}>missing</span>}</td>
                   <td className="muted">{others.length ? others.map(label).join(', ') : '—'}</td>
                   <td className="cell-actions">
-                    {!here && others.length > 0 ? (
+                    {!readOnly && !here && others.length > 0 ? (
                       confirming === server.name ? (
                         <div className="inline-confirm">
                           <p>

@@ -16,8 +16,9 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
 ## Safety rules (non-negotiable)
 
 - Automated tests use only temp dirs (`CLAUNES_HOME`), fixtures and the fake SDK. Manual runs use a scratch
-  `CLAUNES_HOME` and `Test-*` profiles. The real `~/.claude` is read-only in every check; never log in, log out, sync
-  servers into it or change its settings during a check.
+  `CLAUNES_HOME` and `Test-*` profiles. The real `~/.claude` is a SOURCE-ONLY profile (decision 60) and read-only in every check: no
+  sessions, no logins and no `claude auth status` on it, and never log in, log out, sync servers into it or change its
+  settings during a check. Claunes enforces this in the main process via `isSourceOnly()`; keep it that way.
 - Claunes writes into a config dir only through approved actions: decision 31 (`cleanupPeriodDays`), MCP sync through
   `claude mcp`, and the symlinks of decision 11. Never read, log or copy tokens. `.credentials.json` and `.claude.json`
   are never linked. Never touch `~/.clauth`.

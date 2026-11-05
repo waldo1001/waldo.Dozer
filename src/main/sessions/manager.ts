@@ -16,6 +16,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
+import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import { log } from '../platform/log'
 import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
 import { PromptQueue, userMessage } from './input'
@@ -75,6 +76,11 @@ function assertOffered(mode: PermissionMode): void {
   if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Claunes')
 }
 
+/** Decision 60: no session is ever started, resumed or continued on a source-only profile (the Terminal profile on ~/.claude). */
+function assertSessionsAllowed(profile: Profile): void {
+  if (isSourceOnly(profile)) throw new Error(sourceOnlyMessage(profile.name, 'sessions'))
+}
+
 function firstMessageTitle(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, TITLE_LENGTH)
 }
@@ -112,6 +118,7 @@ export class SessionManager {
 
   async start(request: NewSessionRequest): Promise<SessionSummary> {
     const profile = this.deps.getProfile(request.profileId)
+    assertSessionsAllowed(profile)
     const permissionMode = request.permissionMode ?? profile.defaultPermissionMode ?? 'default'
     assertOffered(permissionMode)
     const id = request.resumeSessionId ?? randomUUID()
@@ -158,6 +165,7 @@ export class SessionManager {
 
   async send(id: SessionId, text: string, attachments: string[] = []): Promise<void> {
     const live = this.require(id)
+    this.assertSendable(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const message = userMessage(id, text, attachments)
     if (!live.run) await this.ensureRun(live)
@@ -293,6 +301,17 @@ export class SessionManager {
 
   // ---- running a query ----
 
+  /** Decision 60 for `send`. A profile that was deleted meanwhile is not this check's business: launching reports that. */
+  private assertSendable(live: LiveSession): void {
+    let profile: Profile
+    try {
+      profile = this.deps.getProfile(live.summary.profileId)
+    } catch {
+      return
+    }
+    assertSessionsAllowed(profile)
+  }
+
   private ensureRun(live: LiveSession): Promise<void> {
     live.launching ??= this.launch(live, true).finally(() => {
       live.launching = undefined
@@ -303,6 +322,7 @@ export class SessionManager {
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
     const profile = this.deps.getProfile(summary.profileId)
+    assertSessionsAllowed(profile) // the last line of defence: every process start goes through here
     let loginShellPath: string | undefined
     try {
       loginShellPath = await this.deps.loginShellPath?.()

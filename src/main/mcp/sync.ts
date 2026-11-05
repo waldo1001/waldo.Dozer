@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import type { McpSyncResult, Profile } from '../../shared/contracts'
 import type { CliRunner } from '../platform/cli'
 import { McpReadError, readUserServers } from './read'
@@ -59,6 +60,9 @@ export async function syncServer(
   const config = readUserServers(from.configFile)[name]
   if (config === undefined) throw new McpSyncError(`The source has no MCP server "${name}"`)
   const json = JSON.stringify(config)
+
+  // Decision 60: a source-only profile is never a target; nothing is written before this is known for every target.
+  for (const { profile } of to) if (isSourceOnly(profile)) throw new McpSyncError(sourceOnlyMessage(profile.name, 'mcp'))
 
   const results: McpSyncResult[] = []
   for (const { profile } of to) {

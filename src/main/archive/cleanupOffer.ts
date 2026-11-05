@@ -1,6 +1,7 @@
 import { chmodSync, closeSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import type { CleanupOffer, Profile, ProfileId } from '../../shared/contracts'
 
 /**
@@ -87,7 +88,7 @@ export function linksSettings(profile: Pick<Profile, 'shareFromId' | 'sharedItem
 
 /** The proposal for one profile, or undefined when nothing should be offered (already 365+, unreadable, answered, linked, deleted). */
 export function offerCleanup(profile: Profile): CleanupOffer | undefined {
-  if (profile.deletedAt !== null || profile.cleanupOfferedAt || linksSettings(profile)) return undefined
+  if (profile.deletedAt !== null || profile.cleanupOfferedAt || linksSettings(profile) || isSourceOnly(profile)) return undefined // decision 60: never for a source-only profile
   const read = readCleanupPeriod(profile.configDir)
   if (read.status !== 'ok') return undefined
   if (read.days !== undefined && read.days >= CLEANUP_TARGET_DAYS) return undefined
@@ -203,6 +204,7 @@ interface ProfileLookup {
 export function applyCleanupForProfile(store: ProfileLookup, profileId: ProfileId, now: () => Date = () => new Date()): ApplyResult {
   const profile = store.get(profileId)
   if (!profile) throw new CleanupError('This profile no longer exists.')
+  if (isSourceOnly(profile)) throw new CleanupError(sourceOnlyMessage(profile.name, 'cleanup'))
   if (linksSettings(profile)) throw new CleanupError('This profile uses the settings of another profile. Apply it on the source profile.')
   const result = applyCleanup(profile.configDir)
   store.update(profileId, { cleanupOfferedAt: now().toISOString() })
@@ -211,6 +213,8 @@ export function applyCleanupForProfile(store: ProfileLookup, profileId: ProfileI
 
 /** "No thanks": remembers the answer, writes nothing to the config dir. */
 export function dismissCleanupForProfile(store: ProfileLookup, profileId: ProfileId, now: () => Date = () => new Date()): void {
-  if (!store.get(profileId)) throw new CleanupError('This profile no longer exists.')
+  const profile = store.get(profileId)
+  if (!profile) throw new CleanupError('This profile no longer exists.')
+  if (isSourceOnly(profile)) throw new CleanupError(sourceOnlyMessage(profile.name, 'cleanup'))
   store.update(profileId, { cleanupOfferedAt: now().toISOString() })
 }

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import type { ClaunesApi, McpSourceInfo, Profile } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { computeDrift, type DriftSource } from './drift'
@@ -46,6 +47,7 @@ export function createMcpApi(deps: McpServiceDeps): ClaunesApi['mcp'] {
     const targets = [...new Set(toProfileIds)].map((id) => {
       const target = all.find((s) => s.info.id === id)
       if (!target?.profile) throw new McpSyncError('Unknown target profile')
+      if (isSourceOnly(target.profile)) throw new McpSyncError(sourceOnlyMessage(target.profile.name, 'mcp'))
       if (id === fromProfileId) throw new McpSyncError('The source cannot be its own target')
       return { profile: target.profile }
     })

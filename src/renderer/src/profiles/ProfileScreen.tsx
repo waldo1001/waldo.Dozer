@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Profile } from '../../../shared/contracts'
+import { SOURCE_CARD_TEXT, isSourceOnly } from '../../../shared/sourceOnly'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
@@ -38,12 +39,16 @@ function SharingFacts({ profile }: { profile: Profile }): React.JSX.Element {
             <span className="muted">{profile.isDefault ? 'Other profiles can share from this one' : 'Nothing, this profile has its own'}</span>
           )}
         </dd>
-        <dt>Default model</dt>
-        <dd>{profile.defaultModel ?? <span className="muted">Claude Code's own default</span>}</dd>
-        <dt>Permissions</dt>
-        <dd>{MODE_LABELS[profile.defaultPermissionMode]}</dd>
-        <dt>Telemetry</dt>
-        <dd>{profile.telemetryEnabled ? 'As configured in settings' : 'Off for sessions of this profile'}</dd>
+        {isSourceOnly(profile) ? null : (
+          <>
+            <dt>Default model</dt>
+            <dd>{profile.defaultModel ?? <span className="muted">Claude Code's own default</span>}</dd>
+            <dt>Permissions</dt>
+            <dd>{MODE_LABELS[profile.defaultPermissionMode]}</dd>
+            <dt>Telemetry</dt>
+            <dd>{profile.telemetryEnabled ? 'As configured in settings' : 'Off for sessions of this profile'}</dd>
+          </>
+        )}
       </dl>
     </section>
   )
@@ -114,6 +119,7 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
   const [loggingOut, setLoggingOut] = useState(false)
   const [dismissing, setDismissing] = useState(false)
   const hasStatus = status !== null
+  const sourceOnly = profile !== undefined && isSourceOnly(profile) // decision 60: never asked, never logged in
 
   async function check(): Promise<void> {
     setChecking(true)
@@ -129,7 +135,7 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
   // The live status may have been missed while the window was loading; ask once when a profile is opened.
   useEffect(() => {
     setError(null)
-    if (!hasStatus) void check()
+    if (!hasStatus && !sourceOnly) void check()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId])
 
@@ -159,7 +165,7 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
   }
 
   const pending = profile.pendingAccountChange ?? null
-  const onlyDefault = state.profiles.length === 1 && profile.isDefault
+  const onlyDefault = state.profiles.length === 1 && profile.isDefault && !sourceOnly
 
   return (
     <div className="screen">
@@ -167,7 +173,7 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
         <ProfileIcon profile={profile} size={44} />
         <div className="screen-title">
           <h1>{profile.name}</h1>
-          <p className="muted">{profile.isDefault ? 'Default profile, your existing Claude Code login' : 'Profile'}</p>
+          <p className="muted">{sourceOnly ? 'Source only: shared skills, settings and MCP servers' : profile.isDefault ? 'Default profile, your existing Claude Code login' : 'Profile'}</p>
         </div>
         <button className="button" onClick={() => setEditOpen(true)}>
           Edit
@@ -181,13 +187,13 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
             A profile is one Claude account together with its own session history. Skills, agents, commands, plugins and settings are shared between profiles by
             default, so each account works the same way.
           </p>
-          <button className="button primary" onClick={openCreate}>
+          <button className="button primary" onClick={() => openCreate()}>
             New profile
           </button>
         </section>
       ) : null}
 
-      {pending ? (
+      {pending && !sourceOnly ? (
         <section className="banner warn" role="alert" aria-label="Account changed">
           <div>
             <strong>The account behind this profile changed.</strong>
@@ -202,21 +208,30 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
         </section>
       ) : null}
 
-      <AccountCard
-        profile={profile}
-        status={status}
-        checking={checking}
-        error={error}
-        onLogin={() => setLoginOpen(true)}
-        onLogout={() => void logout()}
-        onCheck={() => void check()}
-        loggingOut={loggingOut}
-      />
+      {sourceOnly ? (
+        <section className="card source-card" aria-label="Login managed outside Claunes">
+          <h3>No login here</h3>
+          <p>
+            {SOURCE_CARD_TEXT.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part))}
+          </p>
+        </section>
+      ) : (
+        <AccountCard
+          profile={profile}
+          status={status}
+          checking={checking}
+          error={error}
+          onLogin={() => setLoginOpen(true)}
+          onLogout={() => void logout()}
+          onCheck={() => void check()}
+          loggingOut={loggingOut}
+        />
+      )}
       <SharingFacts profile={profile} />
-      <McpSection profile={profile} />
+      <McpSection profile={profile} readOnly={sourceOnly} />
       <DeleteSection profile={profile} />
 
-      {loginOpen ? <LoginSheet profile={profile} onClose={() => setLoginOpen(false)} /> : null}
+      {loginOpen && !sourceOnly ? <LoginSheet profile={profile} onClose={() => setLoginOpen(false)} /> : null}
       {editOpen ? (
         <Sheet title={`Edit ${profile.name}`} onClose={() => setEditOpen(false)}>
           <ProfileForm profile={profile} onDone={() => setEditOpen(false)} onCancel={() => setEditOpen(false)} />
@@ -228,11 +243,12 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
 
 /** The "+" sheet. Rendered once by the shell. */
 export function NewProfileSheet(): React.JSX.Element | null {
-  const { creating, closeCreate, select } = useShell()
+  const { creating, createPrefill, closeCreate, select } = useShell()
   if (!creating) return null
   return (
     <Sheet title="New profile" onClose={closeCreate}>
       <ProfileForm
+        prefill={createPrefill ?? undefined}
         onDone={(saved) => {
           closeCreate()
           select({ kind: 'profile', profileId: saved.id })

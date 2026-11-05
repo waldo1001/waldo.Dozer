@@ -2,20 +2,18 @@
 
 All 12 MVP slices are on main. It has run end to end only on the fake SDK. No real conversation has completed.
 
-## Do this first: your `~/.claude` login
+## Do this first: restore clauth, then create the Dynex profile
 
 1. `~/.claude/.credentials.json`, the symlink clauth made to `~/.clauth/profiles/dynex/credentials.json`, is gone.
    That target file is still there and untouched. `clauth which` says `unknown`, and `~/.claude` reads as logged out.
 2. What happened, in order: a read-only status check said logged in. Slice 06 then ran one real session on `~/.claude`
    through the bundled CLI, which failed with "OAuth session expired and could not be refreshed". A later check said
-   logged out and the link was gone.
-3. Cause not established. The likeliest reading is that this failed session removed the link when its refresh failed;
-   clauth's own rotation is also possible. Nothing logged out on purpose. Claunes code never touches this file or `~/.clauth`.
-4. Restore it with clauth (for example `clauth switch dynex`) or a new login, then check your terminal `claude` works.
-
-Decide before using the Dynex profile in Claunes (decision 59). clauth warns against several sessions sharing one
-rotating login, and a Claunes session on `~/.claude` is one more, from a separate binary. A clean option is to give
-Dynex its own login in a new Claunes profile and leave `~/.claude` to clauth.
+   logged out and the link was gone. Cause not established; Claunes code never touches this file or `~/.clauth`.
+3. Restore it with clauth (for example `clauth switch dynex`) or a new login, then check your terminal `claude` works.
+4. Decision 60 settled how Claunes treats the folder: `~/.claude` is now a source-only profile named "~/.claude".
+   Claunes never runs sessions, logins or status checks on it. Then, in the app: on the home view press **Create your Dynex
+   profile** (prefilled: sharing everything from ~/.claude, telemetry off), **log in**, and **confirm the account** shown is the
+   Dynex one.
 
 ## Then try it
 
@@ -49,7 +47,6 @@ With a real login, in this order, in a throwaway folder:
 ## Open points
 
 - Decision 38: confirm subscription use with the Agent SDK with Anthropic.
-- Decision 59: the default profile and clauth.
 - Decisions 46 to 58 include choices made by Claude and the slice agents. Worth a skim, especially 51 (first message required, your spec said optional) and 56 (sub-agent files not searchable).
 - Resuming an imported session overwrites its row: title becomes the first message and the start time resets.
 - `~/.claunes/logs` already holds one log of test noise from before a test-config fix. Safe to delete.

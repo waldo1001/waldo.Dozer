@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { startableProfiles } from './profileFilters'
 import { projectName } from './sessionTree'
 
 export interface NewSessionDialogProps {
@@ -12,8 +13,9 @@ export interface NewSessionDialogProps {
 
 /** Profile, project folder (recent list, typed path or picker) and the first message that starts the turn. */
 export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
-  const live = profiles.filter((p) => p.deletedAt === null)
-  const [profileId, setProfileId] = useState(initialProfileId ?? live.find((p) => p.isDefault)?.id ?? live[0]?.id ?? '')
+  // Decision 60: a source-only profile is never listed, whatever the caller passes.
+  const live = startableProfiles(profiles)
+  const [profileId, setProfileId] = useState(live.find((p) => p.id === initialProfileId)?.id ?? live.find((p) => p.isDefault)?.id ?? live[0]?.id ?? '')
   const [projectPath, setProjectPath] = useState('')
   const [firstMessage, setFirstMessage] = useState('')
   const [recent, setRecent] = useState<string[]>([])
@@ -99,6 +101,7 @@ export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClos
           <span>First message</span>
           <textarea ref={message} rows={4} value={firstMessage} placeholder="What should Claude do?" onChange={(e) => setFirstMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit() } }} />
         </label>
+        {live.length === 0 && <p className="ns-error">There is no profile to start a session on yet. Create one first (the ~/.claude profile is only a source).</p>}
         {error && <p className="ns-error">{error}</p>}
         <div className="ov-actions">
           <button type="button" className="ov-button" onClick={onClose}>

@@ -621,3 +621,21 @@ select:focus-visible,
 .diag-row.failed code {
   color: var(--failed);
 }
+
+/* Decision 60: the source-only ~/.claude profile is visibly a source, not an account. */
+.profile-row.source .profile-name,
+.profile-row.source .profile-icon {
+  opacity: 0.6;
+}
+.badge-pill.source {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+}
+.card.source-card {
+  background: color-mix(in srgb, var(--muted) 8%, var(--surface));
+}
+.home .home-card {
+  margin-top: 16px;
+  align-items: center;
+  max-width: 460px;
+}
