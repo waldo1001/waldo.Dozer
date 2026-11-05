@@ -56,6 +56,15 @@ env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUN
   applies numbered migrations (`src/main/db/migrations`). Other code reaches it through `getDb()` and the typed
   `sessionsRepo`, `projectsRepo` and `archiveFilesRepo` from `src/main/db`. Try it:
   `CLAUNES_HOME=$(mktemp -d) npm run dev`, then `sqlite3 $CLAUNES_HOME/claunes.db 'select * from schema_migrations'`.
+- Archive copy (slice 09): `src/main/archive/copy` copies every transcript under a profile's `<configDir>/projects`
+  (including `subagents/` and `tool-results/`) to `<archive>/<profileId>/projects/...`, byte-exact and never
+  destructively: a live watcher (3 s debounce, 30 s max wait, 60 s rescan), a one-off background import (oldest first,
+  resumable through `<archive>/manifest.json`) and gzip of files whose source is older than 24 h (the only delete: a plain
+  copy whose `.gz` was just verified byte-identical). A shrunk or rewritten source becomes `<name>.v2.jsonl`; the old
+  copy stays. It only reads config dirs. For now the copier is fed roots by an injected function that returns nothing
+  except the non-default profiles and a smoke fixture: try it with
+  `CLAUNES_HOME=$(mktemp -d) CLAUNES_ARCHIVE_FIXTURE_ROOT=<a copy of a config dir with projects/> npm run dev` and look
+  in `$CLAUNES_HOME/archive`. The real `~/.claude` stays off until slice 10 lands.
 
 - Session manager (slice 06): `window.claunes.sessions.*` runs Claude Code sessions in the main process, one SDK query
   per session with the scrubbed env of the profile, and emits `session:event` / `session:summary`. Permissions and

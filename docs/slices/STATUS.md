@@ -12,7 +12,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 06 Session manager | done | Fake-SDK tests only; real-account smoke failed on an expired OAuth refresh, rerun needs waldo (see README) |
 | 07 Chat UI | done (see git log: Slice 07) | `ChatPane` renders any `ChatEvent[]`; fixture route `CLAUNES_FIXTURE=chat`. Markdown links are inert until main opens them externally; no image previews until the CSP allows `img-src data:`. |
 | 08 Overview | todo | wave 2 |
-| 09 Archive copy | todo | |
+| 09 Archive copy | done (see git log: Slice 09) | Roots are injected (`archive/copy/roots.ts`); the profile store minus the default profile, plus the smoke fixture root (`CLAUNES_ARCHIVE_FIXTURE_ROOT`, needs `CLAUNES_HOME`). Slice 10 turns on the default profile (`~/.claude`) and slice 06/08 should call `copyNow()` at session end. |
 | 10 Archive index | todo | wave 2 |
 | 11 Archive browser | todo | wave 3 |
 | 12 Pickers | todo | wave 3 |

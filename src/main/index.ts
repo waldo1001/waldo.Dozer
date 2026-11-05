@@ -7,6 +7,8 @@ import { log } from './platform/log'
 import { prepareAllConfigDirs } from './profiles/configDir'
 import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
+import { archiveRoots } from './archive/copy/roots'
+import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -49,6 +51,8 @@ try {
   log('error', 'profiles', 'startup failed', { error: error instanceof Error ? error.message : String(error) })
 }
 
+let archiveCopy: ArchiveCopyHandle | undefined
+
 void app.whenReady().then(() => {
   void getLoginShellPath()
   startAuthService({
@@ -63,9 +67,19 @@ void app.whenReady().then(() => {
     loginShellPath: loginShellPathNow
   })
   createWindow()
+  // Slice 09: roots come from an injected function (profile store minus the default profile, plus the smoke fixture root).
+  startArchiveCopy({ roots: () => archiveRoots(process.env, () => getProfileStore().list()) }).then(
+    (handle) => (archiveCopy = handle),
+    (error) => log('error', 'archive', 'archive copy did not start', { error: String(error) })
+  )
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+// Decision 29: a crash loses seconds at most; on quit the pending copies are flushed.
+app.on('before-quit', () => {
+  void archiveCopy?.flush()
 })
 
 // Decision 22: closing the window keeps the app running. Quit goes through the app menu (slice 08 adds the guard).
