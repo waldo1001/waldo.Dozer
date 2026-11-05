@@ -117,7 +117,7 @@ function McpFacts({ profile }: { profile: Profile }): React.JSX.Element {
               <code>{row.name}</code>
               {row.missing ? <span className="warn-text small">not configured in ~/.claude.json any more</span> : <span className="muted small">{row.transport}</span>}
               {row.hasSecrets ? (
-                <span className="secret-flag" title="Its settings contain secrets (tokens or keys). They are passed to the session in memory and never shown or copied." aria-label="Contains secrets">
+                <span className="secret-flag" title="Its settings contain secrets (tokens or keys). They are given to the session in a file only you can read, which is removed when the session ends, and are never shown or copied." aria-label="Contains secrets">
                   ⚠ secrets
                 </span>
               ) : null}

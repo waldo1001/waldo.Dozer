@@ -7,7 +7,7 @@ import { needsMeList } from '../src/main/overview/needsMe'
 import { SqliteSessionRepository } from '../src/main/sessions/sqliteRepository'
 import { parseNewSessionRequest } from '../src/main/sessions/validate'
 import { assistantText, resultSuccess, systemInit } from './fakes/fakeSdk'
-import { createHarness, fakeSetupDeps, flush, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, fakeSetupDeps, flush, makeProfile, settingsOf } from './fakes/sessionsHarness'
 import { makeSessionsRepo } from '../src/main/db/repositories'
 import { openDatabase } from '../src/main/db'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -59,7 +59,7 @@ describe('start without a first message (decision 76)', () => {
     expect(o.cwd).toBe('/tmp/project')
     expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
     expect(o.includePartialMessages).toBe(true)
-    expect(o.settings).toEqual({}) // the harness profile keeps telemetry on
+    expect(settingsOf(o)).toBeUndefined() // the harness profile keeps telemetry on, nothing shared: no settings at all
     expect(h.runs[0]!.sentPrompts[0]).toMatchObject({ session_id: s.id, message: { role: 'user', content: 'Fix the build\nplease' } })
     const now = h.manager.list().find((x) => x.id === s.id)!
     expect(now).toMatchObject({ status: 'working', title: 'Fix the build please', titleSource: 'first_message' })

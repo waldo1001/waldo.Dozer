@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
-import { TEST_SOURCE_DIR, createHarness, flush, makeAccount, makeProfile, testSetupDir } from './fakes/sessionsHarness'
+import { TEST_SOURCE_DIR, createHarness, flush, makeAccount, makeProfile, mcpServersOf, settingsOf, testSetupDir } from './fakes/sessionsHarness'
 import type { SessionSummary } from '../src/shared/contracts'
 
 const start = (h: ReturnType<typeof createHarness>, profileId = 'p1', over: Record<string, unknown> = {}) =>
@@ -28,7 +28,7 @@ describe('start: the profile setup is injected (decision 63)', () => {
     const h = createHarness([makeProfile({ sharedItems: ['settings.json'], telemetryEnabled: false })])
     h.files[`${TEST_SOURCE_DIR}/settings.json`] = { outputStyle: 'Explanatory', env: { KEEP: '1' } }
     await start(h)
-    expect(h.runs[0]!.options.settings).toEqual({ outputStyle: 'Explanatory', env: { KEEP: '1', CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(h.runs[0]!.options)).toEqual({ outputStyle: 'Explanatory', env: { KEEP: '1', CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
   })
 
   it('passes the selected MCP servers read by name', async () => {
@@ -37,7 +37,7 @@ describe('start: the profile setup is injected (decision 63)', () => {
     h.mcp['beta'] = { type: 'http', url: 'https://b' }
     h.mcp['not-selected'] = { type: 'stdio', command: 'c' }
     await start(h)
-    expect(h.runs[0]!.options.mcpServers).toEqual({ alpha: { type: 'stdio', command: 'a' }, beta: { type: 'http', url: 'https://b' } })
+    expect(mcpServersOf(h.runs[0]!.options)).toEqual({ alpha: { type: 'stdio', command: 'a' }, beta: { type: 'http', url: 'https://b' } })
   })
 
   it('never lets a credential of the app process into the child env', async () => {
@@ -67,8 +67,8 @@ describe('start: the profile setup is injected (decision 63)', () => {
     expect(a.env?.['CLAUDE_CONFIG_DIR']).toBe(b.env?.['CLAUDE_CONFIG_DIR'])
     expect(a.plugins).toEqual([{ type: 'local', path: testSetupDir('p1') }])
     expect(b.plugins).toEqual([{ type: 'local', path: testSetupDir('p2') }])
-    expect(Object.keys(a.mcpServers ?? {})).toEqual(['alpha'])
-    expect(b.mcpServers).toEqual({})
+    expect(Object.keys((mcpServersOf(a) ?? {}) as object)).toEqual(['alpha'])
+    expect(mcpServersOf(b)).toBeUndefined()
     expect(a.additionalDirectories).toBeUndefined()
     expect(b.additionalDirectories).toEqual([testSetupDir('p2')])
   })
@@ -161,11 +161,11 @@ describe('resume runs under the session account (the transcript lives only there
     expect(o.resume).toBe('old-1')
     expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
     expect(o.plugins).toBeUndefined()
-    expect(o.mcpServers).toBeUndefined()
+    expect(mcpServersOf(o)).toBeUndefined()
     expect(o.additionalDirectories).toBeUndefined()
     expect(Object.keys(o.env ?? {})).not.toContain('CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD')
     expect(o.settingSources).toEqual(['project', 'local'])
-    expect(o.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(o)).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
     expect(h.prepared).toEqual([])
     expect(h.events('old-1').some((e) => e.type === 'notice' && /profile of this session was deleted/.test(e.text))).toBe(true)
   })

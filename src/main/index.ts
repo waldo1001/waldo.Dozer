@@ -18,6 +18,7 @@ import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
+import { sweepRunFiles } from './setups/runFiles'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 
 export function allWindows(): BrowserWindow[] {
@@ -67,7 +68,12 @@ function createWindow(): BrowserWindow {
 registerAllIpc()
 // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
 getDb()
-app.on('will-quit', () => closeDb())
+// Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
+sweepRunFiles('start')
+app.on('will-quit', () => {
+  closeDb()
+  sweepRunFiles('quit')
+})
 // A running `claude auth login` never outlives the app (auth/quit.ts).
 killLoginsOnQuit(app, process, getAuthService)
 

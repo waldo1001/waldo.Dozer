@@ -230,7 +230,7 @@ labels joined with ", ". The permission input accepts the same `answers` map (sd
 ## Setup injection (slice 14b, decision 63; SDK 0.3.318, CLI 2.1.318)
 
 Options used, verified in `sdk.d.ts`: `env` (1737; replaces the environment), `additionalDirectories` (1607), `mcpServers`
-(2034, in memory), `plugins: SdkPluginConfig[]` (2112; `{ type: 'local', path }`, 5918), `settings: string | Settings` (2309;
+(2034; in memory in the app, but the SDK writes it to argv: see "Command line versus control channel"), `plugins: SdkPluginConfig[]` (2112; `{ type: 'local', path }`, 5918), `settings: string | Settings` (2309;
 an object is accepted), `settingSources: ('user' | 'project' | 'local')[]` (2361; "Must include 'project' to load CLAUDE.md
 files"; `[]` disables filesystem settings), `strictMcpConfig` (2410, not used). `Query.initializationResult()` (3089),
 `mcpServerStatus()` (3139) and `getContextUsage({ detail: 'summary' })` (3150; "without the per-category token-count
@@ -276,3 +276,35 @@ Claunes choices on top of that, all conservative and reversible (`src/main/setup
 - `claude auth status --json` run with `CLAUDE_CONFIG_DIR` set to a fresh EMPTY directory exits 1 with `loggedIn: false`, so the account is
   `needs_login`, and it creates `.claude.json`, `.claude.json.lock/` and `backups/` inside that directory. So an account folder
   is empty only until the first status check; those files are `claude`'s own writes, not Claunes'.
+
+## Command line versus control channel (decision 80; SDK 0.3.318, read in `sdk.mjs`, `ProcessTransport.initialize()`; probe 2026-11-05)
+
+Any local process can read the command line of `claude`; a secret there is exposed. Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs`
+(minified; the build of the arguments is the function after `spawnLocalProcess`) and confirmed with `scripts/probe-argv-secrets.ts`
+(a fixture; the command line of the one pid the probe started was searched for a FAKE secret; nothing else was listed).
+
+| Option | Reaches the child as | Secret-safe |
+|---|---|---|
+| `mcpServers` (not type `sdk`) | `--mcp-config <JSON.stringify({ mcpServers })>` argument. No initialize or env delivery exists. `sdk`-type servers run in the SDK process: only their names go in the initialize request (`sdkMcpServers`) | no |
+| `settings` as object | `--settings <JSON>` argument (the `Uy` helper: a value starting with `-` is glued with `=`) | no |
+| `settings` as string | `--settings <string>` as it is; `V3e` treats `{...}` as inline JSON, anything else is a PATH. The CLI reads the file | yes (path only) |
+| `managedSettings` | `--managed-settings <JSON>` argument | no (unused by Claunes) |
+| `extraArgs` | `--<name> <value>` (`null` = bare flag), after everything else; `settings` is merged in here. `extraArgs: { 'mcp-config': '<path>' }` gives `--mcp-config <path>`; the CLI reads a file | yes (path only) |
+| `plugins` | `--plugin-dir=<path>` per plugin (`pluginDelivery: 'argv'`, the default) | paths only, no secret |
+| `plugins` + `pluginDelivery: 'initialize'` | `--await-initialize` only; the list is sent in the initialize request on stdin; `initializationResult().plugins_applied` says whether all loaded (true in the probe) | yes |
+| `agents`, `systemPrompt`, `appendSystemPrompt`, `skills` (list), `title` | initialize request on stdin (`initConfig`); never argv | yes |
+| `env` | the environment of the child (`spawn` `env`), not argv. Same-user visible only | not argv |
+| `cwd`, `pathToClaudeCodeExecutable`, `abortController`, `stderr`, `canUseTool`, `hooks` | process attributes, callbacks or `--permission-prompt-tool=stdio` | yes |
+| `additionalDirectories`, `settingSources`, `allowedTools`, `disallowedTools`, `tools`, `model`, `fallbackModel`, `permissionMode`, `resume`, `sessionId`, `maxTurns`, `persistSession`, `includePartialMessages`, `strictMcpConfig` | arguments (`--add-dir=...`, `--setting-sources=...`, ...); no secrets in them | n/a |
+
+- `Query.setMcpServers()` (sdk.d.ts 3332) sends an `mcp_set_servers` control request after start. It is not used: the servers would
+  be missing until it resolves, and the first turn can start before that. A file read at startup has no such window.
+- `Query.applyFlagSettings()` (3065) also works after start but `env` of settings is applied at process start; not used.
+- Probe result (fixtures, bundled CLI 2.1.318): inline options gave a command line with the FAKE secrets (`--settings {...}`,
+  `--mcp-config {...}`); with `settings: <path>`, `extraArgs['mcp-config']: <path>` and `pluginDelivery: 'initialize'` the command
+  line held no FAKE secret, the stdio MCP server connected with its `env`, the http server (header secret) was listed, the output style
+  of the shared settings applied, the setup plugin and the marketplace plugin loaded and `plugins_applied` was true. The settings
+  `env` also reached the MCP server process.
+- The model of all this is `argvExposure()` in `src/main/setups/argv.ts`; `tests/argvSecrets.test.ts` pins SDK 0.3.318 and the
+  minified snippets it mirrors, so an SDK bump must re-read this section.
+- Not covered by anything above: an MCP server whose own `args` carry a secret is the user's config, visible in that server's argv.

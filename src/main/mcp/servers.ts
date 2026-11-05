@@ -50,8 +50,8 @@ export function listMcpServers(home: string = homedir()): McpServerOption[] {
 }
 
 /**
- * For the session manager (slice 14b): the configs of the selected servers, read at session start and passed in memory
- * to the SDK. A name that no longer exists is left out (logged by name only).
+ * For the session manager (slice 14b): the configs of the selected servers, read at session start and handed to the run as an owner-only file (decision 80).
+ * A name that no longer exists is left out (logged by name only).
  */
 export function readMcpServerConfigs(names: readonly string[], home: string = homedir()): Record<string, unknown> {
   const result: Record<string, unknown> = {}

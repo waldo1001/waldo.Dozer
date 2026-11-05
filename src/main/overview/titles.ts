@@ -3,6 +3,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, AccountId, Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { sessionSetupOptions } from '../setups/options'
+import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { PromptQueue, userMessage } from '../sessions/input'
 import type { TurnFinishedInfo } from '../sessions/manager'
 import type { SdkClient } from '../sessions/sdkClient'
@@ -47,6 +48,8 @@ export interface GenerateTitleDeps {
   projectPath: string
   loginShellPath?: () => Promise<string | undefined>
   timeoutMs?: number
+  /** Decision 80: where the settings file of the run is written. Default: `<CLAUNES_HOME>/run`. */
+  runFiles?: RunFiles
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -59,6 +62,8 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
   const queue = new PromptQueue()
   let run: ReturnType<SdkClient['start']> | undefined
   let timer: NodeJS.Timeout | undefined
+  const sessionId = randomUUID()
+  const runFiles = deps.runFiles ?? defaultRunFiles()
   try {
     let loginShellPath: string | undefined
     try {
@@ -66,7 +71,6 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
     } catch {
       loginShellPath = undefined
     }
-    const sessionId = randomUUID()
     const options: Options = {
       cwd: deps.projectPath,
       // Decision 63: the account's env and the telemetry override only; no setup, plugin or server starts for a title.
@@ -79,7 +83,9 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
         loginShellPath,
         readJson: () => undefined,
         mcpConfigs: () => ({}),
-        purpose: 'title'
+        purpose: 'title',
+        sessionId,
+        runFiles
       }),
       pathToClaudeCodeExecutable: deps.claudePath,
       maxTurns: 1,
@@ -122,6 +128,7 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
     } catch {
       // already closed
     }
+    runFiles.remove(sessionId) // decision 80: the settings file of the run goes with the process
   }
 }
 

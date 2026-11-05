@@ -23,6 +23,7 @@ import { canTransition, transition, type SessionEvent } from '../../shared/sessi
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
+import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, type BuiltMessage } from './attachments'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
@@ -55,9 +56,11 @@ export interface SessionManagerDeps {
   getProfile(id: ProfileId): Profile
   /** Decision 62: the account (login and config dir) of a profile or session. `undefined` for an unknown or deleted account. */
   getAccount(id: AccountId): Account | undefined
-  /** User-scope MCP server configs by name, read at session start and passed in memory (decision 63). */
+  /** User-scope MCP server configs by name, read at session start and handed to the run as an owner-only file (decisions 63, 80). */
   readMcpServerConfigs(names: string[]): Record<string, unknown>
   setup: SetupSource
+  /** Decision 80: where the settings and MCP configs of a run are written, off the command line. Default: `<CLAUNES_HOME>/run`. */
+  runFiles?: RunFiles
   repository: SessionRepository
   emit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void
   loginShellPath?: () => Promise<string | undefined>
@@ -120,6 +123,10 @@ export class SessionManager {
   private readonly broker: PermissionBroker
   /** Slice 12: the SDK's model list per ACCOUNT (the models depend on the login, not on the setup), filled by the first live session. */
   private readonly modelCache = new Map<AccountId, ModelList>()
+
+  private get runFiles(): RunFiles {
+    return (this.deps.runFiles ??= defaultRunFiles())
+  }
 
   constructor(private readonly deps: SessionManagerDeps) {
     this.broker = new PermissionBroker({
@@ -394,7 +401,7 @@ export class SessionManager {
     } catch (error) {
       log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
     }
-    const setup = this.setupOptions(profile, account, loginShellPath)
+    const setup = this.setupOptions(summary.id, profile, account, loginShellPath)
     if (profileGone) this.notice(live, 'info', 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.')
     const queue = new PromptQueue()
     const abort = new AbortController()
@@ -410,7 +417,13 @@ export class SessionManager {
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       ...(resume ? { resume: summary.id } : { sessionId: summary.id })
     }
-    const run = this.deps.sdk.start({ prompt: queue, options })
+    let run: SdkQueryHandle
+    try {
+      run = this.deps.sdk.start({ prompt: queue, options })
+    } catch (error) {
+      this.runFiles.remove(summary.id) // no process will ever read them
+      throw error
+    }
     delete live.summary.started // it runs now; a transcript will exist (absent = started)
     live.run = run
     live.queue = queue
@@ -422,8 +435,8 @@ export class SessionManager {
   }
 
   /** Decision 63: the account's config dir plus the profile's setup. Without a profile, the account alone (telemetry off). */
-  private setupOptions(profile: Profile | undefined, account: Account, loginShellPath: string | undefined): Partial<Options> {
-    const common = { account, sourceDir: this.deps.setup.sourceDir, base: process.env, loginShellPath }
+  private setupOptions(sessionId: SessionId, profile: Profile | undefined, account: Account, loginShellPath: string | undefined): Partial<Options> {
+    const common = { account, sourceDir: this.deps.setup.sourceDir, base: process.env, loginShellPath, sessionId, runFiles: this.runFiles }
     if (!profile) {
       return sessionSetupOptions({
         ...common,
@@ -460,6 +473,7 @@ export class SessionManager {
     if (live.run !== run) return
     live.run = null
     live.queue.close()
+    this.runFiles.remove(live.summary.id) // decision 80: the files that held its secrets go with the process
     this.denyPending(live, 'The Claude Code process ended')
     const before = live.summary.status
     this.apply(live, 'process_exited')
@@ -551,6 +565,7 @@ export class SessionManager {
     const run = live.run
     live.run = null
     live.queue.close()
+    this.runFiles.remove(live.summary.id)
     if (run) {
       try {
         run.close()

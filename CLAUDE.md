@@ -21,7 +21,11 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
   Claunes never has an account for it, so no code path can target it; keep it that way.
 - Claunes writes nothing into a config dir (decisions 62, 63, 69): only `claude` itself writes there (login, transcripts,
   `.claude.json`). Nothing is linked into an account dir. Never read, log or copy tokens. Never touch `~/.clauth`.
-- No hard deletes. Trash only for config dirs, never for the archive. Archive code only copies.
+- No hard deletes. Trash only for config dirs, never for the archive. Archive code only copies. The one exception: the run files
+  of decision 80 (`<CLAUNES_HOME>/run/<sessionId>/`, settings and MCP configs with secrets) are not data and are deleted when their
+  process ends and at app start.
+- No secret in process arguments (decision 80): the SDK turns `mcpServers` and a `settings` object into `claude` command-line
+  arguments. Pass them only through `sessionSetupOptions` (files, 0600), never inline; `argvExposure()` models the mapping.
 - No telemetry or network calls of the app's own.
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.

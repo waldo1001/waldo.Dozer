@@ -14,6 +14,7 @@
  * Only src/main/index.ts loads this module, and only when the environment variable is set.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { assistantText, assistantToolUse, messageStart, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
 import { log } from '../platform/log'
@@ -106,14 +107,27 @@ export interface StartedSetup {
   envNames: string[]
 }
 
+/** Decision 80: settings and MCP configs are files now. Their top-level names are read for the record; values never are. */
+function fileObject(path: unknown): Record<string, unknown> | undefined {
+  if (typeof path !== 'string') return undefined
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function describeStart(options: Options): Omit<StartedSetup, 'sessionId'> {
-  const settings = options.settings
+  const settings = typeof options.settings === 'string' ? fileObject(options.settings) : options.settings
+  const mcpFile = fileObject(options.extraArgs?.['mcp-config'])?.['mcpServers']
+  const mcpNames = typeof mcpFile === 'object' && mcpFile !== null ? Object.keys(mcpFile) : []
   return {
     title: options.maxTurns === 1 && Array.isArray(options.tools) && options.tools.length === 0,
     configDir: options.env?.['CLAUDE_CONFIG_DIR'] ?? null,
     settingSources: options.settingSources ? [...options.settingSources] : null,
     plugins: (options.plugins ?? []).map((p) => p.path),
-    mcpServers: Object.keys(options.mcpServers ?? {}),
+    mcpServers: [...Object.keys(options.mcpServers ?? {}), ...mcpNames],
     additionalDirectories: [...(options.additionalDirectories ?? [])],
     memoryFromAdditionalDirectories: options.env?.['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD'] === '1',
     settingsKeys: typeof settings === 'object' && settings !== null ? Object.keys(settings) : [],

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FALLBACK_MODELS } from '../src/shared/models'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
-import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, flush, makeAccount, makeProfile, settingsOf } from './fakes/sessionsHarness'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -71,7 +71,7 @@ describe('telemetry switch (decision 39)', () => {
     vi.stubEnv('CLAUDE_CODE_ENABLE_TELEMETRY', '1')
     const h = createHarness([makeProfile({ telemetryEnabled: false })])
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
-    expect(h.runs[0]!.options.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(h.runs[0]!.options)).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
     // the override lives in settings, not in the process env, and the parent env's value never leaks in
     expect(Object.keys(h.runs[0]!.options.env ?? {})).not.toContain('CLAUDE_CODE_ENABLE_TELEMETRY')
     h.runs[0]!.emit(systemInit(s.id))
@@ -81,13 +81,13 @@ describe('telemetry switch (decision 39)', () => {
     await h.manager.send(s.id, 'again')
     expect(h.runs).toHaveLength(2)
     expect(h.runs[1]!.options.resume).toBe(s.id)
-    expect(h.runs[1]!.options.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(h.runs[1]!.options)).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
   })
 
   it('a profile with telemetry on passes no override at all (shared settings decide)', async () => {
     const h = createHarness([makeProfile({ telemetryEnabled: true })])
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
-    expect(h.runs[0]!.options.settings).toEqual({})
+    expect(settingsOf(h.runs[0]!.options)).toBeUndefined()
   })
 
   it('reads the switch per session start: turning it off for the profile affects the next session', async () => {
@@ -96,7 +96,7 @@ describe('telemetry switch (decision 39)', () => {
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     profile.telemetryEnabled = false
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/b', firstMessage: 'y' })
-    expect(h.runs[0]!.options.settings).toEqual({})
-    expect(h.runs[1]!.options.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(h.runs[0]!.options)).toBeUndefined()
+    expect(settingsOf(h.runs[1]!.options)).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
   })
 })

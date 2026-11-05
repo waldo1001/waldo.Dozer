@@ -7,7 +7,7 @@ Status: the window has a sidebar (Needs me, Profiles, Accounts, session tree) an
 
 ## Setup injection and the session manager (slice 14b, decisions 62-64)
 
-Every session now runs on an **account** config dir and carries its **profile's setup** in memory, without linking anything
+Every session now runs on an **account** config dir and carries its **profile's setup**, without linking anything
 into the account dir. `src/main/setups/build.ts` (`ensureSetupDir`) keeps `~/.claunes/profiles/<id>/setup`, a local plugin
 named `shared` whose `skills`, `agents`, `commands` and `CLAUDE.md` link to `~/.claude` for the items the profile shares, so
 they show up as `shared:<name>` (`/shared:claunes-tdd`). `src/main/setups/options.ts` (`sessionSetupOptions`, pure) turns a
@@ -18,6 +18,10 @@ through `additionalDirectories` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_
 use it; resume runs under the account stored on the session (`sessions.account_id`), the model list is cached per account, a
 profile without a live account is refused, and sessions never run on `~/.claude`. Until slice 14a lands, a temporary adapter in
 `sessions/singleton.ts` treats each stored profile as its own account and reads no MCP servers.
+No secret reaches a command line (decision 80): the shared settings and the MCP configs go to the `claude` process as owner-only
+files in `<CLAUNES_HOME>/run/<sessionId>/` (0700 folder, 0600 files), removed when the process ends and at app start and quit;
+plugins go over the initialize request. `scripts/probe-argv-secrets.ts` (header has the commands) proves it on fixtures: the
+command line of its own child has a FAKE secret before and none after.
 Check it without a login: `scripts/probe-setup-options.ts` (header has the two commands) runs the real options through the SDK on
 fixtures and prints PASS/FAIL per check. With `CLAUNES_FAKE_SDK=1` every run writes a `fake-sdk: run started` debug line to
 `<CLAUNES_HOME>/logs/` with its config dir, setup plugins, setting sources and MCP server names.

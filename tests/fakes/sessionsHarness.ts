@@ -2,7 +2,21 @@
 import type { Account, ChatEvent, ClaunesEvents, PermissionRequest, Profile, SessionSummary } from '../../src/shared/contracts'
 import { SessionManager, type SessionManagerDeps } from '../../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../../src/main/sessions/repository'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createRunFiles } from '../../src/main/setups/runFiles'
 import { createFakeSdk, type FakeRun } from './fakeSdk'
+
+/** Decision 80: settings and MCP configs travel as files. These read what a run's options point at (inline values still work). */
+export function settingsOf(options: Options): unknown {
+  return typeof options.settings === 'string' ? JSON.parse(readFileSync(options.settings, 'utf8')) : options.settings
+}
+export function mcpServersOf(options: Options): unknown {
+  const path = options.extraArgs?.['mcp-config']
+  return typeof path === 'string' ? (JSON.parse(readFileSync(path, 'utf8')) as { mcpServers: unknown }).mcpServers : options.mcpServers
+}
 
 export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -79,6 +93,8 @@ export interface Emitted {
 export function createHarness(profiles: Profile[] = [makeProfile()], accounts: Account[] = [makeAccount()]) {
   const setup = fakeSetupDeps(accounts)
   const { client, runs } = createFakeSdk()
+  // Decision 80: the files that carry settings and MCP configs live in a scratch folder of their own.
+  const runRoot = join(mkdtempSync(join(tmpdir(), 'claunes-harness-run-')), 'run')
   const emitted: Emitted[] = []
   const repository = new InMemorySessionRepository()
   let clock = Date.parse('2026-11-05T12:00:00.000Z')
@@ -90,6 +106,7 @@ export function createHarness(profiles: Profile[] = [makeProfile()], accounts: A
       return profile
     },
     ...setup.deps,
+    runFiles: createRunFiles({ root: runRoot }),
     repository,
     emit: (event, payload) => emitted.push({ event, payload }),
     loginShellPath: async () => '/opt/test/bin:/usr/bin',
@@ -102,7 +119,15 @@ export function createHarness(profiles: Profile[] = [makeProfile()], accounts: A
     emitted.filter((e) => e.event === 'session:summary' && (e.payload as SessionSummary).id === sessionId).map((e) => e.payload as SessionSummary)
   const requests = (sessionId: string): PermissionRequest[] =>
     events(sessionId).flatMap((e) => (e.type === 'permission_request' ? [e.request] : []))
-  return { manager, runs, emitted, repository, events, summaries, requests, profiles, ...setup }
+  /** The parsed content of a run file of a session (`settings.json`, `mcp.json`), `undefined` when it is not there. */
+  const runFile = (sessionId: string, name: 'settings.json' | 'mcp.json'): unknown => {
+    try {
+      return JSON.parse(readFileSync(join(runRoot, sessionId, name), 'utf8'))
+    } catch {
+      return undefined
+    }
+  }
+  return { manager, client, runs, runRoot, runFile, emitted, repository, events, summaries, requests, profiles, ...setup }
 }
 
 /** Lets the manager's async message pump process what the test just emitted. */

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { InvalidTransition } from '../src/shared/sessionState'
 import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
 import { assistantText, resultError, resultSuccess, systemInit, textDelta } from './fakes/fakeSdk'
-import { createHarness, flush, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, flush, makeProfile, settingsOf } from './fakes/sessionsHarness'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -33,7 +33,7 @@ describe('start', () => {
     expect(o.includePartialMessages).toBe(true)
     expect(o.permissionMode).toBe('acceptEdits')
     expect(o.model).toBe('claude-opus-4-7')
-    expect(o.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
+    expect(settingsOf(o)).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
     expect(o.pathToClaudeCodeExecutable).toBe('/opt/test/claude')
     expect(o.canUseTool).toBeTypeOf('function')
     expect(o.abortController).toBeInstanceOf(AbortController)
@@ -49,7 +49,7 @@ describe('start', () => {
     await h2.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     expect(h2.runs[0]!.options.model).toBeUndefined()
     expect(h2.runs[0]!.options.permissionMode).toBe('default')
-    expect(h2.runs[0]!.options.settings).toEqual({})
+    expect(settingsOf(h2.runs[0]!.options)).toBeUndefined()
   })
 
   it('refuses bypassPermissions (Claunes never offers it)', async () => {

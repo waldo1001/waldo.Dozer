@@ -4,6 +4,7 @@ import type { McpServerConfig, Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, Profile } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { buildSessionEnv, sessionSettingsOverride, SCRUBBED_ENV_NAMES } from '../profiles/env'
+import type { RunFiles } from './runFiles'
 
 /**
  * Decision 63: what a session gets of its profile's setup. Pure: the file system, the MCP reader and the logger are
@@ -17,7 +18,7 @@ export class SetupSettingsError extends Error {
   }
 }
 
-export interface SessionSetupInput {
+export interface SetupContentInput {
   profile: Pick<Profile, 'id' | 'sharedItems' | 'telemetryEnabled'> & { mcpServerNames?: string[] }
   account: Pick<Account, 'id' | 'configDir'>
   /** `~/.claude`, read-only. */
@@ -26,7 +27,7 @@ export interface SessionSetupInput {
   setupDir: string
   /** Parsed JSON of a file, `undefined` when it does not exist; throws when it is not valid JSON. */
   readJson(path: string): unknown
-  /** MCP server configs by name (14a `readMcpServerConfigs`); values stay in memory. */
+  /** MCP server configs by name (14a `readMcpServerConfigs`); values go to an owner-only file (decision 80). */
   mcpConfigs(names: string[]): Record<string, unknown>
   /** Whether a path exists; used to skip installed plugins whose folder is gone. Default: the file system. */
   exists?(path: string): boolean
@@ -40,6 +41,13 @@ export interface SessionSetupInput {
    * telemetry override, still no setup, plugins or servers.
    */
   purpose?: 'session' | 'title' | 'bare'
+}
+
+/** What `sessionSetupOptions` needs on top of the content: the run the files belong to and where they are written (decision 80). */
+export interface SessionSetupInput extends SetupContentInput {
+  /** Names the run folder `<CLAUNES_HOME>/run/<sessionId>/` (the session id; a title run uses its own id). */
+  sessionId: string
+  runFiles: Pick<RunFiles, 'write'>
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -73,7 +81,7 @@ function injectable(settings: Record<string, unknown>): Record<string, unknown> 
   return copy
 }
 
-function readObject(input: SessionSetupInput, path: string): Record<string, unknown> | undefined {
+function readObject(input: SetupContentInput, path: string): Record<string, unknown> | undefined {
   let value: unknown
   try {
     value = input.readJson(path)
@@ -86,7 +94,7 @@ function readObject(input: SessionSetupInput, path: string): Record<string, unkn
 }
 
 /** Marketplace plugins enabled in the source settings and installed, as `{ type: 'local' }` entries (decision 63). */
-function installedPlugins(input: SessionSetupInput, warn: (message: string) => void, exists: (path: string) => boolean): NonNullable<Options['plugins']> {
+function installedPlugins(input: SetupContentInput, warn: (message: string) => void, exists: (path: string) => boolean): NonNullable<Options['plugins']> {
   let enabled: Record<string, unknown> = {}
   try {
     const settings = readObject(input, join(input.sourceDir, 'settings.json'))
@@ -124,8 +132,32 @@ function installedPlugins(input: SessionSetupInput, warn: (message: string) => v
   return out
 }
 
-/** The session options that carry one profile's setup on one account. Throws `SetupSettingsError` on invalid shared settings. */
+/**
+ * Decision 80: the options of a session, with everything that could hold a secret kept off the command line. `settings`
+ * (the shared settings and the telemetry override) and `mcpServers` (configs with their `env` and `headers`) are written
+ * to files only the user can read, and the process gets their paths: `settings` accepts a path, MCP goes as
+ * `--mcp-config <path>` through `extraArgs`. Plugins travel in the initialize request. The caller deletes the files when
+ * the process ends (`RunFiles.remove`). Throws `SetupSettingsError` on invalid shared settings.
+ */
 export function sessionSetupOptions(input: SessionSetupInput): Partial<Options> {
+  const { settings, mcpServers, plugins, ...rest } = sessionSetupContent(input)
+  const written = input.runFiles.write(input.sessionId, {
+    settings: isObject(settings) ? settings : undefined,
+    mcpServers: isObject(mcpServers) ? mcpServers : undefined
+  })
+  return {
+    ...rest,
+    ...(written.settings ? { settings: written.settings } : {}),
+    ...(written.mcpConfig ? { extraArgs: { 'mcp-config': written.mcpConfig } } : {}),
+    ...(plugins ? { plugins, pluginDelivery: 'initialize' as const } : {})
+  }
+}
+
+/**
+ * The session options that carry one profile's setup on one account, with the settings and MCP configs still inline. Not
+ * for the SDK: the SDK would turn them into command-line arguments. Throws `SetupSettingsError` on invalid shared settings.
+ */
+export function sessionSetupContent(input: SetupContentInput): Partial<Options> {
   const { profile, account } = input
   const shared = (item: (typeof profile.sharedItems)[number]): boolean => profile.sharedItems.includes(item)
   const override = sessionSettingsOverride(profile)
