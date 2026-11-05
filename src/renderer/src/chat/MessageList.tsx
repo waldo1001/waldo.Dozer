@@ -5,6 +5,7 @@ import { describeAttachment } from './attachments'
 import { formatBytes, formatCost, formatDuration } from './format'
 import type { ChatItem, ChatView } from './model'
 import { PermissionCard } from './PermissionCard'
+import { PlanCard } from './pickers/PlanCard'
 import { QuestionCard } from './QuestionCard'
 
 interface Props {
@@ -43,6 +44,8 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
       const active = live
       return item.request.toolName === 'AskUserQuestion' ? (
         <QuestionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
+      ) : item.request.toolName === 'ExitPlanMode' ? (
+        <PlanCard request={item.request} answer={item.answer} items={view.items} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       ) : (
         <PermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       )

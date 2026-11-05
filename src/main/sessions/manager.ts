@@ -4,6 +4,7 @@ import {
   PERMISSION_MODES,
   type ChatEvent,
   type ClaunesEvents,
+  type ModelList,
   type NewSessionRequest,
   type PermissionAnswer,
   type PermissionMode,
@@ -18,6 +19,7 @@ import { canTransition, transition, type SessionEvent } from '../../shared/sessi
 import { log } from '../platform/log'
 import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
 import { PromptQueue, userMessage } from './input'
+import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
 import type { SessionRepository } from './repository'
 import type { SdkClient, SdkQueryHandle } from './sdkClient'
@@ -80,6 +82,8 @@ function firstMessageTitle(text: string): string {
 export class SessionManager {
   private readonly sessions = new Map<SessionId, LiveSession>()
   private readonly broker: PermissionBroker
+  /** Slice 12: the SDK's model list per profile, filled by the first live session of that profile. */
+  private readonly modelCache = new Map<ProfileId, ModelList>()
 
   constructor(private readonly deps: SessionManagerDeps) {
     this.broker = new PermissionBroker({
@@ -235,6 +239,36 @@ export class SessionManager {
     this.publish(live)
   }
 
+  /**
+   * Slice 12: the models a session can switch to. Asks the live query when there is one and caches the answer for
+   * the profile; otherwise (or when the SDK has nothing) the cached list, else the static fallback.
+   */
+  async supportedModels(id: SessionId): Promise<ModelList> {
+    const live = this.require(id)
+    await this.refreshModels(live.summary.profileId, live.run)
+    return this.modelsFor(live.summary.profileId)
+  }
+
+  /** Slice 12: the list for a profile picker. Never starts a process. `null` = no profile yet: any cached list, else the fallback. */
+  async modelsFor(profileId: ProfileId | null): Promise<ModelList> {
+    if (profileId !== null) {
+      const own = this.modelCache.get(profileId)
+      if (own) return own
+    }
+    const anyCached = profileId === null ? this.modelCache.values().next().value : undefined
+    return anyCached ?? fallbackModelList()
+  }
+
+  private async refreshModels(profileId: ProfileId, run: SdkQueryHandle | null): Promise<void> {
+    if (!run) return
+    try {
+      const list = modelListFromSdk(await run.supportedModels())
+      if (list.source === 'sdk') this.modelCache.set(profileId, list)
+    } catch (error) {
+      log('debug', 'sessions', 'supportedModels failed', { profileId, error: String(error) })
+    }
+  }
+
   /** Decision 22: interrupts every working or waiting session and marks it interrupted; closes every live run. */
   async quitAll(): Promise<void> {
     await Promise.allSettled(
@@ -297,6 +331,8 @@ export class SessionManager {
     live.abort = abort
     live.translateContext = createTranslateContext()
     void this.pump(live, run)
+    // Slice 12: fill the model cache without waiting for a picker. Failure only means the fallback list stays.
+    if (!this.modelCache.has(profile.id)) void this.refreshModels(profile.id, run)
   }
 
   private async pump(live: LiveSession, run: SdkQueryHandle): Promise<void> {

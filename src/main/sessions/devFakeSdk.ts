@@ -4,6 +4,8 @@
  *
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
  *   contains "fail"        -> an error result
+ *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
+ *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
  *   anything else          -> a short streamed markdown reply and a success result
@@ -13,12 +15,21 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { assistantText, assistantToolUse, messageStart, resultError, resultSuccess, systemInit, textDelta, toolResult } from './fakeMessages'
+import { assistantText, assistantToolUse, messageStart, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
 /** The text observed in docs/SDK-FACTS.md ("Observed in slice 06"). */
 export const FAKE_AUTH_FAILURE_TEXT = 'Failed to authenticate: OAuth session expired and could not be refreshed'
 export const FAKE_FAILURE_TEXT = 'Fake failure: the scripted run ended with an error'
+
+/** What `supportedModels()` answers in fake mode (slice 12). Fake-only: the real list comes from the SDK. */
+export const FAKE_MODELS = [
+  { value: 'fake-large', displayName: 'Fake Large', description: 'Pretends to be the big model' },
+  { value: 'fake-medium', displayName: 'Fake Medium', description: 'Pretends to be the everyday model' },
+  { value: 'fake-small', displayName: 'Fake Small', description: 'Pretends to be the quick model' }
+]
+
+export const FAKE_PLAN_TEXT = '## Plan\n\n1. Look at the folder\n2. Write a `README.md` with a short description\n3. Check that the file exists\n\n_Fake plan: nothing will be written._'
 
 export interface DevFakeSdkOptions {
   /** Pause between streamed chunks, so statuses are visible. Default 250, or CLAUNES_FAKE_STEP_MS. */
@@ -62,6 +73,9 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   const isTitleRequest = options.maxTurns === 1 && Array.isArray(options.tools) && options.tools.length === 0
   let closed = false
   let turn: AbortController | null = null
+  // Slice 12: the live mode and model, changed by setPermissionMode / setModel and used by the next turn.
+  let mode: string = options.permissionMode ?? 'default'
+  let model: string = options.model ?? 'claude-sonnet-5-5'
 
   async function* turns(): AsyncGenerator<SDKMessage> {
     let announced = false
@@ -84,7 +98,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   async function* titleTurn(text: string): AsyncGenerator<SDKMessage> {
     const first = /First message:\n([\s\S]*?)\n\nFirst reply:/.exec(text)?.[1] ?? text
     const words = first.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 0).slice(0, 3)
-    yield assistantText(sessionId, `Fake ${words.join(' ') || 'conversation'}`)
+    yield assistantText(sessionId, `Fake ${words.join(' ') || 'conversation'}`, undefined, model)
     yield resultSuccess(sessionId)
   }
 
@@ -96,7 +110,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       await sleep(stepMs, signal)
       yield textDelta(sessionId, piece)
     }
-    yield assistantText(sessionId, text, messageId)
+    yield assistantText(sessionId, text, messageId, model)
   }
 
   async function* interrupted(): AsyncGenerator<SDKMessage> {
@@ -116,7 +130,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
         : null
 
     if (lower.includes('auth')) {
-      yield assistantText(sessionId, FAKE_AUTH_FAILURE_TEXT)
+      yield assistantText(sessionId, FAKE_AUTH_FAILURE_TEXT, undefined, model)
       yield resultError(sessionId, [FAKE_AUTH_FAILURE_TEXT])
       return
     }
@@ -125,11 +139,31 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield resultError(sessionId, [FAKE_FAILURE_TEXT])
       return
     }
+    if (mode === 'plan' || lower.includes('plan')) {
+      yield* streamed('I looked around and wrote down a plan.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = { plan: FAKE_PLAN_TEXT }
+      yield assistantToolUse(sessionId, toolUseId, 'ExitPlanMode', input, model)
+      const decision = await ask('ExitPlanMode', input, toolUseId)
+      if (signal.aborted) return yield* interrupted()
+      if (decision?.behavior === 'allow') {
+        // The real CLI leaves plan mode itself and says so with a system/status message.
+        mode = 'default'
+        yield statusMessage(sessionId, mode)
+        yield toolResult(sessionId, toolUseId, 'User has approved your plan. You can now start coding.')
+        yield* streamed('Plan approved (fake): nothing was written.', signal)
+      } else {
+        yield toolResult(sessionId, toolUseId, decision?.behavior === 'deny' ? decision.message : 'The plan was not approved.', true)
+        yield* streamed('Understood, I will keep planning.', signal)
+      }
+      yield resultSuccess(sessionId)
+      return
+    }
     if (lower.includes('permission')) {
       yield* streamed('I will list the files in this folder.', signal)
       const toolUseId = `toolu_fake_${nextId()}`
       const input = { command: 'ls', description: 'List the files in the project folder' }
-      yield assistantToolUse(sessionId, toolUseId, 'Bash', input)
+      yield assistantToolUse(sessionId, toolUseId, 'Bash', input, model)
       const decision = await ask('Bash', input, toolUseId)
       if (signal.aborted) return yield* interrupted()
       if (decision?.behavior === 'allow') {
@@ -159,7 +193,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           }
         ]
       }
-      yield assistantToolUse(sessionId, toolUseId, 'AskUserQuestion', input)
+      yield assistantToolUse(sessionId, toolUseId, 'AskUserQuestion', input, model)
       const decision = await ask('AskUserQuestion', input, toolUseId)
       if (signal.aborted) return yield* interrupted()
       const answers = decision?.behavior === 'allow' && isObject(decision.updatedInput?.['answers']) ? (decision.updatedInput['answers'] as Record<string, unknown>) : {}
@@ -185,9 +219,13 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     interrupt: async () => {
       turn?.abort()
     },
-    setPermissionMode: async () => undefined,
-    setModel: async () => undefined,
-    supportedModels: async () => [],
+    setPermissionMode: async (next) => {
+      mode = next
+    },
+    setModel: async (next) => {
+      model = next ?? 'claude-sonnet-5-5'
+    },
+    supportedModels: async () => FAKE_MODELS.map((m) => ({ ...m })),
     close: () => {
       closed = true
       turn?.abort()

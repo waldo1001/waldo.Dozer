@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ChatEvent, PermissionAnswer, Profile, SessionSummary } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
+import { ModelPicker } from '../chat/pickers/ModelPicker'
+import { ModePicker } from '../chat/pickers/ModePicker'
+import { useModels } from '../chat/pickers/useModels'
 import { api } from '../lib/api'
 import { projectName, statusBadge } from './sessionTree'
 
@@ -16,6 +19,8 @@ export function SessionView({ summary, profile }: SessionViewProps): React.JSX.E
   const id = summary.id
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
+  // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
+  const models = useModels(summary.profileId, summary.turns)
 
   useEffect(() => {
     // Events that reach the renderer before the snapshot's answer were emitted before the snapshot was taken (one ordered
@@ -61,7 +66,12 @@ export function SessionView({ summary, profile }: SessionViewProps): React.JSX.E
             {statusBadge(summary.status)} {summary.title || 'Untitled'}
           </div>
           <div className="sv-sub">
-            {profile?.name ?? 'Unknown profile'} · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span> · {summary.model ?? 'default model'} · {summary.permissionMode} mode
+            {profile?.name ?? 'Unknown profile'} · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+          </div>
+          <div className="sv-pickers">
+            {summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}
+            <ModelPicker list={models} value={summary.model} onChange={(model) => void api.sessions.setModel(id, model).catch(report)} />
+            <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
           </div>
         </div>
         <button className="ov-button" disabled={!canDone} title={canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done'} onClick={() => void api.sessions.markDone(id).catch(report)}>

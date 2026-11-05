@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { PERMISSION_MODES, SHARED_ITEMS, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { ModelPicker } from '../chat/pickers/ModelPicker'
+import { useModels } from '../chat/pickers/useModels'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
@@ -46,6 +48,7 @@ export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; 
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const editingId = profile?.id ?? null
+  const models = useModels(editingId)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, editingId), [values, state.profiles, editingId])
   const sources = useMemo(() => shareSources(state.profiles, editingId), [state.profiles, editingId])
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]): void => setValues((v) => ({ ...v, [key]: value }))
@@ -155,11 +158,13 @@ export function ProfileForm({ profile, onDone, onCancel }: { profile?: Profile; 
         </span>
       </label>
 
-      <label className="field">
-        <span className="label">Default model</span>
-        <input value={values.defaultModel} onChange={(e) => set('defaultModel', e.target.value)} placeholder="Claude Code's own default" />
-        <span className="hint">Leave empty for the default, or type an alias such as sonnet or opus, or a full model name.</span>
-      </label>
+      <div className="field">
+        <label className="label" htmlFor="default-model">
+          Default model
+        </label>
+        <ModelPicker id="default-model" style="default" list={models} value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} onChange={(model) => set('defaultModel', model ?? '')} />
+        <span className="hint">Default is Claude Code's own choice. You can change the model of a running session from its header.</span>
+      </div>
 
       <label className="field">
         <span className="label">Default permission mode</span>

@@ -72,8 +72,16 @@ export class FakeRun implements SdkQueryHandle {
   async setModel(model?: string): Promise<void> {
     this.calls.push(`setModel:${model ?? ''}`)
   }
-  async supportedModels(): Promise<[]> {
-    return []
+  /** What `supportedModels()` answers (slice 12); empty like the SDK before it has anything to say. */
+  models: { value: string; displayName: string; description: string }[] = []
+  /** How often `supportedModels()` was asked (kept out of `calls`, which tests compare exactly). */
+  modelQueries = 0
+  /** When set, `supportedModels()` rejects with it. */
+  modelsError: Error | null = null
+  async supportedModels(): Promise<{ value: string; displayName: string; description: string }[]> {
+    this.modelQueries += 1
+    if (this.modelsError) throw this.modelsError
+    return this.models
   }
   close(): void {
     this.closed = true

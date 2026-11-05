@@ -118,6 +118,17 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
   unless you renamed the session.
 - Summaries live in `claunes.db` (SQLite). The message log of a session from an earlier run is not kept; it says so in the chat.
 
+### Model and mode pickers, plan mode (slice 12)
+
+The session header has two menus: the model (Default plus the models; before a session of a profile has run it is a static list
+with the note "from the SDK once a session runs", afterwards `supportedModels()` of the SDK) and the permission mode (Ask, Accept
+edits, Plan, Auto, Don't ask; never bypassPermissions). Both act on the live session (`setModel`, `setPermissionMode`) and the
+header follows the summary; a "Plan" chip shows in plan mode. `ExitPlanMode` arrives as a plan card: the plan as markdown, "Approve"
+or "Keep planning" (with an optional note for Claude). The profile form's default model is the same picker. Telemetry (decision 39)
+is a profile switch that passes `settings.env.CLAUDE_CODE_ENABLE_TELEMETRY = '0'` on every start and resume (unit-tested).
+Fake SDK: a session in plan mode, or a prompt containing "plan", asks `ExitPlanMode`; `setModel` changes the model of the next
+assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES_FAKE_SDK=1`, new session, first message "Plan a README".
+
 ### Fake SDK mode (no login needed)
 
 `CLAUNES_FAKE_SDK=1` makes every session, and the title call, run on `src/main/sessions/devFakeSdk.ts` instead of Claude Code. No process

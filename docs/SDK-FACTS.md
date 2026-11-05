@@ -174,3 +174,28 @@ labels joined with ", ". The permission input accepts the same `answers` map (sd
   transcripts: 1.88 GB of 4.10 GB (46 %).
 - Line sizes: of 451,131 lines in the main transcripts, 68 `user`/`assistant` lines were over 1 MB and the largest was
   5.6 MB; `JSON.parse` of that line took 2 ms. No line over 8 MB.
+
+## ExitPlanMode and the pickers (slice 12; read from types in SDK 0.3.318, NOT observed with a live call)
+
+- `ExitPlanModeInput` (sdk-tools.d.ts:839) declares only `allowedPrompts?: { tool: 'Bash'; prompt: string }[]` ("Deprecated: no longer used")
+  and an index signature `[k: string]: unknown`. **No `plan` field is declared.** So the plan text is not guaranteed to be in
+  the `canUseTool` input. The plan card reads `input.plan` when it is a non-empty string; otherwise it shows the newest plan file
+  Claude wrote before the request (a `Write` to a `plans/*.md` path), else the last assistant text. Whether the real CLI puts the
+  text in `input.plan` is a manual check on a real account.
+- `ExitPlanModeOutput` (sdk-tools.d.ts:3387) is `{ plan: string | null; isAgent: boolean; filePath?: string; hasTaskTool?: boolean;
+  planWasEdited?: boolean; awaitingLeaderApproval?: boolean; requestId?: string }`. `plan` is "the plan that was presented to the
+  user", `filePath` is "where the plan was saved", `planWasEdited` is true when the user edited it in the CCR web UI or Ctrl+G. That
+  is the tool *result*, not what `canUseTool` gets.
+- The answer to the permission request is the ordinary `PermissionResult` (sdk.d.ts:2616). **Approve** = `{ behavior: 'allow',
+  updatedInput: <copy of the input> }` (Claunes sends it as `{ kind: 'answer' }`, no `updatedPermissions`). **Keep planning** =
+  `{ behavior: 'deny', message }`; the model sees the message and stays in plan mode. `PermissionUpdate` also has
+  `{ type: 'setMode', mode, destination }` (sdk.d.ts:2651), which Claunes does not use: which mode the CLI returns to after an
+  approved plan is not documented in the types. The summary follows the `system/status` message's `permissionMode`
+  (`permissionModeOf`), so the header updates whatever the CLI picks.
+- `ModelInfo` (sdk.d.ts:1458): `value`, `displayName`, `description` are required; `resolvedModel`, `supportsEffort`,
+  `supportedEffortLevels`, `supportsAdaptiveThinking`, `supportsFastMode`, `supportsAutoMode` optional. `supportedModels()`
+  (sdk.d.ts:3127) and `setModel(model?)` (sdk.d.ts:3010, "or undefined to use the default", streaming input mode only) are on `Query`.
+  Not observed: the actual `value` strings the list holds (aliases such as `opus`, or full ids), and whether a row `default` exists;
+  the picker drops a row with `value === 'default'` and has its own Default entry (`setModel(undefined)`).
+- `Options.settings?: string | Settings` (sdk.d.ts:2309) accepts an object, which is how the telemetry override is passed
+  (`{ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } }`, phase 0 probe in DECISIONS.md). A unit test pins it at session start and at resume.

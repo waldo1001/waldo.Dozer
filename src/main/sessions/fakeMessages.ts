@@ -27,23 +27,23 @@ export function systemInit(sessionId: string, extra: Partial<{ model: string; to
   } as unknown as SDKMessage
 }
 
-export function assistantText(sessionId: string, text: string, messageId = `msg_${uuid()}`): SDKMessage {
+export function assistantText(sessionId: string, text: string, messageId = `msg_${uuid()}`, model = 'claude-sonnet-5-5'): SDKMessage {
   return {
     type: 'assistant',
     session_id: sessionId,
     uuid: uuid(),
     parent_tool_use_id: null,
-    message: { id: messageId, role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text }] }
+    message: { id: messageId, role: 'assistant', model, content: [{ type: 'text', text }] }
   } as unknown as SDKMessage
 }
 
-export function assistantToolUse(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>): SDKMessage {
+export function assistantToolUse(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>, model = 'claude-sonnet-5-5'): SDKMessage {
   return {
     type: 'assistant',
     session_id: sessionId,
     uuid: uuid(),
     parent_tool_use_id: null,
-    message: { id: `msg_${uuid()}`, role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'tool_use', id: toolUseId, name, input }] }
+    message: { id: `msg_${uuid()}`, role: 'assistant', model, content: [{ type: 'tool_use', id: toolUseId, name, input }] }
   } as unknown as SDKMessage
 }
 
@@ -113,4 +113,9 @@ export function messageStart(sessionId: string, messageId: string): SDKMessage {
     parent_tool_use_id: null,
     event: { type: 'message_start', message: { id: messageId } }
   } as unknown as SDKMessage
+}
+
+/** `system/status` carries the current permission mode (docs/SDK-FACTS.md, "Message shapes"); the CLI sends it when the mode changes. */
+export function statusMessage(sessionId: string, permissionMode: string): SDKMessage {
+  return { type: 'system', subtype: 'status', session_id: sessionId, uuid: uuid(), status: null, permissionMode } as unknown as SDKMessage
 }

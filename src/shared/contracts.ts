@@ -97,6 +97,23 @@ export interface SessionSummary {
   turns: number
 }
 
+/** Slice 12 (add-only): one selectable model. `value` is what `setModel` and `Options.model` take. */
+export interface ModelChoice {
+  value: string
+  displayName: string
+  description: string
+}
+
+/**
+ * Slice 12 (add-only): the models a picker offers. `source` is `sdk` once a session of the profile has asked
+ * `Query.supportedModels()`, `fallback` for the static list before that (then `note` says so).
+ */
+export interface ModelList {
+  models: ModelChoice[]
+  source: 'sdk' | 'fallback'
+  note: string | null
+}
+
 export interface NewSessionRequest {
   profileId: ProfileId
   projectPath: string
@@ -244,6 +261,8 @@ export interface ClaunesApi {
     rename(id: SessionId, title: string): Promise<void>
     setModel(id: SessionId, model: string | null): Promise<void>
     setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void>
+    /** Slice 12: the models to offer for a profile (null: no profile chosen yet). The SDK's list once a session ran, else a static fallback. */
+    models(profileId: ProfileId | null): Promise<ModelList>
     /** Full event log of a live session, for a renderer that (re)opens it. */
     events(id: SessionId): Promise<ChatEvent[]>
     /** Slice 08, decision 23: the session the user is looking at (null: none, or the window is in the background). It gets no notifications. */
