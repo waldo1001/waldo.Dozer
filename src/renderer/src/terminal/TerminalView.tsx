@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { FitAddon } from '@xterm/addon-fit'
+import { Terminal } from '@xterm/xterm'
+import '@xterm/xterm/css/xterm.css'
+import type { ClaunesEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
+import { api } from '../lib/api'
+import { decideData, exitText } from './attachState'
+import './terminal.css'
+
+export interface TerminalViewProps {
+  sessionId: SessionId
+  /** Folder of the session; its basename is shown in the toolbar. */
+  folderName: string
+  folderPath: string
+  /** B9.2: the line after a Run that did not go through; cleared by the next Run or by its x. */
+  notice: string | null
+  onDismissNotice: () => void
+}
+
+type DataEvent = ClaunesEvents['terminal:data']
+type ExitEvent = ClaunesEvents['terminal:exit']
+
+function cssVar(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+
+/**
+ * The Terminal tab (slice 24b, B9.3-B9.7): an xterm.js view on the session's shell, which lives in the main process and keeps running
+ * when this view unmounts. Subscribes to the events first, then attaches, so no output falls in the gap.
+ */
+export function TerminalView({ sessionId, folderName, folderPath, notice, onDismissNotice }: TerminalViewProps): React.JSX.Element {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const termRef = useRef<Terminal | null>(null)
+  const reattachRef = useRef<(() => void) | null>(null)
+  const [shell, setShell] = useState<string | null>(null)
+  const [exited, setExited] = useState<{ exitCode: number | null; signal: number | null } | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null) // B9.6: the confirmation text while a command runs
+  const [restartError, setRestartError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const term = new Terminal({
+      scrollback: 5000,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: 12,
+      cursorBlink: true,
+      macOptionIsMeta: false,
+      theme: {
+        background: cssVar('--bg', '#faf9f6'),
+        foreground: cssVar('--text', '#2b2a27'),
+        cursor: cssVar('--accent', '#c96442'),
+        selectionBackground: 'rgba(201, 100, 66, 0.35)'
+      }
+    })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(host)
+    termRef.current = term
+    // B9.4: every Cmd-combination bubbles to the app (switcher, Cmd+\, Edit-menu copy and paste).
+    term.attachCustomKeyEventHandler((e) => !e.metaKey)
+
+    let disposed = false
+    let snapshot: TerminalSnapshot | null = null
+    let queued: DataEvent[] = []
+    let queuedExit: ExitEvent | null = null
+
+    const sendSize = (): void => {
+      void api.terminal.resize(sessionId, term.cols, term.rows).catch(() => undefined)
+    }
+    const doFit = (): void => {
+      try {
+        fit.fit()
+      } catch {
+        // the host has no size yet (hidden): fit again at the next resize
+      }
+    }
+
+    const apply = (event: DataEvent): void => {
+      const decision = decideData(snapshot, event)
+      if (decision === 'queue') queued.push(event)
+      else if (decision === 'write') {
+        term.write(event.data)
+        if (snapshot) snapshot = { ...snapshot, seq: event.seq }
+      } else if (decision === 'reattach') void attach()
+    }
+    const applyExit = (event: ExitEvent): void => {
+      if (snapshot === null) queuedExit = event
+      else if (event.generation === snapshot.generation) setExited({ exitCode: event.exitCode, signal: event.signal })
+    }
+    const offData = api.on('terminal:data', (event) => {
+      if (event.sessionId === sessionId && !disposed) apply(event)
+    })
+    const offExit = api.on('terminal:exit', (event) => {
+      if (event.sessionId === sessionId && !disposed) applyExit(event)
+    })
+
+    const attach = async (): Promise<void> => {
+      snapshot = null
+      queued = []
+      queuedExit = null
+      try {
+        const result = await api.terminal.attach(sessionId)
+        if (disposed) return
+        term.reset()
+        term.write(result.buffer)
+        snapshot = result
+        setShell(result.shell)
+        setFailure(null)
+        setExited(result.state === 'exited' ? { exitCode: result.exitCode, signal: null } : null)
+        const pending = queued
+        const pendingExit = queuedExit
+        queued = []
+        queuedExit = null
+        for (const event of pending) apply(event)
+        if (pendingExit) applyExit(pendingExit)
+      } catch (e) {
+        if (!disposed) setFailure(message(e))
+      }
+    }
+    reattachRef.current = () => void attach()
+
+    const inputSub = term.onData((data) => void api.terminal.input(sessionId, data).catch(() => undefined))
+    doFit()
+    sendSize()
+    void attach()
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const observer = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        doFit()
+        sendSize()
+      }, 100)
+    })
+    observer.observe(host)
+
+    return () => {
+      disposed = true
+      if (timer) clearTimeout(timer)
+      observer.disconnect()
+      offData()
+      offExit()
+      inputSub.dispose()
+      term.dispose()
+      termRef.current = null
+      reattachRef.current = null
+    }
+  }, [sessionId])
+
+  const restart = useCallback(async (): Promise<void> => {
+    setBusy(null)
+    setRestartError(null)
+    try {
+      await api.terminal.restart(sessionId)
+      reattachRef.current?.() // a fresh snapshot (empty buffer, generation + 1) resets the view
+    } catch (e) {
+      setRestartError(message(e))
+    }
+  }, [sessionId])
+
+  // B9.6: busy comes from the snapshot's busyProcess, refreshed by attach (no extra API).
+  const askRestart = useCallback(async (): Promise<void> => {
+    setRestartError(null)
+    try {
+      const fresh = await api.terminal.attach(sessionId)
+      if (fresh.state === 'running' && fresh.busyProcess !== null) setBusy(fresh.busyProcess)
+      else await restart()
+    } catch (e) {
+      setRestartError(message(e))
+    }
+  }, [sessionId, restart])
+
+  return (
+    <div className="term">
+      <div className="term-toolbar">
+        <span className="term-where" title={folderPath}>
+          {shell ?? 'shell'} · {folderName}
+        </span>
+        <span className="term-spacer" />
+        <button className="ov-button term-restart" onClick={() => void askRestart()}>
+          Restart
+        </button>
+      </div>
+      {notice && (
+        <div className="term-notice" role="status">
+          <span>{notice}</span>
+          <button className="term-x" aria-label="Dismiss" onClick={onDismissNotice}>
+            ×
+          </button>
+        </div>
+      )}
+      {busy !== null && (
+        <div className="term-confirm" role="alert">
+          <span>A command is running ({busy}). Restarting ends it.</span>
+          <button className="ov-button" onClick={() => void restart()}>
+            Restart anyway
+          </button>
+          <button className="ov-button" onClick={() => setBusy(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {restartError && (
+        <div className="term-notice" role="alert">
+          <span>{restartError}</span>
+          <button className="term-x" aria-label="Dismiss" onClick={() => setRestartError(null)}>
+            ×
+          </button>
+        </div>
+      )}
+      <div className="term-body">
+        <div className="term-host" ref={hostRef} />
+        {failure && <div className="term-failure">{failure}</div>}
+        {exited && (
+          <div className="term-exited" role="status">
+            <span>{exitText(exited.exitCode, exited.signal)}</span>
+            <button className="ov-button" onClick={() => void restart()}>
+              Restart shell
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

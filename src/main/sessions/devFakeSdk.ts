@@ -9,6 +9,7 @@
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
+ *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
  *   anything else          -> a short streamed markdown reply and a success result
  *   usage()                -> 5h 24 % (100 % after "usage limit"), 7d 60 %, Fable 0 % (slice 27)
  *
@@ -302,6 +303,36 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       const picked = typeof answers[question] === 'string' ? (answers[question] as string) : null
       yield toolResult(sessionId, toolUseId, picked ? `User answered: ${picked}` : 'The user did not answer.', picked === null)
       yield* streamed(picked ? `You picked **${picked}**.` : 'No answer, so I will skip it.', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+
+    if (lower.includes('script')) {
+      const fence = '```'
+      yield* streamed(
+        [
+          'Here are some commands to run (fake):',
+          '',
+          fence + 'bash',
+          'echo claunes-run-ok "$CLAUNES_AGENTS_SESSION" && pwd && echo "cfg=$CLAUDE_CONFIG_DIR"',
+          fence,
+          '',
+          fence + 'console',
+          '$ echo console-ok',
+          'console-ok',
+          fence,
+          '',
+          fence + 'bash',
+          'sleep 5',
+          fence,
+          '',
+          fence + 'ts',
+          'const answer = 42',
+          fence
+        ].join('\n'),
+        signal
+      )
+      if (signal.aborted) return yield* interrupted()
       yield resultSuccess(sessionId)
       return
     }

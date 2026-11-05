@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary } from '../../../shared/contracts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { visibleUsage } from '../chat/usageBand'
@@ -9,6 +9,9 @@ import { useModels } from '../chat/pickers/useModels'
 import { HandoverDialog } from '../handover/HandoverDialog'
 import { bannerText, handoverButtonState, successorOf } from '../handover/model'
 import { api } from '../lib/api'
+import { RightPanel, usePanel } from '../panel/RightPanel'
+import { narrowNoticeText, noticeText } from '../terminal/notice'
+import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
 import { useOverview } from './OverviewProvider'
 import { projectName, statusBadge } from './sessionTree'
@@ -28,6 +31,12 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
+  // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
+  const [terminalNotice, setTerminalNotice] = useState<string | null>(null)
+  const viewRef = useRef<HTMLDivElement>(null)
+  // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2).
+  const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done'
+  const panel = usePanel(viewRef, hasTerminal)
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
   const models = useModels(summary.profileId, summary.turns)
@@ -67,6 +76,28 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   }, [id, summary.unread])
 
   const report = (e: unknown): void => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+  // Slice 24b, B9.2: open the panel on Terminal, then run. A result that did not go through is the notice line; with the panel hidden
+  // by the narrow rule it is the error line instead.
+  const { openTerminal, visibleIfOpened } = panel
+  const runScript = useCallback(
+    async (text: string): Promise<TerminalRunResult> => {
+      setTerminalNotice(null)
+      openTerminal()
+      const shown = visibleIfOpened()
+      try {
+        const result = await api.terminal.run(id, text)
+        setTerminalNotice(noticeText(result))
+        if (!shown) setError(narrowNoticeText(result))
+        return result
+      } catch (e) {
+        const failure = e instanceof Error ? e : new Error(String(e))
+        setTerminalNotice(noticeText(failure))
+        if (!shown) setError(narrowNoticeText(failure))
+        throw failure
+      }
+    },
+    [id, openTerminal, visibleIfOpened]
+  )
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
@@ -78,7 +109,7 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const spacePin = spaces.find((sp) => sp.path === summary.projectPath)?.defaultProfileId ?? null
 
   return (
-    <div className="session-view">
+    <div className="session-view" ref={viewRef}>
       <header className="sv-header">
         <span className="tr-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden />
         <div className="sv-heading">
@@ -120,9 +151,19 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
             Continue on another account…
           </button>
         )}
-        <button className="ov-button" disabled={!canDone} title={canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done'} onClick={() => void api.sessions.markDone(id).catch(report)}>
+        <button
+          className="ov-button"
+          disabled={!canDone}
+          title={canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done'}
+          onClick={() => void api.sessions.markDone(id).catch(report)}
+        >
           Done
         </button>
+        {hasTerminal && (
+          <button className="ov-button" aria-pressed={panel.state.open} title="Show or hide the panel (⌘\)" onClick={panel.toggle}>
+            Panel
+          </button>
+        )}
       </header>
       {summary.usageLimit && summary.status !== 'done' && (
         <div className="ho-banner" role="status">
@@ -137,17 +178,32 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
           {error}
         </div>
       )}
-      <div className="sv-chat">
-        <ChatPane
-          key={id}
-          events={events}
-          composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
-          autoFocusComposer={emptySession}
-          usage={usage}
-          onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
-          onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
-          onStop={() => void api.sessions.stop(id).catch(report)}
-        />
+      <div className="sv-body">
+        <div className="sv-chat">
+          <ChatPane
+            key={id}
+            events={events}
+            composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
+            autoFocusComposer={emptySession}
+            usage={usage}
+            onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
+            onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
+            onStop={() => void api.sessions.stop(id).catch(report)}
+            onRunScript={hasTerminal ? runScript : undefined}
+          />
+        </div>
+        {hasTerminal && panel.visible && (
+          <RightPanel controller={panel}>
+            <TerminalView
+              key={id}
+              sessionId={id}
+              folderName={projectName(summary.projectPath)}
+              folderPath={summary.projectPath}
+              notice={terminalNotice}
+              onDismissNotice={() => setTerminalNotice(null)}
+            />
+          </RightPanel>
+        )}
       </div>
       {handoverOpen && (
         <HandoverDialog

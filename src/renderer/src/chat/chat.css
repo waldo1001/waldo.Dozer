@@ -740,3 +740,29 @@
 .chat .usage-bar.tone-failed {
   color: var(--c-bad);
 }
+
+/* Slice 24b: Run button on shell code blocks. */
+.chat .md-code {
+  position: relative;
+}
+.chat .md-run {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.chat .md-code:hover .md-run,
+.chat .md-run:focus-visible {
+  opacity: 1;
+}
+.chat .md-run:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -269,8 +269,23 @@ assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES
 `CLAUNES_FAKE_SDK=1` makes every session, and the title call, run on `src/main/sessions/devFakeSdk.ts` instead of Claude Code. No process
 is spawned and nothing is read from or written to any config dir. The sidebar shows a "Fake SDK" badge. The prompt text picks the script:
 "auth" ends with the authentication failure above, "fail" with an error result, "permission" asks to run `Bash`, "question" asks
-`AskUserQuestion`; anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
+`AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
+
+## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
+
+A live Claunes session has a **Panel** button in its header (also Cmd+\; remembered in `localStorage` key `claunes.panel`, closed by default, 340 px,
+resize at its left edge; it hides itself when the window is too narrow for chat plus panel). The panel has one tab, **Terminal**: a real
+interactive shell (zsh or bash, node-pty + xterm.js) in the session's folder, on the session's account (`CLAUDE_CONFIG_DIR` of that account,
+credentials scrubbed, re-asserted before every prompt). One shell per session, started on first use and reused (cd, env and history persist)
+until you quit the app or mark the session Done; you can type in it. Cmd-combinations (Cmd+K, Cmd+\, copy, paste) go to the app, not the shell.
+An assistant message's code block labelled `bash`, `sh`, `zsh`, `shell`, `console` or not labelled has a **Run** button: it opens the panel on
+Terminal and writes the block into the shell, Enter included. Run is refused (a notice line in the tab) while a command runs in the shell
+or it is still starting; it is disabled while the message streams and for blocks with control or invisible characters. A `console` block runs
+only its `$ ` or `% ` lines. Run does not exist in archive replay or for Done sessions. Restart (toolbar) asks first when a command runs.
+Note (P12): a `claude` typed in the terminal is whatever `claude` the login-shell PATH finds, on the session's account folder, **without** the
+profile's plugins, shared items, MCP servers or settings (those are injected per SDK query, not into a shell).
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add an account and profile, start a session with the prompt "script", click Run.
 
 ## One instance per data dir (slice 18b, decision 84)
 

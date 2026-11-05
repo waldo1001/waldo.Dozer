@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { clampPanelWidth, matchPanelShortcut, PANEL_STORAGE_KEY, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
+
+const DEFAULT = { open: false, width: 340, tab: 'terminal' }
+
+describe('parsePanelState (T29)', () => {
+  it('null, bad JSON and non-objects give the default', () => {
+    expect(parsePanelState(null)).toEqual(DEFAULT)
+    expect(parsePanelState('{nope')).toEqual(DEFAULT)
+    expect(parsePanelState('42')).toEqual(DEFAULT)
+    expect(parsePanelState('null')).toEqual(DEFAULT)
+  })
+  it('clamps the width and maps an unknown tab to terminal', () => {
+    expect(parsePanelState('{"open":true,"width":9999,"tab":"files"}')).toEqual({ open: true, width: 640, tab: 'terminal' })
+    expect(parsePanelState('{"open":true,"width":10}')).toEqual({ open: true, width: 260, tab: 'terminal' })
+  })
+  it('wrong types fall back per field', () => {
+    expect(parsePanelState('{"open":"yes","width":"wide"}')).toEqual(DEFAULT)
+  })
+  it('keeps a valid state', () => {
+    expect(parsePanelState('{"open":true,"width":400,"tab":"terminal"}')).toEqual({ open: true, width: 400, tab: 'terminal' })
+  })
+  it('the storage key is claunes.panel', () => {
+    expect(PANEL_STORAGE_KEY).toBe('claunes.panel')
+  })
+})
+
+describe('clampPanelWidth', () => {
+  it('rounds and clamps to 260..640', () => {
+    expect(clampPanelWidth(100)).toBe(260)
+    expect(clampPanelWidth(700)).toBe(640)
+    expect(clampPanelWidth(300.6)).toBe(301)
+  })
+})
+
+describe('panelVisible', () => {
+  it('needs open and room: W >= 420 + width + 6', () => {
+    expect(panelVisible(true, 340, 765)).toBe(false)
+    expect(panelVisible(true, 340, 766)).toBe(true)
+    expect(panelVisible(false, 340, 2000)).toBe(false)
+  })
+})
+
+describe('matchPanelShortcut', () => {
+  const key = (over: Partial<{ key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({
+    key: '\\',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    ...over
+  })
+  it('only plain Cmd+\\', () => {
+    expect(matchPanelShortcut(key({ metaKey: true }))).toBe(true)
+    expect(matchPanelShortcut(key({ metaKey: true, shiftKey: true }))).toBe(false)
+    expect(matchPanelShortcut(key({ ctrlKey: true }))).toBe(false)
+    expect(matchPanelShortcut(key({ metaKey: true, altKey: true }))).toBe(false)
+    expect(matchPanelShortcut(key({ metaKey: true, key: 'k' }))).toBe(false)
+  })
+})

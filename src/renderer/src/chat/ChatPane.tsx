@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { AccountUsage, ChatEvent, PermissionAnswer, SendAttachment } from '../../../shared/contracts'
+import type { AccountUsage, ChatEvent, PermissionAnswer, SendAttachment, TerminalRunResult } from '../../../shared/contracts'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
+import { RunScriptContext } from './runScript'
 import { UsageBand } from './UsageBandView'
 import { useAttachments } from './useAttachments'
 import './highlight.css'
@@ -20,46 +21,68 @@ export interface ChatPaneProps {
   autoFocusComposer?: boolean
   /** Slice 27: the plan limits of this session's account; shown above the composer. */
   usage?: AccountUsage | null
+  /** Slice 24b: runs a shell block in this session's terminal. Only SessionView passes it, so replay and fixtures show no Run. */
+  onRunScript?: (text: string) => Promise<TerminalRunResult>
 }
 
 /**
  * The conversation for one session, rendered from its ChatEvent log. It knows nothing about where the events
  * come from, so it also renders fixtures and archive replays.
  */
-export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, composerPlaceholder, autoFocusComposer, usage }: ChatPaneProps): React.JSX.Element {
+export function ChatPane({
+  events,
+  onSend,
+  onAnswer,
+  onStop,
+  readOnly = false,
+  composerPlaceholder,
+  autoFocusComposer,
+  usage,
+  onRunScript
+}: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments()
   const [dragging, setDragging] = useState(false)
 
   return (
-    <div
-      className={`chat${dragging ? ' dragging' : ''}`}
-      // Always swallow drops: an unhandled file drop would navigate the whole app window to the file.
-      onDragOver={(event) => {
-        event.preventDefault()
-        if (!readOnly && event.dataTransfer.types.includes('Files')) setDragging(true)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
-      }}
-      onDrop={(event) => {
-        event.preventDefault()
-        setDragging(false)
-        if (!readOnly && view.waitingKind !== 'permission' && event.dataTransfer.files.length > 0) {
-          void attachments.addFiles(event.dataTransfer.files)
-        }
-      }}
-    >
-      <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
-      {!readOnly && (
-        <div className="chat-footer">
-          <div className="chat-column">
-            {usage && <UsageBand usage={usage} />}
-            <Composer status={view.status} waitingKind={view.waitingKind} attachments={attachments} onSend={onSend} onStop={onStop} placeholder={composerPlaceholder} autoFocus={autoFocusComposer} />
+    <RunScriptContext.Provider value={onRunScript ?? null}>
+      <div
+        className={`chat${dragging ? ' dragging' : ''}`}
+        // Always swallow drops: an unhandled file drop would navigate the whole app window to the file.
+        onDragOver={(event) => {
+          event.preventDefault()
+          if (!readOnly && event.dataTransfer.types.includes('Files')) setDragging(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDragging(false)
+          if (!readOnly && view.waitingKind !== 'permission' && event.dataTransfer.files.length > 0) {
+            void attachments.addFiles(event.dataTransfer.files)
+          }
+        }}
+      >
+        <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
+        {!readOnly && (
+          <div className="chat-footer">
+            <div className="chat-column">
+              {usage && <UsageBand usage={usage} />}
+              <Composer
+                status={view.status}
+                waitingKind={view.waitingKind}
+                attachments={attachments}
+                onSend={onSend}
+                onStop={onStop}
+                placeholder={composerPlaceholder}
+                autoFocus={autoFocusComposer}
+              />
+            </div>
           </div>
-        </div>
-      )}
-      {dragging && <div className="drop-hint">Drop files to attach</div>}
-    </div>
+        )}
+        {dragging && <div className="drop-hint">Drop files to attach</div>}
+      </div>
+    </RunScriptContext.Provider>
   )
 }

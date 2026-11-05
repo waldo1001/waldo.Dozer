@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { Markdown } from './Markdown'
+import { StreamingContext } from './runScript'
 import { itemsEqual } from './model'
 import type { ChatItem } from './model'
 import { ThinkingBlock } from './ThinkingBlock'
@@ -15,24 +16,26 @@ interface Props {
 
 function AssistantMessageImpl({ item, live }: Props): React.JSX.Element {
   return (
-    <div className={`assistant${item.streaming ? ' streaming' : ''}`}>
-      {item.blocks.map((block, index) => {
-        if (block.type === 'text') return <Markdown key={index} text={block.text} />
-        if (block.type === 'thinking') return <ThinkingBlock key={index} text={block.text} streaming={item.streaming} />
-        return (
-          <ToolCard key={block.id} block={block} live={live}>
-            {block.children.length > 0 && (
-              <div className="subagent">
-                <div className="tool-label">Subagent activity</div>
-                {block.children.map((child, childIndex) =>
-                  child.kind === 'assistant' ? <AssistantMessage key={child.messageId + ':' + childIndex} item={child} live={live} /> : null
-                )}
-              </div>
-            )}
-          </ToolCard>
-        )
-      })}
-    </div>
+    <StreamingContext.Provider value={item.streaming}>
+      <div className={`assistant${item.streaming ? ' streaming' : ''}`}>
+        {item.blocks.map((block, index) => {
+          if (block.type === 'text') return <Markdown key={index} text={block.text} />
+          if (block.type === 'thinking') return <ThinkingBlock key={index} text={block.text} streaming={item.streaming} />
+          return (
+            <ToolCard key={block.id} block={block} live={live}>
+              {block.children.length > 0 && (
+                <div className="subagent">
+                  <div className="tool-label">Subagent activity</div>
+                  {block.children.map((child, childIndex) =>
+                    child.kind === 'assistant' ? <AssistantMessage key={child.messageId + ':' + childIndex} item={child} live={live} /> : null
+                  )}
+                </div>
+              )}
+            </ToolCard>
+          )
+        })}
+      </div>
+    </StreamingContext.Provider>
   )
 }
 
