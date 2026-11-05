@@ -4,7 +4,7 @@ title: Usage meter above the composer
 parts: 27
 depends: 06, 07, 12, 14c, 22
 notWith: 17b, 17c, 21b, 24b, 29
-owns.27: src/main/usage/**, src/main/appSettings/**, src/main/ipc/usage.ts, src/main/ipc/settings.ts, src/renderer/src/chat/UsageBand.tsx, src/renderer/src/chat/usageBand.ts, src/renderer/src/chat/useAccountUsage.ts, scripts/probe-usage.ts, tests/usageAdapter.test.ts, tests/usageMeter.test.ts, tests/usageSessions.test.ts, tests/usageBand.test.ts, tests/appSettings.test.ts
+owns.27: src/main/usage/**, src/main/appSettings/**, src/main/ipc/usage.ts, src/main/ipc/settings.ts, src/renderer/src/chat/UsageBandView.tsx, src/renderer/src/chat/usageBand.ts, src/renderer/src/chat/useAccountUsage.ts, scripts/probe-usage.ts, tests/usageAdapter.test.ts, tests/usageMeter.test.ts, tests/usageSessions.test.ts, tests/usageBand.test.ts, tests/appSettings.test.ts
 edits.27: src/shared/contracts.ts, src/shared/ipc.ts, src/main/ipc/index.ts, src/main/sessions/sdkClient.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/fakeMessages.ts, src/main/sessions/devFakeSdk.ts, tests/fakes/fakeSdk.ts, tests/overviewDevFakeSdk.test.ts, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/chat.css, src/renderer/src/overview/SessionView.tsx, src/renderer/src/shell/SettingsScreen.tsx, docs/SDK-FACTS.md, README.md, docs/slices/STATUS.md, docs/slices/README.md
 ---
 # Slice 27: Usage meter above the composer
