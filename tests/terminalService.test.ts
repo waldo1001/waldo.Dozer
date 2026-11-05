@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -338,6 +338,20 @@ describe('the snapshot of an exited shell carries the signal (round 1)', () => {
     await service.attach('s1')
     fake.ptys[0]!.exit(0, 0)
     expect(await service.attach('s1')).toMatchObject({ state: 'exited', exitSignal: null })
+  })
+})
+
+describe('a test copy writes no shell history (isTestCopy rule)', () => {
+  const zshrcOf = (dir: string): string => readFileSync(join(dir, 'terminal', 'init', 'zsh', '.zshrc'), 'utf8')
+
+  it('CLAUNES_FAKE_SDK=1 alone counts as a test copy', () => {
+    const { dir } = setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', CLAUNES_FAKE_SDK: '1' } })
+    expect(zshrcOf(dir)).toContain('HISTFILE=/dev/null')
+  })
+
+  it('CLAUNES_TEST_COPY=1 counts, an ordinary app does not', () => {
+    expect(zshrcOf(setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', CLAUNES_TEST_COPY: '1' } }).dir)).toContain('HISTFILE=/dev/null')
+    expect(zshrcOf(setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin' } }).dir)).not.toContain('HISTFILE=/dev/null')
   })
 })
 

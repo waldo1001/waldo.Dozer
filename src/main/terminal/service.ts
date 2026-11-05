@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { Account, AccountId, ClaunesEvents, ProfileId, SessionId, SessionSummary, TerminalRunResult, TerminalSnapshot } from '../../shared/contracts'
+import { isTestCopy } from '../../shared/testCopy'
 import { log } from '../platform/log'
 import { runBytes } from './input'
 import { OutputTracker } from './output'
@@ -82,7 +83,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   const sizes = new Map<SessionId, { cols: number; rows: number }>()
 
   // A test copy writes no shell history (the user's real ~/.zsh_history would otherwise collect the smoke's commands).
-  writeShellInit(deps.initDir, { noHistory: deps.base.CLAUNES_TEST_COPY === '1' })
+  writeShellInit(deps.initDir, { noHistory: isTestCopy(deps.base) })
 
   /** B2. */
   function resolveTarget(id: SessionId): { summary: SessionSummary; account: Account } {
