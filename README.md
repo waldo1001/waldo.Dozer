@@ -306,6 +306,27 @@ is never mistaken for the real app. `scripts/smoke.sh` also hides the window and
 `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP=<running .app>` so a session knows it runs inside the app it is changing
 (`CLAUDE.md`, "Working on Claunes from inside Claunes").
 
+## CI/CD (slice 18a, decisions 81, 83, 85)
+
+**CI** (`.github/workflows/ci.yml`, on every push to `main`, every pull request and by hand with `gh workflow run ci.yml --ref <branch>`):
+`npm ci`, typecheck, tests, build; then `scripts/build-app-copy.sh --adhoc` (an ad-hoc bundle under `builds/`), a bundle check (plist,
+executable, `codesign --verify`, the bundled `claude --version` against the SDK's `claudeCodeVersion`, `CFBundleShortVersionString`
+equals `VERSION`), a launch on the fake SDK through `scripts/smoke.sh` that must show the "Test copy — not your real app" banner and the
+Fake SDK badge, and an unsigned zip as an artifact for 14 days. Nothing there signs with a real identity or reads a secret.
+
+**Release** (`.github/workflows/release.yml`): pushing the tag `v$(cat VERSION)` runs typecheck and tests, imports the Developer ID
+certificate into a throwaway keychain, runs `scripts/release.sh` (sign, notarize, staple), verifies it and publishes a GitHub Release
+with `waldo.Claunes.Agents-X.Y.Z.zip` and its `.sha256`. An existing tag is re-released with
+`gh workflow run release.yml -f tag=vX.Y.Z` (the assets are replaced). The `claunes-release` skill drives it. Repository secrets
+(the same certificate and App Store Connect API key as waldo.Claunes, team `92A2K3Q7NH`): `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD`,
+`NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER`. waldo puts them there once with
+`scripts/setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8>` (it reads the login keychain, validates the key against the notary
+service and uploads with `gh secret set`; no session runs it).
+
+**Version** (decision 85): `scripts/bump-version.sh X.Y.Z` writes `VERSION`, `package.json` and `package-lock.json` together, refuses
+uncommitted changes to them and prints the commit (`Release X.Y.Z`) and tag (`vX.Y.Z`) commands. `tests/version.test.ts` fails when the
+three differ.
+
 **Deploy (slice 18b, decisions 81, 82).** `scripts/deploy.sh` installs the signed release into `/Applications/Claunes Agents.app`
 (latest, `--version X.Y.Z`, a local `--zip`, or `--local`). It downloads with `gh` (the repo is private), checks the SHA-256, the
 Developer ID team (`92A2K3Q7NH`), `codesign` and Gatekeeper, stages the verified bundle under `builds/release-<version>/` and only
@@ -315,14 +336,11 @@ process and never overwrites a running bundle: when a copy runs from the target 
 the script stages, prints the `open` command and leaves the switch to you. `--dry-run` prints the plan. The `claunes-deploy` skill
 drives it. Try it on a scratch folder: `scripts/deploy.sh --zip <zip> --dest <scratch> --builds-dir <scratch>/builds --no-launch --dry-run`.
 
-Signed build, notarized when credentials are given:
+Signed local build, notarized when credentials are given:
 
 ```sh
 scripts/release.sh "Developer ID Application: Dynex (92A2K3Q7NH)" [notarytool-keychain-profile]
 ```
-
-Pushing tag `v$(cat VERSION)` builds a GitHub release. It needs these repository secrets: `MACOS_CERT_P12`,
-`MACOS_CERT_PASSWORD`, and `NOTARY_KEY_P8` + `NOTARY_KEY_ID` + `NOTARY_ISSUER`.
 
 ## Docs
 

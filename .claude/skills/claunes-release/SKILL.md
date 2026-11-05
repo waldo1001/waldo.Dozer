@@ -1,0 +1,55 @@
+---
+name: claunes-release
+description: Ship a new waldo.Claunes.Agents version end to end - bump VERSION, push, wait for CI, tag, let GitHub build/sign/notarize the release, verify it, then install it on this Mac with claunes-deploy. Use for "release", "ship it", "publish a new version", "cut 0.1.0", or when CI or the Release workflow failed and needs diagnosing.
+---
+
+# Release waldo.Claunes.Agents
+
+GitHub builds every release (`.github/workflows/release.yml`): typecheck, tests, Developer ID signing, notarization, stapling,
+GitHub Release with zip + .sha256 (decision 81). Nothing is signed locally for a release. Invoking this skill is the user's
+go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is private (decision 4):
+use `gh`, never anonymous `curl`.
+
+**Hard rule: inside a Claunes session (`CLAUNES_AGENTS_SESSION=1`) the release is cut and verified, and the deploy ends with the
+quit-and-open instruction. This skill never quits, restarts or kills the app.**
+
+## 1. Preconditions (stop and report if one fails)
+- `git status` clean, on `main`, `git fetch` and up to date with `origin/main`.
+- `npm test && npm run typecheck && npm run build` green locally.
+- Latest CI on `main` green: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`.
+- Secrets present: `gh secret list -R waldo1001/waldo.Claunes.Agents` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
+  NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo to run `scripts/setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8>`
+  (it reads the login keychain and writes GitHub secrets; never run it yourself from a session).
+
+## 2. Version
+- Current: `cat VERSION`. Changes since the last tag: `git log --oneline $(git describe --tags --abbrev=0)..HEAD`
+  (no tag yet: the whole log).
+- Pick semver from those commits (fix -> patch, feature -> minor) unless the user named one. Nothing since the last tag: stop.
+- `scripts/bump-version.sh X.Y.Z` (writes `VERSION`, `package.json`, `package-lock.json` together; `tests/version.test.ts` pins them),
+  then `git commit -am "Release X.Y.Z"` and push `main`.
+- Wait for that commit's CI: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`, then
+  `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status`.
+
+## 3. Tag and build
+- `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + VERSION; the workflow checks).
+- Find the run: `gh run list -R waldo1001/waldo.Claunes.Agents -w Release -L 1`, then
+  `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status` (a few minutes; notarization dominates).
+
+## 4. Verify
+- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists `waldo.Claunes.Agents-X.Y.Z.zip` and `.zip.sha256`.
+- Notarization accepted:
+  `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log | grep -E "status: Accepted|source=Notarized"`.
+
+## 5. Install locally
+- Use the `claunes-deploy` skill (it runs `scripts/deploy.sh --version X.Y.Z`). Inside a session it stages the release and ends with
+  the quit-and-open instruction for waldo; the session resumes in the new copy.
+
+## When a run fails
+- `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log-failed | tail -80`, then by step:
+  - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
+  - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
+  - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
+  - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
+- Re-run a fixed release for an existing tag:
+  `gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).
+  Never move a published tag to a different commit; bump to the next patch instead.
