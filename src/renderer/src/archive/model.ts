@@ -87,6 +87,8 @@ export interface SearchForm {
   /** Slice 14c: an account id, or empty for all accounts. */
   accountId: string
   projectPath: string
+  /** Slice 30: Claude worktrees of the folder, set by a space's "Show all in Archive"; picking a folder by hand clears it. */
+  alsoProjectPaths?: string[]
   /** `YYYY-MM-DD` from the date inputs, or empty. */
   from: string
   to: string
@@ -101,6 +103,7 @@ export function buildQuery(form: SearchForm): ArchiveSearchQuery {
   if (form.profileId) query.profileIds = [form.profileId]
   if (form.accountId) query.accountIds = [form.accountId]
   if (form.projectPath) query.projectPath = form.projectPath
+  if (form.projectPath && form.alsoProjectPaths && form.alsoProjectPaths.length > 0) query.alsoProjectPaths = form.alsoProjectPaths.slice(0, 500)
   if (form.from) query.from = `${form.from}T00:00:00.000Z`
   if (form.to) query.to = `${form.to}T23:59:59.999Z`
   return query
@@ -110,3 +113,18 @@ export function buildQuery(form: SearchForm): ArchiveSearchQuery {
 export const EMPTY_RESULT_NOTE = 'Sub-agent and tool-result files are archived but not searched; only the main session text is.'
 
 export { EXPORT_SECRETS_NOTE } from '../../../shared/archiveNotes'
+
+/** Slice 30: the folder filter a route carries (both keys, defensively read). */
+export function routeArchiveFilter(route: { kind: string; [key: string]: unknown }): { projectPath: string; alsoProjectPaths: string[] } {
+  if (route.kind !== 'archive') return { projectPath: '', alsoProjectPaths: [] }
+  const also = route['alsoProjectPaths']
+  return {
+    projectPath: typeof route['projectPath'] === 'string' ? route['projectPath'] : '',
+    alsoProjectPaths: Array.isArray(also) ? also.filter((p): p is string => typeof p === 'string') : []
+  }
+}
+
+export function worktreesNote(count: number): string | null {
+  if (count <= 0) return null
+  return count === 1 ? 'Includes 1 Claude worktree of this folder' : `Includes ${count} Claude worktrees of this folder`
+}

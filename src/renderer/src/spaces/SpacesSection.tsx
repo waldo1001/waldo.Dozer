@@ -6,7 +6,7 @@ import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
-import { autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
+import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
 function shortDate(iso: string): string {
@@ -120,7 +120,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
             </button>
           ))}
           {shouldOfferArchiveLink(space) && (
-            <button className="sp-link" onClick={() => select({ kind: 'archive', projectPath: space.path })}>
+            <button className="sp-link" onClick={() => select(archiveRouteOf(space))}>
               Show all {space.historyCount} in Archive
             </button>
           )}

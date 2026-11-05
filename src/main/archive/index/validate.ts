@@ -44,6 +44,13 @@ export function parseSearchQuery(value: unknown): ArchiveSearchQuery {
   }
   const projectPath = optionalString(value['projectPath'], 'project path', 4000)
   if (projectPath !== undefined) query.projectPath = projectPath
+  const alsoProjectPaths = value['alsoProjectPaths']
+  if (alsoProjectPaths !== undefined && alsoProjectPaths !== null) {
+    if (!Array.isArray(alsoProjectPaths) || alsoProjectPaths.length > 500 || alsoProjectPaths.some((p) => typeof p !== 'string' || p.length === 0 || p.length > 4000)) {
+      throw new Error('Invalid project paths')
+    }
+    query.alsoProjectPaths = alsoProjectPaths as string[]
+  }
   const from = optionalString(value['from'], 'from date', 64)
   if (from !== undefined) query.from = from
   const to = optionalString(value['to'], 'to date', 64)

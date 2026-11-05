@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
-import { SPACES_SHOWN, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
+import { SPACES_SHOWN, archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
 import { filterSpacesBySession } from '../src/renderer/src/spaces/sessionFilter'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
@@ -171,5 +171,20 @@ describe('collapsible spaces (decision 103)', () => {
     const st = { expanded: new Set<string>(), lastAuto: null }
     expect(autoExpand(st, [], 'd1')).toBe(st)
     expect(autoExpand(st, doneSpaces, 'd1').expanded).toEqual(new Set(['/w/b']))
+  })
+})
+
+describe('archiveRouteOf (slice 30)', () => {
+  it('T29 carries the worktree paths of the space', () => {
+    expect(archiveRouteOf(space('a', { worktreePaths: ['/w/a/.claude/worktrees/x'] }))).toEqual({ kind: 'archive', projectPath: '/w/a', alsoProjectPaths: ['/w/a/.claude/worktrees/x'] })
+    expect(archiveRouteOf(space('a'))).toEqual({ kind: 'archive', projectPath: '/w/a', alsoProjectPaths: [] })
+  })
+
+  it('T30 filterSpacesBySession keeps worktreePaths and hides the link', () => {
+    const s = space('a', { worktreePaths: ['/w/a/.claude/worktrees/x'], historyCount: 3, active: [summary({ id: 'l', profileId: 'p1' })] })
+    const [filtered] = filterSpacesBySession([s], { kind: 'profile', profileId: 'p1' }, [])
+    expect(filtered?.worktreePaths).toEqual(['/w/a/.claude/worktrees/x'])
+    expect(filtered?.historyCount).toBe(0)
+    expect(shouldOfferArchiveLink(filtered!)).toBe(false)
   })
 })

@@ -1,11 +1,19 @@
+import { homedir, tmpdir } from 'node:os'
 import { projectsRepo, sessionsRepo } from '../db'
 import { getProfileStore } from '../profiles/instance'
+import { classifyFolder, defaultTempRoots, hasGitDirectory } from './folderClass'
 import { createSpacesService, type SpacesService } from './service'
 
 let instance: SpacesService | undefined
 
 /** The one spaces service of the running app, on the default repositories. Tests build their own with `createSpacesService`. */
 export function spacesService(): SpacesService {
-  instance ??= createSpacesService({ sessions: sessionsRepo, projects: projectsRepo, profiles: () => getProfileStore().list() })
+  const tempRoots = defaultTempRoots(tmpdir(), homedir())
+  instance ??= createSpacesService({
+    sessions: sessionsRepo,
+    projects: projectsRepo,
+    profiles: () => getProfileStore().list(),
+    classifyFolder: (path) => classifyFolder(path, { hasGitDir: hasGitDirectory, tempRoots })
+  })
   return instance
 }

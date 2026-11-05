@@ -75,8 +75,10 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
     params.push(...query.accountIds)
   }
   if (query.projectPath) {
-    where.push('s.project_path = ?')
-    params.push(query.projectPath)
+    // Slice 30: a space's "Show all in Archive" also lists its rolled-up Claude worktrees.
+    const folders = [query.projectPath, ...(query.alsoProjectPaths ?? [])]
+    where.push(`s.project_path IN (${folders.map(() => '?').join(', ')})`)
+    params.push(...folders)
   }
   if (query.from) {
     where.push('s.started_at >= ?')

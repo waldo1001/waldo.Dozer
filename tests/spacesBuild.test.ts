@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HISTORY_LIMIT, buildSpaces, compareSpaces, type SpaceProject } from '../src/main/spaces/buildSpaces'
+import { classifyFolder } from '../src/main/spaces/folderClass'
+import { splitSpaces } from '../src/renderer/src/spaces/model'
 import { summary } from './overviewHelpers'
 
 const live = (id: string): { id: string; deletedAt: null } => ({ id, deletedAt: null })
@@ -272,5 +274,148 @@ describe('buildSpaces: open spaces first (decision 102)', () => {
     const y = { path: '/y/App', name: 'App', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [] }
     const x = { path: '/x/App', name: 'App', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [] }
     expect([y, x].sort(compareSpaces).map((s) => s.path)).toEqual(['/x/App', '/y/App'])
+  })
+})
+
+describe('buildSpaces: spaces are repos (slice 30)', () => {
+  const cls = (repos: string[]) => (p: string) => classifyFolder(p, { hasGitDir: (x) => repos.includes(x), tempRoots: ['/private/tmp', '/tmp'] })
+  const imp = (id: string, projectPath: string, startedAt = '2026-11-01T10:00:00.000Z') => summary({ id, projectPath, origin: 'import', status: 'done', profileId: '', startedAt })
+  const paths = (spaces: { path: string }[]): string[] => spaces.map((s) => s.path).sort()
+
+  it('T8 only qualifying folders are spaces', () => {
+    const spaces = buildSpaces(
+      [
+        imp('1', '/private/tmp/c/clones/run99-v7a1'),
+        imp('2', '/Users/w/R/.cache/repos/x'),
+        imp('3', '/Users/w/repo'),
+        imp('4', '/Users/w/Temp/waldoAI'),
+        imp('5', '/Users/w/WhereIsWaldo'),
+        imp('6', '/Users/w/repo/App'),
+        imp('7', '/Users/w/Temp/iFactoAI'),
+        summary({ id: '8', projectPath: '/Users/w/Temp/iFactoAI', status: 'done' })
+      ],
+      [],
+      [],
+      { classify: cls(['/private/tmp/c/clones/run99-v7a1', '/Users/w/R/.cache/repos/x', '/Users/w/repo']) }
+    )
+    expect(paths(spaces)).toEqual(['/Users/w/Temp/iFactoAI', '/Users/w/repo'])
+  })
+
+  it('T9 an external session in a repo counts, in temp it does not', () => {
+    const ext = (id: string, projectPath: string) => summary({ id, projectPath, origin: 'external', status: 'done', profileId: '' })
+    const spaces = buildSpaces([ext('a', '/Users/w/repo'), ext('b', '/tmp/x')], [], [], { classify: cls(['/Users/w/repo', '/tmp/x']) })
+    expect(paths(spaces)).toEqual(['/Users/w/repo'])
+  })
+
+  it('T10 a row written by recordStart makes a space, a hide-only or pin-only row does not', () => {
+    const spaces = buildSpaces([], [project('/w/started'), project('/w/hideonly', { lastUsedAt: '', hiddenAt: 'x' }), project('/w/pinonly', { lastUsedAt: '', defaultProfileId: 'p1' })], [live('p1')], { classify: cls([]) })
+    expect(paths(spaces)).toEqual(['/w/started'])
+  })
+
+  it('T11 a live session in an excluded folder keeps a space', () => {
+    const spaces = buildSpaces([summary({ id: 'l', projectPath: '/tmp/x' })], [], [], { classify: cls([]) })
+    expect(spaces).toHaveLength(1)
+    expect(spaces[0]!.active.map((s) => s.id)).toEqual(['l'])
+  })
+
+  it('T12 a done Claunes session keeps a space, with its import neighbours', () => {
+    const spaces = buildSpaces([summary({ id: 'c', projectPath: '/tmp/x', status: 'done' }), imp('i', '/tmp/x')], [], [], { classify: cls([]) })
+    expect(spaces).toHaveLength(1)
+    expect(spaces[0]!.historyCount).toBe(2)
+  })
+
+  it('T13 a live Claunes session in a Claude worktree has its own space (P1)', () => {
+    const wt = '/w/repo/.claude/worktrees/x'
+    const spaces = buildSpaces([summary({ id: 'l', projectPath: wt }), imp('i', '/w/repo')], [], [], { classify: cls(['/w/repo']) })
+    expect(paths(spaces)).toEqual(['/w/repo', wt].sort())
+    expect(spaces.find((s) => s.path === wt)!.active.map((s) => s.id)).toEqual(['l'])
+    expect(spaces.find((s) => s.path === '/w/repo')!.worktreePaths).toEqual([])
+  })
+
+  it('T14 worktree sessions roll up into the parent', () => {
+    const spaces = buildSpaces(
+      [imp('a', '/w/repo', '2026-11-01T10:00:00.000Z'), imp('b', '/w/repo/.claude/worktrees/x', '2026-11-03T10:00:00.000Z'), imp('c', '/w/repo/.claude/worktrees/y', '2026-11-02T10:00:00.000Z')],
+      [],
+      [],
+      { classify: cls(['/w/repo']) }
+    )
+    expect(spaces).toHaveLength(1)
+    const [space] = spaces
+    expect(space!.path).toBe('/w/repo')
+    expect(space!.done.map((s) => s.id)).toEqual(['b', 'c', 'a'])
+    expect(space!.historyCount).toBe(3)
+    expect(space!.worktreePaths).toEqual(['/w/repo/.claude/worktrees/x', '/w/repo/.claude/worktrees/y'])
+    expect(space!.lastActivityAt).toBe('2026-11-03T10:00:00.000Z')
+    expect(space!.name).toBe('repo')
+  })
+
+  it('T15 rollup works for a gone worktree and needs a real parent', () => {
+    const sessions = [imp('i', '/w/gone/.claude/worktrees/x')]
+    expect(buildSpaces(sessions, [], [], { classify: cls([]) })).toEqual([])
+    const spaces = buildSpaces(sessions, [], [], { classify: cls(['/w/gone']) })
+    expect(spaces).toHaveLength(1)
+    expect(spaces[0]!.active).toEqual([])
+    expect(spaces[0]!.historyCount).toBe(1)
+  })
+
+  it('T16 a parent in temp or .cache takes no rollup', () => {
+    const spaces = buildSpaces([imp('a', '/tmp/r/.claude/worktrees/x'), imp('b', '/w/.cache/r/.claude/worktrees/x')], [], [], { classify: cls(['/tmp/r', '/w/.cache/r']) })
+    expect(spaces).toEqual([])
+  })
+
+  it('T17 a rule-2 parent takes the rollup (P4)', () => {
+    const spaces = buildSpaces([summary({ id: 's', projectPath: '/tmp/r', status: 'done' }), imp('i', '/tmp/r/.claude/worktrees/x')], [], [], { classify: cls([]) })
+    expect(spaces).toHaveLength(1)
+    expect(spaces[0]!.path).toBe('/tmp/r')
+    expect(spaces[0]!.historyCount).toBe(2)
+    expect(spaces[0]!.worktreePaths).toHaveLength(1)
+  })
+
+  it('T18 no chaining', () => {
+    const spaces = buildSpaces([imp('i', '/w/a/.claude/worktrees/b/.claude/worktrees/c')], [], [], { classify: cls(['/w/a', '/w/a/.claude/worktrees/b']) })
+    expect(spaces).toEqual([])
+  })
+
+  it('T19 the 50 cut and the total span the rollup', () => {
+    const at = (i: number): string => new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString()
+    const sessions = [
+      ...Array.from({ length: 30 }, (_, i) => imp(`r${i}`, '/w/repo', at(i))),
+      ...Array.from({ length: 30 }, (_, i) => imp(`w${i}`, '/w/repo/.claude/worktrees/x', at(30 + i)))
+    ]
+    const [space] = buildSpaces(sessions, [], [], { classify: cls(['/w/repo']) })
+    expect(space!.done).toHaveLength(50)
+    expect(space!.historyCount).toBe(60)
+    expect(space!.done[0]!.id).toBe('w29')
+  })
+
+  it('T20 a hidden row of a folder that does not qualify is gone', () => {
+    const spaces = buildSpaces(
+      [imp('a', '/tmp/x'), imp('b', '/w/repo')],
+      [project('/tmp/x', { lastUsedAt: '', hiddenAt: 'x' }), project('/w/repo/.claude/worktrees/y', { lastUsedAt: '', hiddenAt: 'x' })],
+      [],
+      { classify: cls(['/w/repo']) }
+    )
+    expect(splitSpaces(spaces).hidden).toEqual([])
+    expect(spaces.find((s) => s.path === '/w/repo')!.worktreePaths).toEqual([])
+  })
+
+  it('T21 a hidden repo stays hidden, with its rollups', () => {
+    const sessions = [imp('a', '/w/repo'), imp('b', '/w/repo/.claude/worktrees/x')]
+    const [hidden] = buildSpaces(sessions, [project('/w/repo', { lastUsedAt: '', hiddenAt: 'x' })], [], { classify: cls(['/w/repo']) })
+    expect(hidden!.hidden).toBe(true)
+    expect(hidden!.historyCount).toBe(2)
+    const [shown] = buildSpaces(sessions, [project('/w/repo/.claude/worktrees/x', { lastUsedAt: '', hiddenAt: 'x' })], [], { classify: cls(['/w/repo']) })
+    expect(shown!.hidden).toBe(false)
+  })
+
+  it('T22 classify runs at most once per path', () => {
+    const classify = vi.fn(cls(['/w/repo']))
+    buildSpaces([imp('a', '/w/repo/.claude/worktrees/x'), imp('b', '/w/repo/.claude/worktrees/y')], [], [], { classify })
+    expect(classify).toHaveBeenCalledTimes(3)
+  })
+
+  it('T23 without classify every path stays', () => {
+    const spaces = buildSpaces([imp('a', '/private/tmp/x'), imp('b', '/w/repo/.claude/worktrees/y')], [], [])
+    expect(paths(spaces)).toEqual(['/private/tmp/x', '/w/repo/.claude/worktrees/y'])
   })
 })

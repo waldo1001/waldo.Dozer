@@ -6,7 +6,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { projectName } from '../overview/sessionTree'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts, type SearchForm } from './model'
+import { EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
 import './archive.css'
 
 const NOOP = (): void => undefined
@@ -187,11 +187,13 @@ export function ArchiveBrowser(): React.JSX.Element {
   const { profiles, accounts } = useOverview()
   const { state } = useShell()
   // A space's "Show all in Archive" opens the browser with the folder filter set and lists its sessions without a search text.
-  const routeProject = state.route.kind === 'archive' && typeof state.route['projectPath'] === 'string' ? String(state.route['projectPath']) : ''
-  const [form, setForm] = useState<SearchForm>({ ...EMPTY_FORM, projectPath: routeProject })
+  const { projectPath: routeProject, alsoProjectPaths: routeAlsoPaths } = routeArchiveFilter(state.route)
+  // A new array on each render must not re-run the effect: compare the joined text.
+  const routeAlso = routeAlsoPaths.join('\n')
+  const [form, setForm] = useState<SearchForm>({ ...EMPTY_FORM, projectPath: routeProject, alsoProjectPaths: routeAlsoPaths })
   useEffect(() => {
-    if (routeProject !== '') setForm((current) => ({ ...current, projectPath: routeProject }))
-  }, [routeProject])
+    if (routeProject !== '') setForm((current) => ({ ...current, projectPath: routeProject, alsoProjectPaths: routeAlso === '' ? [] : routeAlso.split('\n') }))
+  }, [routeProject, routeAlso])
   const [hits, setHits] = useState<ArchiveHit[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -230,7 +232,7 @@ export function ArchiveBrowser(): React.JSX.Element {
     }, 250)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.text, form.profileId, form.accountId, form.projectPath, form.from, form.to])
+  }, [form.text, form.profileId, form.accountId, form.projectPath, form.alsoProjectPaths?.join('\n'), form.from, form.to])
 
   const projects = useMemo(() => {
     const all = new Set(recent)
@@ -240,6 +242,7 @@ export function ArchiveBrowser(): React.JSX.Element {
   }, [recent, hits, form.projectPath])
 
   const selected = hits?.find((h) => h.sessionId === selectedId) ?? null
+  const worktreeNote = worktreesNote(form.alsoProjectPaths?.length ?? 0)
   const set = (patch: Partial<SearchForm>): void => setForm((current) => ({ ...current, ...patch }))
 
   return (
@@ -247,6 +250,7 @@ export function ArchiveBrowser(): React.JSX.Element {
       <div className="ar-top">
         <div className="ar-heading">
           <h1>Archive</h1>
+          {worktreeNote !== null && <span className="muted small">{worktreeNote}</span>}
           {progress && (
             <span className="ar-progress muted small" role="status">
               {progress}
@@ -271,7 +275,7 @@ export function ArchiveBrowser(): React.JSX.Element {
               </option>
             ))}
           </select>
-          <select value={form.projectPath} onChange={(e) => set({ projectPath: e.target.value })} aria-label="Project">
+          <select value={form.projectPath} onChange={(e) => set({ projectPath: e.target.value, alsoProjectPaths: [] })} aria-label="Project">
             <option value="">All projects</option>
             {projects.map((path) => (
               <option key={path} value={path} title={path}>

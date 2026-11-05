@@ -42,3 +42,28 @@ describe('archive search without text (the "Show all in Archive" link of a space
     expect(() => parseSearchQuery({ text: '', sessionIds: Array.from({ length: 101 }, () => 'x') })).toThrow('session ids')
   })
 })
+
+describe('alsoProjectPaths (slice 30)', () => {
+  it('T26 widens the folder', () => {
+    const repo = makeSessionsRepo(cdb())
+    repo.upsert(summary({ id: 'a', projectPath: '/w/r', origin: 'import', status: 'done', startedAt: '2026-01-01T10:00:00.000Z' }))
+    repo.upsert(summary({ id: 'b', projectPath: '/w/r/.claude/worktrees/x', origin: 'import', status: 'done', startedAt: '2026-02-01T10:00:00.000Z' }))
+    repo.upsert(summary({ id: 'c', projectPath: '/w/other', origin: 'import', status: 'done', startedAt: '2026-03-01T10:00:00.000Z' }))
+    expect(search(cdb(), { text: '', projectPath: '/w/r', alsoProjectPaths: ['/w/r/.claude/worktrees/x'] }).map((h) => h.sessionId)).toEqual(['b', 'a'])
+    expect(search(cdb(), { text: '', projectPath: '/w/r' }).map((h) => h.sessionId)).toEqual(['a'])
+  })
+
+  it('T27 without a folder it is ignored', () => {
+    const repo = makeSessionsRepo(cdb())
+    repo.upsert(summary({ id: 'a', projectPath: '/w/r', origin: 'import', status: 'done' }))
+    expect(search(cdb(), { text: '', alsoProjectPaths: ['/w/r'] })).toEqual([])
+  })
+
+  it('T28 the validator accepts a short list of paths and rejects junk', () => {
+    expect(parseSearchQuery({ text: '', projectPath: '/w', alsoProjectPaths: ['/a'] }).alsoProjectPaths).toEqual(['/a'])
+    expect(parseSearchQuery({ text: '' }).alsoProjectPaths).toBeUndefined()
+    for (const bad of [[1], [''], 'x', Array.from({ length: 501 }, (_, i) => `/p${i}`)]) {
+      expect(() => parseSearchQuery({ text: '', projectPath: '/w', alsoProjectPaths: bad })).toThrow('Invalid project paths')
+    }
+  })
+})

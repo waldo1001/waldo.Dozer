@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type ClaunesDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
+import type { FolderClass } from '../src/main/spaces/folderClass'
 import { createSpacesService } from '../src/main/spaces/service'
 import type { Profile } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
@@ -145,17 +146,35 @@ describe('the spaces service', () => {
   afterEach(() => {
     profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
   })
-  function service(): ReturnType<typeof createSpacesService> {
+  function service(classify: (path: string) => FolderClass = () => ({ kind: 'repo' })): ReturnType<typeof createSpacesService> {
     cdb = openDatabase(join(dir, 'claunes.db'))
     const sessions = makeSessionsRepo(cdb)
     sessions.upsert(summary({ id: 's1', profileId: 'p1', projectPath: '/w/alpha', status: 'done', startedAt: '2026-11-01T10:00:00.000Z', endedAt: '2026-11-01T11:00:00.000Z' }))
     sessions.upsert(summary({ id: 's2', profileId: '', accountId: 'acc', projectPath: '/w/beta', origin: 'import', status: 'done', startedAt: '2026-10-01T10:00:00.000Z' }))
-    return createSpacesService({ sessions, projects: makeProjectsRepo(cdb), profiles: () => profiles, now: () => new Date('2026-11-05T12:00:00.000Z') })
+    return createSpacesService({ sessions, projects: makeProjectsRepo(cdb), profiles: () => profiles, classifyFolder: classify, now: () => new Date('2026-11-05T12:00:00.000Z') })
   }
 
   it('lists the folders of every session, including an imported one', () => {
     const list = service().list()
     expect(list.map((s) => [s.name, s.hidden, s.historyCount])).toEqual([['alpha', false, 1], ['beta', false, 1]])
+  })
+
+  const noBeta = (p: string): FolderClass => (p === '/w/beta' ? { kind: 'other' } : { kind: 'repo' })
+
+  it('T24 list applies the injected classifier', () => {
+    const spaces = service(noBeta)
+    expect(spaces.list().map((s) => s.path)).toEqual(['/w/alpha'])
+    expect(makeSessionsRepo(cdb).list().map((s) => s.id)).toContain('s2')
+  })
+
+  it('T25 a new start makes an excluded folder a space', () => {
+    const spaces = service(noBeta)
+    spaces.hide('/w/beta')
+    expect(spaces.list().find((s) => s.path === '/w/beta')).toBeUndefined()
+    spaces.recordStart({ projectPath: '/w/beta', profileId: 'p1' })
+    const beta = spaces.list().find((s) => s.path === '/w/beta')
+    expect(beta).toBeDefined()
+    expect(beta!.hidden).toBe(false)
   })
 
   it('hide and unhide round-trip, also for a folder only known from history', () => {

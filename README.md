@@ -188,13 +188,9 @@ wait for the import line to disappear, open Archive and search. There is no clea
   `CLAUNES_HOME`: subscribe with `window.claunes.on('session:event', console.log)`, then
   `await window.claunes.sessions.start({profileId:'default', projectPath:'<a scratch git folder>', firstMessage:'Reply with the single word pong and stop.'})`.
 
-## Spaces (decisions 77, 78, 88)
+## Spaces (decisions 77, 78, 88, 112)
 
-A space is a project folder. The **Spaces** section of the sidebar lists every folder you ever worked in, including the ones that
-only exist as imported history, newest activity first: its name, a hint of where it lives, its live sessions with their badges
-and, collapsed, **Done (n)**. Done sessions no longer vanish: they stay under their space, newest first, with the imported
-and outside-Claunes ones marked "history". Click one to read it read-only (the archive replay), then Resume it or, for a Done
-Claunes session, Open session. The group shows the newest 50; "Show all in Archive" opens the archive listing that folder.
+A space is a git repo, or a folder you started a session in from Claunes. The **Spaces** section of the sidebar lists those, open spaces first, then newest activity: the name, its live sessions with their badges and, when expanded, **Done (n)**. Temp clones, `.cache` folders, repo subfolders, parents of repos and repos that no longer exist stay out of the sidebar and remain in the **Archive**; starting a session in such a folder makes it a space. Sessions in a Claude worktree (`<repo>/.claude/worktrees/<name>`) show in the Done group of the repo. Done sessions stay under their space, newest first, with the imported and outside-Claunes ones marked "history". Click one to read it read-only (the archive replay), then Resume it or, for a Done Claunes session, Open session. The group shows the newest 50; "Show all in Archive" opens the archive listing that folder and its worktrees.
 
 - **+** on a space starts a new session there with the folder's default profile preselected (decision 88), else the profile last
   used there (you can pick another). Cmd+N does the same once a folder is chosen. The last used profile is remembered per folder
