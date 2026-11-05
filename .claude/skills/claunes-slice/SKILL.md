@@ -57,7 +57,12 @@ Stop and report, with the question, the options and your recommendation, when:
 - the smoke step needs a login.
 A stopped slice is marked `blocked (<reason>)` in `STATUS.md` and committed.
 
-## 7. Land (decision 43: straight to main, for now)
+## 7. Review, then land (decisions 43 and 86)
+
+A slice lands only after `claunes-reviewer` (Opus) returned `LAND` on the branch. As `claunes-coder` you stop after step 6 with
+the branch pushed and `STATUS.md` at `review (branch <name>)`, and do the landing below only when relaunched or messaged
+with "land". `FIX` findings come back to you as a relaunch; fix, commit, push the branch, stop again.
+
 
 1. Update `docs/slices/STATUS.md` (your row: `done`), `README.md` (what the app does now and what to try), and append
    any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the

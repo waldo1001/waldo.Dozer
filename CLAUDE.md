@@ -47,5 +47,6 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
 - Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`
   (`scripts/smoke.sh` does all three), hides its window, and stops only its own pid. A test copy says "TEST COPY" in its
   window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy.
-- Code with Sonnet subagents in worktrees under `../waldo.Claunes.Agents-wt/`, per the `claunes-slice` skill, as the
-  slices did. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.
+- Roles (decision 86): `claunes-spec` (Fable) writes a slice spec to `docs/slices/TEMPLATE.md`; `claunes-coder` (Sonnet)
+  codes it in a worktree under `../waldo.Claunes.Agents-wt/<name>` per the `claunes-slice` skill (Red, Green, Mutate, smoke)
+  and stops for review; `claunes-reviewer` (Opus) returns LAND, FIX or BLOCK; only then the coder lands on main. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.

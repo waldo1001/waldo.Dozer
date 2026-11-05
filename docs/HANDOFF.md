@@ -34,9 +34,13 @@ older `dist-next/` copy. After the switch, `dist-next/` is no longer the running
 
 ## Queued: slice 17 (right panel)
 
-`docs/slices/17-right-panel.md` was written in a Claunes session and is uncommitted in the main checkout, with one line each
-in `docs/slices/README.md` and `STATUS.md`. It waits for waldo's release. The main checkout was one commit behind origin
-(7068875) when this was written: `git pull --ff-only` works, because that commit does not touch those files.
+`docs/slices/17-right-panel.md` is committed and waits for waldo's release (`STATUS.md`: `blocked (not approved yet)`).
+
+## In progress: slice 18 (harness)
+
+`docs/slices/18-harness.md`, decisions 81 to 85: CI that packages and smoke-launches the app, a re-runnable release workflow with
+the waldo.Claunes secrets, `scripts/deploy.sh` into `/Applications` that never quits the running copy, and the single-instance
+guard. 18a and 18b run as Sonnet slices in worktrees; `STATUS.md` has their rows.
 
 ## How to run, build and switch builds
 
@@ -109,8 +113,8 @@ first: a short-window sidebar fix, the real-account checks above, and a Spaces t
 
 ## How the work was orchestrated
 
-An Opus or Fable session writes the slice specs and the decisions, grilling waldo on open points. Sonnet subagents complete one
-slice each in their own git worktree under `../waldo.Claunes.Agents-wt/<name>` on a branch `feat/<name>`, following
+Decision 86: the `claunes-spec` agent (Fable) writes slice specs to `docs/slices/TEMPLATE.md`, grilling waldo through the session;
+`claunes-coder` agents (Sonnet) complete one slice each in their own git worktree under `../waldo.Claunes.Agents-wt/<name>` on a branch `feat/<name>`, following
 `.claude/skills/claunes-slice/SKILL.md`: Red tests, Green, one deliberate Mutation, a smoke run on a built test copy with a
 scratch `CLAUNES_HOME`, then land.
 
@@ -119,6 +123,7 @@ scratch `CLAUNES_HOME`, then land.
 - Parallel slices own disjoint files; shared files follow the one-line rules in `docs/slices/README.md`.
 - Landing is straight to `main` (decision 43): rebase on `origin/main`, keep both sides on shared files, `npm test`,
   `npm run typecheck`, `npm run build`, then `git push origin HEAD:main`. Never force-push; never check out `main` in a worktree.
+- A coded slice stops with its branch pushed; `claunes-reviewer` (Opus) reviews it (`LAND`/`FIX`/`BLOCK`) before the coder lands.
 - Subagents have no channel to waldo: they take the conservative, reversible option and report it. A decision not covered by
   `DECISIONS.md` goes to waldo through the orchestrating session.
 - Safety for all of them: never start a real session, log in or out, or touch `~/.claude`, `~/.clauth` or the real `~/.claunes`.
