@@ -268,6 +268,43 @@ describe('refusals (B8, B9): nothing is copied, no record is added', () => {
   })
 })
 
+describe('a send during a handover', () => {
+  it('is refused, starts no process, and the source ends Done', async () => {
+    const h = setup()
+    const s = await limitedSession(h)
+    let release: (source: HandoverSource | undefined) => void = () => undefined
+    const gate = new Promise<HandoverSource | undefined>((resolve) => (release = resolve))
+    let first = true
+    h.handover.locate = async () => {
+      if (first) {
+        first = false
+        return SOURCE
+      }
+      return gate // the second locate runs after the source was stopped
+    }
+    const handover = h.manager.continueOnAccount(s.id, 'pb')
+    await flush()
+    await flush()
+    await expect(h.manager.send(s.id, 'one more thing')).rejects.toThrow('This session is being continued on another account. Wait for it to finish.')
+    release(SOURCE)
+    await handover
+    expect(h.runs).toHaveLength(1) // the refused send launched nothing
+    expect(get(h, s.id).status).toBe('done')
+  })
+
+  it('is possible again after a handover that failed', async () => {
+    const h = setup()
+    h.handover.copy = async () => {
+      throw new Error('copy failed')
+    }
+    const s = await limitedSession(h)
+    await expect(h.manager.continueOnAccount(s.id, 'pb')).rejects.toThrow('copy failed')
+    await h.manager.send(s.id, 'try again here')
+    expect(get(h, s.id).status).toBe('working')
+    expect(h.runs).toHaveLength(2) // the stopped process was replaced by a resume
+  })
+})
+
 describe('handoverPreview (B8)', () => {
   it('lists targets, source and bytes and writes nothing', async () => {
     const h = setup()

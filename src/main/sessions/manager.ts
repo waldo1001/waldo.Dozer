@@ -109,8 +109,13 @@ interface LiveSession {
   authReported: boolean
   /** Decision 90: the out-of-usage notice was already written for the current turn. */
   usageNoticed: boolean
-  /** Resolves when the `pump` of the latest run has returned (the stream ended, so the process is gone). */
+  /**
+   * Resolves when the `pump` of the latest run has returned: the message stream ended. After `close()` that means the process
+   * was signalled (SDK 0.3.318: `Query.close()` runs `performCleanup`, the iterator ends before `waitForExit`), not that it exited.
+   */
   pumpDone?: Promise<void>
+  /** Decision 90: a handover of this session is running; `send` is refused until it ends. */
+  handingOver: boolean
 }
 
 const TITLE_LENGTH = 80
@@ -219,7 +224,8 @@ export class SessionManager {
       staleResults: 0,
       launching: undefined,
       authReported: false,
-      usageNoticed: false
+      usageNoticed: false,
+      handingOver: false
     }
     if (empty) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
@@ -242,8 +248,10 @@ export class SessionManager {
 
   async send(id: SessionId, text: string, attachments: SendAttachment[] = []): Promise<void> {
     const live = this.require(id)
+    this.assertNotHandingOver(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
+    this.assertNotHandingOver(live) // a handover may have begun while the files were read
     const wasEmpty = live.summary.started === false
     if (!live.run) await this.ensureRun(live)
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
@@ -391,6 +399,10 @@ export class SessionManager {
 
   // ---- continuing on another account (decision 90) ----
 
+  private assertNotHandingOver(live: LiveSession): void {
+    if (live.handingOver) throw new Error('This session is being continued on another account. Wait for it to finish.')
+  }
+
   private handoverDeps(): HandoverDeps {
     if (!this.deps.handover) throw new Error('Continuing on another account is not available.')
     return this.deps.handover
@@ -441,9 +453,20 @@ export class SessionManager {
   async continueOnAccount(id: SessionId, targetProfileId: ProfileId): Promise<SessionSummary> {
     const handover = this.handoverDeps()
     const { live: sourceLive, summary: source } = this.handoverSubject(id)
+    if (sourceLive?.handingOver) throw new Error('This session is already being continued on another account.')
+    // From here to the end `send` is refused for the source, so nothing can start a process or append to the transcript.
+    if (sourceLive) sourceLive.handingOver = true
+    try {
+      return await this.handOver(handover, sourceLive, source, targetProfileId)
+    } finally {
+      if (sourceLive) sourceLive.handingOver = false
+    }
+  }
+
+  private async handOver(handover: HandoverDeps, sourceLive: LiveSession | undefined, source: SessionSummary, targetProfileId: ProfileId): Promise<SessionSummary> {
     const check = await this.handoverCheck(source, handover)
     if (check.blockedReason) throw new Error(check.blockedReason)
-    if (!sourceLive) throw new Error(`Unknown session ${id}`)
+    if (!sourceLive) throw new Error(`Unknown session ${source.id}`)
 
     const profile = this.deps.getProfile(targetProfileId)
     const account = this.accountFor(profile.accountId ?? null, profile.name) // decision 65: never ~/.claude
@@ -451,7 +474,8 @@ export class SessionManager {
     if (account.lastAuthState !== 'logged_in') throw new Error(`${account.label} is not logged in. Log in to it first.`)
     assertOffered(source.permissionMode)
 
-    // Stop the source and wait until its process is gone: the copy must see its last bytes.
+    // Stop the source and wait until its stream has ended. That means the process was signalled, not that it exited, so the
+    // copy reads what the transcript holds by now; a later append would only add to the source, which stays untouched.
     this.closeRun(sourceLive)
     let timer: ReturnType<typeof setTimeout> | undefined
     const timedOut = await Promise.race([
@@ -462,6 +486,8 @@ export class SessionManager {
     ])
     clearTimeout(timer)
     if (timedOut) throw new Error('Claude Code did not stop within 5 seconds. Try again.')
+    // Nothing may have revived the source meanwhile (a send that was already past its checks).
+    if (isBusy(sourceLive.summary.status) || sourceLive.launching || sourceLive.run) throw new Error('Stop the session first: it is still working.')
 
     const located = await handover.locate({ ...sourceLive.summary }, this.liveAccountOf(sourceLive.summary))
     if (!located) throw new Error('The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.')
@@ -499,7 +525,8 @@ export class SessionManager {
       staleResults: 0,
       launching: undefined,
       authReported: false,
-      usageNoticed: false
+      usageNoticed: false,
+      handingOver: false
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -897,7 +924,8 @@ export class SessionManager {
       staleResults: 0,
       launching: undefined,
       authReported: false,
-      usageNoticed: false
+      usageNoticed: false,
+      handingOver: false
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })

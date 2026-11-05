@@ -72,6 +72,19 @@ describe('locateHandoverSource: the archive', () => {
     expect(source?.bytes).toBe(main!.bytes + 3)
   })
 
+  it('plans one file per target path even when a moved home gives two source paths (highest version wins)', async () => {
+    const old = put(join(root, 'arch', 'old-main.jsonl'), 'older home, version 3')
+    const moved = put(join(root, 'arch', 'moved-main.jsonl'), 'new home, version 1')
+    const rows: ArchiveFileForHandover[] = [
+      { sourcePath: `/old/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: old, version: 3, compressed: false },
+      { sourcePath: `/new/home/accounts/A/claude/projects/-tmp-p/${ID}.jsonl`, archivePath: moved, version: 1, compressed: false }
+    ]
+    const source = await locateHandoverSource({ summary: { id: ID, projectPath: '/tmp/p' }, sourceAccount: undefined, sourceAccountId: 'A', archiveFiles: () => rows })
+    expect(source?.files).toHaveLength(1)
+    expect(source?.files[0]).toMatchObject({ relPath: `projects/-tmp-p/${ID}.jsonl`, from: old })
+    expect(source?.bytes).toBe('older home, version 3'.length)
+  })
+
   it('is used when the source account is deleted (no account at all)', async () => {
     const rows = archived()
     const source = await locateHandoverSource({ summary: { id: ID, projectPath: '/tmp/p' }, sourceAccount: undefined, sourceAccountId: 'A', archiveFiles: () => rows })

@@ -79,15 +79,17 @@ function relPathOf(sourcePath: string, id: SessionId): string | undefined {
 }
 
 async function fromArchive(id: SessionId, rows: ArchiveFileForHandover[]): Promise<HandoverSource | undefined> {
+  // One entry per TARGET path: a moved CLAUNES_HOME gives the same file two source paths, and two writes to one target
+  // must never be planned. The highest version wins.
   const newest = new Map<string, ArchiveFileForHandover>()
   for (const row of rows) {
-    const known = newest.get(row.sourcePath)
-    if (!known || row.version > known.version) newest.set(row.sourcePath, row)
-  }
-  const files: HandoverFile[] = []
-  for (const row of newest.values()) {
     const relPath = relPathOf(row.sourcePath, id)
     if (!relPath) continue
+    const known = newest.get(relPath)
+    if (!known || row.version > known.version) newest.set(relPath, row)
+  }
+  const files: HandoverFile[] = []
+  for (const [relPath, row] of newest) {
     const bytes = await size(row.archivePath)
     if (bytes === undefined) continue
     files.push({ relPath, from: row.archivePath, gz: row.compressed || row.archivePath.endsWith('.gz'), bytes })

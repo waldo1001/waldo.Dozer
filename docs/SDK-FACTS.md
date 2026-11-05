@@ -333,3 +333,6 @@ probe session had none), and a source session that is still running while it is 
 - P-B: a source session that ran a subagent (`Agent` tool) has `<id>/subagents/`; copied with the transcript, the folder is
   byte-identical in the target (sha-256 over every file) and the resumed turn on the target succeeds. No `tool-results/`
   folder appeared in that session (not forced; it is copied the same way when present).
+- `Query.close()` (SDK 0.3.318, `performCleanup`) signals the process; the message iterator ends before `waitForExit`. So "the stream ended" means
+  the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
+  end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
