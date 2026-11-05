@@ -295,7 +295,9 @@ export class SessionManager {
     const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     const wasEmpty = live.summary.started === false
-    if (live.launching || !live.run) await this.ensureRun(live) // a launch in progress (start of a Resume) is joined, not repeated
+    // Belt and braces: a launch in progress is joined even in the tick between `live.run` being set and `launching` being cleared.
+    // (The one process and the message order of a Resume come from `start` setting `launching` and awaiting it first.)
+    if (live.launching || !live.run) await this.ensureRun(live)
     this.assertNoHandoverSince(live, epoch) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
