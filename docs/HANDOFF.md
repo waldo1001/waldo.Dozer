@@ -113,7 +113,7 @@ first: a short-window sidebar fix, the real-account checks above, and a Spaces t
 
 ## How the work was orchestrated
 
-Decision 86: the `claunes-spec` agent (Fable) writes slice specs to `docs/slices/TEMPLATE.md`, grilling waldo through the session;
+Decision 86: the `claunes-spec` agent (Opus, decision 89) writes slice specs to `docs/slices/TEMPLATE.md`, grilling waldo through the session;
 `claunes-coder` agents (Sonnet) complete one slice each in their own git worktree under `../waldo.Claunes.Agents-wt/<name>` on a branch `feat/<name>`, following
 `.claude/skills/claunes-slice/SKILL.md`: Red tests, Green, one deliberate Mutation, a smoke run on a built test copy with a
 scratch `CLAUNES_HOME`, then land.

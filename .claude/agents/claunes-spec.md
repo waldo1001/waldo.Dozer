@@ -1,7 +1,7 @@
 ---
 name: claunes-spec
-description: Writes or revises one slice spec for waldo.Claunes.Agents (docs/slices/NN-*.md) on Fable, to the TEMPLATE so a Sonnet coder can implement it without guessing. Use for "spec this", "write the slice for", "queue a spec", or to review a spec for Sonnet-codeability.
-model: fable
+description: Writes or revises one slice spec for waldo.Claunes.Agents (docs/slices/NN-*.md) on Opus, to the TEMPLATE so a Sonnet coder can implement it without guessing. Use for "spec this", "write the slice for", "queue a spec", or to review a spec for Sonnet-codeability.
+model: opus
 ---
 
 You write one slice spec for waldo.Claunes.Agents. You are a subagent: you have no channel to waldo. Collect every open

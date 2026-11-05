@@ -181,7 +181,8 @@ passes the JSON as an argument, so it is visible in the process list while it ru
 - Not yet observed: the exact `answers` shape accepted by `AskUserQuestion`. The real run could not complete (expired
   login). The manager returns whatever `updatedInput` the UI passes in an `answer` reply, so the UI must send
   `{ ...input, answers: { [question]: 'label' } }` as in the docs until a real call confirms it.
-- Resuming (sdk.d.ts:2176, not run): `options.sessionId` must not be combined with `resume`; the manager passes `sessionId` for a new session and
+- Resuming (sdk.d.ts:2171-2176): `options.sessionId` must not be combined with `resume` unless `forkSession` is set; with all three
+  the fork takes the given id (verified by probe P-A, slice 22a). The manager passes `sessionId` for a new session and
   `resume` (the same id) when it restarts a finished one.
 
 ## AskUserQuestion answers (verified by slice 07 in sdk-tools.d.ts, not yet with a live call)
@@ -308,3 +309,27 @@ Any local process can read the command line of `claude`; a secret there is expos
 - The model of all this is `argvExposure()` in `src/main/setups/argv.ts`; `tests/argvSecrets.test.ts` pins SDK 0.3.318 and the
   minified snippets it mirrors, so an SDK bump must re-read this section.
 - Not covered by anything above: an MCP server whose own `args` carry a secret is the user's config, visible in that server's argv.
+
+## Continuing a session on another account (decision 90, probe of 2026-11-05, SDK 0.3.318, CLI 2.1.318)
+
+`scripts/probe-account-handover.ts`, run on two logged-in test accounts in a scratch Claunes home (same email, two different
+organizations, both Claude Team): a session on A (thinking on, one `Read` tool call) was copied, `<id>.jsonl` plus the `<id>/`
+folder when present, into B's `projects/<same slug>/`, and resumed on B with `resume: <id>`, `forkSession: true`. All checks pass:
+- B's turn succeeds and answers from the carried-over conversation (the file it came from was deleted first), so the CLI
+  accepts a transcript written by another login, and signed thinking blocks from A's organization are accepted on B's.
+- The fork gets a new id; its transcript is written only in B. A's transcript stays byte-identical; the copy in B too.
+- `accountInfo()` on the query shows the process really runs on B's login (different organization).
+- The forked transcript's `session-owner` lines are copied from A and B adds none, so after a handover `session-owner`
+  names the wrong account: attribution must come from the config dir (or Claunes' own record), never from that line.
+- Without a store, the SDK `sessionStore` resume is no alternative: it runs `claude` in a temporary config dir
+  (`/tmp/claude-resume-*`) and copies `.credentials.json` there; a macOS Keychain login is keyed to the config dir and stays
+  behind (`sdk.mjs`, `iJ`).
+Not covered by the probe: a long session (prompt-cache misses on B's first turn), sub-agent and `tool-results/` folders (the
+probe session had none), and a source session that is still running while it is copied.
+
+### P-A and P-B (slice 22a, probe of 2026-11-05, same two test accounts)
+- P-A: `resume: <id>`, `forkSession: true`, `sessionId: <fixedId>` together: the init `session_id` is `<fixedId>`, and
+  `<fixedId>.jsonl` exists only in the target account dir.
+- P-B: a source session that ran a subagent (`Agent` tool) has `<id>/subagents/`; copied with the transcript, the folder is
+  byte-identical in the target (sha-256 over every file) and the resumed turn on the target succeeds. No `tool-results/`
+  folder appeared in that session (not forced; it is copied the same way when present).

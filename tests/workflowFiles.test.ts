@@ -12,7 +12,7 @@ const frontmatter = (text: string): Record<string, string> => {
 
 describe('development harness roles', () => {
   it.each([
-    ['claunes-spec', 'fable'],
+    ['claunes-spec', 'opus'],
     ['claunes-coder', 'sonnet'],
     ['claunes-reviewer', 'opus']
   ])('agent %s runs on %s', (name, model) => {

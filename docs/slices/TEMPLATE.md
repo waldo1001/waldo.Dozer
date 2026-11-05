@@ -1,6 +1,6 @@
 # Slice NN: <name>
 
-<!-- Written by the claunes-spec agent (Fable). A spec is done when a Sonnet session can code it without asking anything
+<!-- Written by the claunes-spec agent (Opus). A spec is done when a Sonnet session can code it without asking anything
      that DECISIONS.md does not answer. Every section below is required; delete this comment. -->
 
 Wave or `queued` / `now`. Depends on: <slices>. Decisions: <numbers>. Owns: <files, exact paths or globs>.
