@@ -213,8 +213,36 @@ export type ContentBlock =
   | { type: 'thinking'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
 
+/**
+ * Decision 77 (add-only): a space is a project folder. Built from the distinct project paths of ALL sessions in the
+ * database (Claunes sessions, archive imports, sessions from outside) plus the projects table.
+ */
+export interface Space {
+  /** Absolute folder path; the identity of the space. */
+  path: string
+  /** Folder basename. */
+  name: string
+  /** Newest start or end of any session in the space (the stored last use when there are none); `''` when unknown. */
+  lastActivityAt: IsoDate
+  /** The profile to preselect for "+": the one last used to start a session here, else the newest Claunes session's; null when unknown or that profile is deleted. */
+  lastProfileId: ProfileId | null
+  /** Live Claunes sessions (not done), newest activity first. */
+  active: SessionSummary[]
+  /** Decision 78: done Claunes sessions and history (imported or external, `origin !== 'claunes'`), newest first, at most 50. */
+  done: SessionSummary[]
+  /** How many done and history sessions the space has in total; more than `done.length` when the list was cut at 50. */
+  historyCount: number
+  /** Decision 78: hidden by the user; listed under "Hidden spaces". */
+  hidden: boolean
+}
+
 export interface ArchiveSearchQuery {
   text: string
+  /**
+   * Add-only: with empty `text`, the query lists sessions (newest first) instead of searching, when `projectPath` or
+   * `sessionIds` narrows it; hits then have an empty snippet. With neither, empty text returns nothing.
+   */
+  sessionIds?: SessionId[]
   profileIds?: ProfileId[]
   /** Slice 14a (add-only): archive filter by account. */
   accountIds?: AccountId[]
@@ -322,6 +350,11 @@ export interface ClaunesApi {
     recentProjects(): Promise<string[]>
     /** Slice 08: native folder picker (dialog.showOpenDialog in main); null when cancelled. */
     pickFolder(): Promise<string | null>
+    /** Decisions 77, 78: every project folder with its active sessions, Done and history group, remembered profile, newest activity first. Hidden spaces are included, flagged. */
+    spaces(): Promise<Space[]>
+    /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
+    hideSpace(path: string): Promise<void>
+    unhideSpace(path: string): Promise<void>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>
