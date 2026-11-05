@@ -2,7 +2,7 @@ import type { Account, AccountId, AccountStatus, ProfileId } from '../../shared/
 import { log as defaultLog } from '../platform/log'
 import { cliRunner, type CliRunner } from '../platform/cli'
 import { buildSessionEnv } from '../profiles/env'
-import { login, logout } from './login'
+import { logout, startLogin, validateLoginCode, type LoginRun } from './login'
 import { startAuthMonitor, type AuthMonitor, type AuthMonitorOptions } from './monitor'
 import { checkAccount } from './status'
 import { settingsWarnings } from './warnings'
@@ -29,7 +29,15 @@ export interface AuthServiceOptions {
 
 export interface AuthService {
   status(accountId: AccountId): Promise<AccountStatus>
+  /** One login per account: while one runs, every call returns that same promise and starts no process. */
   login(accountId: AccountId): Promise<AccountStatus>
+  /**
+   * Kills the running login (SIGTERM, SIGKILL after 3 s) and resolves once it is gone. The pending `login` resolves with
+   * `cancelled: true` and the last known state; nothing is recorded. Does nothing when no login runs.
+   */
+  cancelLogin(accountId: AccountId): Promise<void>
+  /** Writes a pasted code (plus a newline) to the stdin of the running login. Throws for an invalid code or when none runs. */
+  submitLoginCode(accountId: AccountId, code: string): Promise<void>
   logout(accountId: AccountId): Promise<void>
   /** The user has seen the account-change warning (decision 40); clears it for good. */
   acknowledgeAccountChange(accountId: AccountId): Promise<void>
@@ -41,6 +49,7 @@ export interface AuthService {
    */
   markNeedsLogin(id: AccountId | ProfileId): void
   getLastStatus(accountId: AccountId): AccountStatus | null
+  /** Stops the monitor and kills every running login process (SIGKILL, at once): called on quit. */
   stop(): void
 }
 
@@ -78,7 +87,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     onError: (accountId, error) => log('warn', 'auth', 'status check failed', { accountId, error: error instanceof Error ? error.message : String(error) })
   })
 
-  const logins = new Map<AccountId, Promise<AccountStatus>>()
+  const logins = new Map<AccountId, { run: LoginRun; promise: Promise<AccountStatus> }>()
 
   return {
     async status(accountId) {
@@ -87,21 +96,52 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       if (!status) throw new Error(`Status check failed for account ${accountId}`)
       return status
     },
-    async login(accountId) {
-      const account = find(accountId)
+    // Not async: a second caller must get the very same promise, and the check-and-set below must not yield in between.
+    login(accountId) {
+      let account: Account
+      try {
+        account = find(accountId)
+      } catch (error) {
+        return Promise.reject(error)
+      }
       const running = logins.get(account.id)
-      if (running) return running
+      if (running) return running.promise
       log('info', 'auth', 'login started', { accountId })
-      const pending = login(account, deps(account), (text) => options.emitOutput(account.id, text))
+      const run = startLogin(account, deps(account), (text) => options.emitOutput(account.id, text))
+      const promise = run.done
         .then((status) => {
+          if (status.cancelled) {
+            // Not an outcome: the account keeps the state it had, and nothing is persisted or emitted.
+            log('info', 'auth', 'login cancelled', { accountId })
+            const last = monitor.getLastStatus(account.id)
+            return last ? { ...last, cancelled: true } : status
+          }
           if (status.state === 'logged_in') forced.delete(account.id)
           monitor.record(account, status)
           log('info', 'auth', 'login finished', { accountId, state: status.state })
           return status
         })
-        .finally(() => logins.delete(account.id))
-      logins.set(account.id, pending)
-      return pending
+        .finally(() => {
+          if (logins.get(account.id)?.run === run) logins.delete(account.id)
+        })
+      logins.set(account.id, { run, promise })
+      return promise
+    },
+    async cancelLogin(accountId) {
+      const account = find(accountId)
+      const running = logins.get(account.id)
+      if (!running) return
+      log('info', 'auth', 'login cancel requested', { accountId })
+      running.run.cancel()
+      await running.promise.catch(() => undefined)
+    },
+    async submitLoginCode(accountId, code) {
+      const account = find(accountId)
+      const clean = validateLoginCode(code)
+      const running = logins.get(account.id)
+      if (!running) throw new Error('No login is running for this account.')
+      running.run.submitCode(clean)
+      log('info', 'auth', 'login code submitted', { accountId })
     },
     async logout(accountId) {
       const account = find(accountId)
@@ -134,6 +174,9 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       })
     },
     getLastStatus: (accountId) => monitor.getLastStatus(accountId),
-    stop: () => monitor.stop()
+    stop() {
+      monitor.stop()
+      for (const { run } of logins.values()) run.kill()
+    }
   }
 }

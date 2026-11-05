@@ -3,7 +3,9 @@ import { app, BrowserWindow, shell } from 'electron'
 import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
-import { startAuthService } from './ipc/auth'
+import { getAuthService, startAuthService } from './ipc/auth'
+import { killLoginsOnQuit } from './auth/quit'
+import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
@@ -60,6 +62,8 @@ registerAllIpc()
 // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
 getDb()
 app.on('will-quit', () => closeDb())
+// A running `claude auth login` never outlives the app (auth/quit.ts).
+killLoginsOnQuit(app, process, getAuthService)
 
 // Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
 // read-only source now: there is no default profile to adopt and no link to repair.
@@ -80,7 +84,15 @@ void app.whenReady().then(async () => {
     log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
   }
   void getLoginShellPath()
+  // Smoke tests only: CLAUNES_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
+  let cli = cliRunner
+  if (process.env['CLAUNES_FAKE_LOGIN'] === '1') {
+    const { createFakeLoginCli } = await import('./auth/devFakeLogin')
+    cli = createFakeLoginCli(cliRunner)
+    log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
+  }
   startAuthService({
+    cli,
     accounts: () => getProfileStore().listAccounts(),
     accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
     persist: (accountId, fields) => {

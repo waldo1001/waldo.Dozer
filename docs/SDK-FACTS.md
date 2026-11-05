@@ -47,8 +47,33 @@ in only with `CLAUDE_CONFIG_DIR=$HOME/.claude` set (decision 41).
 | Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json` |
 | Version | `claude --version` | `2.1.318 (Claude Code)` |
 
-`auth login` needs a TTY-less run to still open the browser; spawn it with the session env and no stdin.
-If it waits for a pasted code, Claunes shows the stdout to the user (slice 03).
+### Login output and stdin (verified 2026-11-05, CLI 2.1.318)
+
+Read, not run: `claude auth login --help` (options `--claudeai`, `--console`, `--email <email>`, `--sso`; nothing about stdin), the
+authentication page at code.claude.com (browser login, "If the browser doesn't open automatically, press `c` to copy the login URL",
+"If your browser shows a login code instead of redirecting back after you sign in, paste it into the terminal at the
+`Paste code here if prompted` prompt"), and the JavaScript of the `authLogin` handler, which is stored as plain text inside the
+binary (`strings -a .../claude-agent-sdk-darwin-arm64/claude`, search `Paste code here if prompted`). No real login was started.
+
+- Output, with stdout and stdin piped (not a TTY): `Opening browser to sign in…` newline, then
+  `If the browser didn't open, visit: <url>` newline, then `Paste code here if prompted > ` WITHOUT a newline (a prompt).
+  On success `Login successful.` and exit 0. The URL is the first `https://` URL in the output (an `https://claude.ai/oauth/authorize?...` link
+  with the OAuth state in its query). It is written through a hyperlink helper that only wraps it in an OSC 8 escape when stdout is a TTY
+  or the terminal is detected as supporting links; with a pipe it is plain text. `extractSignInUrl` (src/shared/loginUrl.ts) strips
+  escapes anyway.
+- stdin: the handler opens `readline` on `process.stdin` before the flow starts, whatever the stdin kind. Each line is split at `#`
+  (`code#state`); a line without both parts prints `Invalid code. Please make sure the full code was copied.` to stderr and the
+  login keeps waiting; a valid line is handed to the OAuth flow (`handleManualAuthCodeInput`) and finishes the login without the
+  browser callback. So the code the browser shows has the form `code#state` and is accepted as ONE line on stdin. Claunes writes
+  `code\n` and nothing else.
+- stdin closing (EOF) does not end the login unless stdin is a TTY whose local callback listener could not start (then it fails with
+  "Input ended before a code was pasted", exit 130). With `stdio: 'ignore'` the CLI therefore still ran, but no code could ever reach it.
+- A login that nobody ends keeps running (a callback listener and the flow wait for the browser): it is NOT tied to the parent. Two
+  `claude auth login --claudeai` processes were found orphaned (parent pid 1) after app restarts, each started by a separate run of the
+  app (log lines "login started" 70 s apart, each right after an app start); they are why Claunes kills its login process on cancel,
+  on closing the sheet and on quit.
+- Not verified (needs a real login): that the browser really shows `code#state` for an account that cannot be redirected back, and what
+  the CLI prints on a successful manual code. The fake used by the smoke test (`CLAUNES_FAKE_LOGIN=1`) follows the strings above.
 
 ## Config files per config dir
 

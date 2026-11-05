@@ -13,7 +13,7 @@ export interface CliResult {
 export interface CliRunner {
   /** Runs the bundled `claude` with the given env (already scrubbed) and waits for it. Never throws on non-zero exit. */
   run(args: string[], env: Record<string, string>, options?: { timeoutMs?: number; cwd?: string }): Promise<CliResult>
-  /** Starts a long-running command (e.g. auth login) and returns the process for the caller to watch. */
+  /** Starts a long-running command (e.g. auth login) and returns the process for the caller to watch. stdin is a pipe: the caller writes to it (a pasted login code) or leaves it open. */
   start(args: string[], env: Record<string, string>, options?: { cwd?: string }): ChildProcess
 }
 
@@ -36,6 +36,6 @@ export const cliRunner: CliRunner = {
     })
   },
   start(args, env, options = {}) {
-    return spawn(bundledClaudePath(), args, { env, cwd: options.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    return spawn(bundledClaudePath(), args, { env, cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
   }
 }

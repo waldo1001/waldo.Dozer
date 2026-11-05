@@ -21,6 +21,8 @@ function api(overrides: { busy?: boolean } = {}) {
     status: vi.fn(async () => status),
     login: vi.fn(async () => ({ ...status, state: 'logged_in' as const })),
     logout: vi.fn(async () => undefined),
+    cancelLogin: vi.fn(async () => undefined),
+    submitLoginCode: vi.fn(async () => undefined),
     acknowledgeAccountChange: vi.fn(async () => undefined)
   }
   const trashed: string[] = []
@@ -91,5 +93,17 @@ describe('accounts IPC handlers (decision 62)', () => {
   it('mcpServers lists names only', async () => {
     const { accounts, mcp } = api()
     expect(await accounts.mcpServers()).toEqual(mcp)
+  })
+
+  it('cancelLogin and submitLoginCode pass a validated id (and the code) to the auth service', async () => {
+    const { accounts, auth } = api()
+    await accounts.cancelLogin('a1')
+    await accounts.submitLoginCode('a1', 'abc#def')
+    expect(auth.cancelLogin).toHaveBeenCalledWith('a1')
+    expect(auth.submitLoginCode).toHaveBeenCalledWith('a1', 'abc#def')
+    await expect(accounts.cancelLogin('')).rejects.toThrow(/Invalid account id/)
+    await expect(accounts.submitLoginCode(42 as unknown as string, 'x')).rejects.toThrow(/Invalid account id/)
+    await expect(accounts.submitLoginCode('a1', 7 as unknown as string)).rejects.toThrow()
+    expect(auth.submitLoginCode).toHaveBeenCalledTimes(1)
   })
 })

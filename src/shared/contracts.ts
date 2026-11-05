@@ -105,6 +105,8 @@ export interface AccountStatus {
   accountChanged: boolean
   /** Health-check warnings, e.g. an apiKeyHelper in shared settings (docs/SDK-FACTS.md, "Auth precedence"). */
   warnings: string[]
+  /** `accounts.login` only: true when the login was cancelled (`cancelLogin`, or the app quitting). Then `state` is the last known one, never `error`. */
+  cancelled?: boolean
 }
 
 export type SessionStatus = 'working' | 'waiting' | 'idle' | 'error' | 'interrupted' | 'done'
@@ -280,6 +282,10 @@ export interface ClaunesApi {
     status(id: AccountId): Promise<AccountStatus>
     /** Starts `claude auth login --claudeai` in the account's config dir; output arrives as `account:auth-output`. */
     login(id: AccountId): Promise<AccountStatus>
+    /** Kills the running login of the account (SIGTERM, SIGKILL after 3 s); the pending `login` resolves with `cancelled: true`. Does nothing when no login runs. */
+    cancelLogin(id: AccountId): Promise<void>
+    /** Writes a code the browser showed to the stdin of the running login. At most 512 characters, no control characters; throws when no login runs. */
+    submitLoginCode(id: AccountId, code: string): Promise<void>
     logout(id: AccountId): Promise<void>
     acknowledgeAccountChange(id: AccountId): Promise<void>
     /** Decision 63: the MCP servers a profile can select. */

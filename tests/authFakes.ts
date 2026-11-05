@@ -76,13 +76,31 @@ export class FakeCli implements CliRunner {
 export class FakeChild extends EventEmitter {
   readonly stdout = new PassThrough()
   readonly stderr = new PassThrough()
+  readonly stdin = new PassThrough()
+  /** Everything written to stdin so far. */
+  written = ''
+  /** The signal of every kill() call (a bare kill() counts as SIGTERM). */
+  readonly signals: string[] = []
   killed = false
-  kill(): boolean {
+  /** When true, SIGTERM is ignored (only SIGKILL ends the process). */
+  stubborn = false
+
+  constructor() {
+    super()
+    this.stdin.setEncoding('utf8')
+    this.stdin.on('data', (chunk: string) => {
+      this.written += chunk
+    })
+  }
+
+  kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
+    this.signals.push(String(signal))
+    if (this.stubborn && signal !== 'SIGKILL') return true
     this.killed = true
     this.stdout.end()
     this.stderr.end()
-    this.emit('exit', null, 'SIGTERM')
-    this.emit('close', null, 'SIGTERM')
+    this.emit('exit', null, String(signal))
+    this.emit('close', null, String(signal))
     return true
   }
   finish(code: number): void {

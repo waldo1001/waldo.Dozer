@@ -554,6 +554,32 @@ select:focus-visible,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.signin-url-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.signin-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.signin-url code {
+  flex: 1;
+  min-width: 0;
+  max-height: 3.4em;
+  overflow: auto;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--hover);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.signin-url input {
+  flex: 1;
+  min-width: 0;
+}
 .account-confirm {
   display: flex;
   flex-direction: column;

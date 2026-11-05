@@ -28,7 +28,7 @@ config dir `~/.claunes/accounts/<id>/claude` (created empty; `claude` itself wri
 `.claude.json` there, Claunes writes nothing else). A **profile** is a named setup attached to one account
 (`Profile.accountId`); several profiles may share an account. `~/.claude` is only the read-only setup source.
 
-- `window.claunes.accounts.{list,create,update,delete,status,login,logout,acknowledgeAccountChange,mcpServers}`.
+- `window.claunes.accounts.{list,create,update,delete,status,login,cancelLogin,submitLoginCode,logout,acknowledgeAccountChange,mcpServers}`.
   `status` runs `claude auth status --json` with the account's config dir (`needs_login` for a fresh one); login output streams as
   `account:auth-output`, status changes as `account:auth`. A monitor re-checks every account at start and every 15 minutes.
 - `profiles.create/update` take `accountId` (null = not attached yet; sessions refuse an unattached profile) and `mcpServerNames`.
@@ -73,6 +73,18 @@ waits for you), "+" to add one. Drag the edge to resize (200..400 px, remembered
 
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add an account with "+" (not "Add and log in": that really starts a login),
 create profiles, press Cmd+N.
+
+## Login: one at a time, cancel, pasted code (fix/login-flow)
+
+- One login per account: while `claude auth login --claudeai` runs for an account, `accounts.login(id)` returns that same promise and starts
+  nothing. The login sheet can be closed or cancelled: **Cancel** (or closing the sheet) kills the process (`accounts.cancelLogin(id)`, SIGTERM,
+  SIGKILL after 3 s) and the sheet goes back to the start with "Login cancelled."; the account keeps the state it had. Quitting the app kills
+  a running login too (`will-quit`, and `exit`), so a restart never leaves a login behind that makes a second browser tab.
+- The sheet shows the **sign-in address** from the CLI output as a line with a Copy button (open it in another browser), and always a
+  **Paste code** field (`accounts.submitLoginCode(id, code)`, at most 512 characters, no control characters): only needed when claude.ai
+  shows a code instead of returning to the app. Details of what the CLI prints and reads: `docs/SDK-FACTS.md`, "Login output and stdin".
+- Try it without a real login: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1 npm run dev`; Log in then runs a local script
+  (prints a URL and the prompt, exits when it reads a line). `pgrep -f claunes-fake-login` shows it.
 
 ## Account status and login
 

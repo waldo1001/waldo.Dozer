@@ -52,6 +52,11 @@ export function errorStatus(deps: Pick<AuthDeps, 'now' | 'settingsWarnings'>, me
   }
 }
 
+/** A status that claims nothing (state `unknown`); the carrier of a cancelled login, which the service swaps for the last known one. */
+export function neutralStatus(deps: Pick<AuthDeps, 'now'>): AccountStatus {
+  return { state: 'unknown', email: null, organization: null, subscriptionType: null, checkedAt: (deps.now ?? (() => new Date()))().toISOString(), accountChanged: false, warnings: [] }
+}
+
 /**
  * Decision 17/18/40 (per account since decision 62). NOTE (observed, CLI 2.1.318): a logged-out `auth status --json` prints valid JSON and exits 1,
  * so the JSON wins over the exit code; `error` is only for output that is not the status JSON.
