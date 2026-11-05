@@ -14,7 +14,7 @@ const values = (overrides: Partial<ProfileFormValues> = {}): ProfileFormValues =
   defaultPermissionMode: 'default',
   ...overrides
 })
-const others = [makeProfile({ id: 'x', name: 'Dynex' }), makeProfile({ id: 'y', name: 'Test-Y', shareFromId: 'x' })]
+const others = [makeProfile({ id: 'x', name: 'Test-D' }), makeProfile({ id: 'y', name: 'Test-Y', shareFromId: 'x' })]
 
 describe('validateProfileForm', () => {
   it('accepts a good form', () => {
@@ -28,8 +28,8 @@ describe('validateProfileForm', () => {
   })
 
   it('name: unique among profiles, ignoring case, but not against itself when editing', () => {
-    expect(validateProfileForm(values({ name: 'dynex' }), others, null).name).toMatch(/already exists/)
-    expect(validateProfileForm(values({ name: 'Dynex' }), others, 'x').name).toBeUndefined()
+    expect(validateProfileForm(values({ name: 'test-d' }), others, null).name).toMatch(/already exists/)
+    expect(validateProfileForm(values({ name: 'Test-D' }), others, 'x').name).toBeUndefined()
   })
 
   it('color must look like #rrggbb', () => {
@@ -52,7 +52,7 @@ describe('validateProfileForm', () => {
   })
 
   it('a profile that others share from cannot itself share (no chains)', () => {
-    expect(validateProfileForm(values({ name: 'Dynex', shareFromId: 'y' }), others, 'x').shareFromId).toBeDefined()
+    expect(validateProfileForm(values({ name: 'Test-D', shareFromId: 'y' }), others, 'x').shareFromId).toBeDefined()
   })
 
   it('bypassPermissions is refused', () => {

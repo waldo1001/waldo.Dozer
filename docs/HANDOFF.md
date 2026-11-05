@@ -2,7 +2,7 @@
 
 All 12 MVP slices are on main. It has run end to end only on the fake SDK. No real conversation has completed.
 
-## Do this first: restore clauth, then create the Dynex profile
+## Do this first: restore clauth, then create your first profile
 
 1. `~/.claude/.credentials.json`, the symlink clauth made to `~/.clauth/profiles/dynex/credentials.json`, is gone.
    That target file is still there and untouched. `clauth which` says `unknown`, and `~/.claude` reads as logged out.
@@ -11,9 +11,9 @@ All 12 MVP slices are on main. It has run end to end only on the fake SDK. No re
    logged out and the link was gone. Cause not established; Claunes code never touches this file or `~/.clauth`.
 3. Restore it with clauth (for example `clauth switch dynex`) or a new login, then check your terminal `claude` works.
 4. Decision 60 settled how Claunes treats the folder: `~/.claude` is now a source-only profile named "~/.claude".
-   Claunes never runs sessions, logins or status checks on it. Then, in the app: on the home view press **Create your Dynex
-   profile** (prefilled: sharing everything from ~/.claude, telemetry off), **log in**, and **confirm the account** shown is the
-   Dynex one.
+   Claunes never runs sessions, logins or status checks on it. Then, in the app: on the home view press **Create your first
+   profile** (the form opens empty with everything shared from ~/.claude and telemetry off), name it after the account (for
+   example Dynex), **log in**, and **confirm the account** shown is the right one.
 
 ## Then try it
 

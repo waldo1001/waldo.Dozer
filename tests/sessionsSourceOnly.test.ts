@@ -3,8 +3,8 @@ import type { SessionSummary } from '../src/shared/contracts'
 import { createHarness, makeProfile } from './fakes/sessionsHarness'
 
 const terminal = makeProfile({ id: 'term', name: '~/.claude', isDefault: true, sessionsAllowed: false, configDir: '/tmp/claunes-test/fake-dot-claude' })
-const dynex = makeProfile({ id: 'dynex', name: 'Dynex' })
-const harness = () => createHarness([terminal, dynex])
+const testD = makeProfile({ id: 'test-d', name: 'Test-D' })
+const harness = () => createHarness([terminal, testD])
 
 const stored = (over: Partial<SessionSummary>): SessionSummary => ({
   id: 'old-1', profileId: 'term', projectPath: '/tmp/p', title: 'Old session', titleSource: 'first_message', origin: 'claunes', status: 'idle', waitingKind: null,
@@ -43,8 +43,8 @@ describe('SessionManager and a source-only profile (decision 60)', () => {
 
   it('an ordinary profile in the same manager still works', async () => {
     const h = harness()
-    const s = await h.manager.start({ profileId: 'dynex', projectPath: '/tmp/p', firstMessage: 'hello' })
-    expect(s.profileId).toBe('dynex')
+    const s = await h.manager.start({ profileId: 'test-d', projectPath: '/tmp/p', firstMessage: 'hello' })
+    expect(s.profileId).toBe('test-d')
     expect(h.runs).toHaveLength(1)
   })
 })

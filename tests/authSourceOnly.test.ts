@@ -5,7 +5,7 @@ import type { AccountStatus, Profile } from '../src/shared/contracts'
 import { FakeCli, makeProfile } from './authFakes'
 
 const terminal = makeProfile({ id: 'term', name: '~/.claude', isDefault: true, sessionsAllowed: false, configDir: '/tmp/claunes-test/fake-dot-claude' })
-const dynex = makeProfile({ id: 'dynex', name: 'Dynex', configDir: '/tmp/claunes-test/dynex/claude' })
+const testD = makeProfile({ id: 'test-d', name: 'Test-D', configDir: '/tmp/claunes-test/test-d/claude' })
 
 function status(email: string | null): AccountStatus {
   return { state: 'logged_in', email, organization: null, subscriptionType: null, checkedAt: '2026-11-05T10:00:00.000Z', accountChanged: false, warnings: [] }
@@ -19,15 +19,15 @@ describe('auth monitor and a source-only profile (decision 60)', () => {
     const check = vi.fn(async (p: Profile) => status(`${p.id}@example.com`))
     const onStatus = vi.fn()
     const persist = vi.fn()
-    const monitor = startAuthMonitor({ profiles: () => [terminal, dynex], check, onStatus, persist })
+    const monitor = startAuthMonitor({ profiles: () => [terminal, testD], check, onStatus, persist })
     await vi.advanceTimersByTimeAsync(0)
     await vi.advanceTimersByTimeAsync(30 * 60_000)
     expect(await monitor.recheck('term')).toBeNull()
     await monitor.checkAll()
-    expect(check.mock.calls.every((c) => c[0].id === 'dynex')).toBe(true)
+    expect(check.mock.calls.every((c) => c[0].id === 'test-d')).toBe(true)
     expect(check.mock.calls.length).toBeGreaterThan(0)
-    expect(onStatus.mock.calls.every((c) => c[0] === 'dynex')).toBe(true)
-    expect(persist.mock.calls.every((c) => c[0] === 'dynex')).toBe(true)
+    expect(onStatus.mock.calls.every((c) => c[0] === 'test-d')).toBe(true)
+    expect(persist.mock.calls.every((c) => c[0] === 'test-d')).toBe(true)
     expect(monitor.getLastStatus('term')).toBeNull()
     monitor.stop()
   })
@@ -42,7 +42,7 @@ describe('auth service and a source-only profile (decision 60)', () => {
     const persist = vi.fn()
     const emitStatus = vi.fn()
     const log = vi.fn()
-    const service = createAuthService({ profiles: () => [terminal, dynex], persist, emitStatus, emitOutput: vi.fn(), cli, baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' }, log, interval: 3_600_000 })
+    const service = createAuthService({ profiles: () => [terminal, testD], persist, emitStatus, emitOutput: vi.fn(), cli, baseEnv: { HOME: '/Users/t', PATH: '/usr/bin' }, log, interval: 3_600_000 })
     return { cli, persist, emitStatus, log, service }
   }
   const configDirsRun = (cli: FakeCli) => cli.runs.map((r) => r.env['CLAUDE_CONFIG_DIR'])
@@ -55,7 +55,7 @@ describe('auth service and a source-only profile (decision 60)', () => {
     expect(await service.recheck('term')).toBeNull()
     expect(service.getLastStatus('term')).toBeNull()
     expect(configDirsRun(cli)).not.toContain(terminal.configDir)
-    expect(configDirsRun(cli)).toContain(dynex.configDir) // the other profile is still checked
+    expect(configDirsRun(cli)).toContain(testD.configDir) // the other profile is still checked
     expect(persist.mock.calls.every((c) => c[0] !== 'term')).toBe(true)
     expect(emitStatus.mock.calls.every((c) => c[0] !== 'term')).toBe(true)
     service.stop()

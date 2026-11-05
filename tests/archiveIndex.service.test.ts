@@ -20,19 +20,19 @@ function transcript(id: string, word: string): string {
 
 describe('archiveRoots and the default profile', () => {
   const profiles = () => [
-    { id: 'dynex', configDir: '/Users/x/.claude', isDefault: true },
-    { id: 'ifacto', configDir: '/h/profiles/ifacto/claude', isDefault: false }
+    { id: 'test-d', configDir: '/Users/x/.claude', isDefault: true },
+    { id: 'test-i', configDir: '/h/profiles/test-i/claude', isDefault: false }
   ]
   it('includes the default profile (~/.claude) when CLAUNES_HOME is not set', () => {
     expect(archiveRoots({}, profiles)).toEqual([
-      { profileId: 'dynex', configDir: '/Users/x/.claude' },
-      { profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }
+      { profileId: 'test-d', configDir: '/Users/x/.claude' },
+      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }
     ])
   })
   it('leaves the default profile out when CLAUNES_HOME is set, so a scratch home never imports the real folder', () => {
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch' }, profiles)).toEqual([{ profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch' }, profiles)).toEqual([{ profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }])
     expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch', [FIXTURE_ROOT_ENV]: '/tmp/f' }, profiles)).toEqual([
-      { profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' },
+      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' },
       { profileId: 'fixture', configDir: '/tmp/f' }
     ])
   })

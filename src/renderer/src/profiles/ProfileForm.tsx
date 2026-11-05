@@ -6,9 +6,7 @@ import { isSourceOnly } from '../../../shared/sourceOnly'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { shareSources, validateProfileForm, type ProfileFormValues, defaultSharing } from './validation'
-
-export const SWATCHES = ['#d97757', '#c96442', '#b08a3e', '#5b8c5a', '#3f8f8b', '#4f7cac', '#7a6bb0', '#a8577e']
+import { SWATCHES, shareSources, validateProfileForm, type ProfileFormValues, defaultSharing } from './validation'
 
 export const MODE_LABELS: Record<PermissionMode, string> = {
   default: 'Ask before edits and commands',
@@ -43,7 +41,7 @@ function initial(profile: Profile | undefined, profiles: Profile[], prefill?: Pr
 }
 
 /** Create (no `profile`) and edit. Validation mirrors slice 02 for instant feedback; main stays the authority. */
-export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: Profile; /** Values a new profile starts with (decision 60: the Dynex onboarding). */ prefill?: ProfileFormValues; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
+export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: Profile; /** Values a new profile starts with (decision 60: the first-profile onboarding). */ prefill?: ProfileFormValues; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
   const { state, refresh } = useShell()
   const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, state.profiles, prefill))
   const [touched, setTouched] = useState(false)

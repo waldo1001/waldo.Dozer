@@ -71,7 +71,7 @@ describe('authStateOf', () => {
 
 describe('sortedProfiles', () => {
   it('puts the default profile first, then by name', () => {
-    const list: Profile[] = [makeProfile({ id: 'c', name: 'Test-C' }), makeProfile({ id: 'd', name: 'Dynex', isDefault: true }), makeProfile({ id: 'b', name: 'Test-B' })]
+    const list: Profile[] = [makeProfile({ id: 'c', name: 'Test-C' }), makeProfile({ id: 'd', name: 'Test-D', isDefault: true }), makeProfile({ id: 'b', name: 'Test-B' })]
     expect(sortedProfiles(list).map((p) => p.id)).toEqual(['d', 'b', 'c'])
   })
 })

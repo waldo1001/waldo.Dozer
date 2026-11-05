@@ -17,7 +17,7 @@ export interface ShellContextValue {
   creating: boolean
   /** Decision 60 (add-only): form values the "New profile" sheet opens with, or null for the empty form. */
   createPrefill: ProfileFormValues | null
-  /** Opens the "New profile" sheet, optionally prefilled (the Dynex onboarding card). */
+  /** Opens the "New profile" sheet, optionally prefilled (the first-profile onboarding card). */
   openCreate(prefill?: ProfileFormValues): void
   closeCreate(): void
 }

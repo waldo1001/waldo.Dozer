@@ -10,9 +10,6 @@ export const SOURCE_PROFILE_NAME = '~/.claude'
 export const SOURCE_PROFILE_ICON = '~'
 export const SOURCE_PROFILE_COLOR = '#8a8a8a'
 
-/** Names the default profile had before decision 60. Only these are renamed; a name the user chose is kept. */
-export const LEGACY_DEFAULT_NAMES = ['Dynex', 'Dynex (default)'] as const
-
 /** Absent means true, so older profiles.json files stay valid. */
 export function isSourceOnly(profile: Pick<Profile, 'sessionsAllowed'>): boolean {
   return profile.sessionsAllowed === false
@@ -39,20 +36,15 @@ export const SOURCE_CARD_TEXT =
 export const RESUME_IN_TERMINAL_REASON = 'Resume it in the terminal or Claude Desktop'
 
 /** What `ensureDefault` changes on an existing default profile, or null when there is nothing to change (pure). */
-export type DefaultMigration = Partial<Pick<Profile, 'name' | 'color' | 'icon' | 'sessionsAllowed' | 'lastAuthState' | 'lastAccountEmail' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
+export type DefaultMigration = Partial<Pick<Profile, 'sessionsAllowed' | 'lastAuthState' | 'lastAccountEmail' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
 
 /**
- * Decision 60 at startup. A default profile still called "Dynex" or "Dynex (default)" becomes Terminal with the new
- * icon and color; its id stays. A name the user chose is kept. Every default profile becomes source-only, and the
- * account state it stored (it described a login Claunes no longer owns) is reset, so it can never sit in Needs me.
+ * Decision 60 at startup. A default profile keeps whatever name, icon and color it has (decision 61: no account names in
+ * the code). Every default profile becomes source-only, and the account state it stored (it described a login Claunes
+ * no longer owns) is reset, so it can never sit in Needs me.
  */
-export function migrateDefaultProfile(profile: Pick<Profile, 'name' | 'sessionsAllowed' | 'lastAuthState' | 'lastAccountEmail' | 'lastAuthCheckedAt' | 'pendingAccountChange'>): DefaultMigration | null {
+export function migrateDefaultProfile(profile: Pick<Profile, 'sessionsAllowed' | 'lastAuthState' | 'lastAccountEmail' | 'lastAuthCheckedAt' | 'pendingAccountChange'>): DefaultMigration | null {
   const changes: DefaultMigration = {}
-  if ((LEGACY_DEFAULT_NAMES as readonly string[]).includes(profile.name)) {
-    changes.name = SOURCE_PROFILE_NAME
-    changes.color = SOURCE_PROFILE_COLOR
-    changes.icon = SOURCE_PROFILE_ICON
-  }
   if (profile.sessionsAllowed !== false) changes.sessionsAllowed = false
   if (profile.lastAuthState !== 'unknown') changes.lastAuthState = 'unknown'
   if (profile.lastAccountEmail !== null) changes.lastAccountEmail = null

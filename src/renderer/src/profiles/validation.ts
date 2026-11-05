@@ -14,6 +14,9 @@ export interface ProfileFormValues {
 
 export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'shareFromId' | 'defaultPermissionMode', string>>
 
+/** The colors the form offers; a new profile starts with the first one. */
+export const SWATCHES = ['#d97757', '#c96442', '#b08a3e', '#5b8c5a', '#3f8f8b', '#4f7cac', '#7a6bb0', '#a8577e']
+
 export const NAME_MAX = 40
 const COLOR = /^#[0-9a-fA-F]{6}$/
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })

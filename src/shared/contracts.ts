@@ -35,7 +35,7 @@ export interface Profile {
   color: string
   /** One emoji or one letter. */
   icon: string
-  /** Absolute path passed as CLAUDE_CONFIG_DIR. Decision 41: the Dynex profile uses ~/.claude itself. */
+  /** Absolute path passed as CLAUDE_CONFIG_DIR. Decision 41: the `~/.claude` profile uses that folder itself. */
   configDir: string
   /** Decision 10: the ~/.claude profile. Cannot be deleted. */
   isDefault: boolean

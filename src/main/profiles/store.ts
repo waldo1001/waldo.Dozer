@@ -115,9 +115,8 @@ export class ProfileStore {
 
   /**
    * Decisions 10 and 60: adopts ~/.claude as the source-only "~/.claude" profile, once. The directory itself is neither
-   * created nor touched. An existing default profile still called "Dynex" (the pre-60 name) is renamed to "~/.claude"
-   * with the new icon and color, keeping its id; a name the user chose is kept. `defaultDir` is a parameter so tests
-   * never name the real folder.
+   * created nor touched. An existing default profile keeps its name, icon and color; it only becomes source-only (decision 60).
+   * `defaultDir` is a parameter so tests never name the real folder.
    */
   ensureDefault(defaultDir: string = paths.defaultClaudeDir()): Profile {
     const index = this.data.profiles.findIndex((p) => p.deletedAt === null && p.isDefault)
@@ -152,10 +151,6 @@ export class ProfileStore {
     const changes = migrateDefaultProfile(previous)
     if (!changes) return this.get(previous.id)!
     const next: Profile = { ...previous, ...changes }
-    if (changes.name !== undefined) {
-      const clash = this.data.profiles.some((p) => p.deletedAt === null && p.id !== previous.id && p.name.toLowerCase() === changes.name!.toLowerCase())
-      if (clash) next.name = `${changes.name} (default)`
-    }
     this.data.profiles[index] = next
     this.persist(() => (this.data.profiles[index] = previous))
     return this.get(previous.id)!

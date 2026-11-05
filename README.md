@@ -20,7 +20,7 @@ resulting account with "That's right" / "Wrong account, log out". When the accou
 Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from ~/.claude, open its MCP section, delete it.
 Settings has a "Chat fixture" button.
 
-## Source-only `~/.claude` and the Dynex profile (decision 60)
+## Source-only `~/.claude` and your first profile (decisions 60 and 61)
 
 `~/.claude` is shared by the terminal `claude` (login managed by clauth) and Claude Desktop's Code tab, so Claunes treats it as a
 **source only**: the default profile, named "~/.claude", icon "~", grey, muted in the sidebar with a "source" badge. It stays a
@@ -29,8 +29,10 @@ never runs `claude auth status`, `login` or `logout` for it, never syncs MCP ser
 cleanupPeriodDays change for it; all of that is refused in the main process (`Profile.sessionsAllowed === false`,
 `src/shared/sourceOnly.ts`), and the renderer cannot change the flag. Its screen shows a card instead of the account;
 the new-session dialog does not list it; in the archive, Resume for its sessions is disabled ("Resume it in the terminal or
-Claude Desktop"), "Open read-only" still works. While no other profile exists, the home view offers **Create your Dynex
-profile**: the normal form prefilled with Dynex, "D", `#d97757`, sharing everything from ~/.claude, telemetry off. Then log in.
+Claude Desktop"), "Open read-only" still works. While no other profile exists, the home view offers **Create your first
+profile**: the normal form with an empty name and icon, the first swatch color, sharing everything from ~/.claude, telemetry off.
+Create your first profile from the home card, name it after the account (for example Dynex), then log in. The app itself
+never contains an account name (decision 61).
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`.
 
 ## Account status and login
@@ -47,7 +49,7 @@ Try it: in the app's DevTools console run `await window.claunes.auth.status('<pr
 
 `window.claunes.profiles.{list,create,update,delete,ensureDefault}` manage `~/.claunes/profiles.json` (`CLAUNES_HOME`
 overrides the folder). At start `~/.claude` is adopted once as the source-only default profile **~/.claude** (decision 60,
-telemetry off; a default profile still named Dynex is renamed); the app never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
+telemetry off; an existing default profile keeps its name); the app never writes into it for that. A new profile gets its own `profiles/<id>/claude` folder, and `shareFromId` plus
 `sharedItems` become symlinks to the source profile's `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and
 `settings.json`. Login data is never linked. Without a list of items, sharing a profile links all of them; a new
 profile's telemetry defaults to on (no override). Items missing in the source are created empty there, so a link is

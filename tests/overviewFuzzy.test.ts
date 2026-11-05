@@ -30,9 +30,9 @@ describe('fuzzyScore', () => {
 
 describe('rankByQuery', () => {
   const items = [
-    { id: 1, fields: ['Fix the build', 'alpha', 'Dynex'] },
-    { id: 2, fields: ['Write docs', 'beta-api', 'iFacto'] },
-    { id: 3, fields: ['Refactor', 'gamma', 'Dynex'] }
+    { id: 1, fields: ['Fix the build', 'alpha', 'Test-D'] },
+    { id: 2, fields: ['Write docs', 'beta-api', 'Test-I'] },
+    { id: 3, fields: ['Refactor', 'gamma', 'Test-D'] }
   ]
   const fields = (item: (typeof items)[number]): string[] => item.fields
 
@@ -42,7 +42,7 @@ describe('rankByQuery', () => {
 
   it('searches title, project and profile, best match first, dropping non-matches', () => {
     expect(rankByQuery('api', items, fields).map((i) => i.id)).toEqual([2])
-    expect(rankByQuery('dyn', items, fields).map((i) => i.id)).toEqual([1, 3])
+    expect(rankByQuery('test-d', items, fields).map((i) => i.id)).toEqual([1, 3])
     expect(rankByQuery('zzz', items, fields)).toEqual([])
   })
 

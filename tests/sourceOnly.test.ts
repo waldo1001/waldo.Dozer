@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEGACY_DEFAULT_NAMES, isSourceOnly, migrateDefaultProfile, sourceOnlyMessage } from '../src/shared/sourceOnly'
+import { isSourceOnly, migrateDefaultProfile, sourceOnlyMessage } from '../src/shared/sourceOnly'
 
 describe('isSourceOnly (decision 60)', () => {
   it('is true only for an explicit sessionsAllowed: false; absent means sessions are allowed', () => {
@@ -19,12 +19,14 @@ describe('sourceOnlyMessage', () => {
 })
 
 describe('migrateDefaultProfile', () => {
-  const legacy = { name: 'Dynex', lastAuthState: 'logged_in' as const, lastAccountEmail: 'a@b.c', lastAuthCheckedAt: '2026-11-05T10:00:00.000Z', pendingAccountChange: null }
+  const legacy = { lastAuthState: 'logged_in' as const, lastAccountEmail: 'a@b.c', lastAuthCheckedAt: '2026-11-05T10:00:00.000Z', pendingAccountChange: null }
 
-  it('renames the legacy names with the new icon and color and goes source-only', () => {
-    for (const name of LEGACY_DEFAULT_NAMES) {
-      expect(migrateDefaultProfile({ ...legacy, name })).toMatchObject({ name: '~/.claude', icon: '~', color: '#8a8a8a', sessionsAllowed: false })
-    }
+  it('goes source-only and never renames: whatever name the default profile has is kept', () => {
+    const changes = migrateDefaultProfile(legacy)!
+    expect(changes.sessionsAllowed).toBe(false)
+    expect(changes).not.toHaveProperty('name')
+    expect(changes).not.toHaveProperty('icon')
+    expect(changes).not.toHaveProperty('color')
   })
 
   it('resets the account state it stored, so a stale needs_login can never reach Needs me', () => {
@@ -36,15 +38,7 @@ describe('migrateDefaultProfile', () => {
     })
   })
 
-  it('keeps a name the user chose (and its icon and color) but still goes source-only', () => {
-    const changes = migrateDefaultProfile({ ...legacy, name: 'My home folder' })!
-    expect(changes.sessionsAllowed).toBe(false)
-    expect(changes).not.toHaveProperty('name')
-    expect(changes).not.toHaveProperty('icon')
-    expect(changes).not.toHaveProperty('color')
-  })
-
   it('is idempotent: a migrated profile needs nothing', () => {
-    expect(migrateDefaultProfile({ name: '~/.claude', sessionsAllowed: false, lastAuthState: 'unknown', lastAccountEmail: null, lastAuthCheckedAt: null, pendingAccountChange: null })).toBeNull()
+    expect(migrateDefaultProfile({ sessionsAllowed: false, lastAuthState: 'unknown', lastAccountEmail: null, lastAuthCheckedAt: null, pendingAccountChange: null })).toBeNull()
   })
 })

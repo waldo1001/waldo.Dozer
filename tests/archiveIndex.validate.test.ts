@@ -21,15 +21,15 @@ describe('parseSearchQuery', () => {
 describe('locate', () => {
   const root = '/h/archive'
   it('reads profile and session from the archive path; only top-level transcripts are indexed', () => {
-    expect(locate(root, join(root, 'dynex', 'projects', '-p', 'abc.jsonl'))).toEqual({ profileId: 'dynex', main: true, sessionId: 'abc' })
-    expect(locate(root, join(root, 'dynex', 'projects', '-p', 'abc.v2.jsonl.gz'))).toEqual({ profileId: 'dynex', main: true, sessionId: 'abc' })
-    expect(locate(root, join(root, 'dynex', 'projects', '-p', 'abc', 'subagents', 'agent-1.jsonl'))).toEqual({ profileId: 'dynex', main: false, sessionId: 'abc' })
-    expect(locate(root, join(root, 'dynex', 'projects', '-p', 'abc', 'tool-results', 'out.txt'))).toMatchObject({ main: false, sessionId: 'abc' })
-    expect(locate(root, join(root, 'dynex', 'projects', '-p', 'notes.txt'))).toMatchObject({ main: false })
+    expect(locate(root, join(root, 'test-d', 'projects', '-p', 'abc.jsonl'))).toEqual({ profileId: 'test-d', main: true, sessionId: 'abc' })
+    expect(locate(root, join(root, 'test-d', 'projects', '-p', 'abc.v2.jsonl.gz'))).toEqual({ profileId: 'test-d', main: true, sessionId: 'abc' })
+    expect(locate(root, join(root, 'test-d', 'projects', '-p', 'abc', 'subagents', 'agent-1.jsonl'))).toEqual({ profileId: 'test-d', main: false, sessionId: 'abc' })
+    expect(locate(root, join(root, 'test-d', 'projects', '-p', 'abc', 'tool-results', 'out.txt'))).toMatchObject({ main: false, sessionId: 'abc' })
+    expect(locate(root, join(root, 'test-d', 'projects', '-p', 'notes.txt'))).toMatchObject({ main: false })
   })
   it('refuses paths outside the archive or outside a projects folder', () => {
     expect(locate(root, '/elsewhere/x/projects/-p/abc.jsonl')).toBeUndefined()
     expect(locate(root, join(root, 'manifest.json'))).toBeUndefined()
-    expect(locate(root, join(root, 'dynex', 'other', '-p', 'abc.jsonl'))).toBeUndefined()
+    expect(locate(root, join(root, 'test-d', 'other', '-p', 'abc.jsonl'))).toBeUndefined()
   })
 })

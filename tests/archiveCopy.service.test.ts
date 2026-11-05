@@ -14,14 +14,14 @@ describe('archiveRoots', () => {
   })
   it('takes the profile store roots, the default profile included when CLAUNES_HOME is unset (slice 10)', () => {
     const profiles = () => [
-      { id: 'dynex', configDir: '/Users/x/.claude', isDefault: true },
-      { id: 'ifacto', configDir: '/h/profiles/ifacto/claude', isDefault: false }
+      { id: 'test-d', configDir: '/Users/x/.claude', isDefault: true },
+      { id: 'test-i', configDir: '/h/profiles/test-i/claude', isDefault: false }
     ]
     expect(archiveRoots({}, profiles)).toEqual([
-      { profileId: 'dynex', configDir: '/Users/x/.claude' },
-      { profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }
+      { profileId: 'test-d', configDir: '/Users/x/.claude' },
+      { profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }
     ])
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, profiles)).toEqual([{ profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, profiles)).toEqual([{ profileId: 'test-i', configDir: '/h/profiles/test-i/claude' }])
   })
   it('survives a throwing profile list', () => {
     expect(archiveRoots({}, () => { throw new Error('boom') })).toEqual([])

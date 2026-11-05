@@ -3,7 +3,7 @@ import { buildTree, projectName, statusBadge } from '../src/renderer/src/overvie
 import { summary } from './overviewHelpers'
 import { makeProfile } from './fakes/sessionsHarness'
 
-const profiles = [makeProfile({ id: 'p1', name: 'Dynex' }), makeProfile({ id: 'p2', name: 'iFacto' })]
+const profiles = [makeProfile({ id: 'p1', name: 'Test-D' }), makeProfile({ id: 'p2', name: 'Test-I' })]
 
 describe('buildTree', () => {
   it('groups Profile -> Project -> Session, newest session first, in profile order', () => {
@@ -16,7 +16,7 @@ describe('buildTree', () => {
       ],
       profiles
     )
-    expect(tree.map((p) => p.profile.name)).toEqual(['Dynex', 'iFacto'])
+    expect(tree.map((p) => p.profile.name)).toEqual(['Test-D', 'Test-I'])
     expect(tree[0]!.projects.map((p) => [p.name, p.sessions.map((s) => s.id)])).toEqual([
       ['alpha', ['b', 'a']],
       ['beta', ['c']]

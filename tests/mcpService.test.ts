@@ -18,14 +18,14 @@ function profile(id: string, name: string, servers?: Record<string, unknown>): P
 const terminalFile = join(root, 'terminal.claude.json')
 writeFileSync(terminalFile, JSON.stringify({ mcpServers: { git: { command: 'git' }, notion: { command: 'n', env: { NOTION_TOKEN: 'abc' } } } }))
 
-const dynex = profile('dynex', 'Dynex', {})
+const testD = profile('test-d', 'Test-D', {})
 const testA = profile('a', 'Test-A', { git: { command: 'git' } })
 const testB = profile('b', 'Test-B')
 
 function api(overrides: { runs?: string[][] } = {}) {
   const runs = overrides.runs ?? []
   return createMcpApi({
-    listProfiles: async () => [dynex, testA, testB],
+    listProfiles: async () => [testD, testA, testB],
     terminalFile,
     cli: {
       async run(args) {
@@ -41,13 +41,13 @@ describe('createMcpApi', () => {
   it('drift covers all profiles plus the terminal source', async () => {
     const drift = await api().drift()
     expect(drift).toEqual([
-      { name: 'git', presentIn: ['a', TERMINAL_SOURCE_ID], missingIn: ['dynex', 'b'], hasSecrets: false },
-      { name: 'notion', presentIn: [TERMINAL_SOURCE_ID], missingIn: ['dynex', 'a', 'b'], hasSecrets: true }
+      { name: 'git', presentIn: ['a', TERMINAL_SOURCE_ID], missingIn: ['test-d', 'b'], hasSecrets: false },
+      { name: 'notion', presentIn: [TERMINAL_SOURCE_ID], missingIn: ['test-d', 'a', 'b'], hasSecrets: true }
     ])
   })
   it('sources lists profiles and the terminal file', async () => {
     const sources = await api().sources()
-    expect(sources.map((s) => s.id)).toEqual(['dynex', 'a', 'b', TERMINAL_SOURCE_ID])
+    expect(sources.map((s) => s.id)).toEqual(['test-d', 'a', 'b', TERMINAL_SOURCE_ID])
     expect(sources.at(-1)).toMatchObject({ kind: 'terminal', label: 'terminal (~/.claude.json)' })
   })
   it('an unreadable source is left out of drift instead of being reported as empty', async () => {

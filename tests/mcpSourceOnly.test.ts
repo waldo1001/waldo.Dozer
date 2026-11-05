@@ -17,13 +17,13 @@ function profile(id: string, name: string, servers: Record<string, unknown>, ext
 }
 
 const terminal = profile('term', '~/.claude', { git: { command: 'git' } }, { isDefault: true, sessionsAllowed: false })
-const dynex = profile('dynex', 'Dynex', {})
+const testD = profile('test-d', 'Test-D', {})
 const terminalFile = join(root, 'terminal.claude.json')
 writeFileSync(terminalFile, JSON.stringify({ mcpServers: { git: { command: 'git' } } }))
 
 function api(runs: string[][]) {
   return createMcpApi({
-    listProfiles: async () => [terminal, dynex],
+    listProfiles: async () => [terminal, testD],
     terminalFile,
     cli: { run: async (args) => (runs.push(args), { code: 0, stdout: '', stderr: '' }) },
     envFor: (p) => ({ CLAUDE_CONFIG_DIR: p.configDir })
@@ -35,8 +35,8 @@ describe('MCP and a source-only profile (decision 60)', () => {
     const runs: string[][] = []
     const drift = await api(runs).drift()
     expect(drift.find((d) => d.name === 'git')?.presentIn).toContain('term')
-    const results = await api(runs).syncDetailed('git', 'term', ['dynex'])
-    expect(results).toEqual([{ profileId: 'dynex', ok: true, message: 'added' }])
+    const results = await api(runs).syncDetailed('git', 'term', ['test-d'])
+    expect(results).toEqual([{ profileId: 'test-d', ok: true, message: 'added' }])
     expect(runs).toHaveLength(1)
   })
 
@@ -44,7 +44,7 @@ describe('MCP and a source-only profile (decision 60)', () => {
     const runs: string[][] = []
     await expect(api(runs).syncDetailed('git', TERMINAL_SOURCE_ID, ['term'])).rejects.toThrow(/source-only.*MCP/s)
     await expect(api(runs).sync('git', TERMINAL_SOURCE_ID, ['term'])).rejects.toThrow(/source-only/)
-    await expect(api(runs).syncDetailed('git', TERMINAL_SOURCE_ID, ['dynex', 'term'])).rejects.toThrow(/source-only/)
+    await expect(api(runs).syncDetailed('git', TERMINAL_SOURCE_ID, ['test-d', 'term'])).rejects.toThrow(/source-only/)
     expect(runs).toHaveLength(0)
   })
 
