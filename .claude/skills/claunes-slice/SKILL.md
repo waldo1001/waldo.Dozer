@@ -41,7 +41,7 @@ it. Do this at least once per slice; name the mutation in the commit message bod
 ## 5. Smoke
 
 Run the spec's smoke section against the built app with `CLAUNES_HOME` pointing at a scratch folder:
-`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh <port>` (use the port you were assigned, or 9333), then drive it through the DevTools protocol
+`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh <port>` (use the port you were assigned, or 9333). When you launch the app any other way, always pass `--user-data-dir=<scratch>/electron-user-data`: a real copy of the app may be running and must not share its Chromium data, then drive it through the DevTools protocol
 (`scripts/read-window.mjs` reads text; for calls, connect to the page's WebSocket and `Runtime.evaluate` an
 `await window.claunes.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
 The real `~/.claude` may be read through the default profile; never log in, log out, sync MCP servers into it, or

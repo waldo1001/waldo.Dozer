@@ -28,6 +28,33 @@ export interface PendingAccountChange {
   since: IsoDate
 }
 
+/** Decision 62: one Claude login (one subscription) in its own config dir. */
+export type AccountId = string
+
+export interface Account {
+  id: AccountId
+  /** User's label, e.g. the account name. Never hardcoded in the app (decision 61). */
+  label: string
+  /** CLAUDE_CONFIG_DIR of every session of this account: login, transcripts, .claude.json. Claunes never links anything into it. */
+  configDir: string
+  lastAccountEmail: string | null
+  lastAuthState: AuthState
+  lastAuthCheckedAt: IsoDate | null
+  pendingAccountChange?: PendingAccountChange | null
+  createdAt: IsoDate
+  deletedAt: IsoDate | null
+}
+
+export type NewAccount = Pick<Account, 'label'>
+
+/** Decision 63: a user-scope MCP server a profile can select, read from `~/.claude.json` or `~/.claude/.claude.json`. Values never leave main. */
+export interface McpServerOption {
+  name: string
+  source: string
+  transport: 'stdio' | 'http' | 'sse' | 'other'
+  hasSecrets: boolean
+}
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -60,12 +87,16 @@ export interface Profile {
    * `isSourceOnly()` from `shared/sourceOnly`. Set by the profile store only; the renderer cannot change it.
    */
   sessionsAllowed?: boolean
+  /** Decision 62: the account whose login every session of this profile uses. null only for a profile not yet attached. */
+  accountId?: AccountId | null
+  /** Decision 63: user-scope MCP servers (by name, see McpServerOption) passed to each session of this profile. */
+  mcpServerNames?: string[]
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -88,6 +119,8 @@ export type TitleSource = 'first_message' | 'generated' | 'manual'
 export interface SessionSummary {
   id: SessionId
   profileId: ProfileId
+  /** Decision 62: the account the session ran under (its transcript lives in that account's config dir). */
+  accountId?: AccountId | null
   projectPath: string
   title: string
   titleSource: TitleSource
@@ -261,6 +294,22 @@ export interface ClaunesApi {
     /** Runs the first-run adoption of ~/.claude (decision 10) when no default profile exists. */
     ensureDefault(): Promise<Profile>
   }
+  /** Decision 62. Slice 14a implements it. */
+  accounts: {
+    list(): Promise<Account[]>
+    create(account: NewAccount): Promise<Account>
+    update(id: AccountId, changes: Partial<NewAccount>): Promise<Account>
+    /** Refuses while a session of the account runs or a profile is attached; moves the config dir to the Trash. */
+    delete(id: AccountId): Promise<void>
+    status(id: AccountId): Promise<AccountStatus>
+    /** Starts `claude auth login --claudeai` in the account's config dir; output arrives as `account:auth-output`. */
+    login(id: AccountId): Promise<AccountStatus>
+    logout(id: AccountId): Promise<void>
+    acknowledgeAccountChange(id: AccountId): Promise<void>
+    /** Decision 63: the MCP servers a profile can select. */
+    mcpServers(): Promise<McpServerOption[]>
+  }
+  /** Superseded by `accounts` (decision 62); slice 14a removes it. */
   auth: {
     status(id: ProfileId): Promise<AccountStatus>
     /** Starts `claude auth login` for the profile; resolves when the CLI exits. */
@@ -325,6 +374,10 @@ export interface ClaunesApi {
 export interface ClaunesEvents {
   'session:event': { sessionId: SessionId; event: ChatEvent }
   'session:summary': SessionSummary
+  /** Decision 62. */
+  'account:auth': { accountId: AccountId; status: AccountStatus }
+  'account:auth-output': { accountId: AccountId; text: string }
+  /** Superseded by `account:auth` (decision 62); slice 14a removes it. */
   'profile:auth': { profileId: ProfileId; status: AccountStatus }
   /** Raw text of a running `claude auth login` (browser hint, pasted-code prompt), for the login dialog. */
   'profile:auth-output': { profileId: ProfileId; text: string }

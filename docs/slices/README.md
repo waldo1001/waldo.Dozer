@@ -22,7 +22,8 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | 2 | [10 Archive index](10-archive-index.md) | 01, 09 | `src/main/archive/index/**`, `src/main/ipc/archive.ts`, `src/main/db/migrations/002_*.ts`, `tests/archiveIndex*.test.ts` |
 | 3 | [11 Archive browser](11-archive-browser.md) | 10, 07, 05 | `src/renderer/src/archive/**`, `src/main/archive/export.ts`, `src/main/archive/replay.ts` |
 | 3 | [12 Pickers](12-pickers.md) | 08, 05 | `src/renderer/src/chat/pickers/**`; may edit `ProfileSettings` from 05 |
-| later | [13 to 16](99-after-mvp.md) | MVP in use for a week | spec before starting |
+| 4 | [14 Accounts and profiles](14-accounts.md) | MVP | 14a, 14b, then 14c |
+| later | [13, 15, 16](99-after-mvp.md) | MVP in use for a week | spec before starting |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

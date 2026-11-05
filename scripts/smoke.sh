@@ -7,7 +7,9 @@ PORT=${1:-9333}
 cd "$ROOT"
 npm run app >/dev/null 2>&1
 APP="$ROOT/dist/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents"
-"$APP" --remote-debugging-port="$PORT" >/dev/null 2>&1 &
+# Own Chromium data folder: never share it with a real copy of the app that may be running.
+USER_DATA="${CLAUNES_HOME:?set CLAUNES_HOME to a scratch folder}/electron-user-data"
+"$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>&1 &
 PID=$!
 sleep 6
 node scripts/read-window.mjs "$PORT"
