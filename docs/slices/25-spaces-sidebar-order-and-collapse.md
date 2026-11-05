@@ -1,6 +1,6 @@
 # Slice 25: Spaces sidebar: open spaces first, no folder hint, collapsible spaces
 
-`queued` (not approved yet). Depends on: the spaces work of decisions 77 and 78 (`b297815`), **slice 20 landed on `main`**
+**Released by waldo 2026-11-05** (P1 = decision 100, P2-P7 = decision 101, all as recommended). Before coding, re-run "Verified against the code": slice 23 (`f57c8c3`) landed after it and changed the `SpacesSection` function, `spaces.css` and the Spaces header (section fold, filter chip, `SectionToggle` imported from `Sidebar.tsx`). Depends on: the spaces work of decisions 77 and 78 (`b297815`), **slice 20 landed on `main`**
 (it edits the same five files; see "Coordination with slice 20"). Decisions: 77, 78, 20, 26, 43, 86, plus **P1 to P7** below.
 Owns: see "Files". One slice, one Sonnet session: the three parts share `buildSpaces.ts`, `spaces/model.ts`,
 `SpacesSection.tsx` and their tests.
