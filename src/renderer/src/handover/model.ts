@@ -43,6 +43,3 @@ export function sizeLine(transcriptBytes: HandoverPreview['transcriptBytes']): s
   const size = transcriptBytes === null ? '' : ` (${formatBytes(transcriptBytes)} on disk)`
   return `The conversation${size} is copied to the account you pick and continues there as a new session. This session stays as it is and is marked Done.`
 }
-
-/** B20: shown when the archive copy is used; it is stored gzipped, so the copy written is larger than the size on disk. */
-export const ARCHIVE_SOURCE_LINE = 'The account no longer has the transcript; the archive copy is used. The archive stores it compressed, so the copy is larger than the size above.'

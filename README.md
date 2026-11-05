@@ -224,7 +224,7 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
   its first message; the source is marked Done. In the window: a banner above the chat (`Out of usage on <account>: 5-hour limit,
   resets at 14:05.`), the Needs me reason `out of usage · resets at 14:05`, and a header button "Continue on another account…"
   (enabled whenever the session has run and is not working) that opens a dialog with the profiles on other logged-in accounts
-  (the space's pinned profile preselected). The dialog gives the transcript size as size on disk (an archive copy is gzipped, so the
+  (the space's pinned profile preselected). The dialog gives the transcript size as size on disk (an archive copy may be compressed, so the
   notice after the copy can show more). The new session says `Continued from “…”`, the old one `Continued on <account> →`. Try it
   with the fake SDK (`CLAUNES_FAKE_SDK=1`): send `please hit the usage limit`; with no second logged-in account the dialog says so.
 - Quit (Cmd+Q) with working sessions asks first; "Interrupt and quit" marks them `interrupted`. After a crash they also become

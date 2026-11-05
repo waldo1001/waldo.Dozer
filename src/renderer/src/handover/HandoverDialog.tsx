@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, AccountStatus, HandoverPreview, Profile, ProfileId, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
-import { ARCHIVE_SOURCE_LINE, preselectTarget, sizeLine } from './model'
+import { preselectTarget, sizeLine } from './model'
 import './handover.css'
 
 export interface HandoverDialogProps {
@@ -83,7 +83,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
         {preview !== null && (
           <>
             <p>{sizeLine(preview.transcriptBytes)}</p>
-            {preview.source === 'archive' && <p>{ARCHIVE_SOURCE_LINE}</p>}
+            {preview.source === 'archive' && <p>The account no longer has the transcript; the archive copy is used.</p>}
             <div className="ho-warning">The first message on the other account re-reads the whole conversation without the prompt cache. That uses more of its usage than a normal turn; for a long session, much more.</div>
             {blocked !== null && <div className="sv-error">{blocked}</div>}
             {rows.length === 0 ? (
