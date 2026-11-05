@@ -50,4 +50,4 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
   window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy.
 - Roles (decision 86): `claunes-spec` (Opus) writes a slice spec to `docs/slices/TEMPLATE.md`; `claunes-coder` (Sonnet)
   codes it in a worktree under `../waldo.Claunes.Agents-wt/<name>` per the `claunes-slice` skill (Red, Green, Mutate, smoke)
-  and stops for review; `claunes-reviewer` (Opus) returns LAND, FIX or BLOCK; only then the coder lands on main. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.
+  and stops for review; the session starts `claunes-reviewer` (Opus) right after the coder reports, without asking (waldo); it returns LAND, FIX or BLOCK; only then the coder lands on main. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.

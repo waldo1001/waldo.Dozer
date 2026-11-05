@@ -99,7 +99,7 @@ the script and its header comment. The slice stops after this step until the res
      else or null → `usage limit`. When `overageDisabledReason === 'out_of_credits'` append ` (no extra usage credits left)`.
    - `formatReset(resetsAtIso, now)`: local time, 24 h, zero-padded. Same local calendar day → `at HH:MM`; otherwise
      `on Ddd D Mmm at HH:MM` with the fixed English arrays `Sun..Sat` and `Jan..Dec` (no `Intl`, no locale). Example
-     `on Fri 7 Nov at 09:05`.
+     `on Sat 7 Nov at 09:05`.
 6. **B6 Needs me.** `needsMeList` (`src/main/overview/needsMe.ts`): a `claunes` session is usage-limited when `usageLimit` is set
    and its status is `idle`, `error` or `interrupted`. Order (P1): waiting (as now), then usage-limited by `usageLimit.at` oldest
    first (id as tie-break), then the other Needs me entries (as now). A session appears once.
@@ -333,7 +333,7 @@ Decided as recommended (decision 91): P2-P5 by waldo, P1 and P6-P11 by Claude (r
 
 - `tests/handoverUsageLimit.test.ts`: `usageLimitFrom({ resetsAt: 1762333500, rateLimitType: 'five_hour' }, now)` → `resetsAt === new Date(1762333500000).toISOString()`.
 - `handoverUsageLimit`: `limitLabel` for each of the 6 types, null, and `out_of_credits` → the exact strings of B5.
-- `handoverUsageLimit`: `formatReset` same day `new Date(2026,10,5,14,5)` vs now `new Date(2026,10,5,9,0)` → `at 14:05`; next day `new Date(2026,10,7,9,5)` → `on Fri 7 Nov at 09:05`.
+- `handoverUsageLimit`: `formatReset` same day `new Date(2026,10,5,14,5)` vs now `new Date(2026,10,5,9,0)` → `at 14:05`; next day `new Date(2026,10,7,9,5)` → `on Sat 7 Nov at 09:05`.
 - `handoverUsageLimit`: `formatBytes(512)` → `512 B`, `(1536)` → `1.5 KB`, `(4404019)` → `4.2 MB`.
 - `tests/sessionsUsageLimit.test.ts`: start a session (fake), emit `systemInit`, `rateLimitEvent(id, { status: 'rejected', resetsAt, rateLimitType: 'five_hour' })`, `resultError` → summary `usageLimit.rateLimitType === 'five_hour'`, status `error`, one `notice` with level `warning` starting `Out of usage: 5-hour limit, resets`.
 - `sessionsUsageLimit`: two rejected events in one turn → exactly one notice.
