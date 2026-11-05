@@ -1,4 +1,6 @@
 import type { Account, Profile, SessionSummary } from '../../../shared/contracts'
+import { usageReason } from '../handover/model'
+import { isUsageLimited } from '../../../main/overview/needsMe'
 import { useShell } from '../shell/ShellProvider'
 import { projectName, statusBadge } from './sessionTree'
 
@@ -13,6 +15,7 @@ export interface NeedsMeProps {
 
 function reason(s: SessionSummary): string {
   if (s.status === 'waiting') return s.waitingKind === 'question' ? 'has a question' : 'needs permission'
+  if (s.usageLimit && isUsageLimited(s)) return usageReason(s.usageLimit, new Date())
   return 'finished'
 }
 

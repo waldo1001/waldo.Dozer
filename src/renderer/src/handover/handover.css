@@ -1,0 +1,50 @@
+.ho-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  background: color-mix(in srgb, #c98a1a 16%, transparent);
+  border-bottom: 1px solid var(--o-line);
+  font-size: 13px;
+}
+.ho-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+.ho-warning {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #c98a1a 16%, transparent);
+  font-size: 13px;
+}
+.ho-targets {
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+}
+.ho-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.handover .sv-error {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: default;
+}
+.sv-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--o-accent);
+  font: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.sv-link:hover {
+  text-decoration: underline;
+}

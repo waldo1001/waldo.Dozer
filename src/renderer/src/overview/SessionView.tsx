@@ -4,7 +4,11 @@ import { ChatPane } from '../chat/ChatPane'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
+import { HandoverDialog } from '../handover/HandoverDialog'
+import { bannerText, handoverButtonState, successorOf } from '../handover/model'
 import { api } from '../lib/api'
+import { accountOfSummary } from '../accounts/labels'
+import { useOverview } from './OverviewProvider'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface SessionViewProps {
@@ -21,6 +25,8 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const id = summary.id
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [handoverOpen, setHandoverOpen] = useState(false)
+  const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
   const models = useModels(summary.profileId, summary.turns)
 
@@ -59,6 +65,13 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const report = (e: unknown): void => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
+  // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
+  const handover = handoverButtonState(summary)
+  const showHandover = summary.origin === 'claunes'
+  const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
+  const successor = successorOf(summaries, id)
+  const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
+  const spacePin = spaces.find((sp) => sp.path === summary.projectPath)?.defaultProfileId ?? null
 
   return (
     <div className="session-view">
@@ -73,6 +86,24 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
               {profile?.name ?? 'Unknown profile'}
             </span>{' '}
             · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+            {summary.continuedFromId && (
+              <>
+                {' '}
+                · Continued from{' '}
+                <button className="sv-link" onClick={() => selectSession(summary.continuedFromId as string)}>
+                  “{origin?.title ?? 'Unknown session'}”
+                </button>
+              </>
+            )}
+            {successor && (
+              <>
+                {' '}
+                ·{' '}
+                <button className="sv-link" onClick={() => selectSession(successor.id)}>
+                  Continued on {successorAccount?.label ?? 'another account'} →
+                </button>
+              </>
+            )}
           </div>
           <div className="sv-pickers">
             {summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}
@@ -80,10 +111,23 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
             <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
           </div>
         </div>
+        {showHandover && (
+          <button className="ov-button" disabled={!handover.enabled} title={handover.title} onClick={() => setHandoverOpen(true)}>
+            Continue on another account…
+          </button>
+        )}
         <button className="ov-button" disabled={!canDone} title={canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done'} onClick={() => void api.sessions.markDone(id).catch(report)}>
           Done
         </button>
       </header>
+      {summary.usageLimit && summary.status !== 'done' && (
+        <div className="ho-banner" role="status">
+          <span>{bannerText(summary.usageLimit, account?.label ?? 'Unknown account', new Date())}</span>
+          <button className="ov-button" disabled={!handover.enabled} title={handover.title} onClick={() => setHandoverOpen(true)}>
+            Continue on another account…
+          </button>
+        </div>
+      )}
       {error && (
         <div className="sv-error" role="alert" onClick={() => setError(null)}>
           {error}
@@ -100,6 +144,20 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
           onStop={() => void api.sessions.stop(id).catch(report)}
         />
       </div>
+      {handoverOpen && (
+        <HandoverDialog
+          summary={summary}
+          profiles={profiles}
+          accounts={accounts}
+          authByAccount={authByAccount}
+          spacePin={spacePin}
+          onContinued={(next) => {
+            setHandoverOpen(false)
+            selectSession(next.id)
+          }}
+          onClose={() => setHandoverOpen(false)}
+        />
+      )}
     </div>
   )
 }

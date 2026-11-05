@@ -76,8 +76,8 @@ describe('texts (B17, B20, B21; 22a review finding 5)', () => {
   })
 
   it('the dialog labels the size as size on disk, so it does not contradict the unzipped size in the notice', () => {
-    expect(sizeLine(4404019, 'account')).toBe('The conversation (4.2 MB on disk) is copied to the account you pick and continues there as a new session. This session stays as it is and is marked Done.')
-    expect(sizeLine(null, 'account')).toBe('The conversation is copied to the account you pick and continues there as a new session. This session stays as it is and is marked Done.')
-    expect(sizeLine(2048, 'archive')).toContain('(2.0 KB on disk)')
+    expect(sizeLine(4404019)).toBe('The conversation (4.2 MB on disk) is copied to the account you pick and continues there as a new session. This session stays as it is and is marked Done.')
+    expect(sizeLine(null)).toBe('The conversation is copied to the account you pick and continues there as a new session. This session stays as it is and is marked Done.')
+    expect(sizeLine(2048)).toContain('(2.0 KB on disk)')
   })
 })
