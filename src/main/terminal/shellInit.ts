@@ -1,0 +1,115 @@
+import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { SCRUBBED_ENV_NAMES, SCRUBBED_ENV_PREFIXES } from '../profiles/env'
+
+/**
+ * Slice 24a, B4 (decision 95, P5). The shell starts with these files: they load the user's own rc files first and then put the
+ * account back (`CLAUDE_CONFIG_DIR`, no credentials) after the rc files and before every prompt. They hold no secret and no
+ * account path: the dir comes from `CLAUNES_CONFIG_DIR` at run time.
+ */
+
+const HEADER = '# Claunes Agents terminal (decision 95). Generated; do not edit.'
+const UNSET_NAMES = SCRUBBED_ENV_NAMES.join(' ')
+// Prefixes other than CLAUDE_CONFIG_DIR (that one is re-asserted, not removed).
+const PREFIXES = SCRUBBED_ENV_PREFIXES.filter((prefix) => prefix !== 'CLAUDE_CONFIG_DIR')
+const ZSH_PREFIX_NAMES = PREFIXES.map((prefix) => '${(k)parameters[(I)' + prefix + '*]}').join(' ')
+const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).join(' ')
+const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
+
+/** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
+const zshChain = (file: string): string =>
+  [
+    'ZDOTDIR="$_claunes_user"',
+    `[[ -r "$ZDOTDIR/${file}" ]] && source "$ZDOTDIR/${file}"`,
+    '_claunes_user="$ZDOTDIR"',
+    'ZDOTDIR="$_claunes_init"'
+  ].join('\n')
+
+const zshEnforce = [
+  '_claunes_enforce() {',
+  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  `  unset ${UNSET_NAMES}`,
+  '  local _claunes_v',
+  `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  '}',
+  `_claunes_prompt() { ${MARKER_PRINTF}; }`
+].join('\n')
+
+const bashEnforce = [
+  '_claunes_enforce() {',
+  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  `  unset ${UNSET_NAMES}`,
+  '  local _claunes_v',
+  `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  '}',
+  `_claunes_prompt() { ${MARKER_PRINTF}; }`
+].join('\n')
+
+/** Relative path -> content. */
+export function shellInitFiles(): Record<string, string> {
+  const zshenv = [
+    HEADER,
+    'typeset -rx CLAUNES_CONFIG_DIR',
+    '_claunes_init="$ZDOTDIR"',
+    'ZDOTDIR="$HOME"',
+    '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
+    '_claunes_user="$ZDOTDIR"',
+    'ZDOTDIR="$_claunes_init"'
+  ].join('\n')
+  const zprofile = [HEADER, zshChain('.zprofile')].join('\n')
+  const zshrc = [
+    HEADER,
+    zshChain('.zshrc'),
+    zshEnforce,
+    'precmd_functions+=(_claunes_enforce _claunes_prompt)',
+    '_claunes_enforce'
+  ].join('\n')
+  const zlogin = [
+    HEADER,
+    zshChain('.zlogin'),
+    // The user's value for the rest of the session; the hooks go to the end again in case the user's .zlogin added one.
+    'ZDOTDIR="$_claunes_user"',
+    'if (( $+functions[_claunes_enforce] )); then',
+    '  precmd_functions=(${precmd_functions:#_claunes_enforce})',
+    '  precmd_functions=(${precmd_functions:#_claunes_prompt})',
+    '  precmd_functions+=(_claunes_enforce _claunes_prompt)',
+    '  _claunes_enforce',
+    'fi'
+  ].join('\n')
+  const bashrc = [
+    HEADER,
+    '[ -r /etc/profile ] && . /etc/profile',
+    'if [ -r "$HOME/.bash_profile" ]; then . "$HOME/.bash_profile"',
+    'elif [ -r "$HOME/.bash_login" ]; then . "$HOME/.bash_login"',
+    'elif [ -r "$HOME/.profile" ]; then . "$HOME/.profile"',
+    'fi',
+    'readonly CLAUNES_CONFIG_DIR',
+    bashEnforce,
+    // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
+    'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',
+    '_claunes_enforce'
+  ].join('\n')
+  return {
+    'zsh/.zshenv': zshenv + '\n',
+    'zsh/.zprofile': zprofile + '\n',
+    'zsh/.zshrc': zshrc + '\n',
+    'zsh/.zlogin': zlogin + '\n',
+    'bash/bashrc': bashrc + '\n'
+  }
+}
+
+/** Writes the init files (dirs 0700, files 0600, temp file then rename). Overwrites; deletes nothing. */
+export function writeShellInit(initDir: string): void {
+  for (const dir of [initDir, join(initDir, 'zsh'), join(initDir, 'bash')]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    chmodSync(dir, 0o700)
+  }
+  for (const [relative, content] of Object.entries(shellInitFiles())) {
+    const target = join(initDir, relative)
+    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
+    const temp = `${target}.tmp-${process.pid}`
+    writeFileSync(temp, content, { mode: 0o600 })
+    chmodSync(temp, 0o600)
+    renameSync(temp, target)
+  }
+}

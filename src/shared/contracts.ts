@@ -488,6 +488,14 @@ export interface ClaunesApi {
     /** The account's current figures; null when the meter is off, nothing is known, or no process of the account runs. Never calls the SDK. */
     get(accountId: AccountId): Promise<AccountUsage | null>
   }
+  /** Decisions 93-96: one interactive shell per live Claunes session, in its folder, on its account. */
+  terminal: {
+    attach(sessionId: SessionId): Promise<TerminalSnapshot>
+    run(sessionId: SessionId, text: string): Promise<TerminalRunResult>
+    input(sessionId: SessionId, data: string): Promise<void>
+    resize(sessionId: SessionId, cols: number, rows: number): Promise<void>
+    restart(sessionId: SessionId): Promise<TerminalSnapshot>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -506,4 +514,24 @@ export interface ClaunesEvents {
   'settings:changed': AppSettings
   /** Decision 104: new figures for an account, or null when they went away. */
   'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
+  /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
+  'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
+  'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }
 }
+
+export interface TerminalSnapshot {
+  sessionId: SessionId
+  /** 1 for the first shell of the session in this app run, +1 per restart. */
+  generation: number
+  state: 'running' | 'exited'
+  /** Seq of the last chunk included in `buffer` (0: none yet). */
+  seq: number
+  /** The newest output, at most 524,288 chars. */
+  buffer: string
+  /** Basename of the shell: 'zsh' or 'bash'. */
+  shell: 'zsh' | 'bash'
+  exitCode: number | null
+  /** The foreground process name while a command runs; null when the shell is idle or exited. */
+  busyProcess: string | null
+}
+export type TerminalRunResult = { ok: true } | { ok: false; reason: 'busy'; process: string } | { ok: false; reason: 'starting' }

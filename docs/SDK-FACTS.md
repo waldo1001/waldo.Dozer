@@ -337,6 +337,24 @@ probe session had none), and a source session that is still running while it is 
   the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
   end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
 
+## Terminal (slice 24a; probed 2026-11-05 with `scripts/probe-terminal.mjs`, macOS arm64, Electron 45.2.3, node-pty 1.1.0)
+
+Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal.mjs` (temp HOME with an empty `.zshrc`, temp cwd; no `claude`, no `~/.claude`).
+
+- PT-1: `require('node-pty')` loads under `ELECTRON_RUN_AS_NODE=1 electron` (ABI 150). `npm install --save-exact` does NOT run the dependency's scripts under this npm (11.19: "install-scripts ... not yet
+  covered by allowScripts"), so after it only `prebuilds/darwin-*/` exist and their `spawn-helper` has mode `0644`: `pty.spawn` then fails with `Error: posix_spawnp failed.`
+  The project's `postinstall` (`electron-builder install-app-deps`) compiles node-pty from source for Electron into `build/Release/` (`pty.node`, `spawn-helper`, both `0755`, loaded first by node-pty's
+  `loadNativeModule`). `package.json` `postinstall` therefore also runs `chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper node_modules/node-pty/build/Release/spawn-helper` (errors ignored), as a second line of defence.
+- PT-2: node-pty passes `opts.env` and adds exactly `TERM` (from `name`) and `PWD` (the cwd). `PWD` is not a credential; the shell sets it anyway. No other name appears.
+- PT-3: `pty.process` is `zsh` (not `-zsh`) for an idle `zsh -l`, `bash` for an idle bash, `sleep` while `sleep 2` runs, and `zsh` again after it. `basename(...).replace(/^-/, '')` covers both spellings.
+- PT-4: a parent process that owns a pty running `zsh -l` + `sleep 100` and is SIGKILLed: the shell and the `sleep` are both gone within 2 s (the kernel hangs up the pty). P8 holds: no pid file needed.
+- PT-5: `scripts/build-app-copy.sh --adhoc`: `app.asar.unpacked/node_modules/node-pty/{build/Release,prebuilds/darwin-arm64}/{pty.node,spawn-helper}` are real files, executable, `codesign -dv` says `Signature=adhoc`;
+  `codesign --verify --deep --strict` passes; the built copy opened a zsh in a session folder (IPC `terminal.attach` + `terminal.run`). `prebuilds/darwin-x64/` and `prebuilds/win32-*/` are packaged too (`darwin-x64/spawn-helper` is not
+  signed by the ad-hoc build). Not verified: a Developer ID signed and notarized build (waldo, M2).
+- PT-7: `/bin/zsh` 5.9 prints `ESC[?2004h` before the prompt; a bracketed paste of `read x` + `echo "got=$x"` does not feed line 2 to `read` (the next typed line became `x`). `/bin/bash` 3.2 prints no `?2004h`;
+  `PROMPT_COMMAND` printing the marker works (`ESC ] 6973 ; claunes-prompt BEL` seen).
+- PT-6 (xterm 6.0.0 + addon-fit 0.11.0 in the window, CSP) is slice 24b's smoke.
+
 ## Usage meter (slice 27; read from types and `sdk.mjs`, SDK 0.3.318)
 
 Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` on 2026-11-05; the live values are not probed yet (probe PU-1, `scripts/probe-usage.ts`, M1 by waldo).

@@ -1,0 +1,327 @@
+import { statSync } from 'node:fs'
+import { basename } from 'node:path'
+import type { Account, AccountId, ClaunesEvents, ProfileId, SessionId, SessionSummary, TerminalRunResult, TerminalSnapshot } from '../../shared/contracts'
+import { log } from '../platform/log'
+import { runBytes } from './input'
+import { OutputTracker } from './output'
+import type { PtyLike, SpawnPty } from './ptyHost'
+import { buildShellEnv, pickShell, shellArgs, type ShellName } from './shellEnv'
+import { writeShellInit } from './shellInit'
+
+export interface TerminalServiceDeps {
+  spawnPty: SpawnPty
+  sessions: () => SessionSummary[]
+  profileAccountId: (profileId: ProfileId) => AccountId | undefined
+  getAccount: (id: AccountId) => Account | undefined
+  loginShellPath: () => Promise<string | undefined>
+  base: NodeJS.ProcessEnv
+  /** `<CLAUNES_HOME>/terminal/init` */
+  initDir: string
+  emit: <E extends 'terminal:data' | 'terminal:exit'>(event: E, payload: ClaunesEvents[E]) => void
+  now?: () => number
+  setTimer?: typeof setTimeout
+  clearTimer?: typeof clearTimeout
+  setInterval?: typeof setInterval
+  clearInterval?: typeof clearInterval
+}
+
+export interface TerminalService {
+  attach(id: SessionId): Promise<TerminalSnapshot>
+  run(id: SessionId, text: string): Promise<TerminalRunResult>
+  input(id: SessionId, data: string): void
+  resize(id: SessionId, cols: number, rows: number): void
+  restart(id: SessionId): Promise<TerminalSnapshot>
+  /** B6.2: a summary was published; a Done session ends its shell. */
+  onSummary(summary: SessionSummary): void
+  /** B6.3: SIGHUP to every shell, no wait. */
+  endAll(): void
+}
+
+interface ShellEntry {
+  sessionId: SessionId
+  generation: number
+  pty: PtyLike
+  shellName: ShellName
+  output: OutputTracker
+  state: 'starting' | 'running' | 'exited'
+  exitCode: number | null
+  endWhenIdle: boolean
+  /** Settles when the first prompt appeared or 10 s passed. */
+  ready: Promise<void>
+  pending: string
+  pendingSeq: number
+  flushTimer: ReturnType<typeof setTimeout> | undefined
+  idleTimer: ReturnType<typeof setInterval> | undefined
+  /** A restart replaced this shell: its late output and exit mean nothing any more. */
+  detached: boolean
+  removeOnExit: boolean
+  /** A restart ends this shell on purpose: no `terminal:exit` for the old generation. */
+  suppressExit: boolean
+  exitWaiters: (() => void)[]
+  subscriptions: { dispose(): void }[]
+}
+
+const FIRST_PROMPT_MS = 10_000
+const FLUSH_MS = 8
+const IDLE_POLL_MS = 1000
+const RESTART_WAIT_MS = 2000
+const DEFAULT_SIZE = { cols: 80, rows: 24 }
+
+export function createTerminalService(deps: TerminalServiceDeps): TerminalService {
+  // Resolved at call time, so fake timers installed after creation still apply.
+  const timer = {
+    set: (fn: () => void, ms: number) => (deps.setTimer ?? setTimeout)(fn, ms),
+    clear: (handle: ReturnType<typeof setTimeout> | undefined) => (deps.clearTimer ?? clearTimeout)(handle),
+    setEvery: (fn: () => void, ms: number) => (deps.setInterval ?? setInterval)(fn, ms),
+    clearEvery: (handle: ReturnType<typeof setInterval> | undefined) => (deps.clearInterval ?? clearInterval)(handle)
+  }
+  const entries = new Map<SessionId, ShellEntry>()
+  const starts = new Map<SessionId, Promise<ShellEntry>>()
+  const generations = new Map<SessionId, number>()
+  const sizes = new Map<SessionId, { cols: number; rows: number }>()
+
+  writeShellInit(deps.initDir)
+
+  /** B2. */
+  function resolveTarget(id: SessionId): { summary: SessionSummary; account: Account } {
+    const summary = deps.sessions().find((s) => s.id === id)
+    if (!summary) throw new Error('Unknown session')
+    if (summary.origin !== 'claunes' || summary.status === 'done') throw new Error('This session has no terminal: it is done or not a Claunes session.')
+    const accountId = summary.accountId ?? deps.profileAccountId(summary.profileId)
+    const account = accountId ? deps.getAccount(accountId) : undefined
+    if (!account || account.deletedAt) throw new Error('This session has no account. Attach an account to its profile first.')
+    let isDirectory = false
+    try {
+      isDirectory = statSync(summary.projectPath).isDirectory()
+    } catch {
+      // reported below
+    }
+    if (!isDirectory) throw new Error(`The project folder does not exist: ${summary.projectPath}`)
+    return { summary, account }
+  }
+
+  function busyName(entry: ShellEntry): string | null {
+    if (entry.state === 'exited') return null
+    let name: string
+    try {
+      name = basename(entry.pty.process).replace(/^-/, '')
+    } catch {
+      return null
+    }
+    return name !== entry.shellName ? name : null
+  }
+
+  function snapshotOf(entry: ShellEntry): TerminalSnapshot {
+    const { buffer, seq } = entry.output.snapshot()
+    return {
+      sessionId: entry.sessionId,
+      generation: entry.generation,
+      state: entry.state === 'exited' ? 'exited' : 'running',
+      seq,
+      buffer,
+      shell: entry.shellName,
+      exitCode: entry.exitCode,
+      busyProcess: busyName(entry)
+    }
+  }
+
+  function flush(entry: ShellEntry): void {
+    timer.clear(entry.flushTimer)
+    entry.flushTimer = undefined
+    if (entry.pending.length === 0) return
+    const data = entry.pending
+    entry.pending = ''
+    deps.emit('terminal:data', { sessionId: entry.sessionId, generation: entry.generation, seq: entry.pendingSeq, data })
+  }
+
+  function stopIdleWatch(entry: ShellEntry): void {
+    timer.clearEvery(entry.idleTimer)
+    entry.idleTimer = undefined
+  }
+
+  async function startShell(id: SessionId): Promise<ShellEntry> {
+    const { summary, account } = resolveTarget(id)
+    const loginShellPath = await deps.loginShellPath()
+    const shell = pickShell(deps.base['SHELL'])
+    const env = buildShellEnv({ base: deps.base, configDir: account.configDir, loginShellPath, initDir: deps.initDir, shellName: shell.name })
+    const size = sizes.get(id) ?? DEFAULT_SIZE
+    const generation = (generations.get(id) ?? 0) + 1
+    generations.set(id, generation)
+    const pty = deps.spawnPty(shell.path, shellArgs(shell.name, deps.initDir), { name: 'xterm-256color', cols: size.cols, rows: size.rows, cwd: summary.projectPath, env })
+    const output = new OutputTracker({ setTimer: timer.set, clearTimer: timer.clear })
+    const entry: ShellEntry = {
+      sessionId: id,
+      generation,
+      pty,
+      shellName: shell.name,
+      output,
+      state: 'starting',
+      exitCode: null,
+      endWhenIdle: false,
+      ready: Promise.resolve(),
+      pending: '',
+      pendingSeq: 0,
+      flushTimer: undefined,
+      idleTimer: undefined,
+      detached: false,
+      removeOnExit: false,
+      suppressExit: false,
+      exitWaiters: [],
+      subscriptions: []
+    }
+    entry.ready = output.waitForPrompt(FIRST_PROMPT_MS).then((seen) => {
+      if (!seen) log('warn', 'terminal', 'no prompt marker within 10 s', { sessionId: id, generation })
+      if (entry.state === 'starting') entry.state = 'running'
+    })
+    entry.subscriptions.push(
+      pty.onData((data) => {
+        if (entry.detached) return
+        output.push(data)
+        entry.pending += data
+        entry.pendingSeq = output.snapshot().seq
+        if (entry.flushTimer === undefined) entry.flushTimer = timer.set(() => flush(entry), FLUSH_MS)
+      }),
+      pty.onExit(({ exitCode, signal }) => {
+        if (entry.detached) return
+        flush(entry)
+        entry.state = 'exited'
+        entry.exitCode = exitCode
+        stopIdleWatch(entry)
+        log('info', 'terminal', 'shell exited', { sessionId: id, generation, exitCode })
+        if (!entry.suppressExit) deps.emit('terminal:exit', { sessionId: id, generation, exitCode, signal: signal ? signal : null })
+        if (entry.removeOnExit && entries.get(id) === entry) entries.delete(id)
+        for (const wake of entry.exitWaiters.splice(0)) wake()
+      })
+    )
+    entries.set(id, entry)
+    log('info', 'terminal', 'shell started', { sessionId: id, generation, shellName: shell.name, pid: pty.pid })
+    return entry
+  }
+
+  /** One start at a time per session: two callers while it starts share the same shell. */
+  function startOnce(id: SessionId): Promise<ShellEntry> {
+    let pending = starts.get(id)
+    if (!pending) {
+      pending = startShell(id).finally(() => starts.delete(id))
+      starts.set(id, pending)
+    }
+    return pending
+  }
+
+  return {
+    async attach(id) {
+      resolveTarget(id)
+      const entry = entries.get(id) ?? (await startOnce(id))
+      return snapshotOf(entry)
+    },
+
+    async run(id, text) {
+      resolveTarget(id)
+      let entry = entries.get(id)
+      if (!entry && starts.has(id)) return { ok: false, reason: 'starting' }
+      if (!entry || entry.state === 'exited') {
+        entry = await startOnce(id)
+        await entry.ready
+        if (entry.state === 'exited') throw new Error('The shell ended before it was ready.')
+      } else if (entry.state === 'starting') {
+        return { ok: false, reason: 'starting' }
+      }
+      const busy = busyName(entry)
+      if (busy !== null) return { ok: false, reason: 'busy', process: busy }
+      entry.pty.write(runBytes(text, entry.output.bracketedPaste))
+      return { ok: true }
+    },
+
+    input(id, data) {
+      const entry = entries.get(id)
+      if (!entry || entry.state === 'exited') return
+      try {
+        entry.pty.write(data)
+      } catch {
+        // The shell is going away; its exit event follows.
+      }
+    },
+
+    resize(id, cols, rows) {
+      sizes.set(id, { cols, rows })
+      const entry = entries.get(id)
+      if (!entry || entry.state === 'exited') return
+      try {
+        entry.pty.resize(cols, rows)
+      } catch {
+        // Same: ignore a resize racing the exit.
+      }
+    },
+
+    async restart(id) {
+      resolveTarget(id)
+      const pendingStart = starts.get(id)
+      if (pendingStart) await pendingStart.catch(() => undefined)
+      const previous = entries.get(id)
+      if (previous && previous.state !== 'exited') {
+        previous.removeOnExit = false
+        previous.suppressExit = true
+        await new Promise<void>((resolve) => {
+          let second: ReturnType<typeof setTimeout> | undefined
+          let first: ReturnType<typeof setTimeout> | undefined
+          const done = (): void => {
+            timer.clear(first)
+            timer.clear(second)
+            resolve()
+          }
+          previous.exitWaiters.push(done)
+          previous.pty.kill('SIGHUP')
+          first = timer.set(() => {
+            previous.pty.kill('SIGKILL')
+            // After the SIGKILL the shell is as good as gone: go on at the latest 2 s later.
+            second = timer.set(done, RESTART_WAIT_MS)
+          }, RESTART_WAIT_MS)
+        })
+      }
+      if (previous) {
+        previous.detached = true
+        stopIdleWatch(previous)
+        timer.clear(previous.flushTimer)
+        for (const subscription of previous.subscriptions) subscription.dispose()
+        if (entries.get(id) === previous) entries.delete(id)
+      }
+      return snapshotOf(await startOnce(id))
+    },
+
+    onSummary(summary) {
+      if (summary.status !== 'done') return
+      const entry = entries.get(summary.id)
+      if (!entry) return
+      if (entry.state === 'exited') {
+        entries.delete(summary.id)
+        return
+      }
+      entry.removeOnExit = true
+      if (busyName(entry) === null) {
+        entry.pty.kill('SIGHUP')
+        return
+      }
+      // P7: a running command (git push) is not killed by Done; the shell ends when it finishes.
+      entry.endWhenIdle = true
+      if (entry.idleTimer !== undefined) return
+      entry.idleTimer = timer.setEvery(() => {
+        if (entry.state === 'exited') return stopIdleWatch(entry)
+        if (busyName(entry) !== null) return
+        stopIdleWatch(entry)
+        entry.pty.kill('SIGHUP')
+      }, IDLE_POLL_MS)
+    },
+
+    endAll() {
+      for (const entry of entries.values()) {
+        stopIdleWatch(entry)
+        if (entry.state === 'exited') continue
+        try {
+          entry.pty.kill('SIGHUP')
+        } catch {
+          // already gone
+        }
+      }
+    }
+  }
+}

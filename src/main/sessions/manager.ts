@@ -148,7 +148,7 @@ function assertOffered(mode: PermissionMode): void {
  * Decision 65: `~/.claude` is the setup source, never a session or login target. A config dir that is `~/.claude` (or inside
  * it) is refused whatever record points at it, so an old profile record or a bad account can never start a session there.
  */
-function assertNotSourceDir(configDir: string): void {
+export function assertNotSourceDir(configDir: string): void {
   const source = resolve(paths.defaultClaudeDir())
   const dir = resolve(configDir)
   if (dir === source || dir.startsWith(source + sep)) {

@@ -5,6 +5,8 @@ import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
+import { endShellsOnQuit } from './terminal/quit'
+import { runningTerminalService, terminalService } from './terminal/instance'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { getProfileStore } from './profiles/instance'
@@ -93,6 +95,8 @@ function main(): void {
   })
   // A running `claude auth login` never outlives the app (auth/quit.ts).
   killLoginsOnQuit(app, process, getAuthService)
+  // Slice 24a, decision 94: the shells of the Terminal tab are children of the app; quitting ends them.
+  endShellsOnQuit(app, process, runningTerminalService)
 
   // Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
   // read-only source now: there is no default profile to adopt and no link to repair.
@@ -134,6 +138,8 @@ function main(): void {
       loginShellPath: loginShellPathNow
     })
     startOverview({ openWindow: createWindow })
+    // Slice 24a: a Done session ends its shell (B6.2). The service itself starts on the first attach or Run.
+    onSessionSummary((summary) => terminalService().onSummary(summary))
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
     const sessionEnd = createSessionEndCopier({
