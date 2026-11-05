@@ -99,10 +99,11 @@ Numbering is `B<n>`; each names its file and function.
 11. **B11 Dialog checkbox.** `NewSessionDialog` gains the prop `pinnedProfiles?: Record<string, string | null>` (space path →
     `Space.defaultProfileId`) and renders, after the Project folder field and before the error line:
     `<label className="ns-check"><input type="checkbox" checked={pinChecked} disabled={!canPin} onChange=… /><span>Make this the default for this folder</span></label>`.
-    `pin = pinnedFor(projectPath, pinnedProfiles)` (`src/renderer/src/overview/pinDefault.ts`; `''` or unknown path → `null`).
+    `pin = pinnedFor(projectPath.trim(), pinnedProfiles)` (`src/renderer/src/overview/pinDefault.ts`, which trims too; `''` or unknown path → `null`).
     `canPin` = `profile !== undefined && projectPath.trim().startsWith('/')` (the same conditions as Start minus `busy`).
-    `pinChecked` is recomputed to `isPinned(profileId, pin)` (`profileId !== '' && profileId === pin`) whenever `profileId` or `pin`
-    changes (a `useEffect` keyed on those two strings, not on the map object, so a spaces refresh does not reset a toggle);
+    `pinChecked` is recomputed to `isPinned(profileId, pin)` (`profileId !== '' && profileId === pin`) whenever `profileId`, `pin` or the
+    trimmed folder changes (a `useEffect` keyed on those three strings, not on the map object, so a spaces refresh does not reset a
+    toggle; the folder is in the list so that a tick on an unpinned folder is dropped when the folder changes, B14);
     a click toggles it and the toggle holds until the next profile or folder change.
 12. **B12 Start.** `submit()` computes `action = pinActionOnStart({ checked: pinChecked, selectedProfileId: profileId, pinnedProfileId: pin })`
     before calling `api.sessions.start`. After `start` resolves (and only then: a failed start changes no pin, matching "every
@@ -334,6 +335,10 @@ E "document.querySelector('form.new-session button[type=submit]').click(); new P
 #   expect [true, true, 3]: a plain pick leaves the pin alone, last used follows, a third session
 kill <PID>     # only the pid smoke.sh printed
 ```
+
+Note: React renders after a microtask, so every `E` that clicks and then reads the DOM must wait about 300 ms between the click and the
+read, e.g. `el.click(); new Promise(r => setTimeout(r, 300)).then(() => <read the DOM>)`; the one-liners above that read right after a
+click need that wrap.
 
 Then `node scripts/read-window.mjs 9333` before the kill must still show the `TEST COPY` banner text. Record the outputs in the
 commit message. If the first `E` call reports that `awaitPromise` is not honoured (a `{}` instead of a value), stop and report:

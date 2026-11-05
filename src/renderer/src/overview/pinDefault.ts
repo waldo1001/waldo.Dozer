@@ -5,9 +5,10 @@
 
 export type PinAction = { kind: 'set'; profileId: string } | { kind: 'clear' } | { kind: 'none' }
 
-/** The pin of a folder from the dialog's map: null for '' or an unknown path. */
+/** The pin of a folder from the dialog's map (the path is trimmed first): null for '' or an unknown path. */
 export function pinnedFor(path: string, pinned: Readonly<Record<string, string | null>>): string | null {
-  return path === '' ? null : (pinned[path] ?? null)
+  const folder = path.trim()
+  return folder === '' ? null : (pinned[folder] ?? null)
 }
 
 /** The box is checked when the selected profile is the pin. */
