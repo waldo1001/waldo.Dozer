@@ -1,55 +1,75 @@
-import { PERMISSION_MODES, SHARED_ITEMS, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type Account, type McpServerOption, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
 
-/** Mirror of slice 02's ProfileStore rules (src/main/profiles/store.ts), for instant feedback. Main still decides. */
+/** Mirror of the ProfileStore rules (src/main/profiles/store.ts), for instant feedback. Main still decides. */
 export interface ProfileFormValues {
   name: string
   color: string
   icon: string
-  shareFromId: ProfileId | null
+  /** Decision 62: the account every session of the profile runs under. Required. */
+  accountId: string | null
   sharedItems: SharedItem[]
+  /** Decision 63: user-scope MCP servers (by name) passed to each session. */
+  mcpServerNames: string[]
   telemetryEnabled: boolean
   defaultModel: string
   defaultPermissionMode: PermissionMode
 }
 
-export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'shareFromId' | 'defaultPermissionMode', string>>
+export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'accountId' | 'defaultPermissionMode', string>>
 
 /** The colors the form offers; a new profile starts with the first one. */
 export const SWATCHES = ['#d97757', '#c96442', '#b08a3e', '#5b8c5a', '#3f8f8b', '#4f7cac', '#7a6bb0', '#a8577e']
+
+/** Decision 9: a new profile shares everything from `~/.claude`; items are switched off one by one. */
+export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
+
+/** The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode. */
+export function blankProfileValues(accountId: string | null): ProfileFormValues {
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, defaultModel: '', defaultPermissionMode: 'default' }
+}
 
 export const NAME_MAX = 40
 const COLOR = /^#[0-9a-fA-F]{6}$/
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
-/** Profiles that can be offered as "share from": those that do not share from another one (no chains, decision 11). */
-export function shareSources(profiles: Profile[], editingId: ProfileId | null): Profile[] {
-  if (editingId !== null && profiles.some((p) => p.shareFromId === editingId)) return []
-  return profiles.filter((p) => p.id !== editingId && p.shareFromId === null)
-}
-
-/** Decision 9: a new profile shares everything from the default profile unless switched off in the form. */
-export function defaultSharing(profiles: Profile[]): { shareFromId: ProfileId | null; sharedItems: SharedItem[] } {
-  const source = profiles.find((p) => p.isDefault && p.shareFromId === null)
-  return source ? { shareFromId: source.id, sharedItems: [...SHARED_ITEMS] } : { shareFromId: null, sharedItems: [] }
-}
-
-/** `profiles` is the live list; `editingId` is the profile being edited, or null when creating. */
-export function validateProfileForm(values: ProfileFormValues, profiles: Profile[], editingId: ProfileId | null): ProfileFormErrors {
+/** `profiles` and `accounts` are the live lists; `editingId` is the profile being edited, or null when creating. */
+export function validateProfileForm(values: ProfileFormValues, profiles: Profile[], accounts: Account[], editingId: ProfileId | null): ProfileFormErrors {
   const errors: ProfileFormErrors = {}
   const name = values.name.trim()
   if (name.length < 1 || name.length > NAME_MAX) errors.name = `A profile name needs 1 to ${NAME_MAX} characters.`
   else if (profiles.some((p) => p.id !== editingId && p.name.toLowerCase() === name.toLowerCase())) errors.name = `A profile called "${name}" already exists.`
   if (!COLOR.test(values.color)) errors.color = 'The color must look like #336699.'
   if ([...segmenter.segment(values.icon)].length !== 1) errors.icon = 'The icon must be one emoji or one letter.'
-  if (values.shareFromId !== null) {
-    const source = profiles.find((p) => p.id === values.shareFromId)
-    if (values.shareFromId === editingId) errors.shareFromId = 'A profile cannot share from itself.'
-    else if (!source) errors.shareFromId = 'The profile to share from does not exist.'
-    else if (source.shareFromId !== null) errors.shareFromId = `"${source.name}" itself shares from another profile; sharing chains are not allowed.`
-    else if (editingId !== null && profiles.some((p) => p.shareFromId === editingId)) errors.shareFromId = 'Other profiles share from this one, so it cannot share from another profile (no sharing chains).'
-  }
+  if (values.accountId === null || values.accountId === '') errors.accountId = 'Choose an account for this profile.'
+  else if (!accounts.some((a) => a.id === values.accountId && a.deletedAt === null)) errors.accountId = 'That account does not exist.'
   if (!(PERMISSION_MODES as readonly string[]).includes(values.defaultPermissionMode) || values.defaultPermissionMode === 'bypassPermissions') {
     errors.defaultPermissionMode = 'Choose one of the offered permission modes.'
   }
   return errors
+}
+
+/** Adds the entry when it is not in the list, removes it when it is. Never changes the input. */
+export function toggleInList<T>(list: readonly T[], entry: T): T[] {
+  return list.includes(entry) ? list.filter((x) => x !== entry) : [...list, entry]
+}
+
+export interface McpChoice extends McpServerOption {
+  selected: boolean
+  /** Selected on the profile but no longer in `~/.claude.json`: still listed so it can be unchecked. */
+  missing: boolean
+}
+
+/** The rows of the MCP checklist: every configured server by name, plus selected names that are gone. */
+export function mcpChoices(options: readonly McpServerOption[], selected: readonly string[]): McpChoice[] {
+  const rows: McpChoice[] = options.map((o) => ({ ...o, selected: selected.includes(o.name), missing: false }))
+  for (const name of selected) {
+    if (!options.some((o) => o.name === name)) rows.push({ name, source: '', transport: 'other', hasSecrets: false, selected: true, missing: true })
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Decision 64: items of `~/.claude` show up in sessions under the `shared:` prefix. Only skills, agents and commands are namespaced. */
+export const SHARED_PREFIX = 'shared:'
+export function sharedPrefixApplies(sharedItems: readonly SharedItem[]): boolean {
+  return sharedItems.some((item) => item === 'skills' || item === 'agents' || item === 'commands')
 }

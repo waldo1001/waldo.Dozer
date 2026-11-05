@@ -1,9 +1,9 @@
-import type { Profile } from '../../../shared/contracts'
-import { isSourceOnly } from '../../../shared/sourceOnly'
+import type { AuthState, Profile } from '../../../shared/contracts'
+import { accountMeta, accountOfProfile } from '../accounts/labels'
 import { useShell } from './ShellProvider'
-import { authStateOf, sortedProfiles } from './store'
+import { authStateOf, sortedAccounts, sortedProfiles } from './store'
 
-export function AuthBadge({ state }: { state: Profile['lastAuthState'] }): React.JSX.Element {
+export function AuthBadge({ state }: { state: AuthState }): React.JSX.Element {
   if (state === 'logged_in') return <span className="badge-dot ok" title="Logged in" aria-label="Logged in" />
   if (state === 'needs_login') return <span className="badge-pill warn">needs login</span>
   if (state === 'error') return <span className="badge-pill bad">check failed</span>
@@ -23,13 +23,15 @@ export interface SidebarProps {
   tree?: React.ReactNode
 }
 
+/** Profiles (named setups, each on one account) and Accounts (the logins), then the session tree (decision 62). */
 export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
-  const { state, select, openCreate } = useShell()
-  const selectedId = state.route.kind === 'profile' ? String(state.route['profileId']) : null
+  const { state, select, openCreate, openAddAccount } = useShell()
+  const profileId = state.route.kind === 'profile' ? String(state.route['profileId']) : null
+  const accountId = state.route.kind === 'account' ? String(state.route['accountId']) : null
   return (
     <nav className="sidebar-body" aria-label="Sidebar">
       {top ? <div className="sidebar-slot slot-top">{top}</div> : null}
-      <div className="sidebar-section">
+      <div className="sidebar-section" aria-label="Profiles">
         <div className="section-head">
           <span>Profiles</span>
           <button className="icon-button" onClick={() => openCreate()} title="New profile" aria-label="New profile">
@@ -37,26 +39,58 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
           </button>
         </div>
         <ul className="profile-list">
-          {sortedProfiles(state.profiles).map((profile) => (
-            <li key={profile.id}>
-              <button
-                className={`${profile.id === selectedId ? 'profile-row selected' : 'profile-row'}${isSourceOnly(profile) ? ' source' : ''}`}
-                onClick={() => select({ kind: 'profile', profileId: profile.id })}
-                aria-current={profile.id === selectedId ? 'page' : undefined}
-              >
-                <ProfileIcon profile={profile} />
-                <span className="profile-name">{profile.name}</span>
-                {isSourceOnly(profile) ? (
-                  <span className="badge-pill source" title="Source only: shared skills, settings and MCP servers; no sessions or login">source</span>
-                ) : (
-                  <AuthBadge state={authStateOf(profile, state.authByProfile)} />
-                )}
-              </button>
-            </li>
-          ))}
+          {sortedProfiles(state.profiles).map((profile) => {
+            const account = accountOfProfile(profile, state.accounts)
+            return (
+              <li key={profile.id}>
+                <button
+                  className={profile.id === profileId ? 'profile-row selected' : 'profile-row'}
+                  onClick={() => select({ kind: 'profile', profileId: profile.id })}
+                  aria-current={profile.id === profileId ? 'page' : undefined}
+                >
+                  <ProfileIcon profile={profile} />
+                  <span className="row-text">
+                    <span className="profile-name">{profile.name}</span>
+                    <span className="row-sub">{account ? account.label : 'no account'}</span>
+                  </span>
+                  {account ? <AuthBadge state={authStateOf(account, state.authByAccount)} /> : <span className="badge-pill warn">no account</span>}
+                </button>
+              </li>
+            )
+          })}
         </ul>
         {state.loaded && state.profiles.length === 0 ? <p className="sidebar-note">No profiles yet.</p> : null}
         {state.error ? <p className="sidebar-note error">{state.error}</p> : null}
+      </div>
+      <div className="sidebar-section" aria-label="Accounts">
+        <div className="section-head">
+          <span>Accounts</span>
+          <button className="icon-button" onClick={() => openAddAccount()} title="Add account" aria-label="Add account">
+            +
+          </button>
+        </div>
+        <ul className="profile-list">
+          {sortedAccounts(state.accounts).map((account) => {
+            const meta = accountMeta(account, state.authByAccount[account.id])
+            return (
+              <li key={account.id}>
+                <button
+                  className={account.id === accountId ? 'profile-row selected' : 'profile-row'}
+                  onClick={() => select({ kind: 'account', accountId: account.id })}
+                  aria-current={account.id === accountId ? 'page' : undefined}
+                >
+                  <span className="row-text">
+                    <span className="profile-name">{account.label}</span>
+                    {meta ? <span className="row-sub">{meta}</span> : null}
+                  </span>
+                  {account.pendingAccountChange ? <span className="badge-pill warn" title="The login behind this account changed">changed</span> : null}
+                  <AuthBadge state={authStateOf(account, state.authByAccount)} />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {state.loaded && state.accounts.length === 0 ? <p className="sidebar-note">No accounts yet.</p> : null}
       </div>
       {tree ? <div className="sidebar-slot slot-tree">{tree}</div> : <div className="sidebar-grow" />}
       <div className="sidebar-footer">

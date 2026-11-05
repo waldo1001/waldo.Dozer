@@ -7,7 +7,7 @@ export type ProfileId = string
 export type SessionId = string
 export type IsoDate = string
 
-// Decision 11: items a profile can link from its share-from profile. Login data is never linked.
+// Decisions 9 and 63: items of `~/.claude` a profile takes into its sessions (injected per session, nothing is linked). Login data is never shared.
 export const SHARED_ITEMS = ['skills', 'agents', 'commands', 'CLAUDE.md', 'plugins', 'settings.json'] as const
 export type SharedItem = (typeof SHARED_ITEMS)[number]
 
@@ -62,11 +62,11 @@ export interface Profile {
   color: string
   /** One emoji or one letter. */
   icon: string
-  /** Absolute path passed as CLAUDE_CONFIG_DIR. Decision 41: the `~/.claude` profile uses that folder itself. */
+  /** The attached account's config dir (compatibility only, set on read; decision 62). */
   configDir: string
-  /** Decision 10: the ~/.claude profile. Cannot be deleted. */
+  /** Constant false since slice 14a (decision 65: `~/.claude` is no profile). Kept for old payloads; nothing reads it. */
   isDefault: boolean
-  /** Decision 11: profile whose items this one links to, or null. Chains are not allowed. */
+  /** Constant null since slice 14a (decision 63: items come from `~/.claude`). Kept for old payloads; nothing reads it. */
   shareFromId: ProfileId | null
   sharedItems: SharedItem[]
   /** Decision 13: per-profile defaults, passed per session. null = Claude Code's own default. */
@@ -81,11 +81,7 @@ export interface Profile {
   pendingAccountChange?: PendingAccountChange | null
   /** Slice 11 (add-only, optional): when the one-time `cleanupPeriodDays` offer (decision 31) was answered for this profile. */
   cleanupOfferedAt?: IsoDate | null
-  /**
-   * Decision 60 (add-only, optional on disk, absent = true): false marks a SOURCE-ONLY profile, the Terminal profile on
-   * `~/.claude`. Claunes never starts, resumes or sends to a session on it and never runs `claude auth` for it. Use
-   * `isSourceOnly()` from `shared/sourceOnly`. Set by the profile store only; the renderer cannot change it.
-   */
+  /** Decision 65: always true since slice 14a (there is no profile for `~/.claude`). Kept for old payloads; nothing reads it. */
   sessionsAllowed?: boolean
   /** Decision 62: the account whose login every session of this profile uses. null only for a profile not yet attached. */
   accountId?: AccountId | null
@@ -258,30 +254,6 @@ export interface ArchiveProgress {
   indexing?: number
 }
 
-export interface McpServerDrift {
-  name: string
-  /** Profile ids that have this server. */
-  presentIn: ProfileId[]
-  /** Profile ids that lack it. */
-  missingIn: ProfileId[]
-  /** Decision 14: true when env or headers hold values that look like secrets. The UI warns before copying. */
-  hasSecrets: boolean
-}
-
-/** One place servers are read from: a live profile or the plain terminal's ~/.claude.json (id "terminal"). */
-export interface McpSourceInfo {
-  id: string
-  label: string
-  kind: 'profile' | 'terminal'
-}
-
-/** Outcome of copying one server into one profile. `message` never contains env values or headers. */
-export interface McpSyncResult {
-  profileId: ProfileId
-  ok: boolean
-  message: string
-}
-
 /**
  * The preload surface. Every method is `invoke` over one IPC channel named "<group>:<method>",
  * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
@@ -297,8 +269,6 @@ export interface ClaunesApi {
     update(id: ProfileId, changes: Partial<NewProfile>): Promise<Profile>
     /** Decision 19: refuses while sessions run; moves the config dir to the Trash. */
     delete(id: ProfileId): Promise<void>
-    /** Runs the first-run adoption of ~/.claude (decision 10) when no default profile exists. */
-    ensureDefault(): Promise<Profile>
   }
   /** Decision 62. Slice 14a implements it. */
   accounts: {
@@ -314,33 +284,6 @@ export interface ClaunesApi {
     acknowledgeAccountChange(id: AccountId): Promise<void>
     /** Decision 63: the MCP servers a profile can select. */
     mcpServers(): Promise<McpServerOption[]>
-  }
-  /**
-   * REMOVED in slice 14a (decision 62): no main handler, not in `API_GROUPS`, so `api.auth` does not exist at runtime.
-   * The declaration stays only so the renderer still type-checks until slice 14c switches it to `accounts`; 14c deletes it.
-   * @deprecated use `accounts`.
-   */
-  auth: {
-    status(id: ProfileId): Promise<AccountStatus>
-    /** Starts `claude auth login` for the profile; resolves when the CLI exits. */
-    login(id: ProfileId): Promise<AccountStatus>
-    logout(id: ProfileId): Promise<void>
-    /** Slice 05 (add-only): the user has seen the account-change warning; clears `Profile.pendingAccountChange`. */
-    acknowledgeAccountChange(id: ProfileId): Promise<void>
-  }
-  /**
-   * REMOVED in slice 14a (decision 63: no sync, no drift): no main handler, not in `API_GROUPS`. Declaration kept only
-   * until slice 14c removes the old MCP section of the renderer, which deletes this and the three types above it.
-   * @deprecated use `accounts.mcpServers()`.
-   */
-  mcp: {
-    drift(): Promise<McpServerDrift[]>
-    /** Copies one server from a source profile to target profiles through `claude mcp add-json`. */
-    sync(name: string, fromProfileId: ProfileId, toProfileIds: ProfileId[]): Promise<void>
-    /** Same as `sync` but resolves with one result per target instead of throwing when a target fails. */
-    syncDetailed(name: string, fromProfileId: ProfileId, toProfileIds: ProfileId[]): Promise<McpSyncResult[]>
-    /** The ids used in `McpServerDrift.presentIn`/`missingIn`, with labels. The terminal id is "terminal". */
-    sources(): Promise<McpSourceInfo[]>
   }
   sessions: {
     list(): Promise<SessionSummary[]>
@@ -392,10 +335,6 @@ export interface ClaunesEvents {
   /** Decision 62. */
   'account:auth': { accountId: AccountId; status: AccountStatus }
   'account:auth-output': { accountId: AccountId; text: string }
-  /** REMOVED in slice 14a: main never sends it. Declaration kept until 14c. @deprecated use `account:auth`. */
-  'profile:auth': { profileId: ProfileId; status: AccountStatus }
-  /** REMOVED in slice 14a: main never sends it. Declaration kept until 14c. @deprecated use `account:auth-output`. */
-  'profile:auth-output': { profileId: ProfileId; text: string }
   'archive:progress': ArchiveProgress
   /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */
   'app:quit-requested': { workingSessions: SessionSummary[] }

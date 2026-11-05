@@ -1,25 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { AccountStatus, Profile, ProfileId } from '../../../shared/contracts'
-import { isSourceOnly } from '../../../shared/sourceOnly'
+import type { Account, AccountId, AccountStatus, Profile } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import type { ProfileFormValues } from '../profiles/validation'
 import { friendlyError } from './errors'
 import { initialShellState, shellReducer, type Route, type ShellState } from './store'
 
+/** What the "Add account" sheet does once the account exists. */
+export interface AddAccountOptions {
+  /** Open the login sheet for the new account straight away (the onboarding flow). */
+  thenLogin?: boolean
+}
+
 export interface ShellContextValue {
   state: ShellState
   select(route: Route): void
-  /** Reloads the profile list (after create, update, delete, or a pushed auth change). */
+  /** Reloads accounts and profiles (after create, update, delete, or a pushed auth change). */
   refresh(): Promise<void>
-  /** Runs `claude auth status` for one profile and stores the result. Throws with a readable message. */
-  checkNow(profileId: ProfileId): Promise<AccountStatus>
-  profileById(id: ProfileId): Profile | undefined
+  /** Runs `claude auth status` for one account and stores the result. Throws with a readable message. */
+  checkNow(accountId: AccountId): Promise<AccountStatus>
+  profileById(id: string): Profile | undefined
+  accountById(id: AccountId | null | undefined): Account | undefined
   creating: boolean
-  /** Decision 60 (add-only): form values the "New profile" sheet opens with, or null for the empty form. */
+  /** Form values the "New profile" sheet opens with, or null for the empty form (the first-profile onboarding card). */
   createPrefill: ProfileFormValues | null
-  /** Opens the "New profile" sheet, optionally prefilled (the first-profile onboarding card). */
+  /** Opens the "New profile" sheet, optionally prefilled. */
   openCreate(prefill?: ProfileFormValues): void
   closeCreate(): void
+  /** The account whose login sheet is open, or null. One sheet for the whole app (account screen, Needs me, onboarding). */
+  loginFor: AccountId | null
+  openLogin(accountId: AccountId): void
+  closeLogin(): void
+  /** The "Add account" sheet. */
+  addAccount: AddAccountOptions | null
+  openAddAccount(options?: AddAccountOptions): void
+  closeAddAccount(): void
 }
 
 const ShellContext = createContext<ShellContextValue | null>(null)
@@ -30,17 +44,20 @@ export function useShell(): ShellContextValue {
   return value
 }
 
-/** Holds the profile list and the latest account status per profile; everything re-renders from events, no polling (spec behaviour 3). */
+/** Holds the account and profile lists and the latest status per account; everything re-renders from events, no polling. */
 export function ShellProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [state, dispatch] = useReducer(shellReducer, initialShellState)
   const [creating, setCreating] = useState(false)
   const [createPrefill, setCreatePrefill] = useState<ProfileFormValues | null>(null)
+  const [loginFor, setLoginFor] = useState<AccountId | null>(null)
+  const [addAccount, setAddAccount] = useState<AddAccountOptions | null>(null)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const selectedOnce = useRef(false)
+  const asked = useRef(new Set<AccountId>())
 
   const refresh = useCallback(async () => {
     try {
-      dispatch({ type: 'profilesLoaded', profiles: await api.profiles.list() })
+      const [accounts, profiles] = await Promise.all([api.accounts.list(), api.profiles.list()])
+      dispatch({ type: 'loaded', accounts, profiles })
     } catch (error) {
       dispatch({ type: 'loadFailed', message: friendlyError(error) })
     }
@@ -50,11 +67,11 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
     void refresh()
   }, [refresh])
 
-  // Auth results are persisted on the profile before the event is sent, so one coalesced reload picks up email, state and
-  // the pending account change for every profile that changed in a burst (the monitor checks all of them at start).
+  // Auth results are persisted on the account before the event is sent, so one coalesced reload picks up email, state and
+  // the pending account change for every account that changed in a burst (the monitor checks all of them at start).
   useEffect(() => {
-    const off = api.on('profile:auth', ({ profileId, status }) => {
-      dispatch({ type: 'authUpdated', profileId, status })
+    const off = api.on('account:auth', ({ accountId, status }) => {
+      dispatch({ type: 'authUpdated', accountId, status })
       clearTimeout(refreshTimer.current)
       refreshTimer.current = setTimeout(() => void refresh(), 150)
     })
@@ -64,19 +81,23 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
     }
   }, [refresh])
 
-  // Behaviour 1: with nothing but the default profile, open it, so the explanation and the call to action are in view.
+  // The plan is not stored, only the live status carries it. The events of the start-up check may have gone by before this
+  // window listened, so ask once for each account that is known to be logged in (no CLI call for the others).
   useEffect(() => {
-    if (!state.loaded || selectedOnce.current) return
-    selectedOnce.current = true
-    const only = state.profiles.length === 1 ? state.profiles[0] : undefined
-    // Decision 60: a source-only profile alone is not opened; the home view offers to create the first real profile.
-    if (only && !isSourceOnly(only) && state.route.kind === 'home') dispatch({ type: 'select', route: { kind: 'profile', profileId: only.id } })
-  }, [state.loaded, state.profiles, state.route.kind])
+    for (const account of state.accounts) {
+      if (account.lastAuthState !== 'logged_in' || state.authByAccount[account.id] || asked.current.has(account.id)) continue
+      asked.current.add(account.id)
+      void api.accounts
+        .status(account.id)
+        .then((status) => dispatch({ type: 'authUpdated', accountId: account.id, status }))
+        .catch(() => undefined)
+    }
+  }, [state.accounts, state.authByAccount])
 
-  const checkNow = useCallback(async (profileId: ProfileId) => {
+  const checkNow = useCallback(async (accountId: AccountId) => {
     try {
-      const status = await api.auth.status(profileId)
-      dispatch({ type: 'authUpdated', profileId, status })
+      const status = await api.accounts.status(accountId)
+      dispatch({ type: 'authUpdated', accountId, status })
       return status
     } catch (error) {
       throw new Error(friendlyError(error))
@@ -90,6 +111,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       refresh,
       checkNow,
       profileById: (id) => state.profiles.find((p) => p.id === id),
+      accountById: (id) => (id ? state.accounts.find((a) => a.id === id) : undefined),
       creating,
       createPrefill,
       openCreate: (prefill) => {
@@ -99,9 +121,15 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       closeCreate: () => {
         setCreating(false)
         setCreatePrefill(null)
-      }
+      },
+      loginFor,
+      openLogin: setLoginFor,
+      closeLogin: () => setLoginFor(null),
+      addAccount,
+      openAddAccount: (options) => setAddAccount(options ?? {}),
+      closeAddAccount: () => setAddAccount(null)
     }),
-    [state, refresh, checkNow, creating, createPrefill]
+    [state, refresh, checkNow, creating, createPrefill, loginFor, addAccount]
   )
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>
 }

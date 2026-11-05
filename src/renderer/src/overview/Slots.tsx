@@ -1,3 +1,4 @@
+import { accountOfSummary } from '../accounts/labels'
 import { useShell } from '../shell/ShellProvider'
 import { NeedsMe } from './NeedsMe'
 import { SessionView } from './SessionView'
@@ -6,7 +7,7 @@ import { useOverview } from './OverviewProvider'
 
 /** Layout slot `top`: the Fake SDK badge (CLAUNES_FAKE_SDK=1) and Needs me. */
 export function NeedsMeSlot(): React.JSX.Element {
-  const { needsMe, profiles, loginProfiles, selectedId, selectSession, fakeSdk } = useOverview()
+  const { needsMe, profiles, loginAccounts, selectedId, selectSession, fakeSdk } = useOverview()
   return (
     <>
       {fakeSdk && (
@@ -16,7 +17,7 @@ export function NeedsMeSlot(): React.JSX.Element {
           </span>
         </div>
       )}
-      <NeedsMe sessions={needsMe} profiles={profiles} loginProfiles={loginProfiles} selectedId={selectedId} onSelect={selectSession} />
+      <NeedsMe sessions={needsMe} profiles={profiles} loginAccounts={loginAccounts} selectedId={selectedId} onSelect={selectSession} />
     </>
   )
 }
@@ -38,7 +39,7 @@ export function TreeSlot(): React.JSX.Element {
 
 /** Detail route `{ kind: 'session', sessionId }`. */
 export function SessionRoute({ sessionId }: { sessionId: string }): React.JSX.Element {
-  const { summaries, profiles } = useOverview()
+  const { summaries, profiles, accounts } = useOverview()
   const { select } = useShell()
   const summary = summaries.find((s) => s.id === sessionId)
   if (!summary) {
@@ -53,7 +54,7 @@ export function SessionRoute({ sessionId }: { sessionId: string }): React.JSX.El
   }
   return (
     <div className="session-route">
-      <SessionView key={summary.id} summary={summary} profile={profiles.find((p) => p.id === summary.profileId)} />
+      <SessionView key={summary.id} summary={summary} profile={profiles.find((p) => p.id === summary.profileId)} account={accountOfSummary(summary, profiles, accounts)} />
     </div>
   )
 }

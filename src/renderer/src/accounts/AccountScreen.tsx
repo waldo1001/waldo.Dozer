@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react'
+import type { Account } from '../../../shared/contracts'
+import { useOverview } from '../overview/OverviewProvider'
+import { api } from '../lib/api'
+import { friendlyError } from '../shell/errors'
+import { useShell } from '../shell/ShellProvider'
+import { ProfileIcon } from '../shell/Sidebar'
+import { authStateOf, sortedProfiles } from '../shell/store'
+import { blankProfileValues } from '../profiles/validation'
+import { AccountCard } from './AccountCard'
+import { RenameAccountSheet } from './AccountSheets'
+import { accountDeleteBlockers } from './labels'
+
+const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
+
+function AttachedProfiles({ account }: { account: Account }): React.JSX.Element {
+  const { state, select, openCreate } = useShell()
+  const attached = sortedProfiles(state.profiles.filter((p) => p.accountId === account.id))
+  return (
+    <section className="card" aria-label="Profiles on this account">
+      <div className="card-head">
+        <h3>Profiles</h3>
+        <button
+          className="button"
+          onClick={() => openCreate(blankProfileValues(account.id))}
+        >
+          New profile on this account
+        </button>
+      </div>
+      {attached.length === 0 ? (
+        <p className="muted">No profile uses this account yet. Sessions start from a profile.</p>
+      ) : (
+        <ul className="attached-list">
+          {attached.map((profile) => (
+            <li key={profile.id}>
+              <button className="attached-row" onClick={() => select({ kind: 'profile', profileId: profile.id })}>
+                <ProfileIcon profile={profile} />
+                <span className="profile-name">{profile.name}</span>
+                <span className="muted small">{profile.sharedItems.length === 0 ? 'shares nothing' : `shares ${profile.sharedItems.length} of 6 items`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function DeleteSection({ account }: { account: Account }): React.JSX.Element {
+  const { state, refresh, select } = useShell()
+  const { summaries } = useOverview()
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const blockers = accountDeleteBlockers(account, state.profiles, summaries)
+
+  async function remove(): Promise<void> {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.accounts.delete(account.id)
+      select({ kind: 'home' })
+      await refresh()
+    } catch (e) {
+      setError(friendlyError(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card danger" aria-label="Delete account">
+      {blockers.length > 0 ? (
+        <div className="card-head">
+          <div>
+            <span className="muted">This account cannot be deleted yet.</span>
+            <ul className="reasons" aria-label="Why it cannot be deleted">
+              {blockers.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+          <button className="button destructive-outline" disabled title={blockers.join(' ')}>
+            Delete account…
+          </button>
+        </div>
+      ) : confirming ? (
+        <>
+          <p>
+            Delete <strong>{account.label}</strong>? Its login and sign-in data move to the Trash, so you can still get them back. Its sessions stay searchable in the archive.
+          </p>
+          <div className="form-actions left">
+            <button className="button" onClick={() => setConfirming(false)} disabled={busy}>
+              Cancel
+            </button>
+            <button className="button destructive" onClick={() => void remove()} disabled={busy}>
+              {busy ? 'Moving…' : 'Move to the Trash'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="card-head">
+          <span className="muted">Moves this account's login folder to the Trash.</span>
+          <button className="button destructive-outline" onClick={() => setConfirming(true)}>
+            Delete account…
+          </button>
+        </div>
+      )}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+export function AccountScreen({ accountId }: { accountId: string }): React.JSX.Element {
+  const { state, accountById, checkNow, refresh, openLogin } = useShell()
+  const account = accountById(accountId)
+  const status = state.authByAccount[accountId] ?? null
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [dismissing, setDismissing] = useState(false)
+  const hasStatus = status !== null
+
+  async function check(): Promise<void> {
+    setChecking(true)
+    setError(null)
+    try {
+      await checkNow(accountId)
+    } catch (e) {
+      setError(friendlyError(e))
+    }
+    setChecking(false)
+  }
+
+  // The live status may have been missed while the window was loading; ask once when an account is opened.
+  useEffect(() => {
+    setError(null)
+    if (!hasStatus) void check()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId])
+
+  if (!account) return <div className="screen"><p className="muted">This account no longer exists.</p></div>
+
+  async function logout(): Promise<void> {
+    setLoggingOut(true)
+    setError(null)
+    try {
+      await api.accounts.logout(accountId)
+      await refresh()
+      await checkNow(accountId).catch(() => undefined)
+    } catch (e) {
+      setError(friendlyError(e))
+    }
+    setLoggingOut(false)
+  }
+
+  async function dismissChange(): Promise<void> {
+    setDismissing(true)
+    try {
+      await api.accounts.acknowledgeAccountChange(accountId)
+      await refresh()
+    } catch (e) {
+      setError(friendlyError(e))
+    }
+    setDismissing(false)
+  }
+
+  const pending = account.pendingAccountChange ?? null
+  const live = { ...account, lastAuthState: authStateOf(account, state.authByAccount) }
+
+  return (
+    <div className="screen">
+      <header className="screen-head">
+        <div className="screen-title">
+          <h1>{account.label}</h1>
+          <p className="muted">Account · one Claude login, shared by the profiles that use it</p>
+        </div>
+        <button className="button" onClick={() => setRenaming(true)}>
+          Rename
+        </button>
+      </header>
+
+      {pending ? (
+        <section className="banner warn" role="alert" aria-label="Account changed">
+          <div>
+            <strong>The login behind this account changed.</strong>
+            <p>
+              It was <code>{pending.from}</code> and is now <code>{pending.to}</code>. If you did not expect this, check what changed the login before starting sessions.
+            </p>
+          </div>
+          <button className="button" onClick={() => void dismissChange()} disabled={dismissing}>
+            Dismiss
+          </button>
+        </section>
+      ) : null}
+
+      <AccountCard
+        account={live}
+        status={status}
+        checking={checking}
+        error={error}
+        onLogin={() => openLogin(account.id)}
+        onLogout={() => void logout()}
+        onCheck={() => void check()}
+        loggingOut={loggingOut}
+      />
+      <section className="card" aria-label="Where it lives">
+        <div className="card-head">
+          <h3>Folder</h3>
+        </div>
+        <dl className="facts">
+          <dt>Config folder</dt>
+          <dd>
+            <code>{tilde(account.configDir)}</code>
+          </dd>
+        </dl>
+        <p className="muted small">Holds the login and the transcripts. Claunes writes nothing else there; skills and settings come from ~/.claude per profile.</p>
+      </section>
+      <AttachedProfiles account={account} />
+      <DeleteSection account={account} />
+    </div>
+  )
+}

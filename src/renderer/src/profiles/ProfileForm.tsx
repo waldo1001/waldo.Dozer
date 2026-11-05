@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
-import { PERMISSION_MODES, SHARED_ITEMS, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { useEffect, useMemo, useState } from 'react'
+import { PERMISSION_MODES, SHARED_ITEMS, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { useModels } from '../chat/pickers/useModels'
-import { isSourceOnly } from '../../../shared/sourceOnly'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { SWATCHES, shareSources, validateProfileForm, type ProfileFormValues, defaultSharing } from './validation'
+import { sortedAccounts } from '../shell/store'
+import { SWATCHES, blankProfileValues, mcpChoices, toggleInList, validateProfileForm, type ProfileFormValues } from './validation'
 
 export const MODE_LABELS: Record<PermissionMode, string> = {
   default: 'Ask before edits and commands',
@@ -17,7 +18,7 @@ export const MODE_LABELS: Record<PermissionMode, string> = {
   bypassPermissions: 'Bypass permissions'
 }
 
-const ITEM_LABELS: Record<SharedItem, string> = {
+export const ITEM_LABELS: Record<SharedItem, string> = {
   skills: 'Skills',
   agents: 'Agents',
   commands: 'Commands',
@@ -26,41 +27,112 @@ const ITEM_LABELS: Record<SharedItem, string> = {
   'settings.json': 'Settings'
 }
 
-function initial(profile: Profile | undefined, profiles: Profile[], prefill?: ProfileFormValues): ProfileFormValues {
+const ADD_ACCOUNT = '__add__'
+
+function initial(profile: Profile | undefined, accountIds: string[], prefill?: ProfileFormValues): ProfileFormValues {
   if (!profile && prefill) return prefill
-  const sharing = profile ? { shareFromId: profile.shareFromId, sharedItems: profile.sharedItems } : defaultSharing(profiles)
+  if (!profile) return blankProfileValues(accountIds.length === 1 ? accountIds[0]! : null)
   return {
-    name: profile?.name ?? '',
-    color: profile?.color ?? SWATCHES[0]!,
-    icon: profile?.icon ?? '',
-    ...sharing,
-    telemetryEnabled: profile?.telemetryEnabled ?? true,
-    defaultModel: profile?.defaultModel ?? '',
-    defaultPermissionMode: profile?.defaultPermissionMode ?? 'default'
+    name: profile.name,
+    color: profile.color,
+    icon: profile.icon,
+    accountId: profile.accountId ?? null,
+    sharedItems: profile.sharedItems,
+    mcpServerNames: profile.mcpServerNames ?? [],
+    telemetryEnabled: profile.telemetryEnabled,
+    defaultModel: profile.defaultModel ?? '',
+    defaultPermissionMode: profile.defaultPermissionMode
   }
 }
 
-/** Create (no `profile`) and edit. Validation mirrors slice 02 for instant feedback; main stays the authority. */
-export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: Profile; /** Values a new profile starts with (decision 60: the first-profile onboarding). */ prefill?: ProfileFormValues; onDone(saved: Profile): void; onCancel(): void }): React.JSX.Element {
+/** The MCP checklist: user-scope servers from `~/.claude.json`, by name. Values never reach the renderer (decision 63). */
+function McpChecklist({ selected, onToggle }: { selected: string[]; onToggle(name: string): void }): React.JSX.Element {
+  const [options, setOptions] = useState<McpServerOption[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    api.accounts.mcpServers().then(
+      (list) => live && setOptions(list),
+      (e) => live && setError(friendlyError(e))
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const rows = useMemo(() => mcpChoices(options ?? [], selected), [options, selected])
+  return (
+    <fieldset className="checks" aria-label="MCP servers">
+      <legend className="label">MCP servers</legend>
+      <span className="hint">User-level servers from ~/.claude.json. A session gets only the ones ticked here, read when it starts; nothing is copied.</span>
+      {error ? <span className="field-error">{error}</span> : null}
+      {options === null && !error ? <span className="muted small">Looking for servers…</span> : null}
+      {options !== null && rows.length === 0 ? <span className="muted small">No user-level MCP servers are configured.</span> : null}
+      {rows.map((row) => (
+        <label key={row.name} className="check mcp-check">
+          <input type="checkbox" checked={row.selected} onChange={() => onToggle(row.name)} />
+          <code>{row.name}</code>
+          {row.missing ? (
+            <span className="muted small">not configured any more</span>
+          ) : (
+            <span className="muted small">{row.transport}</span>
+          )}
+          {row.hasSecrets ? (
+            <span className="secret-flag" title="Its settings contain secrets (tokens or keys). They are passed to the session in memory and never shown or copied." aria-label="Contains secrets">
+              ⚠ secrets
+            </span>
+          ) : null}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+/** Create (no `profile`) and edit. Validation mirrors the store for instant feedback; main stays the authority. */
+export function ProfileForm({
+  profile,
+  prefill,
+  onDone,
+  onCancel
+}: {
+  profile?: Profile
+  /** Values a new profile starts with (the first-profile onboarding, or a profile created from an account screen). */
+  prefill?: ProfileFormValues
+  onDone(saved: Profile): void
+  onCancel(): void
+}): React.JSX.Element {
   const { state, refresh } = useShell()
-  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, state.profiles, prefill))
+  const accounts = useMemo(() => sortedAccounts(state.accounts), [state.accounts])
+  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, accounts.map((a) => a.id), prefill))
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [newLabel, setNewLabel] = useState<string | null>(null)
+  const [newLabelBusy, setNewLabelBusy] = useState(false)
+  const [newLabelError, setNewLabelError] = useState<string | null>(null)
   const editingId = profile?.id ?? null
-  const sourceOnly = profile !== undefined && isSourceOnly(profile) // decision 60: no sessions there, so no session defaults to set
   const models = useModels(editingId)
-  const errors = useMemo(() => validateProfileForm(values, state.profiles, editingId), [values, state.profiles, editingId])
-  const sources = useMemo(() => shareSources(state.profiles, editingId), [state.profiles, editingId])
+  const errors = useMemo(() => validateProfileForm(values, state.profiles, state.accounts, editingId), [values, state.profiles, state.accounts, editingId])
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]): void => setValues((v) => ({ ...v, [key]: value }))
   const show = (key: keyof typeof errors): string | undefined => (touched ? errors[key] : undefined)
 
-  function chooseSource(id: string): void {
-    // Decision 9: sharing everything is the default; items are switched off one by one.
-    setValues((v) => ({ ...v, shareFromId: id || null, sharedItems: id ? (v.shareFromId === null || v.sharedItems.length === 0 ? [...SHARED_ITEMS] : v.sharedItems) : [] }))
-  }
-  function toggleItem(item: SharedItem): void {
-    setValues((v) => ({ ...v, sharedItems: v.sharedItems.includes(item) ? v.sharedItems.filter((i) => i !== item) : [...v.sharedItems, item] }))
+  async function addAccount(): Promise<void> {
+    if (newLabel === null) return
+    const problem = validateAccountLabel(newLabel, state.accounts, null)
+    if (problem) {
+      setNewLabelError(problem)
+      return
+    }
+    setNewLabelBusy(true)
+    setNewLabelError(null)
+    try {
+      const created = await api.accounts.create({ label: newLabel.trim() })
+      await refresh()
+      set('accountId', created.id)
+      setNewLabel(null)
+    } catch (error) {
+      setNewLabelError(friendlyError(error))
+    }
+    setNewLabelBusy(false)
   }
 
   async function submit(event: React.FormEvent): Promise<void> {
@@ -73,8 +145,9 @@ export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: 
       name: values.name.trim(),
       color: values.color,
       icon: values.icon,
-      shareFromId: values.shareFromId,
-      sharedItems: values.shareFromId ? values.sharedItems : [],
+      accountId: values.accountId,
+      sharedItems: values.sharedItems,
+      mcpServerNames: values.mcpServerNames,
       telemetryEnabled: values.telemetryEnabled,
       defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
       defaultPermissionMode: values.defaultPermissionMode
@@ -123,36 +196,76 @@ export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: 
         {show('icon') ? <span className="field-error">{show('icon')}</span> : null}
       </label>
 
-      {profile?.isDefault ? null : (
-        <div className="field">
-          <label className="label" htmlFor="share-from">
-            Share from
-          </label>
-          <select id="share-from" value={values.shareFromId ?? ''} onChange={(e) => chooseSource(e.target.value)} disabled={sources.length === 0}>
-            <option value="">Nothing (own skills, agents and settings)</option>
-            {sources.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          {show('shareFromId') ? <span className="field-error">{show('shareFromId')}</span> : null}
-          {values.shareFromId ? (
-            <fieldset className="checks">
-              <legend className="hint">Linked items stay in sync with the source; login data is never shared.</legend>
-              {SHARED_ITEMS.map((item) => (
-                <label key={item} className="check">
-                  <input type="checkbox" checked={values.sharedItems.includes(item)} onChange={() => toggleItem(item)} />
-                  {ITEM_LABELS[item]}
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
-        </div>
-      )}
+      <div className="field">
+        <label className="label" htmlFor="profile-account">
+          Account
+        </label>
+        <select
+          id="profile-account"
+          value={newLabel !== null ? ADD_ACCOUNT : (values.accountId ?? '')}
+          onChange={(e) => {
+            if (e.target.value === ADD_ACCOUNT) {
+              setNewLabel('')
+              setNewLabelError(null)
+            } else {
+              setNewLabel(null)
+              set('accountId', e.target.value || null)
+            }
+          }}
+        >
+          <option value="" disabled>
+            Choose an account…
+          </option>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label}
+            </option>
+          ))}
+          <option value={ADD_ACCOUNT}>Add account…</option>
+        </select>
+        <span className="hint">The login every session of this profile uses. Several profiles can share one account.</span>
+        {newLabel !== null ? (
+          <div className="inline-add" role="group" aria-label="Add account">
+            <input
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void addAccount()
+                }
+              }}
+              autoFocus
+              placeholder="Label of the new account"
+              maxLength={ACCOUNT_LABEL_MAX + 20}
+              aria-label="Label of the new account"
+            />
+            <button type="button" className="button" onClick={() => void addAccount()} disabled={newLabelBusy}>
+              {newLabelBusy ? 'Adding…' : 'Add'}
+            </button>
+            <button type="button" className="button" onClick={() => setNewLabel(null)} disabled={newLabelBusy}>
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        {newLabelError ? <span className="field-error">{newLabelError}</span> : null}
+        {newLabel !== null && !newLabelError ? <span className="hint">You log in to it from its own screen afterwards.</span> : null}
+        {show('accountId') ? <span className="field-error">{show('accountId')}</span> : null}
+      </div>
 
-      {sourceOnly ? null : (
-      <>
+      <fieldset className="checks" aria-label="Shared from ~/.claude">
+        <legend className="label">Shared from ~/.claude</legend>
+        <span className="hint">Taken into every session of this profile when it starts; nothing is linked or copied, and login data is never shared.</span>
+        {SHARED_ITEMS.map((item) => (
+          <label key={item} className="check">
+            <input type="checkbox" checked={values.sharedItems.includes(item)} onChange={() => set('sharedItems', toggleInList(values.sharedItems, item))} />
+            {ITEM_LABELS[item]}
+          </label>
+        ))}
+      </fieldset>
+
+      <McpChecklist selected={values.mcpServerNames} onToggle={(name) => set('mcpServerNames', toggleInList(values.mcpServerNames, name))} />
+
       <label className="field row">
         <input type="checkbox" role="switch" checked={values.telemetryEnabled} onChange={(e) => set('telemetryEnabled', e.target.checked)} />
         <span>
@@ -180,8 +293,6 @@ export function ProfileForm({ profile, prefill, onDone, onCancel }: { profile?: 
         </select>
         {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
       </label>
-      </>
-      )}
 
       {failure ? (
         <p className="form-error" role="alert">

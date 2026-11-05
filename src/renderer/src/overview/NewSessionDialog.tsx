@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Profile, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
+import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
-import { startableProfiles } from './profileFilters'
 import { projectName } from './sessionTree'
 
 export interface NewSessionDialogProps {
+  /** Profiles that can start a session: live, on a live account (`startableProfiles`). */
   profiles: Profile[]
+  accounts: Account[]
+  authByAccount: Record<string, AccountStatus>
   initialProfileId?: string
   onStarted(summary: SessionSummary): void
   onClose(): void
 }
 
 /** Profile, project folder (recent list, typed path or picker) and the first message that starts the turn. */
-export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
-  // Decision 60: a source-only profile is never listed, whatever the caller passes.
-  const live = startableProfiles(profiles)
-  const [profileId, setProfileId] = useState(live.find((p) => p.id === initialProfileId)?.id ?? live.find((p) => p.isDefault)?.id ?? live[0]?.id ?? '')
+export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
+  const live = profiles
+  const [profileId, setProfileId] = useState(live.find((p) => p.id === initialProfileId)?.id ?? live[0]?.id ?? '')
   const [projectPath, setProjectPath] = useState('')
   const [firstMessage, setFirstMessage] = useState('')
   const [recent, setRecent] = useState<string[]>([])
@@ -31,6 +33,11 @@ export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClos
   }, [])
 
   const profile = live.find((p) => p.id === profileId)
+  const optionText = (p: Profile): string => {
+    const account = accountOfProfile(p, accounts)
+    const needsLogin = account !== undefined && (authByAccount[account.id]?.state ?? account.lastAuthState) === 'needs_login'
+    return `${profileRowLabel(p, account, authByAccount[account?.id ?? ''])}${needsLogin ? ' (needs login)' : ''}`
+  }
   const ready = profile !== undefined && projectPath.trim().startsWith('/') && firstMessage.trim().length > 0 && !busy
 
   async function submit(): Promise<void> {
@@ -65,8 +72,7 @@ export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClos
           <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
             {live.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
-                {p.lastAuthState === 'needs_login' ? ' (needs login)' : ''}
+                {optionText(p)}
               </option>
             ))}
           </select>
@@ -101,7 +107,7 @@ export function NewSessionDialog({ profiles, initialProfileId, onStarted, onClos
           <span>First message</span>
           <textarea ref={message} rows={4} value={firstMessage} placeholder="What should Claude do?" onChange={(e) => setFirstMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit() } }} />
         </label>
-        {live.length === 0 && <p className="ns-error">There is no profile to start a session on yet. Create one first (the ~/.claude profile is only a source).</p>}
+        {live.length === 0 && <p className="ns-error">There is no profile to start a session on yet. Add an account and create a profile on it first.</p>}
         {error && <p className="ns-error">{error}</p>}
         <div className="ov-actions">
           <button type="button" className="ov-button" onClick={onClose}>

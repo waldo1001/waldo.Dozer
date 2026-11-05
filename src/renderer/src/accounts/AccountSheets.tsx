@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import type { Account } from '../../../shared/contracts'
+import { api } from '../lib/api'
+import { friendlyError } from '../shell/errors'
+import { Sheet } from '../shell/Sheet'
+import { useShell } from '../shell/ShellProvider'
+import { ACCOUNT_LABEL_MAX, validateAccountLabel } from './labels'
+import { LoginSheet } from './LoginSheet'
+
+/** One field: the label. Creates the account, or renames one. The login is a separate step (decision 17). */
+function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Account; submitLabel: string; onDone(saved: Account): void; onCancel(): void }): React.JSX.Element {
+  const { state, refresh } = useShell()
+  const [label, setLabel] = useState(account?.label ?? '')
+  const [touched, setTouched] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const problem = validateAccountLabel(label, state.accounts, account?.id ?? null)
+
+  async function submit(event: React.FormEvent): Promise<void> {
+    event.preventDefault()
+    setTouched(true)
+    if (problem || saving) return
+    setSaving(true)
+    setFailure(null)
+    try {
+      const saved = account ? await api.accounts.update(account.id, { label: label.trim() }) : await api.accounts.create({ label: label.trim() })
+      await refresh()
+      onDone(saved)
+    } catch (error) {
+      setFailure(friendlyError(error))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="form" onSubmit={(e) => void submit(e)} noValidate>
+      <label className="field">
+        <span className="label">Label</span>
+        <input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus placeholder="Work, Personal, Client X" maxLength={ACCOUNT_LABEL_MAX + 20} />
+        <span className="hint">What you call this login. It shows next to every profile that uses it.</span>
+        {touched && problem ? <span className="field-error">{problem}</span> : null}
+      </label>
+      {failure ? (
+        <p className="form-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      <div className="form-actions">
+        <button type="button" className="button" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+        <button type="submit" className="button primary" disabled={saving}>
+          {saving ? 'Saving…' : submitLabel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** The "+" of the Accounts section and the onboarding card. Rendered once by the shell. */
+export function AddAccountSheet(): React.JSX.Element | null {
+  const { addAccount, closeAddAccount, select, openLogin } = useShell()
+  if (!addAccount) return null
+  return (
+    <Sheet title="Add account" onClose={closeAddAccount}>
+      <LabelForm
+        submitLabel={addAccount.thenLogin ? 'Add and log in' : 'Add account'}
+        onCancel={closeAddAccount}
+        onDone={(saved) => {
+          const { thenLogin } = addAccount
+          closeAddAccount()
+          select({ kind: 'account', accountId: saved.id })
+          if (thenLogin) openLogin(saved.id)
+        }}
+      />
+    </Sheet>
+  )
+}
+
+export function RenameAccountSheet({ account, onClose }: { account: Account; onClose(): void }): React.JSX.Element {
+  return (
+    <Sheet title={`Rename ${account.label}`} onClose={onClose}>
+      <LabelForm account={account} submitLabel="Save" onDone={onClose} onCancel={onClose} />
+    </Sheet>
+  )
+}
+
+/** Shown once by the shell: the login sheet of whichever account asked for it. */
+export function LoginHost(): React.JSX.Element | null {
+  const { loginFor, accountById, closeLogin } = useShell()
+  const account = accountById(loginFor)
+  return account ? <LoginSheet key={account.id} account={account} onClose={closeLogin} /> : null
+}

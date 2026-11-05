@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AccountStatus, Profile } from '../../../shared/contracts'
+import type { Account, AccountStatus } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
-import { accountSummary } from './account'
+import { accountSummary } from './summary'
 
 type Phase = 'intro' | 'running' | 'confirm' | 'failed' | 'signed_out'
 
 /** Decision 17: browser hint first, streamed CLI output, then the resulting account to confirm or reject. */
-export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): void }): React.JSX.Element {
+export function LoginSheet({ account, onClose }: { account: Account; onClose(): void }): React.JSX.Element {
   const { refresh } = useShell()
   const [phase, setPhase] = useState<Phase>('intro')
   const [output, setOutput] = useState('')
@@ -21,14 +21,14 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
 
   useEffect(() => {
     alive.current = true
-    const off = api.on('profile:auth-output', ({ profileId, text }) => {
-      if (profileId === profile.id) setOutput((current) => current + text)
+    const off = api.on('account:auth-output', ({ accountId, text }) => {
+      if (accountId === account.id) setOutput((current) => current + text)
     })
     return () => {
       alive.current = false
       off()
     }
-  }, [profile.id])
+  }, [account.id])
 
   useEffect(() => {
     outputRef.current?.scrollTo({ top: outputRef.current.scrollHeight })
@@ -39,7 +39,7 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
     setOutput('')
     setMessage(null)
     try {
-      const result = await api.auth.login(profile.id)
+      const result = await api.accounts.login(account.id)
       if (!alive.current) return
       setStatus(result)
       if (result.state === 'logged_in') setPhase('confirm')
@@ -58,7 +58,7 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
     setBusy(true)
     try {
       // The user has looked at the account: a pending "account changed" warning is answered by this too.
-      if (status?.accountChanged) await api.auth.acknowledgeAccountChange(profile.id)
+      if (status?.accountChanged) await api.accounts.acknowledgeAccountChange(account.id)
       await refresh()
       onClose()
     } catch (error) {
@@ -71,7 +71,7 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
     setBusy(true)
     setMessage(null)
     try {
-      await api.auth.logout(profile.id)
+      await api.accounts.logout(account.id)
       await refresh()
       setPhase('signed_out')
     } catch (error) {
@@ -83,7 +83,7 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
   const summary = accountSummary(status)
 
   return (
-    <Sheet title={`Log in to ${profile.name}`} onClose={onClose} wide>
+    <Sheet title={`Log in to ${account.label}`} onClose={onClose} wide>
       {phase === 'intro' || phase === 'signed_out' ? (
         <>
           {phase === 'signed_out' ? <p>Logged out of that account.</p> : null}
@@ -133,8 +133,8 @@ export function LoginSheet({ profile, onClose }: { profile: Profile; onClose(): 
               </>
             ) : null}
           </div>
-          {status?.accountChanged ? <p className="banner warn">This is a different account than this profile used before.</p> : null}
-          <p className="muted">Is that the account you meant for {profile.name}?</p>
+          {status?.accountChanged ? <p className="banner warn">This is a different login than this account used before.</p> : null}
+          <p className="muted">Is that the login you meant for {account.label}?</p>
           {message ? (
             <p className="form-error" role="alert">
               {message}

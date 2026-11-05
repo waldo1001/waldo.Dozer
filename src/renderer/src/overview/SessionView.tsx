@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ChatEvent, PermissionAnswer, Profile, SessionSummary } from '../../../shared/contracts'
+import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
@@ -10,12 +10,14 @@ import { projectName, statusBadge } from './sessionTree'
 export interface SessionViewProps {
   summary: SessionSummary
   profile: Profile | undefined
+  /** The account the session runs under (decision 62), shown next to the profile. */
+  account: Account | undefined
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
-export function SessionView({ summary, profile }: SessionViewProps): React.JSX.Element {
+export function SessionView({ summary, profile, account }: SessionViewProps): React.JSX.Element {
   const id = summary.id
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +68,10 @@ export function SessionView({ summary, profile }: SessionViewProps): React.JSX.E
             {statusBadge(summary.status)} {summary.title || 'Untitled'}
           </div>
           <div className="sv-sub">
-            {profile?.name ?? 'Unknown profile'} · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+            <span className="sv-chip" title="Profile">
+              {profile?.name ?? 'Unknown profile'}
+            </span>{' '}
+            · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
           </div>
           <div className="sv-pickers">
             {summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}

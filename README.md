@@ -3,7 +3,7 @@
 Personal Mac app: one window for several Claude accounts, chat-first Claude Code sessions, a Needs me queue and a
 permanent searchable archive. Private and not for distribution (see `DECISIONS.md`, decision 38).
 
-Status: the window has a sidebar (Needs me, profiles, session tree) and a detail area that shows a profile screen, settings or the chat of the selected session (slices 05 and 08).
+Status: the window has a sidebar (Needs me, Profiles, Accounts, session tree) and a detail area that shows a profile or account screen, settings, the archive or the chat of the selected session (slices 05, 08, 14c).
 
 ## Setup injection and the session manager (slice 14b, decisions 62-64)
 
@@ -23,7 +23,7 @@ fixtures and prints PASS/FAIL per check. With `CLAUNES_FAKE_SDK=1` every run wri
 `<CLAUNES_HOME>/logs/` with its config dir, setup plugins, setting sources and MCP server names.
 ## Accounts (slice 14a, decisions 62 to 66)
 
-**Main process only; the renderer has not been switched yet (slice 14c).** An **account** is one Claude login in its own
+An **account** is one Claude login in its own
 config dir `~/.claunes/accounts/<id>/claude` (created empty; `claude` itself writes the login, transcripts and
 `.claude.json` there, Claunes writes nothing else). A **profile** is a named setup attached to one account
 (`Profile.accountId`); several profiles may share an account. `~/.claude` is only the read-only setup source.
@@ -46,42 +46,33 @@ config dir `~/.claunes/accounts/<id>/claude` (created empty; `claude` itself wri
   the latter only while `CLAUNES_HOME` is unset. `sessions` and `archive_files` have an `account_id` column (migration 003);
   `archive.search({ accountIds })` filters by it and hits carry `accountId`. The cleanupPeriodDays offer (decision 31) is retired:
   `cleanupOffers()` is always empty.
-- **Breaking for the renderer until 14c** (old calls fail at runtime, the code still type-checks): `api.auth.*`, `api.mcp.*`,
-  `profile:auth` and `profile:auth-output` no longer exist; `profiles.ensureDefault()` throws. Expect the profile screens,
-  the login sheet, the MCP section and the archive cleanup card of the current renderer to show errors.
-
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run app`, launch the built app with `--remote-debugging-port=9365
 --user-data-dir=$CLAUNES_HOME/electron-user-data`, and in its DevTools run `await window.claunes.accounts.create({ label: 'Test-A' })`.
 
-## App shell and profile screens
+## Accounts and profiles in the window (slice 14c, decisions 61 to 64, 73 to 75)
 
-Slice 05. Sidebar (260 px, drag the edge to resize 200..400, remembered) lists profiles with an auth badge (green dot logged in,
-orange "needs login", grey not checked) and a "+" for new ones; Settings sits at the bottom. A profile's screen shows the account
-(email, organization, subscription, last check, health warnings; "Account details not reported" when `claude auth status` gives
-neither email nor organization), Log in / Log out / Check now, what it shares and from whom, MCP servers across profiles with
-"Copy here" for the missing ones (a confirm step when the server holds secrets), and Delete (moves the config folder to the
-Trash; not offered for the default profile). Logging in shows a hint about the browser session, the CLI output, then the
-resulting account with "That's right" / "Wrong account, log out". When the account behind a profile changes (for example
-`clauth switch`), a warning stays on its screen until you dismiss it (`Profile.pendingAccountChange`,
-`auth.acknowledgeAccountChange`). Links in chat markdown open in the system browser; the app window never navigates
-(`src/shared/externalUrl.ts`, `setWindowOpenHandler` and `will-navigate` in `src/main/index.ts`).
-Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from ~/.claude, open its MCP section, delete it.
-Settings has a "Chat fixture" button.
+The sidebar has two sections. **Profiles**: icon, name, the label of its account and that account's login badge, "+" for a new one.
+**Accounts**: label, email and plan when reported, a state badge (green dot, orange "needs login", "changed" while an account change
+waits for you), "+" to add one. Drag the edge to resize (200..400 px, remembered).
 
-## Source-only `~/.claude` and your first profile (decisions 60 and 61)
+- **Account screen**: Log in / Log out / Check now, the login sheet (a hint about the browser session, the streamed
+  `account:auth-output`, then "Signed in as" with "That's right" or "Wrong account, log out"), a sticky banner when the login behind the
+  account changed (until Dismiss), the profiles on it ("New profile on this account"), Rename, and Delete. Delete says why it cannot
+  go before you try (profiles still on it, sessions running); main stays the authority and its message shows if it refuses.
+- **Profile form**: name, color, icon, a required **Account** select (the last entry, "Add account…", opens a one-line form right there
+  and selects the new account), six shared items from `~/.claude` (all on, decision 9), an **MCP servers** checklist from
+  `accounts.mcpServers()` (names and transport; "secrets" marks servers whose config holds secrets, values never reach the window),
+  telemetry, default model and permission mode. The profile screen shows the same, plus once the note that skills, agents and commands
+  from `~/.claude` appear in sessions with the `shared:` prefix (decision 64), for example `/shared:my-skill`.
+- **Onboarding** (decision 61, no names in code): with no account the home card is "Add your first account" (label, then straight to
+  the login sheet); with an account but no profile it is "Create your first profile" with that account preselected and telemetry off.
+- **Sessions**: the new-session dialog and Cmd+K read "Profile · account label · plan" (the plan is the live plan of a logged-in
+  account); Needs me has one "account needs login" entry per account with a Log in button that opens the account and its login sheet;
+  the session header shows the profile chip and the account label.
+- **Archive**: filters for account and profile; Resume runs under the hit's account (decision 73).
 
-`~/.claude` is shared by the terminal `claude` (login managed by clauth) and Claude Desktop's Code tab, so Claunes treats it as a
-**source only**: the default profile, named "~/.claude", icon "~", grey, muted in the sidebar with a "source" badge. It stays a
-share-from source, an MCP drift source and a read-only archive root. Claunes never starts, resumes or sends to a session on it,
-never runs `claude auth status`, `login` or `logout` for it, never syncs MCP servers into it and never offers the
-cleanupPeriodDays change for it; all of that is refused in the main process (`Profile.sessionsAllowed === false`,
-`src/shared/sourceOnly.ts`), and the renderer cannot change the flag. Its screen shows a card instead of the account;
-the new-session dialog does not list it; in the archive, Resume for its sessions is disabled ("Resume it in the terminal or
-Claude Desktop"), "Open read-only" still works. While no other profile exists, the home view offers **Create your first
-profile**: the normal form with an empty name and icon, the first swatch color, sharing everything from ~/.claude, telemetry off.
-Create your first profile from the home card, name it after the account (for example Dynex), then log in. The app itself
-never contains an account name (decision 61).
-Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`.
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add an account with "+" (not "Add and log in": that really starts a login),
+create profiles, press Cmd+N.
 
 ## Account status and login
 
@@ -113,20 +104,20 @@ Replaced by `window.claunes.accounts.mcpServers()` (slice 14a, decision 63): nam
 ## Archive browser
 
 Slice 11. "Archive" at the top of the sidebar opens a search over every archived session (all profiles, and sessions from before
-Claunes). Filters: profile, project, date range. Each result shows title, profile, project, date and a snippet with the match
+Claunes). Filters: account, profile, project, date range. Each result shows title, profile, project, date and a snippet with the match
 highlighted; the right side replays the session read-only with the chat renderer (`archive.replay`, built from the archived file,
 gzip or plain, newest version; one tool result is cut at 50,000 characters and 20,000 events, the export has no cut). A calm line
 at the top shows "Importing 120 of 3,477" or "Indexing N sessions" while the background work runs. Sub-agent and tool-result files
 are archived but not indexed, which the empty-result text says.
 
-- **Resume** always runs under the hit's own profile (a transcript exists only in the config dir it was written to; imported "mixed"
-  sessions keep their real profile id), with the message you type as the first turn. It is disabled, with the reason, when
-  Claude Code no longer has the transcript or the profile is deleted. A session Claunes already knows shows "Open session" instead.
+- **Resume** runs under the hit's account (a transcript exists only in the config dir it was written to), with the hit's profile for its
+  setup or, for an import, the first profile on that account (decision 73), and the message you type as the first turn. It is disabled,
+  with the reason, when Claude Code no longer has the transcript, the account is deleted, no profile uses it or it is `~/.claude` history.
+  A session Claunes already knows shows "Open session" instead.
 - **Export Markdown** (`archive.saveExport`: save dialog, then `## You` / `## Claude` sections, tool calls as collapsed
   `<details>` with their result). The export is faithful, not redacted; the save dialog and the confirmation say it can contain
   secrets from tool output. The file is written owner-only.
-- **cleanupPeriodDays offer** (decision 31): retired in slice 14a (decisions 62 and 63): `archive.cleanupOffers()` is always empty and
-  Apply / No thanks are refused, so Claunes writes to no config dir. The card in the renderer goes in 14c.
+- The cleanupPeriodDays offer (decision 31) is gone (slices 14a and 14c).
 - **At session end** a finished turn or session copies its transcript at once (`archive/sessionEnd.ts`, fed by the session summaries),
   and the background import pauses while any session is working.
 

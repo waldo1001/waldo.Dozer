@@ -1,34 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Profile, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
+import { accountOfSummary, profileRowLabel, sessionSearchFields } from '../accounts/labels'
 import { rankByQuery } from './fuzzy'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface QuickSwitcherProps {
   sessions: SessionSummary[]
   profiles: Profile[]
+  accounts: Account[]
+  authByAccount: Record<string, AccountStatus>
   onSelect(id: string): void
   onClose(): void
 }
 
 const MAX_RESULTS = 10
 
-/** Cmd+K: fuzzy over title, project folder and profile name (decision 26). Done sessions are not in the live tree, so not here. */
-export function QuickSwitcher({ sessions, profiles, onSelect, onClose }: QuickSwitcherProps): React.JSX.Element {
+/** Cmd+K: fuzzy over title, project folder, profile name and account label (decision 26). Done sessions are not in the live tree, so not here. */
+export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, onSelect, onClose }: QuickSwitcherProps): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
 
-  const profileName = (id: string): string => profiles.find((p) => p.id === id)?.name ?? ''
+  const profileOf = (id: string): Profile | undefined => profiles.find((p) => p.id === id)
+  const accountOf = (s: SessionSummary): Account | undefined => accountOfSummary(s, profiles, accounts)
+  const rowLabel = (s: SessionSummary): string => {
+    const account = accountOf(s)
+    return profileRowLabel({ name: profileOf(s.profileId)?.name ?? 'Unknown profile' }, account, account ? authByAccount[account.id] : null)
+  }
   const results = useMemo(
     () =>
       rankByQuery(
         query,
         sessions.filter((s) => s.origin === 'claunes' && s.status !== 'done'),
-        (s) => [s.title, projectName(s.projectPath), profileName(s.profileId)]
+        (s) => sessionSearchFields(s, profileOf(s.profileId), accountOf(s))
       ).slice(0, MAX_RESULTS),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, sessions, profiles]
+    [query, sessions, profiles, accounts]
   )
   const index = Math.min(active, Math.max(0, results.length - 1))
 
@@ -61,7 +69,7 @@ export function QuickSwitcher({ sessions, profiles, onSelect, onClose }: QuickSw
               <span className="tr-badge">{statusBadge(s.status)}</span>
               <span className="sw-title">{s.title || 'Untitled'}</span>
               <span className="sw-sub">
-                {projectName(s.projectPath)} · {profileName(s.profileId)}
+                {rowLabel(s)} · {projectName(s.projectPath)}
               </span>
             </button>
           ))}

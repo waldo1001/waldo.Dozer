@@ -1,11 +1,12 @@
-import type { Profile, SessionSummary } from '../../../shared/contracts'
-import { api } from '../lib/api'
+import type { Account, Profile, SessionSummary } from '../../../shared/contracts'
+import { useShell } from '../shell/ShellProvider'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface NeedsMeProps {
   sessions: SessionSummary[]
   profiles: Profile[]
-  loginProfiles: Profile[]
+  /** Accounts whose login is dead (decision 18). */
+  loginAccounts: Account[]
   selectedId: string | null
   onSelect(id: string): void
 }
@@ -15,21 +16,28 @@ function reason(s: SessionSummary): string {
   return 'finished'
 }
 
-/** Decision 20: waiting sessions first (oldest first), then unread finished turns; dead logins on top (decision 18). */
-export function NeedsMe({ sessions, profiles, loginProfiles, selectedId, onSelect }: NeedsMeProps): React.JSX.Element {
+/** Decision 20: waiting sessions first (oldest first), then unread finished turns; one entry per account with a dead login on top (decision 18). */
+export function NeedsMe({ sessions, profiles, loginAccounts, selectedId, onSelect }: NeedsMeProps): React.JSX.Element {
+  const { select, openLogin } = useShell()
   const nameOf = (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown profile'
-  const empty = sessions.length === 0 && loginProfiles.length === 0
+  const empty = sessions.length === 0 && loginAccounts.length === 0
   return (
     <section className="needs-me" aria-label="Needs me">
       <h2>Needs me</h2>
-      {loginProfiles.map((p) => (
-        <div key={p.id} className="nm-row nm-login">
+      {loginAccounts.map((a) => (
+        <div key={a.id} className="nm-row nm-login">
           <span className="nm-badge">🔑</span>
           <span className="nm-text">
-            <span className="nm-title">{p.name} needs login</span>
+            <span className="nm-title">{a.label} needs login</span>
             <span className="nm-sub">Sign-in needed; running sessions are left alone</span>
           </span>
-          <button className="ov-button" onClick={() => void api.auth.login(p.id).catch(() => undefined)}>
+          <button
+            className="ov-button"
+            onClick={() => {
+              select({ kind: 'account', accountId: a.id })
+              openLogin(a.id)
+            }}
+          >
             Log in
           </button>
         </div>

@@ -166,23 +166,3 @@
   flex: 1;
   min-height: 0;
 }
-.ar-cleanup {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.ar-cleanup-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-.ar-cleanup-actions {
-  display: flex;
-  gap: 8px;
-}

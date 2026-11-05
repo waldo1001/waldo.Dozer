@@ -1,29 +1,26 @@
-import { SHARED_ITEMS, type Profile } from '../../../shared/contracts'
-import { isSourceOnly } from '../../../shared/sourceOnly'
-import { SWATCHES, type ProfileFormValues } from './validation'
+import type { Account, Profile } from '../../../shared/contracts'
+import { sortedAccounts } from '../shell/store'
+import { blankProfileValues, type ProfileFormValues } from './validation'
 
-/** Decisions 60 and 61: the home view offers "Create your first profile" while no profile other than the source-only one exists. */
-export function needsFirstProfile(profiles: Profile[]): boolean {
-  const live = profiles.filter((p) => p.deletedAt === null)
-  return live.length > 0 && live.every(isSourceOnly)
+export type OnboardingStage = 'add-account' | 'create-profile' | 'ready'
+
+/**
+ * Decision 61 (generic, no names): with no account the home card is "Add your first account"; with an account but no
+ * profile it is "Create your first profile"; otherwise there is nothing to set up.
+ */
+export function onboardingStage(accounts: readonly Account[], profiles: readonly Profile[]): OnboardingStage {
+  if (!accounts.some((a) => a.deletedAt === null)) return 'add-account'
+  if (!profiles.some((p) => p.deletedAt === null)) return 'create-profile'
+  return 'ready'
 }
 
 /**
- * The form values behind that button: no name and no icon (the user chooses them), the first swatch color, sharing
- * every item from the source-only profile, telemetry off (decisions 39 and 61). Null when there is no source profile
- * to share from. Otherwise it is the normal form.
+ * The form values behind "Create your first profile": no name and no icon (the user chooses them), the first swatch
+ * color, the first account preselected, every item shared from `~/.claude` (decision 9), telemetry off (decisions
+ * 39 and 61). Null when there is no live account to attach.
  */
-export function firstProfilePrefill(profiles: Profile[]): ProfileFormValues | null {
-  const source = profiles.find((p) => p.deletedAt === null && isSourceOnly(p) && p.isDefault && p.shareFromId === null)
-  if (!source) return null
-  return {
-    name: '',
-    icon: '',
-    color: SWATCHES[0]!,
-    shareFromId: source.id,
-    sharedItems: [...SHARED_ITEMS],
-    telemetryEnabled: false,
-    defaultModel: '',
-    defaultPermissionMode: 'default'
-  }
+export function firstProfilePrefill(accounts: readonly Account[]): ProfileFormValues | null {
+  const first = sortedAccounts(accounts.filter((a) => a.deletedAt === null))[0]
+  if (!first) return null
+  return { ...blankProfileValues(first.id), telemetryEnabled: false }
 }

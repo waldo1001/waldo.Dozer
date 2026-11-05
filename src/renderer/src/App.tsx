@@ -2,6 +2,8 @@ import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, SessionRoute, TreeSlot } from './overview/Slots'
+import { AccountScreen } from './accounts/AccountScreen'
+import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
 import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
@@ -12,6 +14,7 @@ function Detail(): React.JSX.Element {
   const { state } = useShell()
   const { route } = state
   if (route.kind === 'profile') return <ProfileScreen key={String(route['profileId'])} profileId={String(route['profileId'])} />
+  if (route.kind === 'account') return <AccountScreen key={String(route['accountId'])} accountId={String(route['accountId'])} />
   if (route.kind === 'settings') return <SettingsScreen />
   if (route.kind === 'archive') return <ArchiveBrowser />
   if (route.kind === 'session') return <SessionRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
@@ -45,6 +48,8 @@ export function App(): React.JSX.Element {
         </Layout>
       </OverviewProvider>
       <NewProfileSheet />
+      <AddAccountSheet />
+      <LoginHost />
     </ShellProvider>
   )
 }

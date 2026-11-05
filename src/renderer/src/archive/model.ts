@@ -1,5 +1,4 @@
-import type { ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
-import { RESUME_IN_TERMINAL_REASON, isSourceOnly } from '../../../shared/sourceOnly'
+import type { Account, ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
 
 /** Pure helpers of the archive browser (slice 11); the component only wires them to the API. */
 
@@ -30,23 +29,42 @@ export function snippetParts(snippet: string): SnippetPart[] {
   return parts.filter((p) => p.text.length > 0)
 }
 
+/** The archive root id of `~/.claude` (`SOURCE_ROOT_ID` in main; a test keeps them equal). Its sessions are history only. */
+export const CLAUDE_HOME_ROOT = 'claude-home'
+
+export const RESUME_IN_TERMINAL_REASON = 'Resume it in the terminal or Claude Desktop'
+
 export type ResumeState =
-  | { kind: 'enabled'; profileId: string }
+  | { kind: 'enabled'; profileId: string; accountId: string }
   | { kind: 'open'; sessionId: string }
   | { kind: 'disabled'; reason: string }
 
+/** The live profile a hit ran under. An import carries its account id where the profile id would be: no profile then. */
+export function hitProfile(hit: Pick<ArchiveHit, 'profileId'>, profiles: readonly Profile[]): Profile | undefined {
+  return hit.profileId ? profiles.find((p) => p.id === hit.profileId && p.deletedAt === null) : undefined
+}
+
+/** What to call the login behind a hit. */
+export function hitAccountLabel(hit: Pick<ArchiveHit, 'accountId'>, accounts: readonly Account[]): string {
+  if (hit.accountId === CLAUDE_HOME_ROOT) return '~/.claude history'
+  return accounts.find((a) => a.id === hit.accountId && a.deletedAt === null)?.label ?? 'Unknown account'
+}
+
 /**
- * Resume always runs under the hit's own profile: a transcript exists only in the config dir it was written to, and
- * imported "mixed" sessions keep their real profile id, so there is no profile choice. Disabled, with a reason, when
- * Claude Code no longer has the transcript or the profile is gone.
+ * Resume runs under the account that owns the transcript (decisions 52, 62: it exists only in that config dir), with the
+ * hit's own profile for its setup, or, for an import that has no profile of its own, the first profile (by name) attached
+ * to that account. Disabled, with a reason, when the account or the transcript is gone, or no profile can carry it.
  */
-export function resumeState(hit: ArchiveHit, profiles: Profile[], sessions: Pick<SessionSummary, 'id' | 'origin'>[]): ResumeState {
+export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: readonly Account[], sessions: Pick<SessionSummary, 'id' | 'origin'>[]): ResumeState {
   if (sessions.some((s) => s.id === hit.sessionId && s.origin === 'claunes')) return { kind: 'open', sessionId: hit.sessionId }
-  const profile = hit.profileId ? profiles.find((p) => p.id === hit.profileId && p.deletedAt === null) : undefined
-  if (!profile) return { kind: 'disabled', reason: 'The profile this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }
-  if (isSourceOnly(profile)) return { kind: 'disabled', reason: RESUME_IN_TERMINAL_REASON } // decision 60
+  if (hit.accountId === CLAUDE_HOME_ROOT) return { kind: 'disabled', reason: RESUME_IN_TERMINAL_REASON }
+  const account = hit.accountId ? accounts.find((a) => a.id === hit.accountId && a.deletedAt === null) : undefined
+  if (!account) return { kind: 'disabled', reason: 'The account this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }
+  const own = hitProfile(hit, profiles)
+  const carrier = own ?? [...profiles].filter((p) => p.deletedAt === null && p.accountId === account.id).sort((a, b) => a.name.localeCompare(b.name))[0]
+  if (!carrier) return { kind: 'disabled', reason: `No profile uses "${account.label}". Create or attach one to resume this session.` }
   if (!hit.resumable) return { kind: 'disabled', reason: 'Claude Code no longer has this transcript (it was cleaned up). The archive copy is read-only.' }
-  return { kind: 'enabled', profileId: profile.id }
+  return { kind: 'enabled', profileId: carrier.id, accountId: account.id }
 }
 
 const count = new Intl.NumberFormat('en-US')
@@ -66,17 +84,20 @@ export function progressLine(progress: Pick<ArchiveProgress, 'importedFiles' | '
 export interface SearchForm {
   text: string
   profileId: string
+  /** Slice 14c: an account id, or empty for all accounts. */
+  accountId: string
   projectPath: string
   /** `YYYY-MM-DD` from the date inputs, or empty. */
   from: string
   to: string
 }
 
-export const EMPTY_FORM: SearchForm = { text: '', profileId: '', projectPath: '', from: '', to: '' }
+export const EMPTY_FORM: SearchForm = { text: '', profileId: '', accountId: '', projectPath: '', from: '', to: '' }
 
 export function buildQuery(form: SearchForm): ArchiveSearchQuery {
   const query: ArchiveSearchQuery = { text: form.text.trim() }
   if (form.profileId) query.profileIds = [form.profileId]
+  if (form.accountId) query.accountIds = [form.accountId]
   if (form.projectPath) query.projectPath = form.projectPath
   if (form.from) query.from = `${form.from}T00:00:00.000Z`
   if (form.to) query.to = `${form.to}T23:59:59.999Z`

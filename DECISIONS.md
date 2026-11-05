@@ -134,6 +134,14 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 71 | Profile folder on delete | `profiles/<id>` goes to the Trash, except an entry that is or holds a live account's config dir (a migrated account lives in `profiles/<id>/claude`). | A profile delete must never take a login with it. | 2026-11-05 |
 | 72 | Removed contract surface | `auth` and `mcp` leave `API_GROUPS` and main, and `profiles.ensureDefault` throws, in 14a; their TypeScript declarations stay marked deprecated so the unchanged renderer still type-checks, and 14c deletes them. `shared/sourceOnly.ts` stays until 14b/14c remove their last imports. | A red `npm run typecheck` cannot land (decision 43). | 2026-11-05 |
 
+## Added by slice 14c (decided by Claude, conservative and reversible)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 73 | Resume from the archive | Always under the hit's account (`NewSessionRequest.accountId`). The setup comes from the hit's own profile when it is a live profile; an import carries no profile, so the first profile (by name) attached to that account carries it, and with none the Resume is disabled with a reason. `~/.claude` history (`claude-home`) is not resumable. | Supersedes the profile part of 52. A transcript exists only in its account's config dir; the setup is injected per session (63), so any profile on that account works. | 2026-11-05 |
+| 74 | Where the plan comes from | The plan in "Profile · account · plan" is the live `AccountStatus.subscriptionType` of a logged-in account; nothing stores it. At window load the app asks `accounts.status` once for each account whose stored state is `logged_in`; the others get no CLI call and show no plan. | Keeps `profiles.json` unchanged (14a is closed) and avoids a CLI call per account at every load. | 2026-11-05 |
+| 75 | Login entry points | One login sheet for the whole app. The account screen, the Needs me "Log in" button and the "Add your first account" card (label, then "Add and log in") all open it; Needs me also opens the account screen. `profiles.ensureDefault` is removed from the contract and main (it only threw). | Needs me previously fired the login without any visible output. | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.

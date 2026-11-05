@@ -1,5 +1,5 @@
-import type { AccountStatus, Profile } from '../../../shared/contracts'
-import { accountSummary } from './account'
+import type { Account, AccountStatus } from '../../../shared/contracts'
+import { accountSummary } from './summary'
 
 function formatChecked(iso: string | null | undefined): string {
   if (!iso) return 'not yet'
@@ -8,7 +8,7 @@ function formatChecked(iso: string | null | undefined): string {
 }
 
 export interface AccountCardProps {
-  profile: Profile
+  account: Account
   status: AccountStatus | null
   checking: boolean
   error: string | null
@@ -18,14 +18,14 @@ export interface AccountCardProps {
   loggingOut: boolean
 }
 
-export function AccountCard({ profile, status, checking, error, onLogin, onLogout, onCheck, loggingOut }: AccountCardProps): React.JSX.Element {
+export function AccountCard({ account, status, checking, error, onLogin, onLogout, onCheck, loggingOut }: AccountCardProps): React.JSX.Element {
   const summary = accountSummary(status)
   const loggedIn = status?.state === 'logged_in'
-  const checkedAt = status?.checkedAt ?? profile.lastAuthCheckedAt
+  const checkedAt = status?.checkedAt ?? account.lastAuthCheckedAt
   return (
-    <section className="card" aria-label="Account">
+    <section className="card" aria-label="Login">
       <div className="card-head">
-        <h3>Account</h3>
+        <h3>Login</h3>
         <div className="card-actions">
           <button className="button" onClick={onCheck} disabled={checking}>
             {checking ? 'Checking…' : 'Check now'}
@@ -69,7 +69,7 @@ export function AccountCard({ profile, status, checking, error, onLogin, onLogou
           ) : null}
         </>
       ) : summary.kind === 'signed_out' ? (
-        <p className="account-line warn-text">Needs login. Running sessions are not affected, new ones cannot start until you log in.</p>
+        <p className="account-line warn-text">Needs login. Running sessions are not affected; log in to start new ones on this account.</p>
       ) : summary.kind === 'failed' ? (
         <p className="account-line bad-text">The last check failed.</p>
       ) : (

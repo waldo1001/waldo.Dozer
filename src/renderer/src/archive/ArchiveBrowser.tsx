@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ArchiveHit, ArchiveProgress, ChatEvent, CleanupOffer, Profile } from '../../../shared/contracts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Account, ArchiveHit, ArchiveProgress, ChatEvent, Profile } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { projectName } from '../overview/sessionTree'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, progressLine, resumeState, snippetParts, type SearchForm } from './model'
+import { EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts, type SearchForm } from './model'
 import './archive.css'
 
 const NOOP = (): void => undefined
@@ -55,59 +55,14 @@ function useProgressLine(): string | null {
   return progressLine(progress)
 }
 
-function CleanupCard({ offer, onDone }: { offer: CleanupOffer; onDone: () => void }): React.JSX.Element {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const run = async (action: 'apply' | 'dismiss'): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    try {
-      if (action === 'apply') await api.archive.applyCleanup(offer.profileId)
-      else await api.archive.dismissCleanup(offer.profileId)
-      onDone()
-    } catch (e) {
-      setError(friendlyError(e))
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="ar-cleanup" role="region" aria-label={`Keep sessions longer for ${offer.profileName}`}>
-      <div className="ar-cleanup-text">
-        <strong>Keep {offer.profileName} sessions resumable for a year?</strong>
-        <span className="muted small">
-          {offer.currentDays === null ? 'Claude Code deletes transcripts after 30 days by default (cleanupPeriodDays is not set).' : `cleanupPeriodDays is ${offer.currentDays} now.`}{' '}
-          Setting it to {offer.proposedDays} changes one line in <code>{offer.configDir}/settings.json</code>. The archive keeps its copy either way.
-        </span>
-        {error && <span className="bad-text small">{error}</span>}
-      </div>
-      <div className="ar-cleanup-actions">
-        <button className="ov-button primary" disabled={busy} onClick={() => void run('apply')}>
-          Apply
-        </button>
-        <button className="ov-button" disabled={busy} onClick={() => void run('dismiss')}>
-          No thanks
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function useOffers(): { offers: CleanupOffer[]; reload: () => void } {
-  const [offers, setOffers] = useState<CleanupOffer[]>([])
-  const reload = useCallback(() => {
-    void api.archive.cleanupOffers().then(setOffers).catch(() => setOffers([]))
-  }, [])
-  useEffect(reload, [reload])
-  return { offers, reload }
-}
-
 interface DetailProps {
   hit: ArchiveHit
   profile: Profile | undefined
+  accountLabel: string
 }
 
-function Detail({ hit, profile }: DetailProps): React.JSX.Element {
-  const { profiles, summaries, selectSession } = useOverview()
+function Detail({ hit, profile, accountLabel }: DetailProps): React.JSX.Element {
+  const { profiles, accounts, summaries, selectSession } = useOverview()
   const [events, setEvents] = useState<ChatEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -129,14 +84,14 @@ function Detail({ hit, profile }: DetailProps): React.JSX.Element {
     }
   }, [hit.sessionId])
 
-  const resume = resumeState(hit, profiles, summaries)
+  const resume = resumeState(hit, profiles, accounts, summaries)
 
   async function startResume(): Promise<void> {
     if (resume.kind !== 'enabled' || message.trim() === '') return
     setBusy(true)
     setError(null)
     try {
-      const summary = await api.sessions.start({ profileId: resume.profileId, projectPath: hit.projectPath, firstMessage: message.trim(), resumeSessionId: hit.sessionId })
+      const summary = await api.sessions.start({ profileId: resume.profileId, projectPath: hit.projectPath, firstMessage: message.trim(), resumeSessionId: hit.sessionId, accountId: resume.accountId })
       selectSession(summary.id)
     } catch (e) {
       setError(friendlyError(e))
@@ -161,8 +116,8 @@ function Detail({ hit, profile }: DetailProps): React.JSX.Element {
         <div className="ar-detail-title">
           <div className="ar-title">{hit.title || 'Untitled'}</div>
           <div className="muted small">
-            <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile?.name ?? 'Unknown profile'} ·{' '}
-            <span title={hit.projectPath}>{projectName(hit.projectPath)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
+            <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}
+            {accountLabel} · <span title={hit.projectPath}>{projectName(hit.projectPath)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
             {hit.attribution === 'mixed' && (
               <span className="ar-badge" title="Imported from before Claunes existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
                 mixed account
@@ -190,7 +145,7 @@ function Detail({ hit, profile }: DetailProps): React.JSX.Element {
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder={resume.kind === 'enabled' ? `Resume as ${profile?.name ?? 'this profile'}: your next message` : 'Resume is not available'}
+            placeholder={resume.kind === 'enabled' ? `Resume as ${resume.kind === 'enabled' ? (profiles.find((p) => p.id === resume.profileId)?.name ?? 'this profile') : 'this profile'}: your next message` : 'Resume is not available'}
             disabled={resume.kind !== 'enabled' || busy}
             aria-label="Message to resume with"
           />
@@ -219,7 +174,7 @@ function Detail({ hit, profile }: DetailProps): React.JSX.Element {
 }
 
 export function ArchiveBrowser(): React.JSX.Element {
-  const { profiles } = useOverview()
+  const { profiles, accounts } = useOverview()
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM)
   const [hits, setHits] = useState<ArchiveHit[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -227,7 +182,6 @@ export function ArchiveBrowser(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [recent, setRecent] = useState<string[]>([])
   const progress = useProgressLine()
-  const { offers, reload } = useOffers()
   const sequence = useRef(0)
 
   useEffect(() => {
@@ -260,7 +214,7 @@ export function ArchiveBrowser(): React.JSX.Element {
     }, 250)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.text, form.profileId, form.projectPath, form.from, form.to])
+  }, [form.text, form.profileId, form.accountId, form.projectPath, form.from, form.to])
 
   const projects = useMemo(() => {
     const all = new Set(recent)
@@ -270,7 +224,6 @@ export function ArchiveBrowser(): React.JSX.Element {
   }, [recent, hits, form.projectPath])
 
   const selected = hits?.find((h) => h.sessionId === selectedId) ?? null
-  const profileOf = (id: string | null): Profile | undefined => profiles.find((p) => p.id === id)
   const set = (patch: Partial<SearchForm>): void => setForm((current) => ({ ...current, ...patch }))
 
   return (
@@ -284,11 +237,16 @@ export function ArchiveBrowser(): React.JSX.Element {
             </span>
           )}
         </div>
-        {offers.map((offer) => (
-          <CleanupCard key={offer.profileId} offer={offer} onDone={reload} />
-        ))}
         <form className="ar-search" onSubmit={(e) => e.preventDefault()}>
           <input className="ar-query" type="search" autoFocus placeholder="Search every session, tool output included" value={form.text} onChange={(e) => set({ text: e.target.value })} aria-label="Search the archive" />
+          <select value={form.accountId} onChange={(e) => set({ accountId: e.target.value })} aria-label="Account">
+            <option value="">All accounts</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
           <select value={form.profileId} onChange={(e) => set({ profileId: e.target.value })} aria-label="Profile">
             <option value="">All profiles</option>
             {profiles.map((p) => (
@@ -312,20 +270,20 @@ export function ArchiveBrowser(): React.JSX.Element {
       <div className="ar-body">
         <ul className="ar-list" aria-label="Results">
           {error && <li className="ar-pad bad-text small">{error}</li>}
-          {hits === null && !error && <li className="ar-pad muted small">Type to search. Sessions from every profile and from before Claunes are included.</li>}
+          {hits === null && !error && <li className="ar-pad muted small">Type to search. Sessions from every account and from before Claunes are included.</li>}
           {hits !== null && hits.length === 0 && !searching && (
             <li className="ar-pad muted small">
               No sessions match. {EMPTY_RESULT_NOTE}
             </li>
           )}
           {hits?.map((hit) => {
-            const profile = profileOf(hit.profileId)
+            const profile = hitProfile(hit, profiles)
             return (
               <li key={hit.sessionId}>
                 <button className={hit.sessionId === selectedId ? 'ar-hit selected' : 'ar-hit'} onClick={() => setSelectedId(hit.sessionId)}>
                   <span className="ar-hit-title">{hit.title || 'Untitled'}</span>
                   <span className="ar-hit-meta muted small">
-                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile?.name ?? 'Unknown profile'} · {projectName(hit.projectPath)} · {dateText(hit.startedAt)}
+                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)} · {projectName(hit.projectPath)} · {dateText(hit.startedAt)}
                   </span>
                   <Snippet text={hit.snippet} />
                 </button>
@@ -334,7 +292,7 @@ export function ArchiveBrowser(): React.JSX.Element {
           })}
         </ul>
         <div className="ar-pane">
-          {selected ? <Detail key={selected.sessionId} hit={selected} profile={profileOf(selected.profileId)} /> : <p className="muted ar-pad">Pick a session to read it. Replays are read-only.</p>}
+          {selected ? <Detail key={selected.sessionId} hit={selected} profile={hitProfile(selected, profiles)} accountLabel={hitAccountLabel(selected, accounts)} /> : <p className="muted ar-pad">Pick a session to read it. Replays are read-only.</p>}
         </div>
       </div>
     </div>

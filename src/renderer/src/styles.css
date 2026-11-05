@@ -622,20 +622,102 @@ select:focus-visible,
   color: var(--failed);
 }
 
-/* Decision 60: the source-only ~/.claude profile is visibly a source, not an account. */
-.profile-row.source .profile-name,
-.profile-row.source .profile-icon {
-  opacity: 0.6;
-}
-.badge-pill.source {
-  color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 16%, transparent);
-}
-.card.source-card {
-  background: color-mix(in srgb, var(--muted) 8%, var(--surface));
-}
 .home .home-card {
   margin-top: 16px;
   align-items: center;
   max-width: 460px;
+}
+
+/* Accounts and profiles (slice 14c, decision 62) */
+.row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.row-text .profile-name {
+  flex: none;
+}
+.row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.account-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.attached-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.attached-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.attached-row:hover {
+  background: var(--hover);
+}
+.attached-row .muted {
+  margin-left: auto;
+}
+.mcp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+.reasons {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--warn);
+  font-size: 13px;
+}
+.chips.flush {
+  margin-left: 0;
+}
+.prefix-note {
+  margin-top: 6px;
+}
+.secret-flag {
+  color: var(--warn);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.checks > .hint,
+.checks > .muted,
+.checks > .field-error {
+  grid-column: 1 / -1;
+}
+.checks[aria-label='MCP servers'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mcp-check {
+  gap: 10px;
+}
+.inline-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.inline-add input {
+  flex: 1;
+  min-width: 0;
 }

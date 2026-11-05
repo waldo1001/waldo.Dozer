@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { Profile, SessionId, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountStatus, Profile, SessionId, SessionSummary } from '../../../shared/contracts'
+import { loginAccountsOf } from '../accounts/labels'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
 import { useShell } from '../shell/ShellProvider'
 import { NewSessionDialog } from './NewSessionDialog'
-import { loginProfilesOf, startableProfiles } from './profileFilters'
+import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
 import { matchShortcut } from './shortcuts'
@@ -13,10 +14,13 @@ import './overview.css'
 export interface OverviewValue {
   summaries: SessionSummary[]
   profiles: Profile[]
+  accounts: Account[]
+  /** Latest live status per account (plan, email), for the "Profile · account · plan" rows. */
+  authByAccount: Record<string, AccountStatus>
   /** Decision 20 order; Cmd+1..9 pick from this. */
   needsMe: SessionSummary[]
-  /** Profiles whose login is dead (decision 18); shown in Needs me. */
-  loginProfiles: Profile[]
+  /** Accounts whose login is dead (decision 18); shown in Needs me. */
+  loginAccounts: Account[]
   selectedId: SessionId | null
   selectSession(id: SessionId): void
   openNewSession(profileId?: string): void
@@ -80,7 +84,9 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
 
   const profiles = useMemo(() => state.profiles.filter((p) => p.deletedAt === null), [state.profiles])
   const needsMe = useMemo(() => needsMeList(summaries), [summaries])
-  const loginProfiles = useMemo(() => loginProfilesOf(profiles, state.authByProfile), [profiles, state.authByProfile])
+  const accounts = state.accounts
+  const authByAccount = state.authByAccount
+  const loginAccounts = useMemo(() => loginAccountsOf(accounts, authByAccount), [accounts, authByAccount])
   const selectedId = state.route.kind === 'session' ? String(state.route['sessionId']) : null
 
   const openNewSession = useCallback(
@@ -120,14 +126,14 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   }, [needsMe, summaries, selectedId, selectSession, openNewSession])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, needsMe, loginProfiles, selectedId, selectSession, openNewSession, fakeSdk }),
-    [summaries, profiles, needsMe, loginProfiles, selectedId, selectSession, openNewSession, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
       {children}
-      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} onSelect={selectSession} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles)} initialProfileId={dialog.profileId} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
       <QuitDialog />
     </OverviewContext.Provider>
   )

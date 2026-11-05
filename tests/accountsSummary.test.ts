@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountSummary, subscriptionLabel } from '../src/renderer/src/profiles/account'
+import { accountSummary, subscriptionLabel } from '../src/renderer/src/accounts/summary'
 import type { AccountStatus } from '../src/shared/contracts'
 
 function status(overrides: Partial<AccountStatus> = {}): AccountStatus {

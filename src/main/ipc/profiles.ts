@@ -72,10 +72,6 @@ export function registerProfiles(): void {
       }
       return store.update(parseId(id), parsed)
     },
-    delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash }),
-    // Decision 65: ~/.claude is no profile any more; there is nothing to adopt. Kept only because the contract is add-only.
-    ensureDefault: async () => {
-      throw new ProfileError('There is no default profile any more: ~/.claude is the read-only setup source.')
-    }
+    delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash })
   })
 }

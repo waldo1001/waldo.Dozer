@@ -1,77 +1,94 @@
 import { describe, expect, it } from 'vitest'
-import { authStateOf, initialShellState, shellReducer, sortedProfiles } from '../src/renderer/src/shell/store'
-import type { AccountStatus, Profile } from '../src/shared/contracts'
-import { makeProfile } from './authFakes'
+import { authStateOf, initialShellState, shellReducer, sortedAccounts, sortedProfiles } from '../src/renderer/src/shell/store'
+import type { AccountStatus } from '../src/shared/contracts'
+import { makeAccount, makeProfile } from './authFakes'
 
 function status(overrides: Partial<AccountStatus> = {}): AccountStatus {
   return { state: 'logged_in', email: 'a@example.com', organization: 'Org', subscriptionType: 'max', checkedAt: '2026-11-05T10:00:00.000Z', accountChanged: false, warnings: [], ...overrides }
 }
+const loaded = (accounts = [makeAccount({ id: 'a' })], profiles = [makeProfile({ id: 'p', accountId: 'a' })]) =>
+  shellReducer(initialShellState, { type: 'loaded', accounts, profiles })
 
-describe('shellReducer', () => {
+describe('shellReducer (accounts and profiles, decision 62)', () => {
   it('starts empty, home selected, not loaded', () => {
-    expect(initialShellState).toMatchObject({ profiles: [], authByProfile: {}, loaded: false, route: { kind: 'home' } })
+    expect(initialShellState).toMatchObject({ accounts: [], profiles: [], authByAccount: {}, loaded: false, route: { kind: 'home' } })
   })
 
-  it('profilesLoaded stores the list, marks loaded and drops auth entries of profiles that are gone', () => {
-    const a = makeProfile({ id: 'a' })
-    const b = makeProfile({ id: 'b', name: 'Test-B' })
-    let state = shellReducer(initialShellState, { type: 'profilesLoaded', profiles: [a, b] })
-    state = shellReducer(state, { type: 'authUpdated', profileId: 'a', status: status() })
-    state = shellReducer(state, { type: 'authUpdated', profileId: 'b', status: status() })
-    state = shellReducer(state, { type: 'profilesLoaded', profiles: [a] })
+  it('loaded stores both lists, marks loaded and drops live statuses of accounts that are gone', () => {
+    const a = makeAccount({ id: 'a' })
+    const b = makeAccount({ id: 'b', label: 'Test-B' })
+    let state = shellReducer(initialShellState, { type: 'loaded', accounts: [a, b], profiles: [] })
+    state = shellReducer(state, { type: 'authUpdated', accountId: 'a', status: status() })
+    state = shellReducer(state, { type: 'authUpdated', accountId: 'b', status: status() })
+    state = shellReducer(state, { type: 'loaded', accounts: [a], profiles: [] })
     expect(state.loaded).toBe(true)
-    expect(Object.keys(state.authByProfile)).toEqual(['a'])
+    expect(Object.keys(state.authByAccount)).toEqual(['a'])
   })
 
-  it('authUpdated keeps the latest status per profile', () => {
-    let state = shellReducer(initialShellState, { type: 'profilesLoaded', profiles: [makeProfile({ id: 'a' })] })
-    state = shellReducer(state, { type: 'authUpdated', profileId: 'a', status: status({ state: 'needs_login' }) })
-    state = shellReducer(state, { type: 'authUpdated', profileId: 'a', status: status({ state: 'logged_in' }) })
-    expect(state.authByProfile['a']?.state).toBe('logged_in')
+  it('never keeps a deleted account or profile', () => {
+    const gone = '2026-11-05T00:00:00.000Z'
+    const state = shellReducer(initialShellState, {
+      type: 'loaded',
+      accounts: [makeAccount({ id: 'a' }), makeAccount({ id: 'x', deletedAt: gone })],
+      profiles: [makeProfile({ id: 'p' }), makeProfile({ id: 'y', deletedAt: gone })]
+    })
+    expect(state.accounts.map((a) => a.id)).toEqual(['a'])
+    expect(state.profiles.map((p) => p.id)).toEqual(['p'])
   })
 
-  it('authUpdated ignores a profile the list does not know (a late event after delete)', () => {
-    const state = shellReducer(shellReducer(initialShellState, { type: 'profilesLoaded', profiles: [] }), { type: 'authUpdated', profileId: 'ghost', status: status() })
-    expect(state.authByProfile).toEqual({})
+  it('authUpdated keeps the latest status per account', () => {
+    let state = loaded()
+    state = shellReducer(state, { type: 'authUpdated', accountId: 'a', status: status({ state: 'needs_login' }) })
+    state = shellReducer(state, { type: 'authUpdated', accountId: 'a', status: status({ state: 'logged_in' }) })
+    expect(state.authByAccount['a']?.state).toBe('logged_in')
   })
 
-  it('selecting a profile that disappears falls back to home', () => {
-    const a = makeProfile({ id: 'a' })
-    let state = shellReducer(initialShellState, { type: 'profilesLoaded', profiles: [a] })
-    state = shellReducer(state, { type: 'select', route: { kind: 'profile', profileId: 'a' } })
-    expect(state.route).toEqual({ kind: 'profile', profileId: 'a' })
-    state = shellReducer(state, { type: 'profilesLoaded', profiles: [] })
+  it('authUpdated ignores an account the list does not know (a late event after delete)', () => {
+    const state = shellReducer(shellReducer(initialShellState, { type: 'loaded', accounts: [], profiles: [] }), { type: 'authUpdated', accountId: 'ghost', status: status() })
+    expect(state.authByAccount).toEqual({})
+  })
+
+  it('a selected profile or account that disappears falls back to home', () => {
+    let state = shellReducer(loaded(), { type: 'select', route: { kind: 'profile', profileId: 'p' } })
+    expect(state.route).toEqual({ kind: 'profile', profileId: 'p' })
+    state = shellReducer(state, { type: 'loaded', accounts: [makeAccount({ id: 'a' })], profiles: [] })
+    expect(state.route).toEqual({ kind: 'home' })
+    state = shellReducer(state, { type: 'select', route: { kind: 'account', accountId: 'a' } })
+    expect(state.route).toEqual({ kind: 'account', accountId: 'a' })
+    state = shellReducer(state, { type: 'loaded', accounts: [], profiles: [] })
     expect(state.route).toEqual({ kind: 'home' })
   })
 
-  it('settings route survives a profile reload', () => {
-    let state = shellReducer(initialShellState, { type: 'select', route: { kind: 'settings' } })
-    state = shellReducer(state, { type: 'profilesLoaded', profiles: [] })
-    expect(state.route).toEqual({ kind: 'settings' })
+  it('settings and archive routes survive a reload', () => {
+    for (const kind of ['settings', 'archive']) {
+      let state = shellReducer(initialShellState, { type: 'select', route: { kind } })
+      state = shellReducer(state, { type: 'loaded', accounts: [], profiles: [] })
+      expect(state.route).toEqual({ kind })
+    }
   })
 
-  it('loadFailed keeps the old list and records the message', () => {
-    const a = makeProfile({ id: 'a' })
-    let state = shellReducer(initialShellState, { type: 'profilesLoaded', profiles: [a] })
+  it('loadFailed keeps the old lists and records the message', () => {
+    let state = loaded()
     state = shellReducer(state, { type: 'loadFailed', message: 'boom' })
     expect(state.profiles).toHaveLength(1)
+    expect(state.accounts).toHaveLength(1)
     expect(state.error).toBe('boom')
-    state = shellReducer(state, { type: 'profilesLoaded', profiles: [a] })
+    state = shellReducer(state, { type: 'loaded', accounts: state.accounts, profiles: state.profiles })
     expect(state.error).toBeNull()
   })
 })
 
 describe('authStateOf', () => {
   it('prefers the live status, then the stored state', () => {
-    const p = makeProfile({ id: 'a', lastAuthState: 'needs_login' })
-    expect(authStateOf(p, {})).toBe('needs_login')
-    expect(authStateOf(p, { a: status({ state: 'logged_in' }) })).toBe('logged_in')
+    const a = makeAccount({ id: 'a', lastAuthState: 'needs_login' })
+    expect(authStateOf(a, {})).toBe('needs_login')
+    expect(authStateOf(a, { a: status({ state: 'logged_in' }) })).toBe('logged_in')
   })
 })
 
-describe('sortedProfiles', () => {
-  it('puts the default profile first, then by name', () => {
-    const list: Profile[] = [makeProfile({ id: 'c', name: 'Test-C' }), makeProfile({ id: 'd', name: 'Test-D', isDefault: true }), makeProfile({ id: 'b', name: 'Test-B' })]
-    expect(sortedProfiles(list).map((p) => p.id)).toEqual(['d', 'b', 'c'])
+describe('sortedProfiles and sortedAccounts', () => {
+  it('sort by name, ignoring case', () => {
+    expect(sortedProfiles([makeProfile({ id: 'c', name: 'test-c' }), makeProfile({ id: 'b', name: 'Test-B' })]).map((p) => p.id)).toEqual(['b', 'c'])
+    expect(sortedAccounts([makeAccount({ id: 'c', label: 'Test-C' }), makeAccount({ id: 'b', label: 'test-b' })]).map((a) => a.id)).toEqual(['b', 'c'])
   })
 })
