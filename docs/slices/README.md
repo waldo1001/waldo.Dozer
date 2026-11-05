@@ -43,7 +43,7 @@ Shared files any slice may touch, each with a one-line rule so parallel merges s
 | Paths | `src/main/platform/paths.ts` | all paths under `~/.claunes`; `CLAUNES_HOME` overrides it |
 | CLI runner | `src/main/platform/cli.ts` | `cliRunner.run(args, env)` and `.start()` for the bundled `claude` |
 | Logger | `src/main/platform/log.ts` | `log(level, scope, message, data)`; never log content |
-| IPC | `src/main/ipc/registry.ts`, `src/preload/index.ts`, `src/renderer/src/lib/api.ts` | `registerGroup('profiles', {...})`; renderer calls `api.profiles.list()` |
+| IPC | `src/main/ipc/registry.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/lib/api.ts` | `registerGroup('profiles', {...})`; renderer calls `api.profiles.list()` |
 | SDK seam and fake | `src/main/sessions/sdkClient.ts`, `tests/fakes/fakeSdk.ts` | the session manager takes an `SdkClient`; tests drive a `FakeRun` |
 | Smoke | `scripts/smoke.sh` | builds, launches with a debug port, prints window text |
 

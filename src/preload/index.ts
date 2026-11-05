@@ -1,23 +1,21 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { API_GROUPS, EVENT_CHANNEL_PREFIX, channelFor, type ApiGroup } from '../shared/ipc'
+import { EVENT_CHANNEL_PREFIX, isApiChannel, type ClaunesBridge } from '../shared/ipc'
 
 /**
- * Generic bridge: window.claunes.<group>.<method>(...args) invokes "<group>:<method>".
- * Slices never edit this file; they register handlers in main and use the typed `api` in the renderer.
+ * Generic bridge. Slices never edit this file: they register handlers in main and use `api` in the renderer.
+ * Only plain functions cross contextBridge; a Proxy cannot be cloned, so src/shared/ipc.ts builds the API in the renderer.
  */
-const groups = Object.fromEntries(
-  API_GROUPS.map((group: ApiGroup) => [
-    group,
-    new Proxy({}, { get: (_t, method: string) => (...args: unknown[]) => ipcRenderer.invoke(channelFor(group, method), ...args) })
-  ])
-)
-
-contextBridge.exposeInMainWorld('claunes', {
-  ...groups,
-  on(event: string, handler: (payload: unknown) => void): () => void {
+const bridge: ClaunesBridge = {
+  invoke(channel, ...args) {
+    if (!isApiChannel(channel)) return Promise.reject(new Error(`Not an API channel: ${channel}`))
+    return ipcRenderer.invoke(channel, ...args)
+  },
+  on(event, handler) {
     const channel = `${EVENT_CHANNEL_PREFIX}${event}`
     const listener = (_e: unknown, payload: unknown): void => handler(payload)
     ipcRenderer.on(channel, listener)
     return () => ipcRenderer.removeListener(channel, listener)
   }
-})
+}
+
+contextBridge.exposeInMainWorld('claunesBridge', bridge)
