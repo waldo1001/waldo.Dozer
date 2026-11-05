@@ -124,8 +124,8 @@ Modelled on `../waldo.Claunes/scripts/deploy.sh` (read it first; keep its SIGPIP
    named `builds`, as `build-app-copy.sh` requires). A re-run for the same version that finds the staged bundle verifies it again (steps 2 minus SHA-256) and
    skips the download.
 4. **Install** into `<dest>/Claunes Agents.app` (`--dest` default `/Applications`). If any process runs from the target path (`pgrep -f` on the path, the
-   `running_from()` of `build-app-copy.sh`): with `--quit` and **not** inside a session, ask politely once (`osascript -e 'tell application id
-   "be.waldo.claunes.agents" to quit'`), then wait up to 60 s (the app may be showing its quit guard); still running, or no `--quit`, or
+   `running_from()` of `build-app-copy.sh`): with `--quit` and **not** inside a session, ask politely once (`osascript -e 'tell application "<target path>" to quit'`, by path, never by bundle id: a test copy
+   shares the id, decision 84), then wait up to 60 s (the app may be showing its quit guard); still running, or no `--quit`, or
    `CLAUNES_AGENTS_SESSION=1`: print
    `Claunes Agents is running from <target>. Quit it (Cmd+Q; it asks about working sessions), then run: scripts/deploy.sh --version X.Y.Z`
    and exit 3. **Never `kill`, never `pkill`, never overwrite a running bundle.** When free: previous install → Trash through Finder (the `trash_build`
