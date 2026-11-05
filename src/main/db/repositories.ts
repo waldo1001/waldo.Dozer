@@ -1,0 +1,252 @@
+import type {
+  IsoDate,
+  PermissionMode,
+  SessionOrigin,
+  SessionStatus,
+  SessionSummary,
+  TitleSource,
+  WaitingKind
+} from '../../shared/contracts'
+import type { ClaunesDb } from './database'
+import { getDb } from './singleton'
+
+// ---- sessions ---------------------------------------------------------------------------------------------------
+
+interface SessionRow {
+  id: string
+  profile_id: string | null
+  project_path: string
+  title: string
+  title_source: TitleSource
+  origin: SessionOrigin
+  status: SessionStatus
+  waiting_kind: WaitingKind | null
+  unread: number
+  needs_me_since: string | null
+  model: string | null
+  permission_mode: PermissionMode
+  started_at: string
+  ended_at: string | null
+  turns: number
+}
+
+const SESSION_COLUMNS =
+  'id, profile_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns'
+
+function toSummary(r: SessionRow): SessionSummary {
+  return {
+    id: r.id,
+    // Decision 30: imported transcripts of unknown account have no profile. The contract says `string`, so the
+    // unknown account is the empty string in memory and NULL on disk.
+    profileId: r.profile_id ?? '',
+    projectPath: r.project_path,
+    title: r.title,
+    titleSource: r.title_source,
+    origin: r.origin,
+    status: r.status,
+    waitingKind: r.waiting_kind,
+    unread: r.unread === 1,
+    needsMeSince: r.needs_me_since,
+    model: r.model,
+    permissionMode: r.permission_mode,
+    startedAt: r.started_at,
+    endedAt: r.ended_at,
+    turns: r.turns
+  }
+}
+
+export function makeSessionsRepo(cdb: ClaunesDb) {
+  const { db } = cdb
+  return {
+    upsert(s: SessionSummary): void {
+      db.prepare(
+        `INSERT INTO sessions (${SESSION_COLUMNS})
+         VALUES (@id, @profile_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns)
+         ON CONFLICT(id) DO UPDATE SET
+           profile_id = excluded.profile_id, project_path = excluded.project_path, title = excluded.title,
+           title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
+           waiting_kind = excluded.waiting_kind, unread = excluded.unread, needs_me_since = excluded.needs_me_since,
+           model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
+           ended_at = excluded.ended_at, turns = excluded.turns`
+      ).run({
+        id: s.id,
+        profile_id: s.profileId === '' ? null : s.profileId,
+        project_path: s.projectPath,
+        title: s.title,
+        title_source: s.titleSource,
+        origin: s.origin,
+        status: s.status,
+        waiting_kind: s.waitingKind,
+        unread: s.unread ? 1 : 0,
+        needs_me_since: s.needsMeSince,
+        model: s.model,
+        permission_mode: s.permissionMode,
+        started_at: s.startedAt,
+        ended_at: s.endedAt,
+        turns: s.turns
+      })
+    },
+
+    get(id: string): SessionSummary | undefined {
+      const r = db.prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE id = ?`).get(id) as SessionRow | undefined
+      return r ? toSummary(r) : undefined
+    },
+
+    list(filter: { profileId?: string; status?: SessionStatus } = {}): SessionSummary[] {
+      const where: string[] = []
+      const params: string[] = []
+      if (filter.profileId !== undefined) {
+        where.push('profile_id = ?')
+        params.push(filter.profileId)
+      }
+      if (filter.status !== undefined) {
+        where.push('status = ?')
+        params.push(filter.status)
+      }
+      const sql = `SELECT ${SESSION_COLUMNS} FROM sessions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id`
+      return (db.prepare(sql).all(...params) as SessionRow[]).map(toSummary)
+    },
+
+    setStatus(id: string, status: SessionStatus, waitingKind: WaitingKind | null, needsMeSince: IsoDate | null): void {
+      db.prepare('UPDATE sessions SET status = ?, waiting_kind = ?, needs_me_since = ? WHERE id = ?').run(
+        status,
+        waitingKind,
+        needsMeSince,
+        id
+      )
+    },
+
+    setTitle(id: string, title: string, source: TitleSource): void {
+      db.prepare('UPDATE sessions SET title = ?, title_source = ? WHERE id = ?').run(title, source, id)
+    },
+
+    /** Decision 20: opening a finished session removes it from Needs me. */
+    markRead(id: string, at: IsoDate = new Date().toISOString()): void {
+      db.prepare('UPDATE sessions SET unread = 0, needs_me_since = NULL, last_read_at = ? WHERE id = ?').run(at, id)
+    }
+  }
+}
+
+// ---- projects ---------------------------------------------------------------------------------------------------
+
+export interface ProjectRow {
+  path: string
+  lastUsedAt: IsoDate
+}
+
+export function makeProjectsRepo(cdb: ClaunesDb) {
+  const { db } = cdb
+  return {
+    touch(path: string, at: IsoDate = new Date().toISOString()): void {
+      db.prepare(
+        'INSERT INTO projects (path, last_used_at) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET last_used_at = excluded.last_used_at'
+      ).run(path, at)
+    },
+    recent(limit: number): ProjectRow[] {
+      const rows = db
+        .prepare('SELECT path, last_used_at FROM projects ORDER BY last_used_at DESC, id DESC LIMIT ?')
+        .all(limit) as { path: string; last_used_at: string }[]
+      return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at }))
+    }
+  }
+}
+
+// ---- archive files ----------------------------------------------------------------------------------------------
+
+export interface ArchiveFileRow {
+  sessionId: string
+  /** NULL for imported transcripts of unknown account (decision 30). */
+  profileId: string | null
+  sourcePath: string
+  archivePath: string
+  version: number
+  bytesCopied: number
+  sourceSize: number
+  sourceMtime: IsoDate
+  compressed: boolean
+  copiedAt: IsoDate
+}
+
+interface ArchiveFileDbRow {
+  session_id: string
+  profile_id: string | null
+  source_path: string
+  archive_path: string
+  version: number
+  bytes_copied: number
+  source_size: number
+  source_mtime: string
+  compressed: number
+  copied_at: string
+}
+
+export function makeArchiveFilesRepo(cdb: ClaunesDb) {
+  const { db } = cdb
+  return {
+    /** Same (source_path, version) replaces the row; a new version adds one (archive copies are never overwritten). */
+    upsert(row: ArchiveFileRow): void {
+      db.prepare(
+        `INSERT INTO archive_files (session_id, profile_id, source_path, archive_path, version, bytes_copied, source_size, source_mtime, compressed, copied_at)
+         VALUES (@session_id, @profile_id, @source_path, @archive_path, @version, @bytes_copied, @source_size, @source_mtime, @compressed, @copied_at)
+         ON CONFLICT(source_path, version) DO UPDATE SET
+           session_id = excluded.session_id, profile_id = excluded.profile_id, archive_path = excluded.archive_path,
+           bytes_copied = excluded.bytes_copied, source_size = excluded.source_size, source_mtime = excluded.source_mtime,
+           compressed = excluded.compressed, copied_at = excluded.copied_at`
+      ).run({
+        session_id: row.sessionId,
+        profile_id: row.profileId,
+        source_path: row.sourcePath,
+        archive_path: row.archivePath,
+        version: row.version,
+        bytes_copied: row.bytesCopied,
+        source_size: row.sourceSize,
+        source_mtime: row.sourceMtime,
+        compressed: row.compressed ? 1 : 0,
+        copied_at: row.copiedAt
+      })
+    },
+
+    /** All versions of one source file, oldest version first. */
+    bySource(sourcePath: string): ArchiveFileRow[] {
+      const rows = db
+        .prepare('SELECT * FROM archive_files WHERE source_path = ? ORDER BY version')
+        .all(sourcePath) as ArchiveFileDbRow[]
+      return rows.map((r) => ({
+        sessionId: r.session_id,
+        profileId: r.profile_id,
+        sourcePath: r.source_path,
+        archivePath: r.archive_path,
+        version: r.version,
+        bytesCopied: r.bytes_copied,
+        sourceSize: r.source_size,
+        sourceMtime: r.source_mtime,
+        compressed: r.compressed === 1,
+        copiedAt: r.copied_at
+      }))
+    }
+  }
+}
+
+// ---- default repositories on the singleton ----------------------------------------------------------------------
+// Other slices call `sessionsRepo.upsert(summary)` etc. The repo binds to `getDb()` on every call, so it follows
+// `closeDb()` and `CLAUNES_HOME`. Tests build their own with `make*Repo(openDatabase(tempFile))`.
+
+export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
+  upsert: (...a) => makeSessionsRepo(getDb()).upsert(...a),
+  get: (...a) => makeSessionsRepo(getDb()).get(...a),
+  list: (...a) => makeSessionsRepo(getDb()).list(...a),
+  setStatus: (...a) => makeSessionsRepo(getDb()).setStatus(...a),
+  setTitle: (...a) => makeSessionsRepo(getDb()).setTitle(...a),
+  markRead: (...a) => makeSessionsRepo(getDb()).markRead(...a)
+}
+
+export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
+  touch: (...a) => makeProjectsRepo(getDb()).touch(...a),
+  recent: (...a) => makeProjectsRepo(getDb()).recent(...a)
+}
+
+export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {
+  upsert: (...a) => makeArchiveFilesRepo(getDb()).upsert(...a),
+  bySource: (...a) => makeArchiveFilesRepo(getDb()).bySource(...a)
+}

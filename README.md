@@ -14,6 +14,13 @@ env or headers look like secrets (the UI should warn before copying). `sync(name
 target already has, and `syncDetailed` returns one `{ profileId, ok, message }` per target. No result or log line carries
 env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUNES_HOME`.
 
+## What works now
+
+- Database (slice 01): at startup the app opens `claunes.db` under `~/.claunes` (or `CLAUNES_HOME`) in WAL mode and
+  applies numbered migrations (`src/main/db/migrations`). Other code reaches it through `getDb()` and the typed
+  `sessionsRepo`, `projectsRepo` and `archiveFilesRepo` from `src/main/db`. Try it:
+  `CLAUNES_HOME=$(mktemp -d) npm run dev`, then `sqlite3 $CLAUNES_HOME/claunes.db 'select * from schema_migrations'`.
+
 ## Requirements
 
 Apple Silicon Mac and Node 24.

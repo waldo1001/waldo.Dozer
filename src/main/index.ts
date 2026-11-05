@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 
 export function allWindows(): BrowserWindow[] {
@@ -29,6 +30,9 @@ function createWindow(): void {
 }
 
 registerAllIpc()
+// Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
+getDb()
+app.on('will-quit', () => closeDb())
 
 void app.whenReady().then(() => {
   createWindow()
