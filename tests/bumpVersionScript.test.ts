@@ -50,6 +50,14 @@ describe('scripts/bump-version.sh', () => {
     expect(r.status).toBe(2)
     expect(read(d, 'VERSION')).toBe('1.2.3\n')
     expect(JSON.parse(read(d, 'package.json')).version).toBe('1.2.3')
+    expect(JSON.parse(read(d, 'package-lock.json')).version).toBe('1.2.3')
+    expect(JSON.parse(read(d, 'package-lock.json')).packages[''].version).toBe('1.2.3')
+  })
+
+  it('treats --root without a value as a usage error (exit 2)', () => {
+    const r = run(['1.3.0', '--root'])
+    expect(r.status).toBe(2)
+    expect(r.stderr).toMatch(/--root needs a folder/)
   })
 
   it('writes VERSION, package.json and package-lock.json together', () => {
@@ -80,7 +88,7 @@ describe('scripts/bump-version.sh', () => {
     writeFileSync(join(d, 'VERSION'), '1.2.3\n')
     const r = run(['1.3.0', '--root', d])
     expect(r.status).not.toBe(0)
-    expect(r.stderr).toMatch(/git/i)
+    expect(r.stderr).toMatch(/not a git work tree/)
     expect(read(d, 'VERSION')).toBe('1.2.3\n')
   })
 })

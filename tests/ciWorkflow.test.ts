@@ -35,6 +35,23 @@ describe('ci.yml', () => {
   })
 })
 
+describe('workflow and script hygiene', () => {
+  it('pins every action to a commit SHA with the version in a comment', () => {
+    for (const [name, text] of [['ci.yml', ci], ['release.yml', release]] as const) {
+      const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l))
+      expect(uses.length, name).toBeGreaterThan(0)
+      for (const l of uses) expect(l, `${name}: ${l}`).toMatch(/@[0-9a-f]{40} # v/)
+    }
+  })
+
+  it.each(['release.sh', 'build-app-copy.sh'])('%s never lets electron-builder publish', (file) => {
+    const text = readFileSync(resolve(root, 'scripts', file), 'utf8')
+    const calls = code(text).split('\n').filter((l) => /npx electron-builder\b/.test(l))
+    expect(calls.length).toBeGreaterThan(0)
+    for (const l of calls) expect(l).toContain('--publish never')
+  })
+})
+
 describe('release.yml', () => {
   it('can be re-run for an existing tag', () => {
     for (const s of ['--clobber', 'workflow_dispatch', 'TAG: ${{ inputs.tag || github.ref_name }}', 'ref: ${{ env.TAG }}']) expect(release).toContain(s)

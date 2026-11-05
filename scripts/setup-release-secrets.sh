@@ -41,11 +41,14 @@ xcrun notarytool history --key "$P8" --key-id "$KEY_ID" --issuer "$ISSUER" >/dev
 
 echo "==> export identities from the login keychain (approve the macOS prompt)"
 EXPORT_PASS=$(uuidgen)
+# Decision 80 exception (one-off script, run by waldo in his terminal): `security export -P` has no non-interactive
+# alternative, so this password is visible in the argument list of this one process, readable by the same user only.
 security export -k login.keychain-db -t identities -f pkcs12 -P "$EXPORT_PASS" -o "$TMP/all.p12" >/dev/null
 
 # Split everything out, then keep only the Developer ID certificate and the key that matches it.
-$OPENSSL pkcs12 -in "$TMP/all.p12" -passin "pass:$EXPORT_PASS" -nokeys -out "$TMP/certs.pem" 2>/dev/null
-$OPENSSL pkcs12 -in "$TMP/all.p12" -passin "pass:$EXPORT_PASS" -nocerts -nodes -out "$TMP/keys.pem" 2>/dev/null
+export EXPORT_PASS   # openssl reads its passwords from the environment, never from its arguments (decision 80)
+$OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nokeys -out "$TMP/certs.pem" 2>/dev/null
+$OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nocerts -nodes -out "$TMP/keys.pem" 2>/dev/null
 awk -v d="$TMP" '/-----BEGIN CERTIFICATE-----/{n++; f=d"/cert"n".pem"} f{print > f} /-----END CERTIFICATE-----/{f=""}' "$TMP/certs.pem"
 awk -v d="$TMP" '/-----BEGIN .*PRIVATE KEY-----/{n++; f=d"/key"n".pem"} f{print > f} /-----END .*PRIVATE KEY-----/{f=""}' "$TMP/keys.pem"
 
@@ -62,10 +65,12 @@ done
 [[ -n $KEY ]] || { echo "private key for the Developer ID certificate not found (exported without key?)"; exit 1; }
 
 P12_PASS=$(uuidgen)
-$OPENSSL pkcs12 -export -in "$CERT" -inkey "$KEY" -name "$IDENTITY" -passout "pass:$P12_PASS" -out "$TMP/devid.p12"
+export P12_PASS
+$OPENSSL pkcs12 -export -in "$CERT" -inkey "$KEY" -name "$IDENTITY" -passout env:P12_PASS -out "$TMP/devid.p12"
 
 echo "==> verify the p12 imports like CI does"
 security create-keychain -p x "$TMPKC" >/dev/null
+# Decision 80 exception, same reason as the export above: `security import -P` has no non-interactive alternative.
 security import "$TMP/devid.p12" -k "$TMPKC" -P "$P12_PASS" -f pkcs12 >/dev/null
 COUNT=$(security find-identity -v -p codesigning "$TMPKC" | grep -c '"Developer ID Application:' || true)
 [[ $COUNT == 1 ]] || { echo "verification failed: $COUNT Developer ID identities in the p12"; exit 1; }

@@ -11,7 +11,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --root) ROOT=${2:?--root needs a folder}; shift ;;
+    --root) [ $# -ge 2 ] || { echo "--root needs a folder" >&2; exit 2 }; ROOT=$2; shift ;;
     -*) echo "unknown argument: $1" >&2; exit 2 ;;
     *) [ -z "$NEW" ] || { echo "only one version may be given" >&2; exit 2 }; NEW=$1 ;;
   esac
