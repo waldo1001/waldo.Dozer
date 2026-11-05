@@ -85,6 +85,8 @@ interface LiveSession {
 }
 
 const TITLE_LENGTH = 80
+/** Decision 76: the title of a session created without a first message, until its first message names it. */
+const EMPTY_TITLE = 'New session'
 const INTERRUPT_TIMEOUT_MS = 3000
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
@@ -150,9 +152,11 @@ export class SessionManager {
     const account = this.accountFor(storedAccountId ?? request.accountId ?? profile.accountId ?? null, profile.name)
     const permissionMode = request.permissionMode ?? profile.defaultPermissionMode ?? 'default'
     assertOffered(permissionMode)
+    // Decision 76: no first message means an empty session. A resume has a transcript and needs something to say.
+    const empty = request.firstMessage === undefined
+    if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
     const id = request.resumeSessionId ?? randomUUID()
     if (this.sessions.has(id)) throw new Error(`Session ${id} is already open`)
-    const first = userMessage(id, request.firstMessage, request.attachments ?? [])
 
     const live: LiveSession = {
       summary: {
@@ -160,7 +164,7 @@ export class SessionManager {
         profileId: profile.id,
         accountId: account.id,
         projectPath: request.projectPath,
-        title: firstMessageTitle(request.firstMessage),
+        title: empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
         titleSource: 'first_message',
         origin: 'claunes',
         status: 'idle',
@@ -171,7 +175,8 @@ export class SessionManager {
         permissionMode,
         startedAt: this.now().toISOString(),
         endedAt: null,
-        turns: 0
+        turns: 0,
+        ...(empty ? { started: false } : {})
       },
       events: [],
       run: null,
@@ -182,6 +187,14 @@ export class SessionManager {
       launching: undefined,
       authReported: false
     }
+    if (empty) {
+      // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
+      this.sessions.set(id, live)
+      this.publish(live)
+      return { ...live.summary }
+    }
+    const firstMessage = request.firstMessage ?? ''
+    const first = userMessage(id, firstMessage, request.attachments ?? [])
     this.sessions.set(id, live)
     try {
       await this.launch(live, request.resumeSessionId !== undefined)
@@ -189,7 +202,7 @@ export class SessionManager {
       this.sessions.delete(id)
       throw error
     }
-    this.beginTurn(live, request.firstMessage, request.attachments ?? [], first)
+    this.beginTurn(live, firstMessage, request.attachments ?? [], first)
     return { ...live.summary }
   }
 
@@ -197,7 +210,10 @@ export class SessionManager {
     const live = this.require(id)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const message = userMessage(id, text, attachments)
+    const wasEmpty = live.summary.started === false
     if (!live.run) await this.ensureRun(live)
+    // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
+    if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
     this.beginTurn(live, text, attachments, message)
   }
 
@@ -341,7 +357,8 @@ export class SessionManager {
   // ---- running a query ----
 
   private ensureRun(live: LiveSession): Promise<void> {
-    live.launching ??= this.launch(live, true).finally(() => {
+    // Decision 76: a session that never ran has no transcript, so it starts fresh instead of resuming.
+    live.launching ??= this.launch(live, live.summary.started !== false).finally(() => {
       live.launching = undefined
     })
     return live.launching
@@ -392,6 +409,7 @@ export class SessionManager {
       ...(resume ? { resume: summary.id } : { sessionId: summary.id })
     }
     const run = this.deps.sdk.start({ prompt: queue, options })
+    delete live.summary.started // it runs now; a transcript will exist (absent = started)
     live.run = run
     live.queue = queue
     live.abort = abort
@@ -668,6 +686,7 @@ export class SessionManager {
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
     live.events.push({ type: 'status', status: stored.status, waitingKind: stored.waitingKind, at: this.now().toISOString() })
+    if (stored.started === false) return live // decision 76: an empty session has no earlier messages to explain
     live.events.push({
       type: 'notice',
       level: 'info',

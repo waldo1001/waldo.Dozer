@@ -180,6 +180,7 @@ clears it. A profile whose login is dead (also when a running session hits "Fail
 a "needs login" badge and an entry with a Log in button; other sessions keep running.
 
 - Shortcuts: Cmd+1..9 open the nth Needs me entry, Cmd+K fuzzy switcher (title, project, profile), Cmd+. stop the open session, Cmd+N new session.
+- New session (decision 76): Cmd+N asks for a profile and a folder only; Start opens an empty chat with the cursor in the composer ("What should Claude do?"). Your first prompt there starts the conversation and names the session. No Claude process runs before it, and the model and mode pickers just remember your choice for the first run. An unused empty session stays idle and out of Needs me; mark it Done to tidy it away.
 - Notifications (decision 23): waiting = banner with sound, finished and error = silent banner, nothing for the session in view (the
   window must be focused). Optional switches in `<home>/notifications.json`: `{"enabled":true,"waiting":true,"finished":true,"error":true}`.
   The dock badge counts waiting sessions only.
@@ -198,7 +199,7 @@ header follows the summary; a "Plan" chip shows in plan mode. `ExitPlanMode` arr
 or "Keep planning" (with an optional note for Claude). The profile form's default model is the same picker. Telemetry (decision 39)
 is a profile switch that passes `settings.env.CLAUDE_CODE_ENABLE_TELEMETRY = '0'` on every start and resume (unit-tested).
 Fake SDK: a session in plan mode, or a prompt containing "plan", asks `ExitPlanMode`; `setModel` changes the model of the next
-assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES_FAKE_SDK=1`, new session, first message "Plan a README".
+assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES_FAKE_SDK=1`, new session, then type "Plan a README" as the first prompt.
 
 ### Fake SDK mode (no login needed)
 

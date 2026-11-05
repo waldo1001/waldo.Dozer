@@ -15,13 +15,16 @@ export interface ChatPaneProps {
   onStop: () => void
   /** Archive replay (slice 11): no composer, no answering. */
   readOnly?: boolean
+  /** Decision 76 (empty session): composer placeholder and focus-on-mount. */
+  composerPlaceholder?: string
+  autoFocusComposer?: boolean
 }
 
 /**
  * The conversation for one session, rendered from its ChatEvent log. It knows nothing about where the events
  * come from, so it also renders fixtures and archive replays.
  */
-export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false }: ChatPaneProps): React.JSX.Element {
+export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, composerPlaceholder, autoFocusComposer }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments()
   const [dragging, setDragging] = useState(false)
@@ -49,7 +52,7 @@ export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false }:
       {!readOnly && (
         <div className="chat-footer">
           <div className="chat-column">
-            <Composer status={view.status} waitingKind={view.waitingKind} attachments={attachments} onSend={onSend} onStop={onStop} />
+            <Composer status={view.status} waitingKind={view.waitingKind} attachments={attachments} onSend={onSend} onStop={onStop} placeholder={composerPlaceholder} autoFocus={autoFocusComposer} />
           </div>
         </div>
       )}

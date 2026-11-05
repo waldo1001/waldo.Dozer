@@ -58,6 +58,7 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
 
   const report = (e: unknown): void => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
   const canDone = DONE_FROM.has(summary.status)
+  const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
 
   return (
     <div className="session-view">
@@ -92,6 +93,8 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
         <ChatPane
           key={id}
           events={events}
+          composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
+          autoFocusComposer={emptySession}
           onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
           onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
           onStop={() => void api.sessions.stop(id).catch(report)}

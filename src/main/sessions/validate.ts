@@ -41,9 +41,9 @@ export function parseNewSessionRequest(value: unknown): NewSessionRequest {
   if (!isAbsolute(projectPath)) throw new Error('The project path must be absolute')
   const request: NewSessionRequest = {
     profileId: parseId(value['profileId'], 'profile id'),
-    projectPath,
-    firstMessage: parseText(value['firstMessage'], 'first message')
+    projectPath
   }
+  if (value['firstMessage'] !== undefined) request.firstMessage = parseText(value['firstMessage'], 'first message')
   const attachments = parseAttachments(value['attachments'])
   if (attachments.length > 0) request.attachments = attachments
   if (value['model'] !== undefined) request.model = parseId(value['model'], 'model')

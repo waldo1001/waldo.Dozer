@@ -29,10 +29,11 @@ interface SessionRow {
   started_at: string
   ended_at: string | null
   turns: number
+  started: number
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started'
 
 function toSummary(r: SessionRow): SessionSummary {
   return {
@@ -53,7 +54,9 @@ function toSummary(r: SessionRow): SessionSummary {
     permissionMode: r.permission_mode,
     startedAt: r.started_at,
     endedAt: r.ended_at,
-    turns: r.turns
+    turns: r.turns,
+    // Decision 76: only an empty, never-run session carries the flag; every other summary stays without it.
+    ...(r.started === 0 ? { started: false } : {})
   }
 }
 
@@ -64,13 +67,13 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
            waiting_kind = excluded.waiting_kind, unread = excluded.unread, needs_me_since = excluded.needs_me_since,
            model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
-           ended_at = excluded.ended_at, turns = excluded.turns`
+           ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -87,7 +90,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         permission_mode: s.permissionMode,
         started_at: s.startedAt,
         ended_at: s.endedAt,
-        turns: s.turns
+        turns: s.turns,
+        started: s.started === false ? 0 : 1
       })
     },
 

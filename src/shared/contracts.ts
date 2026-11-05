@@ -134,6 +134,11 @@ export interface SessionSummary {
   startedAt: IsoDate
   endedAt: IsoDate | null
   turns: number
+  /**
+   * Decision 76 (add-only): `false` while a session was created empty and no SDK process has ever run for it, so no
+   * transcript exists yet and the first message must start it fresh (`sessionId`), never `resume`. Absent means it ran.
+   */
+  started?: boolean
 }
 
 /** Slice 12 (add-only): one selectable model. `value` is what `setModel` and `Options.model` take. */
@@ -156,7 +161,8 @@ export interface ModelList {
 export interface NewSessionRequest {
   profileId: ProfileId
   projectPath: string
-  firstMessage: string
+  /** Decision 76: optional. Without it the session is created empty and the first `sessions.send` starts it. A resume needs it. */
+  firstMessage?: string
   attachments?: string[]
   model?: string
   permissionMode?: PermissionMode

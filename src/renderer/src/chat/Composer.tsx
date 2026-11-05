@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { formatBytes } from './format'
 import { StopButton } from './StopButton'
@@ -10,17 +10,25 @@ interface Props {
   attachments: ReturnType<typeof useAttachments>
   onSend: (text: string, attachments: string[]) => void
   onStop: () => void
+  /** Decision 76: the placeholder while the session is empty ("What should Claude do?"); default text otherwise. */
+  placeholder?: string
+  /** Focus the field when it appears (a session just created empty). */
+  autoFocus?: boolean
 }
 
 /**
  * Enter sends, Shift+Enter inserts a newline, Cmd+Enter also sends. Disabled, with the reason as placeholder,
  * while a permission card waits. Files are added by dropping them on the pane (or pasting), see `useAttachments`.
  */
-export function Composer({ status, waitingKind, attachments, onSend, onStop }: Props): React.JSX.Element {
+export function Composer({ status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false }: Props): React.JSX.Element {
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const blocked = waitingKind === 'permission'
   const canSend = !blocked && (text.trim().length > 0 || attachments.items.length > 0)
+
+  useEffect(() => {
+    if (autoFocus) area.current?.focus()
+  }, [autoFocus])
 
   useLayoutEffect(() => {
     const el = area.current
@@ -64,7 +72,7 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop }: P
         rows={1}
         value={text}
         disabled={blocked}
-        placeholder={blocked ? 'Answer the permission card first' : 'Reply to Claude, or drop files here'}
+        placeholder={blocked ? 'Answer the permission card first' : (placeholder ?? 'Reply to Claude, or drop files here')}
         aria-label="Message"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
