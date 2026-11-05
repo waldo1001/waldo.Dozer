@@ -1,3 +1,12 @@
+---
+slice: 29
+title: Earlier messages after a restart
+parts: 29
+depends: 06, 11, 22
+notWith: 28
+owns.29: src/main/sessions/history.ts, tests/sessionsHistory.test.ts, tests/sessionsHistoryManager.test.ts
+edits.29: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/ipc/sessions.ts, src/main/archive/replay.ts, docs/SDK-FACTS.md, README.md, docs/slices/STATUS.md, docs/slices/README.md
+---
 # Slice 29: Earlier messages after a restart
 
 **Released 2026-11-05** (P1-P9 as recommended, decision 101). The "Verified against the code" table was checked at `fc3b777`; no file under `src/` or `tests/` changed up to the release commit. Re-check it at Step 1 if `manager.ts` moved since (slice 22 follow-ups and 24a also edit it).

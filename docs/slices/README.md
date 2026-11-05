@@ -71,3 +71,12 @@ Shared files any slice may touch, each with a one-line rule so parallel merges s
    result in `docs/SDK-FACTS.md`.
 5. Done means: `npm test`, `npm run typecheck`, `npm run build` pass; the smoke check in the spec passed; README and
    `STATUS.md` updated; committed on main (decision 43) with the slice number in the commit title.
+
+## Frontmatter and the dev loop
+
+Decisions 108-111. Every open spec starts with a frontmatter block (`slice`, `title`, `parts`, `depends`, `notWith`, `owns.<part>`, `edits.<part>`; the
+grammar is a comment in `TEMPLATE.md`). The state of a part is only in `STATUS.md`, one row per part id (`17a`, `17b`, ...; a one-part slice may use the
+slice number). `node scripts/slice-queue.mjs validate` checks all of it; `next [--parallel N]` prints which parts can start now (dependencies done, no
+overlap in owned or edited files with a running part, shared files exempt, no `notWith` clash). `/dev-loop [parallel N] [dry]` (skill `dev-loop`) runs
+those parts through coder, reviewer and landing, at most 4 in parallel, two FIX rounds per part, one landing at a time. A spec whose values the loop cannot
+read stays out of the queue; `tests/sliceSpecs.test.ts` fails when a spec with an open row has no frontmatter.

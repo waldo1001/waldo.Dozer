@@ -1,3 +1,16 @@
+---
+slice: 17
+title: Right panel (environment, files, context, connectors, tasks)
+parts: 17a, 17b, 17c
+depends: 14c
+notWith: 21b, 24b
+owns.17a: scripts/probe-panel-*.ts
+edits.17a: docs/SDK-FACTS.md
+owns.17b: src/main/files/**, src/main/ipc/files.ts, src/shared/chatPaths.ts, src/renderer/src/panel/**, src/renderer/src/chat/openPath.tsx, tests/files*.test.ts, tests/chatPaths*.test.ts, tests/panel*.test.ts
+edits.17b: src/shared/contracts.ts, src/shared/ipc.ts, src/main/ipc/index.ts, src/renderer/src/overview/SessionView.tsx, src/renderer/src/overview/overview.css, src/renderer/src/overview/shortcuts.ts, src/renderer/src/overview/OverviewProvider.tsx, tests/overviewShortcuts.test.ts, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/ToolCard.tsx, src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/chat.css, src/renderer/index.html
+owns.17c: src/main/sessions/panelInfo.ts, src/main/sessions/tasks.ts, src/main/ipc/panel.ts, src/renderer/src/panel/overview/Context*, src/renderer/src/panel/overview/Connectors*, src/renderer/src/panel/overview/Tasks*, src/renderer/src/panel/overview/contextColors.ts, tests/panelInfo*.test.ts, tests/tasks*.test.ts
+edits.17c: src/shared/contracts.ts, src/shared/ipc.ts, src/main/ipc/index.ts, src/main/sessions/sdkClient.ts, src/main/sessions/manager.ts, src/main/sessions/translate.ts, tests/fakes/fakeSdk.ts, src/main/sessions/devFakeSdk.ts
+---
 # Slice 17: Right panel (environment, files, context, connectors, tasks)
 
 **Queued, not approved.** `STATUS.md` says `blocked (not approved yet)`; do not start until waldo releases it. At release: give the

@@ -268,3 +268,12 @@ Run on 2026-11-05 with SDK and bundled CLI 2.1.318. Probes used fixture config d
 | # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 107 | Tab strip vs sidebar filter, and the click on a space's name (slice 21, P8 and P9) | (P8) The tab strip ignores the sidebar's account/profile filter (decision 92): every live Claunes session of the folder is a tab while Spaces is filtered; the filter stays a sidebar-only view. (P9) A click on a space's name (`.sp-name`) selects the space (decision 99, P7); only the caret button toggles the Done history (refines decision 103, P7: the name no longer toggles). | P8: Needs me, Cmd+K, Cmd+1..9 and notifications always land on a session that has a tab; no third routing case. P9: decisions 99 and 103 both claimed the click. Both as recommended in `docs/slices/21-session-tabs.md`, chosen by waldo. | 2026-11-05 |
+
+## Dev loop (waldo, 2026-11-05)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 108 | Spec frontmatter (slice 26, D1) | Every open spec starts with a frontmatter block (`parts`, `depends`, `notWith`, `owns.<part>`, `edits.<part>`; grammar in `docs/slices/26-dev-loop.md`). State stays in `STATUS.md`, one row per part. `TEMPLATE.md` requires the block; `tests/sliceSpecs.test.ts` validates every spec on main with `scripts/slice-queue.mjs`. | The dependencies and the "never in parallel" notes were free text in each spec; the loop cannot read prose. | waldo, 2026-11-05 |
+| 109 | A part that stops is parked (slice 26, D2) | A coder question, a reviewer `BLOCK`, a smoke step that needs waldo or a third `FIX` parks the part as `blocked (<why>)` on its branch; the loop keeps running the parts that do not depend on it, and asks the parked questions in one batch when nothing else can run, or at the end. | One stuck part must not stop the rest, and waldo answers once instead of per part. | waldo, 2026-11-05 |
+| 110 | At most 2 FIX rounds per part (slice 26, D3) | After the second `FIX` round a third `FIX` parks the part. | Bounds the Sonnet and Opus cost of a part that does not converge. | waldo, 2026-11-05 |
+| 111 | Parallelism of `/dev-loop` (slice 26, D4) | `/dev-loop` runs 1 part at a time; `/dev-loop parallel N` runs N, clamped to 1..4. Parallel parts never overlap in owned or edited files (the shared files of the slices README exempt) and never sit on each other's `notWith`. Landings are serialised: one coder lands at a time. | Disjoint files keep merges trivial; one landing at a time keeps `main` and CI readable. | waldo, 2026-11-05 |

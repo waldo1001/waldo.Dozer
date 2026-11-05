@@ -17,8 +17,8 @@ at the same time in its own worktree; stay inside the files your slice owns.
 4. Your slice file `docs/slices/NN-*.md`, and `docs/slices/STATUS.md`.
 5. `CLAUDE.md` of the repo.
 
-Pick the slice: the argument names it; otherwise take the first `todo` row in `STATUS.md` whose dependencies are
-`done`. If you picked it yourself, set your row to `in progress (<your session name>)` and push that one-line change
+Pick the slice: the argument names it; otherwise run `node scripts/slice-queue.mjs next` (the first part of its `start:` line:
+the first runnable row in slice order whose dependencies are `done`; it reads the frontmatter of the specs, decision 108). If you picked it yourself, set your row to `in progress (<your session name>)` and push that one-line change
 first, so parallel sessions do not take the same slice. If you were assigned a slice, skip this.
 
 ## 2. Red

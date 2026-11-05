@@ -34,6 +34,10 @@ describe('development harness roles', () => {
     expect(skill).toContain('claunes-reviewer')
   })
 
+  it('the dev-loop skill exists', () => {
+    expect(existsSync(resolve(root, '.claude/skills/dev-loop/SKILL.md'))).toBe(true)
+  })
+
   it('the spec template has every section and the checklist', () => {
     const template = read('docs/slices/TEMPLATE.md')
     for (const h of ['## Goal', '## Verified against the code', '## Behaviour', '## Interfaces', '## Decisions', '## Tests (Red first)', '## Smoke', '## Files', '## Done when', '## Sonnet-codeable checklist']) {

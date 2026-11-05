@@ -1,3 +1,14 @@
+---
+slice: 28
+title: Account handover follow-ups (send race, failed first fork)
+parts: 28a, 28b
+depends: 22
+notWith: 27, 29
+owns.28a: tests/handoverSendRace.test.ts
+edits.28a: src/main/sessions/manager.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
+owns.28b: scripts/probe-failed-fork.ts, tests/handoverRetry.test.ts
+edits.28b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, tests/handoverManager.test.ts, tests/handoverSendRace.test.ts, docs/SDK-FACTS.md, README.md, DECISIONS.md, docs/slices/STATUS.md, docs/slices/README.md
+---
 # Slice 28: Account handover follow-ups (send race, failed first fork)
 
 `queued`: P1-P7 decided as recommended (decision 105); 28a released, 28b blocked on M1 (probe P-C). Never in parallel with 29 or 27. Depends on: 22 (22a `a1bb9e0`/`707f5be`, 22b `2feca80`, both on main). Decisions: 43, 65,

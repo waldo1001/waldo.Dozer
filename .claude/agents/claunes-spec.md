@@ -15,6 +15,7 @@ question and end your run with ONE report; the session relays it and relaunches 
    code" table with file:line or the command that proved it.
 
 ## Write
+- The spec starts with the frontmatter block of `docs/slices/TEMPLATE.md` (parts, depends, notWith, owns and edits per part): copy the values from your own Files section, order and "never in parallel" notes; run `node scripts/slice-queue.mjs validate` before handing over.
 - Follow `docs/slices/TEMPLATE.md` section by section. Tick its checklist honestly; an unticked box means the spec is not done.
 - Cut the work into slices with disjoint file ownership when two Sonnet sessions could run in parallel; name shared-file edits
   one line each.

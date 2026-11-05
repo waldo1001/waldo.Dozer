@@ -1,3 +1,16 @@
+---
+slice: 19
+title: Install plugins and MCP servers on an account
+parts: 19a, 19b, 19c
+depends: 14c
+notWith:
+owns.19a: scripts/probe-account-install.ts
+edits.19a: docs/SDK-FACTS.md, docs/slices/17-right-panel.md
+owns.19b: src/main/mcp/accountServers.ts, src/main/ipc/extensions.ts, src/renderer/src/accounts/ExtensionsCard.tsx, src/renderer/src/accounts/ExtensionSheets.tsx, src/renderer/src/accounts/extensions.ts, tests/accountServers.test.ts, tests/extensionsIpcInput.test.ts, tests/accountExtensionsUi.test.ts
+edits.19b: src/main/setups/options.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/mcp/servers.ts, src/main/profiles/delete.ts, src/main/platform/paths.ts, src/main/ipc/index.ts, src/shared/ipc.ts, src/shared/contracts.ts, src/renderer/src/accounts/AccountScreen.tsx, src/renderer/src/profiles/ProfileScreen.tsx, DECISIONS.md, docs/SDK-FACTS.md, docs/HANDOFF.md, README.md, docs/slices/STATUS.md
+owns.19c: src/main/plugins/accountPlugins.ts, src/main/ipc/extensions.ts, src/renderer/src/accounts/ExtensionsCard.tsx, src/renderer/src/accounts/ExtensionSheets.tsx, src/renderer/src/accounts/extensions.ts, tests/accountPlugins.test.ts, tests/accountExtensionsUi.test.ts
+edits.19c: src/main/setups/options.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/mcp/servers.ts, src/main/profiles/delete.ts, src/main/platform/paths.ts, src/main/ipc/index.ts, src/shared/ipc.ts, src/shared/contracts.ts, src/renderer/src/accounts/AccountScreen.tsx, src/renderer/src/profiles/ProfileScreen.tsx, DECISIONS.md, docs/SDK-FACTS.md, docs/HANDOFF.md, README.md, docs/slices/STATUS.md
+---
 # Slice 19: Install plugins and MCP servers on an account
 
 **Approved by waldo, 2026-11-05.** At the start: give the decisions below the next free numbers in `DECISIONS.md`, and re-run the

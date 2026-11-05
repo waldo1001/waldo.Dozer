@@ -1,3 +1,14 @@
+---
+slice: 24
+title: Terminal tab and "Run" on shell code blocks
+parts: 24a, 24b
+depends: 14c
+notWith: 17b, 21b
+owns.24a: src/main/terminal/**, src/main/ipc/terminal.ts, scripts/probe-terminal.mjs, tests/terminalShellEnv.test.ts, tests/terminalShellInit.test.ts, tests/terminalShellInit.real.test.ts, tests/terminalOutput.test.ts, tests/terminalInput.test.ts, tests/terminalService.test.ts, tests/terminalIpc.test.ts, tests/terminalQuit.test.ts, tests/terminalPtyReal.test.ts, tests/fakes/fakePty.ts
+edits.24a: src/shared/contracts.ts, src/shared/ipc.ts, src/main/ipc/index.ts, src/main/sessions/manager.ts, src/main/index.ts, package.json, package-lock.json, electron-builder.yml, docs/SDK-FACTS.md, CLAUDE.md, docs/slices/STATUS.md
+owns.24b: src/shared/runnable.ts, src/renderer/src/chat/runScript.tsx, src/renderer/src/panel/panelState.ts, src/renderer/src/panel/RightPanel.tsx, src/renderer/src/panel/panel.css, src/renderer/src/terminal/**, tests/terminalRenderer*.test.ts, tests/chatRunButton.test.ts, tests/panelState.test.ts
+edits.24b: src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/AssistantMessage.tsx, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/chat.css, src/renderer/src/overview/SessionView.tsx, src/renderer/src/overview/overview.css, src/main/sessions/devFakeSdk.ts, README.md, docs/slices/STATUS.md
+---
 # Slice 24: Terminal tab and "Run" on shell code blocks
 
 **Released by waldo 2026-11-05.** The `P<n>` choices below are decision 100 (all as recommended). Before coding, re-run the "Verified against the code" table (checked at commit `f57c8c3`,

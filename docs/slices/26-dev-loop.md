@@ -4,10 +4,10 @@ title: Dev loop
 parts: 26a, 26b
 depends: 18a, 18b
 notWith:
-owns.26a: scripts/slice-queue.mjs, scripts/lib/sliceQueue.mjs, tests/sliceQueue.test.ts, tests/sliceQueueCli.test.ts, tests/fixtures/slices/**
+owns.26a: scripts/slice-queue.mjs, scripts/lib/sliceQueue.mjs, scripts/lib/sliceQueue.d.mts, tests/sliceQueue.test.ts, tests/sliceQueueCli.test.ts, tests/fixtures/slices/**
 edits.26a: CLAUDE.md, README.md, docs/slices/STATUS.md
 owns.26b: .claude/skills/dev-loop/**, docs/slices/TEMPLATE.md, tests/devLoopSkill.test.ts, tests/sliceSpecs.test.ts
-edits.26b: docs/slices/17-right-panel.md, docs/slices/19-account-extensions.md, docs/slices/21-session-tabs.md, docs/slices/25-spaces-sidebar-order-and-collapse.md, docs/slices/README.md, docs/slices/STATUS.md, .claude/skills/claunes-slice/SKILL.md, .claude/agents/claunes-spec.md, CLAUDE.md, DECISIONS.md, tests/workflowFiles.test.ts
+edits.26b: docs/slices/17-right-panel.md, docs/slices/19-account-extensions.md, docs/slices/21-session-tabs.md, docs/slices/24-terminal.md, docs/slices/25-spaces-sidebar-order-and-collapse.md, docs/slices/27-usage-meter.md, docs/slices/28-handover-followups.md, docs/slices/29-session-history.md, docs/slices/README.md, docs/slices/STATUS.md, .claude/skills/claunes-slice/SKILL.md, .claude/agents/claunes-spec.md, CLAUDE.md, DECISIONS.md, tests/workflowFiles.test.ts
 ---
 
 # Slice 26: Dev loop

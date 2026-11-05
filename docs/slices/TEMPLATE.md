@@ -1,3 +1,28 @@
+---
+slice: NN
+title: <name>
+parts: NNa, NNb
+depends: <part ids or slice ids, e.g. 14c, 20>
+notWith: <part or slice ids that must never run beside this slice>
+owns.NNa: <repo-relative paths or globs, comma separated>
+edits.NNa: <files of other slices this part edits>
+owns.NNb: <paths or globs>
+edits.NNb: <paths or globs>
+---
+
+<!-- Frontmatter grammar (decision 108; read by scripts/slice-queue.mjs and the /dev-loop skill; the spec's own text stays the source of every value, copy never invent).
+     The file starts with a line `---`, then `key: value` lines, then a line `---`. Nothing may precede it. State is NOT here: it lives in docs/slices/STATUS.md, one row per part.
+     slice      required; the number in the file name, e.g. 17
+     title      required; free text
+     parts      optional comma list of part ids (`17a, 17b, 17c`); default is the slice id. Order is execution order: part k depends on part k-1
+     depends    optional comma list of part ids (`14c`) or slice ids (`20`); applies to the FIRST part. A slice id is done when every STATUS row of that slice is `done`
+     notWith    optional comma list of part or slice ids never run alongside this slice (symmetric)
+     owns.<p>   required for every part: comma list of repo-relative paths or globs (`**`, `*`, `{a,b}` allowed)
+     edits.<p>  optional: files of other slices this part edits
+     Ids match ^\d{2}[a-z]?$. An unknown or duplicate key, a malformed id, a missing owns.<part> or an owns/edits key for a part not in `parts` is an error.
+     Shared files (contracts.ts, ipc/index.ts, ipc.ts, STATUS.md, DECISIONS.md, SDK-FACTS.md, README.md, CLAUDE.md, HANDOFF.md, slices/README.md) are exempt from the overlap check.
+     Delete this comment in the spec. Run `node scripts/slice-queue.mjs validate` before handing over. -->
+
 # Slice NN: <name>
 
 <!-- Written by the claunes-spec agent (Opus). A spec is done when a Sonnet session can code it without asking anything

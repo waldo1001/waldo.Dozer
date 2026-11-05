@@ -1,3 +1,14 @@
+---
+slice: 21
+title: Session tabs per space and two panes side by side
+parts: 21a, 21b
+depends: 08, 12, 14c, 20, 22, 23
+notWith: 24b, 25
+owns.21a: src/main/overview/viewed.ts, tests/overviewViewed.test.ts
+edits.21a: src/shared/contracts.ts, src/main/ipc/sessions.ts, src/main/sessions/validate.ts, src/main/overview/runtime.ts, tests/overviewNotifications.test.ts, docs/slices/STATUS.md
+owns.21b: src/renderer/src/workspace/**, scripts/probe-menu-accelerators.mjs, tests/workspace*.test.ts
+edits.21b: src/renderer/src/App.tsx, src/renderer/src/overview/Slots.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/Composer.tsx, src/renderer/src/spaces/SpacesSection.tsx, src/renderer/src/spaces/spaces.css, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md, docs/slices/17-right-panel.md
+---
 # Slice 21: Session tabs per space and two panes side by side
 
 **Released 2026-11-05 (decision 99, P1-P7 as recommended; P4 = option b, so 21a stays; P5 = option b).** Re-verified against
