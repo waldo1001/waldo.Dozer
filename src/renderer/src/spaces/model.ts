@@ -1,4 +1,5 @@
-import type { Space, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountStatus, Profile, Space, SessionSummary } from '../../../shared/contracts'
+import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 
 /** Pure helpers of the Spaces section (decisions 77, 78); the component only wires them to the API. */
 
@@ -37,4 +38,31 @@ export function historyMarker(s: Pick<SessionSummary, 'origin'>): 'history' | nu
 /** The Done group is cut at 50 per space; the rest is reached through the archive. */
 export function shouldOfferArchiveLink(space: Pick<Space, 'done' | 'historyCount'>): boolean {
   return space.historyCount > space.done.length
+}
+
+export interface DefaultProfileItem {
+  id: string | null
+  label: string
+  checked: boolean
+}
+
+/** What "+" on a space preselects (decision 87): the pin, else the last used profile. */
+export function preselectProfileOf(space: Pick<Space, 'defaultProfileId' | 'lastProfileId'>): string | null {
+  return space.defaultProfileId ?? space.lastProfileId
+}
+
+/** The "Default profile" submenu of a space (decision 87): "Last used (automatic)" first, then one item per startable profile. */
+export function defaultProfileItems(
+  space: Pick<Space, 'defaultProfileId'>,
+  startable: readonly Profile[],
+  accounts: readonly Account[],
+  authByAccount: Readonly<Record<string, AccountStatus>>
+): DefaultProfileItem[] {
+  return [
+    { id: null, label: 'Last used (automatic)', checked: space.defaultProfileId === null },
+    ...startable.map((p) => {
+      const account = accountOfProfile(p, accounts)
+      return { id: p.id, label: profileRowLabel(p, account, authByAccount[account?.id ?? '']), checked: p.id === space.defaultProfileId }
+    })
+  ]
 }

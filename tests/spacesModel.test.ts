@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
-import { SPACES_SHOWN, filterSpaces, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from '../src/renderer/src/spaces/model'
+import { SPACES_SHOWN, defaultProfileItems, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from '../src/renderer/src/spaces/model'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
+import { makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 function space(name: string, over: Partial<Space> = {}): Space {
-  return { path: `/w/${name}`, name, lastActivityAt: '2026-11-01T00:00:00.000Z', lastProfileId: null, active: [], done: [], historyCount: 0, hidden: false, ...over }
+  return { path: `/w/${name}`, name, lastActivityAt: '2026-11-01T00:00:00.000Z', lastProfileId: null, defaultProfileId: null, active: [], done: [], historyCount: 0, hidden: false, ...over }
 }
 
 const many = Array.from({ length: 40 }, (_, i) => space(`proj-${String(i).padStart(2, '0')}`))
@@ -74,5 +75,35 @@ describe('the archive link of a space', () => {
   it('lists a folder without text and with a generous limit; a text search keeps the default', () => {
     expect(buildQuery({ ...EMPTY_FORM, projectPath: '/w/a' })).toEqual({ text: '', projectPath: '/w/a', limit: 500 })
     expect(buildQuery({ ...EMPTY_FORM, text: 'bug', projectPath: '/w/a' })).toEqual({ text: 'bug', projectPath: '/w/a' })
+  })
+})
+
+describe('the default profile of a space (decision 87)', () => {
+  it('preselectProfileOf: the pin, else last used, else null', () => {
+    expect(preselectProfileOf(space('x', { defaultProfileId: 'p2', lastProfileId: 'p1' }))).toBe('p2')
+    expect(preselectProfileOf(space('x', { defaultProfileId: null, lastProfileId: 'p1' }))).toBe('p1')
+    expect(preselectProfileOf(space('x'))).toBeNull()
+  })
+
+  it('without startable profiles only the automatic item exists', () => {
+    expect(defaultProfileItems(space('x'), [], [], {})).toEqual([{ id: null, label: 'Last used (automatic)', checked: true }])
+  })
+
+  it('lists the startable profiles and checks the pinned one', () => {
+    const accounts = [makeAccount({ id: 'a1', label: 'Test-Acc' })]
+    const profiles = [makeProfile({ id: 'p1', name: 'Test-A', accountId: 'a1' }), makeProfile({ id: 'p2', name: 'Test-B', accountId: 'a1' })]
+    expect(defaultProfileItems(space('x', { defaultProfileId: 'p2' }), profiles, accounts, {})).toEqual([
+      { id: null, label: 'Last used (automatic)', checked: false },
+      { id: 'p1', label: 'Test-A · Test-Acc', checked: false },
+      { id: 'p2', label: 'Test-B · Test-Acc', checked: true }
+    ])
+  })
+
+  it('a pin that is not startable checks nothing', () => {
+    const accounts = [makeAccount({ id: 'a1', label: 'Test-Acc' })]
+    const profiles = [makeProfile({ id: 'p1', name: 'Test-A', accountId: 'a1' })]
+    const items = defaultProfileItems(space('x', { defaultProfileId: 'p9' }), profiles, accounts, {})
+    expect(items[0]!.checked).toBe(false)
+    expect(items.some((i) => i.checked)).toBe(false)
   })
 })

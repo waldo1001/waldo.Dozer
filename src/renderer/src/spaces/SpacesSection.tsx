@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { SessionSummary, Space } from '../../../shared/contracts'
+import type { Profile, SessionSummary, Space } from '../../../shared/contracts'
 import { useOverview } from '../overview/OverviewProvider'
+import { startableProfiles } from '../overview/profileFilters'
 import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
-import { historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from './model'
+import { defaultProfileItems, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from './model'
 import './spaces.css'
 
 function shortDate(iso: string): string {
@@ -16,14 +17,21 @@ interface SpaceBlockProps {
   activeId: string | null
   doneOpen: boolean
   menuOpen: boolean
+  startable: Profile[]
   onToggleDone(): void
   onOpenMenu(open: boolean): void
 }
 
-function SpaceBlock({ space, activeId, doneOpen, menuOpen, onToggleDone, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
-  const { selectSession, openNewSession, hideSpace } = useOverview()
+function SpaceBlock({ space, activeId, doneOpen, menuOpen, startable, onToggleDone, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
+  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, accounts, authByAccount } = useOverview()
+  const [submenuOpen, setSubmenuOpen] = useState(false)
+  // The submenu starts closed each time the menu opens.
+  useEffect(() => {
+    if (!menuOpen) setSubmenuOpen(false)
+  }, [menuOpen])
+  const preselect = preselectProfileOf(space)
   const { select } = useShell()
-  const profileHint = space.lastProfileId ? undefined : 'No profile remembered yet: pick one in the dialog'
+  const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
   return (
     <div className="sp-space">
       <div
@@ -38,7 +46,7 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, onToggleDone, onOpenM
           <span className="sp-title">{space.name}</span>
           <span className="sp-hint">{pathHint(space.path)}</span>
         </div>
-        <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(space.lastProfileId ?? undefined, space.path)}>
+        <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(preselect ?? undefined, space.path)}>
           +
         </button>
         <button className="sp-act" aria-label={`More for ${space.name}`} title="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onOpenMenu(!menuOpen)}>
@@ -46,6 +54,29 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, onToggleDone, onOpenM
         </button>
         {menuOpen && (
           <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+            <button role="menuitem" aria-haspopup="menu" aria-expanded={submenuOpen} onClick={() => setSubmenuOpen((open) => !open)}>
+              Default profile{' '}
+              <span className="sp-caret" aria-hidden>
+                {submenuOpen ? '▾' : '▸'}
+              </span>
+            </button>
+            {submenuOpen && (
+              <div className="sp-submenu" role="menu" aria-label={`Default profile for ${space.name}`}>
+                {defaultProfileItems(space, startable, accounts, authByAccount).map((item) => (
+                  <button
+                    key={item.id ?? 'automatic'}
+                    role="menuitemradio"
+                    aria-checked={item.checked}
+                    onClick={() => {
+                      onOpenMenu(false)
+                      void setSpaceDefaultProfile(space.path, item.id)
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               role="menuitem"
               onClick={() => {
@@ -96,7 +127,7 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, onToggleDone, onOpenM
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace } = useOverview()
+  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, profiles, accounts } = useOverview()
   const { state } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -108,6 +139,7 @@ export function SpacesSection(): React.JSX.Element {
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
   const { shown, more } = useMemo(() => visibleSpaces(spaces, { query, showAll }), [spaces, query, showAll])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
+  const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
 
   useEffect(() => {
     if (menuFor === null) return
@@ -136,6 +168,7 @@ export function SpacesSection(): React.JSX.Element {
           activeId={activeId}
           doneOpen={doneOpen.has(space.path)}
           menuOpen={menuFor === space.path}
+          startable={startable}
           onToggleDone={() =>
             setDoneOpen((current) => {
               const next = new Set(current)

@@ -25,7 +25,7 @@ const columns = (table: string): string[] => (cdb.db.prepare(`PRAGMA table_info(
 describe('the projects migration', () => {
   it('adds last_profile_id and hidden_at, keeps existing rows, and runs once', () => {
     const file = join(dir, 'claunes.db')
-    const before = ALL_MIGRATIONS.filter((m) => m.name !== 'project_spaces')
+    const before = ALL_MIGRATIONS.filter((m) => m.name !== 'project_spaces' && m.name !== 'project_default_profile')
     cdb = openDatabase(file, before)
     expect(columns('projects')).not.toContain('hidden_at')
     cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
@@ -33,12 +33,69 @@ describe('the projects migration', () => {
 
     cdb = openDatabase(file)
     expect(columns('projects')).toEqual(expect.arrayContaining(['last_profile_id', 'hidden_at']))
-    expect(makeProjectsRepo(cdb).list()).toEqual([{ path: '/w/old', lastUsedAt: '2026-11-01T10:00:00.000Z', lastProfileId: null, hiddenAt: null }])
+    expect(makeProjectsRepo(cdb).list()).toEqual([{ path: '/w/old', lastUsedAt: '2026-11-01T10:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null }])
     cdb.close()
 
     cdb = openDatabase(file) // a second open is a no-op
     const rows = cdb.db.prepare("SELECT version FROM schema_migrations WHERE name = 'project_spaces'").all()
     expect(rows).toHaveLength(1)
+  })
+})
+
+describe('the default profile migration (decision 87)', () => {
+  it('adds default_profile_id, keeps existing rows with null, and runs once', () => {
+    const file = join(dir, 'claunes.db')
+    cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.name !== 'project_default_profile'))
+    expect(columns('projects')).not.toContain('default_profile_id')
+    cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
+    cdb.close()
+
+    cdb = openDatabase(file)
+    expect(columns('projects')).toContain('default_profile_id')
+    expect(makeProjectsRepo(cdb).list()[0]).toMatchObject({ path: '/w/old', defaultProfileId: null })
+    cdb.close()
+
+    cdb = openDatabase(file)
+    expect(cdb.db.prepare("SELECT version FROM schema_migrations WHERE name = 'project_default_profile'").all()).toHaveLength(1)
+  })
+})
+
+describe('projectsRepo default profile (decision 87)', () => {
+  beforeEach(() => {
+    cdb = openDatabase(join(dir, 'claunes.db'))
+  })
+
+  it('setDefaultProfile on a folder without a row creates one that is not a recent project', () => {
+    const projects = makeProjectsRepo(cdb)
+    projects.setDefaultProfile('/w/new', 'p2')
+    expect(projects.list()).toEqual([{ path: '/w/new', lastUsedAt: '', lastProfileId: null, hiddenAt: null, defaultProfileId: 'p2' }])
+    expect(projects.recent(10)).toEqual([])
+  })
+
+  it('touch keeps the pin', () => {
+    const projects = makeProjectsRepo(cdb)
+    projects.setDefaultProfile('/w/a', 'p2')
+    projects.touch('/w/a', '2026-11-02T10:00:00.000Z', 'p1')
+    expect(projects.list()[0]).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p1' })
+    projects.touch('/w/a', '2026-11-03T10:00:00.000Z')
+    expect(projects.list()[0]!.defaultProfileId).toBe('p2')
+  })
+
+  it('setHidden keeps the pin', () => {
+    const projects = makeProjectsRepo(cdb)
+    projects.setDefaultProfile('/w/a', 'p2')
+    projects.setHidden('/w/a', '2026-11-05T12:00:00.000Z')
+    expect(projects.list()[0]).toMatchObject({ defaultProfileId: 'p2', hiddenAt: '2026-11-05T12:00:00.000Z' })
+    projects.setHidden('/w/a', null)
+    expect(projects.list()[0]!.defaultProfileId).toBe('p2')
+  })
+
+  it('null clears the pin and the row stays listed', () => {
+    const projects = makeProjectsRepo(cdb)
+    projects.setDefaultProfile('/w/a', 'p2')
+    projects.setDefaultProfile('/w/a', null)
+    expect(projects.list()).toHaveLength(1)
+    expect(projects.list()[0]!.defaultProfileId).toBeNull()
   })
 })
 
@@ -126,5 +183,35 @@ describe('the spaces service', () => {
     profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
     expect(spaces.list().find((s) => s.path === '/w/alpha')!.lastProfileId).toBeNull()
     profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
+  })
+
+  it('setDefaultProfile pins and lists, leaving the last-used fallback alone (decision 87)', () => {
+    const spaces = service()
+    spaces.setDefaultProfile('/w/alpha', 'p2')
+    expect(spaces.list().find((s) => s.path === '/w/alpha')).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p1' })
+  })
+
+  it('setDefaultProfile refuses a relative path, an unknown profile and a deleted profile', () => {
+    const spaces = service()
+    expect(() => spaces.setDefaultProfile('relative', 'p1')).toThrow(/absolute/)
+    expect(() => spaces.setDefaultProfile('/w/alpha', 'nope')).toThrow(/Unknown profile/)
+    profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
+    expect(() => spaces.setDefaultProfile('/w/alpha', 'p2')).toThrow(/Unknown profile/)
+    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
+  })
+
+  it('a deleted pinned profile reads as null', () => {
+    const spaces = service()
+    spaces.setDefaultProfile('/w/alpha', 'p2')
+    profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
+    expect(spaces.list().find((s) => s.path === '/w/alpha')!.defaultProfileId).toBeNull()
+    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
+  })
+
+  it('recordStart never clears a pin', () => {
+    const spaces = service()
+    spaces.setDefaultProfile('/w/alpha', 'p2')
+    spaces.recordStart({ projectPath: '/w/alpha', profileId: 'p1' })
+    expect(spaces.list().find((s) => s.path === '/w/alpha')).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p1' })
   })
 })

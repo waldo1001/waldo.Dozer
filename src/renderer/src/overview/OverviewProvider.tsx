@@ -31,6 +31,8 @@ export interface OverviewValue {
   spacesLoaded: boolean
   hideSpace(path: string): Promise<void>
   unhideSpace(path: string): Promise<void>
+  /** Decision 87: pins a profile as the space's default (null clears it). */
+  setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean
 }
@@ -63,7 +65,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [fakeSdk, setFakeSdk] = useState(false)
-  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace } = useSpaces()
+  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
 
   const selectSession = useCallback((sessionId: SessionId) => {
     select({ kind: 'session', sessionId })
@@ -135,16 +137,17 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   }, [needsMe, summaries, selectedId, selectSession, openNewSession])
 
   const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
+  const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
       {children}
       {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} initialProjectPath={dialog.projectPath} rememberedProfiles={remembered} onStarted={(summary) => selectSession(summary.id)} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} initialProjectPath={dialog.projectPath} rememberedProfiles={remembered} pinnedProfiles={pinned} onStarted={(summary) => { selectSession(summary.id); refreshSpaces() }} onClose={() => setDialog(null)} />}
       <QuitDialog />
     </OverviewContext.Provider>
   )

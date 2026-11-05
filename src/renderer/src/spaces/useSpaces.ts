@@ -6,7 +6,14 @@ import { api } from '../lib/api'
  * The spaces of `api.sessions.spaces()`, refreshed (debounced) when a session changes and, more slowly, while the
  * archive import brings in history. Hide and unhide refresh at once.
  */
-export function useSpaces(): { spaces: Space[]; loaded: boolean; refresh(): void; hide(path: string): Promise<void>; unhide(path: string): Promise<void> } {
+export function useSpaces(): {
+  spaces: Space[]
+  loaded: boolean
+  refresh(): void
+  hide(path: string): Promise<void>
+  unhide(path: string): Promise<void>
+  setDefaultProfile(path: string, profileId: string | null): Promise<void>
+} {
   const [spaces, setSpaces] = useState<Space[]>([])
   const [loaded, setLoaded] = useState(false)
   const sequence = useRef(0)
@@ -58,5 +65,14 @@ export function useSpaces(): { spaces: Space[]; loaded: boolean; refresh(): void
     load()
   }, [load])
 
-  return { spaces, loaded, refresh: load, hide, unhide }
+  const setDefaultProfile = useCallback(async (path: string, profileId: string | null) => {
+    try {
+      await api.sessions.setSpaceDefaultProfile(path, profileId)
+    } catch {
+      // The next refresh shows the real state.
+    }
+    load()
+  }, [load])
+
+  return { spaces, loaded, refresh: load, hide, unhide, setDefaultProfile }
 }

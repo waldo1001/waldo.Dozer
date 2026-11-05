@@ -1,0 +1,26 @@
+/**
+ * Pure rules of the "Make this the default for this folder" checkbox in the New session dialog (decision 87).
+ * The component only wires them to its state.
+ */
+
+export type PinAction = { kind: 'set'; profileId: string } | { kind: 'clear' } | { kind: 'none' }
+
+/** The pin of a folder from the dialog's map: null for '' or an unknown path. */
+export function pinnedFor(path: string, pinned: Readonly<Record<string, string | null>>): string | null {
+  return path === '' ? null : (pinned[path] ?? null)
+}
+
+/** The box is checked when the selected profile is the pin. */
+export function isPinned(selectedProfileId: string, pin: string | null): boolean {
+  return selectedProfileId !== '' && selectedProfileId === pin
+}
+
+/**
+ * What a Start does to the pin: a checked box pins the selected profile (unless it already is the pin); an unchecked box
+ * clears the pin when the selected profile was the pin; anything else leaves it alone.
+ */
+export function pinActionOnStart(input: { checked: boolean; selectedProfileId: string; pinnedProfileId: string | null }): PinAction {
+  const { checked, selectedProfileId, pinnedProfileId } = input
+  if (checked) return selectedProfileId !== pinnedProfileId ? { kind: 'set', profileId: selectedProfileId } : { kind: 'none' }
+  return pinnedProfileId !== null && selectedProfileId === pinnedProfileId ? { kind: 'clear' } : { kind: 'none' }
+}

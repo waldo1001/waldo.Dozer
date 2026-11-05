@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from '../src/renderer/src/overview/prefill'
+import { chooseFolder, chooseProfile, initialPrefill, preselectFor, reconcileProfile } from '../src/renderer/src/overview/prefill'
 
 const startable = ['p1', 'p2', 'p3']
 const remembered = { '/w/a': 'p2', '/w/b': 'p3', '/w/c': null, '/w/d': 'deleted' }
@@ -72,5 +72,43 @@ describe('reconcileProfile (the profile list arrives after the dialog opened)', 
     const picked = chooseProfile(initialPrefill({ startableIds: startable, remembered }), 'p2')
     expect(reconcileProfile(picked, { startableIds: ['p3'], remembered }).profileId).toBe('p3')
     expect(reconcileProfile(picked, { startableIds: [], remembered }).profileId).toBe('')
+  })
+})
+
+describe('preselectFor and the pin (decision 87)', () => {
+  const pinned: Record<string, string | null> = { '/w/a': 'p3', '/w/b': 'deleted', '/w/c': 'p1', '/w/d': null }
+  const ctx = { startableIds: startable, remembered, pinned }
+
+  it('the pin beats the last used profile', () => {
+    expect(preselectFor('/w/a', ctx)).toBe('p3')
+  })
+
+  it('a pin that cannot start falls through to last used', () => {
+    expect(preselectFor('/w/b', ctx)).toBe('p3')
+    expect(preselectFor('/w/d', ctx)).toBeNull()
+  })
+
+  it('a pin for a folder without last used', () => {
+    expect(preselectFor('/w/c', ctx)).toBe('p1')
+  })
+
+  it('no pins at all is the old behaviour', () => {
+    expect(preselectFor('/w/a', { startableIds: startable, remembered })).toBe('p2')
+    expect(preselectFor('', ctx)).toBeNull()
+  })
+
+  it('opened from a pinned space', () => {
+    expect(initialPrefill({ ...ctx, initialProjectPath: '/w/a', initialProfileId: 'p3' })).toEqual({ profileId: 'p3', projectPath: '/w/a', profileTouched: false })
+    expect(initialPrefill({ ...ctx, initialProjectPath: '/w/a' }).profileId).toBe('p3')
+  })
+
+  it('Cmd+N then a pinned folder', () => {
+    const start = initialPrefill(ctx)
+    expect(chooseFolder(start, '/w/a', ctx).profileId).toBe('p3')
+    expect(chooseFolder(chooseProfile(start, 'p2'), '/w/a', ctx).profileId).toBe('p2')
+  })
+
+  it('reconcile prefers the pin', () => {
+    expect(reconcileProfile(initialPrefill({ startableIds: [], remembered, pinned, initialProjectPath: '/w/a' }), ctx).profileId).toBe('p3')
   })
 })

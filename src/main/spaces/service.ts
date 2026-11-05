@@ -9,6 +9,7 @@ export interface SpacesDeps {
     touch(path: string, at?: string, profileId?: string): void
     list(): ProjectRecord[]
     setHidden(path: string, at: string | null): void
+    setDefaultProfile(path: string, profileId: string | null): void
   }
   profiles(): Pick<Profile, 'id' | 'deletedAt'>[]
   now?: () => Date
@@ -31,6 +32,14 @@ export function createSpacesService(deps: SpacesDeps) {
     },
     unhide(path: string): void {
       deps.projects.setHidden(assertFolder(path), null)
+    },
+    /** Decision 87: pins a profile as the default of a folder (null clears it). Unknown or deleted profiles are refused. */
+    setDefaultProfile(path: string, profileId: string | null): void {
+      const folder = assertFolder(path)
+      if (profileId !== null && !deps.profiles().some((p) => p.id === profileId && p.deletedAt === null)) {
+        throw new Error('Unknown profile: it cannot be the default of a space')
+      }
+      deps.projects.setDefaultProfile(folder, profileId)
     },
     /** Whenever a session starts: the folder becomes recent and its remembered profile is the one that started it. */
     recordStart(start: { projectPath: string; profileId: string }): void {

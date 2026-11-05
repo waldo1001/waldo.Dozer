@@ -10,6 +10,8 @@ export interface SpaceProject {
   lastUsedAt: IsoDate
   lastProfileId: string | null
   hiddenAt: IsoDate | null
+  /** Decision 87. */
+  defaultProfileId: string | null
 }
 
 function folderName(path: string): string {
@@ -32,7 +34,8 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
  * Spaces (decisions 77, 78): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
  * outside) and the projects table, newest activity first. Live Claunes sessions are `active`; done ones and everything
  * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
- * session's, and null once that profile is deleted or unknown.
+ * session's, and null once that profile is deleted or unknown. The pinned profile (decision 87) is the stored one only, with
+ * the same liveness filter; it never falls back to anything.
  */
 export function buildSpaces(
   sessions: readonly SessionSummary[],
@@ -66,12 +69,14 @@ export function buildSpaces(
     const finished = ordered.filter((s) => !(s.origin === 'claunes' && s.status !== 'done'))
     const stored = project?.lastProfileId ?? null
     const candidate = stored ?? ordered.find((s) => s.origin === 'claunes' && s.profileId !== '')?.profileId ?? null
+    const pin = project?.defaultProfileId ?? null
     const lastActivityAt = ordered[0] ? activityOf(ordered[0]) : (project?.lastUsedAt ?? '')
     spaces.push({
       path,
       name: folderName(path),
       lastActivityAt,
       lastProfileId: candidate !== null && liveProfiles.has(candidate) ? candidate : null,
+      defaultProfileId: pin !== null && liveProfiles.has(pin) ? pin : null,
       active,
       done: finished.slice(0, limit),
       historyCount: finished.length,
