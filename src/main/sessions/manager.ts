@@ -25,6 +25,7 @@ import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usage
 import type { HandoverCopyResult } from '../handover/copy'
 import type { HandoverSource } from '../handover/source'
 import { handoverTargets } from '../handover/targets'
+import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
@@ -102,6 +103,8 @@ export interface SessionManagerDeps {
   handover?: HandoverDeps
   /** Slice 27 (decision 104): the usage meter. Without it nothing is measured. */
   usage?: UsageHooks
+  /** Slice 29: the earlier conversation of a stored session. Without it, a stored session opens with today's notice only. */
+  loadHistory?: (subject: HistorySubject, account: Account | undefined) => Promise<HistoryLoad>
 }
 
 interface LiveSession {
@@ -129,6 +132,8 @@ interface LiveSession {
   handingOver: boolean
   /** Slice 28a: raised when a handover of this session completed; `send` refuses when it changed during its awaits. */
   handoverEpoch: number
+  /** Slice 29: resolves when the history is in `events` (never rejects). Undefined when nothing is loaded. */
+  history?: Promise<void>
 }
 
 const TITLE_LENGTH = 80
@@ -186,6 +191,13 @@ export class SessionManager {
 
   events(id: SessionId): ChatEvent[] {
     const live = this.sessions.get(id) ?? this.rehydrate(id)
+    return [...(live?.events ?? [])]
+  }
+
+  /** Slice 29: like `events`, after the history of a stored session is in the log. Used by IPC `sessions.events`. */
+  async loadEvents(id: SessionId): Promise<ChatEvent[]> {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    await live?.history
     return [...(live?.events ?? [])]
   }
 
@@ -250,6 +262,10 @@ export class SessionManager {
     const firstMessage = request.firstMessage ?? ''
     const first = await buildUserMessage(id, firstMessage, request.attachments ?? [])
     this.sessions.set(id, live)
+    // Slice 29, B6 (P8): an archive "Resume" shows the earlier conversation too; it is read before any process appends to the transcript.
+    if (request.resumeSessionId !== undefined && this.deps.loadHistory) {
+      await this.fillHistory(live, { id, projectPath: request.projectPath, accountId: account.id }, false)
+    }
     try {
       await this.launch(live, request.resumeSessionId !== undefined)
     } catch (error) {
@@ -265,6 +281,7 @@ export class SessionManager {
     this.assertNotHandingOver(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const epoch = live.handoverEpoch
+    await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
     const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     const wasEmpty = live.summary.started === false
@@ -978,6 +995,19 @@ export class SessionManager {
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
     live.events.push({ type: 'status', status: stored.status, waitingKind: stored.waitingKind, at: this.now().toISOString() })
+    if (this.deps.loadHistory) {
+      // Slice 29, B4: the earlier conversation comes from the transcript (account first, then archive).
+      if (stored.started === false) {
+        // Decision 76: an empty session has nothing to show. A continuation (decision 90, B7) that has not sent yet shows its source.
+        if (stored.continuedFromId) {
+          const source = this.deps.repository.get(stored.continuedFromId)
+          live.history = this.fillHistory(live, { id: stored.continuedFromId, projectPath: stored.projectPath, accountId: source?.accountId ?? null }, true)
+        }
+      } else {
+        live.history = this.fillHistory(live, { id, projectPath: stored.projectPath, accountId: stored.accountId }, false)
+      }
+      return live
+    }
     if (stored.started === false) return live // decision 76: an empty session has no earlier messages to explain
     live.events.push({
       type: 'notice',
@@ -986,6 +1016,29 @@ export class SessionManager {
       at: this.now().toISOString()
     })
     return live
+  }
+
+  /**
+   * Slice 29, B4: puts the history of `subject` in front of `live.events` without emitting anything (the renderer reads the
+   * log through `loadEvents`). Never throws; runs once per `LiveSession`.
+   */
+  private fillHistory(live: LiveSession, subject: HistorySubject, continuation: boolean): Promise<void> {
+    const loader = this.deps.loadHistory
+    if (!loader) return Promise.resolve()
+    const account = this.liveAccountOf(live.summary)
+    let started: Promise<HistoryLoad>
+    try {
+      started = loader(subject, account)
+    } catch (error) {
+      started = Promise.reject(error)
+    }
+    const task = started
+      .catch((error): HistoryLoad => ({ kind: 'failed', reason: error instanceof Error ? error.message : String(error) }))
+      .then((load) => {
+        if (load.kind === 'failed') log('warn', 'sessions', 'history load failed', { sessionId: live.summary.id, reason: load.reason })
+        live.events = [...historyEvents(load, { continuation, at: this.now().toISOString() }), ...live.events]
+      })
+    return task
   }
 
   private now(): Date {

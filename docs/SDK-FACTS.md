@@ -148,6 +148,9 @@ Fields of `user` and `assistant` lines: `uuid`, `parentUuid`, `sessionId`, `time
 `version`, `isSidechain`, `message` (the API message: `role`, `content`), plus for user lines `toolUseResult`
 when the content is a tool result. The first `user` line with `isSidechain: false` and string content is the
 first prompt. `custom-title` lines carry `customTitle`. Unknown types must be ignored, not rejected.
+- A fork (`resume` + `forkSession` + `sessionId`) writes the whole conversation into the new `<newId>.jsonl`, every line with the new
+  `sessionId`: observed read-only on two continuations on waldo's Mac (2026-11-05; `turns` 1 in Claunes; 142 and 112 lines, 26 and 20
+  `user` lines, one distinct `sessionId` each).
 
 ## Settings precedence (docs: settings)
 

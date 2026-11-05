@@ -24,7 +24,7 @@ export const REPLAY_MAX_TOOL_OUTPUT = 50_000
 export const REPLAY_MAX_EVENTS = 20_000
 
 /** Same cheap pre-filter as the indexer: only conversation lines are worth parsing. */
-const CONVERSATION = /"type"\s*:\s*"(?:user|assistant)"/
+export const CONVERSATION = /"type"\s*:\s*"(?:user|assistant)"/
 
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -106,10 +106,10 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
   return events
 }
 
-async function* readLines(path: string): AsyncGenerator<string> {
+export async function* readLines(path: string, gz = path.endsWith('.gz')): AsyncGenerator<string> {
   const source = createReadStream(path)
   let input: NodeJS.ReadableStream = source
-  if (path.endsWith('.gz')) {
+  if (gz) {
     const gunzip = createGunzip()
     source.on('error', (error) => gunzip.destroy(error))
     input = source.pipe(gunzip)

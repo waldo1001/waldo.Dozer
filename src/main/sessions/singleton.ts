@@ -14,6 +14,7 @@ import { ensureSetupDir } from '../setups/build'
 import { readJsonFile } from '../setups/options'
 import { copyHandoverFiles } from '../handover/copy'
 import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
+import { loadSessionHistory } from './history'
 import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
@@ -100,7 +101,10 @@ export function sessionManager(): SessionManager {
             archiveFiles: (id, accountId) => archiveFilesForSession(getDb(), id, accountId)
           }),
         copy: (source, target) => copyHandoverFiles(source, target.configDir, paths.defaultClaudeDir())
-      }
+      },
+      // Slice 29: the earlier conversation of a session loaded from the database, read from its transcript or archive copy.
+      loadHistory: (subject, account) =>
+        loadSessionHistory({ subject, account, archiveFiles: (id, accountId) => archiveFilesForSession(getDb(), id, accountId) })
     })
   }
   return manager

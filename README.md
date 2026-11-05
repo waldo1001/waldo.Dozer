@@ -251,7 +251,7 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
   `interrupted` at the next start. Sending a message to an interrupted or done session resumes it.
 - Titles: the first message, replaced after the first turn by a generated 3-6 word title (a one-turn haiku query, nothing persisted),
   unless you renamed the session.
-- Summaries live in `claunes.db` (SQLite). The message log of a session from an earlier run is not kept; it says so in the chat.
+- Summaries live in `claunes.db` (SQLite). A session from an earlier run shows its earlier conversation, read from its transcript (or the archive copy), the latest 2,000 transcript lines at most; permission cards and notices of earlier runs are not kept.
 
 ### Model and mode pickers, plan mode (slice 12)
 
