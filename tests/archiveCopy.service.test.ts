@@ -8,16 +8,20 @@ import { append, line, makeConfigDir, setMtime, useScratch } from './archiveCopy
 const s = useScratch()
 
 describe('archiveRoots', () => {
-  it('is empty by default: the real ~/.claude stays off until slice 10', () => {
+  it('is empty by default: no profile list, no roots', () => {
     expect(archiveRoots({})).toEqual([])
     expect(archiveRoots({ HOME: '/Users/x' })).toEqual([])
   })
-  it('takes the profile store roots but never the default profile (until slice 10)', () => {
+  it('takes the profile store roots, the default profile included when CLAUNES_HOME is unset (slice 10)', () => {
     const profiles = () => [
       { id: 'dynex', configDir: '/Users/x/.claude', isDefault: true },
       { id: 'ifacto', configDir: '/h/profiles/ifacto/claude', isDefault: false }
     ]
-    expect(archiveRoots({}, profiles)).toEqual([{ profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }])
+    expect(archiveRoots({}, profiles)).toEqual([
+      { profileId: 'dynex', configDir: '/Users/x/.claude' },
+      { profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }
+    ])
+    expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, profiles)).toEqual([{ profileId: 'ifacto', configDir: '/h/profiles/ifacto/claude' }])
   })
   it('survives a throwing profile list', () => {
     expect(archiveRoots({}, () => { throw new Error('boom') })).toEqual([])

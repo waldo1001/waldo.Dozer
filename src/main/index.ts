@@ -12,6 +12,10 @@ import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 import { startOverview } from './overview/runtime'
 import { useSdkClient } from './sessions/singleton'
+import { setArchiveIndex } from './archive/index/instance'
+import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
+import { emitEvent } from './ipc/registry'
+import { paths } from './platform/paths'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -67,6 +71,7 @@ try {
 }
 
 let archiveCopy: ArchiveCopyHandle | undefined
+let archiveIndex: ArchiveIndex | undefined
 
 void app.whenReady().then(async () => {
   // Slice 08: sessions run on the scripted dev fake (no process, no login) only when this is set; otherwise it is never loaded.
@@ -89,8 +94,20 @@ void app.whenReady().then(async () => {
   })
   startOverview({ openWindow: createWindow })
   createWindow()
-  // Slice 09: roots come from an injected function (profile store minus the default profile, plus the smoke fixture root).
-  startArchiveCopy({ roots: () => archiveRoots(process.env, () => getProfileStore().list()) }).then(
+  // Slice 09: roots come from an injected function (the profile store, the default profile only without CLAUNES_HOME,
+  // plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
+  archiveIndex = createArchiveIndex({
+    db: getDb,
+    archiveRoot: paths.archive(),
+    emit: (progress) => emitEvent(allWindows, 'archive:progress', progress)
+  })
+  setArchiveIndex(archiveIndex)
+  startArchiveCopy({
+    roots: () => archiveRoots(process.env, () => getProfileStore().list()),
+    onCopied: archiveIndex.onCopied,
+    onProgress: archiveIndex.onImportProgress,
+    onPass: archiveIndex.onPass
+  }).then(
     (handle) => (archiveCopy = handle),
     (error) => log('error', 'archive', 'archive copy did not start', { error: String(error) })
   )
@@ -102,6 +119,7 @@ void app.whenReady().then(async () => {
 // Decision 29: a crash loses seconds at most; on quit the pending copies are flushed.
 app.on('before-quit', () => {
   void archiveCopy?.flush()
+  void archiveIndex?.stop() // the index resumes from its saved offsets at the next start
 })
 
 // Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.

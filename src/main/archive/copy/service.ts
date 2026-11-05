@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { log } from '../../platform/log'
 import { paths } from '../../platform/paths'
 import { compressFinished, DAY_MS } from './compress'
-import type { ArchiveRoot } from './copier'
+import type { ArchiveRoot, CopyDecision } from './copier'
 import { importExisting, type ImportProgress, type ImportResult } from './importer'
 import { Manifest } from './manifest'
 import { startArchiveWatcher, type ArchiveWatcher } from './watcher'
@@ -16,6 +16,17 @@ export interface ArchiveCopyOptions {
   debounceMs?: number
   rescanMs?: number
   onProgress?: (progress: ImportProgress) => void
+  /** A source file was copied or appended to (import or live watcher). Slice 10 mirrors it into the database and indexes it. */
+  onCopied?: (event: ArchiveCopiedEvent) => void
+  /** After every import pass and every compression pass: the manifest is complete or has changed on disk. */
+  onPass?: (manifest: Manifest) => void
+}
+
+export interface ArchiveCopiedEvent {
+  sourcePath: string
+  decision: CopyDecision
+  root: ArchiveRoot
+  manifest: Manifest
 }
 
 export interface ArchiveCopyHandle {
@@ -38,21 +49,37 @@ export async function startArchiveCopy(options: ArchiveCopyOptions): Promise<Arc
   const manifest = await Manifest.load(join(archiveRoot, 'manifest.json'))
   if (manifest.isNew && options.roots().length > 0) await manifest.save(true) // records the install time
   const abort = new AbortController()
+  const notifyCopied = (sourcePath: string, decision: CopyDecision, root: ArchiveRoot): void => {
+    try {
+      options.onCopied?.({ sourcePath, decision, root, manifest })
+    } catch (error) {
+      log('warn', 'archive', 'onCopied hook failed', { error: String(error) })
+    }
+  }
+  const notifyPass = (): void => {
+    try {
+      options.onPass?.(manifest)
+    } catch (error) {
+      log('warn', 'archive', 'onPass hook failed', { error: String(error) })
+    }
+  }
   const watcher = startArchiveWatcher({
-    roots: options.roots, manifest, archiveRoot, debounceMs: options.debounceMs, rescanMs: options.rescanMs
+    roots: options.roots, manifest, archiveRoot, debounceMs: options.debounceMs, rescanMs: options.rescanMs, onCopied: notifyCopied
   })
 
   const rootsKey = (): string => options.roots().map((r) => `${r.profileId}\0${r.configDir}`).sort().join('\n')
   const runImport = async (): Promise<ImportResult | undefined> => {
     if (options.roots().length === 0) return undefined
     return importExisting({
-      roots: options.roots, manifest, archiveRoot, onProgress: options.onProgress, idle: options.idle, signal: abort.signal
+      roots: options.roots, manifest, archiveRoot, onProgress: options.onProgress, idle: options.idle, signal: abort.signal,
+      onCopied: notifyCopied
     })
   }
   const runCompress = async (): Promise<void> => {
     if (abort.signal.aborted) return
     const result = await compressFinished(manifest, DAY_MS, { idle: options.idle, signal: abort.signal })
     if (result.compressed > 0 || result.failed > 0) log('info', 'archive', 'compression pass', { ...result })
+    notifyPass()
   }
 
   let importedKey = rootsKey()
@@ -60,6 +87,7 @@ export async function startArchiveCopy(options: ArchiveCopyOptions): Promise<Arc
     try {
       const result = await runImport()
       if (result) log('info', 'archive', 'import pass', { ...result })
+      notifyPass()
       await runCompress()
     } catch (error) {
       log('warn', 'archive', 'background pass failed', { error: String(error) })

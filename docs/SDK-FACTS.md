@@ -162,3 +162,15 @@ passes the JSON as an argument, so it is visible in the process list while it ru
 `AskUserQuestionOutput.answers` (sdk-tools.d.ts:3961) is `{ [question text]: string }`; a multi-select answer is the chosen
 labels joined with ", ". The permission input accepts the same `answers` map (sdk-tools.d.ts:2676), plus optional
 `annotations`. The chat pane's `buildAnswerInput` produces exactly this; slice 06 should confirm it once with a real call.
+
+## Transcript line types and sizes (observed by slice 10, 2.1.x transcripts of 2026-11-05)
+
+- More line types than the list above: `ai-title` (`aiTitle`, a generated title), `custom-title` (`customTitle`), `session-owner`
+  (`accountUuid`, `organizationUuid`: the account that owned the session, which could attribute old transcripts exactly,
+  not used yet), `mode`, `permission-mode`, `cost-state`. In the 5 files checked, `sessionId` in every line equals the file name; the index nevertheless takes the session id from the file name.
+- Tool results: user lines whose `message.content` holds `tool_result` blocks carry `toolUseResult` too, as an object
+  (mostly) or a string. The same text is in both, so the index reads the block and uses `toolUseResult` only as a fallback.
+- Layout under `projects/<slug>/`: `<id>.jsonl` (main transcript), `<id>/subagents/agent-*.jsonl` and `<id>/tool-results/*`. On 2026-11-05, 787 of 9,243 files were main
+  transcripts: 1.88 GB of 4.10 GB (46 %).
+- Line sizes: of 451,131 lines in the main transcripts, 68 `user`/`assistant` lines were over 1 MB and the largest was
+  5.6 MB; `JSON.parse` of that line took 2 ms. No line over 8 MB.

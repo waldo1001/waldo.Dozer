@@ -76,10 +76,22 @@ env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUN
   destructively: a live watcher (3 s debounce, 30 s max wait, 60 s rescan), a one-off background import (oldest first,
   resumable through `<archive>/manifest.json`) and gzip of files whose source is older than 24 h (the only delete: a plain
   copy whose `.gz` was just verified byte-identical). A shrunk or rewritten source becomes `<name>.v2.jsonl`; the old
-  copy stays. It only reads config dirs. For now the copier is fed roots by an injected function that returns nothing
-  except the non-default profiles and a smoke fixture: try it with
+  copy stays. It only reads config dirs. The roots come from `archiveRoots()`: every profile, the default profile
+  (`~/.claude`) only while `CLAUNES_HOME` is unset, plus a smoke fixture. Try it with
   `CLAUNES_HOME=$(mktemp -d) CLAUNES_ARCHIVE_FIXTURE_ROOT=<a copy of a config dir with projects/> npm run dev` and look
-  in `$CLAUNES_HOME/archive`. The real `~/.claude` stays off until slice 10 lands.
+  in `$CLAUNES_HOME/archive`. A scratch `CLAUNES_HOME` never imports the real `~/.claude`; the real app does, once, in
+  the background, and labels what predates the install `mixed` (decision 30).
+- Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
+  top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
+  the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known
+  secret patterns (Anthropic, GitHub, Slack and AWS keys, bearer tokens, JWTs, private keys, `password=`/`token=` values,
+  `Authorization` headers, `://user:pass@`) are masked as `ghp_[redacted]` before every insert, titles included; the
+  archive copies stay byte-exact. Indexing runs in slices of a few ms between yields and resumes from a saved byte
+  offset, so a live session only costs its new lines. Sub-agent and tool-result files are archived but not indexed.
+  `window.claunes.archive.search({ text: 'word' })` returns one hit per session with a `[[marked]]` snippet;
+  `archive.status()` and the `archive:progress` event report imported and pending files and the sizes. `replay` and
+  `exportMarkdown` throw until slice 11. Try it: run the fixture command above, then in DevTools
+  `await window.claunes.archive.search({ text: 'function' })`.
 
 - Session manager (slice 06): `window.claunes.sessions.*` runs Claude Code sessions in the main process, one SDK query
   per session with the scrubbed env of the profile, and emits `session:event` / `session:summary`. Permissions and

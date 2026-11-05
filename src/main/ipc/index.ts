@@ -2,6 +2,7 @@
  * One line per slice. Each `register*` function calls registerGroup for its API group.
  * Keep the imports in group order so parallel slices merge without conflicts.
  */
+import { registerArchive } from './archive'
 import { registerAuth } from './auth'
 import { registerDiagnostics } from './diagnostics'
 import { registerProfiles } from './profiles'
@@ -14,5 +15,5 @@ export function registerAllIpc(): void {
   registerAuth()
   registerMcp()
   registerSessions()
-  // slice 10: registerArchive()
+  registerArchive()
 }

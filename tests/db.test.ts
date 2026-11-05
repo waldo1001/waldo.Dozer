@@ -59,7 +59,6 @@ describe('openDatabase', () => {
     cdb = openDatabase(file)
     const rows = cdb.db.prepare('SELECT version, name FROM schema_migrations').all()
     expect(rows).toHaveLength(ALL_MIGRATIONS.length)
-    expect(rows).toHaveLength(1)
   })
 
   it('sets WAL, foreign keys and busy timeout', () => {

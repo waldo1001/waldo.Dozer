@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { log } from '../../platform/log'
-import { archiveDirFor, copyOne, decide, type ArchiveRoot } from './copier'
+import { archiveDirFor, copyOne, decide, type ArchiveRoot, type CopyDecision } from './copier'
 import type { Manifest } from './manifest'
 import { walkFiles } from './walk'
 
@@ -32,6 +32,8 @@ export interface ImportOptions {
   idle?: () => boolean
   idleCheckMs?: number
   signal?: AbortSignal
+  /** Called after a file was copied (first copy, append or new version); slice 10 indexes it. */
+  onCopied?: (sourcePath: string, decision: CopyDecision, root: ArchiveRoot) => void
 }
 
 /** True when `child` is `parent` or below it. */
@@ -87,7 +89,14 @@ export async function importExisting(options: ImportOptions): Promise<ImportResu
       } else {
         const decision = await copyOne(item.path, archiveDirFor(archiveRoot, item.root, item.path), manifest)
         if (decision.kind === 'skip') result.skipped++
-        else result.copied++
+        else {
+          result.copied++
+          try {
+            options.onCopied?.(item.path, decision, item.root)
+          } catch (error) {
+            log('warn', 'archive', 'onCopied hook failed', { error: String(error) })
+          }
+        }
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') result.skipped++

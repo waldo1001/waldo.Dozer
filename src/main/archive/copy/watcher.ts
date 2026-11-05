@@ -17,7 +17,7 @@ export interface WatcherOptions {
   maxWaitMs?: number
   /** Reconcile roots and sweep for missed events. Default 60 s. */
   rescanMs?: number
-  onCopied?: (sourcePath: string, decision: CopyDecision) => void
+  onCopied?: (sourcePath: string, decision: CopyDecision, root: ArchiveRoot) => void
 }
 
 export interface ArchiveWatcher {
@@ -66,7 +66,7 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
       const st = await fs.stat(sourcePath)
       if (!st.isFile()) return
       const decision = await copyOne(sourcePath, archiveDirFor(archiveRoot, root, sourcePath), manifest)
-      if (decision.kind !== 'skip') options.onCopied?.(sourcePath, decision)
+      if (decision.kind !== 'skip') options.onCopied?.(sourcePath, decision, root)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
       log('warn', 'archive', 'copy failed, retried on the next change', { sourcePath, error: String(error) })
