@@ -162,6 +162,80 @@ enabled (phase 0 probe). `permissions.allow` lists merge across files.
 intact), creating the file and a `backups/` folder in an empty config dir. Nothing outside `<dir>` was written. The command
 passes the JSON as an argument, so it is visible in the process list while it runs.
 
+## Account extensions (slice 19a; CLI 2.1.318, SDK 0.3.318, observed 2026-11-05 with `scripts/probe-account-install.ts`)
+
+Fixtures only: a local-path marketplace, a scratch HOME, TMPDIR and config dir, the env of `buildSessionEnv()`, no login, no network for the plugin
+steps, no model call. The probe's checks passed on every final full run. Everything below is observed unless it says "read".
+
+**P-1: `claude plugin ...` under `CLAUDE_CONFIG_DIR=<dir>`**
+- `plugin marketplace add <path> --json`, `plugin install <id> --json`, `plugin uninstall <id> --json`, `plugin list [--available] --json`,
+  `plugin marketplace list --json` and `plugin configure ... --json` all work without a TTY, **logged out**, with stdin closed. They wrote **nothing outside the
+  config dir** (scratch HOME, TMPDIR and cwd compared before and after). A local marketplace needs no network: `list --available --json` also works under a
+  macOS `sandbox-exec` that denies the network, and lists only the fixture marketplace. (An exploratory run with the network allowed also listed the CLI's built-in
+  `anthropic-plugin-directory` and cached it under `<dir>/plugins/`, so a listing may use the network; it only runs on a user action.)
+- Files in the config dir after marketplace add and install: `settings.json` (`extraKnownMarketplaces.<name>.source`, `enabledPlugins.<id>: true`),
+  `plugins/known_marketplaces.json`, `plugins/installed_plugins.json`, `plugins/cache/<marketplace>/<plugin>/<version>/`, `plugins/.last_inuse_sweep`,
+  `.claude.json` and `backups/`, `telemetry/1p_failed_events.*.json`.
+- `installed_plugins.json` is `{ version: 2, plugins: { "<name>@<marketplace>": [ { scope: "user", installPath, version, installedAt, lastUpdated } ] } }`;
+  a command-source plugin has two more keys, `sourceCommand` and `sourceProducerPath`. The real `installedPlugins` reader (`src/main/setups/options.ts`,
+  called through `sessionSetupContent` with `sourceDir` = the account dir) passes exactly that `installPath`. **The reader matches the shape; only a `sourceDir`
+  parameter is needed.** `plugin list --json` entries: `id, version, scope, enabled, installPath, readFromFolder, folderVersion, installedAt, lastUpdated,
+  mcpServers?, projectEnabled, hasUserConfig`. `list --available --json`: `{ installed: [...], available: [ { pluginId, name, description, marketplaceName, version?,
+  source } ] }` where `source` is a string (relative path) or an object (`{ source: 'command', command }`, `url`, `git-subdir`, ...).
+- `--json` prints **one JSON line as the last line of stdout**; on a refusal stdout holds human lines before it and stderr repeats the message. Parse the last
+  stdout line that starts with `{`. Install result: `{ command, outcome: 'ok'|'failed', plugin, pluginId, scope, message, failureCode?, shownCommand? }`.
+  `plugin install` with an option not set adds "1 userConfig option not yet set" to `message`; it still succeeds.
+- A marketplace-declared command (`source: { source: 'command', command }`): `install --json` exits **1**, `outcome: 'failed'`, `failureCode: 'command_source_refused'`,
+  `shownCommand: { kind: 'command_source', pluginId, command, mode: 'copy', catalogRevision, sha256 }`; the command did not run. The `sha256` is the same on a second
+  run. `--accept-command <sha256>` with the shown value installs it (exit 0). A wrong value is refused again with `shownCommand.acceptCommandMatched: false`.
+  **`--accept-command` is ignored when the env carries `CLAUDECODE`**: it prints "--accept-command is ignored inside a Claude Code session" and refuses even with the right
+  sha256. So the env must come from `buildSessionEnv()` (it scrubs `CLAUDECODE*`); a plain `process.env` of a session started from Claude Code breaks installs of these plugins.
+- `uninstall --json` exits 0 and removes the `enabledPlugins` entry and the `installed_plugins.json` entry; it leaves `pluginConfigs: {}` in `settings.json`.
+- Install of a plugin from a **remote** marketplace (git, GitHub) is not probed: it needs the network and git; the PATH of `buildSessionEnv` decides whether git is found.
+
+**P-2: the installed plugin in a session**
+- A plugin passed as `plugins: [{ type: 'local', path: <installPath> }]` (`pluginDelivery: 'initialize'`, `settingSources: ['project','local']`) loads: its command is listed
+  as `fx-plugin:fx-cmd`, `plugins_applied` is true, and its MCP server (`plugin:fx-plugin:fx-server`) starts with `CLAUDE_CONFIG_DIR` set to the account dir and
+  `CLAUDE_PLUGIN_ROOT` to the install path. No login is needed.
+- **A `userConfig` value saved by `claude plugin configure` does NOT reach it**, with or without the account's user settings source: `${user_config.greeting}` was the empty
+  string in the production variant, in a control with `settingSources: ['user','project','local']`, and with `pluginConfigs` keyed by the marketplace id injected through `settings`.
+  Cause (read in the CLI): a plugin passed by path is an `@inline` plugin, so its id is `<name>@inline` ("name@inline for --plugin-dir" in the CLI's own schema text), not `<name>@<marketplace>`.
+  **It does resolve when `pluginConfigs: { "<name>@inline": { options: { <key>: <value> } } }` is part of the `settings` the session gets** (the value was `hello`). A plugin with
+  no value anywhere starts and sees an empty string for the option.
+- Consequence for 19c: read-only, take the non-sensitive `pluginConfigs[<id>].options` of the account's `settings.json` and put them under `<name>@inline` into the session settings (the run file of decision 80, 0600). Sensitive options (the schema says `sensitive: true`) are
+  stored by the CLI in the keychain; **not probed** (a write would leave the config dir), so plugins that need one get a terminal hint.
+
+**P-3: `claude mcp login <name> [--no-browser]` against a fixture OAuth `http` server (401 with `WWW-Authenticate: Bearer resource_metadata=...`, discovery, dynamic client registration, token endpoint)**
+- A server that is only in a `.mcp.json` of the cwd **cannot be logged in to**: "`<name>` is from .mcp.json and awaiting approval. Run `claude` in this directory to review it first." A
+  `.claude/settings.json` or `settings.local.json` with `enabledMcpjsonServers` or `enableAllProjectMcpServers` in that cwd does not approve it. `mcp login` has no `--mcp-config` option, so a server
+  that only arrives through `--mcp-config` (every Claunes server) is unknown to it.
+- A server registered with `claude mcp add-json <name> '{"type":"http","url":...}' --scope user` (no env, no headers, so no secret in argv) **can** be logged in to.
+- **It needs a TTY, also with `--no-browser`**: over pipes it exits 1 with "stdin isn't a terminal, so authentication can't be completed here". In a pty it prints the authorization URL
+  (`client_id, code_challenge, code_challenge_method, redirect_uri (http://localhost:<port>/callback), resource, response_type, state`), waits, and accepts the redirect URL pasted
+  into the pty (`<redirect_uri>?code=...&state=...`), then prints "Authenticated with <name>". The probe drives it with python3's `pty`; slice 24's node-pty is the in-app way.
+- Before the login a session with `--mcp-config` of that server shows `needs-auth`. After a finished login the same config through `--mcp-config` shows **`connected`**, and a session
+  without `--mcp-config` does not list the server at all (the user-scope entry stays unloaded, decision 63). So **tokens apply to a server that arrives through `--mcp-config` when name and
+  URL match**, and the account's `.claude.json` entry exists only to run the login.
+- Storage: the tokens and the registered client go to the CLI's secure storage: the macOS keychain, with a plaintext `<dir>/.credentials.json` as fallback. Under a scratch HOME (no default
+  keychain; `security` gets 2 s and a timeout skips the fallback) the login finished on roughly one full probe run in two (a probe run tries up to 3 times) and failed otherwise with "Existing OAuth client information is required
+  when exchanging an authorization code": **flaky there, and not representative of the real keychain**. With the real HOME the keychain is the store, per config dir. Not probed:
+  `probe-account-install.ts <scratch> --real-home` is waldo's manual check M1.
+- An OAuth server registered this way and then removed from Claunes' file keeps its tokens in that storage.
+- Sessions (not the install commands) write their MCP logs to `<HOME>/Library/Caches/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, outside the config dir; with the real HOME that is
+  `~/Library/Caches/claude-cli-nodejs`.
+
+**P-4: `claude plugin configure <id> --values-stdin [--json]`**
+- Takes a JSON object of single-line strings from stdin and saves the non-sensitive ones to `<dir>/settings.json` under `pluginConfigs.<id>.options`; stdout `{ pluginId, displayName, saved: [...], unconfigured: [...] }`,
+  exit 0. Empty or invalid stdin: exit 1, stderr "The input on stdin isn't a JSON object of strings". An unknown key: exit 1, stdout `{ ..., refused: { message: 'This plugin has no option "x". Known options: ...' } }`.
+  No value travels in argv. `configure <id> --json` without stdin prints `{ pluginId, displayName, schema, inputs, choices, configured, unconfigured }` and **prints the saved values** (`inputs`),
+  so its output must never be logged. The schema carries `type, title, description, required, sensitive`.
+- The sensitive path (keychain) is not probed.
+
+**Spec lines this changes** (`docs/slices/19-account-extensions.md`): (1) 19c "`userConfig` only per P-2 and P-4, through stdin": supported for non-sensitive options through `settings.pluginConfigs[<name>@inline]`, saved with `--values-stdin`;
+sensitive options get a terminal hint. (2) P-3: the spec's first fallback applies: an OAuth-only account server (no env, no headers) is also registered with `claude mcp add-json --scope user`, only so that `claude mcp login` knows it, and
+Authenticate runs `claude mcp login <name>` in a pty (slice 24) with a pasted redirect; record the exception to "`.claude.json` stays out" in the decision slice 19b numbers. The tokens apply through `--mcp-config`. Authenticate stays unproven against the real keychain until M1.
+(3) 19c "All commands ... `--json`": parse the last JSON line of stdout; the env must be `buildSessionEnv()`. (4) 19c install: `plugins()` and the installed list need no CLI call; "Show available" works offline for local marketplaces and may use the network otherwise.
+
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
 
 - `claude auth status --json` for a logged-out config dir prints valid JSON (`loggedIn: false`, `authMethod: "none"`,

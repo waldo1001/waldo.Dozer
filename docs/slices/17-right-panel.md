@@ -159,9 +159,12 @@ Renderer hook points (allowed edits):
   tools and error text.
 - Actions: **Reconnect** on `failed` and `needs-auth` → `panel.reconnect(id, name)` → `run.reconnectMcpServer(name)`; errors go to the row.
   A `needs-auth` row also shows the hint P-4 decides (default: "Authenticate this server in a terminal with `claude mcp` for this account,
-  then Reconnect"). No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
+  then Reconnect"; slice 19a P-3 found that `claude mcp login <name>` works only for a server registered in that account's `.claude.json`,
+  needs a TTY, and does not see servers that only arrive through `--mcp-config`: see `docs/SDK-FACTS.md`, "Account extensions (slice 19a)").
+  No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
 - Refresh: with Context, plus after every action; while any row is `pending` and the section is visible, poll every 5 s, at most 12 times.
-- `run === null`: rows from the session's profile `mcpServerNames` with `state: 'not_started'` (profile gone → empty list).
+- `run === null`: rows from the session's profile `mcpServerNames` and, once slice 19b has landed, the servers added to the session's account
+  (`<CLAUNES_HOME>/accounts/<id>/mcp-servers.json`, source `'this account'`), with `state: 'not_started'` (profile gone → the account's servers only).
 
 ### Tasks (17c)
 
@@ -210,7 +213,7 @@ Stop and report to waldo when P-1, P-3 or P-4 changes the behaviour above.
 | P-1 | What does `getContextUsage({ detail: 'summary' })` hold **before any turn** (fixture, no login), **after a turn** and **during a turn** (manual)? Are `categories[].id` and tokens filled in `summary`, and does the call reject mid-turn? | `probe-panel-context.ts` | Empty categories in `summary` → ask waldo before using `full`. Rejects mid-turn → the "failure returns last snapshot" rule covers it; record the error text. |
 | P-2 | Do `mcpServerStatus()`, `reconnectMcpServer()` and `stopTask()` answer while a turn runs? (manual) | same script, flag `--during-turn` | If they block until the turn ends: queue the action and show "after this turn". |
 | P-3 | Is `toggleMcpServer(name, false)` session-only, or written to the account's `.claude.json`/settings? Does it survive a resume? | fixture dir, hash `.claude.json` and `settings.json` before/after | Session-only → add the switch. Written → no switch; report. |
-| P-4 | Is there a supported way to log in to a `needs-auth` server from the SDK? Read `SDKAuthStatusMessage`, `SDKElicitationCompleteMessage`, `Options.onElicitation` and the `url` elicitation mode in `sdk.d.ts`, and `claude mcp --help`. `Query`'s public methods (sdk.d.ts 2974-3367) have no auth call. Manual: one real login by waldo if a route exists. | reading + `probe-panel-mcp.ts` with a fixture `http` server that answers 401 | Route exists → an "Authenticate" follow-up spec. None → keep the hint. |
+| P-4 | Is there a supported way to log in to a `needs-auth` server from the SDK? Read `SDKAuthStatusMessage`, `SDKElicitationCompleteMessage`, `Options.onElicitation` and the `url` elicitation mode in `sdk.d.ts`, and `claude mcp --help`. `Query`'s public methods (sdk.d.ts 2974-3367) have no auth call. Manual: one real login by waldo if a route exists. | reading + `probe-panel-mcp.ts` with a fixture `http` server that answers 401 | Route exists → an "Authenticate" follow-up spec. None → keep the hint. 19a P-3 (CLI side, answered): `claude mcp login <name> [--no-browser]` is the route; it needs a pty, and the server must be in the account's `.claude.json`; read the SDK side here. |
 | P-5 | Exact order and fields of task events for a background Bash (`sleep 2 &` style) and a subagent (manual) | `probe-panel-tasks.ts` logs every `system` message with a `task_id` | Confirms the merge table; decides whether foreground subagents appear. |
 
 ## Files
