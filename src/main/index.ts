@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
+import { startAuthService } from './ipc/auth'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -35,6 +36,8 @@ getDb()
 app.on('will-quit', () => closeDb())
 
 void app.whenReady().then(() => {
+  // TODO slice 02: pass ProfileStore.list() and its update-by-id as `persist` (the auth monitor then checks real profiles).
+  startAuthService({ profiles: () => [], persist: () => undefined })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

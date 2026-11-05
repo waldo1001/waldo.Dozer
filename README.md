@@ -5,6 +5,16 @@ permanent searchable archive. Private and not for distribution (see `DECISIONS.m
 
 Status: phase 0. The app opens a window that checks its search database and bundled Claude Code binary.
 
+## Account status and login
+
+Slice 03, main process only, no UI yet: `window.claunes.auth.status(profileId)` runs the bundled
+`claude auth status --json` with the profile's own config dir and answers `logged_in`, `needs_login` or `error`, with
+health-check warnings (`apiKeyHelper` or credential variables in the profile's `settings.json`). A monitor re-checks
+every profile at start and every 15 minutes and emits `profile:auth`. `auth.login(profileId)` runs
+`claude auth login --claudeai` (output streams as `profile:auth-output`) and `auth.logout(profileId)` signs out.
+Try it: in the app's DevTools console run `await window.claunes.auth.status('<profile id>')`. Until slice 02 lands the
+profile list is empty, so every id is unknown.
+
 ## MCP servers across profiles
 
 `window.claunes.mcp.drift()` lists every user-scope MCP server found in any profile's `<configDir>/.claude.json` plus the

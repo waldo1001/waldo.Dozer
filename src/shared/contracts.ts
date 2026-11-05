@@ -245,6 +245,8 @@ export interface ClaunesEvents {
   'session:event': { sessionId: SessionId; event: ChatEvent }
   'session:summary': SessionSummary
   'profile:auth': { profileId: ProfileId; status: AccountStatus }
+  /** Raw text of a running `claude auth login` (browser hint, pasted-code prompt), for the login dialog. */
+  'profile:auth-output': { profileId: ProfileId; text: string }
   'archive:progress': { importedFiles: number; pendingFiles: number }
   /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */
   'app:quit-requested': { workingSessions: SessionSummary[] }

@@ -134,3 +134,12 @@ enabled (phase 0 probe). `permissions.allow` lists merge across files.
 (scrubbed env) exits 0 and writes `<dir>/.claude.json` with `mcpServers.<name>` holding the JSON as given (env and headers
 intact), creating the file and a `backups/` folder in an empty config dir. Nothing outside `<dir>` was written. The command
 passes the JSON as an argument, so it is visible in the process list while it runs.
+
+## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
+
+- `claude auth status --json` for a logged-out config dir prints valid JSON (`loggedIn: false`, `authMethod: "none"`,
+  `loginExpiresAt: null`) and **exits 1**. The JSON decides the state; a non-zero exit alone is not an error.
+- For the real `~/.claude` run with `CLAUDE_CONFIG_DIR=$HOME/.claude`: `loggedIn: true`, `subscriptionType` set, but
+  `email`, `orgName` and `orgId` are all `null`. So the account email may be missing even when logged in, and the
+  account-changed check (decision 40) cannot fire for such a profile. Whether a fresh `claude auth login` into a
+  Claunes profile fills them is a manual check (slice 03 final report).
