@@ -71,6 +71,14 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 38 | Subscription login with the SDK | Subscription stays, repo private, no distribution. waldo confirms with Anthropic. Going public needs approval first. | SDK docs say third-party developers may not offer claude.ai login in their products. This is a personal tool, but the exemption is unconfirmed. | 2026-11-05 |
 | 39 | Telemetry per profile | Per-profile switch, off for Dynex, passed as a session-level override with no write to the shared file | Shared settings export prompts, tool content and raw API bodies when enabled. Sessions outside Claunes still use the shared file and keep exporting. | 2026-11-05 |
 
+## Added after phase 0
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 40 | clauth | Side by side. clauth stays untouched, and Claunes profiles under `~/.claunes` have their own logins. The health check flags a change of the `~/.claude` account. | Avoids relying on clauth's private layout and on rotation mid-session. Accepted cost: two account tools and one more login per account. | 2026-11-05 |
+| 41 | How the Dynex profile runs | With `CLAUDE_CONFIG_DIR=~/.claude`, replacing the plan's "unset". The first-use MCP drift view offers the 10 servers from `~/.claude.json`, added through `claude mcp`. | That is the mode that is logged in, and `clauth switch` keeps working. Accepted cost: duplicated secrets in server configs, per-project trust starts over. | 2026-11-05 |
+| 42 | Concurrent writes to shared settings.json | Keep sharing and accept the rare race. | Follows decision 9. It needs two overlapping plugin installs. Fix by re-enabling the plugin. Other settings writes were not tested for this race. | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.
