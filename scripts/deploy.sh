@@ -19,11 +19,11 @@
 #   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
 #   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
 #
-# Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>.
+# Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>; the last two
+# are refused (exit 2) when --dest is /Applications or ~/Applications.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REPO=waldo1001/waldo.Claunes.Agents
-BUNDLE_ID=be.waldo.claunes.agents
 APP_NAME="Claunes Agents.app"
 TEAM_ID=92A2K3Q7NH
 DEST=/Applications BUILDS="$ROOT/builds"
@@ -54,6 +54,14 @@ DEST=${DEST:a}
 TARGET="$DEST/$APP_NAME"
 IN_SESSION=0
 [ "${CLAUNES_AGENTS_SESSION:-}" = "1" ] && IN_SESSION=1
+
+# The test switches weaken the checks: never for a real install location.
+if [ "$DEST" = "/Applications" ] || [ "$DEST" = "${HOME:a}/Applications" ]; then
+  if [ -n "${DEPLOY_TEAM_ID:-}" ] || [ "${DEPLOY_SKIP_GATEKEEPER:-}" = "1" ]; then
+    echo "test switches are not allowed for a real install (DEPLOY_TEAM_ID / DEPLOY_SKIP_GATEKEEPER with --dest $DEST)" >&2
+    exit 2
+  fi
+fi
 
 if [ -n "${DEPLOY_TEAM_ID:-}" ]; then
   TEAM_ID=$DEPLOY_TEAM_ID
@@ -158,6 +166,7 @@ else
       echo "==> look up the latest release of $REPO"
       tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name) || { echo "could not look up the latest release of $REPO"; exit 1; }
       VERSION=${tag#v}
+      [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "the latest release of $REPO has an unusable tag: '$tag' (want vX.Y.Z)"; exit 1; }
     fi
     STAGED="$BUILDS/release-$VERSION/mac-arm64/$APP_NAME"
     if [ -d "$STAGED" ]; then
@@ -176,7 +185,10 @@ else
   if [ "$STAGED_ALREADY" = "0" ]; then
     echo "==> verify $ZIPFILE"
     if [ -f "$ZIPFILE.sha256" ]; then
-      (cd "${ZIPFILE:h}" && shasum -a 256 -c "${ZIPFILE:t}.sha256" >/dev/null 2>&1) || { echo "SHA-256 mismatch for ${ZIPFILE:t}"; exit 1; }
+      # Hash the zip itself and compare with the first field of the .sha256; `shasum -c` would verify whatever file the .sha256 names.
+      want=$(awk 'NR == 1 { print $1 }' "$ZIPFILE.sha256")
+      have=$(shasum -a 256 "$ZIPFILE" | cut -d' ' -f1)
+      [ -n "$want" ] && [ "$want" = "$have" ] || { echo "SHA-256 mismatch for ${ZIPFILE:t}"; exit 1; }
     else
       echo "warning: no ${ZIPFILE:t}.sha256 beside the zip; SHA-256 not checked" >&2
     fi
@@ -213,7 +225,8 @@ if running_from "$TARGET"; then
       echo "would quit"
     else
       echo "==> asking Claunes Agents to quit (up to 60 s; it may show its quit guard)"
-      osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
+      # By path, never by bundle id: a test copy shares the id (decision 84).
+      osascript -e "tell application \"$TARGET\" to quit" >/dev/null 2>&1 || true
       for ((i = 0; i < 120; i++)); do running_from "$TARGET" || break; sleep 0.5; done
       running_from "$TARGET" && not_free
     fi

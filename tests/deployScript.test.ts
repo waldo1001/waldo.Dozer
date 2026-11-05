@@ -54,16 +54,21 @@ function out(r: { stdout: string; stderr: string }): string {
   return r.stdout + r.stderr
 }
 
+function pgrepPath(path: string): boolean {
+  const escaped = path.replace(/[[\].*^$+?(){}|\\]/g, '\\$&')
+  return spawnSync('pgrep', ['-f', '--', escaped], { stdio: 'ignore' }).status === 0
+}
+
+async function waitGone(path: string): Promise<void> {
+  for (let i = 0; i < 100 && pgrepPath(path); i++) await new Promise((r) => setTimeout(r, 50))
+}
+
 async function sleeperFrom(path: string): Promise<ChildProcess> {
   // A harmless process whose command line contains the path stands in for a running copy.
   const c = spawn('zsh', ['-c', 'sleep 30; true', path], { stdio: 'ignore' })
   children.push(c)
   // Wait until the process is visible to pgrep (a fixed sleep is flaky under load).
-  const escaped = path.replace(/[[\].*^$+?(){}|\\]/g, '\\$&')
-  for (let i = 0; i < 60; i++) {
-    if (spawnSync('pgrep', ['-f', '--', escaped], { stdio: 'ignore' }).status === 0) break
-    await new Promise((r) => setTimeout(r, 50))
-  }
+  for (let i = 0; i < 60 && !pgrepPath(path); i++) await new Promise((r) => setTimeout(r, 50))
   return c
 }
 
@@ -76,6 +81,19 @@ describe('scripts/deploy.sh', () => {
     expect(out(r)).toContain('SHA-256')
     expect(readdirSync(s.dest)).toEqual([])
     expect(existsSync(s.builds)).toBe(false)
+  })
+
+  it('1b: a .sha256 that names another existing file does not vouch for the zip', () => {
+    const s = setup()
+    const other = writeFakeRelease(join(s.root, 'other'), '7.7.7')
+    // The sibling .sha256 of the zip lists the hash of a different, valid file that sits next to it.
+    const otherName = 'waldo.Claunes.Agents-7.7.7.zip'
+    writeFileSync(join(s.root, 'dl', otherName), readFileSync(other.zip))
+    writeFileSync(s.sha, readFileSync(other.sha, 'utf8'))
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'])
+    expect(r.status).toBe(1)
+    expect(out(r)).toContain('SHA-256')
+    expect(readdirSync(s.dest)).toEqual([])
   })
 
   it('2: a bundle that is not signed by the team stops and installs nothing', () => {
@@ -117,8 +135,7 @@ describe('scripts/deploy.sh', () => {
     expect(existsSync(target)).toBe(false)
     expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Claunes Agents.app'))).toBe(true)
     sleeper.kill()
-    for (let i = 0; i < 60 && !sleeper.killed; i++) await new Promise((res) => setTimeout(res, 50))
-    await new Promise((res) => setTimeout(res, 300))
+    await waitGone(join(target, 'Contents/MacOS/Claunes Agents'))
     const again = run([...common(s), '--version', '1.2.3', '--no-launch'])
     expect(again.status).toBe(0)
     expect(readFileSync(join(target, 'Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
@@ -166,6 +183,15 @@ describe('scripts/deploy.sh', () => {
     const r = run(['--dry-run', '--version', '9.9.9', '--dest', join(root, 'dest'), '--builds-dir', join(root, 'builds')])
     expect(r.status).toBe(1)
     expect(out(r)).toContain('waldo.Claunes.Agents-9.9.9.zip')
+  })
+
+  it('5b: the test switches are refused for a real install location, and nothing is created', () => {
+    const home = scratch()
+    const r = run(['--zip', setup().zip, '--dest', join(home, 'Applications'), '--builds-dir', join(home, 'builds'), '--no-launch'], { HOME: home })
+    expect(r.status).toBe(2)
+    expect(out(r)).toContain('test switches are not allowed for a real install')
+    expect(existsSync(join(home, 'Applications'))).toBe(false)
+    expect(existsSync(join(home, 'builds'))).toBe(false)
   })
 
   it('never kills, never rm -rf on an install, never touches /Applications by default in tests', () => {

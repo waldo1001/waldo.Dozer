@@ -15,7 +15,7 @@ with exit 3 and the instruction to quit and rerun.
 |---|---|
 | latest release (default) | `scripts/deploy.sh` |
 | specific version / rollback | `scripts/deploy.sh --version X.Y.Z` (uses the staged `builds/release-X.Y.Z` when it exists) |
-| unreleased local changes | `scripts/deploy.sh --local` (Developer ID signed from source, not notarized) |
+| unreleased local changes | `scripts/deploy.sh --local` (Developer ID signed from source, not notarized; it trashes **every** `builds/release-*` stage afterwards, the rollback one included) |
 | a downloaded zip | `scripts/deploy.sh --zip <file>` (checks the sibling `.sha256`) |
 
 Add `--no-launch` to skip opening the app, `--dry-run` to see the plan (`would trash`, `would quit`, `would install`, `would launch`),
@@ -26,9 +26,12 @@ notarized and (when `--version` was given) the bundle's version matches. Never b
 
 ## Inside a Claunes session (`CLAUNES_AGENTS_SESSION=1`)
 **Never pass `--quit`**: quitting the app ends this very session. Run the script without it. When a copy runs from the target, the
-script stages the verified bundle and exits 3 with `Quit it (Cmd+Q; ...), then run: scripts/deploy.sh --version X.Y.Z`. Relay that to
-waldo, end with the quit-and-open instruction the script prints (`open "/Applications/Claunes Agents.app"`), and say that the
-session resumes in the new copy. Never `kill`, `pkill` or `osascript ... quit` the app yourself.
+script stages the verified bundle and exits 3 with the quit-and-rerun line, not an open line:
+`Claunes Agents is running from <target>. Quit it (Cmd+Q; ...), then run: scripts/deploy.sh --version X.Y.Z`. Relay that to waldo.
+The install happens only on that rerun, and when this session runs inside the `/Applications` copy itself the rerun has to come
+from Terminal after quitting (the session ends with the app). After the install the script prints the `open` command
+(`open "/Applications/Claunes Agents.app"`) when it did not launch; the session resumes in the new copy. Never `kill`, `pkill` or
+`osascript ... quit` the app yourself.
 
 ## Outside a session
 `--quit` is allowed: the script asks the app politely once and waits up to 60 s (the app may show its quit guard, decision 22).
