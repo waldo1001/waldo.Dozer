@@ -1,13 +1,19 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
-import type { Diagnostics } from '../shared/diagnostics'
-import { checkClaudeBinary, checkSqlite } from './platform/diagnostics'
+import { app, BrowserWindow } from 'electron'
+import { registerAllIpc } from './ipc'
+
+export function allWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows()
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: 1200,
+    height: 780,
+    minWidth: 900,
+    minHeight: 560,
     title: 'Claunes Agents',
+    titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -22,12 +28,7 @@ function createWindow(): void {
   }
 }
 
-ipcMain.handle('diagnostics:get', async (): Promise<Diagnostics> => ({
-  appVersion: app.getVersion(),
-  electron: process.versions.electron ?? 'unknown',
-  sqlite: checkSqlite(),
-  claudeBinary: await checkClaudeBinary()
-}))
+registerAllIpc()
 
 void app.whenReady().then(() => {
   createWindow()
@@ -36,5 +37,5 @@ void app.whenReady().then(() => {
   })
 })
 
-// Decision 22: closing the window keeps the app running. Quit goes through the app menu.
+// Decision 22: closing the window keeps the app running. Quit goes through the app menu (slice 08 adds the guard).
 app.on('window-all-closed', () => undefined)

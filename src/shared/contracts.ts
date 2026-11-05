@@ -1,0 +1,233 @@
+/**
+ * Types shared by main, preload and renderer. Slices EXTEND these (add fields, add union members,
+ * add channels); they never rename or remove what is here, because other slices depend on it.
+ */
+
+export type ProfileId = string
+export type SessionId = string
+export type IsoDate = string
+
+// Decision 11: items a profile can link from its share-from profile. Login data is never linked.
+export const SHARED_ITEMS = ['skills', 'agents', 'commands', 'CLAUDE.md', 'plugins', 'settings.json'] as const
+export type SharedItem = (typeof SHARED_ITEMS)[number]
+
+// Verified against SDK 0.3.318 (docs/SDK-FACTS.md, "Permission modes").
+export const PERMISSION_MODES = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions'] as const
+export type PermissionMode = (typeof PERMISSION_MODES)[number]
+
+export type AuthState = 'unknown' | 'checking' | 'logged_in' | 'needs_login' | 'error'
+
+export interface Profile {
+  id: ProfileId
+  name: string
+  /** CSS color, e.g. "#d97757". */
+  color: string
+  /** One emoji or one letter. */
+  icon: string
+  /** Absolute path passed as CLAUDE_CONFIG_DIR. Decision 41: the Dynex profile uses ~/.claude itself. */
+  configDir: string
+  /** Decision 10: the ~/.claude profile. Cannot be deleted. */
+  isDefault: boolean
+  /** Decision 11: profile whose items this one links to, or null. Chains are not allowed. */
+  shareFromId: ProfileId | null
+  sharedItems: SharedItem[]
+  /** Decision 13: per-profile defaults, passed per session. null = Claude Code's own default. */
+  defaultModel: string | null
+  defaultPermissionMode: PermissionMode
+  /** Decision 39: false passes a session-level override that silences telemetry export. */
+  telemetryEnabled: boolean
+  lastAccountEmail: string | null
+  lastAuthState: AuthState
+  lastAuthCheckedAt: IsoDate | null
+  createdAt: IsoDate
+  deletedAt: IsoDate | null
+}
+
+export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled'>>
+
+export interface AccountStatus {
+  state: AuthState
+  /** From `claude auth status --json`; present when logged in. */
+  email: string | null
+  organization: string | null
+  subscriptionType: string | null
+  checkedAt: IsoDate
+  /** Decision 40: true when the email differs from the one stored on the profile. */
+  accountChanged: boolean
+  /** Health-check warnings, e.g. an apiKeyHelper in shared settings (docs/SDK-FACTS.md, "Auth precedence"). */
+  warnings: string[]
+}
+
+export type SessionStatus = 'working' | 'waiting' | 'idle' | 'error' | 'interrupted' | 'done'
+export type WaitingKind = 'permission' | 'question'
+export type SessionOrigin = 'claunes' | 'external' | 'import'
+export type TitleSource = 'first_message' | 'generated' | 'manual'
+
+export interface SessionSummary {
+  id: SessionId
+  profileId: ProfileId
+  projectPath: string
+  title: string
+  titleSource: TitleSource
+  origin: SessionOrigin
+  status: SessionStatus
+  waitingKind: WaitingKind | null
+  /** Decision 20: a finished turn the user has not opened yet. */
+  unread: boolean
+  /** Set when the session entered `waiting` or finished unread; null otherwise. Needs me sorts on it, oldest first. */
+  needsMeSince: IsoDate | null
+  model: string | null
+  permissionMode: PermissionMode
+  startedAt: IsoDate
+  endedAt: IsoDate | null
+  turns: number
+}
+
+export interface NewSessionRequest {
+  profileId: ProfileId
+  projectPath: string
+  firstMessage: string
+  attachments?: string[]
+  model?: string
+  permissionMode?: PermissionMode
+  /** Resume an existing Claude Code session id under the same profile. */
+  resumeSessionId?: SessionId
+}
+
+/** A tool call that needs the user: a permission or, when toolName is "AskUserQuestion", a question. */
+export interface PermissionRequest {
+  id: string
+  sessionId: SessionId
+  toolName: string
+  input: Record<string, unknown>
+  /** True when the SDK offered "always allow" rules for this call. */
+  hasSuggestions: boolean
+  blockedPath: string | null
+  decisionReason: string | null
+  createdAt: IsoDate
+}
+
+export type PermissionAnswer =
+  | { kind: 'allow_once' }
+  /** Decision 21: applies the SDK's suggested rules with destination "session" only. */
+  | { kind: 'allow_session' }
+  | { kind: 'deny'; note?: string }
+  /** For AskUserQuestion: the tool input with the answers filled in. */
+  | { kind: 'answer'; updatedInput: Record<string, unknown> }
+
+/** Content shown in the chat, normalized from SDK messages. Extend with new `type`s; keep existing ones. */
+export type ChatEvent =
+  | { type: 'user_message'; id: string; text: string; attachments: string[]; at: IsoDate }
+  | { type: 'text_delta'; messageId: string; blockIndex: number; text: string }
+  | { type: 'thinking_delta'; messageId: string; blockIndex: number; text: string }
+  | { type: 'assistant_message'; messageId: string; blocks: ContentBlock[]; model: string; at: IsoDate }
+  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; at: IsoDate }
+  | { type: 'permission_request'; request: PermissionRequest }
+  | { type: 'permission_resolved'; requestId: string; answer: PermissionAnswer }
+  | { type: 'status'; status: SessionStatus; waitingKind: WaitingKind | null; at: IsoDate }
+  | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate }
+  | { type: 'session_init'; claudeSessionId: SessionId; model: string; tools: string[]; claudeCodeVersion: string }
+  | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
+
+export type ContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'thinking'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+
+export interface ArchiveSearchQuery {
+  text: string
+  profileIds?: ProfileId[]
+  projectPath?: string
+  from?: IsoDate
+  to?: IsoDate
+  limit?: number
+  offset?: number
+}
+
+export interface ArchiveHit {
+  sessionId: SessionId
+  profileId: ProfileId | null
+  projectPath: string
+  title: string
+  startedAt: IsoDate
+  endedAt: IsoDate | null
+  turns: number
+  /** FTS snippet with the match marked by `[[` and `]]`. */
+  snippet: string
+  /** Decision 30: "mixed" for transcripts imported from before Claunes, where the account is unknown. */
+  attribution: 'exact' | 'mixed'
+  resumable: boolean
+}
+
+export interface McpServerDrift {
+  name: string
+  /** Profile ids that have this server. */
+  presentIn: ProfileId[]
+  /** Profile ids that lack it. */
+  missingIn: ProfileId[]
+  /** Decision 14: true when env or headers hold values that look like secrets. The UI warns before copying. */
+  hasSecrets: boolean
+}
+
+/**
+ * The preload surface. Every method is `invoke` over one IPC channel named "<group>:<method>",
+ * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
+ * Slices add methods to their own group; main validates every argument before use.
+ */
+export interface ClaunesApi {
+  diagnostics: {
+    get(): Promise<import('./diagnostics').Diagnostics>
+  }
+  profiles: {
+    list(): Promise<Profile[]>
+    create(profile: NewProfile): Promise<Profile>
+    update(id: ProfileId, changes: Partial<NewProfile>): Promise<Profile>
+    /** Decision 19: refuses while sessions run; moves the config dir to the Trash. */
+    delete(id: ProfileId): Promise<void>
+    /** Runs the first-run adoption of ~/.claude (decision 10) when no default profile exists. */
+    ensureDefault(): Promise<Profile>
+  }
+  auth: {
+    status(id: ProfileId): Promise<AccountStatus>
+    /** Starts `claude auth login` for the profile; resolves when the CLI exits. */
+    login(id: ProfileId): Promise<AccountStatus>
+    logout(id: ProfileId): Promise<void>
+  }
+  mcp: {
+    drift(): Promise<McpServerDrift[]>
+    /** Copies one server from a source profile to target profiles through `claude mcp add-json`. */
+    sync(name: string, fromProfileId: ProfileId, toProfileIds: ProfileId[]): Promise<void>
+  }
+  sessions: {
+    list(): Promise<SessionSummary[]>
+    start(request: NewSessionRequest): Promise<SessionSummary>
+    send(id: SessionId, text: string, attachments?: string[]): Promise<void>
+    answer(id: SessionId, requestId: string, answer: PermissionAnswer): Promise<void>
+    stop(id: SessionId): Promise<void>
+    markDone(id: SessionId): Promise<void>
+    markRead(id: SessionId): Promise<void>
+    rename(id: SessionId, title: string): Promise<void>
+    setModel(id: SessionId, model: string | null): Promise<void>
+    setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void>
+    /** Full event log of a live session, for a renderer that (re)opens it. */
+    events(id: SessionId): Promise<ChatEvent[]>
+  }
+  archive: {
+    search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>
+    /** Events reconstructed from the archived transcript, rendered read-only with the chat renderer. */
+    replay(sessionId: SessionId): Promise<ChatEvent[]>
+    exportMarkdown(sessionId: SessionId): Promise<string>
+    status(): Promise<{ importedFiles: number; pendingFiles: number; archiveBytes: number; indexBytes: number }>
+  }
+  on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
+}
+
+export interface ClaunesEvents {
+  'session:event': { sessionId: SessionId; event: ChatEvent }
+  'session:summary': SessionSummary
+  'profile:auth': { profileId: ProfileId; status: AccountStatus }
+  'archive:progress': { importedFiles: number; pendingFiles: number }
+  /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */
+  'app:quit-requested': { workingSessions: SessionSummary[] }
+}

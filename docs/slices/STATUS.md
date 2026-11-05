@@ -1,0 +1,18 @@
+# Slice status
+
+Update your own row only. States: `todo`, `in progress (session name)`, `done (commit)`, `blocked (why)`.
+
+| Slice | State | Notes |
+|---|---|---|
+| 01 Database | todo | |
+| 02 Profiles | todo | |
+| 03 Auth | todo | |
+| 04 MCP drift | todo | |
+| 05 App shell | todo | wave 2 |
+| 06 Session manager | todo | |
+| 07 Chat UI | todo | |
+| 08 Overview | todo | wave 2 |
+| 09 Archive copy | todo | |
+| 10 Archive index | todo | wave 2 |
+| 11 Archive browser | todo | wave 3 |
+| 12 Pickers | todo | wave 3 |

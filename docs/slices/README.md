@@ -1,0 +1,59 @@
+# Slices
+
+The MVP is cut into slices that a Sonnet session completes on its own, one slice per session, several sessions in
+parallel. Each slice spec is self-contained: goal, facts, files it owns, interfaces, behaviour, tests to write first,
+smoke check, and a done checklist. The workflow is the `claunes-slice` skill in `.claude/skills/`.
+
+Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified SDK and CLI facts), `CLAUDE.md`.
+
+## Waves and dependencies
+
+| Wave | Slice | Depends on | Owns (no other slice edits these) |
+|---|---|---|---|
+| 1 | [01 Database](01-database.md) | foundations | `src/main/db/**`, `tests/db*.test.ts` |
+| 1 | [02 Profiles](02-profiles.md) | foundations | `src/main/profiles/**`, `src/main/ipc/profiles.ts`, `tests/profiles*.test.ts`, `tests/links*.test.ts` |
+| 1 | [03 Auth](03-auth.md) | foundations | `src/main/auth/**`, `src/main/ipc/auth.ts`, `tests/auth*.test.ts` |
+| 1 | [04 MCP drift](04-mcp-drift.md) | foundations | `src/main/mcp/**`, `src/main/ipc/mcp.ts`, `tests/mcp*.test.ts` |
+| 1 | [06 Session manager](06-session-manager.md) | foundations | `src/main/sessions/**`, `src/main/ipc/sessions.ts`, `tests/sessions*.test.ts` |
+| 1 | [07 Chat UI](07-chat-ui.md) | foundations | `src/renderer/src/chat/**`, `tests/chat*.test.ts` |
+| 1 | [09 Archive copy](09-archive-copy.md) | foundations | `src/main/archive/copy/**`, `tests/archiveCopy*.test.ts` |
+| 2 | [05 App shell](05-app-shell.md) | 02, 03, 04 | `src/renderer/src/shell/**`, `src/renderer/src/profiles/**`, `src/renderer/src/App.tsx`, `src/renderer/src/styles.css` |
+| 2 | [08 Overview](08-overview.md) | 06, 07, 02 | `src/main/overview/**`, `src/renderer/src/overview/**`, `tests/overview*.test.ts`; may extend `src/main/sessions/manager.ts` |
+| 2 | [10 Archive index](10-archive-index.md) | 01, 09 | `src/main/archive/index/**`, `src/main/ipc/archive.ts`, `src/main/db/migrations/002_*.ts`, `tests/archiveIndex*.test.ts` |
+| 3 | [11 Archive browser](11-archive-browser.md) | 10, 07, 05 | `src/renderer/src/archive/**`, `src/main/archive/export.ts`, `src/main/archive/replay.ts` |
+| 3 | [12 Pickers](12-pickers.md) | 08, 05 | `src/renderer/src/chat/pickers/**`; may edit `ProfileSettings` from 05 |
+| later | [13 to 16](99-after-mvp.md) | MVP in use for a week | spec before starting |
+
+Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
+
+- `src/shared/contracts.ts`: add only. Never rename or remove a field, type or method.
+- `src/main/ipc/index.ts`: replace your slice's comment line with the call. Keep the order.
+- `src/renderer/src/App.tsx`: slice 05 owns it. Slices 07, 08, 11, 12 add one import and one element each.
+- `docs/slices/STATUS.md`: your slice's row only.
+- `DECISIONS.md`: append only, numbered, dated.
+- `docs/SDK-FACTS.md`: append a verified fact; never change an existing line without re-verifying it.
+
+## Foundations already in place
+
+| Piece | Where | Use it for |
+|---|---|---|
+| Types for everything | `src/shared/contracts.ts` | `Profile`, `SessionSummary`, `ChatEvent`, `PermissionRequest`, `ClaunesApi`, `ClaunesEvents` |
+| Session state machine | `src/shared/sessionState.ts` | `transition(status, event)`, `needsMe()` |
+| Env builder | `src/main/profiles/env.ts` | `buildSessionEnv()`, `assertScrubbed()`, `sessionSettingsOverride()` |
+| Paths | `src/main/platform/paths.ts` | all paths under `~/.claunes`; `CLAUNES_HOME` overrides it |
+| CLI runner | `src/main/platform/cli.ts` | `cliRunner.run(args, env)` and `.start()` for the bundled `claude` |
+| Logger | `src/main/platform/log.ts` | `log(level, scope, message, data)`; never log content |
+| IPC | `src/main/ipc/registry.ts`, `src/preload/index.ts`, `src/renderer/src/lib/api.ts` | `registerGroup('profiles', {...})`; renderer calls `api.profiles.list()` |
+| SDK seam and fake | `src/main/sessions/sdkClient.ts`, `tests/fakes/fakeSdk.ts` | the session manager takes an `SdkClient`; tests drive a `FakeRun` |
+| Smoke | `scripts/smoke.sh` | builds, launches with a debug port, prints window text |
+
+## Rules that apply to every slice
+
+1. Tests first (Red), then the implementation (Green), then at least one mutation that proves a test catches it.
+2. Tests use only temp dirs (`CLAUNES_HOME` set to one), the fake SDK, and fixture config dirs. No test reads `~/.claude`.
+3. Manual checks run the built app with `CLAUNES_HOME` set to a scratch folder, and `Test-*` profiles only.
+4. A decision not covered by `DECISIONS.md`: stop, report the question with options and your recommendation in the
+   final message, and do not guess. Every unknown SDK behaviour: probe it with a script under `scripts/`, record the
+   result in `docs/SDK-FACTS.md`.
+5. Done means: `npm test`, `npm run typecheck`, `npm run build` pass; the smoke check in the spec passed; README and
+   `STATUS.md` updated; committed on main (decision 43) with the slice number in the commit title.

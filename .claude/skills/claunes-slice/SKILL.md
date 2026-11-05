@@ -1,0 +1,74 @@
+---
+name: claunes-slice
+description: Complete one development slice of waldo.Claunes.Agents autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, commit on main. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
+---
+
+# Claunes slice workflow
+
+You are completing exactly one slice from `docs/slices/`. Nothing else. Another session may be doing another slice
+at the same time in its own worktree; stay inside the files your slice owns.
+
+## 1. Load context (always, in this order)
+
+1. `DECISIONS.md`: every rule. A choice not covered there is not yours to make (step 6).
+2. `docs/SDK-FACTS.md`: verified SDK and CLI facts, with line numbers in `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`.
+   Build only on facts listed there or verified by you in this session.
+3. `docs/slices/README.md`: waves, file ownership, shared-file rules, foundations.
+4. Your slice file `docs/slices/NN-*.md`, and `docs/slices/STATUS.md`.
+5. `CLAUDE.md` of the repo.
+
+Pick the slice: the argument names it; otherwise take the first `todo` row in `STATUS.md` whose dependencies are
+`done`. Set your row to `in progress (<your session name>)` and commit that one-line change first, so parallel
+sessions do not take the same slice.
+
+## 2. Red
+
+Write the tests listed in the spec under `tests/` before any implementation. Run `npm test`; they must fail for the
+right reason (missing module or wrong behaviour, not a syntax error). Tests use only temp dirs via `CLAUNES_HOME`,
+fixture folders you create, and `tests/fakes/fakeSdk.ts`. No test reads `~/.claude` or starts a real `claude`.
+
+## 3. Green
+
+Implement the files the spec names, with the interfaces it gives. Reuse the foundations table in the README. Keep
+contracts add-only. Replace your comment line in `src/main/ipc/index.ts` when the spec says to register a group.
+Run `npm test`, `npm run typecheck`, `npm run build` until all pass.
+
+## 4. Mutate
+
+Break one rule in your implementation on purpose (invert a condition, drop a field) and confirm a test fails; restore
+it. Do this at least once per slice; name the mutation in the commit message body.
+
+## 5. Smoke
+
+Run the spec's smoke section against the built app with `CLAUNES_HOME` pointing at a scratch folder:
+`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh 9333`, then drive it through the DevTools protocol
+(`scripts/read-window.mjs` reads text; for calls, connect to the page's WebSocket and `Runtime.evaluate` an
+`await window.claunes.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
+The real `~/.claude` may be read through the default profile; never log in, log out, sync MCP servers into it, or
+change its settings during a smoke test. Kill the app afterwards and delete the scratch folder. Steps that need
+waldo's browser login go in the final message under "Manual steps for waldo".
+
+## 6. Stop conditions
+
+Stop and report, with the question, the options and your recommendation, when:
+- a decision is needed that `DECISIONS.md` does not cover;
+- an SDK or CLI behaviour differs from `docs/SDK-FACTS.md` (record what you found there first, marked "observed");
+- a file outside your ownership needs more than the one-line changes the README allows;
+- the smoke step needs a login.
+A stopped slice is marked `blocked (<reason>)` in `STATUS.md` and committed.
+
+## 7. Land (decision 43: straight to main, for now)
+
+1. `git fetch origin && git rebase origin/main` (or merge when the rebase conflicts on a shared index file; resolve
+   by keeping both sides' lines in order).
+2. `npm test && npm run typecheck && npm run build` on the rebased tree.
+3. Update `docs/slices/STATUS.md` (your row: `done (<short sha>)`), `README.md` (what the app does now and what to
+   try), and append any decision you had to take to `DECISIONS.md` (only ones the spec explicitly told you to record).
+4. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation, and the smoke result.
+5. If you are in a worktree, merge into main locally (`git checkout main && git merge --ff-only slice/NN` when
+   possible) and push main. Never force-push.
+
+## 8. Final message
+
+Lead with the slice state (done or blocked), then: tests added, smoke result, manual steps for waldo, and the next
+slices now unblocked according to the README waves.

@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { ClaunesApi } from '../../preload'
 import type { CheckResult, Diagnostics } from '../../shared/diagnostics'
-
-declare global {
-  interface Window {
-    claunes: ClaunesApi
-  }
-}
+import { api } from './lib/api'
 
 function Row({ label, result }: { label: string; result: CheckResult }): React.JSX.Element {
   return (
@@ -17,10 +11,14 @@ function Row({ label, result }: { label: string; result: CheckResult }): React.J
   )
 }
 
+/**
+ * Composition root. Slice 05 replaces the body with the sidebar + detail layout and keeps this
+ * diagnostics view reachable from the settings screen.
+ */
 export function App(): React.JSX.Element {
   const [diagnostics, setDiagnostics] = useState<Diagnostics>()
   useEffect(() => {
-    void window.claunes.getDiagnostics().then(setDiagnostics)
+    void api.diagnostics.get().then(setDiagnostics)
   }, [])
   return (
     <main>

@@ -79,6 +79,16 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 41 | How the Dynex profile runs | With `CLAUDE_CONFIG_DIR=~/.claude`, replacing the plan's "unset". The first-use MCP drift view offers the 10 servers from `~/.claude.json`, added through `claude mcp`. | That is the mode that is logged in, and `clauth switch` keeps working. Accepted cost: duplicated secrets in server configs, per-project trust starts over. | 2026-11-05 |
 | 42 | Concurrent writes to shared settings.json | Keep sharing and accept the rare race. | Follows decision 9. It needs two overlapping plugin installs. Fix by re-enabling the plugin. Other settings writes were not tested for this race. | 2026-11-05 |
 
+## Added for the slice workflow
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 43 | How slices land | Commit straight to main, one commit per slice, CI on main. After v1 is in use, switch to a PR per slice. | waldo: fastest result today, nothing to protect yet. | 2026-11-05 |
+| 44 | Slice verification | Automated checks plus driving the built app with `CLAUNES_HOME` set to a scratch folder and `Test-*` profiles. Logins and anything touching the real account are manual steps for waldo. | waldo. | 2026-11-05 |
+| 45 | Model for slices | Sonnet for every slice; specs spell out files, signatures and tests. | waldo. | 2026-11-05 |
+| 46 | Profile storage | `~/.claunes/profiles.json`, not SQLite. Sessions and the archive stay in SQLite. | Decided by Claude so slices 01 and 02 can run in parallel and the profile list has no database dependency; mirrors the Swift app. | 2026-11-05 |
+| 47 | Chat attachments (MVP) | Drag-and-drop only, sent as data URLs, 5 MB each; a file picker comes later. | Decided by Claude: the preload is frozen for parallel slices and Electron's sandbox gives no file path from the renderer. | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.

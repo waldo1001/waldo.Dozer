@@ -1,0 +1,129 @@
+# Verified facts: Agent SDK 0.3.318, Claude Code CLI 2.1.318, config files
+
+Everything here was read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` (line numbers below),
+from the installed CLI's `--help`, from code.claude.com docs, or from real files on waldo's Mac, on 2026-11-05.
+When the SDK version changes, re-verify the line references before trusting them. Never build on memory of the SDK.
+
+## Starting a session
+
+- `query({ prompt, options })` returns a `Query` (sdk.d.ts:3371). `prompt` is a string for one turn or an
+  `AsyncIterable<SDKUserMessage>` for a live session that stays open across turns. Claunes always uses the
+  iterable: one `query()` per Claunes session, pushing each user message into the iterable.
+- `SDKUserMessage` (sdk.d.ts:6655): `{ type: 'user', message: { role: 'user', content: string | ContentBlockParam[] }, parent_tool_use_id: null, session_id: string }`.
+  Attachments go in as content blocks (image or document) next to the text block.
+- Useful `Options` (sdk.d.ts: Options type): `cwd`, `env`, `pathToClaudeCodeExecutable`, `canUseTool`,
+  `includePartialMessages`, `permissionMode`, `model`, `resume`, `sessionId`, `forkSession`, `settings`,
+  `settingSources`, `abortController`, `stderr`, `title`, `maxTurns`, `persistSession`, `onUserDialog`.
+- `Query` methods (sdk.d.ts:2974 onward): `interrupt()`, `setPermissionMode(mode)`, `setModel(model?)`,
+  `supportedModels()`, `supportedCommands()`, `accountInfo()`, `initializationResult()`, `close()`.
+- `initializationResult()` resolves with `commands`, `agents`, `models`, `account` (AccountInfo, sdk.d.ts:23:
+  `email?`, `organization?`, `subscriptionType?`, `apiProvider?`), `output_style`.
+
+## env option
+
+`options.env` REPLACES the child environment; nothing is merged from `process.env` (sdk.d.ts:1724, docs
+"Options" table). Build it with `buildSessionEnv()` in `src/main/profiles/env.ts`, which sets
+`CLAUDE_CONFIG_DIR` and keeps only HOME, USER, PATH, SHELL and a few locale variables.
+
+## Auth precedence (docs: authentication)
+
+Above the subscription login, in order: cloud provider variables (`CLAUDE_CODE_USE_BEDROCK|VERTEX|FOUNDRY`),
+`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, `apiKeyHelper` (a settings key), `CLAUDE_CODE_OAUTH_TOKEN`,
+Anthropic profiles (`ANTHROPIC_PROFILE`, federation variables). The env builder scrubs all variables.
+`apiKeyHelper` cannot be scrubbed from the env: the health check reads the resolved settings and warns.
+
+Keychain: on macOS the login lives in the Keychain, keyed to the config dir. Item "Claude Code-credentials"
+for the plain default, "Claude Code-credentials-<hash>" for each `CLAUDE_CONFIG_DIR`. `~/.claude` is logged
+in only with `CLAUDE_CONFIG_DIR=$HOME/.claude` set (decision 41).
+
+## CLI commands Claunes runs (bundled binary, with the profile env)
+
+| Purpose | Command | Output |
+|---|---|---|
+| Account check | `claude auth status --json` | `{ loggedIn, authMethod ('claude.ai' or 'none'), apiProvider, configDirectory, projectsDirectory, email?, orgName?, subscriptionType?, loginExpiresAt? }` |
+| Login | `claude auth login --claudeai` (also `--email <email>` to prefill) | Opens the browser; exits when done |
+| Logout | `claude auth logout` | |
+| Servers | `claude mcp list` (human text), `claude mcp get <name>` | Text; parse names from `list` lines "name: ..." or read the config file (below) |
+| Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json` |
+| Version | `claude --version` | `2.1.318 (Claude Code)` |
+
+`auth login` needs a TTY-less run to still open the browser; spawn it with the session env and no stdin.
+If it waits for a pasted code, Claunes shows the stdout to the user (slice 03).
+
+## Config files per config dir
+
+| Path | Content | Claunes |
+|---|---|---|
+| `<dir>/.credentials.json` or Keychain | login | never read, never linked |
+| `<dir>/.claude.json` (when CLAUDE_CONFIG_DIR is set), `~/.claude.json` (when unset) | user-scope MCP servers under `mcpServers`, per-project trust under `projects`, account state | read for MCP names only; never written except through `claude mcp` |
+| `<dir>/settings.json` | user settings, incl. `env`, `permissions`, `hooks`, `enabledPlugins`, `cleanupPeriodDays` | linkable (decision 11); written only by decision 31 |
+| `<dir>/skills`, `agents`, `commands`, `plugins`, `CLAUDE.md` | linkable | symlink whole entries (verified: skills, commands and agents load through whole-folder links and item links; plugin installs keep the links) |
+| `<dir>/projects/<slug>/<session>.jsonl` | transcripts | read and copied by the archive; never modified |
+| `<dir>/projects/<slug>/<session>/subagents/*.jsonl`, `tool-results/`, `mcp-tasks/` | per-session extras | copied with the session |
+
+Project slug = the absolute project path with every `/` and `.` replaced by `-` (observed:
+`/Users/waldo/SourceCode/Community/waldo.Claunes` → `-Users-waldo-SourceCode-Community-waldo-Claunes`).
+Not spec, so slice 09 resolves the project path from the `cwd` field inside the transcript, not from the slug.
+
+`cleanupPeriodDays`: default 30, "any file" scope, background sweep at session start, minimum 1 (docs: settings
+reference). On waldo's Mac 1,040 transcripts older than 30 days survive with no setting: unexplained, so the
+archive never assumes either behaviour.
+
+## Message shapes the session manager reads
+
+`SDKMessage` union (sdk.d.ts:5644). The manager handles these and ignores the rest by `type`/`subtype`:
+
+| Message | Fields used | Chat event |
+|---|---|---|
+| `system` / `init` (sdk.d.ts:6310) | `session_id`, `model`, `tools`, `claude_code_version`, `mcp_servers` | `session_init` |
+| `stream_event` (sdk.d.ts:5805), only with `includePartialMessages: true` | `event.type === 'content_block_delta'`, `event.index`, `event.delta.type` (`text_delta` or `thinking_delta`), `event.delta.text` / `.thinking` | `text_delta`, `thinking_delta` |
+| `assistant` (sdk.d.ts:3737) | `message.id`, `message.model`, `message.content[]` blocks of type `text`, `thinking`, `tool_use` | `assistant_message` (replaces deltas of the same message id) |
+| `user` with `tool_result` blocks (sdk.d.ts:6655) | `message.content[].tool_use_id`, `.content` (string or blocks), `.is_error` | `tool_result` |
+| `result` success (sdk.d.ts:6070) | `num_turns`, `total_cost_usd`, `duration_ms` | `turn_result` success, status `turn_finished` |
+| `result` error (sdk.d.ts:5996) | `subtype`, `errors[]`, `is_error` | `turn_result` failure, status `turn_failed` |
+| `system` / `session_state_changed` (sdk.d.ts:6237) | `state: 'idle' | 'running' | 'requires_action'` | informational only; the manager's own state machine is the source of truth |
+| `system` / `status` (sdk.d.ts:6292) | `permissionMode?` | updates the summary's permission mode |
+
+Messages from subagents carry `parent_tool_use_id !== null`; render them inside the parent tool card (slice 07),
+collapsed.
+
+## Permissions and questions
+
+- `canUseTool(toolName, input, options)` (sdk.d.ts:228): `options.signal`, `options.suggestions?`
+  (`PermissionUpdate[]`), `options.blockedPath?`, `options.decisionReason?`, `options.toolUseID?`.
+- Return `PermissionResult` (sdk.d.ts:2616): `{ behavior: 'allow', updatedInput?, updatedPermissions? }` or
+  `{ behavior: 'deny', message, interrupt? }`.
+- "Allow for this session": return `updatedPermissions: options.suggestions` filtered to
+  `destination === 'session'` (decision 21). Never pass `userSettings`, `projectSettings` or `localSettings`.
+- `AskUserQuestion` arrives through `canUseTool` with `toolName === 'AskUserQuestion'` and
+  `input.questions[]` (each: `question`, `header`, `options[{label, description}]`, `multiSelect`). Answer with
+  `{ behavior: 'allow', updatedInput: { ...input, answers: { [question]: 'label' } } }` (docs: user-input).
+  Verify the exact `answers` shape in slice 06 with one real call and record it here.
+- Deny with a note: `{ behavior: 'deny', message: note }`; the model sees the message.
+- Permission modes (sdk.d.ts:2593): `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.
+  Claunes never offers `bypassPermissions`.
+
+## Session files and the SDK session API
+
+- `listSessions({ dir?, limit?, offset? })` (sdk.d.ts:1151) and `getSessionInfo(id)` return `SDKSessionInfo`
+  (sdk.d.ts:6195): `sessionId`, `summary`, `lastModified`, `fileSize?`, `customTitle?`, `firstPrompt?`, `gitBranch?`.
+  They read the config dir of the current process env, so call them with `CLAUDE_CONFIG_DIR` set per profile,
+  or parse transcripts directly (slice 10 parses; it must not depend on the SDK reading the right dir).
+- `getSessionMessages(id, { dir? })` (sdk.d.ts:936) returns `SessionMessage[]`: `type`, `uuid`, `session_id`, `message`, `parent_tool_use_id`.
+- `renameSession(id, title, { dir? })` (sdk.d.ts:3382) appends a `custom-title` line to the transcript.
+
+## Transcript JSONL (observed on a 2.1.318 session)
+
+One JSON object per line. `type` values seen: `user`, `assistant`, `system`, `attachment`, `queue-operation`,
+`custom-title`, `last-prompt`, `agent-name`, `tools-used`, `file-history-snapshot`, `file-history-delta`,
+`api-request`, `api-request-blob`, `api-request-shape`, `atis-latch`.
+Fields of `user` and `assistant` lines: `uuid`, `parentUuid`, `sessionId`, `timestamp`, `cwd`, `gitBranch`,
+`version`, `isSidechain`, `message` (the API message: `role`, `content`), plus for user lines `toolUseResult`
+when the content is a tool result. The first `user` line with `isSidechain: false` and string content is the
+first prompt. `custom-title` lines carry `customTitle`. Unknown types must be ignored, not rejected.
+
+## Settings precedence (docs: settings)
+
+Managed > `--settings` / SDK `settings` option > project local > shared project > user. A session-level
+`settings` override with `env.CLAUDE_CODE_ENABLE_TELEMETRY = '0'` stopped the OTel export that user settings
+enabled (phase 0 probe). `permissions.allow` lists merge across files.
