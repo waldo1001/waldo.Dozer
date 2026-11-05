@@ -18,8 +18,8 @@ at the same time in its own worktree; stay inside the files your slice owns.
 5. `CLAUDE.md` of the repo.
 
 Pick the slice: the argument names it; otherwise take the first `todo` row in `STATUS.md` whose dependencies are
-`done`. Set your row to `in progress (<your session name>)` and commit that one-line change first, so parallel
-sessions do not take the same slice.
+`done`. If you picked it yourself, set your row to `in progress (<your session name>)` and push that one-line change
+first, so parallel sessions do not take the same slice. If you were assigned a slice, skip this.
 
 ## 2. Red
 
@@ -41,7 +41,7 @@ it. Do this at least once per slice; name the mutation in the commit message bod
 ## 5. Smoke
 
 Run the spec's smoke section against the built app with `CLAUNES_HOME` pointing at a scratch folder:
-`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh 9333`, then drive it through the DevTools protocol
+`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh <port>` (use the port you were assigned, or 9333), then drive it through the DevTools protocol
 (`scripts/read-window.mjs` reads text; for calls, connect to the page's WebSocket and `Runtime.evaluate` an
 `await window.claunes.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
 The real `~/.claude` may be read through the default profile; never log in, log out, sync MCP servers into it, or
@@ -59,14 +59,15 @@ A stopped slice is marked `blocked (<reason>)` in `STATUS.md` and committed.
 
 ## 7. Land (decision 43: straight to main, for now)
 
-1. `git fetch origin && git rebase origin/main` (or merge when the rebase conflicts on a shared index file; resolve
-   by keeping both sides' lines in order).
-2. `npm test && npm run typecheck && npm run build` on the rebased tree.
-3. Update `docs/slices/STATUS.md` (your row: `done (<short sha>)`), `README.md` (what the app does now and what to
-   try), and append any decision you had to take to `DECISIONS.md` (only ones the spec explicitly told you to record).
-4. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation, and the smoke result.
-5. If you are in a worktree, merge into main locally (`git checkout main && git merge --ff-only slice/NN` when
-   possible) and push main. Never force-push.
+1. Update `docs/slices/STATUS.md` (your row: `done`), `README.md` (what the app does now and what to try), and append
+   any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the
+   mutation and the smoke result.
+2. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files
+   are normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`,
+   `README.md`, `package.json`). For `package-lock.json`, take main's version and run `npm install`.
+3. `npm test && npm run typecheck && npm run build` on the rebased tree.
+4. `git push origin HEAD:main`. If it is rejected because main moved, repeat from step 2. Never force-push.
+   Do not check out main: in a worktree it is checked out elsewhere.
 
 ## 8. Final message
 
