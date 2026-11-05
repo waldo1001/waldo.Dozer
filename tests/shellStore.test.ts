@@ -92,3 +92,38 @@ describe('sortedProfiles and sortedAccounts', () => {
     expect(sortedAccounts([makeAccount({ id: 'c', label: 'Test-C' }), makeAccount({ id: 'b', label: 'test-b' })]).map((a) => a.id)).toEqual(['b', 'c'])
   })
 })
+
+describe('session filter', () => {
+  it('starts as null', () => {
+    expect(initialShellState.sessionFilter).toBeNull()
+  })
+
+  it('filterSessions sets it and select keeps it', () => {
+    let state = loaded()
+    state = shellReducer(state, { type: 'filterSessions', filter: { kind: 'account', accountId: 'a' } })
+    state = shellReducer(state, { type: 'select', route: { kind: 'session', sessionId: 'x' } })
+    expect(state.sessionFilter).toEqual({ kind: 'account', accountId: 'a' })
+  })
+
+  it('filterSessions(null) clears it', () => {
+    let state = shellReducer(loaded(), { type: 'filterSessions', filter: { kind: 'profile', profileId: 'p' } })
+    state = shellReducer(state, { type: 'filterSessions', filter: null })
+    expect(state.sessionFilter).toBeNull()
+  })
+
+  it('loaded without account a clears an account filter on a', () => {
+    const state = shellReducer(loaded(), { type: 'filterSessions', filter: { kind: 'account', accountId: 'a' } })
+    expect(shellReducer(state, { type: 'loaded', accounts: [makeAccount({ id: 'b' })], profiles: [] }).sessionFilter).toBeNull()
+  })
+
+  it('loaded without profile p clears a profile filter on p', () => {
+    const state = shellReducer(loaded(), { type: 'filterSessions', filter: { kind: 'profile', profileId: 'p' } })
+    expect(shellReducer(state, { type: 'loaded', accounts: state.accounts, profiles: [] }).sessionFilter).toBeNull()
+  })
+
+  it('loaded with both keeps the filter object', () => {
+    const filter = { kind: 'account', accountId: 'a' } as const
+    const state = shellReducer(loaded(), { type: 'filterSessions', filter })
+    expect(shellReducer(state, { type: 'loaded', accounts: state.accounts, profiles: state.profiles }).sessionFilter).toBe(filter)
+  })
+})
