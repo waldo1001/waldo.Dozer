@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_NOTIFICATION_PREFS, loadNotificationPrefs, planNotification } from '../src/main/overview/notifications'
+import { setVisibleSessions, viewedIdFor } from '../src/main/overview/viewed'
 import { summary } from './overviewHelpers'
 
 const prefs = DEFAULT_NOTIFICATION_PREFS
@@ -26,6 +27,15 @@ describe('planNotification (decision 23)', () => {
   it('nothing for the session in view', () => {
     expect(planNotification(summary({ status: 'working' }), summary({ status: 'waiting', waitingKind: 'permission' }), 's1', prefs)).toBeNull()
     expect(planNotification(summary({ status: 'working' }), summary({ status: 'waiting', waitingKind: 'permission' }), 'other', prefs)).not.toBeNull()
+  })
+
+  it('nothing for either of two visible sessions (slice 21a), but a banner for a session that is not visible', () => {
+    const working = summary({ status: 'working' })
+    const waiting = summary({ status: 'waiting', waitingKind: 'permission' })
+    setVisibleSessions(['s1', 's2'])
+    expect(planNotification(working, waiting, viewedIdFor('s1'), prefs)).toBeNull()
+    setVisibleSessions(['s2'])
+    expect(planNotification(working, waiting, viewedIdFor('s1'), prefs)).not.toBeNull()
   })
 
   it('nothing for changes that are not a new need: still waiting, stopped by the user, new sessions, sessions from outside', () => {

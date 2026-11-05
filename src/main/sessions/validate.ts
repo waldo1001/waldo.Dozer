@@ -15,6 +15,18 @@ export function parseId(value: unknown, what = 'id'): string {
   return value
 }
 
+/** Slice 21a: a list of at most `max` session ids (the sessions on screen), each valid by `parseId`. */
+export function parseIdList(value: unknown, max = 8, what = 'session ids'): string[] {
+  if (!Array.isArray(value) || value.length > max) throw new Error(`Invalid ${what}`)
+  return value.map((item) => {
+    try {
+      return parseId(item)
+    } catch {
+      throw new Error(`Invalid ${what}`)
+    }
+  })
+}
+
 export function parseText(value: unknown, what = 'text'): string {
   if (typeof value !== 'string' || value.length > MAX_TEXT_LENGTH) throw new Error(`Invalid ${what}`)
   return value

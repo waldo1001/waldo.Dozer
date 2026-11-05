@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { dockBadgeText } from './dockBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
 import { QuitGuard, type QuitGuardDeps } from './quitGuard'
-import { getViewedSession } from './viewed'
+import { viewedIdFor } from './viewed'
 
 let guard: QuitGuard | undefined
 
@@ -54,7 +54,7 @@ export function startOverview(deps: OverviewDeps): void {
   }
   refreshBadge()
   onSessionSummary((next) => {
-    const plan = planNotification(known.get(next.id), next, getViewedSession(), prefs)
+    const plan = planNotification(known.get(next.id), next, viewedIdFor(next.id), prefs)
     known.set(next.id, next)
     refreshBadge()
     if (plan) show(plan, deps)

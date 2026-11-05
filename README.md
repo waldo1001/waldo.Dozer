@@ -230,6 +230,8 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
 - Notifications (decision 23): waiting = banner with sound, finished and error = silent banner, nothing for the session in view (the
   window must be focused). Optional switches in `<home>/notifications.json`: `{"enabled":true,"waiting":true,"finished":true,"error":true}`.
   The dock badge counts waiting sessions only.
+  Slice 21a: `api.sessions.setVisible(ids)` reports every session on screen (at most 8, for the later two-pane view); none of them
+  notifies. `setViewed(id)` is the one-session form. No screen uses `setVisible` until slice 21b.
 - Out of usage, continue on another account (decision 90, slices 22a and 22b): a `rate_limit_event` with
   `status: 'rejected'` sets `usageLimit` on the session, writes one notice per turn (`Out of usage: 5-hour limit, resets at 14:05. ...`)
   and puts it in Needs me after the waiting ones. `sessions.handoverPreview(id)` and `sessions.continueOnAccount(id, profileId)`

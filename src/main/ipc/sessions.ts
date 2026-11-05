@@ -2,8 +2,8 @@ import { statSync } from 'node:fs'
 import { dialog } from 'electron'
 import { projectsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
-import { setViewedSession } from '../overview/viewed'
-import { parseAnswer, parseAttachments, parseId, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
+import { setViewedSession, setVisibleSessions } from '../overview/viewed'
+import { parseAnswer, parseAttachments, parseId, parseIdList, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
 import { spacesService } from '../spaces/instance'
@@ -46,6 +46,7 @@ export function registerSessions(): void {
     events: async (id) => sessionManager().events(parseId(id)),
     // Slice 08
     setViewed: async (id) => setViewedSession(id === null ? null : parseId(id)),
+    setVisible: async (ids) => setVisibleSessions(parseIdList(ids)),
     confirmQuit: async () => getQuitGuard().confirm(),
     cancelQuit: async () => getQuitGuard().cancel(),
     recentProjects: async () =>

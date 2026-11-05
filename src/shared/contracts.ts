@@ -408,6 +408,12 @@ export interface ClaunesApi {
     events(id: SessionId): Promise<ChatEvent[]>
     /** Slice 08, decision 23: the session the user is looking at (null: none, or the window is in the background). It gets no notifications. */
     setViewed(id: SessionId | null): Promise<void>
+    /**
+     * Slice 21 (decision 99): the sessions on screen right now, both panes of a split (at most 8). None of them gets a
+     * notification (decision 23). `setViewed(id)` is kept and equals `setVisible(id === null ? [] : [id])`. An empty list means
+     * "nothing is viewed" (window in the background, no workspace open).
+     */
+    setVisible(ids: SessionId[]): Promise<void>
     /** Slice 08, decision 22: the quit dialog was confirmed; interrupts every working session, marks it resumable, then quits. */
     confirmQuit(): Promise<void>
     /** Slice 08: the quit dialog was dismissed; the next quit asks again. */
