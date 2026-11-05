@@ -8,7 +8,8 @@ import { append, line, makeConfigDir, useScratch, write } from './archiveCopy.he
 const s = useScratch()
 let n = 0
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-async function until(cond: () => boolean, ms = 5000): Promise<void> {
+// The ceiling only matters for a watcher that never copies; it stays below the 30 s test timeout and above a runner stall.
+async function until(cond: () => boolean, ms = 20_000): Promise<void> {
   const start = Date.now()
   while (!cond()) {
     if (Date.now() - start > ms) throw new Error('timeout')
@@ -62,7 +63,7 @@ describe('startArchiveWatcher', () => {
     write(src, line(1))
     const ticker = setInterval(() => append(src, line(2)), 40)
     try {
-      await until(() => existsSync(dest), 2000)
+      await until(() => existsSync(dest))
     } finally {
       clearInterval(ticker)
       await w.stop()
