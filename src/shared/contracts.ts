@@ -119,10 +119,11 @@ export type PermissionAnswer =
 /** Content shown in the chat, normalized from SDK messages. Extend with new `type`s; keep existing ones. */
 export type ChatEvent =
   | { type: 'user_message'; id: string; text: string; attachments: string[]; at: IsoDate }
-  | { type: 'text_delta'; messageId: string; blockIndex: number; text: string }
-  | { type: 'thinking_delta'; messageId: string; blockIndex: number; text: string }
-  | { type: 'assistant_message'; messageId: string; blocks: ContentBlock[]; model: string; at: IsoDate }
-  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; at: IsoDate }
+  /** `parentToolUseId` (slice 06, add-only): set on events from a subagent; render them inside that tool card, collapsed. */
+  | { type: 'text_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }
+  | { type: 'thinking_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }
+  | { type: 'assistant_message'; messageId: string; blocks: ContentBlock[]; model: string; at: IsoDate; parentToolUseId?: string | null }
+  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; at: IsoDate; parentToolUseId?: string | null }
   | { type: 'permission_request'; request: PermissionRequest }
   | { type: 'permission_resolved'; requestId: string; answer: PermissionAnswer }
   | { type: 'status'; status: SessionStatus; waitingKind: WaitingKind | null; at: IsoDate }

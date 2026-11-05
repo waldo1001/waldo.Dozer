@@ -5,12 +5,13 @@
 import { registerAuth } from './auth'
 import { registerDiagnostics } from './diagnostics'
 import { registerMcp } from './mcp'
+import { registerSessions } from './sessions'
 
 export function registerAllIpc(): void {
   registerDiagnostics()
   // slice 02: registerProfiles()
   registerAuth()
   registerMcp()
-  // slice 06: registerSessions()
+  registerSessions()
   // slice 10: registerArchive()
 }

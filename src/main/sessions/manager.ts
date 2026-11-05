@@ -1,0 +1,470 @@
+import { randomUUID } from 'node:crypto'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import {
+  PERMISSION_MODES,
+  type ChatEvent,
+  type ClaunesEvents,
+  type NewSessionRequest,
+  type PermissionAnswer,
+  type PermissionMode,
+  type PermissionRequest,
+  type Profile,
+  type ProfileId,
+  type SessionId,
+  type SessionSummary,
+  type WaitingKind
+} from '../../shared/contracts'
+import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
+import { log } from '../platform/log'
+import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
+import { PromptQueue, userMessage } from './input'
+import { PermissionBroker } from './permissions'
+import type { SessionRepository } from './repository'
+import type { SdkClient, SdkQueryHandle } from './sdkClient'
+import { createTranslateContext, permissionModeOf, translate, type TranslateContext } from './translate'
+
+export interface SessionManagerDeps {
+  sdk: SdkClient
+  getProfile(id: ProfileId): Profile
+  repository: SessionRepository
+  emit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void
+  loginShellPath?: () => Promise<string | undefined>
+  /** bundledClaudePath() */
+  claudePath: string
+  now?: () => Date
+}
+
+interface LiveSession {
+  summary: SessionSummary
+  /** In-memory event log, replayed to a renderer that (re)opens the session. */
+  events: ChatEvent[]
+  /** The current SDK run; null while no process exists (before start, after done or quit, after the stream ended). */
+  run: SdkQueryHandle | null
+  queue: PromptQueue
+  abort: AbortController
+  translateContext: TranslateContext
+  /** Error results still to come from turns we interrupted; they must not end a later turn. */
+  staleResults: number
+  launching: Promise<void> | undefined
+}
+
+const TITLE_LENGTH = 80
+const INTERRUPT_TIMEOUT_MS = 3000
+
+const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
+
+function assertOffered(mode: PermissionMode): void {
+  if (!(PERMISSION_MODES as readonly string[]).includes(mode)) throw new Error(`Unknown permission mode ${mode}`)
+  // docs/SDK-FACTS.md: Claunes never offers bypassPermissions.
+  if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Claunes')
+}
+
+function firstMessageTitle(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, TITLE_LENGTH)
+}
+
+export class SessionManager {
+  private readonly sessions = new Map<SessionId, LiveSession>()
+  private readonly broker: PermissionBroker
+
+  constructor(private readonly deps: SessionManagerDeps) {
+    this.broker = new PermissionBroker({
+      now: () => this.now(),
+      onRequested: (request) => this.onPermissionRequested(request),
+      onAborted: (request) => this.onPermissionAborted(request)
+    })
+  }
+
+  // ---- queries ----
+
+  list(): SessionSummary[] {
+    return this.deps.repository.list()
+  }
+
+  events(id: SessionId): ChatEvent[] {
+    return [...(this.sessions.get(id)?.events ?? [])]
+  }
+
+  isProfileBusy(profileId: ProfileId): boolean {
+    return [...this.sessions.values()].some((s) => s.summary.profileId === profileId && isBusy(s.summary.status))
+  }
+
+  // ---- commands ----
+
+  async start(request: NewSessionRequest): Promise<SessionSummary> {
+    const profile = this.deps.getProfile(request.profileId)
+    const permissionMode = request.permissionMode ?? profile.defaultPermissionMode ?? 'default'
+    assertOffered(permissionMode)
+    const id = request.resumeSessionId ?? randomUUID()
+    if (this.sessions.has(id)) throw new Error(`Session ${id} is already open`)
+    const first = userMessage(id, request.firstMessage, request.attachments ?? [])
+
+    const live: LiveSession = {
+      summary: {
+        id,
+        profileId: profile.id,
+        projectPath: request.projectPath,
+        title: firstMessageTitle(request.firstMessage),
+        titleSource: 'first_message',
+        origin: 'claunes',
+        status: 'idle',
+        waitingKind: null,
+        unread: false,
+        needsMeSince: null,
+        model: request.model ?? profile.defaultModel ?? null,
+        permissionMode,
+        startedAt: this.now().toISOString(),
+        endedAt: null,
+        turns: 0
+      },
+      events: [],
+      run: null,
+      queue: new PromptQueue(),
+      abort: new AbortController(),
+      translateContext: createTranslateContext(),
+      staleResults: 0,
+      launching: undefined
+    }
+    this.sessions.set(id, live)
+    try {
+      await this.launch(live, request.resumeSessionId !== undefined)
+    } catch (error) {
+      this.sessions.delete(id)
+      throw error
+    }
+    this.beginTurn(live, request.firstMessage, request.attachments ?? [], first)
+    return { ...live.summary }
+  }
+
+  async send(id: SessionId, text: string, attachments: string[] = []): Promise<void> {
+    const live = this.require(id)
+    transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
+    const message = userMessage(id, text, attachments)
+    if (!live.run) await this.ensureRun(live)
+    this.beginTurn(live, text, attachments, message)
+  }
+
+  async answer(id: SessionId, requestId: string, answer: PermissionAnswer): Promise<void> {
+    const live = this.require(id)
+    const request = this.broker.get(requestId)
+    if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
+    this.broker.answer(requestId, answer)
+    this.append(live, { type: 'permission_resolved', requestId, answer })
+    this.afterRequestsChanged(live)
+  }
+
+  async stop(id: SessionId): Promise<void> {
+    const live = this.require(id)
+    if (!isBusy(live.summary.status)) return
+    this.denyPending(live, 'Interrupted by the user')
+    live.staleResults += 1
+    try {
+      await live.run?.interrupt()
+    } catch (error) {
+      log('warn', 'sessions', 'interrupt failed', { sessionId: id, error: String(error) })
+    }
+    if (canTransition(live.summary.status, 'interrupt')) {
+      this.apply(live, 'interrupt')
+      live.summary.needsMeSince = null
+    }
+    this.publish(live)
+  }
+
+  async markDone(id: SessionId): Promise<void> {
+    const live = this.require(id)
+    this.apply(live, 'mark_done') // throws while working or waiting
+    this.closeRun(live)
+    live.summary.endedAt = this.now().toISOString()
+    live.summary.unread = false
+    live.summary.needsMeSince = null
+    this.publish(live)
+  }
+
+  async markRead(id: SessionId): Promise<void> {
+    const live = this.require(id)
+    live.summary.unread = false
+    if (live.summary.status !== 'waiting') live.summary.needsMeSince = null
+    this.publish(live)
+  }
+
+  async rename(id: SessionId, title: string): Promise<void> {
+    const live = this.require(id)
+    live.summary.title = title
+    live.summary.titleSource = 'manual'
+    this.publish(live)
+  }
+
+  async setModel(id: SessionId, model: string | null): Promise<void> {
+    const live = this.require(id)
+    await live.run?.setModel(model ?? undefined)
+    live.summary.model = model
+    this.publish(live)
+  }
+
+  async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+    assertOffered(mode)
+    const live = this.require(id)
+    await live.run?.setPermissionMode(mode)
+    live.summary.permissionMode = mode
+    this.publish(live)
+  }
+
+  /** Decision 22: interrupts every working or waiting session and marks it interrupted; closes every live run. */
+  async quitAll(): Promise<void> {
+    await Promise.allSettled(
+      [...this.sessions.values()].map(async (live) => {
+        if (isBusy(live.summary.status)) {
+          this.denyPending(live, 'The app is quitting')
+          const run = live.run
+          if (run) {
+            await Promise.race([
+              run.interrupt().catch((error: unknown) => log('warn', 'sessions', 'interrupt on quit failed', { sessionId: live.summary.id, error: String(error) })),
+              new Promise((resolve) => setTimeout(resolve, INTERRUPT_TIMEOUT_MS))
+            ])
+          }
+          this.apply(live, 'app_quit')
+          live.summary.needsMeSince = null
+        }
+        this.closeRun(live)
+        this.publish(live)
+      })
+    )
+  }
+
+  // ---- running a query ----
+
+  private ensureRun(live: LiveSession): Promise<void> {
+    live.launching ??= this.launch(live, true).finally(() => {
+      live.launching = undefined
+    })
+    return live.launching
+  }
+
+  private async launch(live: LiveSession, resume: boolean): Promise<void> {
+    const { summary } = live
+    const profile = this.deps.getProfile(summary.profileId)
+    let loginShellPath: string | undefined
+    try {
+      loginShellPath = await this.deps.loginShellPath?.()
+    } catch (error) {
+      log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
+    }
+    const env = buildSessionEnv({ base: process.env, configDir: profile.configDir, loginShellPath })
+    const queue = new PromptQueue()
+    const abort = new AbortController()
+    const options: Options = {
+      cwd: summary.projectPath,
+      env,
+      pathToClaudeCodeExecutable: this.deps.claudePath,
+      includePartialMessages: true,
+      permissionMode: summary.permissionMode,
+      model: summary.model ?? undefined,
+      settings: sessionSettingsOverride(profile) as Options['settings'],
+      canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),
+      abortController: abort,
+      stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
+      ...(resume ? { resume: summary.id } : { sessionId: summary.id })
+    }
+    const run = this.deps.sdk.start({ prompt: queue, options })
+    live.run = run
+    live.queue = queue
+    live.abort = abort
+    live.translateContext = createTranslateContext()
+    void this.pump(live, run)
+  }
+
+  private async pump(live: LiveSession, run: SdkQueryHandle): Promise<void> {
+    try {
+      for await (const message of run.messages) {
+        if (live.run !== run) continue // a closed or replaced run: ignore what it still says
+        try {
+          this.handleMessage(live, message)
+        } catch (error) {
+          log('error', 'sessions', 'failed to handle a message', { sessionId: live.summary.id, error: String(error) })
+        }
+      }
+    } catch (error) {
+      if (live.run === run) this.notice(live, 'error', `Claude Code stopped: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (live.run !== run) return
+    live.run = null
+    live.queue.close()
+    this.denyPending(live, 'The Claude Code process ended')
+    const before = live.summary.status
+    this.apply(live, 'process_exited')
+    if (before !== live.summary.status) {
+      live.summary.needsMeSince = null
+      this.notice(live, 'error', 'The Claude Code process ended before the turn finished.')
+    }
+    this.publish(live)
+  }
+
+  private handleMessage(live: LiveSession, message: Parameters<typeof translate>[0]): void {
+    const mode = permissionModeOf(message)
+    if (mode && mode !== live.summary.permissionMode) {
+      live.summary.permissionMode = mode
+      this.publish(live)
+    }
+    for (const event of translate(message, live.translateContext, () => this.now())) {
+      if (event.type === 'turn_result') this.onTurnResult(live, event)
+      else this.append(live, event)
+    }
+  }
+
+  private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
+    this.append(live, event)
+    this.denyPending(live, 'The turn ended')
+    if (!event.success && live.staleResults > 0) {
+      live.staleResults -= 1 // the aftermath of an interrupt we already handled in stop()
+      return
+    }
+    if (event.success) live.staleResults = 0
+    const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
+    if (!canTransition(live.summary.status, kind)) return
+    this.apply(live, kind)
+    live.summary.turns += 1
+    if (event.success) {
+      live.summary.unread = true
+      live.summary.needsMeSince = this.now().toISOString()
+    } else {
+      live.summary.needsMeSince = null
+    }
+    this.publish(live)
+  }
+
+  private beginTurn(live: LiveSession, text: string, attachments: string[], message: ReturnType<typeof userMessage>): void {
+    this.apply(live, 'send')
+    live.summary.unread = false
+    live.summary.needsMeSince = null
+    live.summary.endedAt = null
+    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments, at: this.now().toISOString() })
+    live.queue.push(message)
+    this.publish(live)
+  }
+
+  private closeRun(live: LiveSession): void {
+    const run = live.run
+    live.run = null
+    live.queue.close()
+    if (run) {
+      try {
+        run.close()
+      } catch (error) {
+        log('warn', 'sessions', 'close failed', { sessionId: live.summary.id, error: String(error) })
+      }
+    }
+  }
+
+  // ---- permissions ----
+
+  private onPermissionRequested(request: PermissionRequest): void {
+    const live = this.sessions.get(request.sessionId)
+    if (!live || (live.summary.status !== 'working' && live.summary.status !== 'waiting')) {
+      // Nobody can answer a request of a session that is not running; deny it so the SDK is not left hanging.
+      queueMicrotask(() => {
+        try {
+          this.broker.answer(request.id, { kind: 'deny', note: 'The session is not running' })
+        } catch {
+          // already gone
+        }
+      })
+      return
+    }
+    this.append(live, { type: 'permission_request', request })
+    if (live.summary.status === 'working') {
+      this.apply(live, 'permission_requested')
+      live.summary.needsMeSince = this.now().toISOString()
+    }
+    live.summary.waitingKind = this.waitingKindOf(live)
+    this.publish(live)
+  }
+
+  private onPermissionAborted(request: PermissionRequest): void {
+    const live = this.sessions.get(request.sessionId)
+    if (!live) return
+    this.append(live, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'deny', note: 'Cancelled' } })
+    this.afterRequestsChanged(live)
+  }
+
+  private denyPending(live: LiveSession, reason: string): void {
+    for (const request of this.broker.cancelAll(live.summary.id, reason)) {
+      this.append(live, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'deny', note: reason } })
+    }
+  }
+
+  /** After an answer or abort: back to working when nothing is pending, otherwise keep waiting on the oldest request. */
+  private afterRequestsChanged(live: LiveSession): void {
+    if (live.summary.status === 'waiting') {
+      if (this.broker.pending(live.summary.id).length === 0) {
+        this.apply(live, 'permission_answered')
+        live.summary.needsMeSince = null
+      } else {
+        live.summary.waitingKind = this.waitingKindOf(live)
+      }
+    }
+    this.publish(live)
+  }
+
+  private waitingKindOf(live: LiveSession): WaitingKind {
+    const oldest = this.broker.pending(live.summary.id)[0]
+    return oldest?.toolName === 'AskUserQuestion' ? 'question' : 'permission'
+  }
+
+  // ---- state helpers ----
+
+  /** Runs the state machine; keeps `waitingKind` consistent with the new status. Throws InvalidTransition. */
+  private apply(live: LiveSession, event: SessionEvent): void {
+    const to = transition(live.summary.status, event)
+    live.summary.status = to
+    if (to !== 'waiting') live.summary.waitingKind = null
+    // The `status` chat event is appended in publish(), once waitingKind is final.
+  }
+
+  private append(live: LiveSession, event: ChatEvent): void {
+    if (event.type === 'assistant_message') {
+      // The full message replaces the streamed deltas of the same message.
+      live.events = live.events.filter(
+        (e) => !((e.type === 'text_delta' || e.type === 'thinking_delta') && e.messageId === event.messageId && (e.parentToolUseId ?? null) === (event.parentToolUseId ?? null))
+      )
+    }
+    live.events.push(event)
+    this.safeEmit('session:event', { sessionId: live.summary.id, event })
+  }
+
+  private notice(live: LiveSession, level: 'info' | 'warning' | 'error', text: string): void {
+    this.append(live, { type: 'notice', level, text, at: this.now().toISOString() })
+  }
+
+  private lastPublished = new WeakMap<LiveSession, { status: SessionSummary['status']; waitingKind: WaitingKind | null }>()
+
+  /** Writes the summary to the repository, emits it, and logs a `status` event when status or waitingKind changed. */
+  private publish(live: LiveSession): void {
+    const { status, waitingKind } = live.summary
+    const last = this.lastPublished.get(live)
+    if (!last || last.status !== status || last.waitingKind !== waitingKind) {
+      this.lastPublished.set(live, { status, waitingKind })
+      this.append(live, { type: 'status', status, waitingKind, at: this.now().toISOString() })
+    }
+    const summary = { ...live.summary }
+    this.deps.repository.upsert(summary)
+    this.safeEmit('session:summary', summary)
+  }
+
+  private safeEmit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void {
+    try {
+      this.deps.emit(event, payload)
+    } catch (error) {
+      log('error', 'sessions', 'emit failed', { event, error: String(error) })
+    }
+  }
+
+  private require(id: SessionId): LiveSession {
+    const live = this.sessions.get(id)
+    if (!live) throw new Error(`Unknown session ${id}`)
+    return live
+  }
+
+  private now(): Date {
+    return this.deps.now?.() ?? new Date()
+  }
+}
