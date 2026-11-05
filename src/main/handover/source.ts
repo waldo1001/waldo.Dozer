@@ -31,14 +31,16 @@ export interface ArchiveFileForHandover {
   archivePath: string
   version: number
   compressed: boolean
+  /** `archive_files.copied_at`: when this version was copied. `version` only orders rows of ONE `source_path`. */
+  copiedAt: string
 }
 
 /** The archived files of one session under one account (`archive_files.account_id` = the account id, decision 62). */
 export function archiveFilesForSession(cdb: ClaunesDb, sessionId: SessionId, accountId: AccountId): ArchiveFileForHandover[] {
   const rows = cdb.db
-    .prepare('SELECT source_path, archive_path, version, compressed FROM archive_files WHERE session_id = ? AND account_id = ?')
-    .all(sessionId, accountId) as { source_path: string; archive_path: string; version: number; compressed: number }[]
-  return rows.map((r) => ({ sourcePath: r.source_path, archivePath: r.archive_path, version: r.version, compressed: r.compressed === 1 }))
+    .prepare('SELECT source_path, archive_path, version, compressed, copied_at FROM archive_files WHERE session_id = ? AND account_id = ?')
+    .all(sessionId, accountId) as { source_path: string; archive_path: string; version: number; compressed: number; copied_at: string }[]
+  return rows.map((r) => ({ sourcePath: r.source_path, archivePath: r.archive_path, version: r.version, compressed: r.compressed === 1, copiedAt: r.copied_at }))
 }
 
 async function size(path: string): Promise<number | undefined> {
@@ -80,13 +82,21 @@ function relPathOf(sourcePath: string, id: SessionId): string | undefined {
 
 async function fromArchive(id: SessionId, rows: ArchiveFileForHandover[]): Promise<HandoverSource | undefined> {
   // One entry per TARGET path: a moved CLAUNES_HOME gives the same file two source paths, and two writes to one target
-  // must never be planned. The highest version wins.
-  const newest = new Map<string, ArchiveFileForHandover>()
+  // must never be planned. `version` counts per source_path (UNIQUE(source_path, version)), so versions are only compared
+  // inside one source path; between source paths the newest `copied_at` wins.
+  const latestPerSource = new Map<string, ArchiveFileForHandover>() // key: relPath + source path
   for (const row of rows) {
     const relPath = relPathOf(row.sourcePath, id)
     if (!relPath) continue
+    const key = `${relPath}\0${row.sourcePath}`
+    const known = latestPerSource.get(key)
+    if (!known || row.version > known.version) latestPerSource.set(key, row)
+  }
+  const newest = new Map<string, ArchiveFileForHandover>()
+  for (const [key, row] of latestPerSource) {
+    const relPath = key.slice(0, key.indexOf('\0'))
     const known = newest.get(relPath)
-    if (!known || row.version > known.version) newest.set(relPath, row)
+    if (!known || row.copiedAt > known.copiedAt || (row.copiedAt === known.copiedAt && row.sourcePath < known.sourcePath)) newest.set(relPath, row)
   }
   const files: HandoverFile[] = []
   for (const [relPath, row] of newest) {

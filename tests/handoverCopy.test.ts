@@ -55,7 +55,7 @@ describe('copyHandoverFiles (B11)', () => {
       summary: { id: ID, projectPath: '/tmp/p' },
       sourceAccount: undefined,
       sourceAccountId: 'A',
-      archiveFiles: () => [{ sourcePath: `/old/projects/-tmp-p/${ID}.jsonl`, archivePath: archive, version: 1, compressed: true }]
+      archiveFiles: () => [{ sourcePath: `/old/projects/-tmp-p/${ID}.jsonl`, archivePath: archive, version: 1, compressed: true, copiedAt: '2026-11-05T10:00:00.000Z' }]
     }))!
     const result = await copyHandoverFiles(source, target, sourceDir)
     const to = join(target, 'projects', '-tmp-p', `${ID}.jsonl`)

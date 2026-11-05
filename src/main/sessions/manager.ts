@@ -254,6 +254,7 @@ export class SessionManager {
     this.assertNotHandingOver(live) // a handover may have begun while the files were read
     const wasEmpty = live.summary.started === false
     if (!live.run) await this.ensureRun(live)
+    this.assertNotHandingOver(live) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
     this.beginTurn(live, text, built)
@@ -476,6 +477,8 @@ export class SessionManager {
 
     // Stop the source and wait until its stream has ended. That means the process was signalled, not that it exited, so the
     // copy reads what the transcript holds by now; a later append would only add to the source, which stays untouched.
+    // A send that was already starting a process when this began finishes that start first, so closeRun stops it too.
+    await sourceLive.launching?.catch(() => undefined)
     this.closeRun(sourceLive)
     let timer: ReturnType<typeof setTimeout> | undefined
     const timedOut = await Promise.race([

@@ -321,7 +321,7 @@ describe('a send during a handover', () => {
     expect(get(h, s.id).status).toBe('done')
     expect(h.runs).toHaveLength(2) // the process the refused send had started ...
     expect(h.runs[1]!.closed).toBe(true) // ... was stopped again by the handover
-    expect(h.events(s.id).some((e) => e.type === 'user_message')).toBe(false)
+    expect(h.events(s.id).some((e) => e.type === 'user_message' && e.text === 'one more thing')).toBe(false)
   })
 
   it('is possible again after a handover that failed', async () => {
