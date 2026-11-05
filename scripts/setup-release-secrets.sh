@@ -10,6 +10,7 @@
 # - Uploads MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER.
 # Secret values are never printed; temp files live in a 0700 dir and are shredded on exit.
 set -euo pipefail
+unset EXPORT_PASS P12_PASS   # decision 97: a password exported by the calling shell must not survive into any child
 ISSUER=${1:?usage: setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8> [repo]}
 P8=${2:?path to AuthKey_KEYID.p8 required}
 REPO=${3:-waldo1001/waldo.Claunes.Agents}

@@ -27,6 +27,14 @@ describe('scripts/setup-release-secrets.sh', () => {
     }
   })
 
+  it('unsets an inherited EXPORT_PASS / P12_PASS before the first assignment and never turns on allexport', () => {
+    const unset = lines.findIndex((l) => /^\s*unset\s+EXPORT_PASS\s+P12_PASS\b/.test(l))
+    expect(unset).toBeGreaterThanOrEqual(0)
+    const firstAssign = lines.findIndex((l) => /^\s*(EXPORT_PASS|P12_PASS)=/.test(l))
+    expect(unset).toBeLessThan(firstAssign)
+    expect(lines.filter((l) => /setopt\s+(allexport|ALL_EXPORT)\b|\bset\s+-\w*a\b/i.test(l))).toEqual([])
+  })
+
   it('keeps the two security -P calls, each documented as the exception', () => {
     const idx = script.split('\n').map((l, i) => (/\bsecurity (export|import)\b.* -P /.test(l) ? i : -1)).filter((i) => i >= 0)
     expect(idx).toHaveLength(2)
