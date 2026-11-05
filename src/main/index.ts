@@ -6,7 +6,7 @@ import { registerAllIpc } from './ipc'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
 import { endShellsOnQuit } from './terminal/quit'
-import { runningTerminalService, terminalService } from './terminal/instance'
+import { runningTerminalService } from './terminal/instance'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { getProfileStore } from './profiles/instance'
@@ -138,8 +138,9 @@ function main(): void {
       loginShellPath: loginShellPathNow
     })
     startOverview({ openWindow: createWindow })
-    // Slice 24a: a Done session ends its shell (B6.2). The service itself starts on the first attach or Run.
-    onSessionSummary((summary) => terminalService().onSummary(summary))
+    // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
+    // (which also writes the init files, B4.1), so a summary before that has nothing to end.
+    onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
     const sessionEnd = createSessionEndCopier({

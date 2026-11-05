@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -29,7 +29,7 @@ function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>) {
     initDir: join(dir, 'terminal', 'init'),
     emit: () => undefined
   })
-  return { service, configDir }
+  return { service, configDir, home, initDir: join(dir, 'terminal', 'init') }
 }
 
 /** Runs `text` through the service (retrying while the shell still starts) and returns what the shell printed until its next prompt. */
@@ -64,7 +64,7 @@ async function ready(service: TerminalService): Promise<void> {
 
 describe('the account survives the user rc files (T7, T8)', () => {
   it('zsh: .zshrc exports are undone, CLAUDE_CONFIG_DIR is the account dir, a manual export is undone at the next prompt', async () => {
-    const { service, configDir } = start('/bin/zsh', {
+    const { service, configDir, home, initDir } = start('/bin/zsh', {
       '.zshrc': 'export ANTHROPIC_API_KEY=leak-1234\nexport CLAUDE_CONFIG_DIR=/tmp/other\nexport CLAUDE_CODE_SOMETHING=leak-cc\nexport CLAUDECODE=leak-cc2\n'
     })
     try {
@@ -73,10 +73,16 @@ describe('the account survives the user rc files (T7, T8)', () => {
       expect(first).not.toContain('leak-1234')
       expect(first).not.toContain('leak-cc')
       expect(first).toContain(`cfg=${configDir}`)
+      // macOS /etc/zshrc sets HISTFILE from ZDOTDIR (the init dir): the history must land in the user's own folder, never in Claunes' init dir.
+      const history = await runCommand(service, 'echo "hist=$HISTFILE"')
+      expect(history).toContain(`hist=${home}/.zsh_history`)
       await runCommand(service, 'export ANTHROPIC_API_KEY=x2')
       const after = await runCommand(service, 'printenv ANTHROPIC_API_KEY; echo "rc=$?"')
       expect(after).not.toMatch(/^x2\r?$/m)
       expect(after).toContain('rc=1')
+      service.endAll()
+      await sleep(500) // zsh writes its history on exit
+      expect(existsSync(join(initDir, 'zsh', '.zsh_history'))).toBe(false)
     } finally {
       service.endAll()
     }

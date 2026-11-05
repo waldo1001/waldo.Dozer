@@ -126,6 +126,29 @@ describe('run (T14, T15)', () => {
     expect(fake.ptys[0]!.writes).toEqual(['ls\r'])
   })
 
+  it('two runs on an exited shell: the second gets starting and only one command is written (B7.1)', async () => {
+    const { service, fake } = setup()
+    await service.attach('s1')
+    fake.ptys[0]!.exit(0)
+    const first = service.run('s1', 'echo one')
+    const second = service.run('s1', 'echo two')
+    await expect(second).resolves.toEqual({ ok: false, reason: 'starting' })
+    await tick()
+    expect(fake.calls).toHaveLength(2)
+    fake.ptys[1]!.prompt()
+    await expect(first).resolves.toEqual({ ok: true })
+    expect(fake.ptys[1]!.writes).toEqual(['echo one\r'])
+  })
+
+  it('a shell that exits before its first prompt fails the waiting run at once, not after 10 s', async () => {
+    const { service, fake } = setup()
+    const first = service.run('s1', 'ls')
+    await tick()
+    fake.ptys[0]!.exit(1)
+    await expect(first).rejects.toThrow('The shell ended before it was ready.')
+    expect(fake.ptys[0]!.writes).toEqual([])
+  })
+
   it('pastes bracketed when the shell turned that mode on', async () => {
     const { service, fake } = setup()
     const first = service.run('s1', 'a\nb')
@@ -212,6 +235,18 @@ describe('Done (T18)', () => {
     fake.ptys[0]!.process = 'zsh'
     await vi.advanceTimersByTimeAsync(1000)
     expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
+  })
+
+  it('Done while the shell is still starting ends it as soon as it exists', async () => {
+    const { service, fake, sessions } = setup()
+    const attached = service.attach('s1')
+    sessions[0] = { ...sessions[0]!, status: 'done' }
+    service.onSummary(sessions[0]!)
+    await attached
+    await tick()
+    expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
+    fake.ptys[0]!.exit(0, 1)
+    await expect(service.attach('s1')).rejects.toThrow('it is done or not a Claunes session')
   })
 
   it('ignores summaries that are not done and sessions without a shell', async () => {

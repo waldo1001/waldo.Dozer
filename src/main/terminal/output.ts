@@ -21,7 +21,7 @@ export class OutputTracker {
   private tail = ''
   private prompt = false
   private bracketed = false
-  private readonly waiters = new Set<() => void>()
+  private readonly waiters = new Set<(seen: boolean) => void>()
 
   constructor(private readonly timers: OutputTimers = {}) {}
 
@@ -36,7 +36,7 @@ export class OutputTracker {
     const scan = this.tail + chunk
     if (scan.includes(PROMPT_MARKER)) {
       this.prompt = true
-      for (const wake of [...this.waiters]) wake()
+      for (const wake of [...this.waiters]) wake(true)
     }
     const on = scan.lastIndexOf(BRACKETED_ON)
     const off = scan.lastIndexOf(BRACKETED_OFF)
@@ -56,6 +56,11 @@ export class OutputTracker {
     return this.prompt
   }
 
+  /** The shell is gone: every waiting `waitForPrompt` settles with false now instead of at its timeout. */
+  release(): void {
+    for (const wake of [...this.waiters]) wake(false)
+  }
+
   /** Resolves true on the first marker after the call (or one already seen), false after `timeoutMs`. */
   waitForPrompt(timeoutMs: number): Promise<boolean> {
     if (this.prompt) return Promise.resolve(true)
@@ -63,13 +68,12 @@ export class OutputTracker {
       const set = this.timers.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
       const clear = this.timers.clearTimer ?? ((handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
       const finish = (seen: boolean): void => {
-        this.waiters.delete(onMarker)
+        this.waiters.delete(finish)
         clear(timer)
         resolve(seen)
       }
-      const onMarker = (): void => finish(true)
       const timer = set(() => finish(false), timeoutMs)
-      this.waiters.add(onMarker)
+      this.waiters.add(finish)
     })
   }
 }

@@ -57,6 +57,15 @@ describe('OutputTracker prompt marker (T10)', () => {
   })
 })
 
+describe('OutputTracker.release', () => {
+  it('settles every waiter with false at once (the shell ended before its first prompt)', async () => {
+    const t = new OutputTracker()
+    const waiting = t.waitForPrompt(10000)
+    t.release()
+    await expect(waiting).resolves.toBe(false)
+  })
+})
+
 describe('OutputTracker bracketed paste (T11)', () => {
   it('follows the last of ?2004h and ?2004l, also split across chunks', () => {
     const t = new OutputTracker()

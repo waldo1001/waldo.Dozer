@@ -59,6 +59,9 @@ export function shellInitFiles(): Record<string, string> {
   const zprofile = [HEADER, zshChain('.zprofile')].join('\n')
   const zshrc = [
     HEADER,
+    // macOS /etc/zshrc (read before this file) sets HISTFILE from ZDOTDIR, which is the Claunes init dir here: that folder must hold
+    // no shell content (P9). Put the history where the user's own terminal keeps it; a HISTFILE the user's rc sets later still wins.
+    '[[ "$HISTFILE" == "$_claunes_init/.zsh_history" ]] && HISTFILE="$_claunes_user/.zsh_history"',
     zshChain('.zshrc'),
     zshEnforce,
     'precmd_functions+=(_claunes_enforce _claunes_prompt)',

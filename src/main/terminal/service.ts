@@ -170,7 +170,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       subscriptions: []
     }
     entry.ready = output.waitForPrompt(FIRST_PROMPT_MS).then((seen) => {
-      if (!seen) log('warn', 'terminal', 'no prompt marker within 10 s', { sessionId: id, generation })
+      if (!seen && entry.state !== 'exited') log('warn', 'terminal', 'no prompt marker within 10 s', { sessionId: id, generation })
       if (entry.state === 'starting') entry.state = 'running'
     })
     entry.subscriptions.push(
@@ -186,6 +186,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
         flush(entry)
         entry.state = 'exited'
         entry.exitCode = exitCode
+        output.release() // a run waiting for the first prompt fails now, not after 10 s
         stopIdleWatch(entry)
         log('info', 'terminal', 'shell exited', { sessionId: id, generation, exitCode })
         if (!entry.suppressExit) deps.emit('terminal:exit', { sessionId: id, generation, exitCode, signal: signal ? signal : null })
@@ -208,6 +209,39 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     return pending
   }
 
+  function onSummary(summary: SessionSummary): void {
+    if (summary.status !== 'done') return
+    // A start in flight has no entry yet: the shell would outlive Done until quit. Apply Done once it exists.
+    const pending = starts.get(summary.id)
+    if (pending) {
+      void pending.then(
+        () => onSummary(summary),
+        () => undefined
+      )
+      return
+    }
+    const entry = entries.get(summary.id)
+    if (!entry) return
+    if (entry.state === 'exited') {
+      entries.delete(summary.id)
+      return
+    }
+    entry.removeOnExit = true
+    if (busyName(entry) === null) {
+      entry.pty.kill('SIGHUP')
+      return
+    }
+    // P7: a running command (git push) is not killed by Done; the shell ends when it finishes.
+    entry.endWhenIdle = true
+    if (entry.idleTimer !== undefined) return
+    entry.idleTimer = timer.setEvery(() => {
+      if (entry.state === 'exited') return stopIdleWatch(entry)
+      if (busyName(entry) !== null) return
+      stopIdleWatch(entry)
+      entry.pty.kill('SIGHUP')
+    }, IDLE_POLL_MS)
+  }
+
   return {
     async attach(id) {
       resolveTarget(id)
@@ -217,8 +251,9 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
 
     async run(id, text) {
       resolveTarget(id)
+      // B7.1: while a shell starts (also a new generation after an exit) a second run is told so, not queued behind the first.
+      if (starts.has(id)) return { ok: false, reason: 'starting' }
       let entry = entries.get(id)
-      if (!entry && starts.has(id)) return { ok: false, reason: 'starting' }
       if (!entry || entry.state === 'exited') {
         entry = await startOnce(id)
         await entry.ready
@@ -288,29 +323,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       return snapshotOf(await startOnce(id))
     },
 
-    onSummary(summary) {
-      if (summary.status !== 'done') return
-      const entry = entries.get(summary.id)
-      if (!entry) return
-      if (entry.state === 'exited') {
-        entries.delete(summary.id)
-        return
-      }
-      entry.removeOnExit = true
-      if (busyName(entry) === null) {
-        entry.pty.kill('SIGHUP')
-        return
-      }
-      // P7: a running command (git push) is not killed by Done; the shell ends when it finishes.
-      entry.endWhenIdle = true
-      if (entry.idleTimer !== undefined) return
-      entry.idleTimer = timer.setEvery(() => {
-        if (entry.state === 'exited') return stopIdleWatch(entry)
-        if (busyName(entry) !== null) return
-        stopIdleWatch(entry)
-        entry.pty.kill('SIGHUP')
-      }, IDLE_POLL_MS)
-    },
+    onSummary,
 
     endAll() {
       for (const entry of entries.values()) {
