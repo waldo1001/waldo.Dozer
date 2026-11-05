@@ -10,7 +10,7 @@ Layout: `src/main` holds all logic and process work (`db`, `profiles`, `auth`, `
 the types across processes (add-only), `tests` Vitest with the fake SDK in `tests/fakes`, `scripts` probes, smoke and release.
 
 Build and test: `npm test` (runs under Electron's Node so native modules match), `npm run typecheck`, `npm run build`,
-`npm run dev`, `npm run app`, `scripts/smoke.sh`, `scripts/bump-version.sh X.Y.Z`. CI packages and smoke-launches the app; a tag
+`npm run dev`, `npm run app`, `scripts/smoke.sh`, `scripts/bump-version.sh X.Y.Z`, `node scripts/slice-queue.mjs validate|next` (the slice queue: frontmatter, dependencies, what can start). CI packages and smoke-launches the app; a tag
 `v$(cat VERSION)` releases. Every dependency stays pinned to an exact version. Verify SDK and CLI
 behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code.claude.com before building on it.
 

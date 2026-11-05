@@ -301,6 +301,8 @@ electron-builder step up to 3 times (the Electron download sometimes answers 504
 ones to the Trash through Finder. `builds/` is ignored by git. Switch builds by quitting the running app and opening the new
 one; sessions resume.
 
+**Slice queue (slice 26a).** `node scripts/slice-queue.mjs validate` checks the frontmatter of `docs/slices/*.md` against `STATUS.md`; `node scripts/slice-queue.mjs next --parallel 3` prints which slice parts can start now and why the others wait (exit 2: nothing can start and nothing runs). Plain Node, no dependency, `--dir <folder>` for a fixture; try `--dir tests/fixtures/slices/basic`.
+
 **Test copies.** A copy started with `CLAUNES_TEST_COPY=1` (`scripts/smoke.sh` does this) or `CLAUNES_FAKE_SDK=1` titles its
 window "Claunes Agents — TEST COPY" and shows a yellow banner "Test copy — not your real app" at the top of the sidebar, so it
 is never mistaken for the real app. `scripts/smoke.sh` also hides the window and stops only its own pid; `SMOKE_APP=<path to
