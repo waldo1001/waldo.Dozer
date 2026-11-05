@@ -160,8 +160,10 @@ Renderer hook points (allowed edits):
 - Actions: **Reconnect** on `failed` and `needs-auth` → `panel.reconnect(id, name)` → `run.reconnectMcpServer(name)`; errors go to the row.
   A `needs-auth` row also shows the hint P-4 decides. Slice 19a P-3 found that the old default ("Authenticate this server in a terminal with `claude mcp` for this
   account, then Reconnect") **does not work** for a server that only arrives through `--mcp-config` (every server of `~/.claude` and of a profile): `claude mcp login <name>` needs a pty and knows only
-  servers registered in that account's `.claude.json` (see `docs/SDK-FACTS.md`, "Account extensions (slice 19a)"). So the row says: "This server asks for a login. Claunes cannot log in to it yet; servers you
-  add to an account later get an Authenticate button" (Reconnect stays). No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
+  servers registered in that account's `.claude.json` (see `docs/SDK-FACTS.md`, "Account extensions (slice 19a)"). Decided on waldo's delegation (session of 2026-11-05/06): slice 19b ships
+  **without** an Authenticate button for OAuth-only servers; Authenticate is a follow-up after waldo's manual check M1 of 19a. So the row says: "This server asks for a login. Claunes cannot log in to it yet.", plus,
+  for a server added to an account (19b), the terminal hint with the exact commands (`claude mcp add-json <name> '<json>' --scope user`, then `claude mcp login <name>`, both with `CLAUDE_CONFIG_DIR=<account dir>`).
+  For a server of `~/.claude` or of a profile there is no working command, and the hint says so (Reconnect stays). No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
 - Refresh: with Context, plus after every action; while any row is `pending` and the section is visible, poll every 5 s, at most 12 times.
 - `run === null`: rows from the session's profile `mcpServerNames` and, once slice 19b has landed, the servers added to the session's account
   (`<CLAUNES_HOME>/accounts/<id>/mcp-servers.json`, source `'this account'`), with `state: 'not_started'` (profile gone → the account's servers only).

@@ -26,7 +26,10 @@
  *              plaintext `.credentials.json` in the config dir. (The real `security` under a scratch HOME is flaky and pops that dialog.)
  *              `--real-home` is waldo's manual check M1 and applies the real HOME and the real `security` ONLY to the P-3 login and the
  *              sessions after it (P-1, P-2 and P-4 keep the scratch HOME and the stub); it leaves one keychain item for the scratch
- *              config dir, whose exact name the probe prints. Never run it from a session. `--self-test` stops after the self-test
+ *              config dir, whose exact name the probe prints. Never run it from a session. Note: under `--real-home` the P-3 steps (b) and (c)
+ *              (the status before the login, `add-json`) still run with the stub `security`, so a client registered there sits in the plaintext
+ *              `<cfg>/.credentials.json` and the real-keychain login starts without it: an "Existing OAuth client information is required" failure
+ *              in M1 may come from the probe, not from the keychain. `--self-test` stops after the self-test
  *   P-4        `claude plugin configure --values-stdin`: what it takes, saves and prints
  *
  * Never prints a token. The fixture's own dummy values (`fx-token`, `hello`) are not secrets. Real files `~/.claude/settings.json`,

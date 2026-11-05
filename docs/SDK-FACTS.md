@@ -227,6 +227,8 @@ mode. Everything below is observed unless it says "read".
   With a **stub `security` that exits 44 (item not found) first on PATH, the login is deterministic**: it finished on the first try, the CLI wrote `<config dir>/.credentials.json` (0600), a session
   with `--mcp-config` went from `needs-auth` to `connected`, and the stub was called about a hundred times (`find-generic-password` and `-i`; a stub exiting 1 breaks the writes, so the probe uses 44).
   Not observed: the real keychain. `probe-account-install.ts <scratch> --real-home` is waldo's manual check M1 (the real HOME and `security` only for the login and the sessions after it).
+  Under `--real-home`, P-3 steps (b) and (c) (the status before the login, `add-json`) still run with the stub `security`, so a registered OAuth client sits in the plaintext `<cfg>/.credentials.json` and the
+  real-keychain login starts without it: an "Existing OAuth client information is required" failure in M1 may come from the probe, not from the keychain.
 - A client registration happens once per login target: a login after the client is stored reuses it, so a check for `POST /register` must look at all of P-3, not at one login.
 - An OAuth server registered this way and then removed from Claunes' file keeps its tokens in that storage.
 - Sessions (not the install commands) write their MCP logs to `<HOME>/Library/Caches/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, outside the config dir; with the real HOME that is
