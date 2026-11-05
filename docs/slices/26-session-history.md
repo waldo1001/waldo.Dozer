@@ -1,10 +1,8 @@
 # Slice 26: Earlier messages after a restart
 
-**Queued, not approved.** `STATUS.md` says `blocked (not approved yet)`; do not start until waldo releases it. At release: give the
-`P<n>` choices below their numbers in `DECISIONS.md` (one entry, like decision 92), and re-run the "Verified against the code" table
-(checked at commit `fc3b777`, 2026-11-05; slices 22 follow-ups and 24a also edit `src/main/sessions/manager.ts`).
+**Released 2026-11-05** (P1-P9 as recommended, decision 99). The "Verified against the code" table was checked at `fc3b777`; no file under `src/` or `tests/` changed up to the release commit. Re-check it at Step 1 if `manager.ts` moved since (slice 22 follow-ups and 24a also edit it).
 
-`queued`. One slice, main process only. Depends on: 06 (session manager), 11 (`archive/replay.ts`), 22 (`handover/source.ts`,
+`ready`. One slice, main process only. Depends on: 06 (session manager), 11 (`archive/replay.ts`), 22 (`handover/source.ts`,
 `continuedFromId`). Decisions: 22, 29, 62, 63, 65, 69, 76, 78, 80, 90 and the `P<n>` below. Owns: `src/main/sessions/history.ts`,
 `tests/sessionsHistory.test.ts`, `tests/sessionsHistoryManager.test.ts`; edits listed under "Files".
 
