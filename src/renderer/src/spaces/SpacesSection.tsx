@@ -4,6 +4,8 @@ import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
 import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
+import { SectionToggle } from '../shell/Sidebar'
+import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { defaultProfileItems, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from './model'
 import './spaces.css'
 
@@ -128,7 +130,7 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, startable, onToggleDo
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
   const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, profiles, accounts } = useOverview()
-  const { state } = useShell()
+  const { state, filterSessions, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
@@ -137,7 +139,10 @@ export function SpacesSection(): React.JSX.Element {
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
-  const { shown, more } = useMemo(() => visibleSpaces(spaces, { query, showAll }), [spaces, query, showAll])
+  const filter = state.sessionFilter
+  const filtered = useMemo(() => filterSpacesBySession(spaces, filter, state.profiles), [spaces, filter, state.profiles])
+  // While filtered every match is shown (no 15 cut) and the name filter still narrows it (B8).
+  const { shown, more } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll }), [filtered, query, showAll, filter])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
 
@@ -158,60 +163,72 @@ export function SpacesSection(): React.JSX.Element {
   return (
     <nav className="sp-section" aria-label="Spaces">
       <div className="section-head">
-        <span>Spaces</span>
+        <SectionToggle id="spaces" label="Spaces" />
       </div>
-      <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
-      {shown.map((space) => (
-        <SpaceBlock
-          key={space.path}
-          space={space}
-          activeId={activeId}
-          doneOpen={doneOpen.has(space.path)}
-          menuOpen={menuFor === space.path}
-          startable={startable}
-          onToggleDone={() =>
-            setDoneOpen((current) => {
-              const next = new Set(current)
-              if (!next.delete(space.path)) next.add(space.path)
-              return next
-            })
-          }
-          onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
-        />
-      ))}
-      {more > 0 && (
-        <button className="sp-link" onClick={() => setShowAll(true)}>
-          Show all ({more} more)
-        </button>
-      )}
-      {showAll && query.trim() === '' && more === 0 && shown.length > 15 && (
-        <button className="sp-link" onClick={() => setShowAll(false)}>
-          Show fewer
-        </button>
-      )}
-      {spacesLoaded && shown.length === 0 && (
-        <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : 'Every space is hidden.'}</p>
-      )}
-      {hidden.length > 0 && (
-        <div className="sp-hidden">
-          <button className="sp-done-toggle" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
-            <span className="sp-caret" aria-hidden>
-              {showHidden ? '▾' : '▸'}
-            </span>
-            Hidden spaces ({hidden.length})
-          </button>
-          {showHidden &&
-            hidden.map((space) => (
-              <div key={space.path} className="sp-head hidden-row" title={space.path}>
-                <div className="sp-name">
-                  <span className="sp-title">{space.name}</span>
-                  <span className="sp-hint">{pathHint(space.path)}</span>
-                </div>
-                <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
-                  Show
-                </button>
-              </div>
-            ))}
+      {collapsedSections.has('spaces') ? null : (
+        <div id="section-spaces">
+          {filter !== null && (
+            <div className="sp-filter-chip" role="status">
+              <span>{filterLabel(filter, state.profiles, state.accounts)}</span>
+              <button className="sp-chip-clear" aria-label="Show all spaces" title="Show all spaces" onClick={() => filterSessions(null)}>
+                ×
+              </button>
+            </div>
+          )}
+          <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {shown.map((space) => (
+            <SpaceBlock
+              key={space.path}
+              space={space}
+              activeId={activeId}
+              doneOpen={doneOpen.has(space.path)}
+              menuOpen={menuFor === space.path}
+              startable={startable}
+              onToggleDone={() =>
+                setDoneOpen((current) => {
+                  const next = new Set(current)
+                  if (!next.delete(space.path)) next.add(space.path)
+                  return next
+                })
+              }
+              onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
+            />
+          ))}
+          {more > 0 && (
+            <button className="sp-link" onClick={() => setShowAll(true)}>
+              Show all ({more} more)
+            </button>
+          )}
+          {filter === null && showAll && query.trim() === '' && more === 0 && shown.length > 15 && (
+            <button className="sp-link" onClick={() => setShowAll(false)}>
+              Show fewer
+            </button>
+          )}
+          {spacesLoaded && shown.length === 0 && (
+            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : 'Every space is hidden.'}</p>
+          )}
+          {filter === null && hidden.length > 0 && (
+            <div className="sp-hidden">
+              <button className="sp-done-toggle" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
+                <span className="sp-caret" aria-hidden>
+                  {showHidden ? '▾' : '▸'}
+                </span>
+                Hidden spaces ({hidden.length})
+              </button>
+              {showHidden &&
+                hidden.map((space) => (
+                  <div key={space.path} className="sp-head hidden-row" title={space.path}>
+                    <div className="sp-name">
+                      <span className="sp-title">{space.name}</span>
+                      <span className="sp-hint">{pathHint(space.path)}</span>
+                    </div>
+                    <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
+                      Show
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       )}
       <div className="ov-sidebar-foot">

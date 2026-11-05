@@ -3,7 +3,8 @@ import type { Account, AccountId, AccountStatus, Profile } from '../../../shared
 import { api } from '../lib/api'
 import type { ProfileFormValues } from '../profiles/validation'
 import { friendlyError } from './errors'
-import { initialShellState, shellReducer, type Route, type ShellState } from './store'
+import { SECTIONS_STORAGE_KEY, parseCollapsed, serializeCollapsed, toggleSection as toggleIn, type SidebarSectionId } from './sidebarSections'
+import { initialShellState, shellReducer, type Route, type SessionFilter, type ShellState } from './store'
 
 /** What the "Add account" sheet does once the account exists. */
 export interface AddAccountOptions {
@@ -34,6 +35,21 @@ export interface ShellContextValue {
   addAccount: AddAccountOptions | null
   openAddAccount(options?: AddAccountOptions): void
   closeAddAccount(): void
+  /** Narrows Spaces to the open sessions of an account or profile; null shows everything (slice 23). */
+  filterSessions(filter: SessionFilter | null): void
+  /** Sidebar sections that are folded; remembered across restarts in localStorage (P2). */
+  collapsedSections: ReadonlySet<SidebarSectionId>
+  toggleSection(id: SidebarSectionId): void
+  /** No-op when already expanded. */
+  expandSection(id: SidebarSectionId): void
+}
+
+function readCollapsed(): Set<SidebarSectionId> {
+  try {
+    return parseCollapsed(localStorage.getItem(SECTIONS_STORAGE_KEY))
+  } catch {
+    return new Set()
+  }
 }
 
 const ShellContext = createContext<ShellContextValue | null>(null)
@@ -51,6 +67,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
   const [createPrefill, setCreatePrefill] = useState<ProfileFormValues | null>(null)
   const [loginFor, setLoginFor] = useState<AccountId | null>(null)
   const [addAccount, setAddAccount] = useState<AddAccountOptions | null>(null)
+  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<SidebarSectionId>>(readCollapsed)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const asked = useRef(new Set<AccountId>())
 
@@ -94,6 +111,14 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
     }
   }, [state.accounts, state.authByAccount])
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SECTIONS_STORAGE_KEY, serializeCollapsed(collapsedSections))
+    } catch {
+      // Storage unavailable: the fold is just not remembered.
+    }
+  }, [collapsedSections])
+
   const checkNow = useCallback(async (accountId: AccountId) => {
     try {
       const status = await api.accounts.status(accountId)
@@ -127,9 +152,13 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       closeLogin: () => setLoginFor(null),
       addAccount,
       openAddAccount: (options) => setAddAccount(options ?? {}),
-      closeAddAccount: () => setAddAccount(null)
+      closeAddAccount: () => setAddAccount(null),
+      filterSessions: (filter) => dispatch({ type: 'filterSessions', filter }),
+      collapsedSections,
+      toggleSection: (id) => setCollapsedSections((current) => toggleIn(current, id)),
+      expandSection: (id) => setCollapsedSections((current) => (current.has(id) ? toggleIn(current, id) : current))
     }),
-    [state, refresh, checkNow, creating, createPrefill, loginFor, addAccount]
+    [state, refresh, checkNow, creating, createPrefill, loginFor, addAccount, collapsedSections]
   )
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>
 }

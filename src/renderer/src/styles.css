@@ -184,6 +184,32 @@ select {
   background: var(--hover);
   color: var(--text);
 }
+/* Foldable sidebar sections and the filtered profile/account row (slice 23) */
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.section-toggle:hover {
+  color: var(--text);
+}
+.section-caret {
+  display: inline-block;
+  width: 10px;
+  font-size: 10px;
+}
+.profile-row.filtering {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .profile-list {
   list-style: none;
   margin: 0;

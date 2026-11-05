@@ -225,3 +225,29 @@
   font-weight: 500;
   color: var(--muted);
 }
+
+/* Chip above the spaces while Spaces is narrowed to one account or profile (slice 23) */
+.sp-filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 2px 0 6px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 12px;
+}
+.sp-chip-clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+  -webkit-app-region: no-drag;
+}
+.sp-chip-clear:hover {
+  color: var(--text);
+}
