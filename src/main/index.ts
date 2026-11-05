@@ -65,102 +65,128 @@ function createWindow(): BrowserWindow {
   return window
 }
 
-registerAllIpc()
-// Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
-getDb()
-// Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
-sweepRunFiles('start')
-app.on('will-quit', () => {
-  closeDb()
-  sweepRunFiles('quit')
-})
-// A running `claude auth login` never outlives the app (auth/quit.ts).
-killLoginsOnQuit(app, process, getAuthService)
+// Decision 84: one instance per data dir. The lock is keyed on Electron's userData path, which `--user-data-dir` changes, so
+// a test copy never collides with the real app. A second launch on the same dir must not run ANY of the module body below
+// (it would open the database and sweep the first instance's run files, decision 80): it quits at once.
+const primary = app.requestSingleInstanceLock()
 
-// Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
-// read-only source now: there is no default profile to adopt and no link to repair.
-try {
-  getProfileStore()
-} catch (error) {
-  log('error', 'profiles', 'startup failed', { error: error instanceof Error ? error.message : String(error) })
+function focusOrCreateWindow(): void {
+  const w = allWindows()[0]
+  if (w) {
+    if (w.isMinimized()) w.restore()
+    w.show()
+    w.focus()
+  } else {
+    createWindow()
+  }
 }
 
-let archiveCopy: ArchiveCopyHandle | undefined
-let archiveIndex: ArchiveIndex | undefined
-
-void app.whenReady().then(async () => {
-  // Slice 08: sessions run on the scripted dev fake (no process, no login) only when this is set; otherwise it is never loaded.
-  if (process.env['CLAUNES_FAKE_SDK'] === '1') {
-    const { createDevFakeSdk } = await import('./sessions/devFakeSdk')
-    useSdkClient(createDevFakeSdk())
-    log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
-  }
-  void getLoginShellPath()
-  // Smoke tests only: CLAUNES_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
-  let cli = cliRunner
-  if (process.env['CLAUNES_FAKE_LOGIN'] === '1') {
-    const { createFakeLoginCli } = await import('./auth/devFakeLogin')
-    cli = createFakeLoginCli(cliRunner)
-    log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
-  }
-  startAuthService({
-    cli,
-    accounts: () => getProfileStore().listAccounts(),
-    accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
-    persist: (accountId, fields) => {
-      try {
-        getProfileStore().updateAccount(accountId, fields)
-      } catch (error) {
-        log('warn', 'profiles', 'could not store auth state', { accountId, error: error instanceof Error ? error.message : String(error) })
-      }
-    },
-    loginShellPath: loginShellPathNow
+function main(): void {
+  registerAllIpc()
+  // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
+  getDb()
+  // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
+  sweepRunFiles('start')
+  app.on('will-quit', () => {
+    closeDb()
+    sweepRunFiles('quit')
   })
-  startOverview({ openWindow: createWindow })
-  createWindow()
-  // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
-  const sessionEnd = createSessionEndCopier({
-    transcriptPath: (summary) => {
-      // The transcript lives in the config dir of the account the session ran under (decision 62).
-      const store = getProfileStore()
-      const account = store.getAccount(summary.accountId ?? store.get(summary.profileId)?.accountId ?? '')
-      return account ? findTranscript(account.configDir, summary.projectPath, summary.id) : undefined
-    },
-    copyNow: async (sourcePath) => {
-      await archiveCopy?.copyNow(sourcePath)
+  // A running `claude auth login` never outlives the app (auth/quit.ts).
+  killLoginsOnQuit(app, process, getAuthService)
+
+  // Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
+  // read-only source now: there is no default profile to adopt and no link to repair.
+  try {
+    getProfileStore()
+  } catch (error) {
+    log('error', 'profiles', 'startup failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+
+  let archiveCopy: ArchiveCopyHandle | undefined
+  let archiveIndex: ArchiveIndex | undefined
+
+  void app.whenReady().then(async () => {
+    // Slice 08: sessions run on the scripted dev fake (no process, no login) only when this is set; otherwise it is never loaded.
+    if (process.env['CLAUNES_FAKE_SDK'] === '1') {
+      const { createDevFakeSdk } = await import('./sessions/devFakeSdk')
+      useSdkClient(createDevFakeSdk())
+      log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
     }
+    void getLoginShellPath()
+    // Smoke tests only: CLAUNES_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
+    let cli = cliRunner
+    if (process.env['CLAUNES_FAKE_LOGIN'] === '1') {
+      const { createFakeLoginCli } = await import('./auth/devFakeLogin')
+      cli = createFakeLoginCli(cliRunner)
+      log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
+    }
+    startAuthService({
+      cli,
+      accounts: () => getProfileStore().listAccounts(),
+      accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
+      persist: (accountId, fields) => {
+        try {
+          getProfileStore().updateAccount(accountId, fields)
+        } catch (error) {
+          log('warn', 'profiles', 'could not store auth state', { accountId, error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+      loginShellPath: loginShellPathNow
+    })
+    startOverview({ openWindow: createWindow })
+    createWindow()
+    // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
+    const sessionEnd = createSessionEndCopier({
+      transcriptPath: (summary) => {
+        // The transcript lives in the config dir of the account the session ran under (decision 62).
+        const store = getProfileStore()
+        const account = store.getAccount(summary.accountId ?? store.get(summary.profileId)?.accountId ?? '')
+        return account ? findTranscript(account.configDir, summary.projectPath, summary.id) : undefined
+      },
+      copyNow: async (sourcePath) => {
+        await archiveCopy?.copyNow(sourcePath)
+      }
+    })
+    onSessionSummary(sessionEnd.observe)
+    // Slice 09, decisions 62 and 65: roots come from an injected function (every live account, ~/.claude only without
+    // CLAUNES_HOME, plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
+    archiveIndex = createArchiveIndex({
+      db: getDb,
+      archiveRoot: paths.archive(),
+      emit: (progress) => emitEvent(allWindows, 'archive:progress', progress),
+      // A transcript in an account's config dir is attributed to that account exactly (decision 62).
+      accountIds: () => getProfileStore().allAccountIds()
+    })
+    setArchiveIndex(archiveIndex)
+    startArchiveCopy({
+      roots: () => archiveRoots(process.env, () => getProfileStore().listAccounts(), getProfileStore().sourceDir()),
+      idle: sessionEnd.idle,
+      onCopied: archiveIndex.onCopied,
+      onProgress: archiveIndex.onImportProgress,
+      onPass: archiveIndex.onPass
+    }).then(
+      (handle) => (archiveCopy = handle),
+      (error) => log('error', 'archive', 'archive copy did not start', { error: String(error) })
+    )
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
   })
-  onSessionSummary(sessionEnd.observe)
-  // Slice 09, decisions 62 and 65: roots come from an injected function (every live account, ~/.claude only without
-  // CLAUNES_HOME, plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
-  archiveIndex = createArchiveIndex({
-    db: getDb,
-    archiveRoot: paths.archive(),
-    emit: (progress) => emitEvent(allWindows, 'archive:progress', progress),
-    // A transcript in an account's config dir is attributed to that account exactly (decision 62).
-    accountIds: () => getProfileStore().allAccountIds()
-  })
-  setArchiveIndex(archiveIndex)
-  startArchiveCopy({
-    roots: () => archiveRoots(process.env, () => getProfileStore().listAccounts(), getProfileStore().sourceDir()),
-    idle: sessionEnd.idle,
-    onCopied: archiveIndex.onCopied,
-    onProgress: archiveIndex.onImportProgress,
-    onPass: archiveIndex.onPass
-  }).then(
-    (handle) => (archiveCopy = handle),
-    (error) => log('error', 'archive', 'archive copy did not start', { error: String(error) })
-  )
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
 
-// Decision 29: a crash loses seconds at most; on quit the pending copies are flushed.
-app.on('before-quit', () => {
-  void archiveCopy?.flush()
-  void archiveIndex?.stop() // the index resumes from its saved offsets at the next start
-})
+  // Decision 29: a crash loses seconds at most; on quit the pending copies are flushed.
+  app.on('before-quit', () => {
+    void archiveCopy?.flush()
+    void archiveIndex?.stop() // the index resumes from its saved offsets at the next start
+  })
 
-// Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.
-app.on('window-all-closed', () => undefined)
+  // Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.
+  app.on('window-all-closed', () => undefined)
+  app.on('second-instance', focusOrCreateWindow)
+}
+
+if (primary) {
+  main()
+} else {
+  log('info', 'app', 'another copy runs on this data dir; quitting')
+  app.quit()
+}

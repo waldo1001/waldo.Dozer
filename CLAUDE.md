@@ -44,6 +44,7 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
 - Build a new copy with `scripts/build-app-copy.sh` (add `--adhoc` when no Developer ID is needed). It writes to a new
   folder `builds/<YYYYMMDD-HHMMSS>/`, refuses to write beside a running copy, keeps the newest 3 builds and moves older ones
   to the Trash. Tell waldo the `open` command it prints. He switches by quitting and reopening; your session resumes.
+- `scripts/deploy.sh` installs a release into `/Applications`; from inside a session it stages and tells waldo to quit and reopen; it never quits or kills the app.
 - Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`
   (`scripts/smoke.sh` does all three), hides its window, and stops only its own pid. A test copy says "TEST COPY" in its
   window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy.

@@ -1,0 +1,259 @@
+#!/bin/zsh
+# Installs Claunes Agents on this Mac from the signed, notarized GitHub release (decisions 81 and 82).
+#
+#   scripts/deploy.sh [--version X.Y.Z] [--zip <file>] [--local] [--dest <dir>] [--builds-dir <dir>]
+#                     [--quit] [--no-launch] [--prune-only] [--dry-run]
+#
+#   source        default: the latest release of waldo1001/waldo.Claunes.Agents (through `gh`: the repo is private).
+#                 --version X.Y.Z names a release (or a staged one under builds/release-X.Y.Z, then no download).
+#                 --zip <file> uses a local release zip (and its sibling .sha256 when present), no network.
+#                 --local builds with scripts/build-app-copy.sh (Developer ID, not notarized) and installs that.
+#   verify        SHA-256, team id, codesign, Gatekeeper (release and --zip), the version when one was named.
+#   stage         the verified bundle goes to <builds>/release-<version>/mac-arm64/Claunes Agents.app first.
+#   install       <dest>/Claunes Agents.app (default /Applications). The previous install goes to the Trash (Finder).
+#                 When a copy runs from the target: exit 3 with the quit-and-rerun instruction. --quit asks the app
+#                 politely once (AppleScript) and waits up to 60 s; it is refused inside a Claunes session
+#                 (CLAUNES_AGENTS_SESSION=1). This script never kills a process and never overwrites a running bundle.
+#   launch        `open` the target, unless --no-launch, inside a session, or while any copy of the app runs (then the
+#                 command is printed instead).
+#   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
+#   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
+#
+# Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REPO=waldo1001/waldo.Claunes.Agents
+BUNDLE_ID=be.waldo.claunes.agents
+APP_NAME="Claunes Agents.app"
+TEAM_ID=92A2K3Q7NH
+DEST=/Applications BUILDS="$ROOT/builds"
+VERSION="" ZIPFILE="" LOCAL=0 QUIT=0 LAUNCH=1 PRUNE_ONLY=0 DRY_RUN=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --version) VERSION=${${2:?--version needs X.Y.Z}#v}; shift ;;
+    --zip) ZIPFILE=${2:?--zip needs a file}; shift ;;
+    --local) LOCAL=1 ;;
+    --dest) DEST=${2:?--dest needs a folder}; shift ;;
+    --builds-dir) BUILDS=${2:?--builds-dir needs a folder}; shift ;;
+    --quit) QUIT=1 ;;
+    --no-launch) LAUNCH=0 ;;
+    --prune-only) PRUNE_ONLY=1 ;;
+    --dry-run) DRY_RUN=1 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+BUILDS=${BUILDS:a}
+DEST=${DEST:a}
+[ "${BUILDS:t}" = "builds" ] || { echo "refusing: the builds folder must be named 'builds' (got $BUILDS)" >&2; exit 2; }
+[ -z "$VERSION" ] || [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "bad version: $VERSION (want X.Y.Z)" >&2; exit 2; }
+[ -z "$ZIPFILE" ] || [ -f "$ZIPFILE" ] || { echo "no such zip: $ZIPFILE" >&2; exit 2; }
+[ "$LOCAL" = "0" ] || [ -z "$ZIPFILE" ] || { echo "--local and --zip exclude each other" >&2; exit 2; }
+TARGET="$DEST/$APP_NAME"
+IN_SESSION=0
+[ "${CLAUNES_AGENTS_SESSION:-}" = "1" ] && IN_SESSION=1
+
+if [ -n "${DEPLOY_TEAM_ID:-}" ]; then
+  TEAM_ID=$DEPLOY_TEAM_ID
+  echo "warning: DEPLOY_TEAM_ID is set; checking the team against '$TEAM_ID' (tests only)" >&2
+fi
+
+gh() {
+  if [ "${DEPLOY_NO_NETWORK:-}" = "1" ]; then echo "network disabled (DEPLOY_NO_NETWORK=1): gh $*" >&2; return 1; fi
+  command gh "$@"
+}
+
+# True when any process has the path in its command line, i.e. a copy runs from it.
+running_from() {
+  local pattern
+  pattern=$(printf '%s/' "${1%/}" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  pgrep -f -- "$pattern" >/dev/null 2>&1
+}
+
+# True when any copy of the app runs, wherever it lives.
+any_copy_running() { pgrep -f -- 'Claunes Agents\.app/Contents/MacOS/Claunes Agents' >/dev/null 2>&1; }
+
+# Finder delete (moves to the Trash). The caller has already checked what may go.
+finder_trash() {
+  if [ "$DRY_RUN" = "1" ]; then echo "would trash: $1"; return 0; fi
+  osascript -e "tell application \"Finder\" to delete POSIX file \"$1\"" >/dev/null
+  echo "moved to the Trash: $1"
+}
+
+# Only a release-X.Y.Z folder directly under builds/, never a symlink, never one a copy runs from.
+trash_release() {
+  local folder=${${1%/}:a}
+  [ "${folder:h}" = "$BUILDS" ] && [[ "${folder:t}" =~ '^release-[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "refusing to trash $folder: not a release folder under $BUILDS" >&2; return 1; }
+  [ -L "$folder" ] && { echo "refusing to trash $folder: it is a symlink" >&2; return 1; }
+  [ -d "$folder" ] || return 0
+  if running_from "$folder"; then echo "skipping $folder: a copy is running from it" >&2; return 0; fi
+  finder_trash "$folder"
+}
+
+# Only <dest>/Claunes Agents.app, never a symlink; the caller has checked that nothing runs from it.
+trash_install() {
+  [ "${1:t}" = "$APP_NAME" ] || { echo "refusing to trash $1: not a $APP_NAME" >&2; return 1; }
+  [ -L "$1" ] && { echo "refusing to trash $1: it is a symlink" >&2; return 1; }
+  finder_trash "$1"
+}
+
+prune() {
+  [ -d "$BUILDS" ] || return 0
+  local d name keep=${1:-}
+  for d in "$BUILDS"/release-*(N/); do
+    name=${d:t}
+    [[ "$name" =~ '^release-[0-9]+\.[0-9]+\.[0-9]+$' ]] || continue
+    [ "$name" = "$keep" ] && continue
+    trash_release "$d"
+  done
+}
+
+if [ "$PRUNE_ONLY" = "1" ]; then prune; exit 0; fi
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/claunes-deploy.XXXXXX")
+# The one hard delete here: our own mktemp folder (a download and an extraction), nothing else.
+cleanup() { case "$WORK" in */claunes-deploy.??????) rm -rf -- "$WORK" ;; esac; }
+trap cleanup EXIT
+
+plist_version() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+
+# codesign, team and (unless told otherwise) Gatekeeper; the version when one was named.
+verify_app() {
+  local app=$1 gatekeeper=$2 sig found
+  codesign --verify --deep --strict "$app" 2>/dev/null || { echo "codesign verification failed for $app"; exit 1; }
+  # Capture first: `codesign | grep -q` under pipefail fails at random (grep exits early, codesign gets SIGPIPE).
+  sig=$(codesign -dv "$app" 2>&1)
+  grep -qx "TeamIdentifier=$TEAM_ID" <<<"$sig" || { echo "not signed by team $TEAM_ID"; exit 1; }
+  if [ "$gatekeeper" = "1" ]; then
+    if [ "${DEPLOY_SKIP_GATEKEEPER:-}" = "1" ]; then
+      echo "warning: DEPLOY_SKIP_GATEKEEPER=1, Gatekeeper not checked (tests only)" >&2
+    else
+      spctl -a -t exec "$app" 2>/dev/null || { echo "Gatekeeper rejects the bundle (not notarized?)"; exit 1; }
+    fi
+  fi
+  found=$(plist_version "$app") || { echo "no readable Info.plist in $app"; exit 1; }
+  if [ -n "$VERSION" ] && [ "$found" != "$VERSION" ]; then echo "version mismatch: asked for $VERSION, the bundle says $found"; exit 1; fi
+}
+
+STAGE_NAME="" APP="" STAGED_ALREADY=0
+if [ "$LOCAL" = "1" ]; then
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "would build: scripts/build-app-copy.sh --builds-dir $BUILDS"
+    VERSION=${VERSION:-local}
+  else
+    echo "==> build from source (Developer ID, not notarized)"
+    zsh "$ROOT/scripts/build-app-copy.sh" --builds-dir "$BUILDS" | tee "$WORK/build.log"
+    APP=$(sed -n 's/^built ([^)]*): //p' "$WORK/build.log" | tail -1)
+    [ -d "$APP" ] || { echo "the local build produced no bundle"; exit 1; }
+    echo "==> verify signature"
+    verify_app "$APP" 0
+    VERSION=$(plist_version "$APP")
+    echo "    $VERSION, local build, not notarized"
+  fi
+else
+  if [ -z "$ZIPFILE" ]; then
+    if [ -z "$VERSION" ]; then
+      echo "==> look up the latest release of $REPO"
+      tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name) || { echo "could not look up the latest release of $REPO"; exit 1; }
+      VERSION=${tag#v}
+    fi
+    STAGED="$BUILDS/release-$VERSION/mac-arm64/$APP_NAME"
+    if [ -d "$STAGED" ]; then
+      echo "==> using the staged bundle $STAGED"
+      echo "==> verify signature"
+      verify_app "$STAGED" 1
+      APP=$STAGED STAGED_ALREADY=1
+    else
+      ZIPNAME="waldo.Claunes.Agents-$VERSION.zip"
+      echo "==> download $ZIPNAME from $REPO"
+      gh release download "v$VERSION" -R "$REPO" -p "$ZIPNAME" -p "$ZIPNAME.sha256" -D "$WORK" \
+        || { echo "could not download $ZIPNAME (and its .sha256) for v$VERSION from $REPO"; exit 1; }
+      ZIPFILE="$WORK/$ZIPNAME"
+    fi
+  fi
+  if [ "$STAGED_ALREADY" = "0" ]; then
+    echo "==> verify $ZIPFILE"
+    if [ -f "$ZIPFILE.sha256" ]; then
+      (cd "${ZIPFILE:h}" && shasum -a 256 -c "${ZIPFILE:t}.sha256" >/dev/null 2>&1) || { echo "SHA-256 mismatch for ${ZIPFILE:t}"; exit 1; }
+    else
+      echo "warning: no ${ZIPFILE:t}.sha256 beside the zip; SHA-256 not checked" >&2
+    fi
+    ditto -x -k "$ZIPFILE" "$WORK/x" || { echo "could not unpack $ZIPFILE"; exit 1; }
+    APP="$WORK/x/$APP_NAME"
+    [ -d "$APP" ] || { echo "the zip holds no $APP_NAME"; exit 1; }
+    verify_app "$APP" 1
+    VERSION=$(plist_version "$APP")
+    echo "    $VERSION, team $TEAM_ID"
+  fi
+  STAGE_NAME="release-$VERSION"
+  STAGED="$BUILDS/$STAGE_NAME/mac-arm64/$APP_NAME"
+  if [ "$STAGED_ALREADY" = "0" ] && [ "$DRY_RUN" = "0" ]; then
+    echo "==> stage $STAGED"
+    [ ! -d "$BUILDS/$STAGE_NAME" ] || trash_release "$BUILDS/$STAGE_NAME"
+    [ ! -d "$BUILDS/$STAGE_NAME" ] || { echo "the staged folder $BUILDS/$STAGE_NAME is in use; quit that copy first"; exit 1; }
+    mkdir -p "$BUILDS/$STAGE_NAME/mac-arm64"
+    ditto "$APP" "$STAGED"
+    APP=$STAGED
+  fi
+fi
+
+# A copy runs from the target: ask once (--quit, outside a session) or stop with the instruction. Never kill.
+not_free() {
+  echo "Claunes Agents is running from $TARGET. Quit it (Cmd+Q; it asks about working sessions), then run: scripts/deploy.sh --version $VERSION"
+  exit 3
+}
+if running_from "$TARGET"; then
+  if [ "$QUIT" = "1" ] && [ "$IN_SESSION" = "1" ]; then
+    echo "--quit is refused inside a Claunes session: it would end this session."
+    not_free
+  elif [ "$QUIT" = "1" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "would quit"
+    else
+      echo "==> asking Claunes Agents to quit (up to 60 s; it may show its quit guard)"
+      osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
+      for ((i = 0; i < 120; i++)); do running_from "$TARGET" || break; sleep 0.5; done
+      running_from "$TARGET" && not_free
+    fi
+  else
+    not_free
+  fi
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+  [ ! -e "$TARGET" ] || trash_install "$TARGET"
+  echo "would install: $TARGET"
+  if [ "$LAUNCH" = "1" ] && [ "$IN_SESSION" = "0" ] && ! any_copy_running; then echo "would launch"; fi
+  prune "$STAGE_NAME"
+  exit 0
+fi
+
+if [ -e "$TARGET" ]; then
+  echo "==> previous install -> Trash"
+  trash_install "$TARGET"
+fi
+echo "==> install to $TARGET"
+mkdir -p "$DEST"
+ditto "$APP" "$TARGET"
+# Register with LaunchServices only for real install locations; a scratch --dest must not take over the bundle id.
+case "$DEST" in
+  /Applications|"$HOME/Applications")
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true ;;
+esac
+echo "installed $(plist_version "$TARGET") to $TARGET"
+
+if [ "$LAUNCH" = "1" ]; then
+  if [ "$IN_SESSION" = "1" ] || any_copy_running; then
+    echo
+    echo "A copy of Claunes Agents is running (or this is a Claunes session), so nothing was launched."
+    echo "Quit the running app, then open the new copy (your sessions resume):"
+    echo "  open \"$TARGET\""
+  else
+    echo "==> launch"
+    open "$TARGET"
+  fi
+fi
+
+prune "$STAGE_NAME"
