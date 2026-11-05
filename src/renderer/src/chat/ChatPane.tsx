@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { ChatEvent, PermissionAnswer, SendAttachment } from '../../../shared/contracts'
+import type { AccountUsage, ChatEvent, PermissionAnswer, SendAttachment } from '../../../shared/contracts'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
+import { UsageBand } from './UsageBandView'
 import { useAttachments } from './useAttachments'
 import './highlight.css'
 import './chat.css'
@@ -17,13 +18,15 @@ export interface ChatPaneProps {
   /** Decision 76 (empty session): composer placeholder and focus-on-mount. */
   composerPlaceholder?: string
   autoFocusComposer?: boolean
+  /** Slice 27: the plan limits of this session's account; shown above the composer. */
+  usage?: AccountUsage | null
 }
 
 /**
  * The conversation for one session, rendered from its ChatEvent log. It knows nothing about where the events
  * come from, so it also renders fixtures and archive replays.
  */
-export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, composerPlaceholder, autoFocusComposer }: ChatPaneProps): React.JSX.Element {
+export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, composerPlaceholder, autoFocusComposer, usage }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments()
   const [dragging, setDragging] = useState(false)
@@ -51,6 +54,7 @@ export function ChatPane({ events, onSend, onAnswer, onStop, readOnly = false, c
       {!readOnly && (
         <div className="chat-footer">
           <div className="chat-column">
+            {usage && <UsageBand usage={usage} />}
             <Composer status={view.status} waitingKind={view.waitingKind} attachments={attachments} onSend={onSend} onStop={onStop} placeholder={composerPlaceholder} autoFocus={autoFocusComposer} />
           </div>
         </div>

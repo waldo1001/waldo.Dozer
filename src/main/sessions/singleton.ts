@@ -17,6 +17,7 @@ import { archiveFilesForSession, locateHandoverSource } from '../handover/source
 import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
+import { getUsageMeter } from '../usage/instance'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
 import type { Account, AccountId, SessionSummary } from '../../shared/contracts'
 
@@ -86,6 +87,7 @@ export function sessionManager(): SessionManager {
       loginShellPath: getLoginShellPath,
       onTurnFinished: (info) => titles.onTurnFinished(info),
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
+      usage: getUsageMeter(),
       // Decision 90: continue a session on another account.
       handover: {
         listProfiles: () => getProfileStore().list(),

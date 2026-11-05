@@ -336,3 +336,16 @@ probe session had none), and a source session that is still running while it is 
 - `Query.close()` (SDK 0.3.318, `performCleanup`) signals the process; the message iterator ends before `waitForExit`. So "the stream ended" means
   the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
   end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
+
+## Usage meter (slice 27; read from types and `sdk.mjs`, SDK 0.3.318)
+
+Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` on 2026-11-05; the live values are not probed yet (probe PU-1, `scripts/probe-usage.ts`, M1 by waldo).
+
+- `Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(opts?: { skipBehaviors?: boolean }): Promise<SDKControlGetUsageResponse>`; documented
+  "EXPERIMENTAL ... may change or be removed in any release" (`sdk.d.ts:3153-3172`). Claunes calls it in one place (`realSdkClient`) and parses the answer defensively in `src/main/usage/adapter.ts`.
+- `skipBehaviors: true` sends `skip_behaviors: true` in a `get_usage` control request; the doc says it skips the scan of every transcript touched in 7 days, "for ... a usage meter" (`sdk.d.ts:4424-4431`). Always passed.
+- The answer: `rate_limits_available: boolean` ("False when plan rate limits do not apply (API key, Bedrock, Vertex, or missing profile scope) - rate_limits will be null"), and
+  `rate_limits: { five_hour?, seven_day?, seven_day_oauth_apps?, seven_day_opus?, seven_day_sonnet?: { utilization: number | null /* 0-100 */; resets_at: string | null /* ISO 8601 */ } | null; model_scoped?: { display_name; utilization; resets_at }[]; extra_usage? } | null` (`sdk.d.ts:4435-4527`).
+- The Fable window is a `model_scoped` entry: "Per-model weekly windows from the server limits[] array, filtered by the overage-included-models allowlist"; `display_name` is the "Server-supplied label for the model bucket (e.g. 'Fable')" (`sdk.d.ts:4509-4519`). No key in the response is named for Fable. Live value unverified (PU-1).
+- The `limits[]` form (`scope.model`, `kind`, `percent`, `severity`) is not in the `get_usage` answer; it is `SDKUsageReport.rate_limits.limits`, carried only as `usage_report` on the synthetic assistant message of a `/usage` command (`sdk.d.ts:3799-3803`, `6580-6640`). Claunes never sends `/usage`.
+- `SDKRateLimitInfo.rateLimitType` is `'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet' | 'seven_day_overage_included' | 'overage'`; `utilization?: number` (scale not documented) (`sdk.d.ts:5959-5975`). The event is used as a refresh trigger only; its numbers are never shown.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { AppSettings } from '../../../shared/contracts'
 import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { useShell } from './ShellProvider'
@@ -9,6 +10,46 @@ function Row({ label, result }: { label: string; result: CheckResult }): React.J
       <span>{label}</span>
       <code>{result.detail}</code>
     </li>
+  )
+}
+
+/** Slice 27 (decision 104): the app-wide usage meter switch. Disabled until main answered; follows `settings:changed`. */
+function UsageMeterCard(): React.JSX.Element {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    const off = api.on('settings:changed', (next) => setSettings(next))
+    void api.settings
+      .get()
+      .then((next) => {
+        if (current) setSettings((now) => now ?? next)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+      off()
+    }
+  }, [])
+  const change = (usageMeter: boolean): void => {
+    setError(null)
+    api.settings.update({ usageMeter }).then(setSettings, (e: unknown) =>
+      setError(`Could not save the setting: ${e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)}`)
+    )
+  }
+  return (
+    <section className="card" aria-label="Usage meter">
+      <div className="card-head">
+        <div>
+          <h3>Usage meter</h3>
+          <p className="muted small">Shows the 5-hour, weekly and per-model limits of the session&apos;s account above the message box. Off: no band and no usage requests.</p>
+        </div>
+      </div>
+      <label>
+        <input type="checkbox" disabled={settings === null} checked={settings?.usageMeter ?? true} onChange={(e) => change(e.target.checked)} /> Show the usage meter
+      </label>
+      {error && <p className="muted small">{error}</p>}
+    </section>
   )
 }
 
@@ -40,6 +81,7 @@ export function SettingsScreen(): React.JSX.Element {
           <p className="muted">Checking…</p>
         )}
       </section>
+      <UsageMeterCard />
       <section className="card" aria-label="Chat fixture">
         <div className="card-head">
           <div>

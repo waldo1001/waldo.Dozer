@@ -7,6 +7,8 @@ import { registerArchive } from './archive'
 import { registerDiagnostics } from './diagnostics'
 import { registerProfiles } from './profiles'
 import { registerSessions } from './sessions'
+import { registerSettings } from './settings'
+import { registerUsage } from './usage'
 
 export function registerAllIpc(): void {
   registerDiagnostics()
@@ -14,4 +16,6 @@ export function registerAllIpc(): void {
   registerProfiles()
   registerSessions()
   registerArchive()
+  registerSettings()
+  registerUsage()
 }

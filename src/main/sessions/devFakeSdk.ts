@@ -10,6 +10,7 @@
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
  *   anything else          -> a short streamed markdown reply and a success result
+ *   usage()                -> 5h 24 % (100 % after "usage limit"), 7d 60 %, Fable 0 % (slice 27)
  *
  * Title requests (one turn, no tools, see overview/titles.ts) get a short fake title and never run the scripts.
  * Only src/main/index.ts loads this module, and only when the environment variable is set.
@@ -17,7 +18,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { assistantText, assistantToolUse, messageStart, rateLimitEvent, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
+import { assistantText, assistantToolUse, messageStart, rateLimitEvent, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult, usageResponse } from './fakeMessages'
 import { log } from '../platform/log'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -31,6 +32,9 @@ export const FAKE_MODELS = [
   { value: 'fake-medium', displayName: 'Fake Medium', description: 'Pretends to be the everyday model' },
   { value: 'fake-small', displayName: 'Fake Small', description: 'Pretends to be the quick model' }
 ]
+
+/** What `usage()` answers in fake mode (slice 27): percentages and minutes to the resets (3900 min = 2d17h). */
+export const FAKE_USAGE = { fiveHour: 24, sevenDay: 60, fable: 0, fiveHourResetMin: 92, weekResetMin: 3900 }
 
 export const FAKE_PLAN_TEXT = '## Plan\n\n1. Look at the folder\n2. Write a `README.md` with a short description\n3. Check that the file exists\n\n_Fake plan: nothing will be written._'
 
@@ -163,6 +167,8 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   // Slice 12: the live mode and model, changed by setPermissionMode / setModel and used by the next turn.
   let mode: string = options.permissionMode ?? 'default'
   let model: string = options.model ?? 'claude-sonnet-5-5'
+  // Slice 27: set when this run hit the (fake) usage limit; the 5-hour window then reads 100 %.
+  let limited = false
 
   async function* turns(): AsyncGenerator<SDKMessage> {
     let announced = false
@@ -219,6 +225,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
         : null
 
     if (lower.includes('usage limit')) {
+      limited = true
       yield rateLimitEvent(sessionId, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 2 * 3600 })
       yield assistantText(sessionId, "You've hit your limit (fake).", undefined, model)
       yield resultError(sessionId, ['Usage limit reached (fake)'])
@@ -322,6 +329,15 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       model = next ?? 'claude-sonnet-5-5'
     },
     supportedModels: async () => FAKE_MODELS.map((m) => ({ ...m })),
+    usage: async () => {
+      const now = Date.now()
+      const reset = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
+      return usageResponse({
+        five_hour: { utilization: limited ? 100 : FAKE_USAGE.fiveHour, resets_at: reset(FAKE_USAGE.fiveHourResetMin) },
+        seven_day: { utilization: FAKE_USAGE.sevenDay, resets_at: reset(FAKE_USAGE.weekResetMin) },
+        model_scoped: [{ display_name: 'Fable', utilization: FAKE_USAGE.fable, resets_at: reset(FAKE_USAGE.weekResetMin) }]
+      })
+    },
     close: () => {
       closed = true
       turn?.abort()

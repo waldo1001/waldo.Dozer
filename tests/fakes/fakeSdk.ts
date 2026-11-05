@@ -83,6 +83,17 @@ export class FakeRun implements SdkQueryHandle {
     if (this.modelsError) throw this.modelsError
     return this.models
   }
+  /** Slice 27: what `usage()` answers, how often it was asked, a failure to throw, and a gate to hold the answer. Not in `calls`. */
+  usageResponse: unknown = null
+  usageQueries = 0
+  usageError: Error | null = null
+  usageGate: Promise<void> | null = null
+  async usage(): Promise<unknown> {
+    this.usageQueries += 1
+    if (this.usageGate) await this.usageGate
+    if (this.usageError) throw this.usageError
+    return this.usageResponse
+  }
   close(): void {
     this.closed = true
     this.end()

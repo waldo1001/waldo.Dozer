@@ -127,3 +127,24 @@ export function rateLimitEvent(
 ): SDKMessage {
   return { type: 'rate_limit_event', session_id: sessionId, uuid: uuid(), rate_limit_info: { ...info } } as unknown as SDKMessage
 }
+
+export interface FakeWindow {
+  utilization: number | null
+  resets_at: string | null
+}
+export interface FakeRateLimits {
+  five_hour?: FakeWindow | null
+  seven_day?: FakeWindow | null
+  model_scoped?: (FakeWindow & { display_name: string })[]
+}
+
+/** Slice 27: the answer of the SDK's usage call (shape from `sdk.d.ts`, SDKControlGetUsageResponse). `null` = plan limits do not apply. */
+export function usageResponse(rateLimits: FakeRateLimits | null): unknown {
+  return {
+    session: { total_cost_usd: 0, total_api_duration_ms: 0, total_duration_ms: 0, total_lines_added: 0, total_lines_removed: 0, model_usage: {} },
+    subscription_type: rateLimits ? 'max' : null,
+    rate_limits_available: rateLimits !== null,
+    rate_limits: rateLimits,
+    behaviors: null
+  }
+}

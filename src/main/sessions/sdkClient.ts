@@ -11,6 +11,8 @@ export interface SdkQueryHandle {
   setModel(model?: string): Promise<void>
   supportedModels(): Promise<ModelInfo[]>
   close(): void
+  /** Slice 27: the plan usage of the run's login (`get_usage`, experimental). Optional: handles without it show no band. */
+  usage?(): Promise<unknown>
 }
 
 export interface SdkStartParams {
@@ -33,7 +35,8 @@ export const realSdkClient: SdkClient = {
       setPermissionMode: (mode) => q.setPermissionMode(mode),
       setModel: (model) => q.setModel(model),
       supportedModels: () => q.supportedModels(),
-      close: () => q.close()
+      close: () => q.close(),
+      usage: () => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
     }
   }
 }

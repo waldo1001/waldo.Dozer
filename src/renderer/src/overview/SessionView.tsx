@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
+import { useAccountUsage } from '../chat/useAccountUsage'
+import { visibleUsage } from '../chat/usageBand'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
@@ -29,6 +31,8 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
   const models = useModels(summary.profileId, summary.turns)
+  // Slice 27: the account's plan limits, shown only while this session's own process runs.
+  const usage = visibleUsage(useAccountUsage(summary.accountId ?? null), id)
 
   useEffect(() => {
     // Events that reach the renderer before the snapshot's answer were emitted before the snapshot was taken (one ordered
@@ -139,6 +143,7 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
           events={events}
           composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
           autoFocusComposer={emptySession}
+          usage={usage}
           onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
           onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
           onStop={() => void api.sessions.stop(id).catch(report)}

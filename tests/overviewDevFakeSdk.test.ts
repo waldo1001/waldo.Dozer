@@ -162,3 +162,22 @@ describe('dev fake SDK', () => {
     expect(h.manager.list()[0]!.usageLimit).toMatchObject({ rateLimitType: 'five_hour' })
   })
 })
+
+describe('dev fake usage (slice 27, B8.3)', () => {
+  it('38. usage() answers 5h 24, 7d 60, Fable 0; after "usage limit" the 5h window is 100', async () => {
+    const { parseUsage } = await import('../src/main/usage/adapter')
+    const sdk = createDevFakeSdk({ stepMs: 1 })
+    const queue = new PromptQueue()
+    const run = sdk.start({ prompt: queue, options: { sessionId: 'sess-usage' } })
+    const windows = async () => {
+      const parsed = parseUsage(await run.usage!())
+      expect(parsed.kind).toBe('ok')
+      return parsed.kind === 'ok' ? Object.fromEntries(parsed.windows.map((w) => [w.label, w.percent])) : {}
+    }
+    expect(await windows()).toEqual({ '5h': 24, '7d': 60, Fable: 0 })
+    queue.push({ type: 'user', session_id: 'sess-usage', parent_tool_use_id: null, message: { role: 'user', content: 'please hit the usage limit' } } as never)
+    for await (const message of run.messages) if (message.type === 'result') break
+    expect(await windows()).toEqual({ '5h': 100, '7d': 60, Fable: 0 })
+    run.close()
+  })
+})

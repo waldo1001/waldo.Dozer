@@ -66,6 +66,15 @@ export interface HandoverDeps {
   copy(source: HandoverSource, target: Account): Promise<HandoverCopyResult>
 }
 
+export type UsageRefreshReason = 'start' | 'rate_limit' | 'turn_end' | 'reset' | 'enabled' | 'coalesced'
+
+/** Slice 27: what the usage meter needs from the manager. Real implementation: `src/main/usage/meter.ts`. */
+export interface UsageHooks {
+  runStarted(sessionId: SessionId, accountId: AccountId, run: Pick<SdkQueryHandle, 'usage'>): void
+  runEnded(sessionId: SessionId): void
+  refresh(accountId: AccountId, reason: UsageRefreshReason): void
+}
+
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
 export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
@@ -91,6 +100,8 @@ export interface SessionManagerDeps {
   onAuthFailure?: (profileId: ProfileId, sessionId: SessionId) => void
   /** Decision 90: without it `handoverPreview` and `continueOnAccount` say they are not available. */
   handover?: HandoverDeps
+  /** Slice 27 (decision 104): the usage meter. Without it nothing is measured. */
+  usage?: UsageHooks
 }
 
 interface LiveSession {
@@ -632,6 +643,7 @@ export class SessionManager {
     live.abort = abort
     live.translateContext = createTranslateContext()
     live.pumpDone = this.pump(live, run).catch((error: unknown) => log('error', 'sessions', 'pump failed', { sessionId: summary.id, error: String(error) }))
+    this.usageHook((u) => u.runStarted(summary.id, account.id, run))
     // Slice 12: fill the model cache without waiting for a picker. Failure only means the fallback list stays.
     if (!this.modelCache.has(account.id)) void this.refreshModels(account.id, run)
   }
@@ -674,6 +686,7 @@ export class SessionManager {
     }
     if (live.run !== run) return
     live.run = null
+    this.usageHook((u) => u.runEnded(live.summary.id))
     live.queue.close()
     this.runFiles.remove(live.summary.id) // decision 80: the files that held its secrets go with the process
     this.denyPending(live, 'The Claude Code process ended')
@@ -714,6 +727,7 @@ export class SessionManager {
       overageDisabledReason: info['overageDisabledReason'],
       isUsingOverage: info['isUsingOverage']
     })
+    this.usageRefresh(live, 'rate_limit')
     if (info['status'] !== 'rejected') return
     const now = this.now()
     const limit = usageLimitFrom(
@@ -735,6 +749,7 @@ export class SessionManager {
   private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
     this.append(live, event)
     this.denyPending(live, 'The turn ended')
+    this.usageRefresh(live, 'turn_end')
     if (!event.success && live.staleResults > 0) {
       live.staleResults -= 1 // the aftermath of an interrupt we already handled in stop()
       return
@@ -799,9 +814,26 @@ export class SessionManager {
     this.publish(live)
   }
 
+  /** Slice 27: a usage hook can never break a session. */
+  private usageHook(fn: (u: UsageHooks) => void): void {
+    const hooks = this.deps.usage
+    if (!hooks) return
+    try {
+      fn(hooks)
+    } catch (e) {
+      log('warn', 'sessions', 'usage hook failed', { error: String(e) })
+    }
+  }
+
+  private usageRefresh(live: LiveSession, reason: UsageRefreshReason): void {
+    const accountId = live.summary.accountId
+    if (accountId) this.usageHook((u) => u.refresh(accountId, reason))
+  }
+
   private closeRun(live: LiveSession): void {
     const run = live.run
     live.run = null
+    if (run) this.usageHook((u) => u.runEnded(live.summary.id))
     live.queue.close()
     this.runFiles.remove(live.summary.id)
     if (run) {

@@ -714,3 +714,29 @@
 .chat .chip button:hover {
   color: var(--c-fg);
 }
+
+/* Slice 27: usage band above the composer. */
+.chat .usage-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 6px;
+  font: 12px/1.4 var(--c-mono);
+  color: var(--c-muted);
+}
+.chat .usage-label,
+.chat .usage-reset {
+  color: var(--c-muted);
+}
+.chat .usage-pct {
+  color: var(--c-fg);
+}
+.chat .usage-bar.tone-ok {
+  color: var(--c-ok);
+}
+.chat .usage-bar.tone-warn {
+  color: var(--warn, #b5651d);
+}
+.chat .usage-bar.tone-failed {
+  color: var(--c-bad);
+}

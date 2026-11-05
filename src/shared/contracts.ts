@@ -356,6 +356,32 @@ export interface ArchiveProgress {
   indexing?: number
 }
 
+/** Decision 104: app-wide settings, not per profile or account. Stored in `<CLAUNES_HOME>/app-settings.json`. */
+export interface AppSettings {
+  /** Usage band above the composer and its usage requests. Default true. */
+  usageMeter: boolean
+}
+
+/** Decision 104: one plan window of an account, as the band shows it. */
+export interface UsageWindow {
+  /** `five_hour`, `seven_day` or `model:<display_name>`. */
+  key: string
+  /** `5h`, `7d`, or the server's label (e.g. `Fable`). */
+  label: string
+  /** 0-100 as the SDK reports it; not clamped. */
+  percent: number
+  resetsAt: IsoDate | null
+}
+
+/** Decision 104: the figures of one account, shared by its sessions. */
+export interface AccountUsage {
+  accountId: AccountId
+  windows: UsageWindow[]
+  fetchedAt: IsoDate
+  /** Sessions of this account whose process runs now; only they show the band. */
+  sessionIds: SessionId[]
+}
+
 /**
  * The preload surface. Every method is `invoke` over one IPC channel named "<group>:<method>",
  * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
@@ -451,6 +477,17 @@ export interface ClaunesApi {
     /** Slice 11: the user declined; the offer is not shown again for this profile. Writes nothing to the config dir. */
     dismissCleanup(profileId: ProfileId): Promise<void>
   }
+  /** Decision 104. */
+  settings: {
+    get(): Promise<AppSettings>
+    /** Validates (`Unknown setting: <key>`, `usageMeter must be true or false`), saves, applies at once, emits `settings:changed`. */
+    update(changes: Partial<AppSettings>): Promise<AppSettings>
+  }
+  /** Decision 104. */
+  usage: {
+    /** The account's current figures; null when the meter is off, nothing is known, or no process of the account runs. Never calls the SDK. */
+    get(accountId: AccountId): Promise<AccountUsage | null>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -465,4 +502,8 @@ export interface ClaunesEvents {
   'app:quit-requested': { workingSessions: SessionSummary[] }
   /** Slice 08: a notification was clicked; the renderer selects that session. */
   'app:select-session': { sessionId: SessionId }
+  /** Decision 104. */
+  'settings:changed': AppSettings
+  /** Decision 104: new figures for an account, or null when they went away. */
+  'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
 }

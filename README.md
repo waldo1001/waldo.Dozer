@@ -109,6 +109,11 @@ highlighted code (no raw HTML, no remote images), collapsed tool cards (Edit/Wri
 steps nest inside their parent), collapsed thinking, permission and question cards, a composer (Enter sends, Shift+Enter
 newline) and a Stop button while the session works. Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
 
+Above the message box a band shows the plan limits of the session's account (5-hour, weekly, per model, with the time to reset);
+Settings → Usage meter turns it off. (Slice 27, decisions 104 and 106: built from the SDK's experimental usage call, at most one
+call per account per minute, hidden for API-key accounts and for sessions without a running process. Try it with the fake SDK:
+`CLAUNES_FAKE_SDK=1` shows `5h 24 %`, `7d 60 %`, `Fable 0 %`, and `please hit the usage limit` turns the 5-hour bar to 100 %.)
+
 **Attaching files (decision 79).** The paperclip in the composer (or Cmd+Shift+A) opens the native file picker (several
 files); dropping or pasting files works too. Images and PDFs reach Claude as content blocks, text and code files as text
 with their name, and everything else (zip, office files, big files) as its absolute path in the message, so Claude reads
