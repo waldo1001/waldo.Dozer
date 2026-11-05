@@ -22,7 +22,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 17a Right panel: probes | blocked (not approved yet) | Queued spec, `17-right-panel.md`: 17a probes, 17b panel and files, 17c context, connectors, tasks. Waits for waldo's release (the row said `ready (M1 done)` before the split; the spec header says not approved, so the loop must not start it; waldo sets `todo` or `ready` at release). |
 | 17b Right panel: panel and files | todo | `17-right-panel.md`, after 17a. |
 | 17c Right panel: context, connectors, tasks | todo | `17-right-panel.md`, after 17b. |
-| 19a Account extensions: probes | review (branch feat/loop-19a) | `scripts/probe-account-install.ts` (P-1..P-4 answered in `docs/SDK-FACTS.md`, "Account extensions"); P-3 `mcp login` against the real keychain is waldo's manual check M1 (`--real-home`). Spec: `19-account-extensions.md`: 19a probes, 19b MCP servers, 19c plugins. |
+| 19a Account extensions: probes | done (see git log: Slice 19a) | `scripts/probe-account-install.ts` (P-1..P-4 answered in `docs/SDK-FACTS.md`, "Account extensions"); P-3 `mcp login` against the real keychain is waldo's manual check M1 (`--real-home`). Spec: `19-account-extensions.md`: 19a probes, 19b MCP servers, 19c plugins. |
 | 19b Account extensions: MCP servers | todo | `19-account-extensions.md`, after 19a. |
 | 19c Account extensions: plugins | todo | `19-account-extensions.md`, after 19b. |
 | 18a CI, release, version | done (see git log: Slice 18a) | `18-harness.md`: CI packages + smoke, release re-runnable, secrets script, `bump-version.sh`, `claunes-release` skill. Manual for waldo afterwards: run `setup-release-secrets.sh`. |
