@@ -359,7 +359,7 @@ Followed: 5 (SDK in main), 43 (land on main), 62 (limits belong to an account), 
 started through `accountFor`), 76 (no process before the first send), 80 (nothing new on the command line), 86 (roles), 90 and 91 P11
 (slice 22's `rejected` handling stays as it is), **102** (built-in band instead of mods; one app-wide setting, default on).
 
-Open, answered at release (the coder follows the recommendation until then):
+Answered at release: all as recommended (decision 104).
 
 - **P1. Call frequency.** Recommended: at most one usage call per account per 60 s, triggers inside the window collapse into one trailing
   call (B4.3). Alternative: 30 s (fresher after a burst of turns, twice the calls) or 120 s. Why: `rate_limit_event` may arrive on every
