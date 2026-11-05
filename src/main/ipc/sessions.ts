@@ -64,6 +64,9 @@ export function registerSessions(): void {
     spaces: async () => spacesService().list(),
     hideSpace: async (path) => spacesService().hide(path as string),
     unhideSpace: async (path) => spacesService().unhide(path as string),
+    // Decision 87
+    setSpaceDefaultProfile: async (path, profileId) =>
+      spacesService().setDefaultProfile(path as string, profileId === null ? null : parseId(profileId, 'profile id')),
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {

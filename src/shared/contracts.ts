@@ -263,6 +263,8 @@ export interface Space {
   lastActivityAt: IsoDate
   /** The profile to preselect for "+": the one last used to start a session here, else the newest Claunes session's; null when unknown or that profile is deleted. */
   lastProfileId: ProfileId | null
+  /** Decision 87: the profile pinned as this folder's default (beats `lastProfileId` in the New session dialog); null when none or that profile is deleted. */
+  defaultProfileId: ProfileId | null
   /** Live Claunes sessions (not done), newest activity first. */
   active: SessionSummary[]
   /** Decision 78: done Claunes sessions and history (imported or external, `origin !== 'claunes'`), newest first, at most 50. */
@@ -394,6 +396,8 @@ export interface ClaunesApi {
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>
     unhideSpace(path: string): Promise<void>
+    /** Decision 87: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
+    setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>

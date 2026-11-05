@@ -5,6 +5,7 @@ import { migration003 } from './003_session_account'
 import { migration004 } from './004_account_backfill'
 import { migration005 } from './005_session_started'
 import { migration006 } from './006_project_spaces'
+import { migration007 } from './007_project_default_profile'
 
 /** Strictly increasing by version. Slice 10 added `002_archive_fts.ts` here. */
 export const ALL_MIGRATIONS: readonly Migration[] = [
@@ -13,5 +14,6 @@ export const ALL_MIGRATIONS: readonly Migration[] = [
   migration003,
   migration004,
   migration005,
-  migration006
+  migration006,
+  migration007
 ]

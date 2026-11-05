@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
+import { isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
 import { projectName } from './sessionTree'
 
@@ -15,18 +16,26 @@ export interface NewSessionDialogProps {
   initialProjectPath?: string
   /** Decision 77: space path -> the profile last used there; chosen folders preselect it. */
   rememberedProfiles?: Record<string, string | null>
+  /** Decision 87: space path -> the pinned default profile; it wins over the remembered one and feeds the "Make this the default" box. */
+  pinnedProfiles?: Record<string, string | null>
   onStarted(summary: SessionSummary): void
   onClose(): void
 }
 
 /** Profile and project folder (recent list, typed path or picker). Decision 76: Start opens an empty chat; the first prompt is typed there. */
-export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, initialProjectPath, rememberedProfiles = {}, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
+export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, initialProjectPath, rememberedProfiles = {}, pinnedProfiles = {}, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
   const live = profiles
-  const context = useMemo(() => ({ startableIds: live.map((p) => p.id), remembered: rememberedProfiles }), [live, rememberedProfiles])
+  const context = useMemo(() => ({ startableIds: live.map((p) => p.id), remembered: rememberedProfiles, pinned: pinnedProfiles }), [live, rememberedProfiles, pinnedProfiles])
   const [prefill, setPrefill] = useState(() => initialPrefill({ ...context, initialProfileId, initialProjectPath }))
   const { profileId, projectPath } = prefill
   const setProfileId = (id: string): void => setPrefill((current) => chooseProfile(current, id))
   const setProjectPath = (path: string): void => setPrefill((current) => chooseFolder(current, path, context))
+  const pin = pinnedFor(projectPath, pinnedProfiles)
+  const [pinChecked, setPinChecked] = useState(() => isPinned(profileId, pin))
+  // Keyed on the two strings, not on the map: a spaces refresh must not reset a toggle (decision 87).
+  useEffect(() => {
+    setPinChecked(isPinned(profileId, pin))
+  }, [profileId, pin])
   const [recent, setRecent] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,14 +59,21 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
     const needsLogin = account !== undefined && (authByAccount[account.id]?.state ?? account.lastAuthState) === 'needs_login'
     return `${profileRowLabel(p, account, authByAccount[account?.id ?? ''])}${needsLogin ? ' (needs login)' : ''}`
   }
-  const ready = profile !== undefined && projectPath.trim().startsWith('/') && !busy
+  const canPin = profile !== undefined && projectPath.trim().startsWith('/')
+  const ready = canPin && !busy
 
   async function submit(): Promise<void> {
     if (!ready) return
     setBusy(true)
     setError(null)
     try {
-      onStarted(await api.sessions.start({ profileId, projectPath: projectPath.trim() }))
+      const action = pinActionOnStart({ checked: pinChecked, selectedProfileId: profileId, pinnedProfileId: pin })
+      const summary = await api.sessions.start({ profileId, projectPath: projectPath.trim() })
+      // Only after a successful start; a failing pin call is ignored (the session runs, the sidebar shows the true pin).
+      if (action.kind !== 'none') {
+        await api.sessions.setSpaceDefaultProfile(projectPath.trim(), action.kind === 'set' ? action.profileId : null).catch(() => undefined)
+      }
+      onStarted(summary)
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
       setBusy(false)
@@ -115,6 +131,10 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
             </div>
           )}
         </div>
+        <label className="ns-check">
+          <input type="checkbox" checked={pinChecked} disabled={!canPin} onChange={(e) => setPinChecked(e.target.checked)} />
+          <span>Make this the default for this folder</span>
+        </label>
         {live.length === 0 && <p className="ns-error">There is no profile to start a session on yet. Add an account and create a profile on it first.</p>}
         {error && <p className="ns-error">{error}</p>}
         <div className="ov-actions">

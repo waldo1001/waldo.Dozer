@@ -312,6 +312,13 @@
   color: var(--o-muted);
   margin-bottom: 4px;
 }
+.ns-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
 .ns-path {
   display: flex;
   gap: 8px;

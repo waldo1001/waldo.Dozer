@@ -147,6 +147,8 @@ export interface ProjectRecord extends ProjectRow {
   /** The profile last used to start a session in this folder (a profile id; may point at a deleted profile). */
   lastProfileId: string | null
   hiddenAt: IsoDate | null
+  /** Decision 87: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
+  defaultProfileId: string | null
 }
 
 export function makeProjectsRepo(cdb: ClaunesDb) {
@@ -171,13 +173,20 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
       return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at }))
     },
     list(): ProjectRecord[] {
-      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at FROM projects ORDER BY id').all() as {
+      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at, default_profile_id FROM projects ORDER BY id').all() as {
         path: string
         last_used_at: string
         last_profile_id: string | null
         hidden_at: string | null
+        default_profile_id: string | null
       }[]
-      return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at, lastProfileId: r.last_profile_id, hiddenAt: r.hidden_at }))
+      return rows.map((r) => ({
+        path: r.path,
+        lastUsedAt: r.last_used_at,
+        lastProfileId: r.last_profile_id,
+        hiddenAt: r.hidden_at,
+        defaultProfileId: r.default_profile_id
+      }))
     },
     /** Hides (`at` = a timestamp) or shows (`null`) a space. A folder with no row yet gets one that is not a recent project. */
     setHidden(path: string, at: IsoDate | null): void {
@@ -185,6 +194,13 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
         `INSERT INTO projects (path, last_used_at, hidden_at) VALUES (@path, '', @at)
          ON CONFLICT(path) DO UPDATE SET hidden_at = excluded.hidden_at`
       ).run({ path, at })
+    },
+    /** Decision 87: pins (`profileId`) or clears (`null`) the default profile of a space. A folder with no row yet gets one that is not a recent project. */
+    setDefaultProfile(path: string, profileId: string | null): void {
+      db.prepare(
+        `INSERT INTO projects (path, last_used_at, default_profile_id) VALUES (@path, '', @profile)
+         ON CONFLICT(path) DO UPDATE SET default_profile_id = excluded.default_profile_id`
+      ).run({ path, profile: profileId })
     }
   }
 }
@@ -287,7 +303,8 @@ export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
   touch: (...a) => makeProjectsRepo(getDb()).touch(...a),
   recent: (...a) => makeProjectsRepo(getDb()).recent(...a),
   list: (...a) => makeProjectsRepo(getDb()).list(...a),
-  setHidden: (...a) => makeProjectsRepo(getDb()).setHidden(...a)
+  setHidden: (...a) => makeProjectsRepo(getDb()).setHidden(...a),
+  setDefaultProfile: (...a) => makeProjectsRepo(getDb()).setDefaultProfile(...a)
 }
 
 export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {

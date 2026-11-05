@@ -85,7 +85,8 @@
   top: 100%;
   right: 4px;
   z-index: 20;
-  min-width: 130px;
+  min-width: 220px;
+  max-width: 280px;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -104,9 +105,25 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sp-menu button:hover {
   background: var(--hover);
+}
+.sp-submenu {
+  margin: 2px 0 4px 10px;
+  border-left: 2px solid var(--line);
+  padding-left: 4px;
+}
+.sp-menu [role=menuitemradio]::before {
+  content: '\2003';
+  display: inline-block;
+  width: 1.1em;
+}
+.sp-menu [role=menuitemradio][aria-checked='true']::before {
+  content: '\2713';
 }
 .sp-session {
   display: flex;

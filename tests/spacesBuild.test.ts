@@ -4,7 +4,7 @@ import { summary } from './overviewHelpers'
 
 const live = (id: string): { id: string; deletedAt: null } => ({ id, deletedAt: null })
 const gone = (id: string): { id: string; deletedAt: string } => ({ id, deletedAt: '2026-11-01T00:00:00.000Z' })
-const project = (path: string, over: Partial<SpaceProject> = {}): SpaceProject => ({ path, lastUsedAt: '2026-11-05T09:00:00.000Z', lastProfileId: null, hiddenAt: null, ...over })
+const project = (path: string, over: Partial<SpaceProject> = {}): SpaceProject => ({ path, lastUsedAt: '2026-11-05T09:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null, ...over })
 
 describe('buildSpaces: grouping', () => {
   it('makes one space per distinct project path across every origin, named after the folder', () => {
@@ -155,5 +155,30 @@ describe('buildSpaces: hidden', () => {
   it("a stored last use of '' (a hide-only row) is not activity", () => {
     const spaces = buildSpaces([summary({ id: 'a', projectPath: '/w/a', startedAt: '2026-11-01T10:00:00.000Z' })], [project('/w/a', { lastUsedAt: '', hiddenAt: 'x' })], [])
     expect(spaces[0]!.lastActivityAt).toBe('2026-11-01T10:00:00.000Z')
+  })
+})
+
+describe('buildSpaces: the pinned profile (decision 87)', () => {
+  it('a live pin is kept next to the last used profile', () => {
+    const [space] = buildSpaces([summary({ id: 'a', projectPath: '/w/a', profileId: 'p1' })], [project('/w/a', { defaultProfileId: 'p2', lastProfileId: 'p3' })], [live('p1'), live('p2'), live('p3')])
+    expect(space).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p3' })
+  })
+
+  it('a deleted or unknown pin reads as null and the last used fallback still works', () => {
+    const [deleted] = buildSpaces([summary({ id: 'a', projectPath: '/w/a', profileId: 'p1' })], [project('/w/a', { defaultProfileId: 'p2' })], [live('p1'), gone('p2')])
+    expect(deleted).toMatchObject({ defaultProfileId: null, lastProfileId: 'p1' })
+    const [unknown] = buildSpaces([summary({ id: 'a', projectPath: '/w/a', profileId: 'p1' })], [project('/w/a', { defaultProfileId: 'nope' })], [live('p1')])
+    expect(unknown!.defaultProfileId).toBeNull()
+  })
+
+  it('no row or no pin is null', () => {
+    expect(buildSpaces([summary({ id: 'a', projectPath: '/w/a' })], [], [live('p1')])[0]!.defaultProfileId).toBeNull()
+    expect(buildSpaces([summary({ id: 'a', projectPath: '/w/a' })], [project('/w/a')], [live('p1')])[0]!.defaultProfileId).toBeNull()
+  })
+
+  it('a history-only space can be pinned', () => {
+    const spaces = buildSpaces([], [project('/w/h', { lastUsedAt: '', defaultProfileId: 'p1' })], [live('p1')])
+    expect(spaces).toHaveLength(1)
+    expect(spaces[0]).toMatchObject({ defaultProfileId: 'p1', lastProfileId: null, lastActivityAt: '' })
   })
 })
