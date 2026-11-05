@@ -116,6 +116,8 @@ interface LiveSession {
   pumpDone?: Promise<void>
   /** Decision 90: a handover of this session is running; `send` is refused until it ends. */
   handingOver: boolean
+  /** Slice 28a: raised when a handover of this session completed; `send` refuses when it changed during its awaits. */
+  handoverEpoch: number
 }
 
 const TITLE_LENGTH = 80
@@ -225,7 +227,8 @@ export class SessionManager {
       launching: undefined,
       authReported: false,
       usageNoticed: false,
-      handingOver: false
+      handingOver: false,
+      handoverEpoch: 0
     }
     if (empty) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
@@ -250,11 +253,12 @@ export class SessionManager {
     const live = this.require(id)
     this.assertNotHandingOver(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
+    const epoch = live.handoverEpoch
     const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
-    this.assertNotHandingOver(live) // a handover may have begun while the files were read
+    this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     const wasEmpty = live.summary.started === false
     if (!live.run) await this.ensureRun(live)
-    this.assertNotHandingOver(live) // a handover may have begun while the process was starting; it stops that process
+    this.assertNoHandoverSince(live, epoch) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
     this.beginTurn(live, text, built)
@@ -404,6 +408,12 @@ export class SessionManager {
     if (live.handingOver) throw new Error('This session is being continued on another account. Wait for it to finish.')
   }
 
+  /** Slice 28a: also refuses when a whole handover started and completed since `epoch` was read (the flag is down again by then). */
+  private assertNoHandoverSince(live: LiveSession, epoch: number): void {
+    this.assertNotHandingOver(live)
+    if (live.handoverEpoch !== epoch) throw new Error('This session was continued on another account while your message was being prepared. Send it in the new session.')
+  }
+
   private handoverDeps(): HandoverDeps {
     if (!this.deps.handover) throw new Error('Continuing on another account is not available.')
     return this.deps.handover
@@ -529,7 +539,8 @@ export class SessionManager {
       launching: undefined,
       authReported: false,
       usageNoticed: false,
-      handingOver: false
+      handingOver: false,
+      handoverEpoch: 0
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -539,6 +550,7 @@ export class SessionManager {
       `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
     )
 
+    sourceLive.handoverEpoch += 1 // slice 28a, P1: success only; a send that waited on its attachments meanwhile is refused
     sourceLive.summary.usageLimit = null
     if (canTransition(sourceLive.summary.status, 'mark_done')) {
       this.apply(sourceLive, 'mark_done')
@@ -928,7 +940,8 @@ export class SessionManager {
       launching: undefined,
       authReported: false,
       usageNoticed: false,
-      handingOver: false
+      handingOver: false,
+      handoverEpoch: 0
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
