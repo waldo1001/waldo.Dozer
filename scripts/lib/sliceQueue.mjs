@@ -347,6 +347,10 @@ export function nextParts(repo, { running = [], limit = 1 } = {}) {
       const st = stateOfId(repo, prev)
       if (!st || !st.done) return `after ${prev} (${st?.state ?? 'missing'})`
     }
+    // A running id without a loaded spec is still known by its id: the candidate's own notWith applies to it.
+    for (const id of running) {
+      if (c.spec.notWith.some((e) => entryNames(e, id))) return `not with ${id} (running)`
+    }
     for (const o of against) {
       if (c.spec.notWith.some((e) => entryNames(e, o.id)) || o.spec.notWith.some((e) => entryNames(e, c.id)))
         return `not with ${o.id} (running)`

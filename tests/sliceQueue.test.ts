@@ -251,19 +251,41 @@ describe('nextParts', () => {
     expect(all.start).toEqual(['20'])
   })
 
-  it('notWith holds in both directions', () => {
+  it('notWith declared by the waiting part holds against a running part', () => {
     const a = spec('17', { notWith: ['20'] })
     const b = spec('20')
-    const status = rows('17=todo', '20=todo')
-    // a declares it, b is running
-    expect(nextParts(repo([a, b], status), { running: ['20'], limit: 4 }).waiting).toEqual([
+    expect(nextParts(repo([a, b], rows('17=todo', '20=todo')), { running: ['20'], limit: 4 }).waiting).toEqual([
       { id: '17', reason: 'not with 20 (running)' }
     ])
-    // b declares it, a is running: the other side's list counts too
-    const a2 = spec('17')
-    const b2 = spec('20', { notWith: ['17'] })
-    expect(nextParts(repo([a2, b2], status), { running: ['17'], limit: 4 }).waiting).toEqual([
+  })
+
+  it('notWith declared by the running part holds against the waiting part (reverse direction)', () => {
+    const a = spec('17', { notWith: ['20'] })
+    const b = spec('20')
+    expect(nextParts(repo([a, b], rows('17=todo', '20=todo')), { running: ['17'], limit: 4 }).waiting).toEqual([
       { id: '20', reason: 'not with 17 (running)' }
+    ])
+  })
+
+  it('notWith declared by a part chosen earlier in the same call holds against the next one (reverse direction)', () => {
+    const a = spec('17', { notWith: ['20'] })
+    const b = spec('20')
+    expect(nextParts(repo([a, b], rows('17=todo', '20=todo')), { limit: 2 })).toEqual({
+      start: ['17'],
+      waiting: [{ id: '20', reason: 'not with 17 (running)' }]
+    })
+  })
+
+  it('a running id without a loaded spec still honours the candidate notWith (part id and slice id)', () => {
+    const status = rows('20=todo', '21a=ready')
+    // spec 21 has no frontmatter, so nothing is known about 21a except its id
+    const byPart = spec('20', { notWith: ['21a'] })
+    expect(nextParts(repo([byPart], status), { running: ['21a'], limit: 4 }).waiting).toEqual([
+      { id: '20', reason: 'not with 21a (running)' }
+    ])
+    const bySlice = spec('20', { notWith: ['21'] })
+    expect(nextParts(repo([bySlice], status), { running: ['21a'], limit: 4 }).waiting).toEqual([
+      { id: '20', reason: 'not with 21a (running)' }
     ])
   })
 

@@ -18,9 +18,13 @@ function copyFixture(): string {
   return d
 }
 
-function run(...args: string[]): { code: number | null; out: string; err: string } {
+function run(...args: string[]): { code: number | null; out: string; err: string }
+function run(args: string[], cwd: string): { code: number | null; out: string; err: string }
+function run(...a: (string | string[])[]): { code: number | null; out: string; err: string } {
+  const [args, cwd] = Array.isArray(a[0]) ? [a[0], a[1] as string] : [a as string[], undefined]
   // ELECTRON_RUN_AS_NODE: the test runner is Electron's Node; the script needs plain Node semantics only.
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd,
     encoding: 'utf8',
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
   })
@@ -42,10 +46,18 @@ describe('slice-queue validate', () => {
     expect(r.out).toContain('31-beta.md: depends on unknown id 77')
   })
 
-  it('without --dir it reads the repo docs/slices (this repo, before the backfill, may fail but never crashes)', () => {
-    const r = run('validate')
-    expect([0, 1]).toContain(r.code)
-    expect(r.err).toBe('')
+  it('without --dir it reads this repo docs/slices, wherever the cwd is', () => {
+    const repoSlices = resolve(__dirname, '../docs/slices')
+    const away = mkdtempSync(join(tmpdir(), 'claunes-queue-cwd-'))
+    dirs.push(away)
+    const fromAway = run(['validate'], away)
+    const explicit = run(['validate', '--dir', repoSlices], away)
+    expect(fromAway.err).toBe('')
+    // The default dir comes from the script's own location: same answer as the explicit repo path
+    expect(fromAway.code).toBe(explicit.code)
+    expect(fromAway.out).toBe(explicit.out)
+    // Not an empty or missing folder: either ok with counts, or errors naming a real spec file
+    expect(fromAway.out).toMatch(/^ok: \d+ specs, \d+ parts\n$|\d{2}-[a-z-]+\.md: /)
   })
 })
 
