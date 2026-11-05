@@ -29,6 +29,12 @@ export interface SetupContentInput {
   readJson(path: string): unknown
   /** MCP server configs by name (14a `readMcpServerConfigs`); values go to an owner-only file (decision 80). */
   mcpConfigs(names: string[]): Record<string, unknown>
+  /**
+   * Slice 19b (decision 112): the servers added to the profile's ACCOUNT (`mcp/accountServers.ts`), merged over the selected ones whatever
+   * `mcpServerNames` holds; the account wins a name clash. May throw (a corrupt file): the account servers are then skipped with a warning.
+   * Never asked for by a title or bare run.
+   */
+  accountMcpConfigs?(): Record<string, unknown>
   /** Whether a path exists; used to skip installed plugins whose folder is gone. Default: the file system. */
   exists?(path: string): boolean
   warn?(message: string): void
@@ -187,13 +193,20 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
   const names = profile.mcpServerNames ?? []
   const mcpServers = names.length > 0 ? input.mcpConfigs(names) : {}
   for (const name of names) if (!(name in mcpServers)) warn(`MCP server ${name} is selected but was not found; skipped`)
+  let accountServers: Record<string, unknown> = {}
+  try {
+    accountServers = input.accountMcpConfigs?.() ?? {}
+  } catch (error) {
+    warn(`MCP servers of the account skipped: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const allServers = { ...mcpServers, ...accountServers }
 
   return {
     env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, memoryFromAdditionalDirectories: memory }),
     settingSources: ['project', 'local'],
     settings: settings as Options['settings'],
     plugins,
-    mcpServers: mcpServers as Record<string, McpServerConfig>,
+    mcpServers: allServers as Record<string, McpServerConfig>,
     ...(memory ? { additionalDirectories: [input.setupDir] } : {})
   }
 }

@@ -189,3 +189,49 @@ describe('resume runs under the session account (the transcript lives only there
     expect(h.runs[1]!.options.plugins).toEqual([{ type: 'local', path: testSetupDir('p1') }])
   })
 })
+
+describe('servers added to the account (slice 19b, decision 112)', () => {
+  const accountServers = { acct: { type: 'stdio', command: 'acct-tool', env: { ACCT_TOKEN: 'FAKE-SECRET-ACCT' } } }
+
+  it('reach every profile of the account in the run file, selected servers or not, and stay out of the argv', async () => {
+    const h = createHarness(
+      [makeProfile({ id: 'p1', mcpServerNames: ['alpha'] }), makeProfile({ id: 'p2', name: 'Test-Two', mcpServerNames: [] })],
+      [makeAccount()],
+      { readAccountMcpServers: (accountId: string) => (accountId === 'a1' ? accountServers : {}) }
+    )
+    h.mcp['alpha'] = { type: 'stdio', command: 'a' }
+    await start(h, 'p1')
+    await start(h, 'p2')
+    expect(mcpServersOf(h.runs[0]!.options)).toEqual({ alpha: { type: 'stdio', command: 'a' }, ...accountServers })
+    expect(mcpServersOf(h.runs[1]!.options)).toEqual(accountServers)
+    expect(JSON.stringify(h.runs.map((r) => ({ ...r.options, env: undefined })))).not.toContain('FAKE-SECRET-ACCT')
+  })
+
+  it('another account does not get them', async () => {
+    const two = [makeAccount(), makeAccount({ id: 'a2', label: 'Test-Other', configDir: '/tmp/claunes-test/accounts/a2/claude' })]
+    const h = createHarness([makeProfile({ id: 'p2', accountId: 'a2' })], two, { readAccountMcpServers: (accountId: string) => (accountId === 'a1' ? accountServers : {}) })
+    await start(h, 'p2')
+    expect(mcpServersOf(h.runs[0]!.options)).toBeUndefined()
+  })
+
+  it('a corrupt file: the session starts without them and the log says why', async () => {
+    const h = createHarness([makeProfile()], [makeAccount()], {
+      readAccountMcpServers: () => {
+        throw new Error('The MCP servers file of this account (mcp-servers.json) is not valid JSON.')
+      }
+    })
+    h.mcp['x'] = { type: 'stdio', command: 'x' }
+    const session = await start(h)
+    expect(h.runs).toHaveLength(1)
+    expect(mcpServersOf(h.runs[0]!.options)).toBeUndefined()
+    expect(h.events(session.id).some((e) => e.type === 'notice' && e.level === 'warning' && /mcp-servers\.json/.test(e.text))).toBe(true)
+  })
+
+  it('a bare resume of a deleted profile gets none either', async () => {
+    const h = createHarness([makeProfile()], [makeAccount()], { readAccountMcpServers: () => accountServers })
+    h.repository.upsert(stored())
+    h.profiles.splice(0, h.profiles.length)
+    await h.manager.send('old-1', 'continue')
+    expect(mcpServersOf(h.runs[0]!.options)).toBeUndefined()
+  })
+})

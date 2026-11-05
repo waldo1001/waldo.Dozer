@@ -154,6 +154,26 @@ describe('sessionSetupOptions: nothing secret in argv', () => {
   })
 })
 
+describe('an account server (slice 19b, decision 112)', () => {
+  const ACCOUNT_SECRET = 'FAKE-SECRET-ACCOUNT-SERVER'
+  const accountServers = { acct: { type: 'stdio', command: 'acct-tool', env: { ACCT_TOKEN: ACCOUNT_SECRET } }, acctHttp: { type: 'http', url: 'https://acct.invalid/mcp', headers: { Authorization: `Bearer ${ACCOUNT_SECRET}` } } }
+
+  it('passes UNMODIFIED: argvExposure needs no change, the secret is in the 0600 file and in no argument', () => {
+    const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-acct-')), 'run')
+    const options = sessionSetupOptions({ ...content({ names: [] }), accountMcpConfigs: () => accountServers, sessionId: 'sess-2', runFiles: createRunFiles({ root }) })
+    expect(secretsInArgv(options, [ACCOUNT_SECRET])).toEqual([])
+    expect(argvExposure(options).join(' ')).not.toContain(ACCOUNT_SECRET)
+    expect(options.mcpServers).toBeUndefined()
+    const file = JSON.parse(readFileSync(join(root, 'sess-2', 'mcp.json'), 'utf8')) as { mcpServers: unknown }
+    expect(file.mcpServers).toEqual(accountServers)
+  })
+
+  it('the inline form would have exposed it (the detector sees it)', () => {
+    const raw = sessionSetupContent({ ...content({ names: [] }), accountMcpConfigs: () => accountServers })
+    expect(secretsInArgv(raw, [ACCOUNT_SECRET])).toContain(ACCOUNT_SECRET)
+  })
+})
+
 describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')

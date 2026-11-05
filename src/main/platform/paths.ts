@@ -15,6 +15,8 @@ export const paths = {
   profileConfigDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId, 'claude'),
   /** Decision 62: an account's config dir (login, transcripts, .claude.json). Claunes writes nothing else into it. */
   accountConfigDir: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'claude'),
+  /** Slice 19b (decision 112): the MCP servers added to an account, written by Claunes (0600), outside the config dir and never archived. */
+  accountMcpFile: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'mcp-servers.json'),
   /** Decision 63: the folder of one profile's injected setup (built by slice 14b). */
   profileDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId),
   archive: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'archive'),

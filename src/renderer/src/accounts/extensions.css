@@ -1,0 +1,39 @@
+/* Slice 19b: the account's "Plugins and MCP servers" card and its sheet. */
+.ext-note {
+  margin: 0 0 8px;
+}
+.ext-row {
+  flex-wrap: wrap;
+  padding: 5px 0;
+}
+.ext-row .ext-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ext-detail {
+  flex-basis: 100%;
+  margin: 2px 0 6px 0;
+}
+.ext-command {
+  display: block;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12.5px;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.pair-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.segmented-choice {
+  display: flex;
+  gap: 14px;
+}

@@ -100,6 +100,23 @@ function McpFacts({ profile }: { profile: Profile }): React.JSX.Element {
       live = false
     }
   }, [profile.id])
+  // Slice 19b: what the account adds, so the profile shows everything its sessions get. Read-only; it is managed on the account's screen.
+  const [fromAccount, setFromAccount] = useState<McpServerOption[]>([])
+  const [accountError, setAccountError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setFromAccount([])
+    setAccountError(null)
+    if (profile.accountId) {
+      api.extensions.mcpServers(profile.accountId).then(
+        (list) => live && setFromAccount(list),
+        (e) => live && setAccountError(friendlyError(e))
+      )
+    }
+    return () => {
+      live = false
+    }
+  }, [profile.id, profile.accountId])
   const names = profile.mcpServerNames ?? []
   const rows = useMemo(() => mcpChoices(options ?? [], names).filter((r) => r.selected), [options, names])
   return (
@@ -125,6 +142,21 @@ function McpFacts({ profile }: { profile: Profile }): React.JSX.Element {
           ))}
         </ul>
       )}
+      {fromAccount.length > 0 || accountError ? (
+        <>
+          <p className="muted small">From this account, for every profile on it, in new sessions. Managed on the account's screen.</p>
+          {accountError ? <p className="form-error" role="alert">{accountError}</p> : null}
+          <ul className="attached-list" aria-label="MCP servers from this account">
+            {fromAccount.map((server) => (
+              <li key={server.name} className="mcp-row">
+                <code>{server.name}</code>
+                <span className="muted small">{server.transport}</span>
+                {server.hasSecrets ? <span className="secret-flag" aria-label="Contains secrets">⚠ secrets</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   )
 }

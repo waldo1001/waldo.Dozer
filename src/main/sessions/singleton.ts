@@ -8,6 +8,7 @@ import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
+import { readAccountServerConfigs } from '../mcp/accountServers'
 import { readMcpServerConfigs } from '../mcp/servers'
 import { getLoginShellPath } from '../profiles/loginShell'
 import { ensureSetupDir } from '../setups/build'
@@ -66,6 +67,8 @@ export function sessionManager(): SessionManager {
       getProfile,
       getAccount,
       readMcpServerConfigs,
+      // Slice 19b (decision 112): the servers added to the account of the session.
+      readAccountMcpServers: (accountId) => readAccountServerConfigs(paths.accountMcpFile(accountId)),
       setup: {
         sourceDir: paths.defaultClaudeDir(),
         prepare: (profile) => ensureSetupDir(profile, paths.defaultClaudeDir()),

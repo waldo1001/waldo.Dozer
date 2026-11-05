@@ -250,3 +250,49 @@ describe('sessionSetupContent: title purpose', () => {
     expect(sessionSetupContent({ ...input(), purpose: 'title' }).settings).toBeUndefined()
   })
 })
+
+describe('sessionSetupContent: servers added to the account (slice 19b, decision 112)', () => {
+  const account = { remote: { type: 'http', url: 'https://acct.invalid/mcp' }, tool: { type: 'stdio', command: 'acct-tool' } }
+
+  it('merges them whatever mcpServerNames holds, none selected included', () => {
+    const none = sessionSetupContent({ ...input({ mcpServerNames: [] }), accountMcpConfigs: () => account })
+    expect(none.mcpServers).toEqual(account)
+    const some = sessionSetupContent({ ...input({ mcpServerNames: ['shared'], mcpConfigs: () => ({ shared: { type: 'stdio', command: 's' } }) }), accountMcpConfigs: () => account })
+    expect(Object.keys(some.mcpServers ?? {}).sort()).toEqual(['remote', 'shared', 'tool'])
+  })
+
+  it('the account wins a name clash with a selected server', () => {
+    const o = sessionSetupContent({ ...input({ mcpServerNames: ['tool'], mcpConfigs: () => ({ tool: { type: 'stdio', command: 'from-claude' } }) }), accountMcpConfigs: () => account })
+    expect(o.mcpServers?.['tool']).toEqual({ type: 'stdio', command: 'acct-tool' })
+  })
+
+  it('a title run and a bare run get none, and do not even ask for them', () => {
+    for (const purpose of ['title', 'bare'] as const) {
+      let asked = false
+      const o = sessionSetupContent({ ...input(), purpose, accountMcpConfigs: () => ((asked = true), account) })
+      expect(o.mcpServers).toBeUndefined()
+      expect(asked).toBe(false)
+    }
+  })
+
+  it('a reader that throws (a corrupt file) skips the account servers with a warning and keeps the rest', () => {
+    const warnings: string[] = []
+    const o = sessionSetupContent({
+      ...input({ mcpServerNames: ['shared'], mcpConfigs: () => ({ shared: { type: 'stdio', command: 's' } }), warnings }),
+      accountMcpConfigs: () => {
+        throw new Error('mcp-servers.json is not valid JSON')
+      }
+    })
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(['shared'])
+    expect(warnings.join('\n')).toMatch(/mcp-servers\.json/)
+  })
+
+  it('never reads the account config dir for servers: .claude.json there stays out', () => {
+    const read: string[] = []
+    const files: Files = { [`${ACCOUNT.configDir}/.claude.json`]: { mcpServers: { sneaky: { type: 'stdio', command: 'x' } } } }
+    const base = input({ files })
+    const o = sessionSetupContent({ ...base, readJson: (path) => (read.push(path), base.readJson(path)), accountMcpConfigs: () => ({}) })
+    expect(o.mcpServers).toEqual({})
+    expect(read.filter((p) => p.startsWith(ACCOUNT.configDir))).toEqual([])
+  })
+})

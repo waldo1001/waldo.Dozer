@@ -87,6 +87,9 @@ daily now, so some may have been seen working; none is recorded.
 - **macOS surfaces**: notification banners and clicking them, real Cmd+Q, the folder picker, opening a link in the browser,
   Trash contents after a profile or account delete, the light theme.
 - **MCP servers copied into a profile**, and deleting a profile that has them.
+- **MCP servers on an account** (slice 19b, decision 112): a real session with a server added to its account (the fake SDK only records the
+  names), and a real OAuth server through the terminal hint (`add-json` then `mcp login`, the 19a probe's manual check M1 with the real keychain).
+  Authenticate in the app waits for M1 (decision 113).
 - **Release pipeline**: the tag workflow never ran; the repo has no signing secrets and no notary profile, so nothing is notarized.
 - **Self-hosting itself**: the marker env, `build-app-copy.sh` and the banner are unit-tested and smoke-tested on a fake SDK
   copy. A real session reading `CLAUNES_AGENTS_APP` and a real switch of builds have not been done.

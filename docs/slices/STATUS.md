@@ -23,7 +23,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 17b Right panel: panel and files | todo | `17-right-panel.md`, after 17a. |
 | 17c Right panel: context, connectors, tasks | todo | `17-right-panel.md`, after 17b. |
 | 19a Account extensions: probes | done (see git log: Slice 19a) | `scripts/probe-account-install.ts` (P-1..P-4 answered in `docs/SDK-FACTS.md`, "Account extensions"); P-3 `mcp login` against the real keychain is waldo's manual check M1 (`--real-home`). Spec: `19-account-extensions.md`: 19a probes, 19b MCP servers, 19c plugins. |
-| 19b Account extensions: MCP servers | todo | `19-account-extensions.md`, after 19a. |
+| 19b Account extensions: MCP servers | review (branch feat/loop-19b) | `19-account-extensions.md`: account MCP servers in `accounts/<id>/mcp-servers.json` (decisions 112-115), card on the account screen, no Authenticate (terminal hint, decision 112). |
 | 19c Account extensions: plugins | todo | `19-account-extensions.md`, after 19b. |
 | 18a CI, release, version | done (see git log: Slice 18a) | `18-harness.md`: CI packages + smoke, release re-runnable, secrets script, `bump-version.sh`, `claunes-release` skill. Manual for waldo afterwards: run `setup-release-secrets.sh`. |
 | 18b Deploy, single instance | done (see git log: Slice 18b) | `scripts/deploy.sh` (stage, verify, install, never quits; tested in `tests/deployScript.test.ts`), `claunes-deploy` skill, `requestSingleInstanceLock` in `src/main/index.ts` (`--user-data-dir` changes the lock key, no fallback needed). Manual for waldo: the first real deploy into `/Applications` once a release exists. |

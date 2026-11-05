@@ -129,6 +129,23 @@ bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment
 
 Replaced by `window.claunes.accounts.mcpServers()` (slice 14a, decision 63): names only, no sync, no drift. See "Accounts" above.
 
+### MCP servers on an account (slice 19b, decision 112)
+
+The account's screen has a card "Plugins and MCP servers" (plugins come with slice 19c). "Add MCP server" takes a name (1 to 64 of
+`A-Z a-z 0-9 _ -`), a kind (a command with arguments and environment variables, or an http or sse address with headers; values in password
+fields, never shown again) and keeps it in `<CLAUNES_HOME>/accounts/<id>/mcp-servers.json` (0600, folder 0700, written atomically by
+Claunes, never in the config dir, never archived, moved to the Trash with the account). Every profile on that account gets the servers in
+**new sessions**, whatever its own server list says, through the 0600 run file of decision 80 (so no secret is a command-line argument); the
+account's server wins a name clash with `~/.claude` (the sheet says so). A URL with a user name or password is refused; a corrupt file is
+reported by file name and the session starts without those servers, with a notice. Remove edits only that file. A profile's screen lists
+"From this account" read-only.
+
+Claunes does **not** log in to a server that needs it (no Authenticate yet, waldo's manual check M1 first): an http or sse row has "Needs a
+login?" with the two terminal commands, `CLAUDE_CONFIG_DIR=<account dir> claude mcp add-json <name> '<json>' --scope user` and
+`... claude mcp login <name>`, which `claude` runs and writes `.claude.json` for, not Claunes. Try it in a test copy:
+`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add a Test account and profile, open the account, "Add MCP server", start a session
+and look for `"mcpServers":["<name>"]` in the `fake-sdk` "run started" line of `$CLAUNES_HOME/logs`.
+
 ## Archive browser
 
 Slice 11. "Archive" at the top of the sidebar opens a search over every archived session (all profiles, and sessions from before

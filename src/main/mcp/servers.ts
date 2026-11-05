@@ -14,7 +14,7 @@ const SOURCES = [
   { label: '~/.claude/.claude.json', rel: ['.claude', '.claude.json'] }
 ] as const
 
-function transportOf(config: unknown): McpServerOption['transport'] {
+export function transportOf(config: unknown): McpServerOption['transport'] {
   if (typeof config !== 'object' || config === null) return 'other'
   const record = config as Record<string, unknown>
   const type = record['type']

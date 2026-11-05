@@ -83,6 +83,26 @@ describe('deleteAccount (decision 62)', () => {
     expect(trashed).toEqual([dir])
   })
 
+  it('a migrated account also moves accounts/<id> (the MCP servers file of slice 19b) when that folder exists', async () => {
+    const dir = join(home, 'profiles', 'old', 'claude')
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(join(home, 'accounts', 'old'), { recursive: true })
+    writeFileSync(join(home, 'accounts', 'old', 'mcp-servers.json'), '{}')
+    writeFileSync(join(home, 'profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: 'old', name: 'Test-Old', color: '#336699', icon: 'O', configDir: dir, isDefault: false, shareFromId: null, sharedItems: [], defaultModel: null, defaultPermissionMode: 'default', telemetryEnabled: true, lastAccountEmail: null, lastAuthState: 'unknown', lastAuthCheckedAt: null, createdAt: '2026-11-05T00:00:00.000Z', deletedAt: null }] }))
+    const migrated = new ProfileStore(join(home, 'profiles.json'), { env })
+    migrated.markDeleted('old')
+    await deleteAccount('old', { store: migrated, isBusy: () => false, trash, env })
+    expect(trashed).toEqual([dir, join(home, 'accounts', 'old')])
+    expect(migrated.getAccount('old')).toBeUndefined()
+  })
+
+  it('a normal account moves accounts/<id> once: the MCP servers file goes with it, secrets included', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    writeFileSync(join(home, 'accounts', a.id, 'mcp-servers.json'), '{}')
+    await deleteAccount(a.id, accountDeps())
+    expect(trashed).toEqual([join(home, 'accounts', a.id)])
+  })
+
   it('refuses a config dir outside the Claunes home', async () => {
     const a = store.createAccount({ label: 'Test-Acc' })
     ;(store as unknown as { data: { accounts: Array<{ configDir: string }> } }).data.accounts[0]!.configDir = join(tmpdir(), 'somewhere-real')
@@ -110,6 +130,16 @@ describe('deleteProfile (decision 19, after 62)', () => {
     // the account and its login stay
     expect(store.getAccount(a.id)).toBeDefined()
     expect(existsSync(a.configDir)).toBe(true)
+  })
+
+  it('a profile delete leaves accounts/<id> (and its MCP servers file) alone', async () => {
+    const a = store.createAccount({ label: 'Test-Acc' })
+    const p = store.create({ name: 'Test-A', color: '#336699', icon: 'A', accountId: a.id })
+    writeFileSync(join(home, 'accounts', a.id, 'mcp-servers.json'), '{}')
+    mkdirSync(join(home, 'profiles', p.id, 'setup'), { recursive: true })
+    await deleteProfile(p.id, profileDeps())
+    expect(trashed).toEqual([join(home, 'profiles', p.id)])
+    expect(existsSync(join(home, 'accounts', a.id, 'mcp-servers.json'))).toBe(true)
   })
 
   it('with no setup folder yet, nothing is moved', async () => {

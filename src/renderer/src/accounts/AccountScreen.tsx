@@ -9,6 +9,7 @@ import { authStateOf, sortedProfiles } from '../shell/store'
 import { blankProfileValues } from '../profiles/validation'
 import { AccountCard } from './AccountCard'
 import { RenameAccountSheet } from './AccountSheets'
+import { ExtensionsCard } from './ExtensionsCard'
 import { accountDeleteBlockers } from './labels'
 
 const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
@@ -218,8 +219,9 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
             <code>{tilde(account.configDir)}</code>
           </dd>
         </dl>
-        <p className="muted small">Holds the login and the transcripts. Claunes writes nothing else there; skills and settings come from ~/.claude per profile.</p>
+        <p className="muted small">Holds the login and the transcripts (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile.</p>
       </section>
+      <ExtensionsCard account={account} />
       <AttachedProfiles account={account} />
       <DeleteSection account={account} />
     </div>

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { archiveRoots, FIXTURE_ROOT_ENV } from '../src/main/archive/copy/roots'
@@ -66,5 +66,24 @@ describe('startArchiveCopy', () => {
     expect(readFileSync(join(dir, 's2.jsonl'))).toEqual(readFileSync(live))
     await handle.stop()
     expect(readdirSync(dir).filter((f) => f.includes('.tmp'))).toEqual([])
+  })
+})
+
+describe('archive and the account MCP file (slice 19b)', () => {
+  it('mcp-servers.json beside an account config dir is never copied: only the config dir is a root, and only transcripts are copied', async () => {
+    const base = join(s.dir(), 'svc-mcp')
+    const cfg = makeConfigDir(join(base, 'accounts', 'a1'), 'claude', 1)
+    writeFileSync(join(base, 'accounts', 'a1', 'mcp-servers.json'), JSON.stringify({ x: { type: 'stdio', command: 'c', env: { API_TOKEN: 'FAKE-SECRET-19b' } } }))
+    const roots = archiveRoots({ CLAUNES_HOME: base }, () => [{ id: 'a1', configDir: cfg }])
+    expect(roots).toEqual([{ profileId: 'a1', configDir: cfg }])
+    const archive = join(base, 'archive')
+    const handle = await startArchiveCopy({ roots: () => roots, archiveRoot: archive, debounceMs: 60, rescanMs: 60_000 })
+    await handle.background
+    await handle.stop()
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
+    const files = walk(archive)
+    expect(files.length).toBeGreaterThan(0)
+    expect(files.some((f) => f.endsWith('mcp-servers.json'))).toBe(false)
+    expect(files.every((f) => !readFileSync(f).includes('FAKE-SECRET-19b'))).toBe(true)
   })
 })

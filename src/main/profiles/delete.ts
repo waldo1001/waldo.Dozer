@@ -19,8 +19,9 @@ const inside = (parent: string, child: string): boolean => {
 
 /**
  * Decision 62: an account can go when no live profile uses it and none of its sessions runs. Its config dir (login,
- * transcripts) moves to the Trash: the whole `accounts/<id>` folder, or, for an account migrated from a v1 profile
- * (decision 66), only its `claude` config dir, because `profiles/<id>` may also hold a profile's setup.
+ * transcripts) moves to the Trash: the whole `accounts/<id>` folder (which also holds the MCP servers file of slice 19b), or, for an
+ * account migrated from a v1 profile (decision 66), only its `claude` config dir, because `profiles/<id>` may also hold a profile's
+ * setup, plus `accounts/<id>` when that folder exists.
  */
 export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }: DeleteDeps<AccountId>): Promise<void> {
   const account = store.getAccount(id)
@@ -39,6 +40,8 @@ export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }
   const ownFolder = join(home, 'accounts', id)
   const target = account.configDir === join(ownFolder, 'claude') ? ownFolder : account.configDir
   if (existsSync(target)) await trash(target)
+  // Slice 19b: the MCP servers file lives in `accounts/<id>`, outside the config dir. A migrated account's target above was only its config dir.
+  if (target !== ownFolder && existsSync(ownFolder)) await trash(ownFolder)
   store.markAccountDeleted(id)
 }
 

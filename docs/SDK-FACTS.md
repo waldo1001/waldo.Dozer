@@ -46,7 +46,7 @@ in only with `CLAUDE_CONFIG_DIR=$HOME/.claude` set (decision 41).
 | Login | `claude auth login --claudeai` (also `--email <email>` to prefill) | Opens the browser; exits when done |
 | Logout | `claude auth logout` | |
 | Servers | `claude mcp list` (human text), `claude mcp get <name>` | Text; parse names from `list` lines "name: ..." or read the config file (below) |
-| Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json` |
+| Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json`. Claunes does not run it (decision 112): it is the terminal hint for a server that needs a login |
 | Version | `claude --version` | `2.1.318 (Claude Code)` |
 
 ### Login output and stdin (verified 2026-11-05, CLI 2.1.318)
@@ -259,6 +259,11 @@ mode. Everything below is observed unless it says "read".
 8. 19c commands: parse the last JSON line of stdout; the env must be `buildSessionEnv()` (else `--accept-command` is ignored).
 9. `claude mcp add-json` takes the whole config as an argument, so the **URL lands in argv**: a URL with userinfo (`https://token@host/...`) or a query string (may carry a token) must be refused for an account server that goes this route (decision 80).
 10. `17-right-panel.md`: the default hint "Authenticate this server in a terminal with `claude mcp` for this account" does not work for a server that only arrives through `--mcp-config` (`mcp login` does not know it); the hint now says so.
+
+**How slice 19b took these** (decisions 112 and 113, chosen by the session on waldo's delegation, 2026-11-06): items 2, 3, 4, 5 and 6 fall away for 19b. There is no `mcpLogin` and no Authenticate
+button; Claunes neither runs `add-json` nor `mcp login`, so it writes no `.claude.json` and Remove has no `claude mcp remove` to run. A server that needs a login gets the terminal hint with the two
+commands (`needsAuthHint` in `src/renderer/src/accounts/extensions.ts`, reused by 17c). Item 9: Claunes puts no URL on any command line; input refuses userinfo in a server URL, and a query string is
+allowed but counts as holding secrets and stays out of the hint. Observed in the 19b smoke: `claude auth status` (the account monitor) writes a `.claude.json` (no `mcpServers`) into a logged-out account dir; that is the CLI, not Claunes.
 
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
 
