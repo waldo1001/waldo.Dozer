@@ -6,9 +6,11 @@ describe('pinnedFor', () => {
     expect(pinnedFor('', { '/w/a': 'p3' })).toBeNull()
     expect(pinnedFor('/w/zzz', { '/w/a': 'p3' })).toBeNull()
     expect(pinnedFor('/w/a', { '/w/a': null })).toBeNull()
+    expect(pinnedFor('   ', { '': 'p3', '/w/a': 'p3' })).toBeNull()
   })
-  it('is the pin of a pinned folder', () => {
+  it('is the pin of a pinned folder, also when the typed path has spaces around it', () => {
     expect(pinnedFor('/w/a', { '/w/a': 'p3' })).toBe('p3')
+    expect(pinnedFor('  /w/a ', { '/w/a': 'p3' })).toBe('p3')
   })
 })
 
@@ -18,6 +20,8 @@ describe('isPinned', () => {
     expect(isPinned('p1', 'p3')).toBe(false)
     expect(isPinned('', null)).toBe(false)
     expect(isPinned('p1', null)).toBe(false)
+    expect(isPinned('p1', pinnedFor('/w/y', { '/w/x': 'p1' }))).toBe(false) // folder x -> y: the box is unticked again
+    expect(isPinned('p1', pinnedFor('', { '/w/x': 'p1' }))).toBe(false)
   })
 })
 

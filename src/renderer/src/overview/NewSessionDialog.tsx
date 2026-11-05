@@ -30,12 +30,13 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   const { profileId, projectPath } = prefill
   const setProfileId = (id: string): void => setPrefill((current) => chooseProfile(current, id))
   const setProjectPath = (path: string): void => setPrefill((current) => chooseFolder(current, path, context))
-  const pin = pinnedFor(projectPath, pinnedProfiles)
+  const folder = projectPath.trim()
+  const pin = pinnedFor(folder, pinnedProfiles)
   const [pinChecked, setPinChecked] = useState(() => isPinned(profileId, pin))
-  // Keyed on the two strings, not on the map: a spaces refresh must not reset a toggle (decision 87).
+  // Keyed on three strings, not on the map: a spaces refresh must not reset a toggle, a profile or folder change must (decision 87, B11/B14).
   useEffect(() => {
     setPinChecked(isPinned(profileId, pin))
-  }, [profileId, pin])
+  }, [profileId, pin, folder])
   const [recent, setRecent] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -59,7 +60,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
     const needsLogin = account !== undefined && (authByAccount[account.id]?.state ?? account.lastAuthState) === 'needs_login'
     return `${profileRowLabel(p, account, authByAccount[account?.id ?? ''])}${needsLogin ? ' (needs login)' : ''}`
   }
-  const canPin = profile !== undefined && projectPath.trim().startsWith('/')
+  const canPin = profile !== undefined && folder.startsWith('/')
   const ready = canPin && !busy
 
   async function submit(): Promise<void> {

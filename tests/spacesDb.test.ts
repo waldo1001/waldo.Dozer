@@ -141,6 +141,10 @@ describe('projectsRepo', () => {
 
 describe('the spaces service', () => {
   const profiles: Profile[] = [makeProfile({ id: 'p1', name: 'Test-A' }), makeProfile({ id: 'p2', name: 'Test-B' })]
+  // A test that marks a profile deleted must not leak that into the next one, also when it fails.
+  afterEach(() => {
+    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
+  })
   function service(): ReturnType<typeof createSpacesService> {
     cdb = openDatabase(join(dir, 'claunes.db'))
     const sessions = makeSessionsRepo(cdb)
@@ -182,7 +186,6 @@ describe('the spaces service', () => {
     spaces.recordStart({ projectPath: '/w/alpha', profileId: 'p2' })
     profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
     expect(spaces.list().find((s) => s.path === '/w/alpha')!.lastProfileId).toBeNull()
-    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
   })
 
   it('setDefaultProfile pins and lists, leaving the last-used fallback alone (decision 87)', () => {
@@ -197,7 +200,6 @@ describe('the spaces service', () => {
     expect(() => spaces.setDefaultProfile('/w/alpha', 'nope')).toThrow(/Unknown profile/)
     profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
     expect(() => spaces.setDefaultProfile('/w/alpha', 'p2')).toThrow(/Unknown profile/)
-    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
   })
 
   it('a deleted pinned profile reads as null', () => {
@@ -205,7 +207,6 @@ describe('the spaces service', () => {
     spaces.setDefaultProfile('/w/alpha', 'p2')
     profiles[1] = { ...profiles[1]!, deletedAt: '2026-11-05T00:00:00.000Z' }
     expect(spaces.list().find((s) => s.path === '/w/alpha')!.defaultProfileId).toBeNull()
-    profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
   })
 
   it('recordStart never clears a pin', () => {
