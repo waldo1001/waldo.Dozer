@@ -270,7 +270,14 @@ export class SessionManager {
       await live.history
     }
     try {
-      await this.launch(live, request.resumeSessionId !== undefined)
+      // `launching` is set so a `send` that arrives while the process starts (for example during the history load of a Resume)
+      // reuses this launch instead of starting a second process. `launch` is called directly: a fresh session must not resume.
+      const launching = this.launch(live, request.resumeSessionId !== undefined)
+      live.launching = launching.finally(() => {
+        live.launching = undefined
+      })
+      live.launching.catch(() => undefined) // the failure is reported by the await below
+      await launching
     } catch (error) {
       this.sessions.delete(id)
       throw error
@@ -288,7 +295,7 @@ export class SessionManager {
     const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     const wasEmpty = live.summary.started === false
-    if (!live.run) await this.ensureRun(live)
+    if (live.launching || !live.run) await this.ensureRun(live) // a launch in progress (start of a Resume) is joined, not repeated
     this.assertNoHandoverSince(live, epoch) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
@@ -799,7 +806,7 @@ export class SessionManager {
     if (!hook) return
     const firstMessage =
       live.events.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message' && !live.fromHistory?.has(e))?.text ?? live.summary.title
-    const reply = [...live.events].reverse().find((e): e is Extract<ChatEvent, { type: 'assistant_message' }> => e.type === 'assistant_message' && (e.parentToolUseId ?? null) === null)
+    const reply = [...live.events].reverse().find((e): e is Extract<ChatEvent, { type: 'assistant_message' }> => e.type === 'assistant_message' && (e.parentToolUseId ?? null) === null && !live.fromHistory?.has(e))
     const firstReply = (reply?.blocks ?? []).flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
     try {
       hook({ summary: { ...live.summary }, firstMessage, firstReply })

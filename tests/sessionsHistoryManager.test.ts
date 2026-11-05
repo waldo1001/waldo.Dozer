@@ -193,4 +193,36 @@ describe('archive resume (review round 1)', () => {
     expect(typesOf(await pending).slice(0, 2)).toEqual(['user_message', 'assistant_message'])
     expect((await pending).some((e) => e.type === 'user_message' && e.text === 'q1')).toBe(true)
   })
+
+  it('28: a first turn without top-level text does not hand the old history reply to the title generator', async () => {
+    const onTurnFinished = vi.fn()
+    const h = setup(async () => LOADED, undefined, { onTurnFinished })
+    await h.manager.start({ profileId: 'p1', projectPath: '/w', firstMessage: 'go', resumeSessionId: 'x' })
+    h.runs[0]!.emit(resultSuccess('x'))
+    await flush()
+    expect(onTurnFinished).toHaveBeenCalledOnce()
+    expect(onTurnFinished.mock.calls[0]![0]).toMatchObject({ firstMessage: 'go', firstReply: '' })
+  })
+
+  it('29: a send during the load of an archive resume reuses the one process that start launches', async () => {
+    const d = deferred<HistoryLoad>()
+    const shell = deferred<string | undefined>() // holds `launch` in the gap before it sets `live.run`
+    const h = setup(() => d.promise, undefined, { loginShellPath: () => shell.promise })
+    const started = h.manager.start({ profileId: 'p1', projectPath: '/w', firstMessage: 'go', resumeSessionId: 'x' })
+    await flush()
+    const sent = h.manager.send('x', 'again')
+    await flush()
+    d.resolve(LOADED)
+    await flush()
+    await flush()
+    shell.resolve(undefined)
+    await started
+    await sent
+    await flush()
+    expect(h.runs).toHaveLength(1)
+    const texts = h.runs[0]!.sentPrompts.map((m) => JSON.stringify(m.message.content))
+    expect(texts).toHaveLength(2)
+    expect(texts[0]).toContain('go')
+    expect(texts[1]).toContain('again')
+  })
 })
