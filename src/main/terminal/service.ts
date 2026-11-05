@@ -45,6 +45,7 @@ interface ShellEntry {
   output: OutputTracker
   state: 'starting' | 'running' | 'exited'
   exitCode: number | null
+  exitSignal: number | null
   endWhenIdle: boolean
   /** Settles when the first prompt appeared or 10 s passed. */
   ready: Promise<void>
@@ -80,7 +81,8 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   const generations = new Map<SessionId, number>()
   const sizes = new Map<SessionId, { cols: number; rows: number }>()
 
-  writeShellInit(deps.initDir)
+  // A test copy writes no shell history (the user's real ~/.zsh_history would otherwise collect the smoke's commands).
+  writeShellInit(deps.initDir, { noHistory: deps.base.CLAUNES_TEST_COPY === '1' })
 
   /** B2. */
   function resolveTarget(id: SessionId): { summary: SessionSummary; account: Account } {
@@ -121,6 +123,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       buffer,
       shell: entry.shellName,
       exitCode: entry.exitCode,
+      exitSignal: entry.exitSignal,
       busyProcess: busyName(entry)
     }
   }
@@ -157,6 +160,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       output,
       state: 'starting',
       exitCode: null,
+      exitSignal: null,
       endWhenIdle: false,
       ready: Promise.resolve(),
       pending: '',
@@ -186,6 +190,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
         flush(entry)
         entry.state = 'exited'
         entry.exitCode = exitCode
+        entry.exitSignal = signal ? signal : null
         output.release() // a run waiting for the first prompt fails now, not after 10 s
         stopIdleWatch(entry)
         log('info', 'terminal', 'shell exited', { sessionId: id, generation, exitCode })

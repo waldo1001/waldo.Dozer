@@ -18,3 +18,30 @@ export function exitText(exitCode: number | null, signal: number | null): string
   if (signal !== null && signal !== 0) return `Shell ended by signal ${signal}.`
   return `Shell exited (code ${exitCode ?? 0}).`
 }
+
+/** What an attach snapshot says about the shell's end (null while it runs); the signal survives a re-attach (round 1). */
+export function exitOfSnapshot(snapshot: {
+  state: 'running' | 'exited'
+  exitCode: number | null
+  exitSignal?: number | null
+}): { exitCode: number | null; signal: number | null } | null {
+  return snapshot.state === 'exited' ? { exitCode: snapshot.exitCode, signal: snapshot.exitSignal ?? null } : null
+}
+
+/** One attach at a time: a Restart that finishes while an attach is in flight must not start a second, overlapping one. */
+export function createAttachGuard(): { readonly inFlight: boolean; tryBegin(): boolean; end(): void } {
+  let inFlight = false
+  return {
+    get inFlight() {
+      return inFlight
+    },
+    tryBegin() {
+      if (inFlight) return false
+      inFlight = true
+      return true
+    },
+    end() {
+      inFlight = false
+    }
+  }
+}

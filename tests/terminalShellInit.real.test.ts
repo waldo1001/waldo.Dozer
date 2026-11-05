@@ -12,7 +12,7 @@ import { makeAccount, makeSummary } from './fakes/fakePty'
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const prompts = (buffer: string): number => buffer.split(PROMPT_MARKER).length - 1
 
-function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>) {
+function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, extraBase: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'claunes-real-'))
   const home = join(dir, 'home')
   const project = join(dir, 'proj')
@@ -25,7 +25,7 @@ function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>) {
     profileAccountId: () => undefined,
     getAccount: () => makeAccount(configDir),
     loginShellPath: async () => undefined,
-    base: { HOME: home, USER: 'tester', SHELL: shell, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8' },
+    base: { HOME: home, USER: 'tester', SHELL: shell, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8', ...extraBase },
     initDir: join(dir, 'terminal', 'init'),
     emit: () => undefined
   })
@@ -109,3 +109,45 @@ describe('the account survives the user rc files (T7, T8)', () => {
     }
   }, 60_000)
 })
+
+describe('a test copy writes no shell history (round 1)', () => {
+  it('zsh with CLAUNES_TEST_COPY=1: nothing is written to HOME; without it the history file is written (unchanged behaviour)', async () => {
+    const quiet = start('/bin/zsh', { '.zshrc': 'HISTFILE=$HOME/.zsh_history\nSAVEHIST=1000\n' }, { CLAUNES_TEST_COPY: '1' })
+    try {
+      await ready(quiet.service)
+      const out = await runCommand(quiet.service, 'echo quiet-marker-1; echo "hist=$HISTFILE save=$SAVEHIST"')
+      expect(out).toContain('hist=/dev/null save=0')
+      quiet.service.endAll()
+      await sleep(600)
+      expect(existsSync(join(quiet.home, '.zsh_history'))).toBe(false)
+      expect(existsSync(join(quiet.initDir, 'zsh', '.zsh_history'))).toBe(false)
+    } finally {
+      quiet.service.endAll()
+    }
+    const loud = start('/bin/zsh', { '.zshrc': 'HISTFILE=$HOME/.zsh_history\nSAVEHIST=1000\n' })
+    try {
+      await ready(loud.service)
+      await runCommand(loud.service, 'echo loud-marker-1')
+      loud.service.endAll()
+      await sleep(600)
+      expect(existsSync(join(loud.home, '.zsh_history'))).toBe(true)
+    } finally {
+      loud.service.endAll()
+    }
+  }, 30000)
+
+  it('bash with CLAUNES_TEST_COPY=1: HISTFILE is /dev/null even when .bash_profile sets one, and no file appears in HOME', async () => {
+    const quiet = start('/bin/bash', { '.bash_profile': 'HISTFILE=$HOME/.bash_history\n' }, { CLAUNES_TEST_COPY: '1' })
+    try {
+      await ready(quiet.service)
+      const out = await runCommand(quiet.service, 'echo quiet-marker-2; echo "hist=$HISTFILE"')
+      expect(out).toContain('hist=/dev/null')
+      quiet.service.endAll()
+      await sleep(600)
+      expect(existsSync(join(quiet.home, '.bash_history'))).toBe(false)
+    } finally {
+      quiet.service.endAll()
+    }
+  }, 30000)
+})
+

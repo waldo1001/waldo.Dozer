@@ -470,7 +470,7 @@ a `console` block `$ echo console-ok\nconsole-ok`, a `bash` block `sleep 5`, and
 8. Restart → a fresh prompt; Mark Done → `ps -o pid= -p <shell pid from the log line>` shows nothing within 2 s.
 9. Kill the test copy by its own pid (smoke does it); `ps -o pid= -p <shell pid>` is empty.
 
-Rc files: the shell sources waldo's own `~/.zshrc` in this smoke (HOME is not changed); the commands above only echo. Nothing touches
+Rc files: the shell sources waldo's own `~/.zshrc` in this smoke (HOME is not changed); the commands above only echo. A test copy writes no shell history (the generated rc files set `HISTFILE=/dev/null` and `SAVEHIST=0` after the user's files when `CLAUNES_TEST_COPY=1`), so the smoke leaves `~/.zsh_history` untouched. Nothing touches
 `~/.claude`, `~/.clauth`, a real account or `/Applications`.
 
 **Manual steps for waldo:** (M1) in his real app after release, Run a block in a session on a logged-in account and type `claude auth status`

@@ -323,3 +323,21 @@ describe('restart (T20)', () => {
     expect(fake.calls).toHaveLength(2)
   })
 })
+
+describe('the snapshot of an exited shell carries the signal (round 1)', () => {
+  it('a signal exit survives a re-attach as exitSignal; a clean exit has none', async () => {
+    const { service, fake } = setup()
+    await service.attach('s1')
+    expect((await service.attach('s1')).exitSignal ?? null).toBeNull()
+    fake.ptys[0]!.exit(0, 1)
+    expect(await service.attach('s1')).toMatchObject({ state: 'exited', exitCode: 0, exitSignal: 1 })
+  })
+
+  it('exit code 0 without a signal reports exitSignal null', async () => {
+    const { service, fake } = setup()
+    await service.attach('s1')
+    fake.ptys[0]!.exit(0, 0)
+    expect(await service.attach('s1')).toMatchObject({ state: 'exited', exitSignal: null })
+  })
+})
+

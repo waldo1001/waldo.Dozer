@@ -18,12 +18,7 @@ const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
 
 /** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
 const zshChain = (file: string): string =>
-  [
-    'ZDOTDIR="$_claunes_user"',
-    `[[ -r "$ZDOTDIR/${file}" ]] && source "$ZDOTDIR/${file}"`,
-    '_claunes_user="$ZDOTDIR"',
-    'ZDOTDIR="$_claunes_init"'
-  ].join('\n')
+  ['ZDOTDIR="$_claunes_user"', `[[ -r "$ZDOTDIR/${file}" ]] && source "$ZDOTDIR/${file}"`, '_claunes_user="$ZDOTDIR"', 'ZDOTDIR="$_claunes_init"'].join('\n')
 
 const zshEnforce = [
   '_claunes_enforce() {',
@@ -45,8 +40,20 @@ const bashEnforce = [
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
 
+export interface ShellInitOptions {
+  /**
+   * A test copy (CLAUNES_TEST_COPY=1) must not write the user's real shell history: HISTFILE=/dev/null and SAVEHIST=0 are set after
+   * the user's own rc files (zsh: end of .zshrc and again in .zlogin, bash: after the user's bashrc), so nothing they set wins.
+   */
+  noHistory?: boolean
+}
+
+const ZSH_NO_HISTORY = ['HISTFILE=/dev/null', 'SAVEHIST=0']
+const BASH_NO_HISTORY = ['HISTFILE=/dev/null']
+
 /** Relative path -> content. */
-export function shellInitFiles(): Record<string, string> {
+export function shellInitFiles(options: ShellInitOptions = {}): Record<string, string> {
+  const noHistory = options.noHistory === true
   const zshenv = [
     HEADER,
     'typeset -rx CLAUNES_CONFIG_DIR',
@@ -63,6 +70,7 @@ export function shellInitFiles(): Record<string, string> {
     // no shell content (P9). Put the history where the user's own terminal keeps it; a HISTFILE the user's rc sets later still wins.
     '[[ "$HISTFILE" == "$_claunes_init/.zsh_history" ]] && HISTFILE="$_claunes_user/.zsh_history"',
     zshChain('.zshrc'),
+    ...(noHistory ? ZSH_NO_HISTORY : []),
     zshEnforce,
     'precmd_functions+=(_claunes_enforce _claunes_prompt)',
     '_claunes_enforce'
@@ -70,6 +78,7 @@ export function shellInitFiles(): Record<string, string> {
   const zlogin = [
     HEADER,
     zshChain('.zlogin'),
+    ...(noHistory ? ZSH_NO_HISTORY : []),
     // The user's value for the rest of the session; the hooks go to the end again in case the user's .zlogin added one.
     'ZDOTDIR="$_claunes_user"',
     'if (( $+functions[_claunes_enforce] )); then',
@@ -86,6 +95,7 @@ export function shellInitFiles(): Record<string, string> {
     'elif [ -r "$HOME/.bash_login" ]; then . "$HOME/.bash_login"',
     'elif [ -r "$HOME/.profile" ]; then . "$HOME/.profile"',
     'fi',
+    ...(noHistory ? BASH_NO_HISTORY : []),
     'readonly CLAUNES_CONFIG_DIR',
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
@@ -102,12 +112,12 @@ export function shellInitFiles(): Record<string, string> {
 }
 
 /** Writes the init files (dirs 0700, files 0600, temp file then rename). Overwrites; deletes nothing. */
-export function writeShellInit(initDir: string): void {
+export function writeShellInit(initDir: string, options: ShellInitOptions = {}): void {
   for (const dir of [initDir, join(initDir, 'zsh'), join(initDir, 'bash')]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     chmodSync(dir, 0o700)
   }
-  for (const [relative, content] of Object.entries(shellInitFiles())) {
+  for (const [relative, content] of Object.entries(shellInitFiles(options))) {
     const target = join(initDir, relative)
     mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
     const temp = `${target}.tmp-${process.pid}`

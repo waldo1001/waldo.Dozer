@@ -531,6 +531,8 @@ export interface TerminalSnapshot {
   /** Basename of the shell: 'zsh' or 'bash'. */
   shell: 'zsh' | 'bash'
   exitCode: number | null
+  /** Round 1 of 24b (add-only): the signal that ended an exited shell, so a re-attach can say "ended by signal N"; null otherwise. */
+  exitSignal?: number | null
   /** The foreground process name while a command runs; null when the shell is idle or exited. */
   busyProcess: string | null
 }

@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import type { ClaunesEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
-import { decideData, exitText } from './attachState'
+import { createAttachGuard, decideData, exitOfSnapshot, exitText } from './attachState'
 import './terminal.css'
 
 export interface TerminalViewProps {
@@ -99,19 +99,24 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
       if (event.sessionId === sessionId && !disposed) applyExit(event)
     })
 
+    // An attach that is already in flight answers a second request too: the events of a newer generation queue up behind it and
+    // trigger one more attach when it is done (decideData), so a Restart never starts two overlapping attaches.
+    const guard = createAttachGuard()
     const attach = async (): Promise<void> => {
+      if (!guard.tryBegin()) return
       snapshot = null
       queued = []
       queuedExit = null
       try {
         const result = await api.terminal.attach(sessionId)
         if (disposed) return
+        guard.end()
         term.reset()
         term.write(result.buffer)
         snapshot = result
         setShell(result.shell)
         setFailure(null)
-        setExited(result.state === 'exited' ? { exitCode: result.exitCode, signal: null } : null)
+        setExited(exitOfSnapshot(result))
         const pending = queued
         const pendingExit = queuedExit
         queued = []
@@ -119,6 +124,7 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
         for (const event of pending) apply(event)
         if (pendingExit) applyExit(pendingExit)
       } catch (e) {
+        guard.end()
         if (!disposed) setFailure(message(e))
       }
     }

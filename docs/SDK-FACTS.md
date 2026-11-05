@@ -451,7 +451,7 @@ Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal
   signed by the ad-hoc build). Not verified: a Developer ID signed and notarized build (waldo, M2).
 - PT-7: `/bin/zsh` 5.9 prints `ESC[?2004h` before the prompt; a bracketed paste of `read x` + `echo "got=$x"` does not feed line 2 to `read` (the next typed line became `x`). `/bin/bash` 3.2 prints no `?2004h`;
   `PROMPT_COMMAND` printing the marker works (`ESC ] 6973 ; claunes-prompt BEL` seen).
-- PT-6 (xterm 6.0.0 + addon-fit 0.11.0 in the window, CSP) is slice 24b's smoke.
+- PT-6 (slice 24b, observed 2026-11-06): xterm 6.0.0 + addon-fit 0.11.0 render in the packaged test copy under the CSP (`default-src 'self'; style-src 'self' 'unsafe-inline'`): `.xterm-rows` shows the shell text, no CSP violation was logged (CDP `Log` entries and `securitypolicyviolation`), no CSP change needed. The DOM renderer only paints while the window is visible (a hidden window does not run `requestAnimationFrame`).
 
 ## Usage meter (slice 27; read from types and `sdk.mjs`, SDK 0.3.318)
 

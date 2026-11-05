@@ -45,3 +45,36 @@ describe('shell init files (T6)', () => {
     expect(statSync(join(dir, 'zsh/.zshrc')).mode & 0o777).toBe(0o600)
   })
 })
+
+describe('test copies write no shell history (round 1)', () => {
+  const files = shellInitFiles()
+
+  it('by default the init files never touch HISTSIZE or SAVEHIST and do not null HISTFILE', () => {
+    for (const content of Object.values(files)) expect(content).not.toContain('/dev/null')
+    expect(files['zsh/.zshrc']).not.toContain('SAVEHIST')
+  })
+
+  it('noHistory: zsh sets HISTFILE=/dev/null and SAVEHIST=0 after the user files (.zshrc and .zlogin), bash after the user bashrc', () => {
+    const quiet = shellInitFiles({ noHistory: true })
+    const zshrc = quiet['zsh/.zshrc']!
+    expect(zshrc.indexOf('HISTFILE=/dev/null')).toBeGreaterThan(zshrc.indexOf('source "$ZDOTDIR/.zshrc"'))
+    expect(zshrc).toContain('SAVEHIST=0')
+    const zlogin = quiet['zsh/.zlogin']!
+    expect(zlogin.indexOf('HISTFILE=/dev/null')).toBeGreaterThan(zlogin.indexOf('source "$ZDOTDIR/.zlogin"'))
+    expect(zlogin).toContain('SAVEHIST=0')
+    const bashrc = quiet['bash/bashrc']!
+    expect(bashrc.indexOf('HISTFILE=/dev/null')).toBeGreaterThan(bashrc.indexOf('. "$HOME/.profile"'))
+    // The other files do not change.
+    expect(quiet['zsh/.zshenv']).toBe(files['zsh/.zshenv'])
+    expect(quiet['zsh/.zprofile']).toBe(files['zsh/.zprofile'])
+  })
+
+  it('writeShellInit(dir, { noHistory }) writes the quiet files', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'claunes-init-')), 'init')
+    writeShellInit(dir, { noHistory: true })
+    expect(readFileSync(join(dir, 'zsh/.zshrc'), 'utf8')).toContain('HISTFILE=/dev/null')
+    writeShellInit(dir)
+    expect(readFileSync(join(dir, 'zsh/.zshrc'), 'utf8')).not.toContain('HISTFILE=/dev/null')
+  })
+})
+
