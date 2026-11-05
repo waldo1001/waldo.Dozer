@@ -19,10 +19,24 @@ sessions on the official Agent SDK, a Needs me queue and a permanent searchable 
 - **Empty new sessions, decision 76**: New session asks only for profile and folder; the first message starts the query.
 - **Spaces, decisions 77 and 78**: the sidebar groups sessions by project folder, remembers the last profile per folder, hides
   a space without deleting it, and collapses Done sessions plus imported history under "Done (n)".
-- **File attachments**: built on the parallel branch `feat/attach-files` (worktree `../waldo.Claunes.Agents-wt/attach`).
-  Check `git log origin/main` for "attach"; if it is not there, it has not landed.
+- **File attachments** (decision 79): paperclip, Cmd+Shift+A and drop. Images and PDFs inline, text as text, anything else
+  or anything too large as a path. Main reads only picked paths. A real PDF has not been sent to a model yet.
+- **No secrets in process arguments** (decision 80): MCP configs and settings reach `claude` through 0600 files in
+  `~/.claunes/run/<session>/` (deleted when the process ends), plugins over the control channel. Before this, MCP tokens were
+  in the `claude` command line; waldo was advised to rotate the Atlassian token. Never print other processes' command lines.
 - **Self-hosting** (this change): waldo can run a Claunes session inside Claunes, on this repo. See the next section and
   `CLAUDE.md`, "Working on Claunes from inside Claunes".
+
+## Current build (2026-11-05)
+
+`builds/20261105-183454/mac-arm64/Claunes Agents.app`, built from 7068875 (everything above). waldo switches to it from the
+older `dist-next/` copy. After the switch, `dist-next/` is no longer the running copy, but leave it alone until he says so.
+
+## Queued: slice 17 (right panel)
+
+`docs/slices/17-right-panel.md` was written in a Claunes session and is uncommitted in the main checkout, with one line each
+in `docs/slices/README.md` and `STATUS.md`. It waits for waldo's release. The main checkout was one commit behind origin
+(7068875) when this was written: `git pull --ff-only` works, because that commit does not touch those files.
 
 ## How to run, build and switch builds
 
