@@ -3,7 +3,7 @@ slice: 17
 title: Right panel (environment, files, context, connectors, tasks)
 parts: 17a, 17b, 17c
 depends: 14c
-notWith: 21b, 24b
+notWith: 24b
 owns.17a: scripts/probe-panel-*.ts
 edits.17a: docs/SDK-FACTS.md
 owns.17b: src/main/files/**, src/main/ipc/files.ts, src/shared/chatPaths.ts, src/renderer/src/panel/**, src/renderer/src/chat/openPath.tsx, tests/files*.test.ts, tests/chatPaths*.test.ts, tests/panel*.test.ts

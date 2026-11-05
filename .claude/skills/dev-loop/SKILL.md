@@ -26,10 +26,13 @@ on `origin/main`. Nothing is remembered across app restarts: a new `/dev-loop` r
 4. `node scripts/slice-queue.mjs next --parallel N --json` in `loop-base` is the plan. With `dry`, print it and stop. Nothing to start: say why
    (the `waiting` reasons) and stop.
 5. Tell waldo the plan and the cost in one line, for example "starts 17a, 19a: each a Sonnet coder plus an Opus review".
+6. Tell waldo in one line that a slice another session is coding must have its STATUS row set to `in progress` on main, otherwise the loop may start it too.
 
 ## Starting a part
 
-For part `<id>`: create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
+For part `<id>`: first run `git worktree list --porcelain` and `git branch -a`. If any branch or worktree that this loop did not create (not
+`loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>` (NN = the part's slice number),
+park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. Otherwise create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
 folder or branch of that name: park the part as `blocked (worktree loop-<id> exists)`. Then `cp -c -R <repo>/node_modules <worktree>/node_modules`.
 Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `claunes-coder` agent in the background with exactly the prompt
 below, filled in. Keep, per part: worktree, branch, slot, agent id, FIX round count (0), state `coding`.
@@ -40,7 +43,7 @@ Coder prompt template:
 You are claunes-coder for part {id} of slice {slice} ("{title}"). Worktree {worktree}, branch {branch}, smoke ports {p1} and {p2}.
 Spec: docs/slices/{file}, part {id} only. Follow .claude/agents/claunes-coder.md and the claunes-slice skill exactly: Red, Green,
 the named mutation, smoke, commit, push your branch, STATUS row {id} = review (branch {branch}), then STOP. Do not land until told "land".
-Owned: {owns}. Edits allowed: {edits} plus the shared one-line files. Running beside you: {others} - never touch their files or worktrees.
+Owned: {owns}. Edits allowed: {edits} plus the shared one-line files. Running beside you: {others} — never touch their files or worktrees.
 Never touch /Applications, ~/.claude, ~/.clauth, the real ~/.claunes, dist-next/ or the running app; never quit or kill it.
 Report: state (review|blocked), branch, sha, tests with Red evidence, mutation, smoke, manual steps for waldo, every P<n> you took.
 ```
@@ -61,14 +64,16 @@ React to agent reports one at a time:
 
 ## Refill
 
-After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
-`node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued> --json`, and start what it returns.
+Keep a `parked` set in the session. A parked part's `blocked (...)` row exists only on its own branch, so on `origin/main` it is still `todo`
+and `next` would offer it again. After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
+`node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued|parked> --json`
+(parked ids included, so their files and `notWith` stay reserved), and start what it returns. Never start a parked id, even when `next` lists it.
 A parked part's dependants stay waiting by construction (its row is not `done`).
 
 ## Parking
 
-A parked part's coder commits STATUS `blocked (<why>)` on its branch and pushes the branch (never main). You keep the question. When nothing runs
-and `next` returns exit 2 (or only parked parts remain): ask all parked questions in one AskUserQuestion round (max 4 questions; more than 4:
+A parked part holds a slot until waldo answers. A parked part's coder commits STATUS `blocked (<why>)` on its branch and pushes the branch (never main). You keep the question. When every running id is parked
+(nothing else is coding, reviewing or landing, whether or not `next` returns exit 2): ask all parked questions in one AskUserQuestion round (max 4 questions; more than 4:
 list them all in prose and ask the 3 most blocking). With answers: relaunch those coders with the answer and continue the loop. Without answers
 (waldo says stop): end.
 
