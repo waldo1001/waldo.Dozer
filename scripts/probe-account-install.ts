@@ -20,11 +20,13 @@
  *              does its `userConfig` value reach the plugin's MCP server? Four variants (see `variants`)
  *   P-3        `claude mcp login` against the fixture OAuth server: `.mcp.json` route, pipes versus a pty, discovery and client
  *              registration, whether it can finish, and whether a session started with `--mcp-config` is `needs-auth` or
- *              `connected`. The pty needs python3. Tokens go to the macOS keychain, which a scratch HOME does not have: the CLI
- *              then falls back to a plaintext `.credentials.json` in the config dir, but only when `security` fails fast (it gets 2 s;
- *              a timeout skips the fallback), so a login under a scratch HOME finishes on some runs and not on others (up to 3 tries
- *              here). `--real-home` runs it with the real HOME and so the real keychain (waldo's manual check M1; it leaves one
- *              keychain item for the scratch config dir). `--self-test` stops after the self-test
+ *              `connected`. The pty needs python3. Tokens go to the macOS keychain through the `security` command, which the CLI
+ *              finds on PATH. By default the probe puts a STUB `security` (exit 44, "item not found"; it logs only the sub-command) first on
+ *              PATH, so the real keychain is never called and no "Keychain Not Found" dialog can appear; the CLI then falls back to a
+ *              plaintext `.credentials.json` in the config dir. (The real `security` under a scratch HOME is flaky and pops that dialog.)
+ *              `--real-home` is waldo's manual check M1 and applies the real HOME and the real `security` ONLY to the P-3 login and the
+ *              sessions after it (P-1, P-2 and P-4 keep the scratch HOME and the stub); it leaves one keychain item for the scratch
+ *              config dir, whose exact name the probe prints. Never run it from a session. `--self-test` stops after the self-test
  *   P-4        `claude plugin configure --values-stdin`: what it takes, saves and prints
  *
  * Never prints a token. The fixture's own dummy values (`fx-token`, `hello`) are not secrets. Real files `~/.claude/settings.json`,
@@ -58,14 +60,15 @@ for (const real of REAL_DIRS) {
 }
 if (existsSync(root) && readdirSync(root).length > 0) throw new Error(`refusing ${root}: not empty (give a new or empty folder)`)
 
-const home = realHome ? homedir() : join(root, 'home')
+const home = join(root, 'home') // the scratch HOME of every step; `--real-home` swaps it only for the P-3 login and what follows
+const stubs = join(root, 'stubs')
 const tmp = join(root, 'tmp')
 const cfg = join(root, 'cfg') // the account's config dir
 const fixtures = join(root, 'fixtures')
 const work = join(root, 'work')
 const mkt = join(fixtures, 'marketplace')
 const cmdPlugin = join(fixtures, 'cmdplug')
-for (const d of [home, tmp, cfg, fixtures, work]) mkdirSync(d, { recursive: true })
+for (const d of [home, tmp, cfg, fixtures, work, stubs]) mkdirSync(d, { recursive: true })
 const bin = join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude')
 if (!existsSync(bin)) throw new Error(`bundled claude not found at ${bin}; run from the repo root`)
 
@@ -97,8 +100,8 @@ function snapshot(dir: string): Snapshot {
   walk(dir)
   return out
 }
-/** Everything the probe could have written that is NOT the config dir: the scratch HOME and TMPDIR (and the cwd of a session). */
-const outsideRoots = (): string[] => (realHome ? [tmp, work] : [home, tmp, work])
+/** Everything the probe could have written that is NOT the config dir: the scratch HOME, TMPDIR, the fixtures (a marketplace source is read, never written) and the cwd of a session. */
+const outsideRoots = (): string[] => [home, tmp, fixtures, work]
 const snapshotOutside = (): Snapshot => {
   const all: Snapshot = new Map()
   for (const r of outsideRoots()) for (const [k, v] of snapshot(r)) all.set(k, v)
@@ -117,8 +120,17 @@ const hashReal = (): string[] => realFiles.map((f) => (existsSync(f) ? sha(f) : 
 const realBefore = hashReal()
 
 // ---------- running the bundled CLI ----------
-const baseEnv = { HOME: home, PATH: '/usr/bin:/bin:/opt/homebrew/bin', TMPDIR: tmp }
-const sessionEnv = (): Record<string, string> => buildSessionEnv({ base: baseEnv, configDir: cfg, appBundlePath: join(root, 'Probe.app') })
+// The CLI runs `security` through PATH for its secure storage. A stub that exits 44 (item not found) goes first on PATH, so the real
+// keychain is not called (a stub that exits 1 would break the writes). It logs only the sub-command, never the arguments (they hold the secret).
+const stubLog = join(stubs, 'security-calls.log')
+writeFileSync(join(stubs, 'security'), `#!/bin/sh\necho "$1" >> '${stubLog}'\nexit 44\n`, { mode: 0o755 })
+const stubCalls = (): number => (existsSync(stubLog) ? readFileSync(stubLog, 'utf8').split('\n').filter(Boolean).length : 0)
+const baseEnv = { HOME: home, PATH: `${stubs}:/usr/bin:/bin:/opt/homebrew/bin`, TMPDIR: tmp }
+/** The env of every step. `real` (only with `--real-home`, only for the P-3 login and the sessions after it): the real HOME and the real `security`. */
+const sessionEnv = (real = false): Record<string, string> =>
+  buildSessionEnv({ base: real && realHome ? { ...baseEnv, HOME: homedir(), PATH: '/usr/bin:/bin:/opt/homebrew/bin' } : baseEnv, configDir: cfg, appBundlePath: join(root, 'Probe.app') })
+/** Until P-3 every CLI command runs with the network denied (macOS sandbox-exec): P-1 and P-4 are shown not to need it. */
+let denyNetwork = true
 interface Ran {
   code: number | null
   stdout: string
@@ -139,22 +151,14 @@ function lastJsonLine(stdout: string): Record<string, unknown> | undefined {
 }
 function claude(args: string[], extra: { env?: Record<string, string>; stdin?: string; cwd?: string } = {}): Promise<Ran> {
   return new Promise((done) => {
-    const child = execFile(bin, args, { env: extra.env ?? sessionEnv(), cwd: extra.cwd ?? work, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const [file, fileArgs] = denyNetwork ? ['/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', bin, ...args]] : [bin, args]
+    const child = execFile(file, fileArgs, { env: extra.env ?? sessionEnv(), cwd: extra.cwd ?? work, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = error && 'code' in error && typeof error.code === 'number' ? error.code : error ? null : 0
       done({ code, stdout: String(stdout), stderr: String(stderr), json: lastJsonLine(String(stdout)) })
     })
     // No TTY, as in the app. stdin is closed at once unless values are given.
     if (extra.stdin !== undefined) child.stdin?.end(extra.stdin)
     else child.stdin?.end()
-  })
-}
-/** Same, but the CLI is denied the network (macOS sandbox-exec), to see which commands need it. */
-function claudeOffline(args: string[]): Promise<Ran> {
-  return new Promise((done) => {
-    execFile('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', bin, ...args], { env: sessionEnv(), cwd: work, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      const code = error && 'code' in error && typeof error.code === 'number' ? error.code : error ? null : 0
-      done({ code, stdout: String(stdout), stderr: String(stderr), json: lastJsonLine(String(stdout)) })
-    })
   })
 }
 const readJsonFile = (path: string): unknown => (existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as unknown) : undefined)
@@ -282,7 +286,7 @@ const run = async (): Promise<void> => {
   heading('self-test: the outside-write detector')
   {
     const before = snapshotOutside()
-    const stray = join(home === homedir() ? tmp : home, 'stray-from-self-test.txt')
+    const stray = join(home, 'stray-from-self-test.txt')
     write(stray, 'stray')
     const flagged = changedFiles(before, snapshotOutside())
     check('a stray file outside the config dir is flagged', flagged.some((f) => f.endsWith('stray-from-self-test.txt')), shortList(flagged))
@@ -301,8 +305,8 @@ const run = async (): Promise<void> => {
   observed('marketplace list --json (shape)', { code: marketplaces.code, stdout: scrub(marketplaces.stdout).slice(0, 300) })
   check('marketplace list --json is a JSON array that holds fx-market', (() => { try { return (JSON.parse(marketplaces.stdout) as { name?: string }[]).some((m) => m.name === 'fx-market') } catch { return false } })())
 
-  // The listing of available plugins, with the network denied: does it need the network?
-  const availableOffline = await claudeOffline(['plugin', 'list', '--available', '--json'])
+  // The listing of available plugins (every command here runs with the network denied).
+  const availableOffline = await claude(['plugin', 'list', '--available', '--json'])
   let availableParsed: unknown
   try { availableParsed = JSON.parse(availableOffline.stdout) } catch { availableParsed = undefined }
   const availableList = isObject(availableParsed) && Array.isArray(availableParsed['available']) ? (availableParsed['available'] as Record<string, unknown>[]) : []
@@ -443,6 +447,7 @@ const run = async (): Promise<void> => {
 
   // ----- P-3 -----
   heading('P-3: claude mcp login against a fixture OAuth server')
+  denyNetwork = false // the fixture OAuth server is on localhost
   const server = await startOAuthServer()
   try {
     const cwd = join(work, 'p3')
@@ -472,10 +477,8 @@ const run = async (): Promise<void> => {
     observed('login over pipes (no TTY), --no-browser', { code: piped.code, stdout: scrub(piped.stdout).slice(0, 200), stderr: scrub(piped.stderr).slice(0, 300) })
     check('login needs a TTY: over pipes it refuses ("stdin isn\'t a terminal"), also with --no-browser', piped.code !== 0 && /isn't a terminal/.test(piped.stderr + piped.stdout))
 
-    // (d) with a pty.
-    // The secure storage under a scratch HOME is flaky (the CLI gives `security` 2 s and a scratch HOME has no keychain, so it
-    // falls back to a plaintext file in the config dir, or fails): try up to 3 times and report how many attempts it took.
-    hits.length = 0
+    // (d) with a pty. The hits of the whole of P-3 are kept: once the client is stored, a later login reuses it and does not register again.
+    // With the stub `security` the login is deterministic; the retry only covers a genuinely failed attempt (and `--real-home`).
     let pty = await loginThroughPty(cwd)
     let attempts = 1
     while (!pty.finished && attempts < 3 && pty.authParams.length > 0) {
@@ -486,15 +489,22 @@ const run = async (): Promise<void> => {
     observed('login through a pty: authorization URL parameter names', pty.authParams)
     observed('login through a pty: how it ended', pty.summary)
     observed('fixture hits during the login (method path)', hits.map((h) => `${h.method} ${h.path}`))
-    check('login discovers the OAuth metadata and registers a client against the fixture', hits.some((h) => h.path === '/register') && pty.authParams.length > 0)
+    observed('fixture hits during all of P-3 (method path)', hits.map((h) => `${h.method} ${h.path}`))
+    check('P-3 discovers the OAuth metadata and registers a client against the fixture (at any step of P-3)', hits.some((h) => h.path.startsWith('/.well-known/')) && hits.some((h) => h.path === '/register') && pty.authParams.length > 0)
+    if (!realHome) {
+      check('the secure storage went through the stub `security` (the CLI resolves it through PATH, the real keychain was not called by a PATH lookup)', stubCalls() > 0, `${stubCalls()} calls, sub-commands: ${[...new Set(readFileSync(stubLog, 'utf8').split('\n').filter(Boolean))].join(', ')}`)
+      check('the login finished on the first try (deterministic with the stub)', pty.finished && attempts === 1)
+      const credFile = join(cfg, '.credentials.json')
+      check('the CLI fell back to <config dir>/.credentials.json with mode 0600', existsSync(credFile) && (statSync(credFile).mode & 0o777) === 0o600)
+    }
     const finished = pty.finished
     observed('login finished and the token was stored', finished)
-    const after = await observeSession('P-3 after login', join(work, 'p3-after'), { settingSources: ['project', 'local'], extraArgs: { 'mcp-config': mcpConfigFile } })
+    const after = await observeSession('P-3 after login', join(work, 'p3-after'), { env: sessionEnv(true), settingSources: ['project', 'local'], extraArgs: { 'mcp-config': mcpConfigFile } })
     observed('session with --mcp-config of the same config AFTER the login attempt', after.mcp)
     if (finished) check('tokens from the login apply when the same config arrives through --mcp-config (connected)', after.mcp.some((m) => m.name === 'fx-oauth' && m.status === 'connected'))
-    else console.log(`NOTE  the login did not finish in ${attempts} tries ${realHome ? 'even with the real HOME' : 'with a scratch HOME (no keychain: the secure storage is flaky there); run again, or with --real-home for the keychain path'}, so "tokens apply through --mcp-config" is not answered by this run.`)
+    else console.log(`NOTE  the login did not finish in ${attempts} tries${realHome ? ' with the real keychain' : ''}, so "tokens apply through --mcp-config" is not answered by this run.`)
     if (finished) {
-      const without = await observeSession('P-3 no --mcp-config', join(work, 'p3-without'), { settingSources: ['project', 'local'] })
+      const without = await observeSession('P-3 no --mcp-config', join(work, 'p3-without'), { env: sessionEnv(true), settingSources: ['project', 'local'] })
       observed('session WITHOUT --mcp-config after the login (the server is in the account .claude.json)', without.mcp)
       check('the server in the account .claude.json is not loaded by a session on its own (so `connected` above came through --mcp-config)', !without.mcp.some((m) => m.name === 'fx-oauth'))
     }
@@ -569,7 +579,7 @@ async function loginThroughPty(cwd: string): Promise<{ authParams: string[]; sum
     ].join('\n')
   )
   const py = await new Promise<{ stdout: string; error?: string }>((done) => {
-    const child = spawn('python3', ['-I', helper, cwd, bin, JSON.stringify(sessionEnv()), 'mcp', 'login', 'fx-oauth', '--no-browser'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn('python3', ['-I', helper, cwd, bin, JSON.stringify(sessionEnv(true)), 'mcp', 'login', 'fx-oauth', '--no-browser'], { stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     child.stdout.on('data', (d) => (out += String(d)))
     child.on('error', (e) => done({ stdout: '', error: e.message }))
@@ -587,6 +597,10 @@ try {
   await run()
 } finally {
   console.log(failed ? '\nRESULT: FAIL' : '\nRESULT: PASS')
-  if (realHome) console.log(`NOTE  --real-home was used: the login may have left a keychain item for the scratch config dir ${cfg}. Remove it in Keychain Access ("Claude Code-credentials", account = your user name) if one exists.`)
+  if (realHome) {
+    const item = `Claude Code-credentials-${createHash('sha256').update(cfg.normalize('NFC')).digest('hex').slice(0, 8)}`
+    console.log(`NOTE  --real-home was used: the P-3 login may have left ONE keychain item for the scratch config dir ${cfg}: service "${item}" (account = your user name; the name is derived from the CLI's secure-storage code: "Claude Code-credentials-" plus the first 8 hex of sha256 of the config dir).`)
+    console.log('NOTE  Remove only that exact item in Keychain Access. NEVER delete an item named "Claude Code-credentials" without a suffix: that is your real login.')
+  }
 }
 process.exit(failed ? 1 : 0)

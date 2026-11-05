@@ -158,10 +158,10 @@ Renderer hook points (allowed edits):
 - Rows sorted: `needs-auth`, `failed`, `pending`, `connected`, `disabled`, then by name; after 5 rows a "Show more" link. A row expands to its
   tools and error text.
 - Actions: **Reconnect** on `failed` and `needs-auth` → `panel.reconnect(id, name)` → `run.reconnectMcpServer(name)`; errors go to the row.
-  A `needs-auth` row also shows the hint P-4 decides (default: "Authenticate this server in a terminal with `claude mcp` for this account,
-  then Reconnect"; slice 19a P-3 found that `claude mcp login <name>` works only for a server registered in that account's `.claude.json`,
-  needs a TTY, and does not see servers that only arrive through `--mcp-config`: see `docs/SDK-FACTS.md`, "Account extensions (slice 19a)").
-  No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
+  A `needs-auth` row also shows the hint P-4 decides. Slice 19a P-3 found that the old default ("Authenticate this server in a terminal with `claude mcp` for this
+  account, then Reconnect") **does not work** for a server that only arrives through `--mcp-config` (every server of `~/.claude` and of a profile): `claude mcp login <name>` needs a pty and knows only
+  servers registered in that account's `.claude.json` (see `docs/SDK-FACTS.md`, "Account extensions (slice 19a)"). So the row says: "This server asks for a login. Claunes cannot log in to it yet; servers you
+  add to an account later get an Authenticate button" (Reconnect stays). No enable/disable switch unless P-3 says it is session-only (then `panel.setConnectorEnabled`).
 - Refresh: with Context, plus after every action; while any row is `pending` and the section is visible, poll every 5 s, at most 12 times.
 - `run === null`: rows from the session's profile `mcpServerNames` and, once slice 19b has landed, the servers added to the session's account
   (`<CLAUNES_HOME>/accounts/<id>/mcp-servers.json`, source `'this account'`), with `state: 'not_started'` (profile gone → the account's servers only).

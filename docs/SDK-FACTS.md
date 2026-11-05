@@ -164,15 +164,17 @@ passes the JSON as an argument, so it is visible in the process list while it ru
 
 ## Account extensions (slice 19a; CLI 2.1.318, SDK 0.3.318, observed 2026-11-05 with `scripts/probe-account-install.ts`)
 
-Fixtures only: a local-path marketplace, a scratch HOME, TMPDIR and config dir, the env of `buildSessionEnv()`, no login, no network for the plugin
-steps, no model call. The probe's checks passed on every final full run. Everything below is observed unless it says "read".
+Fixtures only: a local-path marketplace, a scratch HOME, TMPDIR and config dir, the env of `buildSessionEnv()`, no Claude login, no model call. Every P-1 and P-4
+CLI command ran with the network denied (macOS `sandbox-exec`, `(deny network*)`); the P-2 sessions and the P-3 steps did not (the fixture OAuth server is on localhost).
+Every CLI step ran with a stub `security` first on PATH (see P-3, "Storage"), so the real keychain was never called. The probe's checks pass on every run in its default
+mode. Everything below is observed unless it says "read".
 
 **P-1: `claude plugin ...` under `CLAUDE_CONFIG_DIR=<dir>`**
 - `plugin marketplace add <path> --json`, `plugin install <id> --json`, `plugin uninstall <id> --json`, `plugin list [--available] --json`,
   `plugin marketplace list --json` and `plugin configure ... --json` all work without a TTY, **logged out**, with stdin closed. They wrote **nothing outside the
-  config dir** (scratch HOME, TMPDIR and cwd compared before and after). A local marketplace needs no network: `list --available --json` also works under a
-  macOS `sandbox-exec` that denies the network, and lists only the fixture marketplace. (An exploratory run with the network allowed also listed the CLI's built-in
-  `anthropic-plugin-directory` and cached it under `<dir>/plugins/`, so a listing may use the network; it only runs on a user action.)
+  config dir** (scratch HOME, TMPDIR, the fixture folders and the cwd compared before and after). A local marketplace needs no network: all of these commands, `list --available --json`
+  included, work with the network denied, and the listing then holds only the fixture marketplace. (The CLI still tries its telemetry: `telemetry/1p_failed_events.*.json` appears in the config dir.
+  An exploratory run with the network allowed also listed the CLI's built-in `anthropic-plugin-directory` and cached it under `<dir>/plugins/`, so a listing may use the network; it only runs on a user action.)
 - Files in the config dir after marketplace add and install: `settings.json` (`extraKnownMarketplaces.<name>.source`, `enabledPlugins.<id>: true`),
   `plugins/known_marketplaces.json`, `plugins/installed_plugins.json`, `plugins/cache/<marketplace>/<plugin>/<version>/`, `plugins/.last_inuse_sweep`,
   `.claude.json` and `backups/`, `telemetry/1p_failed_events.*.json`.
@@ -202,6 +204,8 @@ steps, no model call. The probe's checks passed on every final full run. Everyth
   Cause (read in the CLI): a plugin passed by path is an `@inline` plugin, so its id is `<name>@inline` ("name@inline for --plugin-dir" in the CLI's own schema text), not `<name>@<marketplace>`.
   **It does resolve when `pluginConfigs: { "<name>@inline": { options: { <key>: <value> } } }` is part of the `settings` the session gets** (the value was `hello`). A plugin with
   no value anywhere starts and sees an empty string for the option.
+- Every path-loaded plugin is `<name>@inline` (read in the CLI), whatever marketplace it came from. Two plugins with the same name from different marketplaces on one account collide in `pluginConfigs`
+  (one `<name>@inline` key) and in the session's plugin dedupe; 19c must refuse, or disambiguate, a second install of a name that is already installed from another marketplace.
 - Consequence for 19c: read-only, take the non-sensitive `pluginConfigs[<id>].options` of the account's `settings.json` and put them under `<name>@inline` into the session settings (the run file of decision 80, 0600). Sensitive options (the schema says `sensitive: true`) are
   stored by the CLI in the keychain; **not probed** (a write would leave the config dir), so plugins that need one get a terminal hint.
 
@@ -214,12 +218,16 @@ steps, no model call. The probe's checks passed on every final full run. Everyth
   (`client_id, code_challenge, code_challenge_method, redirect_uri (http://localhost:<port>/callback), resource, response_type, state`), waits, and accepts the redirect URL pasted
   into the pty (`<redirect_uri>?code=...&state=...`), then prints "Authenticated with <name>". The probe drives it with python3's `pty`; slice 24's node-pty is the in-app way.
 - Before the login a session with `--mcp-config` of that server shows `needs-auth`. After a finished login the same config through `--mcp-config` shows **`connected`**, and a session
-  without `--mcp-config` does not list the server at all (the user-scope entry stays unloaded, decision 63). So **tokens apply to a server that arrives through `--mcp-config` when name and
-  URL match**, and the account's `.claude.json` entry exists only to run the login.
-- Storage: the tokens and the registered client go to the CLI's secure storage: the macOS keychain, with a plaintext `<dir>/.credentials.json` as fallback. Under a scratch HOME (no default
-  keychain; `security` gets 2 s and a timeout skips the fallback) the login finished on roughly one full probe run in two (a probe run tries up to 3 times) and failed otherwise with "Existing OAuth client information is required
-  when exchanging an authorization code": **flaky there, and not representative of the real keychain**. With the real HOME the keychain is the store, per config dir. Not probed:
-  `probe-account-install.ts <scratch> --real-home` is waldo's manual check M1.
+  without `--mcp-config` does not list the server at all (the user-scope entry stays unloaded, decision 63). So **tokens apply to a server that arrives through `--mcp-config` with the same name and
+  URL** (other combinations, such as the same URL under another name or with headers, are not probed), and the account's `.claude.json` entry exists only to run the login.
+- Storage (the CLI's secure storage; read in the CLI, then observed): the CLI runs `security` through **PATH** (not an absolute path): the macOS keychain is primary, a plaintext
+  `<dir>/.credentials.json` (mode 0600) is the fallback when `security` fails; the service name is `Claude Code-credentials-<first 8 hex of sha256(config dir)>`, so every config dir has its own item
+  (never the unsuffixed `Claude Code-credentials`, which is the real default login). With the real `security` under a scratch HOME (no default keychain) the CLI got a "Keychain Not Found" dialog
+  on the desktop and the login was flaky (it gives `security` 2 s and, read in the code, a timeout skips the fallback; "Existing OAuth client information is required when exchanging an authorization code").
+  With a **stub `security` that exits 44 (item not found) first on PATH, the login is deterministic**: it finished on the first try, the CLI wrote `<config dir>/.credentials.json` (0600), a session
+  with `--mcp-config` went from `needs-auth` to `connected`, and the stub was called about a hundred times (`find-generic-password` and `-i`; a stub exiting 1 breaks the writes, so the probe uses 44).
+  Not observed: the real keychain. `probe-account-install.ts <scratch> --real-home` is waldo's manual check M1 (the real HOME and `security` only for the login and the sessions after it).
+- A client registration happens once per login target: a login after the client is stored reuses it, so a check for `POST /register` must look at all of P-3, not at one login.
 - An OAuth server registered this way and then removed from Claunes' file keeps its tokens in that storage.
 - Sessions (not the install commands) write their MCP logs to `<HOME>/Library/Caches/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, outside the config dir; with the real HOME that is
   `~/Library/Caches/claude-cli-nodejs`.
@@ -231,10 +239,21 @@ steps, no model call. The probe's checks passed on every final full run. Everyth
   so its output must never be logged. The schema carries `type, title, description, required, sensitive`.
 - The sensitive path (keychain) is not probed.
 
-**Spec lines this changes** (`docs/slices/19-account-extensions.md`): (1) 19c "`userConfig` only per P-2 and P-4, through stdin": supported for non-sensitive options through `settings.pluginConfigs[<name>@inline]`, saved with `--values-stdin`;
-sensitive options get a terminal hint. (2) P-3: the spec's first fallback applies: an OAuth-only account server (no env, no headers) is also registered with `claude mcp add-json --scope user`, only so that `claude mcp login` knows it, and
-Authenticate runs `claude mcp login <name>` in a pty (slice 24) with a pasted redirect; record the exception to "`.claude.json` stays out" in the decision slice 19b numbers. The tokens apply through `--mcp-config`. Authenticate stays unproven against the real keychain until M1.
-(3) 19c "All commands ... `--json`": parse the last JSON line of stdout; the env must be `buildSessionEnv()`. (4) 19c install: `plugins()` and the installed list need no CLI call; "Show available" works offline for local marketplaces and may use the network otherwise.
+**Spec lines this changes** (`docs/slices/19-account-extensions.md`, 19b/19c unless noted):
+1. 19c `userConfig` (spec "only per P-2 and P-4, through stdin"): supported for non-sensitive options through `settings.pluginConfigs[<name>@inline]`, saved with `--values-stdin`; sensitive options get a terminal hint.
+   Two plugins of one name from different marketplaces collide (P-2).
+2. P-3, the spec's first fallback applies: an OAuth-only account server (no env, no headers) is also registered with `claude mcp add-json --scope user`, only so that `claude mcp login` knows it. Record this
+   exception to "`.claude.json` stays out" in the decision 19b numbers. The tokens apply through `--mcp-config` (same name and URL).
+3. `mcpLogin(accountId, name): Promise<void>` (spec `:143`) cannot stay as written: the login needs a pty plus a pasted redirect URL (or a browser callback on a local port), so it is an interactive flow, not a promise.
+   Its shape is waldo's decision for 19b.
+4. 19b's Authenticate depends on slice 24's pty: 24a (main, node-pty) is done, 24b (renderer) is todo. Without a pty the hint "authenticate in a terminal" is all there is.
+5. 19b Remove must also run `claude mcp remove <name> --scope user` for a server that was registered with `add-json` (so `.claude.json` does not keep a stale entry); the tokens stay in the secure storage (keychain or `.credentials.json`)
+   either way, and Remove cannot clear them.
+6. The "MCP storage" row's accepted cost ("a terminal `claude` on that config dir doesn't see these servers") no longer holds for OAuth-only servers: they are also in the account's `.claude.json`, so a terminal `claude` sees them.
+7. 19c install: an install needs **no login** (answered: all of P-1 ran logged out). The installed list needs no CLI call; "Show available" works with the network denied for a local marketplace and may use the network otherwise.
+8. 19c commands: parse the last JSON line of stdout; the env must be `buildSessionEnv()` (else `--accept-command` is ignored).
+9. `claude mcp add-json` takes the whole config as an argument, so the **URL lands in argv**: a URL with userinfo (`https://token@host/...`) or a query string (may carry a token) must be refused for an account server that goes this route (decision 80).
+10. `17-right-panel.md`: the default hint "Authenticate this server in a terminal with `claude mcp` for this account" does not work for a server that only arrives through `--mcp-config` (`mcp login` does not know it); the hint now says so.
 
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
 
