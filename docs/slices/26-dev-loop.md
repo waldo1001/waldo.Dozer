@@ -42,7 +42,7 @@ deploying, cancelling running agents, and resuming a loop across app restarts (a
 | The role agents exist: `.claude/agents/claunes-coder.md` (sonnet), `claunes-reviewer.md` (opus), `claunes-spec.md`; agents never spawn agents (decision 86) | | The loop runs in the **session**: it is a skill, not an agent |
 | `claunes-coder` stops after pushing its branch with STATUS `review (branch …)` and lands only when told "land" | `.claude/agents/claunes-coder.md`, `claunes-slice` step 7 | The loop drives exactly that protocol |
 
-## Decisions (waldo, 2026-11-05; number them when 26b lands, after the highest number on origin/main)
+## Decisions (waldo, 2026-11-05; number them when 26b lands, after the highest number in `DECISIONS.md` of origin/main **and** of the main checkout `/Users/waldo/SourceCode/Community/waldo.Claunes.Agents` (another session numbers decisions there before pushing; never reuse a number))
 
 | Id | Decision |
 |---|---|
@@ -159,14 +159,21 @@ correctly fails (paste that output too, as evidence of rule 3). The real-repo ch
 
 ## 26b: the skill, the template and the backfill
 
+**Start condition:** 26a has landed, and origin/main contains every spec the main checkout has (`git -C <main checkout> log origin/main..main`
+lists no spec or STATUS commit). The session checks this before launching 26b; if not met, 26b waits and the session tells waldo which
+unpushed commits it waits for.
+
 ### Files
 
 `.claude/skills/dev-loop/SKILL.md`; `docs/slices/TEMPLATE.md` (frontmatter block first, with the grammar table as a comment); frontmatter added
-to `17-right-panel.md`, `19-account-extensions.md`, `21-session-tabs.md`, `25-spaces-sidebar-order-and-collapse.md` (taken from each spec's own
+to **every spec on origin/main at the start of 26b that has a STATUS row not `done`** (on 2026-11-05 that was 17 and 19 on origin; the main
+checkout additionally had 21, 24, 25, 27, 28 and 29 released but not yet pushed — 26b starts only after they are on origin/main, see
+"Start condition") (taken from each spec's own
 "Files"/ownership section and its stated order and dependencies — **copy, never invent**; anything the spec leaves unclear goes into the report
-as a question and the part gets a `notWith` on everything it might touch); `STATUS.md` rows split per part: the row `17 Right panel` becomes `17a` = `ready (M1 done)`, `17b` = `todo`, `17c` = `todo`;
-`19 Account extensions` becomes `19a`, `19b`, `19c`, all `todo`; 21 and 25 get one row per part, each `blocked (not approved yet)`. Keep the
-Notes text of the old row on the first part; `tests/sliceSpecs.test.ts`;
+as a question and the part gets a `notWith` on everything it might touch); `STATUS.md` rows split per part, one row per part id, each with the state that part has today (read it from the old row's text, e.g.
+`28 … | 28a done (local main), 28b blocked (M1: …)` becomes `28a` = `done`, `28b` = `blocked (M1: …)`; a single state for a multi-part row goes on
+the first part not done, the later parts get `todo`; `17 Right panel` = `ready (M1 done)` becomes `17a` = `ready (M1 done)`, `17b`, `17c` = `todo`).
+Keep the Notes text of the old row on the first part. A part with a branch in review keeps `review (branch …)`; `tests/sliceSpecs.test.ts`;
 `tests/devLoopSkill.test.ts`; one line in `tests/workflowFiles.test.ts` (the skill exists); `claunes-slice` SKILL step 1 ("pick the slice:
 … `node scripts/slice-queue.mjs next`"); `claunes-spec.md` ("the spec starts with the frontmatter block of TEMPLATE.md"); `CLAUDE.md` roles
 bullet (add `/dev-loop`); `docs/slices/README.md` (a paragraph "Frontmatter and the dev loop"); `DECISIONS.md` D1–D4 numbered.
@@ -232,7 +239,7 @@ inside an agent (agents report back, the session decides).
 
 - `tests/sliceSpecs.test.ts`: runs `validate` (import `loadRepo`/`validate` from `scripts/lib/sliceQueue.mjs`) on the real `docs/slices` → no
   errors; every spec with a non-done row has frontmatter; `nextParts` on the real repo with `limit: 4` starts only parts whose rows are runnable
-  (today: `17a` and `19a` if they don't overlap; assert the set is a subset of the runnable rows and contains no `21*`/`25*`).
+  (assert the started set is a subset of the rows whose state is `todo` or `ready`, and contains no part whose row is `blocked`).
 - `tests/devLoopSkill.test.ts`: the skill's frontmatter `name: dev-loop`; the eight `##` headings in order; the coder prompt template contains
   `{id}`, `{worktree}`, `{branch}`, `STOP`, `Do not land`; the text contains `clamped`, `1..4`, `rounds = 2` (or `third FIX`), `one AskUserQuestion`,
   `never` + `force-push`.
