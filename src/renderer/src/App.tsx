@@ -1,43 +1,39 @@
-import { useEffect, useState } from 'react'
-import type { CheckResult, Diagnostics } from '../../shared/diagnostics'
 import { ChatFixtureRoute, chatFixtureRequested } from './chat/ChatFixtureRoute'
-import { api } from './lib/api'
+import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
+import { Home } from './shell/Home'
+import { Layout } from './shell/Layout'
+import { SettingsScreen } from './shell/SettingsScreen'
+import { ShellProvider, useShell } from './shell/ShellProvider'
 
-function Row({ label, result }: { label: string; result: CheckResult }): React.JSX.Element {
-  return (
-    <li className={result.ok ? 'ok' : 'failed'}>
-      <span>{label}</span>
-      <code>{result.detail}</code>
-    </li>
-  )
+function Detail(): React.JSX.Element {
+  const { state } = useShell()
+  const { route } = state
+  if (route.kind === 'profile') return <ProfileScreen key={String(route['profileId'])} profileId={String(route['profileId'])} />
+  if (route.kind === 'settings') return <SettingsScreen />
+  // Until slice 08 wires a real session view: the chat fixture, reached from Settings ("Chat fixture").
+  if (route.kind === 'fixture') {
+    return (
+      <div className="detail-fixture">
+        <ChatFixtureRoute />
+      </div>
+    )
+  }
+  return <Home />
 }
 
 /**
- * Composition root. Slice 05 replaces the body with the sidebar + detail layout and keeps this
- * diagnostics view reachable from the settings screen.
+ * Composition root (slice 05 owns it; later slices add one import and one element each).
+ * Layout slots: `top` (above the profiles, slice 08's Needs me) and `tree` (below them, slice 08's session tree).
+ * CLAUNES_FIXTURE=chat (?fixture=chat) still opens the bare chat fixture, as slice 07 set it up.
  */
 export function App(): React.JSX.Element {
-  const [diagnostics, setDiagnostics] = useState<Diagnostics>()
-  useEffect(() => {
-    void api.diagnostics.get().then(setDiagnostics)
-  }, [])
   if (chatFixtureRequested()) return <ChatFixtureRoute />
   return (
-    <main>
-      <h1>Claunes Agents</h1>
-      {diagnostics ? (
-        <>
-          <p>
-            Version {diagnostics.appVersion}, Electron {diagnostics.electron}
-          </p>
-          <ul>
-            <Row label="Search database" result={diagnostics.sqlite} />
-            <Row label="Claude Code binary" result={diagnostics.claudeBinary} />
-          </ul>
-        </>
-      ) : (
-        <p>Checking…</p>
-      )}
-    </main>
+    <ShellProvider>
+      <Layout>
+        <Detail />
+      </Layout>
+      <NewProfileSheet />
+    </ShellProvider>
   )
 }

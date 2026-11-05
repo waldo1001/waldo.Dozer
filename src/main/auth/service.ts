@@ -26,6 +26,8 @@ export interface AuthService {
   status(profileId: ProfileId): Promise<AccountStatus>
   login(profileId: ProfileId): Promise<AccountStatus>
   logout(profileId: ProfileId): Promise<void>
+  /** Slice 05: the user has seen the account-change warning (decision 40); clears it for good. */
+  acknowledgeAccountChange(profileId: ProfileId): Promise<void>
   /** For the session manager on an auth error (decision 18). */
   recheck(profileId: ProfileId): Promise<AccountStatus | null>
   getLastStatus(profileId: ProfileId): AccountStatus | null
@@ -87,8 +89,11 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       monitor.record(
         profile,
         { state: 'needs_login', email: null, organization: null, subscriptionType: null, checkedAt: new Date().toISOString(), accountChanged: false, warnings: [] },
-        { forgetEmail: true }
+        { forgetEmail: true, clearAccountChange: true }
       )
+    },
+    async acknowledgeAccountChange(profileId) {
+      monitor.acknowledge(find(profileId).id)
     },
     recheck: (profileId) => monitor.recheck(profileId),
     getLastStatus: (profileId) => monitor.getLastStatus(profileId),

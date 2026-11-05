@@ -17,8 +17,8 @@ interface ProfilesDocument {
   profiles: Profile[]
 }
 
-/** What `update` accepts: the editable fields plus the three auth fields the auth monitor writes back (slice 03). */
-export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt'>>
+/** What `update` accepts: the editable fields plus the auth fields the auth monitor writes back (slice 03, plus the sticky account change of slice 05). */
+export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
 
 export interface ProfileStoreOptions {
   /** Environment used to resolve CLAUNES_HOME for new config dirs. Defaults to process.env. */
@@ -94,6 +94,7 @@ export class ProfileStore {
     if (changes.lastAccountEmail !== undefined) next.lastAccountEmail = changes.lastAccountEmail
     if (changes.lastAuthState !== undefined) next.lastAuthState = changes.lastAuthState
     if (changes.lastAuthCheckedAt !== undefined) next.lastAuthCheckedAt = changes.lastAuthCheckedAt
+    if (changes.pendingAccountChange !== undefined) next.pendingAccountChange = changes.pendingAccountChange
     this.validate(next)
     this.data.profiles[index] = next
     this.persist(() => (this.data.profiles[index] = previous))

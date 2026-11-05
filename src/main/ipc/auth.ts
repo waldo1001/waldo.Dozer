@@ -36,6 +36,7 @@ export function registerAuth(): void {
   registerGroup('auth', {
     status: (id) => running().status(profileId(id)),
     login: (id) => running().login(profileId(id)),
-    logout: (id) => running().logout(profileId(id))
+    logout: (id) => running().logout(profileId(id)),
+    acknowledgeAccountChange: (id) => running().acknowledgeAccountChange(profileId(id))
   })
 }

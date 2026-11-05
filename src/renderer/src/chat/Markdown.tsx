@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import type { Components, Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { isExternalHref } from '../../../shared/externalUrl'
 
 /**
  * Model output is untrusted, and the renderer's CSP is strict, so this is deliberately narrow:
@@ -10,10 +11,18 @@ import remarkGfm from 'remark-gfm'
  * - react-markdown's default `urlTransform` drops `javascript:` and similar URLs;
  * - highlighting only adds `hljs-*` classes (styles live in chat.css), never inline styles or scripts;
  * - images are not fetched (the app makes no network calls of its own, and CSP would block them);
- * - links never navigate the app window: a click is swallowed until the main process can open them externally.
+ * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
+ *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed).
  */
 const components: Components = {
   a({ node: _node, href, children }) {
+    if (isExternalHref(href)) {
+      return (
+        <a href={href} target="_blank" rel="noreferrer noopener" title={href}>
+          {children}
+        </a>
+      )
+    }
     return (
       <a href={href} rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
         {children}

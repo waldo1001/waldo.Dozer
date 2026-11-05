@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
+import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { startAuthService } from './ipc/auth'
@@ -28,6 +29,18 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true
     }
+  })
+  // Links never navigate or open app windows: only http(s) leaves, through the system browser (src/shared/externalUrl.ts).
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    const { openExternal } = decideWindowOpen(url)
+    if (openExternal) void shell.openExternal(openExternal)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-navigate', (event, url) => {
+    const decision = decideNavigation(url, window.webContents.getURL())
+    if (decision.allow) return
+    event.preventDefault()
+    if (decision.openExternal) void shell.openExternal(decision.openExternal)
   })
   const fixture = process.env['CLAUNES_FIXTURE'] // slice 07: CLAUNES_FIXTURE=chat opens the chat fixture route
   if (process.env['ELECTRON_RENDERER_URL']) {

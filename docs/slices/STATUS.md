@@ -8,7 +8,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 02 Profiles | done (see git log: Slice 02) | `ProfileStore` via `getProfileStore()`; now wired into slices 03 (profiles, persist, login-shell PATH), 04 (`ipc/mcp.ts`) and 06 (`profileLookup.ts`, `loginShellPath`); their notes on a pending slice 02 are obsolete. |
 | 03 Auth | done | main-process auth service, monitor and IPC; profile list and persist are injected in `src/main/index.ts` until slice 02 (TODO there) |
 | 04 MCP drift | done (84134d6) | Profiles come from an injected function; reads `profiles.json` until slice 02's `ProfileStore` is wired (TODO in `src/main/ipc/mcp.ts`). |
-| 05 App shell | todo | wave 2 |
+| 05 App shell | done | Layout with slots `top` and `tree` (App.tsx passes none yet), profile screens, settings with the "Chat fixture" entry (`CLAUNES_FIXTURE=chat` still opens it bare). Sticky account-change warning: `Profile.pendingAccountChange` + `auth.acknowledgeAccountChange`. Markdown links open externally through `src/shared/externalUrl.ts`. |
 | 06 Session manager | done | Fake-SDK tests only; real-account smoke failed on an expired OAuth refresh, rerun needs waldo (see README) |
 | 07 Chat UI | done (see git log: Slice 07) | `ChatPane` renders any `ChatEvent[]`; fixture route `CLAUNES_FIXTURE=chat`. Markdown links are inert until main opens them externally; no image previews until the CSP allows `img-src data:`. |
 | 08 Overview | todo | wave 2 |

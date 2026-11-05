@@ -43,10 +43,16 @@ describe('Markdown', () => {
     expect(out).toContain('logo')
   })
 
-  it('opens no window and sets rel on external links', () => {
+  it('marks http(s) links for the main process to open externally (target blank, rel, no inline handler)', () => {
     const out = html('[docs](https://example.com)')
     expect(out).toContain('href="https://example.com"')
-    expect(out).not.toContain('target=')
+    expect(out).toContain('target="_blank"')
     expect(out).toContain('rel="noreferrer noopener"')
+    expect(out).not.toContain('onclick')
+  })
+
+  it('gives other link kinds no target, so a click can never open a window', () => {
+    const out = html('[mail](mailto:a@b.c) and [here](#top)')
+    expect(out).not.toContain('target=')
   })
 })

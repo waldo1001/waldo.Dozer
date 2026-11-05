@@ -17,6 +17,17 @@ export type PermissionMode = (typeof PERMISSION_MODES)[number]
 
 export type AuthState = 'unknown' | 'checking' | 'logged_in' | 'needs_login' | 'error'
 
+/**
+ * Decision 40, slice 05 (add-only): the account behind a profile changed (for example `clauth switch` repointed
+ * ~/.claude). Kept on the profile until the user acknowledges it, because `AccountStatus.accountChanged` alone is true
+ * only on the first check that sees the change.
+ */
+export interface PendingAccountChange {
+  from: string
+  to: string
+  since: IsoDate
+}
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -39,6 +50,8 @@ export interface Profile {
   lastAccountEmail: string | null
   lastAuthState: AuthState
   lastAuthCheckedAt: IsoDate | null
+  /** Slice 05 (add-only, optional so older profiles.json files and literals stay valid): null/absent = nothing to confirm. */
+  pendingAccountChange?: PendingAccountChange | null
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
@@ -53,7 +66,7 @@ export interface AccountStatus {
   organization: string | null
   subscriptionType: string | null
   checkedAt: IsoDate
-  /** Decision 40: true when the email differs from the one stored on the profile. */
+  /** Decision 40: true when the email differs from the one stored on the profile. Sticky since slice 05: stays true until `auth.acknowledgeAccountChange`. */
   accountChanged: boolean
   /** Health-check warnings, e.g. an apiKeyHelper in shared settings (docs/SDK-FACTS.md, "Auth precedence"). */
   warnings: string[]
@@ -208,6 +221,8 @@ export interface ClaunesApi {
     /** Starts `claude auth login` for the profile; resolves when the CLI exits. */
     login(id: ProfileId): Promise<AccountStatus>
     logout(id: ProfileId): Promise<void>
+    /** Slice 05 (add-only): the user has seen the account-change warning; clears `Profile.pendingAccountChange`. */
+    acknowledgeAccountChange(id: ProfileId): Promise<void>
   }
   mcp: {
     drift(): Promise<McpServerDrift[]>

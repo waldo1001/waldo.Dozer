@@ -3,7 +3,22 @@
 Personal Mac app: one window for several Claude accounts, chat-first Claude Code sessions, a Needs me queue and a
 permanent searchable archive. Private and not for distribution (see `DECISIONS.md`, decision 38).
 
-Status: phase 0. The app opens a window that checks its search database and bundled Claude Code binary.
+Status: the window has a sidebar of profiles and a detail area (slice 05); sessions arrive with slice 08.
+
+## App shell and profile screens
+
+Slice 05. Sidebar (260 px, drag the edge to resize 200..400, remembered) lists profiles with an auth badge (green dot logged in,
+orange "needs login", grey not checked) and a "+" for new ones; Settings sits at the bottom. A profile's screen shows the account
+(email, organization, subscription, last check, health warnings; "Account details not reported" when `claude auth status` gives
+neither email nor organization), Log in / Log out / Check now, what it shares and from whom, MCP servers across profiles with
+"Copy here" for the missing ones (a confirm step when the server holds secrets), and Delete (moves the config folder to the
+Trash; not offered for the default profile). Logging in shows a hint about the browser session, the CLI output, then the
+resulting account with "That's right" / "Wrong account, log out". When the account behind a profile changes (for example
+`clauth switch`), a warning stays on its screen until you dismiss it (`Profile.pendingAccountChange`,
+`auth.acknowledgeAccountChange`). Links in chat markdown open in the system browser; the app window never navigates
+(`src/shared/externalUrl.ts`, `setWindowOpenHandler` and `will-navigate` in `src/main/index.ts`).
+Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from Dynex, open its MCP section, delete it.
+Settings has a "Chat fixture" button; `CLAUNES_FIXTURE=chat` still opens the chat fixture on its own.
 
 ## Account status and login
 
