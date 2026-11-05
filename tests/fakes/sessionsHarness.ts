@@ -90,7 +90,8 @@ export interface Emitted {
   payload: ClaunesEvents[keyof ClaunesEvents]
 }
 
-export function createHarness(profiles: Profile[] = [makeProfile()], accounts: Account[] = [makeAccount()]) {
+/** `extra` (slice 22a, add-only): further manager deps, e.g. `handover`. */
+export function createHarness(profiles: Profile[] = [makeProfile()], accounts: Account[] = [makeAccount()], extra: Partial<SessionManagerDeps> = {}) {
   const setup = fakeSetupDeps(accounts)
   const { client, runs } = createFakeSdk()
   // Decision 80: the files that carry settings and MCP configs live in a scratch folder of their own.
@@ -111,7 +112,8 @@ export function createHarness(profiles: Profile[] = [makeProfile()], accounts: A
     emit: (event, payload) => emitted.push({ event, payload }),
     loginShellPath: async () => '/opt/test/bin:/usr/bin',
     claudePath: '/opt/test/claude',
-    now: () => new Date((clock += 1000))
+    now: () => new Date((clock += 1000)),
+    ...extra
   })
   const events = (sessionId: string): ChatEvent[] =>
     emitted.filter((e) => e.event === 'session:event' && (e.payload as ClaunesEvents['session:event']).sessionId === sessionId).map((e) => (e.payload as ClaunesEvents['session:event']).event)

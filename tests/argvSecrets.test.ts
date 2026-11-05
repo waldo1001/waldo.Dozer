@@ -77,6 +77,15 @@ describe('the detector (argvExposure)', () => {
     expect(args).toEqual(['--await-initialize'])
   })
 
+  it('classifies forkSession (slice 22): --fork-session with no value, next to resume and session-id', () => {
+    const args = argvExposure({ resume: 'a', forkSession: true, sessionId: 'b' })
+    expect(args).toContain('--fork-session')
+    expect(args).toContain('--resume=a')
+    expect(args).toContain('--session-id=b')
+    expect(argvExposure({ resume: 'a' })).not.toContain('--fork-session')
+    expect(argvExposure({ resume: 'a', forkSession: false })).not.toContain('--fork-session')
+  })
+
   it('refuses an option nobody has classified', () => {
     expect(() => argvExposure({ thinking: { type: 'disabled' } } as never)).toThrow(/not been classified/)
   })

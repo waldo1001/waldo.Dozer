@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDevFakeSdk } from '../src/main/sessions/devFakeSdk'
+import { PromptQueue } from '../src/main/sessions/input'
 import { SessionManager } from '../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../src/main/sessions/repository'
 import { generateTitle } from '../src/main/overview/titles'
@@ -132,5 +133,32 @@ describe('dev fake SDK', () => {
     // Names only: the values of the env never reach the debug record.
     expect(JSON.stringify(sdk.started)).not.toContain(process.execPath)
     expect(JSON.stringify(sdk.started)).not.toContain('secret-value')
+  })
+
+  it('"usage limit" emits a rejected rate_limit_event, an assistant text and an error result (slice 22, B16)', async () => {
+    const sdk = createDevFakeSdk({ stepMs: 1 })
+    const queue = new PromptQueue()
+    const run = sdk.start({ prompt: queue, options: { sessionId: 'sess-limit' } })
+    queue.push({ type: 'user', session_id: 'sess-limit', parent_tool_use_id: null, message: { role: 'user', content: 'please hit the usage limit' } } as never)
+    const seen: Record<string, unknown>[] = []
+    for await (const message of run.messages) {
+      seen.push(message as unknown as Record<string, unknown>)
+      if (message.type === 'result') break
+    }
+    run.close()
+    const event = seen.find((m) => m['type'] === 'rate_limit_event') as { rate_limit_info: { status: string; rateLimitType?: string; resetsAt?: number } } | undefined
+    expect(event?.rate_limit_info).toMatchObject({ status: 'rejected', rateLimitType: 'five_hour' })
+    expect(event!.rate_limit_info.resetsAt!).toBeGreaterThan(Date.now() / 1000 + 3600)
+    expect(event!.rate_limit_info.resetsAt!).toBeLessThan(Date.now() / 1000 + 3 * 3600)
+    expect(JSON.stringify(seen)).toContain("You've hit your limit (fake).")
+    expect(seen.at(-1)).toMatchObject({ type: 'result', is_error: true, errors: ['Usage limit reached (fake)'] })
+    expect(seen.findIndex((m) => m['type'] === 'rate_limit_event')).toBeLessThan(seen.findIndex((m) => m['type'] === 'assistant'))
+  })
+
+  it('"usage limit" through the manager leaves the session in error with usageLimit set', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'please hit the usage limit' })
+    await h.waitFor(() => h.status(s.id) === 'error')
+    expect(h.manager.list()[0]!.usageLimit).toMatchObject({ rateLimitType: 'five_hour' })
   })
 })
