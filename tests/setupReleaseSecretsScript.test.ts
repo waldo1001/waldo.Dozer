@@ -18,6 +18,15 @@ describe('scripts/setup-release-secrets.sh', () => {
     expect(uses.filter((u) => !/^["']?env:[A-Z_0-9]+["']?$/.test(u))).toEqual([])
   })
 
+  it('never exports a password: each openssl call gets it as a per-command assignment (decision 97)', () => {
+    for (const v of ['EXPORT_PASS', 'P12_PASS']) {
+      expect(lines.filter((l) => new RegExp(`\\b(export|typeset\\s+-\\w*x\\w*|declare\\s+-\\w*x\\w*)\\s+${v}\\b`).test(l))).toEqual([])
+      const readers = lines.filter((l) => l.includes(`env:${v}`))
+      expect(readers.length).toBeGreaterThan(0)
+      expect(readers.filter((l) => !new RegExp(`^\\s*${v}=`).test(l))).toEqual([])
+    }
+  })
+
   it('keeps the two security -P calls, each documented as the exception', () => {
     const idx = script.split('\n').map((l, i) => (/\bsecurity (export|import)\b.* -P /.test(l) ? i : -1)).filter((i) => i >= 0)
     expect(idx).toHaveLength(2)

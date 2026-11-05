@@ -46,9 +46,10 @@ EXPORT_PASS=$(uuidgen)
 security export -k login.keychain-db -t identities -f pkcs12 -P "$EXPORT_PASS" -o "$TMP/all.p12" >/dev/null
 
 # Split everything out, then keep only the Developer ID certificate and the key that matches it.
-export EXPORT_PASS   # openssl reads its passwords from the environment, never from its arguments (decision 80)
-$OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nokeys -out "$TMP/certs.pem" 2>/dev/null
-$OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nocerts -nodes -out "$TMP/keys.pem" 2>/dev/null
+# openssl reads its passwords from the environment, never from its arguments (decisions 80, 97): each variable is set
+# per command, so it is in that one openssl process's environment and nowhere else (it is never exported).
+EXPORT_PASS=$EXPORT_PASS $OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nokeys -out "$TMP/certs.pem" 2>/dev/null
+EXPORT_PASS=$EXPORT_PASS $OPENSSL pkcs12 -in "$TMP/all.p12" -passin env:EXPORT_PASS -nocerts -nodes -out "$TMP/keys.pem" 2>/dev/null
 awk -v d="$TMP" '/-----BEGIN CERTIFICATE-----/{n++; f=d"/cert"n".pem"} f{print > f} /-----END CERTIFICATE-----/{f=""}' "$TMP/certs.pem"
 awk -v d="$TMP" '/-----BEGIN .*PRIVATE KEY-----/{n++; f=d"/key"n".pem"} f{print > f} /-----END .*PRIVATE KEY-----/{f=""}' "$TMP/keys.pem"
 
@@ -65,8 +66,7 @@ done
 [[ -n $KEY ]] || { echo "private key for the Developer ID certificate not found (exported without key?)"; exit 1; }
 
 P12_PASS=$(uuidgen)
-export P12_PASS
-$OPENSSL pkcs12 -export -in "$CERT" -inkey "$KEY" -name "$IDENTITY" -passout env:P12_PASS -out "$TMP/devid.p12"
+P12_PASS=$P12_PASS $OPENSSL pkcs12 -export -in "$CERT" -inkey "$KEY" -name "$IDENTITY" -passout env:P12_PASS -out "$TMP/devid.p12"
 
 echo "==> verify the p12 imports like CI does"
 security create-keychain -p x "$TMPKC" >/dev/null
