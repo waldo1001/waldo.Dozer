@@ -127,3 +127,10 @@ first prompt. `custom-title` lines carry `customTitle`. Unknown types must be ig
 Managed > `--settings` / SDK `settings` option > project local > shared project > user. A session-level
 `settings` override with `env.CLAUDE_CODE_ENABLE_TELEMETRY = '0'` stopped the OTel export that user settings
 enabled (phase 0 probe). `permissions.allow` lists merge across files.
+
+## `claude mcp add-json` (verified by slice 04, 2026-11-05, CLI 2.1.318)
+
+`claude mcp add-json <name> '<json>' --scope user` run through the bundled binary with only `CLAUDE_CONFIG_DIR=<dir>` set
+(scrubbed env) exits 0 and writes `<dir>/.claude.json` with `mcpServers.<name>` holding the JSON as given (env and headers
+intact), creating the file and a `backups/` folder in an empty config dir. Nothing outside `<dir>` was written. The command
+passes the JSON as an argument, so it is visible in the process list while it runs.

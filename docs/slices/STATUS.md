@@ -7,7 +7,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 01 Database | todo | |
 | 02 Profiles | todo | |
 | 03 Auth | todo | |
-| 04 MCP drift | todo | |
+| 04 MCP drift | done (see commit) | Profiles come from an injected function; reads `profiles.json` until slice 02's `ProfileStore` is wired (TODO in `src/main/ipc/mcp.ts`). |
 | 05 App shell | todo | wave 2 |
 | 06 Session manager | todo | |
 | 07 Chat UI | todo | |

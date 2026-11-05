@@ -170,6 +170,20 @@ export interface McpServerDrift {
   hasSecrets: boolean
 }
 
+/** One place servers are read from: a live profile or the plain terminal's ~/.claude.json (id "terminal"). */
+export interface McpSourceInfo {
+  id: string
+  label: string
+  kind: 'profile' | 'terminal'
+}
+
+/** Outcome of copying one server into one profile. `message` never contains env values or headers. */
+export interface McpSyncResult {
+  profileId: ProfileId
+  ok: boolean
+  message: string
+}
+
 /**
  * The preload surface. Every method is `invoke` over one IPC channel named "<group>:<method>",
  * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
@@ -198,6 +212,10 @@ export interface ClaunesApi {
     drift(): Promise<McpServerDrift[]>
     /** Copies one server from a source profile to target profiles through `claude mcp add-json`. */
     sync(name: string, fromProfileId: ProfileId, toProfileIds: ProfileId[]): Promise<void>
+    /** Same as `sync` but resolves with one result per target instead of throwing when a target fails. */
+    syncDetailed(name: string, fromProfileId: ProfileId, toProfileIds: ProfileId[]): Promise<McpSyncResult[]>
+    /** The ids used in `McpServerDrift.presentIn`/`missingIn`, with labels. The terminal id is "terminal". */
+    sources(): Promise<McpSourceInfo[]>
   }
   sessions: {
     list(): Promise<SessionSummary[]>

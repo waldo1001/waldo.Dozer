@@ -5,6 +5,15 @@ permanent searchable archive. Private and not for distribution (see `DECISIONS.m
 
 Status: phase 0. The app opens a window that checks its search database and bundled Claude Code binary.
 
+## MCP servers across profiles
+
+`window.claunes.mcp.drift()` lists every user-scope MCP server found in any profile's `<configDir>/.claude.json` plus the
+plain terminal's `~/.claude.json` (source id `terminal`, read only), with where each is present or missing and whether its
+env or headers look like secrets (the UI should warn before copying). `sync(name, fromId, toIds)` copies one server through
+`claude mcp add-json <name> <json> --scope user`, run with the target profile's env; it never overwrites a server the
+target already has, and `syncDetailed` returns one `{ profileId, ok, message }` per target. No result or log line carries
+env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUNES_HOME`.
+
 ## Requirements
 
 Apple Silicon Mac and Node 24.
