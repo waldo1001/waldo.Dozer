@@ -23,4 +23,4 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 19 Account extensions | todo | Approved spec, `19-account-extensions.md`: 19a probes, 19b MCP servers, 19c plugins. |
 | 18a CI, release, version | todo | `18-harness.md`: CI packages + smoke, release re-runnable, secrets script, `bump-version.sh`, `claunes-release` skill. Manual for waldo afterwards: run `setup-release-secrets.sh`. |
 | 18b Deploy, single instance | todo | `18-harness.md`: `scripts/deploy.sh` (stage, verify, install to /Applications, never quits), `claunes-deploy` skill, `requestSingleInstanceLock`. |
-| 20 Default profile per space | in progress (slice-20 coder) | Released spec (decision 87), `20-space-default-profile.md`: migration 007, `Space.defaultProfileId`, `sessions.setSpaceDefaultProfile`, "Default profile ▸" menu and the dialog checkbox. One slice. |
+| 20 Default profile per space | review (branch slice-20-space-default-profile) | Released spec (decision 87), `20-space-default-profile.md`: migration 007, `Space.defaultProfileId`, `sessions.setSpaceDefaultProfile`, "Default profile ▸" menu and the dialog checkbox. One slice. |
