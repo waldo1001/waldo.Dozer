@@ -424,7 +424,7 @@ export interface ClaunesApi {
     pickFolder(): Promise<string | null>
     /** Decision 79 (add-only): native multi-file picker (dialog.showOpenDialog in main). Cancelled: an empty list. The paths it returns may be sent as attachments. */
     pickFiles(): Promise<PickedFile[]>
-    /** Decisions 77, 78: every project folder with its active sessions, Done and history group, remembered profile, newest activity first. Hidden spaces are included, flagged. */
+    /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. */
     spaces(): Promise<Space[]>
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>

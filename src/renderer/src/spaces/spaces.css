@@ -26,7 +26,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 3px 2px 3px 8px;
+  padding: 3px 2px 3px 4px;
   border-radius: 7px;
 }
 .sp-head:hover {
@@ -251,3 +251,11 @@
 .sp-chip-clear:hover {
   color: var(--text);
 }
+
+/* Collapsible spaces (decision 103) */
+.sp-expand { flex: none; width: 16px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; -webkit-app-region: no-drag; }
+.sp-expand:hover { color: var(--text); }
+.sp-expand:disabled { visibility: hidden; }
+.sp-name { cursor: default; } /* slice 21b sets pointer when it adds the select click (decision 107) */
+.sp-done-label { padding: 3px 6px 2px 12px; color: var(--muted); font-size: 12px; }
+.sp-head.hidden-row { padding-left: 8px; }

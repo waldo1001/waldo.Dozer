@@ -6,7 +6,7 @@ import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
-import { defaultProfileItems, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from './model'
+import { autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
 function shortDate(iso: string): string {
@@ -17,14 +17,15 @@ function shortDate(iso: string): string {
 interface SpaceBlockProps {
   space: Space
   activeId: string | null
-  doneOpen: boolean
+  expanded: boolean
+  hint: string | null
   menuOpen: boolean
   startable: Profile[]
-  onToggleDone(): void
+  onToggleExpanded(): void
   onOpenMenu(open: boolean): void
 }
 
-function SpaceBlock({ space, activeId, doneOpen, menuOpen, startable, onToggleDone, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
+function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
   const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
@@ -44,9 +45,20 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, startable, onToggleDo
           onOpenMenu(true)
         }}
       >
+        <button
+          className="sp-expand"
+          aria-expanded={expanded}
+          aria-label={expanded ? `Collapse ${space.name}` : `Expand ${space.name}`}
+          disabled={!canExpand(space)}
+          onClick={onToggleExpanded}
+        >
+          <span className="sp-caret" aria-hidden>
+            {expanded ? '▾' : '▸'}
+          </span>
+        </button>
         <div className="sp-name">
           <span className="sp-title">{space.name}</span>
-          <span className="sp-hint">{pathHint(space.path)}</span>
+          {hint !== null && <span className="sp-hint">{hint}</span>}
         </div>
         <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(preselect ?? undefined, space.path)}>
           +
@@ -97,29 +109,20 @@ function SpaceBlock({ space, activeId, doneOpen, menuOpen, startable, onToggleDo
           <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
         </button>
       ))}
-      {space.historyCount > 0 && (
+      {expanded && space.historyCount > 0 && (
         <>
-          <button className="sp-done-toggle" aria-expanded={doneOpen} onClick={onToggleDone}>
-            <span className="sp-caret" aria-hidden>
-              {doneOpen ? '▾' : '▸'}
-            </span>
-            Done ({space.historyCount})
-          </button>
-          {doneOpen && (
-            <>
-              {space.done.map((s: SessionSummary) => (
-                <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} title={`${s.title || 'Untitled'}`}>
-                  <span className="sp-session-title">{s.title || 'Untitled'}</span>
-                  {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
-                  <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
-                </button>
-              ))}
-              {shouldOfferArchiveLink(space) && (
-                <button className="sp-link" onClick={() => select({ kind: 'archive', projectPath: space.path })}>
-                  Show all {space.historyCount} in Archive
-                </button>
-              )}
-            </>
+          <div className="sp-done-label">Done ({space.historyCount})</div>
+          {space.done.map((s: SessionSummary) => (
+            <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} title={`${s.title || 'Untitled'}`}>
+              <span className="sp-session-title">{s.title || 'Untitled'}</span>
+              {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
+              <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
+            </button>
+          ))}
+          {shouldOfferArchiveLink(space) && (
+            <button className="sp-link" onClick={() => select({ kind: 'archive', projectPath: space.path })}>
+              Show all {space.historyCount} in Archive
+            </button>
           )}
         </>
       )}
@@ -134,7 +137,7 @@ export function SpacesSection(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
-  const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set())
+  const [auto, setAuto] = useState<AutoExpandState>({ expanded: new Set(), lastAuto: null })
   const [menuFor, setMenuFor] = useState<string | null>(null)
 
   const route = state.route
@@ -144,7 +147,11 @@ export function SpacesSection(): React.JSX.Element {
   // While filtered every match is shown (no 15 cut) and the name filter still narrows it (B8).
   const { shown, more } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll }), [filtered, query, showAll, filter])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
+  const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
+
+  // Decision 103: a selected Done session expands its space once; the same id never overrules a later collapse.
+  useEffect(() => setAuto((s) => autoExpand(s, spaces, activeId)), [activeId, spaces])
 
   useEffect(() => {
     if (menuFor === null) return
@@ -181,16 +188,11 @@ export function SpacesSection(): React.JSX.Element {
               key={space.path}
               space={space}
               activeId={activeId}
-              doneOpen={doneOpen.has(space.path)}
+              expanded={auto.expanded.has(space.path)}
+              hint={dupes.has(space.name) ? pathHint(space.path) : null}
               menuOpen={menuFor === space.path}
               startable={startable}
-              onToggleDone={() =>
-                setDoneOpen((current) => {
-                  const next = new Set(current)
-                  if (!next.delete(space.path)) next.add(space.path)
-                  return next
-                })
-              }
+              onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
               onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
             />
           ))}
@@ -220,7 +222,7 @@ export function SpacesSection(): React.JSX.Element {
                   <div key={space.path} className="sp-head hidden-row" title={space.path}>
                     <div className="sp-name">
                       <span className="sp-title">{space.name}</span>
-                      <span className="sp-hint">{pathHint(space.path)}</span>
+                      {dupes.has(space.name) && <span className="sp-hint">{pathHint(space.path)}</span>}
                     </div>
                     <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
                       Show

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
-import { SPACES_SHOWN, defaultProfileItems, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, visibleSpaces } from '../src/renderer/src/spaces/model'
+import { SPACES_SHOWN, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
+import { filterSpacesBySession } from '../src/renderer/src/spaces/sessionFilter'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 import { makeAccount, makeProfile } from './fakes/sessionsHarness'
@@ -105,5 +106,70 @@ describe('the default profile of a space (decision 88)', () => {
     const items = defaultProfileItems(space('x', { defaultProfileId: 'p9' }), profiles, accounts, {})
     expect(items[0]!.checked).toBe(false)
     expect(items.some((i) => i.checked)).toBe(false)
+  })
+})
+
+describe('collapsible spaces (decision 103)', () => {
+  const doneSpaces = [space('a'), space('b', { done: [summary({ id: 'd1', status: 'done' })] })]
+
+  it('splitSpaces keeps a hidden space with an open session in hidden', () => {
+    const { visible, hidden } = splitSpaces([space('a', { hidden: true, active: [summary()] }), space('b')])
+    expect(hidden.map((s) => s.name)).toEqual(['a'])
+    expect(visible.map((s) => s.name)).toEqual(['b'])
+  })
+
+  it('visibleSpaces keeps the server order so open spaces fit the 15', () => {
+    const list = Array.from({ length: 40 }, (_, i) => space(`proj-${String(i).padStart(2, '0')}`, i < 5 ? { active: [summary()] } : {}))
+    const { shown, more } = visibleSpaces(list, { query: '', showAll: false })
+    expect(shown.slice(0, 5).every((s) => s.active.length === 1)).toBe(true)
+    expect(more).toBe(25)
+  })
+
+  it('duplicateNames', () => {
+    expect(duplicateNames([space('App', { path: '/x/App' }), space('App', { path: '/y/App' }), space('b')])).toEqual(new Set(['App']))
+    expect(duplicateNames([space('a'), space('b')])).toEqual(new Set())
+    expect(duplicateNames([space('App', { path: '/x/App' }), space('App', { path: '/y/App', hidden: true })])).toEqual(new Set(['App']))
+    expect(duplicateNames([space('App', { path: '/x/App' }), space('app', { path: '/y/app' })])).toEqual(new Set())
+  })
+
+  it('canExpand', () => {
+    expect(canExpand(space('a', { historyCount: 1 }))).toBe(true)
+    expect(canExpand(space('a'))).toBe(false)
+  })
+
+  it('a filtered space has nothing to expand (slice 23)', () => {
+    const result = filterSpacesBySession([space('a', { active: [summary({ profileId: 'p1' })], done: [summary({ id: 'd1', status: 'done' })], historyCount: 1 })], { kind: 'profile', profileId: 'p1' }, [])
+    expect(result).toHaveLength(1)
+    expect(canExpand(result[0]!)).toBe(false)
+  })
+
+  it('toggleExpanded adds then removes and never mutates', () => {
+    const s = new Set(['/w/a'])
+    expect(toggleExpanded(s, '/w/b')).toEqual(new Set(['/w/a', '/w/b']))
+    expect(s.size).toBe(1)
+    expect(toggleExpanded(new Set(['/w/a']), '/w/a')).toEqual(new Set())
+  })
+
+  it('autoExpand expands the space of a selected Done session once', () => {
+    const next = autoExpand({ expanded: new Set(), lastAuto: null }, doneSpaces, 'd1')
+    expect(next.expanded).toEqual(new Set(['/w/b']))
+    expect(next.lastAuto).toBe('d1')
+  })
+
+  it('the same id does not re-expand after a collapse', () => {
+    const st = { expanded: new Set<string>(), lastAuto: 'd1' }
+    expect(autoExpand(st, doneSpaces, 'd1')).toBe(st)
+  })
+
+  it('a live session or no selection changes nothing', () => {
+    const st = { expanded: new Set<string>(), lastAuto: null }
+    expect(autoExpand(st, [space('a', { active: [summary({ id: 'l1' })] })], 'l1')).toBe(st)
+    expect(autoExpand(st, doneSpaces, null)).toBe(st)
+  })
+
+  it('spaces that arrive later still expand', () => {
+    const st = { expanded: new Set<string>(), lastAuto: null }
+    expect(autoExpand(st, [], 'd1')).toBe(st)
+    expect(autoExpand(st, doneSpaces, 'd1').expanded).toEqual(new Set(['/w/b']))
   })
 })

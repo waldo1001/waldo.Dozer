@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HISTORY_LIMIT, buildSpaces, type SpaceProject } from '../src/main/spaces/buildSpaces'
+import { HISTORY_LIMIT, buildSpaces, compareSpaces, type SpaceProject } from '../src/main/spaces/buildSpaces'
 import { summary } from './overviewHelpers'
 
 const live = (id: string): { id: string; deletedAt: null } => ({ id, deletedAt: null })
@@ -42,7 +42,7 @@ describe('buildSpaces: ordering by last activity', () => {
     const spaces = buildSpaces(
       [
         summary({ id: 'a', projectPath: '/w/old', startedAt: '2026-11-01T10:00:00.000Z', endedAt: '2026-11-01T11:00:00.000Z' }),
-        summary({ id: 'b', projectPath: '/w/ended-late', startedAt: '2026-11-01T09:00:00.000Z', endedAt: '2026-11-04T12:00:00.000Z', status: 'done' }),
+        summary({ id: 'b', projectPath: '/w/ended-late', startedAt: '2026-11-01T09:00:00.000Z', endedAt: '2026-11-04T12:00:00.000Z' }),
         summary({ id: 'c', projectPath: '/w/started-late', startedAt: '2026-11-03T08:00:00.000Z' })
       ],
       [],
@@ -180,5 +180,97 @@ describe('buildSpaces: the pinned profile (decision 88)', () => {
     const spaces = buildSpaces([], [project('/w/h', { lastUsedAt: '', defaultProfileId: 'p1' })], [live('p1')])
     expect(spaces).toHaveLength(1)
     expect(spaces[0]).toMatchObject({ defaultProfileId: 'p1', lastProfileId: null, lastActivityAt: '' })
+  })
+})
+
+describe('buildSpaces: open spaces first (decision 102)', () => {
+  const names = (spaces: { name: string }[]): string[] => spaces.map((s) => s.name)
+  const openQuiet = (openOver: Parameters<typeof summary>[0] = {}) =>
+    buildSpaces(
+      [
+        summary({ id: 'o', projectPath: '/w/open', startedAt: '2026-11-01T10:00:00.000Z', ...openOver }),
+        summary({ id: 'q', projectPath: '/w/quiet', status: 'done', startedAt: '2026-11-01T10:00:00.000Z', endedAt: '2026-11-05T18:00:00.000Z' })
+      ],
+      [],
+      []
+    )
+
+  it('open before newer-but-done', () => {
+    const spaces = openQuiet()
+    expect(names(spaces)).toEqual(['open', 'quiet'])
+    expect(spaces[1]!.lastActivityAt).toBe('2026-11-05T18:00:00.000Z')
+  })
+
+  it('an external session never lifts a space above an open one (DevOps Templates)', () => {
+    const spaces = buildSpaces(
+      [
+        summary({ id: 'x', projectPath: '/w/ext', origin: 'external', status: 'done', profileId: 'acc', startedAt: '2026-11-03T22:44:00.000Z', endedAt: '2026-11-05T18:25:01.000Z' }),
+        summary({ id: 'j', projectPath: '/w/live', startedAt: '2026-11-05T18:21:25.000Z' })
+      ],
+      [],
+      []
+    )
+    expect(names(spaces)).toEqual(['live', 'ext'])
+    expect(spaces[1]!.active).toEqual([])
+  })
+
+  it('inside each group newest activity then name', () => {
+    const spaces = buildSpaces(
+      [
+        summary({ id: 'sx', projectPath: '/w/x', startedAt: '2026-11-02T10:00:00.000Z' }),
+        summary({ id: 'sy', projectPath: '/w/y', startedAt: '2026-11-04T10:00:00.000Z' }),
+        summary({ id: 'sm', projectPath: '/w/m', status: 'done', endedAt: '2026-11-05T10:00:00.000Z' }),
+        summary({ id: 'sn', projectPath: '/w/n', status: 'done', startedAt: '2026-11-02T10:00:00.000Z', endedAt: '2026-11-03T10:00:00.000Z' }),
+        summary({ id: 'sb', projectPath: '/w/b2', status: 'done', startedAt: '2026-11-01T00:00:00.000Z', endedAt: '2026-11-01T00:00:00.000Z' }),
+        summary({ id: 'sa', projectPath: '/w/a2', status: 'done', startedAt: '2026-11-01T00:00:00.000Z', endedAt: '2026-11-01T00:00:00.000Z' })
+      ],
+      [],
+      []
+    )
+    expect(names(spaces)).toEqual(['y', 'x', 'm', 'n', 'a2', 'b2'])
+  })
+
+  it('a space drops when its last open session is done', () => {
+    expect(names(openQuiet({ status: 'done' }))).toEqual(['quiet', 'open'])
+  })
+
+  it.each(['interrupted', 'error'] as const)('a %s session keeps a space open', (status) => {
+    const spaces = buildSpaces(
+      [
+        summary({ id: 'i', projectPath: '/w/i', status, startedAt: '2026-11-01T10:00:00.000Z' }),
+        summary({ id: 'd', projectPath: '/w/d', status: 'done', endedAt: '2026-11-05T10:00:00.000Z' })
+      ],
+      [],
+      []
+    )
+    expect(names(spaces)).toEqual(['i', 'd'])
+  })
+
+  it('a hidden space is sorted like any other and still flagged', () => {
+    const spaces = buildSpaces(
+      [
+        summary({ id: 'h', projectPath: '/w/h', startedAt: '2026-11-01T10:00:00.000Z' }),
+        summary({ id: 'd', projectPath: '/w/d', status: 'done', endedAt: '2026-11-05T10:00:00.000Z' })
+      ],
+      [project('/w/h', { hiddenAt: '2026-11-02T00:00:00.000Z' })],
+      []
+    )
+    expect(names(spaces)).toEqual(['h', 'd'])
+    expect(spaces[0]!.hidden).toBe(true)
+  })
+
+  it('compareSpaces is the exported rule', () => {
+    const open = { path: '/w/open', name: 'open', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [summary()] }
+    const quiet = { path: '/w/quiet', name: 'quiet', lastActivityAt: '2026-11-05T00:00:00.000Z', active: [] }
+    expect([quiet, open].sort(compareSpaces).map((s) => s.name)).toEqual(['open', 'quiet'])
+    const b = { path: '/w/b', name: 'b', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [summary()] }
+    const a = { path: '/w/a', name: 'a', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [summary()] }
+    expect([b, a].sort(compareSpaces).map((s) => s.name)).toEqual(['a', 'b'])
+  })
+
+  it('equal name and equal activity fall back to the path, whatever the input order', () => {
+    const y = { path: '/y/App', name: 'App', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [] }
+    const x = { path: '/x/App', name: 'App', lastActivityAt: '2026-11-01T00:00:00.000Z', active: [] }
+    expect([y, x].sort(compareSpaces).map((s) => s.path)).toEqual(['/x/App', '/y/App'])
   })
 })

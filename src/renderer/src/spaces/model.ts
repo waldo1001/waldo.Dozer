@@ -3,7 +3,7 @@ import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 
 /** Pure helpers of the Spaces section (decisions 77, 78); the component only wires them to the API. */
 
-/** With no filter the sidebar lists this many spaces (newest activity first) and offers "Show all". */
+/** With no filter the sidebar lists this many spaces (open spaces first, then newest activity) and offers "Show all". */
 export const SPACES_SHOWN = 15
 
 /** Spaces whose folder name contains the query, case-insensitively. An empty query keeps everything. */
@@ -65,4 +65,41 @@ export function defaultProfileItems(
       return { id: p.id, label: profileRowLabel(p, account, authByAccount[account?.id ?? '']), checked: p.id === space.defaultProfileId }
     })
   ]
+}
+
+/** Decision 103: folder names shared by more than one space (hidden ones included, case-sensitive); only those get the parent-path hint. */
+export function duplicateNames(spaces: readonly Pick<Space, 'name'>[]): Set<string> {
+  const seen = new Set<string>()
+  const dupes = new Set<string>()
+  for (const s of spaces) {
+    if (seen.has(s.name)) dupes.add(s.name)
+    else seen.add(s.name)
+  }
+  return dupes
+}
+
+/** Decision 103: a space can be expanded only when it has Done or history sessions. */
+export function canExpand(space: Pick<Space, 'historyCount'>): boolean {
+  return space.historyCount > 0
+}
+
+/** Decision 103: new set with `path` added or removed; never mutates the input. Empty means every space is collapsed. */
+export function toggleExpanded(expanded: ReadonlySet<string>, path: string): Set<string> {
+  const next = new Set(expanded)
+  if (!next.delete(path)) next.add(path)
+  return next
+}
+
+export interface AutoExpandState {
+  expanded: ReadonlySet<string>
+  /** The last selected Done session this state expanded for; the same id never expands twice (the user may have collapsed it). */
+  lastAuto: string | null
+}
+
+/** Decision 103: expands the space of a selected Done session once; returns the same object when nothing changes. */
+export function autoExpand(state: AutoExpandState, spaces: readonly Pick<Space, 'path' | 'done'>[], selectedId: string | null): AutoExpandState {
+  if (selectedId === null || selectedId === state.lastAuto) return state
+  const owner = spaces.find((s) => s.done.some((d) => d.id === selectedId))
+  if (!owner) return state
+  return { expanded: new Set([...state.expanded, owner.path]), lastAuto: selectedId }
 }

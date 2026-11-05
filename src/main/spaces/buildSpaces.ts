@@ -19,6 +19,15 @@ function folderName(path: string): string {
   return parts.length === 0 ? path : parts[parts.length - 1]!
 }
 
+/** Decision 102 (refines 77): spaces with an open session (`active.length > 0`) first; inside each group newest activity first, then name, then path. */
+export function compareSpaces(a: Pick<Space, 'active' | 'lastActivityAt' | 'name' | 'path'>, b: Pick<Space, 'active' | 'lastActivityAt' | 'name' | 'path'>): number {
+  const openA = a.active.length > 0
+  const openB = b.active.length > 0
+  if (openA !== openB) return openA ? -1 : 1
+  if (a.lastActivityAt !== b.lastActivityAt) return a.lastActivityAt < b.lastActivityAt ? 1 : -1
+  return a.name.localeCompare(b.name) || a.path.localeCompare(b.path)
+}
+
 /** The newest of a session's start and end. ISO strings compare as text. */
 function activityOf(s: Pick<SessionSummary, 'startedAt' | 'endedAt'>): IsoDate {
   return s.endedAt !== null && s.endedAt > s.startedAt ? s.endedAt : s.startedAt
@@ -31,8 +40,9 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
 }
 
 /**
- * Spaces (decisions 77, 78): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
- * outside) and the projects table, newest activity first. Live Claunes sessions are `active`; done ones and everything
+ * Spaces (decisions 77, 78, 102): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
+ * outside) and the projects table, open spaces (at least one live Claunes session) first, then newest activity, then name,
+ * then path. Live Claunes sessions are `active`; done ones and everything
  * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
  * session's, and null once that profile is deleted or unknown. The pinned profile (decision 88) is the stored one only, with
  * the same liveness filter; it never falls back to anything.
@@ -83,5 +93,5 @@ export function buildSpaces(
       hidden: project?.hiddenAt != null
     })
   }
-  return spaces.sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : a.name.localeCompare(b.name)))
+  return spaces.sort(compareSpaces)
 }
