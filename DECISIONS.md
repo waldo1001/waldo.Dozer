@@ -1,0 +1,97 @@
+# waldo.Claunes.Agents: decisions
+
+Grill session of 2026-11-05. All decisions below were made by waldo, except where noted. New decisions get appended here.
+
+## Stack and app
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1 | Stack | Electron + React + TypeScript | Official Agent SDK runs directly; rich chat rendering at low effort; Claude Desktop is Electron too. Confirmed a second time after the "extend the Swift app" challenge. | 2026-11-05 |
+| 2 | Relation to the Swift app | Separate app in a new repo; Swift app stays as is | Almost no code to share: the Swift code is about bundle cloning and re-signing. Accepted cost: two apps and two profile lists. | 2026-11-05 |
+| 3 | Name | waldo.Claunes.Agents, repo `~/SourceCode/Community/waldo.Claunes.Agents`, bundle ID `be.waldo.claunes.agents`, display name "Claunes Agents" | No clash with the released waldo.Claunes. | 2026-11-05 |
+| 4 | Repo visibility | Private for now | Personal tool; no fixture or log leak risk. Going public later is one setting. | 2026-11-05 |
+| 5 | Process model | SDK in the main process, one `claude` child per session | Simplest; env is set per query. Accepted cost: a main-process bug affects all sessions. | 2026-11-05 |
+| 6 | Claude binary | The SDK's bundled binary, pinned per release | SDK and CLI always match; a silent CLI update cannot break sessions. Accepted cost: new features need an SDK update and rebuild. | 2026-11-05 |
+| 7 | Signing | Developer ID + notarize, reuse the existing secrets | No Gatekeeper warnings, stable code identity. | 2026-11-05 |
+
+## Profiles
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 8 | Data folder | `~/.claunes/`: `profiles/<id>/claude`, `archive/<id>/`, `retros/`, `logs/`, `claunes.db` | As proposed in the spec; easy to reach and back up. | 2026-11-05 |
+| 9 | What a profile is | One account plus its own transcripts. Everything else is shared by default, and items can be turned off per profile. | waldo: "always sync all shit to all shit". | 2026-11-05 |
+| 10 | `~/.claude` | Adopted as the Dynex profile and as the source for shared items. It cannot be deleted from the app. iFacto gets its own profile under `~/.claunes/profiles/`. | Dynex is waldo's own account; `~/.claude` holds iFacto only because of login switching. The Playbook writes to `~/.claude`, so updates reach all profiles this way. Accepted cost: iFacto rules and customer MCP servers also load in Dynex sessions. | 2026-11-05 |
+| 11 | Sharing mechanism | Each profile has an optional "share from" profile plus a list of items, using symlinks: skills, agents, commands, CLAUDE.md, plugins, settings.json. Chains not allowed. | Configurable, no group concept. Login data and `.claude.json` are never linked. | 2026-11-05 |
+| 12 | Writes through symlinks | Accepted as a documented exception to "never touch another profile's config dir". Claude Code does the writing, never Claunes. UI marks linked items. | Follows from sharing. | 2026-11-05 |
+| 13 | Per-profile defaults | Default model and permission mode are stored by Claunes per profile and passed per session. | settings.json is shared, so it can no longer hold per-profile defaults. Decided by Claude as a direct consequence of 9 and 11. | 2026-11-05 |
+| 14 | MCP servers | Offer a copy at profile creation; afterwards show drift across all profiles with one click to sync via the official `claude mcp` command. | They sit next to account state, so can't be linked. Secrets are flagged before copying; OAuth servers re-authorize per account. | 2026-11-05 |
+| 15 | Per-project memory | Separate per profile for now; revisit after the week of use. | Sits next to transcripts, which must stay per profile. | 2026-11-05 |
+| 16 | Auth type | Subscription only; API-key vars scrubbed from every child process | A stray key can never bill silently. Adding API-key profiles later needs no data migration. | 2026-11-05 |
+| 17 | Login flow | Official `claude auth login`; a hint about the browser session first; afterwards show the account from `claude auth status` and ask to confirm; a wrong account gets logout and retry | The default browser decides which account lands in a profile. | 2026-11-05 |
+| 18 | Expired login | Check at app start, every 15 minutes and on auth errors; "needs login" badge and an entry in Needs me; running sessions are left alone; one click to log in | Early warning without interrupting work. | 2026-11-05 |
+| 19 | Deleting a profile | Confirm, refuse while sessions run, move config dir to Trash, keep the archive searchable | Never lose sessions. One more exception to the config dir rule. | 2026-11-05 |
+
+## Sessions and overview
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 20 | Needs me contents | Waiting sessions first, oldest first; then unread finished turns, which leave when opened | Finished work must not be forgotten. | 2026-11-05 |
+| 21 | Default permissions | SDK mode `default` (asks); "Allow always" lasts for the session only; mode pickable per session | Nothing is written to shared settings. | 2026-11-05 |
+| 22 | Quitting | Warn with a list of working sessions, then interrupt and mark resumable; resume on demand. Closing the window keeps the app running. | No agent acts unobserved after a restart. | 2026-11-05 |
+| 23 | Notifications | Waiting: banner with sound. Finished and error: silent banner. None for the session in view. Configurable. | Urgent stands out; stays calm. | 2026-11-05 |
+| 24 | Dock badge | Waiting sessions only | The number means "agents blocked on me". | 2026-11-05 |
+| 25 | Titles | First message, replaced by a generated title after the first turn; a manual rename always wins | Readable sidebar and search. Cost: a small model call per session. | 2026-11-05 |
+| 26 | Shortcuts | Cmd+1..9 follow Needs me, Cmd+K fuzzy switcher, Cmd+. stop | Numbers on the tree would keep shifting. | 2026-11-05 |
+| 27 | Done state | Manual; hides from the tree and stays in the archive | Sessions never vanish by themselves. | 2026-11-05 |
+| 28 | Sessions from outside Claunes | Archive only, resumable from there; not in the live tree | Status badges stay reliable. Cost: terminal agents are not in the overview. | 2026-11-05 |
+
+## Archive and retrospectives
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 29 | Copy timing | Live with debounce, plus at session end | A crash loses seconds at most. | 2026-11-05 |
+| 30 | Existing transcripts and retention | Import all once in the background (3,477 files, 3.8 GB on 2026-11-05), labelled mixed-account; gzip finished ones; keep forever; never auto-delete | Never lose sessions. Old transcripts come from both accounts and can't be attributed reliably. | 2026-11-05 |
+| 31 | cleanupPeriodDays | Show the current value, ask, set 365 on approval | Keeps sessions resumable for a year. A deliberate exception to "only reads". | 2026-11-05 |
+| 32 | Index contents | All spec metadata, full message text, tool names, file paths, tool inputs and outputs | Finding any error an agent ever saw helps retrospectives. | 2026-11-05 |
+| 33 | Secrets in the index | Known secret patterns are masked in the index only; archive copies stay byte-exact | Follows from 32. Accepted cost: unusual secrets slip through; customer data stays searchable. | 2026-11-05 |
+| 34 | Retro profile | Profile of the selected sessions, changeable; mixed selections choose and get a warning | Customer work stays under its own account. | 2026-11-05 |
+| 35 | Retro notes | Markdown with front matter in `~/.claunes/retros/`, linked in the database | Survives anything; can't be committed by accident. | 2026-11-05 |
+
+## Scope
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 36 | MVP | Phases 1-4, plus model and permission pickers from phase 6 | You can't use plan mode without them. Diffs and slash commands wait for phase 6. | 2026-11-05 |
+| 37 | Claude Desktop profiles | After the MVP, as a "Launch Claude Desktop" button calling the installed `claunes` CLI; profiles mapped to Claunes by hand | The Swift app already does the real work. | 2026-11-05 |
+
+## Added during planning
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 38 | Subscription login with the SDK | Subscription stays, repo private, no distribution. waldo confirms with Anthropic. Going public needs approval first. | SDK docs say third-party developers may not offer claude.ai login in their products. This is a personal tool, but the exemption is unconfirmed. | 2026-11-05 |
+| 39 | Telemetry per profile | Per-profile switch, off for Dynex, passed as a session-level override with no write to the shared file | Shared settings export prompts, tool content and raw API bodies when enabled. Sessions outside Claunes still use the shared file and keep exporting. | 2026-11-05 |
+
+## Corrections to the spec
+
+- **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.
+- **Auth precedence:** more than API keys outrank the login: cloud provider vars, `ANTHROPIC_AUTH_TOKEN`, `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, named profiles and federation vars. All are scrubbed; `apiKeyHelper` lives in settings, so the health check warns about it.
+- **Session APIs** such as `listSessions` and `getSessionMessages` exist in the SDK, which may reduce direct transcript parsing. The archive still copies files.
+
+## Spike results (phase 0)
+
+Results are added below as each probe finishes.
+
+Run on 2026-11-05 with SDK and bundled CLI 2.1.318. Probes used fixture config dirs in scratch space, except where read-only checks of real paths are noted. Real settings and plugin records were hash-checked as unchanged.
+
+| Question | Result | Consequence |
+|---|---|---|
+| Does the bundled binary run from a signed app? | Yes. Developer ID signed with hardened runtime, it reports 2.1.318, and better-sqlite3 runs FTS5. Not yet notarized. | Packaging approach holds. App is 603 MB, of which the binary is 320 MB. |
+| Which symlink forms load? | Whole folders and per-item links both load skills, commands and agents. | Link whole folders. CLAUDE.md loading needs a logged-in check in phase 1. |
+| Do writes keep the links? | Yes. All links survived plugin installs, and settings.json was written through its link. | Decision 11 holds. |
+| Concurrent plugin installs from two profiles | Both installed and recorded, but only one plugin's `enabledPlugins` entry remained in settings.json. One trial. | A lost update in the shared file, only when two installs overlap. |
+| Telemetry override | Local test collector: 2 requests at baseline, 0 with a session-level `CLAUDE_CODE_ENABLE_TELEMETRY=0`. | Decision 39 works. |
+| `~/.claude` login | Logged in (Max) with `CLAUDE_CONFIG_DIR=~/.claude`; "not logged in" with it unset, for the installed, Anthropic-signed and Dynex-signed binaries alike. | The planned "run unset" is wrong. |
+| `.claude.json` location | Variable set: `~/.claude/.claude.json`, 0 MCP servers, 0 projects. Unset: `~/.claude.json`, 10 MCP servers, 140 projects. | A set-variable Dynex profile starts without those servers. |
+| Other account manager | `clauth` is installed, with profiles `dynex`, `ifacto.cons`, `ifacto.dev`. `~/.claude/.credentials.json` is its symlink, and `clauth switch` repoints it. | The `~/.claude` account can change outside Claunes. |
+| 30-day cleanup | Unexplained. `.last-cleanup` is from today, no setting raises the period, yet 1,040 transcripts are older than 30 days. | Don't rely on either behaviour. The archive protects them from phase 4. |
+| Can the Playbook target another folder? | No sign of it in the installed code, not proven. | Not needed under decisions 9 and 10. |

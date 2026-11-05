@@ -1,0 +1,19 @@
+appId: be.waldo.claunes.agents
+productName: Claunes Agents
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/better-sqlite3/**
+  - node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/**
+mac:
+  target: dir
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
