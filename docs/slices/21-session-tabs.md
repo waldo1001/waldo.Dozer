@@ -186,6 +186,7 @@ uses it. "The workspace" is the component `SpaceWorkspace` for one path; "the st
 
 ### Coordination with slices 17, 24, 25 and 29
 
+- **30 (queued, `30-spaces-are-repos.md`).** Not every folder is a space any more, but a live Claunes session always keeps one at its own `projectPath` (rule 2), so B1 and B2 hold; `historyCount` can include sessions of Claude worktrees, whose `projectPath` differs from the space path. Both edit `SpacesSection.tsx`: never in parallel with 21b.
 - **17 (queued, not approved).** After 21b, two `SessionView`s can be mounted and `.session-view` is the pane, not the detail. 17's
   narrow rule must measure the pane, its file watcher is still app-wide (one preview at a time), its panel state should become per
   pane or follow the focused pane, and its P6 (Cmd+\) is now taken by 24's panel frame (decision 100 (P1, P2)); 21 never uses it. Its planned edits to `SessionView.tsx` (row wrapper, header button,
