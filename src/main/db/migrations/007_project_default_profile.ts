@@ -1,7 +1,7 @@
 import type { Migration } from '../migrate'
 
 /**
- * Decision 87: a space can pin a default profile for the New session dialog. NULL for rows from before; nothing is
+ * Decision 88: a space can pin a default profile for the New session dialog. NULL for rows from before; nothing is
  * backfilled. The value may name a profile that is deleted later: `buildSpaces` reads that as no pin.
  */
 export const migration007: Migration = {

@@ -78,7 +78,7 @@ describe('the archive link of a space', () => {
   })
 })
 
-describe('the default profile of a space (decision 87)', () => {
+describe('the default profile of a space (decision 88)', () => {
   it('preselectProfileOf: the pin, else last used, else null', () => {
     expect(preselectProfileOf(space('x', { defaultProfileId: 'p2', lastProfileId: 'p1' }))).toBe('p2')
     expect(preselectProfileOf(space('x', { defaultProfileId: null, lastProfileId: 'p1' }))).toBe('p1')

@@ -33,7 +33,7 @@ export function createSpacesService(deps: SpacesDeps) {
     unhide(path: string): void {
       deps.projects.setHidden(assertFolder(path), null)
     },
-    /** Decision 87: pins a profile as the default of a folder (null clears it). Unknown or deleted profiles are refused. */
+    /** Decision 88: pins a profile as the default of a folder (null clears it). Unknown or deleted profiles are refused. */
     setDefaultProfile(path: string, profileId: string | null): void {
       const folder = assertFolder(path)
       if (profileId !== null && !deps.profiles().some((p) => p.id === profileId && p.deletedAt === null)) {

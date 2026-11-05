@@ -158,7 +158,7 @@ describe('buildSpaces: hidden', () => {
   })
 })
 
-describe('buildSpaces: the pinned profile (decision 87)', () => {
+describe('buildSpaces: the pinned profile (decision 88)', () => {
   it('a live pin is kept next to the last used profile', () => {
     const [space] = buildSpaces([summary({ id: 'a', projectPath: '/w/a', profileId: 'p1' })], [project('/w/a', { defaultProfileId: 'p2', lastProfileId: 'p3' })], [live('p1'), live('p2'), live('p3')])
     expect(space).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p3' })

@@ -75,7 +75,7 @@ describe('reconcileProfile (the profile list arrives after the dialog opened)', 
   })
 })
 
-describe('preselectFor and the pin (decision 87)', () => {
+describe('preselectFor and the pin (decision 88)', () => {
   const pinned: Record<string, string | null> = { '/w/a': 'p3', '/w/b': 'deleted', '/w/c': 'p1', '/w/d': null }
   const ctx = { startableIds: startable, remembered, pinned }
 

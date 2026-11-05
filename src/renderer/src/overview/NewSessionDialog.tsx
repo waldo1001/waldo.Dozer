@@ -16,7 +16,7 @@ export interface NewSessionDialogProps {
   initialProjectPath?: string
   /** Decision 77: space path -> the profile last used there; chosen folders preselect it. */
   rememberedProfiles?: Record<string, string | null>
-  /** Decision 87: space path -> the pinned default profile; it wins over the remembered one and feeds the "Make this the default" box. */
+  /** Decision 88: space path -> the pinned default profile; it wins over the remembered one and feeds the "Make this the default" box. */
   pinnedProfiles?: Record<string, string | null>
   onStarted(summary: SessionSummary): void
   onClose(): void
@@ -33,7 +33,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   const folder = projectPath.trim()
   const pin = pinnedFor(folder, pinnedProfiles)
   const [pinChecked, setPinChecked] = useState(() => isPinned(profileId, pin))
-  // Keyed on three strings, not on the map: a spaces refresh must not reset a toggle, a profile or folder change must (decision 87, B11/B14).
+  // Keyed on three strings, not on the map: a spaces refresh must not reset a toggle, a profile or folder change must (decision 88, B11/B14).
   useEffect(() => {
     setPinChecked(isPinned(profileId, pin))
   }, [profileId, pin, folder])

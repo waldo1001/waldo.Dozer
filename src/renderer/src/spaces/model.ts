@@ -46,12 +46,12 @@ export interface DefaultProfileItem {
   checked: boolean
 }
 
-/** What "+" on a space preselects (decision 87): the pin, else the last used profile. */
+/** What "+" on a space preselects (decision 88): the pin, else the last used profile. */
 export function preselectProfileOf(space: Pick<Space, 'defaultProfileId' | 'lastProfileId'>): string | null {
   return space.defaultProfileId ?? space.lastProfileId
 }
 
-/** The "Default profile" submenu of a space (decision 87): "Last used (automatic)" first, then one item per startable profile. */
+/** The "Default profile" submenu of a space (decision 88): "Last used (automatic)" first, then one item per startable profile. */
 export function defaultProfileItems(
   space: Pick<Space, 'defaultProfileId'>,
   startable: readonly Profile[],

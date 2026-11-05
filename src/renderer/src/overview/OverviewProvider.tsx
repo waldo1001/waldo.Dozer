@@ -31,7 +31,7 @@ export interface OverviewValue {
   spacesLoaded: boolean
   hideSpace(path: string): Promise<void>
   unhideSpace(path: string): Promise<void>
-  /** Decision 87: pins a profile as the space's default (null clears it). */
+  /** Decision 88: pins a profile as the space's default (null clears it). */
   setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean

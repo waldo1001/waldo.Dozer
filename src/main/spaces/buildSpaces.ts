@@ -10,7 +10,7 @@ export interface SpaceProject {
   lastUsedAt: IsoDate
   lastProfileId: string | null
   hiddenAt: IsoDate | null
-  /** Decision 87. */
+  /** Decision 88. */
   defaultProfileId: string | null
 }
 
@@ -34,7 +34,7 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
  * Spaces (decisions 77, 78): one per distinct project path over ALL sessions (Claunes, archive imports, sessions from
  * outside) and the projects table, newest activity first. Live Claunes sessions are `active`; done ones and everything
  * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
- * session's, and null once that profile is deleted or unknown. The pinned profile (decision 87) is the stored one only, with
+ * session's, and null once that profile is deleted or unknown. The pinned profile (decision 88) is the stored one only, with
  * the same liveness filter; it never falls back to anything.
  */
 export function buildSpaces(

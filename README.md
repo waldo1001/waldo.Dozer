@@ -183,7 +183,7 @@ wait for the import line to disappear, open Archive and search. There is no clea
   `CLAUNES_HOME`: subscribe with `window.claunes.on('session:event', console.log)`, then
   `await window.claunes.sessions.start({profileId:'default', projectPath:'<a scratch git folder>', firstMessage:'Reply with the single word pong and stop.'})`.
 
-## Spaces (decisions 77, 78)
+## Spaces (decisions 77, 78, 88)
 
 A space is a project folder. The **Spaces** section of the sidebar lists every folder you ever worked in, including the ones that
 only exist as imported history, newest activity first: its name, a hint of where it lives, its live sessions with their badges
@@ -191,13 +191,19 @@ and, collapsed, **Done (n)**. Done sessions no longer vanish: they stay under th
 and outside-Claunes ones marked "history". Click one to read it read-only (the archive replay), then Resume it or, for a Done
 Claunes session, Open session. The group shows the newest 50; "Show all in Archive" opens the archive listing that folder.
 
-- **+** on a space starts a new session there with the profile last used in that folder preselected (you can pick another). Cmd+N
-  does the same once a folder is chosen. The profile is remembered per folder on every start.
+- **+** on a space starts a new session there with the folder's default profile preselected (decision 88), else the profile last
+  used there (you can pick another). Cmd+N does the same once a folder is chosen. The last used profile is remembered per folder
+  on every start.
+- **Default profile per folder** (decision 88): **...** > **Default profile ▸** lists "Last used (automatic)" plus one radio item
+  per profile; the checked one is the pin and wins over the last used profile. The New session dialog has the same switch as a
+  checkbox, "Make this the default for this folder" (checked when the selected profile is the pin): Start with it checked pins
+  the selected profile, Start with it unchecked while the selected profile was the pin clears it, anything else leaves the pin
+  alone. Useful in a folder where you alternate between accounts.
 - **...** (or right-click) hides a space; **Hidden spaces** at the bottom brings it back. Hiding deletes nothing, and starting a
   session in a hidden folder shows it again.
 - With many folders only the 15 most recent show, plus **Show all**; the filter field at the top searches all folders by name.
-- Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", then press **+** on the
-  other space. Needs me and Cmd+1..9 work as before.
+- Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
+  in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
 ## Many sessions, Needs me, shortcuts (slice 08)
 

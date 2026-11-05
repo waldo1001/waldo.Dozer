@@ -42,7 +42,7 @@ describe('the projects migration', () => {
   })
 })
 
-describe('the default profile migration (decision 87)', () => {
+describe('the default profile migration (decision 88)', () => {
   it('adds default_profile_id, keeps existing rows with null, and runs once', () => {
     const file = join(dir, 'claunes.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.name !== 'project_default_profile'))
@@ -60,7 +60,7 @@ describe('the default profile migration (decision 87)', () => {
   })
 })
 
-describe('projectsRepo default profile (decision 87)', () => {
+describe('projectsRepo default profile (decision 88)', () => {
   beforeEach(() => {
     cdb = openDatabase(join(dir, 'claunes.db'))
   })
@@ -188,7 +188,7 @@ describe('the spaces service', () => {
     expect(spaces.list().find((s) => s.path === '/w/alpha')!.lastProfileId).toBeNull()
   })
 
-  it('setDefaultProfile pins and lists, leaving the last-used fallback alone (decision 87)', () => {
+  it('setDefaultProfile pins and lists, leaving the last-used fallback alone (decision 88)', () => {
     const spaces = service()
     spaces.setDefaultProfile('/w/alpha', 'p2')
     expect(spaces.list().find((s) => s.path === '/w/alpha')).toMatchObject({ defaultProfileId: 'p2', lastProfileId: 'p1' })

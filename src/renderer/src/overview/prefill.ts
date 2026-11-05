@@ -15,7 +15,7 @@ export interface PrefillContext {
   startableIds: readonly string[]
   /** Space path -> last-used profile id (`Space.lastProfileId`). */
   remembered: Readonly<Record<string, string | null>>
-  /** Decision 87: space path -> pinned profile id (`Space.defaultProfileId`); wins over `remembered`. Absent: no pins. */
+  /** Decision 88: space path -> pinned profile id (`Space.defaultProfileId`); wins over `remembered`. Absent: no pins. */
   pinned?: Readonly<Record<string, string | null>>
 }
 

@@ -1,5 +1,5 @@
 /**
- * Pure rules of the "Make this the default for this folder" checkbox in the New session dialog (decision 87).
+ * Pure rules of the "Make this the default for this folder" checkbox in the New session dialog (decision 88).
  * The component only wires them to its state.
  */
 

@@ -25,7 +25,7 @@ describe('isPinned', () => {
   })
 })
 
-describe('pinActionOnStart (decision 87)', () => {
+describe('pinActionOnStart (decision 88)', () => {
   it('sets the selected profile when the box is checked and it is not the pin', () => {
     expect(pinActionOnStart({ checked: true, selectedProfileId: 'p1', pinnedProfileId: null })).toEqual({ kind: 'set', profileId: 'p1' })
     expect(pinActionOnStart({ checked: true, selectedProfileId: 'p1', pinnedProfileId: 'p3' })).toEqual({ kind: 'set', profileId: 'p1' })

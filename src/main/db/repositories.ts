@@ -147,7 +147,7 @@ export interface ProjectRecord extends ProjectRow {
   /** The profile last used to start a session in this folder (a profile id; may point at a deleted profile). */
   lastProfileId: string | null
   hiddenAt: IsoDate | null
-  /** Decision 87: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
+  /** Decision 88: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
   defaultProfileId: string | null
 }
 
@@ -195,7 +195,7 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
          ON CONFLICT(path) DO UPDATE SET hidden_at = excluded.hidden_at`
       ).run({ path, at })
     },
-    /** Decision 87: pins (`profileId`) or clears (`null`) the default profile of a space. A folder with no row yet gets one that is not a recent project. */
+    /** Decision 88: pins (`profileId`) or clears (`null`) the default profile of a space. A folder with no row yet gets one that is not a recent project. */
     setDefaultProfile(path: string, profileId: string | null): void {
       db.prepare(
         `INSERT INTO projects (path, last_used_at, default_profile_id) VALUES (@path, '', @profile)

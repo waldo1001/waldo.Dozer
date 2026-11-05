@@ -1,6 +1,6 @@
 # Slice 20: Default profile per space
 
-`now`. Depends on: the spaces work of decisions 77 and 78 (landed in `b297815`), slice 14c. Decisions: **87** (released by waldo,
+`now`. Depends on: the spaces work of decisions 77 and 78 (landed in `b297815`), slice 14c. Decisions: **88** (released by waldo,
 2026-11-05), 76, 77, 78, 43, 86. Owns: see "Files". One slice, one Sonnet session: the pieces share `Space`, the prefill rules and
 the spaces tests, so two sessions would fight over the same files.
 
@@ -15,7 +15,7 @@ folder"). Every start still records the last-used profile.
 (the menu's checked radio is the only indicator); keyboard navigation inside the menu beyond Escape; changing a running session;
 backfilling pins from history.
 
-## Verified against the code (2026-11-05, commit `8499478` + the uncommitted decision 87 in `DECISIONS.md`)
+## Verified against the code (2026-11-05, commit `8499478` + the uncommitted decision 88 in `DECISIONS.md`)
 
 | Fact | Where (file:line, command) | Consequence for this slice |
 |---|---|---|
@@ -72,7 +72,7 @@ Numbering is `B<n>`; each names its file and function.
 6. **B6 IPC.** `sessions.setSpaceDefaultProfile(path, profileId)` in `src/main/ipc/sessions.ts`, beside `hideSpace`:
    `spacesService().setDefaultProfile(path as string, profileId === null ? null : parseId(profileId, 'profile id'))`. An
    `undefined` profile id is `Invalid profile id` (from `parseId`), not a clear.
-7. **B7 Preselect order** (decision 87), one function: `preselectFor(path, context)` in `src/renderer/src/overview/prefill.ts`
+7. **B7 Preselect order** (decision 88), one function: `preselectFor(path, context)` in `src/renderer/src/overview/prefill.ts`
    (the exported successor of the private `rememberedFor`): the pin of `path` when it is in `startableIds`, else the last-used of
    `path` when startable, else `null`. `initialPrefill`, `chooseFolder` and `reconcileProfile` call it where they called
    `rememberedFor`, so the chain is: profile given by the caller → pin → last used → first startable → `''`. With
@@ -128,12 +128,12 @@ Numbering is `B<n>`; each names its file and function.
 ```ts
 export interface Space {
   // ... existing fields unchanged ...
-  /** Decision 87: the profile pinned as this folder's default (beats `lastProfileId` in the New session dialog); null when none or that profile is deleted. */
+  /** Decision 88: the profile pinned as this folder's default (beats `lastProfileId` in the New session dialog); null when none or that profile is deleted. */
   defaultProfileId: ProfileId | null
 }
 
 // in ClaunesApi.sessions, after unhideSpace:
-    /** Decision 87: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
+    /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
 ```
 
@@ -149,7 +149,7 @@ export const migration007: Migration = { version: 7, name: 'project_default_prof
 export interface ProjectRecord extends ProjectRow {
   lastProfileId: string | null
   hiddenAt: IsoDate | null
-  /** Decision 87: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
+  /** Decision 88: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
   defaultProfileId: string | null
 }
 // makeProjectsRepo(cdb) gains:
@@ -174,7 +174,7 @@ export interface PrefillContext {
   startableIds: readonly string[]
   /** Space path -> last-used profile id (`Space.lastProfileId`). */
   remembered: Readonly<Record<string, string | null>>
-  /** Decision 87: space path -> pinned profile id (`Space.defaultProfileId`); wins over `remembered`. Absent: no pins. */
+  /** Decision 88: space path -> pinned profile id (`Space.defaultProfileId`); wins over `remembered`. Absent: no pins. */
   pinned?: Readonly<Record<string, string | null>>
 }
 /** The profile a folder preselects: its pin, else its last-used profile, each only when startable; null otherwise or for ''. */
@@ -187,7 +187,7 @@ export function preselectFor(path: string, context: PrefillContext): string | nu
 export type PinAction = { kind: 'set'; profileId: string } | { kind: 'clear' } | { kind: 'none' }
 /** The pin of a folder from the dialog's map: null for '' or an unknown path. */
 export function pinnedFor(path: string, pinned: Readonly<Record<string, string | null>>): string | null
-/** Decision 87: the box is checked when the selected profile is the pin. */
+/** Decision 88: the box is checked when the selected profile is the pin. */
 export function isPinned(selectedProfileId: string, pin: string | null): boolean
 export function pinActionOnStart(input: { checked: boolean; selectedProfileId: string; pinnedProfileId: string | null }): PinAction
 ```
@@ -224,16 +224,16 @@ to stderr and exits 1. Exit 0 otherwise.
 
 ## Decisions
 
-Followed: **87** (storage, preselect order, the two places, checkbox semantics, "every start still records last-used"), 77 (last
+Followed: **88** (storage, preselect order, the two places, checkbox semantics, "every start still records last-used"), 77 (last
 used, "+" and Cmd+N preselect, hide deletes nothing, an explicit pick is never overridden), 78 (history-only spaces are spaces),
 76 (Start creates the record without a process), 43 (land only green), 86 (roles; this spec, a Sonnet coder, an Opus review).
 
-Choices this spec makes that decision 87 leaves to implementation (concrete here, reversible, no `P<n>`):
+Choices this spec makes that decision 88 leaves to implementation (concrete here, reversible, no `P<n>`):
 
 - The pin call runs after a successful `start` (B12). Reason: a refused start (missing folder, profile without account) must not
   move the pin, and last-used is recorded after a successful start too.
 - Writes with an unknown or deleted profile id are refused (B5). Reason: IPC handlers validate untrusted input; the read side
-  still tolerates a stale id, as 87 requires.
+  still tolerates a stale id, as 88 requires.
 - The submenu expands inline inside the popup (B9). Reason: a positioned fly-out would be clipped by the scrolling sidebar and
   would need its own outside-click handling.
 - The checkbox recomputes on every profile or folder change and a toggle holds until the next such change (B11). Reason: the
@@ -259,14 +259,14 @@ Edits to existing tests, one line each: `tests/spacesDb.test.ts:37` expected obj
 - service reads a deleted pin as null: `setDefaultProfile('/w/alpha','p2')`, mark `profiles[1]` deleted → `list()` alpha `defaultProfileId` is `null` (restore afterwards).
 - recordStart never clears a pin: `setDefaultProfile('/w/alpha','p2')`, `recordStart({ projectPath: '/w/alpha', profileId: 'p1' })` → `{ defaultProfileId: 'p2', lastProfileId: 'p1' }`.
 
-`tests/spacesBuild.test.ts` (new `describe('buildSpaces: the pinned profile (decision 87)')`)
+`tests/spacesBuild.test.ts` (new `describe('buildSpaces: the pinned profile (decision 88)')`)
 
 - live pin: `buildSpaces([summary({ id:'a', projectPath:'/w/a', profileId:'p1' })], [project('/w/a', { defaultProfileId:'p2', lastProfileId:'p3' })], [live('p1'), live('p2'), live('p3')])` → `defaultProfileId 'p2'` and `lastProfileId 'p3'`.
 - deleted or unknown pin: same with `[live('p1'), gone('p2')]` → `defaultProfileId null`, `lastProfileId 'p1'` (fallback still works); with `defaultProfileId: 'nope'` → `null`.
 - no row or no pin: `buildSpaces([summary({ id:'a', projectPath:'/w/a' })], [], [live('p1')])` → `null`; with `[project('/w/a')]` → `null`.
 - history-only pinned space: `buildSpaces([], [project('/w/h', { lastUsedAt: '', defaultProfileId: 'p1' })], [live('p1')])` → one space, `defaultProfileId 'p1'`, `lastProfileId null`, `lastActivityAt ''`.
 
-`tests/spacesPrefill.test.ts` (fixtures: add `const pinned = { '/w/a': 'p3', '/w/b': 'deleted', '/w/c': 'p1', '/w/d': null }`; new `describe('preselectFor and the pin (decision 87)')`)
+`tests/spacesPrefill.test.ts` (fixtures: add `const pinned = { '/w/a': 'p3', '/w/b': 'deleted', '/w/c': 'p1', '/w/d': null }`; new `describe('preselectFor and the pin (decision 88)')`)
 
 - the pin beats the last used profile: `preselectFor('/w/a', { startableIds: startable, remembered, pinned })` → `'p3'` (last used there is `'p2'`).
 - a pin that cannot start falls through to last used: `preselectFor('/w/b', …)` → `'p3'` (remembered) — set `pinned['/w/b']` to `'deleted'`; and `preselectFor('/w/d', …)` with pin `null` and remembered `'deleted'` → `null`.
@@ -286,7 +286,7 @@ Edits to existing tests, one line each: `tests/spacesDb.test.ts:37` expected obj
 - clear: `{ checked: false, selectedProfileId: 'p3', pinnedProfileId: 'p3' }` → `{ kind: 'clear' }`.
 - none when unchecked and another profile: `{ checked: false, selectedProfileId: 'p1', pinnedProfileId: 'p3' }` → `{ kind: 'none' }`; `{ checked: false, selectedProfileId: 'p1', pinnedProfileId: null }` → `{ kind: 'none' }`.
 
-`tests/spacesModel.test.ts` (new `describe('the default profile of a space (decision 87)')`; profiles via `makeProfile` and accounts via `makeAccount({ id: 'a1', label: 'Test-Acc' })`, both from `./fakes/sessionsHarness`)
+`tests/spacesModel.test.ts` (new `describe('the default profile of a space (decision 88)')`; profiles via `makeProfile` and accounts via `makeAccount({ id: 'a1', label: 'Test-Acc' })`, both from `./fakes/sessionsHarness`)
 
 - `preselectProfileOf(space('x', { defaultProfileId: 'p2', lastProfileId: 'p1' }))` → `'p2'`; `{ defaultProfileId: null, lastProfileId: 'p1' }` → `'p1'`; both null → `null`.
 - `defaultProfileItems(space('x'), [], [], {})` → `[{ id: null, label: 'Last used (automatic)', checked: true }]`.
