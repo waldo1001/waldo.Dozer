@@ -87,9 +87,9 @@ npm run build
 
 build_once() {
   if [ "$ADHOC" = "1" ]; then
-    CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir -c.mac.identity=null -c.mac.hardenedRuntime=false "-c.directories.output=$OUT"
+    CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --publish never -c.mac.identity=null -c.mac.hardenedRuntime=false "-c.directories.output=$OUT"
   else
-    CSC_NAME="Dynex (92A2K3Q7NH)" npx electron-builder --mac dir "-c.directories.output=$OUT"
+    CSC_NAME="Dynex (92A2K3Q7NH)" npx electron-builder --mac dir --publish never "-c.directories.output=$OUT"
   fi
 }
 

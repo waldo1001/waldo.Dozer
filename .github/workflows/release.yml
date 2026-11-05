@@ -1,12 +1,18 @@
 name: Release
 
 # Push a tag that matches VERSION (e.g. v0.1.0) to build, sign, notarize and publish a GitHub Release.
+# Re-run for an existing tag: gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=v0.1.0 (assets are replaced).
 # Secrets: MACOS_CERT_P12, MACOS_CERT_PASSWORD, and NOTARY_KEY_P8 + NOTARY_KEY_ID + NOTARY_ISSUER
 # or NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD.
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)release, e.g. v0.1.0'
+        required: true
 
 concurrency:
   group: release
@@ -20,10 +26,12 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -89,8 +97,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" "dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256" \
-            --title "Claunes Agents $VERSION" --generate-notes --verify-tag
+          FILES=("dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --title "Claunes Agents $VERSION" --generate-notes --verify-tag
+          fi
 
       - name: Clean up keychain
         if: always()

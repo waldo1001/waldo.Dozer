@@ -1,17 +1,28 @@
 name: CI
 
+# Decision 83: typecheck, test, build, then package an ad-hoc bundle, check it, launch it once on the fake SDK and keep it
+# as an unsigned artifact. Nothing here signs with a real identity or touches a secret; a runner has no running app to protect.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -19,3 +30,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+      - name: Package (ad-hoc signed)
+        run: |
+          scripts/build-app-copy.sh --adhoc
+          APP=$(ls -d builds/*/mac-arm64/Claunes\ Agents.app)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Bundle check
+        run: |
+          plutil -lint "$APP/Contents/Info.plist"
+          test -x "$APP/Contents/MacOS/Claunes Agents"
+          codesign --verify --deep --strict "$APP"
+          # The bundled CLI (unpacked from the asar) must be the one the SDK was built for.
+          CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
+          test -x "$CLI"
+          WANT=$(node -p "require('./node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion")
+          GOT=$("$CLI" --version)
+          echo "bundled CLI: $GOT (SDK expects $WANT)"
+          case "$GOT" in *"$WANT"*) ;; *) echo "::error::bundled CLI '$GOT' is not $WANT"; exit 1 ;; esac
+          VERSION=$(cat VERSION)
+          PLIST=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+          [ "$PLIST" = "$VERSION" ] || { echo "::error::Info.plist version $PLIST does not match VERSION $VERSION"; exit 1; }
+
+      - name: Smoke (launch on the fake SDK)
+        run: |
+          set -o pipefail
+          CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_APP="$APP" scripts/smoke.sh 9333 | tee smoke.txt
+          grep -q 'Test copy — not your real app' smoke.txt
+          grep -q 'Fake SDK' smoke.txt
+
+      - name: Zip
+        run: ditto -c -k --keepParent "$APP" "builds/waldo.Claunes.Agents-$(cat VERSION)-${GITHUB_SHA::7}-unsigned.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: waldo.Claunes.Agents-unsigned
+          path: builds/*.zip
+          retention-days: 14

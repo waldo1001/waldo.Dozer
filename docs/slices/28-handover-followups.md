@@ -1,6 +1,6 @@
 # Slice 28: Account handover follow-ups (send race, failed first fork)
 
-`queued`: P1-P7 decided as recommended (decision 105); 28a released, 28b blocked on M1 (probe P-C). Never in parallel with 26 or 27. Depends on: 22 (22a `a1bb9e0`/`707f5be`, 22b `2feca80`, both on main). Decisions: 43, 65,
+`queued`: P1-P7 decided as recommended (decision 105); 28a released, 28b blocked on M1 (probe P-C). Never in parallel with 29 or 27. Depends on: 22 (22a `a1bb9e0`/`707f5be`, 22b `2feca80`, both on main). Decisions: 43, 65,
 76, 80, 86, 90, 91. Two slices, in order, both main process only: **28a** the send race (no probe, can start once released),
 then **28b** the failed first fork (blocked on probe P-C, run by waldo as M1). Owns: see "Files".
 
@@ -14,7 +14,7 @@ transcript of the continuation yet, and the user is told so. Today that retry re
 
 **Out of scope, by name:** any renderer change (no retry button; P5); re-copying the source transcript on retry (P2); marking a
 failed continuation Done when the source is handed over again (P7); the probe of slice 22's M2/M3; the preview-versus-notice bytes
-(already handled by 22b, `model.ts` comment); slice 26's history loading for continuations; any change to `copy.ts`, `source.ts`,
+(already handled by 22b, `model.ts` comment); slice 29's history loading for continuations; any change to `copy.ts`, `source.ts`,
 `targets.ts`, the archive or the database schema.
 
 ## Verified against the code (2026-11-05, commit `17053bb`; no file under `src/`, `tests/` or `scripts/` changed up to `823087b`)
@@ -37,14 +37,14 @@ failed continuation Done when the source is handed over again (P7); the probe of
 | `handoverCheck` blocks with `The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.` when `locate` finds nothing | `manager.ts:419-428` | For a continuation that never got its transcript that text is misleading; 28b gives it its own reason |
 | `HandoverDeps { listProfiles, listAccounts, locate, copy }`; built in `singleton.ts:90-101` and in tests only at `tests/handoverManager.test.ts:39` and `:155` | `manager.ts:60-67`; `grep -rln "HandoverDeps\|handover: {" tests src` | 28b adds a required `transcriptExists`; those two test sites gain `transcriptExists: async () => true` |
 | `findTranscript(configDir, projectPath, sessionId)` finds `<configDir>/projects/<slug>/<id>.jsonl` (slug candidates, then every folder), `undefined` when absent; read-only | `src/main/archive/sessionEnd.ts:73-95` | The singleton wires `transcriptExists` on it |
-| A successful fork writes the whole conversation into `<newId>.jsonl` with the new `sessionId` | `docs/slices/26-session-history.md:45` (read-only check on waldo's Mac); SDK-FACTS P-A (`docs/SDK-FACTS.md:330-332`): `<fixedId>.jsonl` exists only in the target | A continuation whose own transcript exists can be resumed |
+| A successful fork writes the whole conversation into `<newId>.jsonl` with the new `sessionId` | `docs/slices/29-session-history.md:45` (read-only check on waldo's Mac); SDK-FACTS P-A (`docs/SDK-FACTS.md:330-332`): `<fixedId>.jsonl` exists only in the target | A continuation whose own transcript exists can be resumed |
 | NOT recorded anywhere: what a fork leaves on disk when its first turn fails (no file, the full conversation, or a partial file without the history) | `docs/SDK-FACTS.md` (sections at 174-186, 313-337) | Probe P-C is step 1 of 28b |
 | Fake SDK: `FakeRun.emit`, `end()`, `close()` sets `closed = true` and ends the stream; `runs[n].options` | `tests/fakes/fakeSdk.ts:16, 48-49, 86-88` | Tests drive the fork run and check `closed` |
 | Harness `createHarness(profiles, accounts, extra)` passes `extra.handover`; `flush()` | `tests/fakes/sessionsHarness.ts:94-136` | New test files build their own small setup with it |
 | `buildUserMessage` is a direct import of `./attachments` in the manager (no seam) | `manager.ts:32`, `src/main/sessions/attachments.ts:123` | 28a's race test holds it with `vi.mock(…, importOriginal)` in its own test file |
 | The renderer already offers a new handover from a Done source (`handoverButtonState` enabled for `done`) and a `Continued from` link on a continuation | `src/renderer/src/handover/model.ts:5-9`, `tests/handoverModel.test.ts:21`; `src/renderer/src/overview/SessionView.tsx:92-93` | No renderer change is needed for "a new handover" (P5) |
 | Slice 27 (usage meter, released, decision 104) adds one line each in `launch` (after 618-625), at the end of `pump` (664), in `closeRun`, `onRateLimitEvent` and `onTurnResult` (after `denyPending`), and one dep line in `singleton.ts` | `docs/slices/27-usage-meter.md:40-44, 137` | The same functions as 28b (and `send`'s neighbourhood): 28 never runs in parallel with 27; the second to land re-reads `manager.ts` |
-| Slice 26 (released, decision 101) edits `send`, `start`, `rehydrate` in `manager.ts` and says it must not run in parallel with the 22 follow-ups; slice 24a adds one word (`export`) to `assertNotSourceDir` | `docs/slices/26-session-history.md:3, 32, 323`; `docs/slices/24-terminal.md:46, 482` | 27 never in parallel with 26; 24a's one-word edit merges trivially |
+| Slice 29 (released, decision 101) edits `send`, `start`, `rehydrate` in `manager.ts` and says it must not run in parallel with the 22 follow-ups; slice 24a adds one word (`export`) to `assertNotSourceDir` | `docs/slices/29-session-history.md:3, 32, 323`; `docs/slices/24-terminal.md:46, 482` | 27 never in parallel with 26; 24a's one-word edit merges trivially |
 
 ## Probes (28b, step 1, before any 28b production code)
 
@@ -288,8 +288,8 @@ the handover text per slice if it describes behaviour (28b: "a failed first turn
 again"); `DECISIONS.md` the P-numbers waldo releases, appended.
 
 **Never in parallel with** slice 27 (usage meter: one-line hooks in `launch`, `pump`, `closeRun`, `onTurnResult`, `onRateLimitEvent` and a dep in `singleton.ts`, the same functions 28b edits), nor with slice 26 (edits `send`, `start`, `rehydrate`, `launch` neighbourhood in `manager.ts`, and states the
-same; whichever lands second re-reads `manager.ts` and re-cites its lines; 26's B7 loads the copied source for an unstarted
-continuation, while after 28b a continuation with a failed fork has no `started` flag and no own transcript: 26's loader then
+same; whichever lands second re-reads `manager.ts` and re-cites its lines; 29's B7 loads the copied source for an unstarted
+continuation, while after 28b a continuation with a failed fork has no `started` flag and no own transcript: 29's loader then
 falls to its "not found" path, which is acceptable but must be re-checked by the second to land). May run beside 24a (one-word
 `export` on `assertNotSourceDir`), 21b, 24b, 25 (no shared files).
 

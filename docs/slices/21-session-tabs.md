@@ -10,7 +10,7 @@ strip) and **P9** (the space-name click: decision 99 (P7) and decision 103 (P7) 
 then **21b** renderer (tabs, panes, shortcuts, persistence). Depends on: slice 20 (landed: `Space.defaultProfileId`,
 `preselectProfileOf`, `scripts/eval-window.mjs`), slice 22b (landed: handover links in `SessionView`), slice 23 (landed: section fold
 and session filter in `SpacesSection.tsx`), slices 08, 12, 14c. Decisions: 20, 22, 23, 26, 43, 67, 76, 77, 78, 79, 86, 87, 88, 90,
-91, 92, **99**, 100, 101, 102, 103, **107** (P8, P9). Owns: see "Files". Never in parallel: see "Coordination with slices 17, 24, 25 and 26".
+91, 92, **99**, 100, 101, 102, 103, **107** (P8, P9). Owns: see "Files". Never in parallel: see "Coordination with slices 17, 24, 25 and 29".
 
 ## Goal
 
@@ -41,7 +41,7 @@ how a session runs in main (no SDK, process or database change; the only main-pr
 | `Composer` registers a **window** keydown for Cmd+Shift+A and focuses itself on `autoFocus` | `src/renderer/src/chat/Composer.tsx:26, 32-34, 44-54` | Two mounted composers would open the picker twice and fight for focus: a `shortcutsActive` prop gates both (B10) |
 | `ChatPane` props; `.chat` is a 100 % column flex; the chat column is 760 px max with 24 px padding | `src/renderer/src/chat/ChatPane.tsx:10-20, 26`; `chat.css:2-21, 54-57` | A pane of 350 px still renders; the split minimum is 720 px of workspace width (B7) |
 | `matchShortcut` returns null for any Ctrl, Shift or Alt combination and for Cmd+T; it knows Cmd+1..9, K, ., N | `src/renderer/src/overview/shortcuts.ts:12-25`; `tests/overviewShortcuts.test.ts` | The tab shortcuts (B11) live in a separate matcher and never overlap (a test proves it) |
-| Slice 17 (queued) reserves Cmd+\ and plans edits to `SessionView.tsx` and `shortcuts.ts`; slice 24 (released, decision 100) takes the same Cmd+\ and panel frame (24's P1, P2) and edits `SessionView.tsx` and `ChatPane.tsx` | `docs/slices/17-right-panel.md`, P6 and "Allowed edits"; `docs/slices/24-terminal.md:10-13, 206-219, 488-491` | Cmd+\ is not used here; 17 and 24b re-verify `SessionView` after 21b ("Coordination with slices 17, 24, 25 and 26") |
+| Slice 17 (queued) reserves Cmd+\ and plans edits to `SessionView.tsx` and `shortcuts.ts`; slice 24 (released, decision 100) takes the same Cmd+\ and panel frame (24's P1, P2) and edits `SessionView.tsx` and `ChatPane.tsx` | `docs/slices/17-right-panel.md`, P6 and "Allowed edits"; `docs/slices/24-terminal.md:10-13, 206-219, 488-491` | Cmd+\ is not used here; 17 and 24b re-verify `SessionView` after 21b ("Coordination with slices 17, 24, 25 and 29") |
 | No application menu is set, so Electron 45.2.3's default menu applies | `grep -rn setApplicationMenu src/main` (none); `package.json:33` | Which accelerators the default menu takes is not recorded in `docs/SDK-FACTS.md`: probe P-1 is step 1 of 21b |
 | The window is 1200×780, min 900×560, `titleBarStyle: 'hiddenInset'`; the sidebar is 200..400 px; the detail column is `minmax(0, 1fr)` with a 38 px drag strip, `.detail-body` scrolls | `src/main/index.ts:32-38`; `src/renderer/src/shell/sidebarWidth.ts:1-3`; `styles.css:81-84, 86-89, 125-135` | The workspace has 500..1000 px at the minimum window: two panes only above 720 px (B7); the strip sits below the drag strip and is `no-drag` |
 | `.session-route`/`.session-view` are 100 % height column flexes; `.sv-header` is a drag region | `overview.css:168-187` | A pane wraps `SessionView` unchanged; the header keeps dragging the window |
@@ -173,7 +173,7 @@ uses it. "The workspace" is the component `SpaceWorkspace` for one path; "the st
     (`collapsedSections`) and `filterSpacesBySession` are not touched. If waldo picks P8 (b), this rule and `tabsOf` change (see P8)
     before 21b starts.
 
-### Coordination with slices 17, 24, 25 and 26
+### Coordination with slices 17, 24, 25 and 29
 
 - **17 (queued, not approved).** After 21b, two `SessionView`s can be mounted and `.session-view` is the pane, not the detail. 17's
   narrow rule must measure the pane, its file watcher is still app-wide (one preview at a time), its panel state should become per
@@ -191,9 +191,9 @@ uses it. "The workspace" is the component `SpaceWorkspace` for one path; "the st
   `.sp-name { cursor: default; }`. Decision 99 (P7) gives the same click to "select the space" (Files). That conflict is **P9**; never
   in parallel with 21b. Whichever of 21b and 25 lands second applies the P9 answer to `.sp-name` and its cursor, and re-verifies the
   `SpaceBlock` line numbers (25 adds the caret before `.sp-name`).
-- **26 (released, decision 101, `814c0a5`).** Main process only; edits `src/main/ipc/sessions.ts:46` (`events` → `loadEvents`) right above 21a's
-  added line after `:48`, and `manager.ts` (21a does not touch it). 21a and 26 may run in parallel: the two hunks are two lines
-  apart, so the second to land re-reads `ipc/sessions.ts:44-50` before committing. 21b and 26 may run in parallel. If 26 lands, a restored tab (B13) shows the earlier conversation instead of the notice.
+- **29 (was local 26; released, decision 101, `814c0a5`).** Main process only; edits `src/main/ipc/sessions.ts:46` (`events` → `loadEvents`) right above 21a's
+  added line after `:48`, and `manager.ts` (21a does not touch it). 21a and 29 may run in parallel: the two hunks are two lines
+  apart, so the second to land re-reads `ipc/sessions.ts:44-50` before committing. 21b and 29 may run in parallel. If 29 lands, a restored tab (B13) shows the earlier conversation instead of the notice.
 
 ## Interfaces
 
@@ -505,7 +505,7 @@ fallback if `awaitPromise` misbehaves; never the console of the running app.
   25; re-verify them. `src/renderer/src/spaces/spaces.css`: `.sp-head.selected { background: var(--selected); }` and
   `.sp-name { cursor: pointer; }` (or the edit of 25's rule).
 - `docs/SDK-FACTS.md`: append "Observed in slice 21b" (P-1, P-2). `docs/slices/STATUS.md` (row 21b), `README.md` (a "Tabs and panes" paragraph
-  under Spaces), `docs/slices/17-right-panel.md` (one line pointing at "Coordination with slices 17, 24, 25 and 26", only if 17 has not
+  under Spaces), `docs/slices/17-right-panel.md` (one line pointing at "Coordination with slices 17, 24, 25 and 29", only if 17 has not
   started).
 
 **Not touched:** `src/preload/**`, `src/shared/ipc.ts`, `src/main/sessions/manager.ts`, `src/main/spaces/**`, `src/main/db/**`, `src/main/index.ts`

@@ -1,4 +1,4 @@
-# Slice 26: Earlier messages after a restart
+# Slice 29: Earlier messages after a restart
 
 **Released 2026-11-05** (P1-P9 as recommended, decision 101). The "Verified against the code" table was checked at `fc3b777`; no file under `src/` or `tests/` changed up to the release commit. Re-check it at Step 1 if `manager.ts` moved since (slice 22 follow-ups and 24a also edit it).
 
@@ -157,16 +157,16 @@ export function historyEvents(load: HistoryLoad, context: { continuation: boolea
 // src/main/sessions/manager.ts (additions)
 export interface SessionManagerDeps {
   // ...existing...
-  /** Slice 26: the earlier conversation of a stored session. Without it, a stored session opens with today's notice only. */
+  /** Slice 29: the earlier conversation of a stored session. Without it, a stored session opens with today's notice only. */
   loadHistory?: (subject: HistorySubject, account: Account | undefined) => Promise<HistoryLoad>
 }
 interface LiveSession {
   // ...existing...
-  /** Slice 26: resolves when the history is in `events` (never rejects). Undefined when nothing is loaded. */
+  /** Slice 29: resolves when the history is in `events` (never rejects). Undefined when nothing is loaded. */
   history?: Promise<void>
 }
 class SessionManager {
-  /** Slice 26: like `events`, after the history of a stored session is in the log. Used by IPC `sessions.events`. */
+  /** Slice 29: like `events`, after the history of a stored session is in the log. Used by IPC `sessions.events`. */
   loadEvents(id: SessionId): Promise<ChatEvent[]>
   private fillHistory(live: LiveSession, subject: HistorySubject, continuation: boolean): Promise<void>
 }
@@ -327,7 +327,7 @@ slices; not with a slice that edits `rehydrate`, `send` or `start` in `manager.t
 1. Step 1: the `SDK-FACTS.md` line above appended. 2. Red: tests 1-25 written and failing for the right reason. 3. Green.
 4. M1 and M2 shown failing, then reverted. 5. `npm test`, `npm run typecheck`, `npm run build` green. 6. The Smoke section run on a
 test copy, outputs in the commit message. 7. `STATUS.md` row `done (<commit>)`, README row and `README.md:247` updated. 8. Reviewed
-by `claunes-reviewer` (`LAND`). 9. Landed on `main` with "Slice 26" in the commit title (decision 43). M1 and M2 for waldo listed in
+by `claunes-reviewer` (`LAND`). 9. Landed on `main` with "Slice 29" in the commit title (decision 43). M1 and M2 for waldo listed in
 the STATUS row until he reports them.
 
 ## Sonnet-codeable checklist (the spec agent ticks every box before handing over)

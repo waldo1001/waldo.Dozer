@@ -7,7 +7,7 @@
 `src/renderer/src/chat/{UsageBand.tsx,usageBand.ts,useAccountUsage.ts}`, `scripts/probe-usage.ts`,
 `tests/{usageAdapter,usageMeter,usageSessions,usageBand,appSettings}.test.ts`; edits to shared files under "Files".
 
-Never in parallel with 17b/17c, 21b or 24b (each adds a `ChatPane` prop, edits `SessionView.tsx`, `chat.css` or the fakes) or with 26
+Never in parallel with 17b/17c, 21b or 24b (each adds a `ChatPane` prop, edits `SessionView.tsx`, `chat.css` or the fakes) or with 29
 while both edit `SessionManagerDeps` (merge the one added field by hand if both are open).
 
 ## Goal

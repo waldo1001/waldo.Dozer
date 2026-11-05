@@ -18,7 +18,7 @@ cd "$ROOT"
 [ "$(node -p "require('./package.json').version")" = "$VERSION" ] || { echo "package.json version differs from VERSION"; exit 1; }
 
 npm run build
-CSC_NAME="${IDENTITY#Developer ID Application: }" npx electron-builder --mac dir
+CSC_NAME="${IDENTITY#Developer ID Application: }" npx electron-builder --mac dir --publish never
 
 codesign --verify --deep --strict --verbose=2 "$APP"
 rm -f "$ZIP"
