@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Account, ChatEvent } from '../src/shared/contracts'
 import type { SessionManagerDeps } from '../src/main/sessions/manager'
 import type { HistoryLoad, HistorySubject } from '../src/main/sessions/history'
+import { assistantText, resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
 
@@ -13,8 +14,12 @@ const CONTINUE_NOTICE = 'The messages above are from an earlier run of this sess
 
 type Loader = NonNullable<SessionManagerDeps['loadHistory']>
 
-function setup(loadHistory?: Loader, accounts: Account[] = [makeAccount({ id: 'A' }), makeAccount({ id: 'B', label: 'Beta', configDir: '/tmp/claunes-test/accounts/B/claude' })]) {
-  return createHarness([makeProfile({ id: 'p1', accountId: 'A' })], accounts, loadHistory ? { loadHistory } : {})
+function setup(
+  loadHistory?: Loader,
+  accounts: Account[] = [makeAccount({ id: 'A' }), makeAccount({ id: 'B', label: 'Beta', configDir: '/tmp/claunes-test/accounts/B/claude' })],
+  extra: Partial<SessionManagerDeps> = {}
+) {
+  return createHarness([makeProfile({ id: 'p1', accountId: 'A' })], accounts, { ...(loadHistory ? { loadHistory } : {}), ...extra })
 }
 
 function deferred<T>() {
@@ -152,5 +157,40 @@ describe('stored sessions load their history (B4, B5)', () => {
     const notices = (id: string): string[] => h.manager.events(id).flatMap((e) => (e.type === 'notice' ? [e.text] : []))
     expect(notices('old')).toEqual(['This session is from an earlier run; its earlier messages are not shown here.'])
     expect(notices('int')).toEqual(['This session is from an earlier run. Send a message to resume it.'])
+  })
+})
+
+describe('archive resume (review round 1)', () => {
+  it('26: the title generator gets the new first message and its reply, not a message of the history', async () => {
+    const onTurnFinished = vi.fn()
+    const h = setup(async () => ({ kind: 'loaded', events: [q1, a1], from: 'archive', dropped: 3 }), undefined, { onTurnFinished })
+    await h.manager.start({ profileId: 'p1', projectPath: '/w', firstMessage: 'go', resumeSessionId: 'x' })
+    h.runs[0]!.emit(assistantText('x', 'the reply to go'))
+    h.runs[0]!.emit(resultSuccess('x'))
+    await flush()
+    expect(onTurnFinished).toHaveBeenCalledOnce()
+    expect(onTurnFinished.mock.calls[0]![0]).toMatchObject({ firstMessage: 'go', firstReply: 'the reply to go' })
+  })
+
+  it('27: loadEvents and a send during the history load of an archive resume wait for it', async () => {
+    const d = deferred<HistoryLoad>()
+    const h = setup(() => d.promise)
+    const started = h.manager.start({ profileId: 'p1', projectPath: '/w', firstMessage: 'go', resumeSessionId: 'x' })
+    await flush()
+    expect(h.runs).toHaveLength(0)
+    let loadedEarly = false
+    const pending = h.manager.loadEvents('x').then((events) => {
+      loadedEarly = true
+      return events
+    })
+    const sent = h.manager.send('x', 'again').catch(() => undefined)
+    await flush()
+    expect(loadedEarly).toBe(false)
+    expect(h.runs).toHaveLength(0)
+    d.resolve(LOADED)
+    await started
+    await sent
+    expect(typesOf(await pending).slice(0, 2)).toEqual(['user_message', 'assistant_message'])
+    expect((await pending).some((e) => e.type === 'user_message' && e.text === 'q1')).toBe(true)
   })
 })

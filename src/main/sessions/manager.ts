@@ -134,6 +134,8 @@ interface LiveSession {
   handoverEpoch: number
   /** Slice 29: resolves when the history is in `events` (never rejects). Undefined when nothing is loaded. */
   history?: Promise<void>
+  /** Slice 29: the events that came from the transcript, so the first-turn hook never takes one of them for the new message. */
+  fromHistory?: Set<ChatEvent>
 }
 
 const TITLE_LENGTH = 80
@@ -264,7 +266,8 @@ export class SessionManager {
     this.sessions.set(id, live)
     // Slice 29, B6 (P8): an archive "Resume" shows the earlier conversation too; it is read before any process appends to the transcript.
     if (request.resumeSessionId !== undefined && this.deps.loadHistory) {
-      await this.fillHistory(live, { id, projectPath: request.projectPath, accountId: account.id }, false)
+      live.history = this.fillHistory(live, { id, projectPath: request.projectPath, accountId: account.id }, false)
+      await live.history
     }
     try {
       await this.launch(live, request.resumeSessionId !== undefined)
@@ -794,7 +797,8 @@ export class SessionManager {
   private notifyFirstTurn(live: LiveSession): void {
     const hook = this.deps.onTurnFinished
     if (!hook) return
-    const firstMessage = live.events.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message')?.text ?? live.summary.title
+    const firstMessage =
+      live.events.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message' && !live.fromHistory?.has(e))?.text ?? live.summary.title
     const reply = [...live.events].reverse().find((e): e is Extract<ChatEvent, { type: 'assistant_message' }> => e.type === 'assistant_message' && (e.parentToolUseId ?? null) === null)
     const firstReply = (reply?.blocks ?? []).flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
     try {
@@ -1036,7 +1040,9 @@ export class SessionManager {
       .catch((error): HistoryLoad => ({ kind: 'failed', reason: error instanceof Error ? error.message : String(error) }))
       .then((load) => {
         if (load.kind === 'failed') log('warn', 'sessions', 'history load failed', { sessionId: live.summary.id, reason: load.reason })
-        live.events = [...historyEvents(load, { continuation, at: this.now().toISOString() }), ...live.events]
+        const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString() })
+        live.fromHistory = new Set(fromHistory)
+        live.events = [...fromHistory, ...live.events]
       })
     return task
   }
