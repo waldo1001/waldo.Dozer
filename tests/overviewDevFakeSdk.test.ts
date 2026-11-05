@@ -4,7 +4,7 @@ import { SessionManager } from '../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../src/main/sessions/repository'
 import { generateTitle } from '../src/main/overview/titles'
 import type { ChatEvent, PermissionRequest } from '../src/shared/contracts'
-import { makeProfile } from './fakes/sessionsHarness'
+import { fakeSetupDeps, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 function setup() {
   const events: ChatEvent[] = []
@@ -14,6 +14,7 @@ function setup() {
   const manager = new SessionManager({
     sdk,
     getProfile: (id) => makeProfile({ id }),
+    ...fakeSetupDeps().deps,
     repository,
     emit: (event, payload) => {
       if (event === 'session:event') events.push((payload as { event: ChatEvent }).event)
@@ -96,7 +97,7 @@ describe('dev fake SDK', () => {
 
   it('serves title requests (one turn, no tools) without running the prompt scripts', async () => {
     const h = setup()
-    const title = await generateTitle({ sdk: h.sdk, profile: makeProfile(), claudePath: '/never/spawned', projectPath: '/tmp', loginShellPath: async () => undefined }, 'please fail and auth', 'ok')
+    const title = await generateTitle({ sdk: h.sdk, profile: makeProfile(), account: makeAccount(), claudePath: '/never/spawned', projectPath: '/tmp', loginShellPath: async () => undefined }, 'please fail and auth', 'ok')
     expect(title).toBeTruthy()
     expect(title!.split(/\s+/).length).toBeLessThanOrEqual(6)
   })
@@ -106,5 +107,27 @@ describe('dev fake SDK', () => {
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'hello' })
     await h.waitFor(() => h.status(s.id) === 'idle')
     // claudePath is a path that does not exist; reaching idle proves nothing was executed
+  })
+
+  it('records what each run was given: setup plugins, setting sources, server names, never values (slice 14b)', async () => {
+    const profile = makeProfile({ sharedItems: ['skills', 'CLAUDE.md', 'settings.json'], mcpServerNames: ['alpha'] })
+    const sdk = createDevFakeSdk({ stepMs: 1 })
+    const deps = fakeSetupDeps([makeAccount()], { '/tmp/claunes-test/source/settings.json': { outputStyle: 'Explanatory' } }, { alpha: { type: 'stdio', command: 'x', env: { TOKEN: 'secret-value' } } })
+    const manager = new SessionManager({ sdk, getProfile: () => profile, ...deps.deps, repository: new InMemorySessionRepository(), emit: () => undefined, loginShellPath: async () => undefined, claudePath: '/never/spawned' })
+    const s = await manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'hello' })
+    expect(sdk.started).toEqual([
+      {
+        sessionId: s.id,
+        title: false,
+        configDir: '/tmp/claunes-test/accounts/a1/claude',
+        settingSources: ['project', 'local'],
+        plugins: ['/tmp/claunes-test/profiles/p1/setup'],
+        mcpServers: ['alpha'],
+        additionalDirectories: ['/tmp/claunes-test/profiles/p1/setup'],
+        memoryFromAdditionalDirectories: true,
+        settingsKeys: ['outputStyle']
+      }
+    ])
+    expect(JSON.stringify(sdk.started)).not.toContain('secret-value')
   })
 })

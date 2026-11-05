@@ -5,6 +5,23 @@ permanent searchable archive. Private and not for distribution (see `DECISIONS.m
 
 Status: the window has a sidebar (Needs me, profiles, session tree) and a detail area that shows a profile screen, settings or the chat of the selected session (slices 05 and 08).
 
+## Setup injection and the session manager (slice 14b, decisions 62-64)
+
+Every session now runs on an **account** config dir and carries its **profile's setup** in memory, without linking anything
+into the account dir. `src/main/setups/build.ts` (`ensureSetupDir`) keeps `~/.claunes/profiles/<id>/setup`, a local plugin
+named `shared` whose `skills`, `agents`, `commands` and `CLAUDE.md` link to `~/.claude` for the items the profile shares, so
+they show up as `shared:<name>` (`/shared:claunes-tdd`). `src/main/setups/options.ts` (`sessionSetupOptions`, pure) turns a
+profile and an account into SDK options: `CLAUDE_CONFIG_DIR` of the account, `settingSources: ['project', 'local']` (the
+account's own items and settings stay out), `settings` (the shared `~/.claude/settings.json` plus the telemetry override),
+the setup plugin plus enabled installed marketplace plugins by `installPath`, the profile's selected MCP servers, and CLAUDE.md
+through `additionalDirectories` with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`. Start, resume and the title query all
+use it; resume runs under the account stored on the session (`sessions.account_id`), the model list is cached per account, a
+profile without a live account is refused, and sessions never run on `~/.claude`. Until slice 14a lands, a temporary adapter in
+`sessions/singleton.ts` treats each stored profile as its own account and reads no MCP servers.
+Check it without a login: `scripts/probe-setup-options.ts` (header has the two commands) runs the real options through the SDK on
+fixtures and prints PASS/FAIL per check. With `CLAUNES_FAKE_SDK=1` every run writes a `fake-sdk: run started` debug line to
+`<CLAUNES_HOME>/logs/` with its config dir, setup plugins, setting sources and MCP server names.
+
 ## App shell and profile screens
 
 Slice 05. Sidebar (260 px, drag the edge to resize 200..400, remembered) lists profiles with an auth badge (green dot logged in,

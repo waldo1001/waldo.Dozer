@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { resolve, sep } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import {
   PERMISSION_MODES,
+  type Account,
+  type AccountId,
   type ChatEvent,
   type ClaunesEvents,
   type ModelList,
@@ -16,9 +19,9 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
-import { isSourceOnly, sourceOnlyMessage } from '../../shared/sourceOnly'
 import { log } from '../platform/log'
-import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
+import { paths } from '../platform/paths'
+import { sessionSetupOptions } from '../setups/options'
 import { PromptQueue, userMessage } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
@@ -34,9 +37,25 @@ export interface TurnFinishedInfo {
   firstReply: string
 }
 
+/** Decision 63: where a session's setup comes from. Real implementation: `src/main/setups` (see singleton.ts). */
+export interface SetupSource {
+  /** `~/.claude`, the setup source (decision 65). Read-only. */
+  sourceDir: string
+  /** Creates or repairs the profile's setup folder and returns its path (`ensureSetupDir`). */
+  prepare(profile: Profile): string
+  /** Parsed JSON, `undefined` when the file is missing, a throw when it is not valid JSON. */
+  readJson(path: string): unknown
+  exists?(path: string): boolean
+}
+
 export interface SessionManagerDeps {
   sdk: SdkClient
   getProfile(id: ProfileId): Profile
+  /** Decision 62: the account (login and config dir) of a profile or session. `undefined` for an unknown or deleted account. */
+  getAccount(id: AccountId): Account | undefined
+  /** User-scope MCP server configs by name, read at session start and passed in memory (decision 63). */
+  readMcpServerConfigs(names: string[]): Record<string, unknown>
+  setup: SetupSource
   repository: SessionRepository
   emit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void
   loginShellPath?: () => Promise<string | undefined>
@@ -76,9 +95,16 @@ function assertOffered(mode: PermissionMode): void {
   if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Claunes')
 }
 
-/** Decision 60: no session is ever started, resumed or continued on a source-only profile (the Terminal profile on ~/.claude). */
-function assertSessionsAllowed(profile: Profile): void {
-  if (isSourceOnly(profile)) throw new Error(sourceOnlyMessage(profile.name, 'sessions'))
+/**
+ * Decision 65: `~/.claude` is the setup source, never a session or login target. A config dir that is `~/.claude` (or inside
+ * it) is refused whatever record points at it, so an old profile record or a bad account can never start a session there.
+ */
+function assertNotSourceDir(configDir: string): void {
+  const source = resolve(paths.defaultClaudeDir())
+  const dir = resolve(configDir)
+  if (dir === source || dir.startsWith(source + sep)) {
+    throw new Error('Claunes does not run sessions on ~/.claude: it is the setup source for your profiles, not an account.')
+  }
 }
 
 function firstMessageTitle(text: string): string {
@@ -88,8 +114,8 @@ function firstMessageTitle(text: string): string {
 export class SessionManager {
   private readonly sessions = new Map<SessionId, LiveSession>()
   private readonly broker: PermissionBroker
-  /** Slice 12: the SDK's model list per profile, filled by the first live session of that profile. */
-  private readonly modelCache = new Map<ProfileId, ModelList>()
+  /** Slice 12: the SDK's model list per ACCOUNT (the models depend on the login, not on the setup), filled by the first live session. */
+  private readonly modelCache = new Map<AccountId, ModelList>()
 
   constructor(private readonly deps: SessionManagerDeps) {
     this.broker = new PermissionBroker({
@@ -118,7 +144,10 @@ export class SessionManager {
 
   async start(request: NewSessionRequest): Promise<SessionSummary> {
     const profile = this.deps.getProfile(request.profileId)
-    assertSessionsAllowed(profile)
+    // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
+    // under the account that owns the transcript (the stored summary, else the request, else the profile's account).
+    const storedAccountId = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)?.accountId
+    const account = this.accountFor(storedAccountId ?? request.accountId ?? profile.accountId ?? null, profile.name)
     const permissionMode = request.permissionMode ?? profile.defaultPermissionMode ?? 'default'
     assertOffered(permissionMode)
     const id = request.resumeSessionId ?? randomUUID()
@@ -129,6 +158,7 @@ export class SessionManager {
       summary: {
         id,
         profileId: profile.id,
+        accountId: account.id,
         projectPath: request.projectPath,
         title: firstMessageTitle(request.firstMessage),
         titleSource: 'first_message',
@@ -165,7 +195,6 @@ export class SessionManager {
 
   async send(id: SessionId, text: string, attachments: string[] = []): Promise<void> {
     const live = this.require(id)
-    this.assertSendable(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const message = userMessage(id, text, attachments)
     if (!live.run) await this.ensureRun(live)
@@ -253,27 +282,37 @@ export class SessionManager {
    */
   async supportedModels(id: SessionId): Promise<ModelList> {
     const live = this.require(id)
-    await this.refreshModels(live.summary.profileId, live.run)
+    const accountId = live.summary.accountId ?? null
+    if (accountId !== null) await this.refreshModels(accountId, live.run)
     return this.modelsFor(live.summary.profileId)
   }
 
-  /** Slice 12: the list for a profile picker. Never starts a process. `null` = no profile yet: any cached list, else the fallback. */
+  /**
+   * Slice 12: the list for a profile picker. Never starts a process. The cache is per account: the profile's account
+   * decides. `null` = no profile yet: any cached list, else the fallback.
+   */
   async modelsFor(profileId: ProfileId | null): Promise<ModelList> {
     if (profileId !== null) {
-      const own = this.modelCache.get(profileId)
+      let accountId: AccountId | null | undefined
+      try {
+        accountId = this.deps.getProfile(profileId).accountId
+      } catch {
+        accountId = undefined // a deleted profile: fall through to the fallback
+      }
+      const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
     const anyCached = profileId === null ? this.modelCache.values().next().value : undefined
     return anyCached ?? fallbackModelList()
   }
 
-  private async refreshModels(profileId: ProfileId, run: SdkQueryHandle | null): Promise<void> {
+  private async refreshModels(accountId: AccountId, run: SdkQueryHandle | null): Promise<void> {
     if (!run) return
     try {
       const list = modelListFromSdk(await run.supportedModels())
-      if (list.source === 'sdk') this.modelCache.set(profileId, list)
+      if (list.source === 'sdk') this.modelCache.set(accountId, list)
     } catch (error) {
-      log('debug', 'sessions', 'supportedModels failed', { profileId, error: String(error) })
+      log('debug', 'sessions', 'supportedModels failed', { accountId, error: String(error) })
     }
   }
 
@@ -301,17 +340,6 @@ export class SessionManager {
 
   // ---- running a query ----
 
-  /** Decision 60 for `send`. A profile that was deleted meanwhile is not this check's business: launching reports that. */
-  private assertSendable(live: LiveSession): void {
-    let profile: Profile
-    try {
-      profile = this.deps.getProfile(live.summary.profileId)
-    } catch {
-      return
-    }
-    assertSessionsAllowed(profile)
-  }
-
   private ensureRun(live: LiveSession): Promise<void> {
     live.launching ??= this.launch(live, true).finally(() => {
       live.launching = undefined
@@ -319,27 +347,45 @@ export class SessionManager {
     return live.launching
   }
 
+  /** The live account behind an id, or a clear refusal. Decision 65 applies to whatever the account says. */
+  private accountFor(accountId: AccountId | null, profileName: string): Account {
+    if (!accountId) throw new Error(`Profile "${profileName}" has no account. Attach an account to it before starting a session.`)
+    const account = this.deps.getAccount(accountId)
+    if (!account || account.deletedAt) throw new Error(`The account of profile "${profileName}" no longer exists. Attach another account to the profile.`)
+    assertNotSourceDir(account.configDir)
+    return account
+  }
+
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
-    const profile = this.deps.getProfile(summary.profileId)
-    assertSessionsAllowed(profile) // the last line of defence: every process start goes through here
+    // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b).
+    let profile: Profile | undefined
+    let profileGone = false
+    try {
+      profile = this.deps.getProfile(summary.profileId)
+    } catch (error) {
+      if (!resume) throw error
+      profileGone = true
+    }
+    const account = this.accountFor(summary.accountId ?? profile?.accountId ?? null, profile?.name ?? summary.profileId) // the last line of defence: every process start goes through here
+    live.summary.accountId = account.id
     let loginShellPath: string | undefined
     try {
       loginShellPath = await this.deps.loginShellPath?.()
     } catch (error) {
       log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
     }
-    const env = buildSessionEnv({ base: process.env, configDir: profile.configDir, loginShellPath })
+    const setup = this.setupOptions(profile, account, loginShellPath)
+    if (profileGone) this.notice(live, 'info', 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.')
     const queue = new PromptQueue()
     const abort = new AbortController()
     const options: Options = {
       cwd: summary.projectPath,
-      env,
+      ...setup,
       pathToClaudeCodeExecutable: this.deps.claudePath,
       includePartialMessages: true,
       permissionMode: summary.permissionMode,
       model: summary.model ?? undefined,
-      settings: sessionSettingsOverride(profile) as Options['settings'],
       canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
@@ -352,7 +398,30 @@ export class SessionManager {
     live.translateContext = createTranslateContext()
     void this.pump(live, run)
     // Slice 12: fill the model cache without waiting for a picker. Failure only means the fallback list stays.
-    if (!this.modelCache.has(profile.id)) void this.refreshModels(profile.id, run)
+    if (!this.modelCache.has(account.id)) void this.refreshModels(account.id, run)
+  }
+
+  /** Decision 63: the account's config dir plus the profile's setup. Without a profile, the account alone (telemetry off). */
+  private setupOptions(profile: Profile | undefined, account: Account, loginShellPath: string | undefined): Partial<Options> {
+    const common = { account, sourceDir: this.deps.setup.sourceDir, base: process.env, loginShellPath }
+    if (!profile) {
+      return sessionSetupOptions({
+        ...common,
+        profile: { id: '', sharedItems: [], telemetryEnabled: false },
+        setupDir: '',
+        readJson: (path) => this.deps.setup.readJson(path),
+        mcpConfigs: () => ({}),
+        purpose: 'bare'
+      })
+    }
+    return sessionSetupOptions({
+      ...common,
+      profile,
+      setupDir: this.deps.setup.prepare(profile),
+      readJson: (path) => this.deps.setup.readJson(path),
+      exists: this.deps.setup.exists ? (path) => this.deps.setup.exists!(path) : undefined,
+      mcpConfigs: (names) => this.deps.readMcpServerConfigs(names)
+    })
   }
 
   private async pump(live: LiveSession, run: SdkQueryHandle): Promise<void> {

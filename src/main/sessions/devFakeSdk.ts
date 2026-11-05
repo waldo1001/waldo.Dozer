@@ -16,6 +16,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { assistantText, assistantToolUse, messageStart, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
+import { log } from '../platform/log'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
 /** The text observed in docs/SDK-FACTS.md ("Observed in slice 06"). */
@@ -62,10 +63,55 @@ function chunks(text: string): string[] {
   return text.match(/\S+\s*/g) ?? [text]
 }
 
-export function createDevFakeSdk(options: DevFakeSdkOptions = {}): SdkClient {
+/**
+ * Slice 14b: what a started run was given, reduced to names and paths (never env values, server configs or settings
+ * content). Written to the debug log by every run and kept in `DevFakeSdk.started`, so a smoke run can see which setup
+ * plugins, setting sources and MCP servers each session got (decision 63).
+ */
+export interface StartedSetup {
+  sessionId: string
+  title: boolean
+  configDir: string | null
+  settingSources: string[] | null
+  plugins: string[]
+  mcpServers: string[]
+  additionalDirectories: string[]
+  memoryFromAdditionalDirectories: boolean
+  /** Top-level keys of the `settings` object. */
+  settingsKeys: string[]
+}
+
+export function describeStart(options: Options): Omit<StartedSetup, 'sessionId'> {
+  const settings = options.settings
+  return {
+    title: options.maxTurns === 1 && Array.isArray(options.tools) && options.tools.length === 0,
+    configDir: options.env?.['CLAUDE_CONFIG_DIR'] ?? null,
+    settingSources: options.settingSources ? [...options.settingSources] : null,
+    plugins: (options.plugins ?? []).map((p) => p.path),
+    mcpServers: Object.keys(options.mcpServers ?? {}),
+    additionalDirectories: [...(options.additionalDirectories ?? [])],
+    memoryFromAdditionalDirectories: options.env?.['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD'] === '1',
+    settingsKeys: typeof settings === 'object' && settings !== null ? Object.keys(settings) : []
+  }
+}
+
+export interface DevFakeSdk extends SdkClient {
+  readonly started: StartedSetup[]
+}
+
+export function createDevFakeSdk(options: DevFakeSdkOptions = {}): DevFakeSdk {
   const stepMs = options.stepMs ?? (Number(process.env['CLAUNES_FAKE_STEP_MS']) || 250)
   let counter = 0
-  return { start: (params) => startRun(params, stepMs, () => ++counter) }
+  const started: StartedSetup[] = []
+  return {
+    started,
+    start: (params) => {
+      const entry: StartedSetup = { sessionId: params.options.sessionId ?? params.options.resume ?? '', ...describeStart(params.options) }
+      started.push(entry)
+      log('debug', 'fake-sdk', 'run started', { ...entry })
+      return startRun(params, stepMs, () => ++counter)
+    }
+  }
 }
 
 function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: () => number): SdkQueryHandle {

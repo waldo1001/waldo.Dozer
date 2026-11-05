@@ -34,6 +34,11 @@ describe('buildSessionEnv', () => {
     expect(env).toMatchObject({ HOME: '/Users/t', USER: 't', PATH: '/usr/bin', SHELL: '/bin/zsh' })
     expect(env).not.toHaveProperty('SOME_RANDOM_VAR')
   })
+  it('sets the memory switch of decision 63 only on request, and never takes it from the parent', () => {
+    expect(buildSessionEnv({ base, configDir: '/c' })).not.toHaveProperty('CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD')
+    expect(buildSessionEnv({ base: { ...base, CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }, configDir: '/c' })).not.toHaveProperty('CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD')
+    expect(buildSessionEnv({ base, configDir: '/c', memoryFromAdditionalDirectories: true })['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD']).toBe('1')
+  })
   it('prefers the login shell PATH', () => {
     expect(buildSessionEnv({ base, configDir: '/c', loginShellPath: '/opt/homebrew/bin:/usr/bin' })['PATH']).toBe('/opt/homebrew/bin:/usr/bin')
   })
@@ -43,6 +48,11 @@ describe('assertScrubbed', () => {
   it('throws when a credential is present', () => {
     expect(() => assertScrubbed({ ANTHROPIC_API_KEY: 'x' })).toThrow(/ANTHROPIC_API_KEY/)
     expect(() => assertScrubbed({ CLAUDE_CODE_OAUTH_TOKEN: 'x' })).toThrow(/CLAUDE_CODE_OAUTH_TOKEN/)
+  })
+  it('allows exactly the memory switch among CLAUDE_CODE_ variables', () => {
+    expect(() => assertScrubbed({ CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' })).not.toThrow()
+    expect(() => assertScrubbed({ CLAUDE_CODE_ADDITIONAL_DIRECTORIES: '1' })).toThrow(/CLAUDE_CODE_ADDITIONAL_DIRECTORIES/)
+    expect(() => assertScrubbed({ CLAUDE_CODE_ENTRYPOINT: 'cli' })).toThrow()
   })
   it('accepts a clean env with the config dir', () => {
     expect(assertScrubbed({ HOME: '/h', CLAUDE_CONFIG_DIR: '/c' })).toEqual({ HOME: '/h', CLAUDE_CONFIG_DIR: '/c' })

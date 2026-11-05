@@ -6,12 +6,41 @@ import { handleAuthFailure } from '../overview/authFailure'
 import { TitleService } from '../overview/titles'
 import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
+import { paths } from '../platform/paths'
+import { getProfileStore } from '../profiles/instance'
 import { getLoginShellPath } from '../profiles/loginShell'
+import { ensureSetupDir } from '../setups/build'
+import { readJsonFile } from '../setups/options'
 import { SessionManager } from './manager'
-import { getProfile } from './profileLookup'
+import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
-import type { SessionSummary } from '../../shared/contracts'
+import type { Account, AccountId, Profile, ProfileId, SessionSummary } from '../../shared/contracts'
+
+// TODO(14a): this adapter stands in until the profile store has accounts. Replace `getProfile`/`getAccount` with the
+// store's, and `readMcpServerConfigs` with 14a's reader (src/main/mcp), then delete this block.
+/** Until 14a: every stored profile is its own account (same id, its own config dir), so nothing is shared across profiles yet. */
+function getProfile(id: ProfileId): Profile {
+  const profile = getStoredProfile(id)
+  return profile.accountId ? profile : { ...profile, accountId: profile.id }
+}
+
+function getAccount(id: AccountId): Account | undefined {
+  const profile = getProfileStore().get(id)
+  if (!profile) return undefined
+  return {
+    id: profile.id,
+    label: profile.name,
+    configDir: profile.configDir,
+    lastAccountEmail: profile.lastAccountEmail,
+    lastAuthState: profile.lastAuthState,
+    lastAuthCheckedAt: profile.lastAuthCheckedAt,
+    createdAt: profile.createdAt,
+    deletedAt: profile.deletedAt
+  }
+}
+
+const readMcpServerConfigs = (): Record<string, unknown> => ({})
 
 let manager: SessionManager | undefined
 let sdkOverride: SdkClient | undefined
@@ -41,6 +70,7 @@ export function sessionManager(): SessionManager {
     const titles = new TitleService({
       sdk: currentSdk,
       getProfile,
+      getAccount,
       claudePath: bundledClaudePath(),
       loginShellPath: getLoginShellPath,
       apply: (id, title) => {
@@ -50,6 +80,13 @@ export function sessionManager(): SessionManager {
     manager = new SessionManager({
       sdk: { start: (params) => currentSdk().start(params) },
       getProfile,
+      getAccount,
+      readMcpServerConfigs,
+      setup: {
+        sourceDir: paths.defaultClaudeDir(),
+        prepare: (profile) => ensureSetupDir(profile, paths.defaultClaudeDir()),
+        readJson: readJsonFile
+      },
       repository: new SqliteSessionRepository(sessionsRepo),
       emit: (event, payload) => {
         emitEvent(() => BrowserWindow.getAllWindows(), event, payload)

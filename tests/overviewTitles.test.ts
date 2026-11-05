@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildTitlePrompt, cleanTitle, generateTitle, shouldGenerateTitle, TitleService, TITLE_INSTRUCTION } from '../src/main/overview/titles'
 import { assistantText, createFakeSdk, resultError, resultSuccess, systemInit } from './fakes/fakeSdk'
-import { makeProfile } from './fakes/sessionsHarness'
+import { makeAccount, makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
 
 describe('title prompt and rules (decision 25)', () => {
@@ -33,7 +33,7 @@ describe('title prompt and rules (decision 25)', () => {
 })
 
 describe('generateTitle', () => {
-  const base = (sdk: ReturnType<typeof createFakeSdk>['client'], profile = makeProfile()) => ({ sdk, profile, claudePath: '/opt/claude', projectPath: '/work/p', loginShellPath: async () => '/usr/bin' })
+  const base = (sdk: ReturnType<typeof createFakeSdk>['client'], profile = makeProfile()) => ({ sdk, profile, account: makeAccount(), claudePath: '/opt/claude', projectPath: '/work/p', loginShellPath: async () => '/usr/bin' })
 
   it('runs ONE one-turn query under the profile: maxTurns 1, dontAsk, no tools, nothing persisted, haiku by default', async () => {
     const { client, runs } = createFakeSdk()
@@ -42,7 +42,7 @@ describe('generateTitle', () => {
     const run = runs[0]!
     const o = run.options
     expect(o).toMatchObject({ maxTurns: 1, permissionMode: 'dontAsk', tools: [], model: 'claude-haiku-5-5', persistSession: false, settingSources: [], pathToClaudeCodeExecutable: '/opt/claude', cwd: '/work/p' })
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/p1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
     run.emit(systemInit('t'))
     run.emit(assistantText('t', '"Fix the build"'))
     run.emit(resultSuccess('t'))
@@ -80,6 +80,7 @@ describe('TitleService', () => {
     const service = new TitleService({
       sdk: () => client,
       getProfile: () => makeProfile(),
+      getAccount: () => makeAccount(),
       claudePath: '/opt/claude',
       loginShellPath: async () => undefined,
       apply: (id, title) => {

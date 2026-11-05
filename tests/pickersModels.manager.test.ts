@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FALLBACK_MODELS } from '../src/shared/models'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
-import { createHarness, flush, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -21,8 +21,8 @@ describe('model list', () => {
     expect(await h.manager.modelsFor(null)).toMatchObject({ source: 'fallback' })
   })
 
-  it('is taken from the SDK after the first live session of a profile, and kept per profile', async () => {
-    const h = createHarness([makeProfile({ id: 'p1' }), makeProfile({ id: 'p2', name: 'Test-Two' })])
+  it('is taken from the SDK after the first live session of an account, and kept per account', async () => {
+    const h = createHarness([makeProfile({ id: 'p1' }), makeProfile({ id: 'p2', name: 'Test-Two', accountId: 'a2' })], [makeAccount(), makeAccount({ id: 'a2', configDir: '/tmp/claunes-test/accounts/a2/claude' })])
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     h.runs[0]!.models = SDK_MODELS
     await h.manager.supportedModels(s.id)
@@ -32,6 +32,14 @@ describe('model list', () => {
     expect((await h.manager.modelsFor('p2')).source).toBe('fallback')
     // without a profile, any cached list is better than the static one
     expect((await h.manager.modelsFor(null)).source).toBe('sdk')
+  })
+
+  it('two profiles on one account share the list: the models depend on the login, not on the setup', async () => {
+    const h = createHarness([makeProfile({ id: 'p1' }), makeProfile({ id: 'p2', name: 'Test-Two' })])
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
+    h.runs[0]!.models = SDK_MODELS
+    await h.manager.supportedModels(s.id)
+    expect((await h.manager.modelsFor('p2')).source).toBe('sdk')
   })
 
   it('asks the SDK in the background when a run starts, so the cache fills without a picker call', async () => {
@@ -79,7 +87,7 @@ describe('telemetry switch (decision 39)', () => {
   it('a profile with telemetry on passes no override at all (shared settings decide)', async () => {
     const h = createHarness([makeProfile({ telemetryEnabled: true })])
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
-    expect(h.runs[0]!.options.settings).toBeUndefined()
+    expect(h.runs[0]!.options.settings).toEqual({})
   })
 
   it('reads the switch per session start: turning it off for the profile affects the next session', async () => {
@@ -88,7 +96,7 @@ describe('telemetry switch (decision 39)', () => {
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     profile.telemetryEnabled = false
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/b', firstMessage: 'y' })
-    expect(h.runs[0]!.options.settings).toBeUndefined()
+    expect(h.runs[0]!.options.settings).toEqual({})
     expect(h.runs[1]!.options.settings).toEqual({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
   })
 })

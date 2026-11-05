@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import type { Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
+import type { Account, AccountId, Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
 import { log } from '../platform/log'
-import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
+import { sessionSetupOptions } from '../setups/options'
 import { PromptQueue, userMessage } from '../sessions/input'
 import type { TurnFinishedInfo } from '../sessions/manager'
 import type { SdkClient } from '../sessions/sdkClient'
@@ -41,6 +41,8 @@ export function cleanTitle(raw: string): string | null {
 export interface GenerateTitleDeps {
   sdk: SdkClient
   profile: Profile
+  /** Decision 62: the account the title query runs under (its login and config dir). */
+  account: Account
   claudePath: string
   projectPath: string
   loginShellPath?: () => Promise<string | undefined>
@@ -67,15 +69,24 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
     const sessionId = randomUUID()
     const options: Options = {
       cwd: deps.projectPath,
-      env: buildSessionEnv({ base: process.env, configDir: deps.profile.configDir, loginShellPath }),
+      // Decision 63: the account's env and the telemetry override only; no setup, plugin or server starts for a title.
+      ...sessionSetupOptions({
+        profile: deps.profile,
+        account: deps.account,
+        sourceDir: '',
+        setupDir: '',
+        base: process.env,
+        loginShellPath,
+        readJson: () => undefined,
+        mcpConfigs: () => ({}),
+        purpose: 'title'
+      }),
       pathToClaudeCodeExecutable: deps.claudePath,
       maxTurns: 1,
       permissionMode: 'dontAsk',
       tools: [],
       model: deps.profile.defaultModel ?? DEFAULT_TITLE_MODEL,
       persistSession: false,
-      settingSources: [],
-      settings: sessionSettingsOverride(deps.profile) as Options['settings'],
       sessionId
     }
     queue.push(userMessage(sessionId, buildTitlePrompt(firstMessage, firstReply)))
@@ -118,6 +129,7 @@ export interface TitleServiceDeps {
   /** A function, so the dev fake SDK can be swapped in before the first session. */
   sdk(): SdkClient
   getProfile(id: ProfileId): Profile
+  getAccount(id: AccountId): Account | undefined
   claudePath: string
   loginShellPath?: () => Promise<string | undefined>
   apply(id: SessionId, title: string): void
@@ -135,8 +147,11 @@ export class TitleService {
     this.inFlight.add(summary.id)
     void (async () => {
       try {
+        const profile = this.deps.getProfile(summary.profileId)
+        const account = this.deps.getAccount(summary.accountId ?? profile.accountId ?? '')
+        if (!account || account.deletedAt) return // no login to run the title query under: keep the first-message title
         const title = await generateTitle(
-          { sdk: this.deps.sdk(), profile: this.deps.getProfile(summary.profileId), claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },
+          { sdk: this.deps.sdk(), profile, account, claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },
           info.firstMessage,
           info.firstReply
         )

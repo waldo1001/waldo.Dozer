@@ -49,6 +49,7 @@ export function parseNewSessionRequest(value: unknown): NewSessionRequest {
   if (value['model'] !== undefined) request.model = parseId(value['model'], 'model')
   if (value['permissionMode'] !== undefined) request.permissionMode = parseMode(value['permissionMode'])
   if (value['resumeSessionId'] !== undefined) request.resumeSessionId = parseId(value['resumeSessionId'], 'session id')
+  if (value['accountId'] !== undefined) request.accountId = parseId(value['accountId'], 'account id')
   return request
 }
 

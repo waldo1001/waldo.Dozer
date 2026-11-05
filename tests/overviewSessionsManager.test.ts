@@ -3,7 +3,7 @@ import { SessionManager } from '../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../src/main/sessions/repository'
 import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
 import { assistantText, createFakeSdk, resultError, resultSuccess, systemInit } from './fakes/fakeSdk'
-import { createHarness, flush, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, fakeSetupDeps, flush, makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
 
 function manager(extra: Partial<ConstructorParameters<typeof SessionManager>[0]> = {}, repository = new InMemorySessionRepository()) {
@@ -12,6 +12,7 @@ function manager(extra: Partial<ConstructorParameters<typeof SessionManager>[0]>
   const m = new SessionManager({
     sdk: client,
     getProfile: (id) => makeProfile({ id, name: `Profile ${id}` }),
+    ...fakeSetupDeps().deps,
     repository,
     emit: (event, payload) => {
       if (event === 'session:event') emitted.push((payload as { event: ChatEvent }).event)

@@ -1,6 +1,6 @@
 /** Shared setup for the session manager tests: fake SDK, profile stubs, in-memory repository, collected emits. */
-import type { ChatEvent, ClaunesEvents, PermissionRequest, Profile, SessionSummary } from '../../src/shared/contracts'
-import { SessionManager } from '../../src/main/sessions/manager'
+import type { Account, ChatEvent, ClaunesEvents, PermissionRequest, Profile, SessionSummary } from '../../src/shared/contracts'
+import { SessionManager, type SessionManagerDeps } from '../../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../../src/main/sessions/repository'
 import { createFakeSdk, type FakeRun } from './fakeSdk'
 
@@ -11,6 +11,8 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     color: '#d97757',
     icon: 'T',
     configDir: '/tmp/claunes-test/p1/claude',
+    accountId: 'a1',
+    mcpServerNames: [],
     isDefault: false,
     shareFromId: null,
     sharedItems: [],
@@ -26,12 +28,56 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
   }
 }
 
+export function makeAccount(overrides: Partial<Account> = {}): Account {
+  return {
+    id: 'a1',
+    label: 'Test-Account',
+    configDir: '/tmp/claunes-test/accounts/a1/claude',
+    lastAccountEmail: null,
+    lastAuthState: 'logged_in',
+    lastAuthCheckedAt: null,
+    createdAt: '2026-11-05T10:00:00.000Z',
+    deletedAt: null,
+    ...overrides
+  }
+}
+
+export const TEST_SOURCE_DIR = '/tmp/claunes-test/source'
+export const testSetupDir = (profileId: string): string => `/tmp/claunes-test/profiles/${profileId}/setup`
+
+/**
+ * The account and setup half of the manager's deps (decisions 62/63), faked: accounts from a list, JSON files from a
+ * map, MCP configs from a map. Nothing reads a disk. `prepared` records the profiles whose setup folder was asked for.
+ */
+export function fakeSetupDeps(accounts: Account[] = [makeAccount()], files: Record<string, unknown> = {}, mcp: Record<string, unknown> = {}) {
+  const prepared: string[] = []
+  const deps: Pick<SessionManagerDeps, 'getAccount' | 'readMcpServerConfigs' | 'setup'> = {
+    getAccount: (id) => accounts.find((a) => a.id === id),
+    readMcpServerConfigs: (names) => Object.fromEntries(names.filter((n) => n in mcp).map((n) => [n, mcp[n]])),
+    setup: {
+      sourceDir: TEST_SOURCE_DIR,
+      prepare: (profile) => {
+        prepared.push(profile.id)
+        return testSetupDir(profile.id)
+      },
+      readJson: (path) => {
+        const value = files[path]
+        if (value instanceof Error) throw value
+        return value
+      },
+      exists: () => true
+    }
+  }
+  return { deps, prepared, files, mcp, accounts }
+}
+
 export interface Emitted {
   event: keyof ClaunesEvents
   payload: ClaunesEvents[keyof ClaunesEvents]
 }
 
-export function createHarness(profiles: Profile[] = [makeProfile()]) {
+export function createHarness(profiles: Profile[] = [makeProfile()], accounts: Account[] = [makeAccount()]) {
+  const setup = fakeSetupDeps(accounts)
   const { client, runs } = createFakeSdk()
   const emitted: Emitted[] = []
   const repository = new InMemorySessionRepository()
@@ -43,6 +89,7 @@ export function createHarness(profiles: Profile[] = [makeProfile()]) {
       if (!profile) throw new Error(`Unknown profile ${id}`)
       return profile
     },
+    ...setup.deps,
     repository,
     emit: (event, payload) => emitted.push({ event, payload }),
     loginShellPath: async () => '/opt/test/bin:/usr/bin',
@@ -55,7 +102,7 @@ export function createHarness(profiles: Profile[] = [makeProfile()]) {
     emitted.filter((e) => e.event === 'session:summary' && (e.payload as SessionSummary).id === sessionId).map((e) => e.payload as SessionSummary)
   const requests = (sessionId: string): PermissionRequest[] =>
     events(sessionId).flatMap((e) => (e.type === 'permission_request' ? [e.request] : []))
-  return { manager, runs, emitted, repository, events, summaries, requests, profiles }
+  return { manager, runs, emitted, repository, events, summaries, requests, profiles, ...setup }
 }
 
 /** Lets the manager's async message pump process what the test just emitted. */

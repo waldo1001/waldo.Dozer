@@ -3,13 +3,14 @@ import { createDevFakeSdk } from '../src/main/sessions/devFakeSdk'
 import { SessionManager } from '../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../src/main/sessions/repository'
 import type { ChatEvent, PermissionRequest } from '../src/shared/contracts'
-import { makeProfile } from './fakes/sessionsHarness'
+import { fakeSetupDeps, makeProfile } from './fakes/sessionsHarness'
 
 function setup() {
   const events: ChatEvent[] = []
   const manager = new SessionManager({
     sdk: createDevFakeSdk({ stepMs: 1 }),
     getProfile: (id) => makeProfile({ id }),
+    ...fakeSetupDeps().deps,
     repository: new InMemorySessionRepository(),
     emit: (event, payload) => {
       if (event === 'session:event') events.push((payload as { event: ChatEvent }).event)

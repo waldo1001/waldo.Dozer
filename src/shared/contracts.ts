@@ -164,6 +164,8 @@ export interface NewSessionRequest {
   permissionMode?: PermissionMode
   /** Resume an existing Claude Code session id under the same profile. */
   resumeSessionId?: SessionId
+  /** Slice 14b (add-only): with `resumeSessionId`, the account that owns the transcript (an archive hit's account). The session's own stored account wins. */
+  accountId?: AccountId
 }
 
 /** A tool call that needs the user: a permission or, when toolName is "AskUserQuestion", a question. */

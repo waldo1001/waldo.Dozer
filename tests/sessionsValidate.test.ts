@@ -6,6 +6,11 @@ describe('IPC argument validation', () => {
     expect(parseNewSessionRequest({ profileId: 'p', projectPath: '/tmp/x', firstMessage: 'hi', evil: true })).toEqual({ profileId: 'p', projectPath: '/tmp/x', firstMessage: 'hi' })
   })
 
+  it('accepts the account of a resume (slice 14b) and rejects a malformed one', () => {
+    expect(parseNewSessionRequest({ profileId: 'p', projectPath: '/tmp/x', firstMessage: 'hi', resumeSessionId: 's1', accountId: 'a1' })).toMatchObject({ resumeSessionId: 's1', accountId: 'a1' })
+    expect(() => parseNewSessionRequest({ profileId: 'p', projectPath: '/tmp/x', firstMessage: 'hi', accountId: 7 })).toThrow(/account id/)
+  })
+
   it('rejects relative paths, missing fields, unknown modes and non-objects', () => {
     expect(() => parseNewSessionRequest({ profileId: 'p', projectPath: 'relative', firstMessage: 'hi' })).toThrow(/absolute/)
     expect(() => parseNewSessionRequest({ projectPath: '/tmp', firstMessage: 'hi' })).toThrow()

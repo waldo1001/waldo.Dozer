@@ -15,6 +15,7 @@ import { getDb } from './singleton'
 interface SessionRow {
   id: string
   profile_id: string | null
+  account_id: string | null
   project_path: string
   title: string
   title_source: TitleSource
@@ -31,7 +32,7 @@ interface SessionRow {
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns'
 
 function toSummary(r: SessionRow): SessionSummary {
   return {
@@ -39,6 +40,7 @@ function toSummary(r: SessionRow): SessionSummary {
     // Decision 30: imported transcripts of unknown account have no profile. The contract says `string`, so the
     // unknown account is the empty string in memory and NULL on disk.
     profileId: r.profile_id ?? '',
+    ...(r.account_id === null ? {} : { accountId: r.account_id }),
     projectPath: r.project_path,
     title: r.title,
     titleSource: r.title_source,
@@ -61,10 +63,10 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
     upsert(s: SessionSummary): void {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
-         VALUES (@id, @profile_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
+         VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
                  @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns)
          ON CONFLICT(id) DO UPDATE SET
-           profile_id = excluded.profile_id, project_path = excluded.project_path, title = excluded.title,
+           profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
            waiting_kind = excluded.waiting_kind, unread = excluded.unread, needs_me_since = excluded.needs_me_since,
            model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
@@ -72,6 +74,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
+        account_id: s.accountId ?? null,
         project_path: s.projectPath,
         title: s.title,
         title_source: s.titleSource,

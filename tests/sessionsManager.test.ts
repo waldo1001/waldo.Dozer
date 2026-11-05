@@ -22,7 +22,7 @@ describe('start', () => {
     const profile = makeProfile({ defaultModel: 'claude-opus-4-7', defaultPermissionMode: 'acceptEdits', telemetryEnabled: false })
     const { summary, run } = await started(createHarness([profile]))
     const o = run.options
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/p1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
     expect(o.env?.['PATH']).toBe('/opt/test/bin:/usr/bin')
     expect(Object.keys(o.env ?? {})).not.toContain('ANTHROPIC_API_KEY')
     expect(Object.keys(o.env ?? {})).not.toContain('CLAUDE_CODE_OAUTH_TOKEN')
@@ -37,7 +37,7 @@ describe('start', () => {
     expect(o.pathToClaudeCodeExecutable).toBe('/opt/test/claude')
     expect(o.canUseTool).toBeTypeOf('function')
     expect(o.abortController).toBeInstanceOf(AbortController)
-    expect(summary).toMatchObject({ profileId: 'p1', projectPath: '/tmp/project', status: 'working', origin: 'claunes', permissionMode: 'acceptEdits', model: 'claude-opus-4-7', turns: 0 })
+    expect(summary).toMatchObject({ profileId: 'p1', accountId: 'a1', projectPath: '/tmp/project', status: 'working', origin: 'claunes', permissionMode: 'acceptEdits', model: 'claude-opus-4-7', turns: 0 })
   })
 
   it('request values beat profile defaults; no model and default settings when nothing is configured', async () => {
@@ -49,7 +49,7 @@ describe('start', () => {
     await h2.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     expect(h2.runs[0]!.options.model).toBeUndefined()
     expect(h2.runs[0]!.options.permissionMode).toBe('default')
-    expect(h2.runs[0]!.options.settings).toBeUndefined()
+    expect(h2.runs[0]!.options.settings).toEqual({})
   })
 
   it('refuses bypassPermissions (Claunes never offers it)', async () => {
@@ -374,7 +374,7 @@ describe('send and resume', () => {
     expect(h.runs).toHaveLength(2)
     expect(h.runs[1]!.options.resume).toBe(h.id)
     expect(h.runs[1]!.options.sessionId).toBeUndefined()
-    expect(h.runs[1]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/p1/claude')
+    expect(h.runs[1]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
     expect(h.runs[1]!.sentPrompts[0]).toMatchObject({ message: { content: 'back again' } })
     expect(current(h, h.id)).toMatchObject({ status: 'working', endedAt: null })
   })

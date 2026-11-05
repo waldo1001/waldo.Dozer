@@ -199,3 +199,47 @@ labels joined with ", ". The permission input accepts the same `answers` map (sd
   the picker drops a row with `value === 'default'` and has its own Default entry (`setModel(undefined)`).
 - `Options.settings?: string | Settings` (sdk.d.ts:2309) accepts an object, which is how the telemetry override is passed
   (`{ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } }`, phase 0 probe in DECISIONS.md). A unit test pins it at session start and at resume.
+
+## Setup injection (slice 14b, decision 63; SDK 0.3.318, CLI 2.1.318)
+
+Options used, verified in `sdk.d.ts`: `env` (1737; replaces the environment), `additionalDirectories` (1607), `mcpServers`
+(2034, in memory), `plugins: SdkPluginConfig[]` (2112; `{ type: 'local', path }`, 5918), `settings: string | Settings` (2309;
+an object is accepted), `settingSources: ('user' | 'project' | 'local')[]` (2361; "Must include 'project' to load CLAUDE.md
+files"; `[]` disables filesystem settings), `strictMcpConfig` (2410, not used). `Query.initializationResult()` (3089),
+`mcpServerStatus()` (3139) and `getContextUsage({ detail: 'summary' })` (3150; "without the per-category token-count
+calls") answer from the local process, with no login and no prompt.
+
+**Observed on fixtures** with `scripts/probe-setup-options.ts` (the real `sessionSetupOptions` and `ensureSetupDir` output; fixture
+source dir, fixture account dir, fixture HOME; no login, no prompt, no model call; 2026-11-05):
+
+- `plugins: [{ type: 'local', path: <setup> }]` where `<setup>` has `.claude-plugin/plugin.json` named `shared` and symlinks
+  `skills`, `agents`, `commands`: the session lists `shared:shared-skill`, `shared:shared-cmd` (skills and commands both appear
+  as commands) and the agent `shared:shared-agent`. A marketplace plugin passed by its `installPath` as a second local plugin
+  loads under its own name (`fx-plugin:fx-cmd`).
+- `settingSources: ['project', 'local']`: the account dir's own `skills/`, `agents/`, `commands/`, `CLAUDE.md`, `settings.json`
+  (it sets `outputStyle: Learning`) and the `mcpServers` of its `.claude.json` are NOT loaded. With the user source on (control run)
+  every one of them is: output style `Learning`, `account-skill`, `account-cmd`, `account-agent`, `account-mcp`, the account
+  `CLAUDE.md` as a `User` memory file. So the fixture can detect a leak, and `strictMcpConfig` is not needed to keep account
+  servers out (it would also drop servers that plugins bring).
+- `settings` as an OBJECT carries the output style: `initializationResult().output_style` is `Explanatory` from the shared
+  settings. `settings: {}` (nothing shared) is accepted; the style is then `default`.
+- `mcpServers: { 'probe-mcp': ... }` shows up in `mcpServerStatus()` (status `failed` for the fixture command `/usr/bin/true`, which is
+  not a server; it is listed, and the status of a real server is not part of this check).
+- CLAUDE.md: the setup folder links `CLAUDE.md`; with `additionalDirectories: [<setup>]` and
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` in `env`, `getContextUsage().memoryFiles` lists `<setup>/CLAUDE.md` (type `Project`).
+- Two profiles on one account: the same `CLAUDE_CONFIG_DIR` with different setup folders gave different sets (the profile that
+  shares nothing sees no `shared:` item, no plugin, no memory file, no server).
+
+Claunes choices on top of that, all conservative and reversible (`src/main/setups/options.ts`):
+
+- The injected copy of the shared `settings.json` drops `apiKeyHelper`, credential variables in `env` (the list in `env.ts`),
+  `enabledPlugins` and `extraKnownMarketplaces`. A helper would outrank the login (decision 16); plugins are passed by
+  `installPath`, and a marketplace entry could make the CLI fetch into the account dir. Everything else (hooks, permissions,
+  `outputStyle`, `env`, `model` ...) passes unchanged.
+- Marketplace plugins: `enabledPlugins` of the source `settings.json` set to `true` and present in
+  `<source>/plugins/installed_plugins.json` (entry with scope `user`, else without a scope); a missing `installPath` is skipped
+  with a logged warning.
+- Title queries (`tools: []`, `maxTurns: 1`) get only the account env and the telemetry override, with `settingSources: []`: no
+  setup, plugin, hook or MCP server starts for a title. A resume of a session whose profile was deleted gets the account env, the
+  project's own settings and telemetry off, and a notice.
+- `sessions` never run on a config dir that is, or is inside, `~/.claude` (decision 65), whatever record points there.
