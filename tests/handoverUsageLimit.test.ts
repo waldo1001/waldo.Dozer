@@ -38,8 +38,9 @@ describe('formatReset (B5)', () => {
   it('says "at HH:MM" on the same local day', () => {
     expect(formatReset(new Date(2026, 10, 5, 14, 5).toISOString(), now)).toBe('at 14:05')
   })
+  // The spec's example says "Fri 7 Nov", but 7 Nov 2026 is a Saturday (5 Nov 2026 is a Thursday).
   it('adds the weekday and date on another day, zero-padded 24 h', () => {
-    expect(formatReset(new Date(2026, 10, 7, 9, 5).toISOString(), now)).toBe('on Fri 7 Nov at 09:05')
+    expect(formatReset(new Date(2026, 10, 7, 9, 5).toISOString(), now)).toBe('on Sat 7 Nov at 09:05')
   })
 })
 

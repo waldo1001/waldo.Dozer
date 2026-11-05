@@ -5,6 +5,7 @@ import type {
   SessionStatus,
   SessionSummary,
   TitleSource,
+  UsageLimit,
   WaitingKind
 } from '../../shared/contracts'
 import type { ClaunesDb } from './database'
@@ -30,12 +31,33 @@ interface SessionRow {
   ended_at: string | null
   turns: number
   started: number
+  continued_from_id: string | null
+  usage_limit: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit'
+
+/** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
+function parseUsageLimit(json: string | null): UsageLimit | undefined {
+  if (json === null) return undefined
+  try {
+    const value: unknown = JSON.parse(json)
+    if (typeof value !== 'object' || value === null || typeof (value as { at?: unknown }).at !== 'string') return undefined
+    const v = value as Record<string, unknown>
+    return {
+      at: v['at'] as string,
+      resetsAt: typeof v['resetsAt'] === 'string' ? v['resetsAt'] : null,
+      rateLimitType: typeof v['rateLimitType'] === 'string' ? v['rateLimitType'] : null,
+      overageDisabledReason: typeof v['overageDisabledReason'] === 'string' ? v['overageDisabledReason'] : null
+    }
+  } catch {
+    return undefined
+  }
+}
 
 function toSummary(r: SessionRow): SessionSummary {
+  const usageLimit = parseUsageLimit(r.usage_limit)
   return {
     id: r.id,
     // Decision 30: imported transcripts of unknown account have no profile. The contract says `string`, so the
@@ -56,7 +78,9 @@ function toSummary(r: SessionRow): SessionSummary {
     endedAt: r.ended_at,
     turns: r.turns,
     // Decision 76: only an empty, never-run session carries the flag; every other summary stays without it.
-    ...(r.started === 0 ? { started: false } : {})
+    ...(r.started === 0 ? { started: false } : {}),
+    ...(r.continued_from_id === null ? {} : { continuedFromId: r.continued_from_id }),
+    ...(usageLimit ? { usageLimit } : {})
   }
 }
 
@@ -67,13 +91,14 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
            waiting_kind = excluded.waiting_kind, unread = excluded.unread, needs_me_since = excluded.needs_me_since,
            model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
-           ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started`
+           ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
+           continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -91,7 +116,9 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         started_at: s.startedAt,
         ended_at: s.endedAt,
         turns: s.turns,
-        started: s.started === false ? 0 : 1
+        started: s.started === false ? 0 : 1,
+        continued_from_id: s.continuedFromId ?? null,
+        usage_limit: s.usageLimit ? JSON.stringify(s.usageLimit) : null
       })
     },
 

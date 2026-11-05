@@ -25,7 +25,7 @@ const columns = (table: string): string[] => (cdb.db.prepare(`PRAGMA table_info(
 describe('the projects migration', () => {
   it('adds last_profile_id and hidden_at, keeps existing rows, and runs once', () => {
     const file = join(dir, 'claunes.db')
-    const before = ALL_MIGRATIONS.filter((m) => m.name !== 'project_spaces' && m.name !== 'project_default_profile')
+    const before = ALL_MIGRATIONS.filter((m) => m.version < 6) // by version: a later migration would otherwise hide the missing ones
     cdb = openDatabase(file, before)
     expect(columns('projects')).not.toContain('hidden_at')
     cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
@@ -45,7 +45,7 @@ describe('the projects migration', () => {
 describe('the default profile migration (decision 88)', () => {
   it('adds default_profile_id, keeps existing rows with null, and runs once', () => {
     const file = join(dir, 'claunes.db')
-    cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.name !== 'project_default_profile'))
+    cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 7))
     expect(columns('projects')).not.toContain('default_profile_id')
     cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
     cdb.close()

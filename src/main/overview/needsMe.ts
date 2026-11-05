@@ -11,11 +11,28 @@ function bySince(a: SessionSummary, b: SessionSummary): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
+/** Decision 90: out of usage and waiting for the user to act (not working, not done). */
+export function isUsageLimited(s: SessionSummary): boolean {
+  return !!s.usageLimit && (s.status === 'idle' || s.status === 'error' || s.status === 'interrupted')
+}
+
+/** Oldest rejection first, id as tie-break. */
+function byLimit(a: SessionSummary, b: SessionSummary): number {
+  const x = a.usageLimit?.at ?? ''
+  const y = b.usageLimit?.at ?? ''
+  if (x !== y) return x < y ? -1 : 1
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
 /**
- * Decision 20: waiting sessions first, oldest first, then unread finished (idle) ones, oldest first. Sessions from
- * outside Claunes never appear (decision 28). Pure; used by the main process (dock badge) and the renderer (Cmd+1..9).
+ * Decision 20: waiting sessions first, oldest first, then (decision 90, P1) the usage-limited ones, oldest rejection first,
+ * then unread finished (idle) ones, oldest first. Sessions from outside Claunes never appear (decision 28). A session
+ * appears once. Pure; used by the main process (dock badge) and the renderer (Cmd+1..9).
  */
 export function needsMeList(summaries: readonly SessionSummary[]): SessionSummary[] {
-  const mine = summaries.filter((s) => s.origin === 'claunes' && needsMe(s.status, s.unread))
-  return [...mine.filter((s) => s.status === 'waiting').sort(bySince), ...mine.filter((s) => s.status !== 'waiting').sort(bySince)]
+  const claunes = summaries.filter((s) => s.origin === 'claunes')
+  const waiting = claunes.filter((s) => s.status === 'waiting' && needsMe(s.status, s.unread))
+  const limited = claunes.filter((s) => isUsageLimited(s))
+  const rest = claunes.filter((s) => s.status !== 'waiting' && !isUsageLimited(s) && needsMe(s.status, s.unread))
+  return [...waiting.sort(bySince), ...limited.sort(byLimit), ...rest.sort(bySince)]
 }

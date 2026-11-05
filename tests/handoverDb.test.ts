@@ -25,7 +25,9 @@ describe('migration 8 (B13)', () => {
     const file = join(dir, 'claunes.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 8))
     expect(columns()).not.toContain('usage_limit')
-    makeSessionsRepo(cdb).upsert(summary({ id: 'old' }))
+    cdb.db
+      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'claunes', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
+      .run()
     cdb.close()
     cdb = openDatabase(file)
     expect(columns()).toEqual(expect.arrayContaining(['continued_from_id', 'usage_limit']))

@@ -33,6 +33,7 @@ const ARGV_KEYS = new Set<string>([
   'fallbackModel',
   'permissionMode',
   'resume',
+  'forkSession',
   'sessionId',
   'persistSession',
   'maxTurns',
@@ -67,6 +68,7 @@ export function argvExposure(options: Partial<Options>): string[] {
   if (options.model) out.push(glued('--model', options.model))
   if (options.canUseTool) out.push('--permission-prompt-tool=stdio')
   if (options.resume) out.push(glued('--resume', options.resume))
+  if (options.forkSession) out.push('--fork-session') // slice 22: a flag with no value
   if (options.allowedTools && options.allowedTools.length > 0) out.push(glued('--allowedTools', options.allowedTools.join(',')))
   if (options.disallowedTools && options.disallowedTools.length > 0) out.push(glued('--disallowedTools', options.disallowedTools.join(',')))
   if (options.tools !== undefined) out.push(Array.isArray(options.tools) ? glued('--tools', options.tools.join(',')) : '--tools=default')

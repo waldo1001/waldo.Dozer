@@ -3,6 +3,7 @@
  * reads no config dir and writes nothing: it answers from a script chosen by the text of the prompt.
  *
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
+ *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
  *   contains "fail"        -> an error result
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
@@ -16,7 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { assistantText, assistantToolUse, messageStart, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
+import { assistantText, assistantToolUse, messageStart, rateLimitEvent, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult } from './fakeMessages'
 import { log } from '../platform/log'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -217,6 +218,12 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    if (lower.includes('usage limit')) {
+      yield rateLimitEvent(sessionId, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 2 * 3600 })
+      yield assistantText(sessionId, "You've hit your limit (fake).", undefined, model)
+      yield resultError(sessionId, ['Usage limit reached (fake)'])
+      return
+    }
     if (lower.includes('auth')) {
       yield assistantText(sessionId, FAKE_AUTH_FAILURE_TEXT, undefined, model)
       yield resultError(sessionId, [FAKE_AUTH_FAILURE_TEXT])

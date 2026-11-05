@@ -119,3 +119,11 @@ export function messageStart(sessionId: string, messageId: string): SDKMessage {
 export function statusMessage(sessionId: string, permissionMode: string): SDKMessage {
   return { type: 'system', subtype: 'status', session_id: sessionId, uuid: uuid(), status: null, permissionMode } as unknown as SDKMessage
 }
+
+/** Slice 22: `rate_limit_event` (docs/SDK-FACTS.md, "Continuing a session on another account"). `resetsAt` is unix seconds. */
+export function rateLimitEvent(
+  sessionId: string,
+  info: { status: 'allowed' | 'allowed_warning' | 'rejected'; resetsAt?: number; rateLimitType?: string; overageDisabledReason?: string; overageStatus?: string }
+): SDKMessage {
+  return { type: 'rate_limit_event', session_id: sessionId, uuid: uuid(), rate_limit_info: { ...info } } as unknown as SDKMessage
+}

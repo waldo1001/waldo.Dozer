@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import { sessionsRepo } from '../db'
+import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
 import { emitEvent } from '../ipc/registry'
 import { handleAuthFailure } from '../overview/authFailure'
@@ -12,6 +12,8 @@ import { readMcpServerConfigs } from '../mcp/servers'
 import { getLoginShellPath } from '../profiles/loginShell'
 import { ensureSetupDir } from '../setups/build'
 import { readJsonFile } from '../setups/options'
+import { copyHandoverFiles } from '../handover/copy'
+import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
 import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
@@ -83,7 +85,20 @@ export function sessionManager(): SessionManager {
       claudePath: bundledClaudePath(),
       loginShellPath: getLoginShellPath,
       onTurnFinished: (info) => titles.onTurnFinished(info),
-      onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService())
+      onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
+      // Decision 90: continue a session on another account.
+      handover: {
+        listProfiles: () => getProfileStore().list(),
+        listAccounts: () => getProfileStore().listAccounts(),
+        locate: (summary, account) =>
+          locateHandoverSource({
+            summary,
+            sourceAccount: account,
+            sourceAccountId: summary.accountId,
+            archiveFiles: (id, accountId) => archiveFilesForSession(getDb(), id, accountId)
+          }),
+        copy: (source, target) => copyHandoverFiles(source, target.configDir, paths.defaultClaudeDir())
+      }
     })
   }
   return manager

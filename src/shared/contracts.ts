@@ -114,6 +114,16 @@ export type WaitingKind = 'permission' | 'question'
 export type SessionOrigin = 'claunes' | 'external' | 'import'
 export type TitleSource = 'first_message' | 'generated' | 'manual'
 
+/** Decision 90: the subscription refused requests (`rate_limit_event`, status 'rejected'). */
+export interface UsageLimit {
+  /** When Claunes saw the rejection. */
+  at: IsoDate
+  /** `rate_limit_info.resetsAt` (unix seconds) as ISO; null when the event had none. */
+  resetsAt: IsoDate | null
+  rateLimitType: string | null
+  overageDisabledReason: string | null
+}
+
 export interface SessionSummary {
   id: SessionId
   profileId: ProfileId
@@ -139,6 +149,23 @@ export interface SessionSummary {
    * transcript exists yet and the first message must start it fresh (`sessionId`), never `resume`. Absent means it ran.
    */
   started?: boolean
+  /** Decision 90 (add-only): set while the session is out of usage; cleared by a send, a successful turn, Done or a handover. */
+  usageLimit?: UsageLimit | null
+  /** Decision 90 (add-only): the session this one continues on another account (its first launch forks that transcript). */
+  continuedFromId?: SessionId | null
+}
+
+/** Decision 90: a profile on another logged-in account that can take a session over. */
+export interface HandoverTarget {
+  profileId: ProfileId
+  accountId: AccountId
+}
+
+export interface HandoverPreview {
+  targets: HandoverTarget[]
+  source: 'account' | 'archive' | null
+  transcriptBytes: number | null
+  blockedReason: string | null
 }
 
 /** Slice 12 (add-only): one selectable model. `value` is what `setModel` and `Options.model` take. */
@@ -398,6 +425,10 @@ export interface ClaunesApi {
     unhideSpace(path: string): Promise<void>
     /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
+    /** Decision 90: what a handover of `id` would copy and where it could go. Writes nothing. */
+    handoverPreview(id: SessionId): Promise<HandoverPreview>
+    /** Decision 90: copies the transcript to the profile's account, marks `id` Done and returns the new, not yet started session. */
+    continueOnAccount(id: SessionId, profileId: ProfileId): Promise<SessionSummary>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>

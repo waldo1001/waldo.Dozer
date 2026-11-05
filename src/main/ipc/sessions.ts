@@ -67,6 +67,13 @@ export function registerSessions(): void {
     // Decision 88
     setSpaceDefaultProfile: async (path, profileId) =>
       spacesService().setDefaultProfile(path as string, profileId === null ? null : parseId(profileId, 'profile id')),
+    // Decision 90
+    handoverPreview: async (id) => sessionManager().handoverPreview(parseId(id)),
+    continueOnAccount: async (id, profileId) => {
+      const continued = await sessionManager().continueOnAccount(parseId(id), parseId(profileId, 'profile id'))
+      spacesService().recordStart({ projectPath: continued.projectPath, profileId: continued.profileId })
+      return continued
+    },
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {

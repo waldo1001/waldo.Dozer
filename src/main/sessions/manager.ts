@@ -7,6 +7,7 @@ import {
   type AccountId,
   type ChatEvent,
   type ClaunesEvents,
+  type HandoverPreview,
   type ModelList,
   type NewSessionRequest,
   type PermissionAnswer,
@@ -20,6 +21,10 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
+import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
+import type { HandoverCopyResult } from '../handover/copy'
+import type { HandoverSource } from '../handover/source'
+import { handoverTargets } from '../handover/targets'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
@@ -51,6 +56,19 @@ export interface SetupSource {
   exists?(path: string): boolean
 }
 
+/** Decision 90 (slice 22): what continuing a session on another account needs. Real implementation: `singleton.ts`. */
+export interface HandoverDeps {
+  listProfiles(): Profile[]
+  listAccounts(): Account[]
+  /** The transcript files of `summary` in its account (`sourceAccount`, undefined when deleted) or the archive; undefined when neither has it. */
+  locate(summary: SessionSummary, sourceAccount: Account | undefined): Promise<HandoverSource | undefined>
+  /** Adds the files to the target account's config dir: new files only (decision 90). */
+  copy(source: HandoverSource, target: Account): Promise<HandoverCopyResult>
+}
+
+/** How long a handover waits for the source's `claude` process to end before it gives up. */
+export const HANDOVER_STOP_TIMEOUT_MS = 5000
+
 export interface SessionManagerDeps {
   sdk: SdkClient
   getProfile(id: ProfileId): Profile
@@ -71,6 +89,8 @@ export interface SessionManagerDeps {
   onTurnFinished?: (info: TurnFinishedInfo) => void
   /** Slice 08: a turn showed an authentication failure (decision 18). Called at most once per turn. */
   onAuthFailure?: (profileId: ProfileId, sessionId: SessionId) => void
+  /** Decision 90: without it `handoverPreview` and `continueOnAccount` say they are not available. */
+  handover?: HandoverDeps
 }
 
 interface LiveSession {
@@ -87,6 +107,10 @@ interface LiveSession {
   launching: Promise<void> | undefined
   /** An auth failure was already reported for the current turn. */
   authReported: boolean
+  /** Decision 90: the out-of-usage notice was already written for the current turn. */
+  usageNoticed: boolean
+  /** Resolves when the `pump` of the latest run has returned (the stream ended, so the process is gone). */
+  pumpDone?: Promise<void>
 }
 
 const TITLE_LENGTH = 80
@@ -194,7 +218,8 @@ export class SessionManager {
       translateContext: createTranslateContext(),
       staleResults: 0,
       launching: undefined,
-      authReported: false
+      authReported: false,
+      usageNoticed: false
     }
     if (empty) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
@@ -256,6 +281,7 @@ export class SessionManager {
     const live = this.require(id)
     this.apply(live, 'mark_done') // throws while working or waiting
     this.closeRun(live)
+    live.summary.usageLimit = null
     live.summary.endedAt = this.now().toISOString()
     live.summary.unread = false
     live.summary.needsMeSince = null
@@ -363,6 +389,138 @@ export class SessionManager {
     )
   }
 
+  // ---- continuing on another account (decision 90) ----
+
+  private handoverDeps(): HandoverDeps {
+    if (!this.deps.handover) throw new Error('Continuing on another account is not available.')
+    return this.deps.handover
+  }
+
+  /** The live account of a summary, or undefined when it is gone (its transcript may still be in the archive). */
+  private liveAccountOf(summary: SessionSummary): Account | undefined {
+    const account = summary.accountId ? this.deps.getAccount(summary.accountId) : undefined
+    return account && !account.deletedAt ? account : undefined
+  }
+
+  /** B8: why a session cannot be handed over (first match wins), and the transcript it would copy. Reads only. */
+  private async handoverCheck(summary: SessionSummary, handover: HandoverDeps): Promise<{ blockedReason: string | null; source: HandoverSource | undefined }> {
+    let blockedReason: string | null = null
+    if (summary.origin !== 'claunes') blockedReason = 'Only sessions started in Claunes can be continued on another account.'
+    else if (summary.started === false) blockedReason = 'This session has no conversation yet. Start a new session on the other profile instead.'
+    else if (isBusy(summary.status)) blockedReason = 'Stop the session first: it is still working.'
+    if (blockedReason) return { blockedReason, source: undefined }
+    const source = await handover.locate({ ...summary }, this.liveAccountOf(summary))
+    if (!source) return { blockedReason: 'The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.', source: undefined }
+    return { blockedReason: null, source }
+  }
+
+  private handoverSubject(id: SessionId): { live: LiveSession | undefined; summary: SessionSummary } {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    const summary = live?.summary ?? this.deps.repository.get(id)
+    if (!summary) throw new Error(`Unknown session ${id}`)
+    return { live, summary }
+  }
+
+  /** B8: what a handover of `id` would copy and where it could go. Starts nothing, writes nothing. */
+  async handoverPreview(id: SessionId): Promise<HandoverPreview> {
+    const handover = this.handoverDeps()
+    const { summary } = this.handoverSubject(id)
+    const { blockedReason, source } = await this.handoverCheck(summary, handover)
+    return {
+      targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId),
+      source: source?.kind ?? null,
+      transcriptBytes: source ? source.bytes : null,
+      blockedReason
+    }
+  }
+
+  /**
+   * B9: copies the transcript of `id` into the account of `targetProfileId`, creates the linked session that forks it on its
+   * first message, and marks the source Done. Any throw before the new record exists leaves nothing new behind.
+   */
+  async continueOnAccount(id: SessionId, targetProfileId: ProfileId): Promise<SessionSummary> {
+    const handover = this.handoverDeps()
+    const { live: sourceLive, summary: source } = this.handoverSubject(id)
+    const check = await this.handoverCheck(source, handover)
+    if (check.blockedReason) throw new Error(check.blockedReason)
+    if (!sourceLive) throw new Error(`Unknown session ${id}`)
+
+    const profile = this.deps.getProfile(targetProfileId)
+    const account = this.accountFor(profile.accountId ?? null, profile.name) // decision 65: never ~/.claude
+    if (account.id === source.accountId) throw new Error('Pick a profile on another account: this one uses the same account as the session.')
+    if (account.lastAuthState !== 'logged_in') throw new Error(`${account.label} is not logged in. Log in to it first.`)
+    assertOffered(source.permissionMode)
+
+    // Stop the source and wait until its process is gone: the copy must see its last bytes.
+    this.closeRun(sourceLive)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = await Promise.race([
+      (sourceLive.pumpDone ?? Promise.resolve()).then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), HANDOVER_STOP_TIMEOUT_MS)
+      })
+    ])
+    clearTimeout(timer)
+    if (timedOut) throw new Error('Claude Code did not stop within 5 seconds. Try again.')
+
+    const located = await handover.locate({ ...sourceLive.summary }, this.liveAccountOf(sourceLive.summary))
+    if (!located) throw new Error('The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.')
+    const copied = await handover.copy(located, account)
+
+    const now = this.now()
+    const sourceAccountLabel = (source.accountId ? this.deps.getAccount(source.accountId)?.label : undefined) ?? 'another account'
+    const continuation: LiveSession = {
+      summary: {
+        id: randomUUID(),
+        profileId: profile.id,
+        accountId: account.id,
+        projectPath: source.projectPath,
+        title: source.title,
+        titleSource: source.titleSource === 'manual' ? 'manual' : 'generated',
+        origin: 'claunes',
+        status: 'idle',
+        waitingKind: null,
+        unread: false,
+        needsMeSince: null,
+        model: source.model,
+        permissionMode: source.permissionMode,
+        startedAt: now.toISOString(),
+        endedAt: null,
+        turns: 0,
+        started: false,
+        continuedFromId: source.id,
+        usageLimit: null
+      },
+      events: [],
+      run: null,
+      queue: new PromptQueue(),
+      abort: new AbortController(),
+      translateContext: createTranslateContext(),
+      staleResults: 0,
+      launching: undefined,
+      authReported: false,
+      usageNoticed: false
+    }
+    this.sessions.set(continuation.summary.id, continuation)
+    this.publish(continuation)
+    this.notice(
+      continuation,
+      'info',
+      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
+    )
+
+    sourceLive.summary.usageLimit = null
+    if (canTransition(sourceLive.summary.status, 'mark_done')) {
+      this.apply(sourceLive, 'mark_done')
+      sourceLive.summary.endedAt = now.toISOString()
+      sourceLive.summary.unread = false
+      sourceLive.summary.needsMeSince = null
+    }
+    this.notice(sourceLive, 'info', `Continued on ${account.label} as a new session.`)
+    this.publish(sourceLive)
+    return { ...continuation.summary }
+  }
+
   // ---- running a query ----
 
   private ensureRun(live: LiveSession): Promise<void> {
@@ -415,7 +573,9 @@ export class SessionManager {
       canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
-      ...(resume ? { resume: summary.id } : { sessionId: summary.id })
+      // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
+      // `started` is gone afterwards, so every later launch resumes this id.
+      ...(resume ? { resume: summary.id } : summary.continuedFromId ? { resume: summary.continuedFromId, forkSession: true, sessionId: summary.id } : { sessionId: summary.id })
     }
     let run: SdkQueryHandle
     try {
@@ -429,7 +589,7 @@ export class SessionManager {
     live.queue = queue
     live.abort = abort
     live.translateContext = createTranslateContext()
-    void this.pump(live, run)
+    live.pumpDone = this.pump(live, run).catch((error: unknown) => log('error', 'sessions', 'pump failed', { sessionId: summary.id, error: String(error) }))
     // Slice 12: fill the model cache without waiting for a picker. Failure only means the fallback list stays.
     if (!this.modelCache.has(account.id)) void this.refreshModels(account.id, run)
   }
@@ -493,10 +653,41 @@ export class SessionManager {
     if ((message as unknown as { type?: unknown; error?: unknown }).type === 'assistant' && isAuthErrorCode((message as unknown as { error?: unknown }).error)) {
       this.reportAuthFailure(live)
     }
+    const raw = message as unknown as { type?: unknown; rate_limit_info?: Record<string, unknown> }
+    if (raw.type === 'rate_limit_event' && raw.rate_limit_info) this.onRateLimitEvent(live, raw.rate_limit_info)
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
       else this.append(live, event)
     }
+  }
+
+  /** Decision 90, B2: every rate limit event is logged (fields only); the top-level `rejected` status is the trigger (P11). */
+  private onRateLimitEvent(live: LiveSession, info: Record<string, unknown>): void {
+    log('info', 'sessions', 'rate limit event', {
+      sessionId: live.summary.id,
+      status: info['status'],
+      rateLimitType: info['rateLimitType'],
+      resetsAt: info['resetsAt'],
+      overageStatus: info['overageStatus'],
+      overageDisabledReason: info['overageDisabledReason'],
+      isUsingOverage: info['isUsingOverage']
+    })
+    if (info['status'] !== 'rejected') return
+    const now = this.now()
+    const limit = usageLimitFrom(
+      {
+        resetsAt: typeof info['resetsAt'] === 'number' ? info['resetsAt'] : undefined,
+        rateLimitType: typeof info['rateLimitType'] === 'string' ? info['rateLimitType'] : undefined,
+        overageDisabledReason: typeof info['overageDisabledReason'] === 'string' ? info['overageDisabledReason'] : undefined
+      },
+      now
+    )
+    live.summary.usageLimit = limit
+    if (!live.usageNoticed) {
+      live.usageNoticed = true
+      this.notice(live, 'warning', usageNoticeText(limit, now))
+    }
+    this.publish(live)
   }
 
   private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
@@ -506,7 +697,10 @@ export class SessionManager {
       live.staleResults -= 1 // the aftermath of an interrupt we already handled in stop()
       return
     }
-    if (event.success) live.staleResults = 0
+    if (event.success) {
+      live.staleResults = 0
+      live.summary.usageLimit = null // decision 90: a successful turn means the window is open again (or paid extra usage covered it)
+    }
     if (!event.success && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
     const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
     if (!canTransition(live.summary.status, kind)) return
@@ -551,6 +745,8 @@ export class SessionManager {
   private beginTurn(live: LiveSession, text: string, built: BuiltMessage): void {
     this.apply(live, 'send')
     live.authReported = false
+    live.usageNoticed = false
+    live.summary.usageLimit = null // decision 90: a new send tries again
     live.summary.unread = false
     live.summary.needsMeSince = null
     live.summary.endedAt = null
@@ -700,7 +896,8 @@ export class SessionManager {
       translateContext: createTranslateContext(),
       staleResults: 0,
       launching: undefined,
-      authReported: false
+      authReported: false,
+      usageNoticed: false
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
