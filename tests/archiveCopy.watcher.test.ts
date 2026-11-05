@@ -8,7 +8,7 @@ import { append, line, makeConfigDir, useScratch, write } from './archiveCopy.he
 const s = useScratch()
 let n = 0
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-// The ceiling only matters for a watcher that never copies; it stays below the 30 s test timeout and above a runner stall.
+// The ceiling only matters for a watcher that never copies; it stays below the 30 s test timeout and above a runner stall (the ~16 s I/O stall of CI run 42122730828).
 async function until(cond: () => boolean, ms = 20_000): Promise<void> {
   const start = Date.now()
   while (!cond()) {

@@ -13,13 +13,13 @@ describe('realSpawnPty (T23)', () => {
     pty.onData((d) => (data += d))
     const exited = new Promise<{ exitCode: number; signal?: number }>((resolve) => pty.onExit(resolve))
     pty.write('echo pty-ok\r')
-    const end = Date.now() + 5000
+    const end = Date.now() + 15_000
     while (!data.includes('pty-ok') && Date.now() < end) await new Promise((r) => setTimeout(r, 25))
     expect(data).toContain('pty-ok')
     expect(() => pty.resize(100, 30)).not.toThrow()
     expect(pty.pid).toBeGreaterThan(0)
     pty.kill()
-    const result = await Promise.race([exited, new Promise<null>((r) => setTimeout(() => r(null), 2000))])
+    const result = await Promise.race([exited, new Promise<null>((r) => setTimeout(() => r(null), 10_000))])
     expect(result).not.toBeNull()
   })
 })

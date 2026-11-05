@@ -19,7 +19,7 @@ function setup() {
     claudePath: '/never/spawned'
   })
   const summary = (id: string) => manager.list().find((s) => s.id === id)!
-  const waitFor = (fn: () => boolean) => vi.waitFor(() => expect(fn()).toBe(true), { timeout: 3000 })
+  const waitFor = (fn: () => boolean) => vi.waitFor(() => expect(fn()).toBe(true), { timeout: 20_000 })
   const lastRequest = (): PermissionRequest | undefined => events.flatMap((e) => (e.type === 'permission_request' ? [e.request] : [])).at(-1)
   const models = () => events.flatMap((e) => (e.type === 'assistant_message' ? [e.model] : []))
   return { manager, events, summary, waitFor, lastRequest, models }

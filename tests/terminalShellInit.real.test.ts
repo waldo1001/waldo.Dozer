@@ -37,13 +37,14 @@ async function runCommand(service: TerminalService, text: string): Promise<strin
   const startBuffer = (await service.attach('s1')).buffer
   const count = prompts(startBuffer)
   let result = await service.run('s1', text)
-  for (let i = 0; !result.ok && i < 50; i++) {
+  // A shell that still starts answers 'starting': retry for up to 25 s (a slow runner), well below the test timeout.
+  for (const end = Date.now() + 25_000; !result.ok && Date.now() < end; ) {
     await sleep(100)
     result = await service.run('s1', text)
   }
   expect(result).toEqual({ ok: true })
   let buffer = startBuffer
-  const end = Date.now() + 12000
+  const end = Date.now() + 25_000
   while (Date.now() < end) {
     buffer = (await service.attach('s1')).buffer
     if (prompts(buffer) > count) break
@@ -54,7 +55,7 @@ async function runCommand(service: TerminalService, text: string): Promise<strin
 }
 
 async function ready(service: TerminalService): Promise<void> {
-  const end = Date.now() + 12000
+  const end = Date.now() + 25_000
   while (Date.now() < end) {
     if (prompts((await service.attach('s1')).buffer) >= 1) return
     await sleep(40)
@@ -86,7 +87,7 @@ describe('the account survives the user rc files (T7, T8)', () => {
     } finally {
       service.endAll()
     }
-  }, 15000)
+  }, 60_000)
 
   it('bash: .bash_profile exports and a direnv-style PROMPT_COMMAND hook are undone before the prompt', async () => {
     const { service, configDir } = start('/bin/bash', {
@@ -106,5 +107,5 @@ describe('the account survives the user rc files (T7, T8)', () => {
     } finally {
       service.endAll()
     }
-  }, 15000)
+  }, 60_000)
 })

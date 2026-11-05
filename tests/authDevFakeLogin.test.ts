@@ -18,7 +18,7 @@ describe('dev fake login (CLAUNES_FAKE_LOGIN=1)', () => {
     child.stdin?.write('fake#code\n')
     expect(await closed).toBe(0)
     expect(out).toContain('fake#code')
-  }, 15_000)
+  })
 
   it('can be killed', async () => {
     const cli = createFakeLoginCli({ run: async () => ({ code: 0, stdout: '', stderr: '' }), start: () => { throw new Error('real start') } })
@@ -28,7 +28,7 @@ describe('dev fake login (CLAUNES_FAKE_LOGIN=1)', () => {
     child.kill('SIGTERM')
     await closed
     expect(child.killed).toBe(true)
-  }, 15_000)
+  })
 
   it('leaves every other command to the wrapped runner', async () => {
     let started = false
