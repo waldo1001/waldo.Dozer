@@ -154,5 +154,5 @@ passes the JSON as an argument, so it is visible in the process list while it ru
 - Not yet observed: the exact `answers` shape accepted by `AskUserQuestion`. The real run could not complete (expired
   login). The manager returns whatever `updatedInput` the UI passes in an `answer` reply, so the UI must send
   `{ ...input, answers: { [question]: 'label' } }` as in the docs until a real call confirms it.
-- Resuming: `options.sessionId` must not be combined with `resume`; the manager passes `sessionId` for a new session and
+- Resuming (sdk.d.ts:2176, not run): `options.sessionId` must not be combined with `resume`; the manager passes `sessionId` for a new session and
   `resume` (the same id) when it restarts a finished one.
