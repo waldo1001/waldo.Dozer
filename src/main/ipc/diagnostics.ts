@@ -8,7 +8,8 @@ export function registerDiagnostics(): void {
       appVersion: app.getVersion(),
       electron: process.versions.electron ?? 'unknown',
       sqlite: checkSqlite(),
-      claudeBinary: await checkClaudeBinary()
+      claudeBinary: await checkClaudeBinary(),
+      fakeSdk: process.env['CLAUNES_FAKE_SDK'] === '1'
     })
   })
 }

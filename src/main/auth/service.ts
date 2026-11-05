@@ -30,6 +30,11 @@ export interface AuthService {
   acknowledgeAccountChange(profileId: ProfileId): Promise<void>
   /** For the session manager on an auth error (decision 18). */
   recheck(profileId: ProfileId): Promise<AccountStatus | null>
+  /**
+   * Slice 08: a session proved the login is dead although `claude auth status` may still say logged in. Records
+   * `needs_login` and keeps it that way across scheduled checks until a login through `login()` succeeds.
+   */
+  markNeedsLogin(profileId: ProfileId): void
   getLastStatus(profileId: ProfileId): AccountStatus | null
   stop(): void
 }
@@ -48,9 +53,16 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     return profile
   }
 
+  /** Profiles forced to needs_login by markNeedsLogin; cleared by a successful login. */
+  const forced = new Set<ProfileId>()
+
   const monitor: AuthMonitor = startAuthMonitor({
     profiles: options.profiles,
-    check: (profile) => checkAccount(profile, deps(profile)),
+    check: (profile) => {
+      const pending = checkAccount(profile, deps(profile))
+      // Unforced profiles get the promise untouched (no extra tick); forced ones never flip back to logged_in by a check.
+      return forced.has(profile.id) ? pending.then((status) => (status.state === 'logged_in' ? { ...status, state: 'needs_login' as const } : status)) : pending
+    },
     onStatus: options.emitStatus,
     persist: options.persist,
     interval: options.interval,
@@ -73,6 +85,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       log('info', 'auth', 'login started', { profileId })
       const pending = login(profile, deps(profile), (text) => options.emitOutput(profile.id, text))
         .then((status) => {
+          if (status.state === 'logged_in') forced.delete(profile.id)
           monitor.record(profile, status)
           log('info', 'auth', 'login finished', { profileId, state: status.state })
           return status
@@ -96,6 +109,20 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       monitor.acknowledge(find(profileId).id)
     },
     recheck: (profileId) => monitor.recheck(profileId),
+    markNeedsLogin(profileId) {
+      const profile = find(profileId)
+      forced.add(profile.id)
+      const last = monitor.getLastStatus(profile.id)
+      monitor.record(profile, {
+        state: 'needs_login',
+        email: last?.email ?? null,
+        organization: last?.organization ?? null,
+        subscriptionType: last?.subscriptionType ?? null,
+        checkedAt: new Date().toISOString(),
+        accountChanged: false,
+        warnings: last?.warnings ?? []
+      })
+    },
     getLastStatus: (profileId) => monitor.getLastStatus(profileId),
     stop: () => monitor.stop()
   }

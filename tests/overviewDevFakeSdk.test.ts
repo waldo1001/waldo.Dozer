@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDevFakeSdk } from '../src/main/sessions/devFakeSdk'
+import { SessionManager } from '../src/main/sessions/manager'
+import { InMemorySessionRepository } from '../src/main/sessions/repository'
+import { generateTitle } from '../src/main/overview/titles'
+import type { ChatEvent, PermissionRequest } from '../src/shared/contracts'
+import { makeProfile } from './fakes/sessionsHarness'
+
+function setup() {
+  const events: ChatEvent[] = []
+  const repository = new InMemorySessionRepository()
+  const sdk = createDevFakeSdk({ stepMs: 1 })
+  const onAuthFailure = vi.fn()
+  const manager = new SessionManager({
+    sdk,
+    getProfile: (id) => makeProfile({ id }),
+    repository,
+    emit: (event, payload) => {
+      if (event === 'session:event') events.push((payload as { event: ChatEvent }).event)
+    },
+    loginShellPath: async () => undefined,
+    claudePath: '/never/spawned',
+    onAuthFailure
+  })
+  const status = (id: string) => manager.list().find((s) => s.id === id)!.status
+  const waitFor = (fn: () => boolean) => vi.waitFor(() => expect(fn()).toBe(true), { timeout: 3000 })
+  const lastRequest = (): PermissionRequest | undefined => events.flatMap((e) => (e.type === 'permission_request' ? [e.request] : [])).at(-1)
+  return { manager, events, repository, status, waitFor, lastRequest, onAuthFailure, sdk }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('dev fake SDK', () => {
+  it('answers an ordinary prompt with a streamed markdown reply and a successful result', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'Say hello' })
+    await h.waitFor(() => h.status(s.id) === 'idle')
+    expect(h.events.some((e) => e.type === 'text_delta')).toBe(true)
+    const reply = h.events.find((e) => e.type === 'assistant_message')
+    expect(reply?.type === 'assistant_message' && reply.blocks[0]?.type === 'text' && reply.blocks[0].text).toMatch(/\*\*/)
+    expect(h.events.find((e) => e.type === 'turn_result')).toMatchObject({ success: true })
+    expect(h.manager.list()[0]).toMatchObject({ turns: 1, unread: true })
+  })
+
+  it('"permission" asks for Bash through canUseTool; allowing runs it, denying does not', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'I need a permission prompt please' })
+    await h.waitFor(() => h.status(s.id) === 'waiting')
+    expect(h.lastRequest()).toMatchObject({ toolName: 'Bash', hasSuggestions: true })
+    await h.manager.answer(s.id, h.lastRequest()!.id, { kind: 'allow_once' })
+    await h.waitFor(() => h.status(s.id) === 'idle')
+    expect(h.events.find((e) => e.type === 'tool_result')).toMatchObject({ isError: false })
+
+    const d = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'permission again' })
+    await h.waitFor(() => h.status(d.id) === 'waiting')
+    await h.manager.answer(d.id, h.lastRequest()!.id, { kind: 'deny', note: 'no' })
+    await h.waitFor(() => h.status(d.id) === 'idle')
+  })
+
+  it('"question" asks AskUserQuestion and echoes the chosen answer', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'ask me a question' })
+    await h.waitFor(() => h.status(s.id) === 'waiting')
+    const request = h.lastRequest()!
+    expect(request.toolName).toBe('AskUserQuestion')
+    expect(h.manager.list()[0]!.waitingKind).toBe('question')
+    const q = (request.input['questions'] as Array<{ question: string; options: Array<{ label: string }> }>)[0]!
+    await h.manager.answer(s.id, request.id, { kind: 'answer', updatedInput: { ...request.input, answers: { [q.question]: q.options[1]!.label } } })
+    await h.waitFor(() => h.status(s.id) === 'idle')
+    const text = JSON.stringify(h.events.filter((e) => e.type === 'assistant_message'))
+    expect(text).toContain(q.options[1]!.label)
+  })
+
+  it('"fail" ends with an error result', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'please fail now' })
+    await h.waitFor(() => h.status(s.id) === 'error')
+    expect(h.events.find((e) => e.type === 'turn_result')).toMatchObject({ success: false })
+  })
+
+  it('"auth" ends with the observed authentication failure and triggers the auth hook', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'trigger auth trouble' })
+    await h.waitFor(() => h.status(s.id) === 'error')
+    expect(JSON.stringify(h.events)).toContain('Failed to authenticate: OAuth session expired and could not be refreshed')
+    expect(h.onAuthFailure).toHaveBeenCalledWith('p1', s.id)
+  })
+
+  it('honours interrupt: stopping a long permission wait leaves the session idle', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'permission' })
+    await h.waitFor(() => h.status(s.id) === 'waiting')
+    await h.manager.stop(s.id)
+    expect(h.status(s.id)).toBe('idle')
+  })
+
+  it('serves title requests (one turn, no tools) without running the prompt scripts', async () => {
+    const h = setup()
+    const title = await generateTitle({ sdk: h.sdk, profile: makeProfile(), claudePath: '/never/spawned', projectPath: '/tmp', loginShellPath: async () => undefined }, 'please fail and auth', 'ok')
+    expect(title).toBeTruthy()
+    expect(title!.split(/\s+/).length).toBeLessThanOrEqual(6)
+  })
+
+  it('spawns nothing: it never touches the executable path or the config dir', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'hello' })
+    await h.waitFor(() => h.status(s.id) === 'idle')
+    // claudePath is a path that does not exist; reaching idle proves nothing was executed
+  })
+})

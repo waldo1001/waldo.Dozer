@@ -10,12 +10,14 @@ import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
+import { startOverview } from './overview/runtime'
+import { useSdkClient } from './sessions/singleton'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
 }
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1200,
     height: 780,
@@ -42,12 +44,12 @@ function createWindow(): void {
     event.preventDefault()
     if (decision.openExternal) void shell.openExternal(decision.openExternal)
   })
-  const fixture = process.env['CLAUNES_FIXTURE'] // slice 07: CLAUNES_FIXTURE=chat opens the chat fixture route
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + (fixture ? `?fixture=${fixture}` : ''))
+    void window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'), fixture ? { query: { fixture } } : undefined)
+    void window.loadFile(join(__dirname, '../renderer/index.html'))
   }
+  return window
 }
 
 registerAllIpc()
@@ -66,7 +68,13 @@ try {
 
 let archiveCopy: ArchiveCopyHandle | undefined
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
+  // Slice 08: sessions run on the scripted dev fake (no process, no login) only when this is set; otherwise it is never loaded.
+  if (process.env['CLAUNES_FAKE_SDK'] === '1') {
+    const { createDevFakeSdk } = await import('./sessions/devFakeSdk')
+    useSdkClient(createDevFakeSdk())
+    log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
+  }
   void getLoginShellPath()
   startAuthService({
     profiles: () => getProfileStore().list(),
@@ -79,6 +87,7 @@ void app.whenReady().then(() => {
     },
     loginShellPath: loginShellPathNow
   })
+  startOverview({ openWindow: createWindow })
   createWindow()
   // Slice 09: roots come from an injected function (profile store minus the default profile, plus the smoke fixture root).
   startArchiveCopy({ roots: () => archiveRoots(process.env, () => getProfileStore().list()) }).then(
@@ -95,5 +104,5 @@ app.on('before-quit', () => {
   void archiveCopy?.flush()
 })
 
-// Decision 22: closing the window keeps the app running. Quit goes through the app menu (slice 08 adds the guard).
+// Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.
 app.on('window-all-closed', () => undefined)

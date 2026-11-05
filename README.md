@@ -3,7 +3,7 @@
 Personal Mac app: one window for several Claude accounts, chat-first Claude Code sessions, a Needs me queue and a
 permanent searchable archive. Private and not for distribution (see `DECISIONS.md`, decision 38).
 
-Status: the window has a sidebar of profiles and a detail area (slice 05); sessions arrive with slice 08.
+Status: the window has a sidebar (Needs me, profiles, session tree) and a detail area that shows a profile screen, settings or the chat of the selected session (slices 05 and 08).
 
 ## App shell and profile screens
 
@@ -18,7 +18,7 @@ resulting account with "That's right" / "Wrong account, log out". When the accou
 `auth.acknowledgeAccountChange`). Links in chat markdown open in the system browser; the app window never navigates
 (`src/shared/externalUrl.ts`, `setWindowOpenHandler` and `will-navigate` in `src/main/index.ts`).
 Try it: `CLAUNES_HOME=$(mktemp -d) npm run dev`, click "+", create `Test-Shell` sharing skills from Dynex, open its MCP section, delete it.
-Settings has a "Chat fixture" button; `CLAUNES_FIXTURE=chat` still opens the chat fixture on its own.
+Settings has a "Chat fixture" button.
 
 ## Account status and login
 
@@ -53,8 +53,8 @@ steps nest inside their parent), collapsed thinking, permission and question car
 newline) and a Stop button while the session works. Files are attached by dropping or pasting them (5 MB each, sent as
 data URLs, decision 47). Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
 
-To try it without a session: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FIXTURE=chat npm run dev` opens the app on a canned
-30-event log (`?fixture=chat`); the permission card at the bottom can be answered and the composer used.
+To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the
+bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment variable is gone since slice 08.)
 
 ## MCP servers across profiles
 
@@ -88,6 +88,31 @@ env values or headers. Try it only against `Test-*` profiles in a scratch `CLAUN
   (the adopted `~/.claude`) is known (`src/main/sessions/profileLookup.ts`). Try it in a built app with a scratch
   `CLAUNES_HOME`: subscribe with `window.claunes.on('session:event', console.log)`, then
   `await window.claunes.sessions.start({profileId:'default', projectPath:'<a scratch git folder>', firstMessage:'Reply with the single word pong and stop.'})`.
+
+## Many sessions, Needs me, shortcuts (slice 08)
+
+The sidebar shows Profile -> Project -> Session with badges (🟢 working, 🟠 waiting, ⚪ idle, bold when unread, 🔴 error, ⏸ interrupted).
+Done sessions leave the tree. **Needs me** (decision 20) lists waiting sessions oldest first, then unread finished ones; opening one
+clears it. A profile whose login is dead (also when a running session hits "Failed to authenticate: OAuth session expired...") shows
+a "needs login" badge and an entry with a Log in button; other sessions keep running.
+
+- Shortcuts: Cmd+1..9 open the nth Needs me entry, Cmd+K fuzzy switcher (title, project, profile), Cmd+. stop the open session, Cmd+N new session.
+- Notifications (decision 23): waiting = banner with sound, finished and error = silent banner, nothing for the session in view (the
+  window must be focused). Optional switches in `<home>/notifications.json`: `{"enabled":true,"waiting":true,"finished":true,"error":true}`.
+  The dock badge counts waiting sessions only.
+- Quit (Cmd+Q) with working sessions asks first; "Interrupt and quit" marks them `interrupted`. After a crash they also become
+  `interrupted` at the next start. Sending a message to an interrupted or done session resumes it.
+- Titles: the first message, replaced after the first turn by a generated 3-6 word title (a one-turn haiku query, nothing persisted),
+  unless you renamed the session.
+- Summaries live in `claunes.db` (SQLite). The message log of a session from an earlier run is not kept; it says so in the chat.
+
+### Fake SDK mode (no login needed)
+
+`CLAUNES_FAKE_SDK=1` makes every session, and the title call, run on `src/main/sessions/devFakeSdk.ts` instead of Claude Code. No process
+is spawned and nothing is read from or written to any config dir. The sidebar shows a "Fake SDK" badge. The prompt text picks the script:
+"auth" ends with the authentication failure above, "fail" with an error result, "permission" asks to run `Bash`, "question" asks
+`AskUserQuestion`; anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
+Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
 ## Requirements
 

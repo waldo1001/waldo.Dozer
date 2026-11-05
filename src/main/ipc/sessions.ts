@@ -1,4 +1,8 @@
 import { statSync } from 'node:fs'
+import { dialog } from 'electron'
+import { projectsRepo } from '../db'
+import { getQuitGuard } from '../overview/runtime'
+import { setViewedSession } from '../overview/viewed'
 import { parseAnswer, parseAttachments, parseId, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { sessionManager } from '../sessions/singleton'
 import { registerGroup } from './registry'
@@ -19,7 +23,9 @@ export function registerSessions(): void {
     start: async (request) => {
       const parsed = parseNewSessionRequest(request)
       assertDirectory(parsed.projectPath)
-      return sessionManager().start(parsed)
+      const started = await sessionManager().start(parsed)
+      projectsRepo.touch(parsed.projectPath) // slice 08: feeds recentProjects
+      return started
     },
     send: async (id, text, attachments) => sessionManager().send(parseId(id), parseText(text), parseAttachments(attachments)),
     answer: async (id, requestId, answer) => sessionManager().answer(parseId(id), parseId(requestId, 'request id'), parseAnswer(answer)),
@@ -33,6 +39,26 @@ export function registerSessions(): void {
     },
     setModel: async (id, model) => sessionManager().setModel(parseId(id), model === null ? null : parseId(model, 'model')),
     setPermissionMode: async (id, mode) => sessionManager().setPermissionMode(parseId(id), parseMode(mode)),
-    events: async (id) => sessionManager().events(parseId(id))
+    events: async (id) => sessionManager().events(parseId(id)),
+    // Slice 08
+    setViewed: async (id) => setViewedSession(id === null ? null : parseId(id)),
+    confirmQuit: async () => getQuitGuard().confirm(),
+    cancelQuit: async () => getQuitGuard().cancel(),
+    recentProjects: async () =>
+      projectsRepo
+        .recent(20)
+        .map((row) => row.path)
+        .filter((path) => {
+          try {
+            return statSync(path).isDirectory()
+          } catch {
+            return false
+          }
+        })
+        .slice(0, 10),
+    pickFolder: async () => {
+      const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    }
   })
 }

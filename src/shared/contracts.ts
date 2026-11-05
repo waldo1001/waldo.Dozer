@@ -246,6 +246,16 @@ export interface ClaunesApi {
     setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void>
     /** Full event log of a live session, for a renderer that (re)opens it. */
     events(id: SessionId): Promise<ChatEvent[]>
+    /** Slice 08, decision 23: the session the user is looking at (null: none, or the window is in the background). It gets no notifications. */
+    setViewed(id: SessionId | null): Promise<void>
+    /** Slice 08, decision 22: the quit dialog was confirmed; interrupts every working session, marks it resumable, then quits. */
+    confirmQuit(): Promise<void>
+    /** Slice 08: the quit dialog was dismissed; the next quit asks again. */
+    cancelQuit(): Promise<void>
+    /** Slice 08: project folders of recent sessions, newest first (projectsRepo.recent), for the new-session dialog. */
+    recentProjects(): Promise<string[]>
+    /** Slice 08: native folder picker (dialog.showOpenDialog in main); null when cancelled. */
+    pickFolder(): Promise<string | null>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>
@@ -266,4 +276,6 @@ export interface ClaunesEvents {
   'archive:progress': { importedFiles: number; pendingFiles: number }
   /** Decision 22: main asks the renderer to show the quit dialog with the working sessions. */
   'app:quit-requested': { workingSessions: SessionSummary[] }
+  /** Slice 08: a notification was clicked; the renderer selects that session. */
+  'app:select-session': { sessionId: SessionId }
 }

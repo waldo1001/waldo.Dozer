@@ -89,6 +89,15 @@ Grill session of 2026-11-05. All decisions below were made by waldo, except wher
 | 46 | Profile storage | `~/.claunes/profiles.json`, not SQLite. Sessions and the archive stay in SQLite. | Decided by Claude so slices 01 and 02 can run in parallel and the profile list has no database dependency; mirrors the Swift app. | 2026-11-05 |
 | 47 | Chat attachments (MVP) | Drag-and-drop only, sent as data URLs, 5 MB each; a file picker comes later. | Decided by Claude: the preload is frozen for parallel slices and Electron's sandbox gives no file path from the renderer. | 2026-11-05 |
 
+## Added by slice 08
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 48 | Auth failure inside a session | The session manager calls the auth service's `recheck`, then `markNeedsLogin` forces `needs_login` and keeps it across scheduled checks until a login through Claunes succeeds. The session gets an error notice; other sessions are untouched. Needs me shows an entry per such profile with a Log in button. | `claude auth status` can say logged in while the OAuth refresh fails (SDK-FACTS, slice 06). Decided by Claude (conservative, reversible); the sticky part ends at the next Claunes login. | 2026-11-05 |
+| 49 | Fake SDK mode | `CLAUNES_FAKE_SDK=1` swaps the SDK client for a scripted fake in the main process; sessions and title generation spawn nothing and touch no config dir; a visible "Fake SDK" badge. | No login is available for checks. Decided by waldo's brief. | 2026-11-05 |
+| 50 | Notification settings | Until a settings screen exists, switches live in an optional `<home>/notifications.json`; all on by default. | Decision 23 says configurable. Decided by Claude (conservative, reversible). | 2026-11-05 |
+| 51 | New session without a first message | The dialog requires a first message. | A session always starts with a turn (`SessionManager.start`). Decided by Claude. | 2026-11-05 |
+
 ## Corrections to the spec
 
 - **Permission modes** in SDK 0.3.318 are `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.

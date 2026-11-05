@@ -21,7 +21,15 @@ import { PromptQueue, userMessage } from './input'
 import { PermissionBroker } from './permissions'
 import type { SessionRepository } from './repository'
 import type { SdkClient, SdkQueryHandle } from './sdkClient'
+import { isAuthErrorCode, isAuthFailureText } from './authError'
 import { createTranslateContext, permissionModeOf, translate, type TranslateContext } from './translate'
+
+/** Handed to `onTurnFinished` after a session's first successful turn (slice 08 generates the title from it). */
+export interface TurnFinishedInfo {
+  summary: SessionSummary
+  firstMessage: string
+  firstReply: string
+}
 
 export interface SessionManagerDeps {
   sdk: SdkClient
@@ -32,6 +40,10 @@ export interface SessionManagerDeps {
   /** bundledClaudePath() */
   claudePath: string
   now?: () => Date
+  /** Slice 08: called after the first successful turn of a session, for title generation. Must not throw; errors are logged. */
+  onTurnFinished?: (info: TurnFinishedInfo) => void
+  /** Slice 08: a turn showed an authentication failure (decision 18). Called at most once per turn. */
+  onAuthFailure?: (profileId: ProfileId, sessionId: SessionId) => void
 }
 
 interface LiveSession {
@@ -46,6 +58,8 @@ interface LiveSession {
   /** Error results still to come from turns we interrupted; they must not end a later turn. */
   staleResults: number
   launching: Promise<void> | undefined
+  /** An auth failure was already reported for the current turn. */
+  authReported: boolean
 }
 
 const TITLE_LENGTH = 80
@@ -82,7 +96,8 @@ export class SessionManager {
   }
 
   events(id: SessionId): ChatEvent[] {
-    return [...(this.sessions.get(id)?.events ?? [])]
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    return [...(live?.events ?? [])]
   }
 
   isProfileBusy(profileId: ProfileId): boolean {
@@ -123,7 +138,8 @@ export class SessionManager {
       abort: new AbortController(),
       translateContext: createTranslateContext(),
       staleResults: 0,
-      launching: undefined
+      launching: undefined,
+      authReported: false
     }
     this.sessions.set(id, live)
     try {
@@ -192,6 +208,16 @@ export class SessionManager {
     live.summary.title = title
     live.summary.titleSource = 'manual'
     this.publish(live)
+  }
+
+  /** Decision 25: applies a generated title unless the user renamed the session meanwhile. Returns whether it was applied. */
+  setGeneratedTitle(id: SessionId, title: string): boolean {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    if (!live || live.summary.titleSource !== 'first_message') return false
+    live.summary.title = title
+    live.summary.titleSource = 'generated'
+    this.publish(live)
+    return true
   }
 
   async setModel(id: SessionId, model: string | null): Promise<void> {
@@ -305,6 +331,9 @@ export class SessionManager {
       live.summary.permissionMode = mode
       this.publish(live)
     }
+    if ((message as unknown as { type?: unknown; error?: unknown }).type === 'assistant' && isAuthErrorCode((message as unknown as { error?: unknown }).error)) {
+      this.reportAuthFailure(live)
+    }
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
       else this.append(live, event)
@@ -319,6 +348,7 @@ export class SessionManager {
       return
     }
     if (event.success) live.staleResults = 0
+    if (!event.success && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
     const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
     if (!canTransition(live.summary.status, kind)) return
     this.apply(live, kind)
@@ -330,10 +360,38 @@ export class SessionManager {
       live.summary.needsMeSince = null
     }
     this.publish(live)
+    if (event.success && live.summary.turns === 1 && live.summary.titleSource === 'first_message') this.notifyFirstTurn(live)
+  }
+
+  /** Slice 08 (decision 25): hands the first exchange to the title generator. */
+  private notifyFirstTurn(live: LiveSession): void {
+    const hook = this.deps.onTurnFinished
+    if (!hook) return
+    const firstMessage = live.events.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message')?.text ?? live.summary.title
+    const reply = [...live.events].reverse().find((e): e is Extract<ChatEvent, { type: 'assistant_message' }> => e.type === 'assistant_message' && (e.parentToolUseId ?? null) === null)
+    const firstReply = (reply?.blocks ?? []).flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+    try {
+      hook({ summary: { ...live.summary }, firstMessage, firstReply })
+    } catch (error) {
+      log('warn', 'sessions', 'onTurnFinished failed', { sessionId: live.summary.id, error: String(error) })
+    }
+  }
+
+  /** Decision 18: tell the owner of the login once per turn; the session itself only gets a notice. */
+  private reportAuthFailure(live: LiveSession): void {
+    if (live.authReported) return
+    live.authReported = true
+    this.notice(live, 'error', 'The login of this profile has expired. Log in again from Needs me, then send your message again.')
+    try {
+      this.deps.onAuthFailure?.(live.summary.profileId, live.summary.id)
+    } catch (error) {
+      log('warn', 'sessions', 'onAuthFailure failed', { sessionId: live.summary.id, error: String(error) })
+    }
   }
 
   private beginTurn(live: LiveSession, text: string, attachments: string[], message: ReturnType<typeof userMessage>): void {
     this.apply(live, 'send')
+    live.authReported = false
     live.summary.unread = false
     live.summary.needsMeSince = null
     live.summary.endedAt = null
@@ -459,8 +517,38 @@ export class SessionManager {
   }
 
   private require(id: SessionId): LiveSession {
-    const live = this.sessions.get(id)
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
     if (!live) throw new Error(`Unknown session ${id}`)
+    return live
+  }
+
+  /**
+   * A session of a previous run (or finished and forgotten) lives only in the repository. Load it without a process;
+   * the first `send` resumes it through `ensureRun` (`resume: true`). Its in-memory event log is gone, which the log says.
+   */
+  private rehydrate(id: SessionId): LiveSession | undefined {
+    const stored = this.deps.repository.get(id)
+    if (!stored || stored.origin !== 'claunes') return undefined
+    const live: LiveSession = {
+      summary: { ...stored },
+      events: [],
+      run: null,
+      queue: new PromptQueue(),
+      abort: new AbortController(),
+      translateContext: createTranslateContext(),
+      staleResults: 0,
+      launching: undefined,
+      authReported: false
+    }
+    this.sessions.set(id, live)
+    this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
+    live.events.push({ type: 'status', status: stored.status, waitingKind: stored.waitingKind, at: this.now().toISOString() })
+    live.events.push({
+      type: 'notice',
+      level: 'info',
+      text: stored.status === 'done' || stored.status === 'interrupted' ? 'This session is from an earlier run. Send a message to resume it.' : 'This session is from an earlier run; its earlier messages are not shown here.',
+      at: this.now().toISOString()
+    })
     return live
   }
 

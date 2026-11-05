@@ -1,0 +1,151 @@
+import { randomUUID } from 'node:crypto'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import type { Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
+import { log } from '../platform/log'
+import { buildSessionEnv, sessionSettingsOverride } from '../profiles/env'
+import { PromptQueue, userMessage } from '../sessions/input'
+import type { TurnFinishedInfo } from '../sessions/manager'
+import type { SdkClient } from '../sessions/sdkClient'
+
+/** Decision 25. The instruction is fixed by the slice spec. */
+export const TITLE_INSTRUCTION = 'Reply with a 3 to 6 word title for this conversation, no quotes'
+export const DEFAULT_TITLE_MODEL = 'claude-haiku-5-5'
+const EXCERPT_LENGTH = 1000
+const MAX_TITLE_LENGTH = 80
+const TIMEOUT_MS = 60_000
+
+const excerpt = (text: string): string => (text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text)
+
+export function buildTitlePrompt(firstMessage: string, firstReply: string): string {
+  return `${TITLE_INSTRUCTION}\n\nFirst message:\n${excerpt(firstMessage)}\n\nFirst reply:\n${excerpt(firstReply)}`
+}
+
+/** Decision 25: a generated title only ever replaces the first-message title; a manual rename always wins. */
+export function shouldGenerateTitle(summary: Pick<SessionSummary, 'titleSource'>): boolean {
+  return summary.titleSource === 'first_message'
+}
+
+/** First line of the reply without quotes, a "Title:" prefix or a trailing full stop; null when nothing is left. */
+export function cleanTitle(raw: string): string | null {
+  const firstLine = raw.split('\n').map((line) => line.trim()).find((line) => line.length > 0) ?? ''
+  const cleaned = firstLine
+    .replace(/^title\s*:\s*/i, '')
+    .replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '')
+    .replace(/[.。]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (cleaned.length === 0) return null
+  return cleaned.length > MAX_TITLE_LENGTH ? cleaned.slice(0, MAX_TITLE_LENGTH).trim() : cleaned
+}
+
+export interface GenerateTitleDeps {
+  sdk: SdkClient
+  profile: Profile
+  claudePath: string
+  projectPath: string
+  loginShellPath?: () => Promise<string | undefined>
+  timeoutMs?: number
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/**
+ * One SDK query under the session's own profile: a single turn, no tools, nothing persisted, so it neither shows up in
+ * the profile's transcripts nor can it do anything. Never throws; failures are logged and give null.
+ */
+export async function generateTitle(deps: GenerateTitleDeps, firstMessage: string, firstReply: string): Promise<string | null> {
+  const queue = new PromptQueue()
+  let run: ReturnType<SdkClient['start']> | undefined
+  let timer: NodeJS.Timeout | undefined
+  try {
+    let loginShellPath: string | undefined
+    try {
+      loginShellPath = await deps.loginShellPath?.()
+    } catch {
+      loginShellPath = undefined
+    }
+    const sessionId = randomUUID()
+    const options: Options = {
+      cwd: deps.projectPath,
+      env: buildSessionEnv({ base: process.env, configDir: deps.profile.configDir, loginShellPath }),
+      pathToClaudeCodeExecutable: deps.claudePath,
+      maxTurns: 1,
+      permissionMode: 'dontAsk',
+      tools: [],
+      model: deps.profile.defaultModel ?? DEFAULT_TITLE_MODEL,
+      persistSession: false,
+      settingSources: [],
+      settings: sessionSettingsOverride(deps.profile) as Options['settings'],
+      sessionId
+    }
+    queue.push(userMessage(sessionId, buildTitlePrompt(firstMessage, firstReply)))
+    const started = deps.sdk.start({ prompt: queue, options })
+    run = started
+    const collect = async (): Promise<string | null> => {
+      let text = ''
+      for await (const message of started.messages) {
+        const m = message as unknown
+        if (!isObject(m)) continue
+        if (m['type'] === 'assistant' && m['parent_tool_use_id'] == null && isObject(m['message']) && Array.isArray(m['message']['content'])) {
+          for (const block of m['message']['content']) {
+            if (isObject(block) && block['type'] === 'text' && typeof block['text'] === 'string') text += block['text']
+          }
+        } else if (m['type'] === 'result') {
+          return m['subtype'] === 'success' && m['is_error'] !== true ? cleanTitle(text) : null
+        }
+      }
+      return null
+    }
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), deps.timeoutMs ?? TIMEOUT_MS)
+    })
+    return await Promise.race([collect(), timeout])
+  } catch (error) {
+    log('warn', 'overview', 'title generation failed', { error: error instanceof Error ? error.message : String(error) })
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+    queue.close()
+    try {
+      run?.close()
+    } catch {
+      // already closed
+    }
+  }
+}
+
+export interface TitleServiceDeps {
+  /** A function, so the dev fake SDK can be swapped in before the first session. */
+  sdk(): SdkClient
+  getProfile(id: ProfileId): Profile
+  claudePath: string
+  loginShellPath?: () => Promise<string | undefined>
+  apply(id: SessionId, title: string): void
+}
+
+/** Decision 25: after the first successful turn, replace the first-message title with a generated one. */
+export class TitleService {
+  private readonly inFlight = new Set<SessionId>()
+
+  constructor(private readonly deps: TitleServiceDeps) {}
+
+  onTurnFinished(info: TurnFinishedInfo): void {
+    const { summary } = info
+    if (!shouldGenerateTitle(summary) || this.inFlight.has(summary.id)) return
+    this.inFlight.add(summary.id)
+    void (async () => {
+      try {
+        const title = await generateTitle(
+          { sdk: this.deps.sdk(), profile: this.deps.getProfile(summary.profileId), claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },
+          info.firstMessage,
+          info.firstReply
+        )
+        if (title) this.deps.apply(summary.id, title)
+      } catch (error) {
+        log('warn', 'overview', 'title service failed', { sessionId: summary.id, error: error instanceof Error ? error.message : String(error) })
+      } finally {
+        this.inFlight.delete(summary.id)
+      }
+    })()
+  }
+}
