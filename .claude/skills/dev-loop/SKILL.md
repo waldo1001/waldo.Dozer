@@ -30,9 +30,10 @@ on `origin/main`. Nothing is remembered across app restarts: a new `/dev-loop` r
 
 ## Starting a part
 
-For part `<id>`: first run `git worktree list --porcelain` and `git branch -a`. If any branch or worktree that this loop did not create (not
-`loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>` (NN = the part's slice number),
-park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. Otherwise create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
+For part `<id>`: first `git fetch origin`, then run `git branch -a --no-merged origin/main` (branches already merged into `origin/main` have
+landed and do not count) and `git worktree list --porcelain` (only worktrees whose branch is in that list count). If any such branch or worktree
+that this loop did not create (not `loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>`
+(NN = the part's slice number), park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. Otherwise create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
 folder or branch of that name: park the part as `blocked (worktree loop-<id> exists)`. Then `cp -c -R <repo>/node_modules <worktree>/node_modules`.
 Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `claunes-coder` agent in the background with exactly the prompt
 below, filled in. Keep, per part: worktree, branch, slot, agent id, FIX round count (0), state `coding`.
@@ -75,7 +76,7 @@ A parked part's dependants stay waiting by construction (its row is not `done`).
 A parked part holds a slot until waldo answers. A parked part's coder commits STATUS `blocked (<why>)` on its branch and pushes the branch (never main). You keep the question. When every running id is parked
 (nothing else is coding, reviewing or landing, whether or not `next` returns exit 2): ask all parked questions in one AskUserQuestion round (max 4 questions; more than 4:
 list them all in prose and ask the 3 most blocking). With answers: relaunch those coders with the answer and continue the loop. Without answers
-(waldo says stop): end.
+(waldo says stop): end. A part parked before its coder started has no branch; with waldo's go-ahead start it per Starting a part, otherwise drop it from the parked set.
 
 ## End
 

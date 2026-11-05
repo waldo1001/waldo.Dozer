@@ -56,10 +56,17 @@ describe('dev-loop skill', () => {
   it('checks for another session coding the part before creating a worktree', () => {
     const starting = section('Starting a part')
     expect(starting).toContain('git worktree list --porcelain')
-    expect(starting).toContain('git branch -a')
+    expect(starting).toContain('git branch -a --no-merged origin/main')
+    expect(starting).not.toMatch(/git branch -a(?! --no-merged origin\/main)/)
     expect(starting).toContain('slice-<NN>')
     expect(starting).toContain('blocked (branch <name> may be coding <id>)')
     expect(section('Before the first part')).toMatch(/in progress/)
+  })
+
+  it('a part parked before its coder started has no branch', () => {
+    expect(section('Parking')).toContain(
+      "A part parked before its coder started has no branch; with waldo's go-ahead start it per Starting a part, otherwise drop it from the parked set."
+    )
   })
 
   it('keeps the em dash in the coder prompt', () => {
