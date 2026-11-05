@@ -26,3 +26,22 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.
 - Parallel sessions: stay inside your slice's files; shared files only as the slices README allows.
+
+## Working on Claunes from inside Claunes
+
+waldo runs a Claude Code session inside this app, on this repo, to keep building it. That session lives in the app it changes.
+
+- If `CLAUNES_AGENTS_SESSION=1` is set, you are running inside the app you are changing. Every session Claunes starts
+  (real and fake SDK) gets it, plus `CLAUNES_AGENTS_APP`, the absolute path of the running `.app` bundle.
+- Never quit, restart or kill the app at `CLAUNES_AGENTS_APP`, or any process of it. Quitting ends every session in it,
+  including yours.
+- Never write into `dist-next/` or into the folder of `CLAUNES_AGENTS_APP`: rebuilding into the folder of a running copy
+  pulls files from under it. `scripts/release.sh` and `npm run app` write `dist/`, so they are not for the running app either.
+- Build a new copy with `scripts/build-app-copy.sh` (add `--adhoc` when no Developer ID is needed). It writes to a new
+  folder `builds/<YYYYMMDD-HHMMSS>/`, refuses to write beside a running copy, keeps the newest 3 builds and moves older ones
+  to the Trash. Tell waldo the `open` command it prints. He switches by quitting and reopening; your session resumes.
+- Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`
+  (`scripts/smoke.sh` does all three), hides its window, and stops only its own pid. A test copy says "TEST COPY" in its
+  window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy.
+- Code with Sonnet subagents in worktrees under `../waldo.Claunes.Agents-wt/`, per the `claunes-slice` skill, as the
+  slices did. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.

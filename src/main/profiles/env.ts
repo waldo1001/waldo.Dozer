@@ -27,6 +27,19 @@ export const SCRUBBED_ENV_PREFIXES = ['CLAUDECODE', 'CLAUDE_CODE_', 'CLAUDE_CONF
  */
 export const ADDITIONAL_DIRECTORIES_MEMORY_ENV = 'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD'
 
+/**
+ * Self-hosting marker: every session Claunes starts (real and fake SDK) carries these two names, so a session knows it runs
+ * inside the app it may be changing, and which bundle that is (CLAUDE.md, "Working on Claunes from inside Claunes").
+ */
+export const SESSION_MARKER_ENV = 'CLAUNES_AGENTS_SESSION'
+export const SESSION_MARKER_APP = 'CLAUNES_AGENTS_APP'
+
+/** `/x/Claunes Agents.app/Contents/MacOS/Claunes Agents` -> `/x/Claunes Agents.app` (outermost bundle); the path itself when there is none. */
+export function appBundleOf(executablePath: string): string {
+  const index = executablePath.indexOf('.app/')
+  return index === -1 ? executablePath : executablePath.slice(0, index + '.app'.length)
+}
+
 export interface SessionEnvInput {
   /** Usually process.env. Only PATH, HOME, USER, SHELL, LANG, TMPDIR and locale vars are kept from it. */
   base: NodeJS.ProcessEnv
@@ -35,11 +48,13 @@ export interface SessionEnvInput {
   loginShellPath?: string
   /** Decision 63: set `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` (the shared CLAUDE.md is loaded from the setup folder). */
   memoryFromAdditionalDirectories?: boolean
+  /** Absolute path of the running .app bundle for CLAUNES_AGENTS_APP. Defaults to the bundle of `process.execPath`. */
+  appBundlePath?: string
 }
 
 const KEPT = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TERM', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME']
 
-export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories }: SessionEnvInput): Record<string, string> {
+export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath }: SessionEnvInput): Record<string, string> {
   const env: Record<string, string> = {}
   for (const key of KEPT) {
     const value = base[key]
@@ -49,6 +64,8 @@ export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdd
   if (path) env['PATH'] = path
   env['CLAUDE_CONFIG_DIR'] = configDir
   if (memoryFromAdditionalDirectories) env[ADDITIONAL_DIRECTORIES_MEMORY_ENV] = '1'
+  env[SESSION_MARKER_ENV] = '1'
+  env[SESSION_MARKER_APP] = appBundlePath ?? appBundleOf(process.execPath)
   return assertScrubbed(env)
 }
 

@@ -18,10 +18,14 @@ import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
+import { isTestCopy, windowTitle } from '../shared/testCopy'
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
 }
+
+// A test copy (CLAUNES_TEST_COPY=1 or the fake SDK) says so in its title and banner: it must never pass for the real app.
+const testCopy = isTestCopy(process.env)
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -29,7 +33,7 @@ function createWindow(): BrowserWindow {
     height: 780,
     minWidth: 900,
     minHeight: 560,
-    title: 'Claunes Agents',
+    title: windowTitle(testCopy),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -38,6 +42,8 @@ function createWindow(): BrowserWindow {
       sandbox: true
     }
   })
+  // The page's own <title> would replace the window title once loaded.
+  if (testCopy) window.on('page-title-updated', (event) => event.preventDefault())
   // Links never navigate or open app windows: only http(s) leaves, through the system browser (src/shared/externalUrl.ts).
   window.webContents.setWindowOpenHandler(({ url }) => {
     const { openExternal } = decideWindowOpen(url)
@@ -51,9 +57,9 @@ function createWindow(): BrowserWindow {
     if (decision.openExternal) void shell.openExternal(decision.openExternal)
   })
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void window.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + (testCopy ? '?testCopy=1' : ''))
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
+    void window.loadFile(join(__dirname, '../renderer/index.html'), testCopy ? { query: { testCopy: '1' } } : undefined)
   }
   return window
 }

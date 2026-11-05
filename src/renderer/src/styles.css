@@ -95,6 +95,16 @@ select {
   background: var(--sidebar-bg);
   border-right: 1px solid var(--line);
 }
+.test-copy-banner {
+  flex: none;
+  padding: 6px 10px;
+  background: #ffd400;
+  color: #1a1a1a;
+  font-weight: 700;
+  font-size: 12px;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
 .resizer {
   position: relative;
   width: 0;

@@ -79,6 +79,8 @@ export interface StartedSetup {
   memoryFromAdditionalDirectories: boolean
   /** Top-level keys of the `settings` object. */
   settingsKeys: string[]
+  /** Names (sorted, never values) of the env the run was given. */
+  envNames: string[]
 }
 
 export function describeStart(options: Options): Omit<StartedSetup, 'sessionId'> {
@@ -91,7 +93,8 @@ export function describeStart(options: Options): Omit<StartedSetup, 'sessionId'>
     mcpServers: Object.keys(options.mcpServers ?? {}),
     additionalDirectories: [...(options.additionalDirectories ?? [])],
     memoryFromAdditionalDirectories: options.env?.['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD'] === '1',
-    settingsKeys: typeof settings === 'object' && settings !== null ? Object.keys(settings) : []
+    settingsKeys: typeof settings === 'object' && settings !== null ? Object.keys(settings) : [],
+    envNames: Object.keys(options.env ?? {}).sort()
   }
 }
 

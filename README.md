@@ -239,6 +239,25 @@ npm run typecheck
 npm run app        # unsigned dist/mac-arm64/Claunes Agents.app
 ```
 
+Build a copy beside a running app (self-hosting, never touches `dist/` or `dist-next/`):
+
+```sh
+scripts/build-app-copy.sh            # Developer ID signed, into builds/<YYYYMMDD-HHMMSS>/mac-arm64/
+scripts/build-app-copy.sh --adhoc    # ad-hoc signed, no keychain needed
+```
+
+It prints the `open` command for the new copy, refuses to build into a folder a copy runs from, retries the
+electron-builder step up to 3 times (the Electron download sometimes answers 504), keeps the newest 3 builds and moves older
+ones to the Trash through Finder. `builds/` is ignored by git. Switch builds by quitting the running app and opening the new
+one; sessions resume.
+
+**Test copies.** A copy started with `CLAUNES_TEST_COPY=1` (`scripts/smoke.sh` does this) or `CLAUNES_FAKE_SDK=1` titles its
+window "Claunes Agents — TEST COPY" and shows a yellow banner "Test copy — not your real app" at the top of the sidebar, so it
+is never mistaken for the real app. `scripts/smoke.sh` also hides the window and stops only its own pid; `SMOKE_APP=<path to
+.app>` launches a copy built by `build-app-copy.sh` instead of building `dist/`. Every session Claunes starts carries
+`CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP=<running .app>` so a session knows it runs inside the app it is changing
+(`CLAUDE.md`, "Working on Claunes from inside Claunes").
+
 Signed build, notarized when credentials are given:
 
 ```sh
@@ -250,7 +269,7 @@ Pushing tag `v$(cat VERSION)` builds a GitHub release. It needs these repository
 
 ## Docs
 
-- `docs/HANDOFF.md`: where the MVP stands, what to do first, what was not verified.
+- `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
 - `DECISIONS.md`: every decision and the spike results.
 - `docs/SDK-FACTS.md`: verified Agent SDK, CLI and config-file facts.
 - `docs/slices/`: the development slices, their waves and status; `.claude/skills/claunes-slice` is how one gets done.

@@ -125,9 +125,12 @@ describe('dev fake SDK', () => {
         mcpServers: ['alpha'],
         additionalDirectories: ['/tmp/claunes-test/profiles/p1/setup'],
         memoryFromAdditionalDirectories: true,
-        settingsKeys: ['outputStyle']
+        settingsKeys: ['outputStyle'],
+        envNames: expect.arrayContaining(['CLAUDE_CONFIG_DIR', 'CLAUNES_AGENTS_SESSION', 'CLAUNES_AGENTS_APP'])
       }
     ])
+    // Names only: the values of the env never reach the debug record.
+    expect(JSON.stringify(sdk.started)).not.toContain(process.execPath)
     expect(JSON.stringify(sdk.started)).not.toContain('secret-value')
   })
 })

@@ -1,16 +1,39 @@
 #!/bin/zsh
-# Builds the unsigned app, launches it with a remote debugging port, prints the window text, quits.
-# Usage: scripts/smoke.sh [port]   (set SMOKE_KEEP=1 to leave the app running for manual clicking)
+# Launches a TEST COPY of the app with a remote debugging port, hides its window, prints the window text, quits.
+# Usage: CLAUNES_HOME=$(mktemp -d) scripts/smoke.sh [port]   (SMOKE_KEEP=1 leaves the app running for the debugging protocol)
+#   SMOKE_APP="<path to a Claunes Agents.app>"   launch that bundle (for example from scripts/build-app-copy.sh) instead of
+#                                               building dist/ with `npm run app`.
+# Always: own --user-data-dir in scratch and CLAUNES_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
+# window is hidden, and only this script's own pid is ever killed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${1:-9333}
 cd "$ROOT"
-npm run app >/dev/null 2>&1
-APP="$ROOT/dist/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents"
+if [ -n "${SMOKE_APP:-}" ]; then
+  BUNDLE=$SMOKE_APP
+else
+  npm run app >/dev/null 2>&1
+  BUNDLE="$ROOT/dist/mac-arm64/Claunes Agents.app"
+fi
+APP="$BUNDLE/Contents/MacOS/Claunes Agents"
 # Own Chromium data folder: never share it with a real copy of the app that may be running.
 USER_DATA="${CLAUNES_HOME:?set CLAUNES_HOME to a scratch folder}/electron-user-data"
-"$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>&1 &
+CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>&1 &
 PID=$!
-sleep 6
+
+# Hide the window (System Events, by this pid only). The window appears a moment after launch, so retry for up to 10 seconds.
+hidden=0
+for ((i = 0; i < 20; i++)); do
+  kill -0 "$PID" 2>/dev/null || break
+  if [ "$(osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $PID) to false" \
+        -e "tell application \"System Events\" to get visible of (first process whose unix id is $PID)" 2>/dev/null || true)" = "false" ]; then
+    hidden=1
+    break
+  fi
+  sleep 0.5
+done
+[ "$hidden" = "1" ] || echo "warning: could not hide the window of pid $PID (System Events); it shows the TEST COPY banner" >&2
+
+sleep 3
 node scripts/read-window.mjs "$PORT"
-if [ "${SMOKE_KEEP:-0}" = "1" ]; then echo "app left running, pid $PID"; else kill $PID; fi
+if [ "${SMOKE_KEEP:-0}" = "1" ]; then echo "app left running, pid $PID"; else kill "$PID"; fi

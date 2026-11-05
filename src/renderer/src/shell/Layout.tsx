@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { Sidebar } from './Sidebar'
 import { SIDEBAR_STORAGE_KEY, clampSidebarWidth, parseSidebarWidth } from './sidebarWidth'
 
@@ -51,6 +52,11 @@ export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element 
     <div className="shell" style={{ ['--sidebar-width' as string]: `${width}px` }}>
       <aside className="sidebar">
         <div className="drag-strip" />
+        {testCopyFromSearch(window.location.search) ? (
+          <div className="test-copy-banner" role="status">
+            {TEST_COPY_BANNER}
+          </div>
+        ) : null}
         <Sidebar top={top} tree={tree} />
       </aside>
       <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />

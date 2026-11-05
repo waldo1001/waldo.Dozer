@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCRUBBED_ENV_NAMES, assertScrubbed, buildSessionEnv, sessionSettingsOverride } from '../src/main/profiles/env'
+import { SCRUBBED_ENV_NAMES, SESSION_MARKER_APP, SESSION_MARKER_ENV, appBundleOf, assertScrubbed, buildSessionEnv, sessionSettingsOverride } from '../src/main/profiles/env'
 
 const base: NodeJS.ProcessEnv = {
   HOME: '/Users/t',
@@ -39,6 +39,19 @@ describe('buildSessionEnv', () => {
     expect(buildSessionEnv({ base: { ...base, CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }, configDir: '/c' })).not.toHaveProperty('CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD')
     expect(buildSessionEnv({ base, configDir: '/c', memoryFromAdditionalDirectories: true })['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD']).toBe('1')
   })
+  it('marks every session as started by Claunes, with the absolute path of the running app bundle', () => {
+    const marked = buildSessionEnv({ base, configDir: '/c', appBundlePath: '/Users/t/builds/20261105-101500/mac-arm64/Claunes Agents.app' })
+    expect(marked['CLAUNES_AGENTS_SESSION']).toBe('1')
+    expect(marked['CLAUNES_AGENTS_APP']).toBe('/Users/t/builds/20261105-101500/mac-arm64/Claunes Agents.app')
+    expect(SESSION_MARKER_ENV).toBe('CLAUNES_AGENTS_SESSION')
+    expect(SESSION_MARKER_APP).toBe('CLAUNES_AGENTS_APP')
+  })
+  it('derives the bundle from the running executable when none is given, and never takes the markers from the parent', () => {
+    const stale = buildSessionEnv({ base: { ...base, CLAUNES_AGENTS_SESSION: '0', CLAUNES_AGENTS_APP: '/stale/Old.app' }, configDir: '/c' })
+    expect(stale['CLAUNES_AGENTS_SESSION']).toBe('1')
+    expect(stale['CLAUNES_AGENTS_APP']).toBe(appBundleOf(process.execPath))
+    expect(stale['CLAUNES_AGENTS_APP']).not.toBe('/stale/Old.app')
+  })
   it('prefers the login shell PATH', () => {
     expect(buildSessionEnv({ base, configDir: '/c', loginShellPath: '/opt/homebrew/bin:/usr/bin' })['PATH']).toBe('/opt/homebrew/bin:/usr/bin')
   })
@@ -54,6 +67,9 @@ describe('assertScrubbed', () => {
     expect(() => assertScrubbed({ CLAUDE_CODE_ADDITIONAL_DIRECTORIES: '1' })).toThrow(/CLAUDE_CODE_ADDITIONAL_DIRECTORIES/)
     expect(() => assertScrubbed({ CLAUDE_CODE_ENTRYPOINT: 'cli' })).toThrow()
   })
+  it('lets the two Claunes markers pass', () => {
+    expect(() => assertScrubbed({ CLAUNES_AGENTS_SESSION: '1', CLAUNES_AGENTS_APP: '/Applications/Claunes Agents.app' })).not.toThrow()
+  })
   it('accepts a clean env with the config dir', () => {
     expect(assertScrubbed({ HOME: '/h', CLAUDE_CONFIG_DIR: '/c' })).toEqual({ HOME: '/h', CLAUDE_CONFIG_DIR: '/c' })
   })
@@ -65,5 +81,17 @@ describe('sessionSettingsOverride', () => {
   })
   it('passes nothing when telemetry is on', () => {
     expect(sessionSettingsOverride({ telemetryEnabled: true })).toBeUndefined()
+  })
+})
+
+describe('appBundleOf', () => {
+  it('cuts the executable path back to the .app bundle', () => {
+    expect(appBundleOf('/Users/t/dist-next/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents')).toBe('/Users/t/dist-next/mac-arm64/Claunes Agents.app')
+  })
+  it('takes the outermost bundle, not a helper app inside it', () => {
+    expect(appBundleOf('/A/Claunes Agents.app/Contents/Frameworks/Claunes Agents Helper.app/Contents/MacOS/Claunes Agents Helper')).toBe('/A/Claunes Agents.app')
+  })
+  it('falls back to the executable path itself outside a bundle', () => {
+    expect(appBundleOf('/usr/local/bin/node')).toBe('/usr/local/bin/node')
   })
 })
