@@ -10,6 +10,7 @@ import { PlanCard } from './pickers/PlanCard'
 import { QuestionCard } from './QuestionCard'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { ToolJumpContext } from './toolJump'
+import { UserText } from './UserText'
 
 interface Props {
   view: ChatView
@@ -45,7 +46,7 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
               })}
             </ul>
           )}
-          {item.text && <div className="user-text">{item.text}</div>}
+          {item.text && <UserText text={item.text} />}
         </div>
       )
     case 'assistant':
