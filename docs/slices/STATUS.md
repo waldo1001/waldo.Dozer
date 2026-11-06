@@ -57,3 +57,5 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 41 Clean copy keeps visible whitespace | done | Released spec `41-clean-copy-visible-whitespace.md` (decisions 264-267): spaces inside formatting and non-breaking spaces stay; ranges inside hidden content write nothing. Renderer only. |
 | 42a Slash command menu: main process | done | Released spec `42-slash-command-menu.md` (decisions 268-290): list of what `/` can run (list-only process, memory cache), `/clear` refused, restored chats show commands and their output. |
 | 42b Slash command menu: the menu | done (see git log: Slice 42b; manual M1 by waldo, not blocking) | `42-slash-command-menu.md`, after 42a: menu in the composer. Manual M1 by waldo, not blocking. |
+| 43a Backtick formatting: parser and sent message | todo | Released spec `43-backtick-formatting.md` (decisions 295-312): pure parser, the user's inline code and code blocks in the chat. |
+| 43b Backtick formatting: composer | todo | `43-backtick-formatting.md`, after 43a: mirror behind the textarea, Enter in a block, hint. |
