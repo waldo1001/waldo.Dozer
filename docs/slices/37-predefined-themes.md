@@ -333,7 +333,7 @@ V='getComputedStyle(document.documentElement)'
 Stop only this script's pid. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 **Manual steps for waldo** (after each landing, not blocking)
-- M1 (P29, after 37c): on a visible test copy (`open -n --env CLAUNES_HOME=<scratch> --env CLAUNES_TEST_COPY=1 "<bundle>" --args --user-data-dir=<scratch>/electron-user-data`: a plain `open` passes no environment and is not a test copy; yellow banner showing): The Matrix, Home screen, focused. In Activity Monitor, the Claunes Agents Helper (Renderer) averages at most 5 % of one core over 60 s. Over budget comes back as a fix.
+- M1 (P29, after 37c): on a visible test copy (`open -n --env CLAUNES_HOME=<scratch> --env CLAUNES_TEST_COPY=1 "<bundle>" --args --user-data-dir=<scratch>/electron-user-data`, to run from Terminal; yellow banner showing): The Matrix, Home screen, focused. In Activity Monitor, the Claunes Agents Helper (Renderer) averages at most 5 % of one core over 60 s. Over budget comes back as a fix.
 - M2 (after 37c): rain moves, stops when the window loses focus and with macOS Reduce motion, and the checkbox stops rain, grid and sweep.
 - M3 (after 37a): flip macOS light and dark with `System` selected: the app, an open terminal and the native window background follow. No light flash when opening with a dark theme.
 - M4 (after 37b): look at each theme once and say which palette to change. A hex change is one edit, and the contrast test guards it.

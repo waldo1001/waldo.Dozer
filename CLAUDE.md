@@ -44,7 +44,7 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
   pulls files from under it. `scripts/release.sh` and `npm run app` write `dist/`, so they are not for the running app either.
 - Build a new copy with `scripts/build-app-copy.sh` (add `--adhoc` when no Developer ID is needed). It writes to a new
   folder `builds/<YYYYMMDD-HHMMSS>/`, refuses to write beside a running copy, keeps the newest 3 builds and moves older ones
-  to the Trash. Tell waldo the `open` command it prints. He switches by quitting and reopening; your session resumes.
+  to the Trash. Tell waldo the `open` command it prints, to run from Terminal, Finder or Dock, not from a Claunes tab. He switches by quitting and reopening; your session resumes.
 - Terminal tab shells (slice 24) are children of the app: quitting it ends them, and they run on the session's account dir with credentials scrubbed.
 - `scripts/deploy.sh` installs a release into `/Applications`; from inside a session it stages and tells waldo to quit and reopen; it never quits or kills the app.
 - Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`

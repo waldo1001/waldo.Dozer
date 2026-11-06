@@ -50,8 +50,8 @@ config dir `~/.claunes/accounts/<id>/claude` (created empty; `claude` itself wri
   the latter only while `CLAUNES_HOME` is unset. `sessions` and `archive_files` have an `account_id` column (migration 003);
   `archive.search({ accountIds })` filters by it and hits carry `accountId`. The cleanupPeriodDays offer (decision 31) is retired:
   `cleanupOffers()` is always empty.
-Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run app`, launch the built app with `--remote-debugging-port=9365
---user-data-dir=$CLAUNES_HOME/electron-user-data`, and in its DevTools run `await window.claunes.accounts.create({ label: 'Test-A' })`.
+Try it: `CLAUNES_HOME=<scratch> CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9365`, and in its DevTools (port 9365) run
+`await window.claunes.accounts.create({ label: 'Test-A' })`.
 
 ## Accounts and profiles in the window (slice 14c, decisions 61 to 64, 73 to 75)
 

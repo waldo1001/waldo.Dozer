@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -29,11 +29,11 @@ function scratch(): string {
 }
 
 // A fake bundle whose executable exits at once: the script's launch part has nothing to drive.
-function fakeBundle(root: string): string {
+function fakeBundle(root: string, script = '#!/bin/sh\nexit 0\n'): string {
   const bundle = join(root, 'Fake.app')
   mkdirSync(join(bundle, 'Contents', 'MacOS'), { recursive: true })
   const exe = join(bundle, 'Contents', 'MacOS', 'Claunes Agents')
-  writeFileSync(exe, '#!/bin/sh\nexit 0\n')
+  writeFileSync(exe, script)
   chmodSync(exe, 0o755)
   return bundle
 }
@@ -75,6 +75,15 @@ describe('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
     }
   })
 
+  it('T12 a --user-data-dir that only starts like the right one is not stopped', () => {
+    const root = scratch()
+    const home = join(root, 'home')
+    const pid = target(join(home, 'electron-user-data-old'))
+    const r = smoke({ CLAUNES_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    expect(r.status).toBe(2)
+    expect(alive(pid)).toBe(true)
+  })
+
   it('T13 a pid that is not whole digits is refused', () => {
     const root = scratch()
     const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: 'abc' })
@@ -85,6 +94,7 @@ describe('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
     const root = scratch()
     const home = join(root, 'home')
     const pid = target(join(home, 'electron-user-data'))
+    expect(alive(pid)).toBe(true)
     smoke({ CLAUNES_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(alive(pid)).toBe(false)
   })
@@ -95,5 +105,32 @@ describe('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
     const r = smoke({ SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(r.status).not.toBe(0)
     expect(alive(pid)).toBe(true)
+  })
+
+  it('T15a a real folder is refused before anything is created or stopped', () => {
+    const root = scratch()
+    const pid = target(join(root, '.claunes', 'electron-user-data'))
+    const r = smoke({ HOME: root, CLAUNES_HOME: join(root, '.claunes'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain('overlaps a real folder')
+    expect(existsSync(join(root, '.claunes'))).toBe(false)
+    expect(alive(pid)).toBe(true)
+
+    mkdirSync(join(root, '.claude'))
+    symlinkSync(join(root, '.claude'), join(root, 'l'))
+    const link = smoke({ HOME: root, CLAUNES_HOME: join(root, 'l', 'new'), SMOKE_APP: fakeBundle(root) })
+    expect(link.status).toBe(2)
+    expect(link.stderr).toContain('overlaps a real folder')
+    expect(existsSync(join(root, '.claude', 'new'))).toBe(false)
+  })
+
+  it('T15b a refusal of the app reaches the reader and its exit code is passed on', () => {
+    const root = scratch()
+    const bundle = fakeBundle(root, '#!/bin/sh\necho "Refused: x" >&2\nexit 78\n')
+    const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: bundle })
+    expect(r.status).toBe(78)
+    expect(r.stderr).toContain('Refused: x')
+    expect(r.stderr).toContain('the app exited at once with code 78')
+    expect(r.stderr).not.toContain('could not hide')
   })
 })

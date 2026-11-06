@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
@@ -26,11 +25,11 @@ import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { sweepRunFiles } from './setups/runFiles'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
-import { homeRefusal } from './platform/homeGuard'
+import { homeRefusal, loginHomes } from './platform/homeGuard'
 
 // Slice 40: a test copy or an agent session without a safe CLAUNES_HOME must not run on the real data. This is the first statement
 // of the module body: neither the single-instance lock nor main() runs when it refuses.
-const refusal = homeRefusal(process.env, homedir())
+const refusal = homeRefusal(process.env, loginHomes())
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()

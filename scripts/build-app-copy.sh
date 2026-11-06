@@ -112,3 +112,4 @@ prune
 echo
 echo "Open the new copy (quit the running app first; your sessions resume):"
 echo "  open \"$APP\""
+echo "Open it from Terminal, Finder or Dock: from a Claunes terminal tab it refuses to start without a window (P7)."

@@ -6,7 +6,7 @@
 # Restart a copy on the same home: CLAUNES_HOME=<same scratch> SMOKE_RESTART=<pid> SMOKE_APP=... scripts/smoke.sh <port>
 #   SMOKE_RESTART=<pid> stops that pid first, only when its command line holds this home's --user-data-dir (slice 40).
 # Always: own --user-data-dir in scratch and CLAUNES_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
-# window is hidden, and only this script's own pid is ever killed.
+# window is hidden, and only this script's own pid, or the one named in SMOKE_RESTART after its check, is ever killed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${1:-9333}
@@ -21,14 +21,33 @@ APP="$BUNDLE/Contents/MacOS/Claunes Agents"
 # Own Chromium data folder: never share it with a real copy of the app that may be running.
 USER_DATA="${CLAUNES_HOME:?set CLAUNES_HOME to a scratch folder}/electron-user-data"
 
-# Restart mode (slice 40): stop an earlier copy on this same home, never anything else. The ps output is never printed:
-# command lines of sessions can hold secrets.
+# Slice 40: refuse a real folder before anything is created. CLAUNES_HOME and the real folders are resolved (symbolic links
+# included, also for a leaf that does not exist yet) and compared lowercased, whole path segments only.
+REAL_LOGIN_HOME=$(eval "echo ~$(id -un)")
+SMOKE_VALUE=${(L)CLAUNES_HOME:A}
+for base in "${HOME:-}" "$REAL_LOGIN_HOME"; do
+  [ -n "$base" ] || continue
+  for name in .claunes .claude .clauth; do
+    real="$base/$name"
+    real=${(L)real:A}
+    if [[ "$SMOKE_VALUE" == "$real" || "$SMOKE_VALUE" == "$real"/* || "$real" == "$SMOKE_VALUE"/* || "$SMOKE_VALUE" == "/" ]]; then
+      echo "smoke: CLAUNES_HOME overlaps a real folder; nothing started" >&2
+      exit 2
+    fi
+  done
+done
+
+# Restart mode (slice 40): stop an earlier copy on this same home, never anything else. The whole argument must match, not a
+# substring, and the ps output is never printed: command lines of sessions can hold secrets.
 if [ -n "${SMOKE_RESTART:-}" ]; then
   RPID=$SMOKE_RESTART
-  if [[ "$RPID" != <-> ]] || ! ps -o command= -p "$RPID" 2>/dev/null | grep -qF -e "--user-data-dir=$USER_DATA"; then
+  cmd=""
+  if [[ "$RPID" == <-> ]]; then cmd=$(ps -o command= -p "$RPID" 2>/dev/null || true); fi
+  if [[ "$RPID" != <-> || " $cmd " != *" --user-data-dir=$USER_DATA "* ]]; then
     echo "smoke: pid $RPID is not a test copy on this CLAUNES_HOME; nothing stopped" >&2
     exit 2
   fi
+  cmd=""
   kill "$RPID" 2>/dev/null || true
   for ((i = 0; i < 20; i++)); do
     kill -0 "$RPID" 2>/dev/null || break
@@ -39,7 +58,7 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
     exit 3
   fi
 fi
-CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>&1 &
+CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null &
 PID=$!
 
 # Hide the window (System Events, by this pid only). The window appears a moment after launch, so retry for up to 10 seconds.
@@ -53,7 +72,16 @@ for ((i = 0; i < 20; i++)); do
   fi
   sleep 0.5
 done
-[ "$hidden" = "1" ] || echo "warning: could not hide the window of pid $PID (System Events); it shows the TEST COPY banner" >&2
+# The app's stderr is not hidden: a refusal (exit code 78, slice 40) must reach the reader. An app that has already exited is
+# reported with its code, and a non-zero code is passed on before anything is read from it.
+if ! kill -0 "$PID" 2>/dev/null; then
+  code=0
+  wait "$PID" || code=$?
+  echo "smoke: the app exited at once with code $code" >&2
+  [ "$code" = "0" ] || exit "$code"
+elif [ "$hidden" != "1" ]; then
+  echo "warning: could not hide the window of pid $PID (System Events); it shows the TEST COPY banner" >&2
+fi
 
 sleep 3
 node scripts/read-window.mjs "$PORT"

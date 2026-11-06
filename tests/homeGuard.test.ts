@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { homeRefusal } from '../src/main/platform/homeGuard'
+import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
 
-const HOME = '/h'
+const HOME = ['/h']
 const same = (p: string): string => p
 const tc = (home: string | undefined) => ({ CLAUNES_TEST_COPY: '1', CLAUNES_HOME: home })
 
@@ -61,15 +62,66 @@ describe('homeRefusal (slice 40)', () => {
     expect(homeRefusal(tc('/h/./.claunes/../.claunes'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.claunes')
   })
 
+  it('T9a a missing leaf under a link is resolved through the link', () => {
+    const real = (p: string): string => {
+      if (p === '/x/link') return '/h/.claunes'
+      if (p === '/x' || p === '/') return p
+      throw new Error('ENOENT')
+    }
+    expect(homeRefusal(tc('/x/link/new'), HOME, real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
+  })
+
+  it('T9b /tmp against /private/tmp compares equal', () => {
+    const real = (p: string): string => {
+      if (p === '/') return '/'
+      if (p === '/tmp') return '/private/tmp'
+      throw new Error('ENOENT')
+    }
+    expect(homeRefusal(tc('/tmp/ref'), ['/tmp/ref/fake'], real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
+  })
+
+  it('T9c a home that is a link and a value that is its target', () => {
+    const real = (p: string): string => {
+      if (p === '/') return '/'
+      if (p === '/sym') return '/real'
+      if (p === '/real') return '/real'
+      throw new Error('ENOENT')
+    }
+    expect(homeRefusal(tc('/real/.claunes/x'), ['/sym'], real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
+  })
+
+  it('T9d every login home counts', () => {
+    expect(homeRefusal(tc('/h/.claude'), ['/scratch', '/h'], same)).toBe('CLAUNES_HOME overlaps ~/.claude')
+    expect(homeRefusal(tc('/tmp/x'), ['/scratch', '/h'], same)).toBeNull()
+  })
+
+  it('T9e loginHomes holds no empty value, no duplicate, and the passwd home', () => {
+    const homes = loginHomes()
+    expect(homes.every((h) => h !== '')).toBe(true)
+    expect(new Set(homes).size).toBe(homes.length)
+    expect(homes).toContain(userInfo().homedir)
+  })
+
   it('the default realpath copes with a folder that does not exist yet', () => {
-    expect(homeRefusal(tc('/tmp/claunes-40-does-not-exist/x'), '/nonexistent-home')).toBeNull()
+    expect(homeRefusal(tc('/tmp/claunes-40-does-not-exist/x'), ['/nonexistent-home'])).toBeNull()
+  })
+
+  it('the default realpath resolves a real link above a missing leaf', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'claunes-guard-'))
+    try {
+      mkdirSync(join(dir, '.claude'))
+      symlinkSync(join(dir, '.claude'), join(dir, 'l'))
+      expect(homeRefusal(tc(join(dir, 'l', 'new')), [dir])).toBe('CLAUNES_HOME overlaps ~/.claude')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
 describe('src/main/index.ts (slice 40)', () => {
   const src = readFileSync(resolve(__dirname, '../src/main/index.ts'), 'utf8')
 
-  it('T11 the guard is the first statement and refuses with exit 78 and the literal line', () => {
+  it('T11 the guard comes before the lock and the first use of the test-copy flag, and refuses with exit 78 and the literal line', () => {
     const guard = src.indexOf('homeRefusal(process.env')
     expect(guard).toBeGreaterThan(-1)
     expect(guard).toBeLessThan(src.indexOf('const testCopy'))
