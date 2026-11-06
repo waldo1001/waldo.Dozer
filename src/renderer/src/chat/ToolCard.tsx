@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { ReactNode } from 'react'
+import { pathFromToolInput } from '../../../shared/chatPaths'
 import type { ViewBlock } from './model'
+import { OpenPathContext } from './openPath'
 import { editPairs } from './summary'
 import { toolCardHead } from './toolCardHead'
 
@@ -39,6 +41,8 @@ function EditColumns({ name, input }: { name: string; input: Record<string, unkn
  */
 export function ToolCard({ block, live, children }: { block: ToolBlock; live: boolean; children?: ReactNode }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const openPath = useContext(OpenPathContext)
+  const filePath = openPath ? pathFromToolInput(block.name, block.input) : null
   const head = toolCardHead(block.name, block.input)
   const state = block.result === null ? (live ? 'running' : 'unknown') : block.result.isError ? 'error' : 'ok'
   const hasEdits = editPairs(block.name, block.input).length > 0
@@ -48,7 +52,29 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
       <button type="button" className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="chevron" aria-hidden="true" />
         <span className="tool-name">{head.name}</span>
-        <span className="tool-summary">{head.summary}</span>
+        {openPath && filePath ? (
+          // Slice 17b: a button inside the head button is invalid HTML, so the path is a span with role button (P-3). Stops the click so the card does not toggle.
+          <span
+            className="tool-summary tool-path"
+            role="button"
+            tabIndex={0}
+            title="Show in the Files tab"
+            onClick={(event) => {
+              event.stopPropagation()
+              openPath({ path: filePath, line: null })
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              openPath({ path: filePath, line: null })
+            }}
+          >
+            {head.summary}
+          </span>
+        ) : (
+          <span className="tool-summary">{head.summary}</span>
+        )}
         {steps > 0 && <span className="tool-steps">{steps === 1 ? '1 step' : `${steps} steps`}</span>}
         <span className={`tool-dot ${state}`} role="img" aria-label={state === 'error' ? 'Failed' : state === 'running' ? 'Running' : 'Done'} />
       </button>

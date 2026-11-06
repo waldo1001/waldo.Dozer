@@ -569,6 +569,20 @@ export interface ClaunesApi {
     resize(sessionId: SessionId, cols: number, rows: number): Promise<void>
     restart(sessionId: SessionId): Promise<TerminalSnapshot>
   }
+  /** Slice 17b (decisions 133-137, 152-154): the project's files for the right panel. Main validates every path against the project and the session's chat paths. */
+  files: {
+    list(sessionId: SessionId, dir: string): Promise<FileListing>
+    read(sessionId: SessionId, path: string): Promise<FilePreview>
+    /** Decision 135: refuses a file that runs when opened. */
+    open(sessionId: SessionId, path: string): Promise<void>
+    reveal(sessionId: SessionId, path: string): Promise<void>
+    /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
+    watch(sessionId: SessionId, path: string | null): Promise<void>
+  }
+  /** Slice 17b: the Environment section. Slice 17c adds the other methods of this group. */
+  panel: {
+    environment(id: SessionId): Promise<SessionEnvironment>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -590,6 +604,42 @@ export interface ClaunesEvents {
   /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
   'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }
+  /** Slice 17b (decision 152): the previewed file of this session changed or went away. */
+  'files:changed': { sessionId: SessionId; path: string; deleted: boolean }
+}
+
+/** Slice 17b. `path` is absolute. */
+export interface FileEntry {
+  name: string
+  path: string
+  kind: 'file' | 'dir' | 'link'
+  size: number | null
+  /** Decision 136: a location the panel never shows. */
+  locked: boolean
+}
+export interface FileListing {
+  /** At most 5,000, folders first, then by name. */
+  entries: FileEntry[]
+  truncated: boolean
+  /** All entries in the folder (more than `entries.length` when `truncated`). Add-only, slice 17b P-1. */
+  total: number
+}
+interface PreviewBase {
+  /** The resolved absolute path (not the real path of a link). */
+  path: string
+  size: number | null
+  outsideProject: boolean
+  /** Decision 135: false for a file that would run when opened. */
+  openable: boolean
+  openRefusedReason: string | null
+}
+export type FilePreview =
+  | (PreviewBase & { kind: 'text'; text: string; truncated: boolean; language: string | null })
+  | (PreviewBase & { kind: 'image'; dataUrl: string })
+  | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' })
+export interface SessionEnvironment {
+  projectPath: string
+  branch: string | null
 }
 
 export interface TerminalSnapshot {

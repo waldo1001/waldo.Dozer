@@ -42,3 +42,235 @@
   flex: 1;
   min-height: 0;
 }
+
+.panel-pane {
+  height: 100%;
+}
+.panel-pane[hidden] {
+  display: none;
+}
+
+/* Overview tab (slice 17b) */
+.panel-overview {
+  height: 100%;
+  overflow: auto;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+.po-section > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.po-env {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 6px 0;
+}
+.po-env dt {
+  color: var(--muted);
+}
+.po-env dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+.po-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.po-button {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.po-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.po-button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.po-error {
+  color: #b3261e;
+  font-size: 12px;
+}
+
+/* Files tab (slice 17b) */
+.fp {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12.5px;
+}
+.fp-head,
+.fp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.fp-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.fp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.fp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.fp-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.fp-row.locked {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.fp-caret {
+  flex: none;
+  width: 10px;
+  color: var(--muted);
+}
+.fp-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fp-note {
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.fp-error {
+  color: #b3261e;
+}
+.fp-banner {
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.fp-code {
+  margin: 0;
+  padding: 8px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  counter-reset: line;
+  tab-size: 4;
+}
+.fp-code .ln {
+  display: block;
+  padding: 0 10px 0 52px;
+  position: relative;
+  white-space: pre;
+}
+.fp-code .ln::before {
+  counter-increment: line;
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 40px;
+  text-align: right;
+  color: var(--muted);
+}
+.fp-code .ln.hl {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.fp-md {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.fp-md pre {
+  overflow: auto;
+}
+.fp-image {
+  display: block;
+  max-width: 100%;
+  margin: 8px auto;
+}
+.fp-code .hljs-comment,
+.fp-code .hljs-quote {
+  color: #6a737d;
+}
+.fp-code .hljs-keyword,
+.fp-code .hljs-doctag,
+.fp-code .hljs-type,
+.fp-code .hljs-selector-tag {
+  color: #d73a49;
+}
+.fp-code .hljs-string,
+.fp-code .hljs-regexp,
+.fp-code .hljs-attr,
+.fp-code .hljs-attribute {
+  color: #0a7e4f;
+}
+.fp-code .hljs-number,
+.fp-code .hljs-literal,
+.fp-code .hljs-built_in {
+  color: #005cc5;
+}
+.fp-code .hljs-title,
+.fp-code .hljs-section,
+.fp-code .hljs-name {
+  color: #6f42c1;
+}
+@media (prefers-color-scheme: dark) {
+  .fp-code .hljs-keyword,
+  .fp-code .hljs-doctag,
+  .fp-code .hljs-type,
+  .fp-code .hljs-selector-tag {
+    color: #ff7b72;
+  }
+  .fp-code .hljs-string,
+  .fp-code .hljs-regexp,
+  .fp-code .hljs-attr,
+  .fp-code .hljs-attribute {
+    color: #7ee787;
+  }
+  .fp-code .hljs-number,
+  .fp-code .hljs-literal,
+  .fp-code .hljs-built_in {
+    color: #79c0ff;
+  }
+  .fp-code .hljs-title,
+  .fp-code .hljs-section,
+  .fp-code .hljs-name {
+    color: #d2a8ff;
+  }
+}

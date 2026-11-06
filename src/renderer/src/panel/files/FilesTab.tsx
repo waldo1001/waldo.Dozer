@@ -1,0 +1,303 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import hljs from 'highlight.js/lib/common'
+import type { PathRef } from '../../../../shared/chatPaths'
+import type { FileEntry, FileListing, FilePreview, SessionId } from '../../../../shared/contracts'
+import { Markdown } from '../../chat/Markdown'
+import { api } from '../../lib/api'
+import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
+
+export interface FilesTabProps {
+  sessionId: SessionId
+  projectPath: string
+  /** False while another tab shows: the tab stays mounted (P22) but fetches nothing. */
+  active: boolean
+  /** A path clicked in the chat; opens when `seq` changes, also on mount. */
+  target: { ref: PathRef; seq: number } | null
+}
+
+type Listing = FileListing | { error: string }
+
+interface PreviewState {
+  /** Bumped per open, so a late answer for an earlier one is dropped. */
+  token: number
+  /** What was asked for (unresolved when it came from the chat). */
+  asked: string
+  line: number | null
+  data: FilePreview | null
+  error: string | null
+  deleted: boolean
+}
+
+const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+const MAX_HIGHLIGHT_CHARS = 500_000
+
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** One `<span class="ln" id="L<n>">` per line; highlight.js escapes the text itself, so this HTML holds no raw file content. */
+function linesHtml(text: string, language: string | null): string {
+  const highlighted = language && text.length <= MAX_HIGHLIGHT_CHARS && hljs.getLanguage(language) ? hljs.highlight(text, { language, ignoreIllegals: true }).value : escapeHtml(text)
+  return splitHighlightedLines(highlighted)
+    .map((line, i) => `<span class="ln" id="L${i + 1}">${line}\n</span>`)
+    .join('')
+}
+
+/** The Files tab (slice 17b, decisions 133-137, 152, 153): a project tree, a read-only preview, Open and Reveal. */
+export function FilesTab({ sessionId, projectPath, active, target }: FilesTabProps): React.JSX.Element {
+  const [listings, setListings] = useState<Record<string, Listing>>({})
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [preview, setPreview] = useState<PreviewState | null>(null)
+  const [showSource, setShowSource] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const expandedRef = useRef(expanded)
+  expandedRef.current = expanded
+  const previewRef = useRef(preview)
+  previewRef.current = preview
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const tokens = useRef(0)
+  const handledSeq = useRef(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const scrolledFor = useRef(0)
+
+  const loadDir = useCallback(
+    (dir: string): void => {
+      void api.files
+        .list(sessionId, dir)
+        .then((listing) => setListings((current) => ({ ...current, [dir]: listing })))
+        .catch((e) => setListings((current) => ({ ...current, [dir]: { error: message(e) } })))
+    },
+    [sessionId]
+  )
+
+  const readPreview = useCallback(
+    (state: PreviewState, keepScroll: boolean): void => {
+      const top = keepScroll ? scrollRef.current?.scrollTop : undefined
+      void api.files
+        .read(sessionId, state.asked)
+        .then((data) => {
+          if (previewRef.current?.token !== state.token) return
+          setPreview((current) => (current && current.token === state.token ? { ...current, data, error: null, deleted: false } : current))
+          if (top !== undefined) requestAnimationFrame(() => scrollRef.current && (scrollRef.current.scrollTop = top))
+          const gone = data.kind === 'none' && data.reason === 'missing'
+          void api.files.watch(sessionId, gone ? null : data.path).catch(() => undefined)
+        })
+        .catch((e) => {
+          if (previewRef.current?.token !== state.token) return
+          setPreview((current) => (current && current.token === state.token ? { ...current, data: null, error: message(e) } : current))
+          void api.files.watch(sessionId, null).catch(() => undefined)
+        })
+    },
+    [sessionId]
+  )
+
+  const openPreview = useCallback(
+    (path: string, line: number | null): void => {
+      const state: PreviewState = { token: ++tokens.current, asked: path, line, data: null, error: null, deleted: false }
+      previewRef.current = state
+      setPreview(state)
+      setShowSource(false)
+      setActionError(null)
+      readPreview(state, false)
+    },
+    [readPreview]
+  )
+
+  const closePreview = useCallback((): void => {
+    previewRef.current = null
+    setPreview(null)
+    void api.files.watch(sessionId, null).catch(() => undefined)
+  }, [sessionId])
+
+  /** The root, every expanded folder and the open preview, once (P22: on return, a turn result, Refresh). */
+  const refresh = useCallback((): void => {
+    loadDir(projectPath)
+    for (const dir of expandedRef.current) loadDir(dir)
+    const current = previewRef.current
+    if (current) readPreview(current, true)
+  }, [loadDir, projectPath, readPreview])
+
+  useEffect(() => {
+    if (active) refresh()
+  }, [active, refresh])
+
+  useEffect(() => {
+    const off = api.on('session:event', ({ sessionId: id, event }) => {
+      if (id === sessionId && event.type === 'turn_result' && activeRef.current) refresh()
+    })
+    return off
+  }, [sessionId, refresh])
+
+  useEffect(() => {
+    const off = api.on('files:changed', ({ sessionId: id, path, deleted }) => {
+      const current = previewRef.current
+      if (id !== sessionId || !activeRef.current || !current?.data || current.data.path !== path) return
+      if (deleted) setPreview((c) => (c && c.token === current.token ? { ...c, deleted: true } : c))
+      else readPreview(current, true)
+    })
+    return off
+  }, [sessionId, readPreview])
+
+  useEffect(
+    () => () => {
+      void api.files.watch(sessionId, null).catch(() => undefined)
+    },
+    [sessionId]
+  )
+
+  useEffect(() => {
+    if (!target || !active || target.seq === handledSeq.current) return
+    handledSeq.current = target.seq
+    openPreview(target.ref.path, target.ref.line)
+  }, [target, active, openPreview])
+
+  const text = preview?.data?.kind === 'text' ? preview.data : null
+  const html = useMemo(() => (text ? linesHtml(text.text, text.language) : ''), [text?.text, text?.language])
+
+  // :line from a chat path: scroll to it once per open.
+  useLayoutEffect(() => {
+    const current = preview
+    if (!current || current.line === null || !text || scrolledFor.current === current.token) return
+    scrolledFor.current = current.token
+    const line = scrollRef.current?.querySelector<HTMLElement>(`#L${current.line}`)
+    line?.classList.add('hl')
+    line?.scrollIntoView({ block: 'center' })
+  }, [preview, text, html])
+
+  const toggleDir = (dir: string): void => {
+    const next = new Set(expanded)
+    if (next.has(dir)) next.delete(dir)
+    else {
+      next.add(dir)
+      loadDir(dir)
+    }
+    setExpanded(next)
+  }
+
+  const onEntry = (entry: FileEntry): void => {
+    if (entry.locked) return
+    if (entry.kind === 'dir') return toggleDir(entry.path)
+    if (entry.kind === 'file') return openPreview(entry.path, null)
+    // A link: its target decides. A folder lists, anything else previews.
+    if (expanded.has(entry.path)) return toggleDir(entry.path)
+    void api.files
+      .list(sessionId, entry.path)
+      .then((listing) => {
+        setListings((current) => ({ ...current, [entry.path]: listing }))
+        setExpanded((current) => new Set(current).add(entry.path))
+      })
+      .catch(() => openPreview(entry.path, null))
+  }
+
+  const act = (run: () => Promise<void>): void => {
+    setActionError(null)
+    void run().catch((e) => setActionError(message(e)))
+  }
+
+  const renderDir = (dir: string, depth: number): React.ReactNode => {
+    const listing = listings[dir]
+    if (!listing) return <div className="fp-note">Loading…</div>
+    if ('error' in listing) return <div className="fp-note fp-error">{listing.error}</div>
+    if (listing.entries.length === 0) return <div className="fp-note">Empty folder</div>
+    return (
+      <>
+        {listing.entries.map((entry) => {
+          const open = expanded.has(entry.path)
+          return (
+            <div key={entry.path}>
+              <button
+                className={`fp-row${entry.locked ? ' locked' : ''}`}
+                style={{ paddingLeft: 8 + Math.min(depth, 8) * 12 }}
+                disabled={entry.locked}
+                title={entry.locked ? 'Locked: this location is never shown' : entry.path}
+                aria-expanded={entry.kind === 'file' ? undefined : open}
+                onClick={() => onEntry(entry)}
+              >
+                <span className="fp-caret" aria-hidden="true">
+                  {entry.kind === 'file' ? '' : open ? '▾' : '▸'}
+                </span>
+                <span className="fp-name">{entry.name}</span>
+                {entry.kind === 'link' && <span className="fp-tag">link</span>}
+                {entry.locked && <span className="fp-tag">locked</span>}
+              </button>
+              {open && renderDir(entry.path, depth + 1)}
+            </div>
+          )
+        })}
+        {listing.truncated && listing.entries.length === 5000 && <div className="fp-note">{hiddenCountText(listing.entries.length, listing.total)}</div>}
+      </>
+    )
+  }
+
+  if (preview) {
+    const data = preview.data
+    const shown = data ? displayPath(data.path, projectPath, data.outsideProject) : { text: preview.asked, outside: false }
+    return (
+      <div className="fp">
+        <div className="fp-head">
+          <button className="po-button" onClick={closePreview}>
+            Back
+          </button>
+          <span className="fp-path" title={data?.path ?? preview.asked}>
+            {shown.text}
+          </span>
+          {shown.outside && <span className="fp-tag">outside project</span>}
+        </div>
+        {data && !(data.kind === 'none' && data.reason === 'missing') && (
+          <div className="fp-actions">
+            <button className="po-button" disabled={!data.openable} title={data.openRefusedReason ?? 'Open in the default app'} onClick={() => act(() => api.files.open(sessionId, data.path))}>
+              Open
+            </button>
+            <button className="po-button" onClick={() => act(() => api.files.reveal(sessionId, data.path))}>
+              Reveal
+            </button>
+            {text && isMarkdownPath(data.path) && (
+              <button className="po-button" aria-pressed={showSource} onClick={() => setShowSource(!showSource)}>
+                Source
+              </button>
+            )}
+          </div>
+        )}
+        {actionError && <div className="fp-note fp-error">{actionError}</div>}
+        {preview.deleted && <div className="fp-note fp-error">File no longer exists</div>}
+        <div className="fp-scroll" ref={scrollRef}>
+          {preview.error && <div className="fp-note fp-error">{preview.error}</div>}
+          {!data && !preview.error && <div className="fp-note">Loading…</div>}
+          {text && text.truncated && <div className="fp-banner">Truncated; open externally to see it all</div>}
+          {text && isMarkdownPath(text.path) && !showSource && (
+            <div className="fp-md">
+              <Markdown text={text.text} />
+            </div>
+          )}
+          {text && (!isMarkdownPath(text.path) || showSource) && (
+            <pre className="fp-code">
+              <code dangerouslySetInnerHTML={{ __html: html }} />
+            </pre>
+          )}
+          {data?.kind === 'image' && <img className="fp-image" src={data.dataUrl} alt={shown.text} />}
+          {data?.kind === 'none' && (
+            <div className="fp-note">
+              <div>{shown.text}</div>
+              {data.size !== null && <div>{data.size.toLocaleString('en-US')} bytes</div>}
+              <div>{data.reason === 'binary' ? 'This file is not text or a supported image, so there is no preview.' : data.reason === 'too_large' ? 'This image is larger than 10 MB, so there is no preview.' : 'This file no longer exists.'}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const root = listings[projectPath]
+  return (
+    <div className="fp">
+      <div className="fp-head">
+        <span className="fp-path" title={projectPath}>
+          {projectPath.split('/').filter(Boolean).pop() ?? projectPath}
+        </span>
+        <button className="po-button" onClick={refresh}>
+          Refresh
+        </button>
+      </div>
+      <div className="fp-scroll">{root || active ? renderDir(projectPath, 0) : null}</div>
+    </div>
+  )
+}

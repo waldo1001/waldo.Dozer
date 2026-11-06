@@ -3,8 +3,10 @@ import ReactMarkdown from 'react-markdown'
 import type { Components, Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { parsePathRef } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
 import { commandText, hasBlockedChars, isRunnableLang } from '../../../shared/runnable'
+import { OpenPathContext } from './openPath'
 import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
 
 /**
@@ -48,23 +50,82 @@ function RunnablePre({ node, children }: { node: unknown; children: React.ReactN
   )
 }
 
+/** Slice 17b: inline code that is a path (and only a live session sets the context) opens in the Files tab. Fenced blocks never do. */
+function MdCode({ className, children, ...rest }: React.ComponentProps<'code'> & { node?: unknown }): React.JSX.Element {
+  const openPath = useContext(OpenPathContext)
+  const { node: _node, ...props } = rest
+  const text = typeof children === 'string' ? children : null
+  const ref = openPath && !className && text !== null && !text.includes('\n') ? parsePathRef(text) : null
+  if (!openPath || !ref) return <code className={className} {...props}>{children}</code>
+  const open = (): void => openPath(ref)
+  return (
+    <code
+      className="md-path"
+      role="button"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        open()
+      }}
+    >
+      {children}
+    </code>
+  )
+}
+
+/** A link: http(s) leaves through the system browser; a path-like relative target opens in the Files tab when the context is set; the rest is inert. */
+function MdLink({ href, children }: { href?: string; children?: React.ReactNode }): React.JSX.Element {
+  const openPath = useContext(OpenPathContext)
+  if (isExternalHref(href)) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener" title={href}>
+        {children}
+      </a>
+    )
+  }
+  const ref = openPath && href ? parsePathRef(safeDecode(href)) : null
+  if (openPath && ref) {
+    return (
+      <a
+        href={href}
+        className="md-path"
+        rel="noreferrer noopener"
+        title={href}
+        onClick={(event) => {
+          event.preventDefault()
+          openPath(ref)
+        }}
+      >
+        {children}
+      </a>
+    )
+  }
+  return (
+    <a href={href} rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
+      {children}
+    </a>
+  )
+}
+
+function safeDecode(href: string): string {
+  try {
+    return decodeURI(href)
+  } catch {
+    return href
+  }
+}
+
 const components: Components = {
   pre({ node, children }) {
     return <RunnablePre node={node}>{children}</RunnablePre>
   },
   a({ node: _node, href, children }) {
-    if (isExternalHref(href)) {
-      return (
-        <a href={href} target="_blank" rel="noreferrer noopener" title={href}>
-          {children}
-        </a>
-      )
-    }
-    return (
-      <a href={href} rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
-        {children}
-      </a>
-    )
+    return <MdLink href={href}>{children}</MdLink>
+  },
+  code(props) {
+    return <MdCode {...props} />
   },
   img({ node: _node, alt }) {
     return <span className="md-image">{alt ? `[image: ${alt}]` : '[image]'}</span>

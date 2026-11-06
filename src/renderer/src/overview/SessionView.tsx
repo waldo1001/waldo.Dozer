@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PathRef } from '../../../shared/chatPaths'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { useAccountUsage } from '../chat/useAccountUsage'
@@ -8,6 +9,8 @@ import { useModels } from '../chat/pickers/useModels'
 import { HandoverDialog } from '../handover/HandoverDialog'
 import { bannerText, handoverButtonState, successorOf } from '../handover/model'
 import { api } from '../lib/api'
+import { FilesTab } from '../panel/files/FilesTab'
+import { OverviewTab } from '../panel/overview/OverviewTab'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { TerminalView } from '../terminal/TerminalView'
@@ -40,6 +43,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const [handoverOpen, setHandoverOpen] = useState(false)
   // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
   const [terminalNotice, setTerminalNotice] = useState<string | null>(null)
+  // Slice 17b: a path clicked in the chat, for the Files tab (`seq` makes the same path open again).
+  const [filesTarget, setFilesTarget] = useState<{ ref: PathRef; seq: number } | null>(null)
+  const filesSeq = useRef(0)
   const viewRef = useRef<HTMLDivElement>(null)
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done'
@@ -96,6 +102,17 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     },
     [id, openTerminal, visibleIfOpened]
   )
+  // Slice 17b, P20: a click on a path opens the panel on Files; in a pane too narrow for it the click still registers and the error line says why.
+  const { openFiles } = panel
+  const openPath = useCallback(
+    (ref: PathRef): void => {
+      openFiles()
+      setFilesTarget({ ref, seq: ++filesSeq.current })
+      if (!visibleIfOpened()) setError('Widen the window to see the panel.')
+    },
+    [openFiles, visibleIfOpened]
+  )
+  useEffect(() => setFilesTarget(null), [id])
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
@@ -194,19 +211,26 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
             onStop={() => void api.sessions.stop(id).catch(report)}
             onRunScript={hasTerminal ? runScript : undefined}
+            onOpenPath={hasTerminal ? openPath : undefined}
           />
         </div>
         {hasTerminal && panel.visible && (
-          <RightPanel controller={panel} usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}>
-            <TerminalView
-              key={id}
-              sessionId={id}
-              folderName={projectName(summary.projectPath)}
-              folderPath={summary.projectPath}
-              notice={terminalNotice}
-              onDismissNotice={() => setTerminalNotice(null)}
-            />
-          </RightPanel>
+          <RightPanel
+            controller={panel}
+            usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
+            overview={<OverviewTab sessionId={id} projectPath={summary.projectPath} profileName={profile?.name ?? 'Unknown profile'} accountLabel={account?.label ?? 'Unknown account'} />}
+            files={<FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} />}
+            terminal={
+              <TerminalView
+                key={id}
+                sessionId={id}
+                folderName={projectName(summary.projectPath)}
+                folderPath={summary.projectPath}
+                notice={terminalNotice}
+                onDismissNotice={() => setTerminalNotice(null)}
+              />
+            }
+          />
         )}
       </div>
       {handoverOpen && (

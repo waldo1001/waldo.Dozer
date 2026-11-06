@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { clampPanelWidth, loadPanelState, panelKeyToggles, panelVisible, savePanelState } from './panelState'
-import type { PanelState } from './panelState'
+import { clampPanelWidth, loadPanelState, mergeBroadcast, PANEL_TABS, panelKeyToggles, panelVisible, savePanelState } from './panelState'
+import type { PanelState, PanelTab } from './panelState'
 import './panel.css'
 
 const PANEL_EVENT = 'claunes:panel-state'
@@ -13,6 +13,10 @@ export interface PanelController {
   state: PanelState
   /** Open and show the Terminal tab (a Run click), persisted. */
   openTerminal: () => void
+  /** Slice 17b: open and show the Files tab (a path click in the chat), persisted. */
+  openFiles: () => void
+  /** Slice 17b (P18): this pane's tab; the choice is saved, so a newly mounted pane starts on the last one chosen anywhere. */
+  setTab: (tab: PanelTab) => void
   toggle: () => void
   setWidth: (width: number, persist: boolean) => void
   /** The narrow rule: open and the session view is wide enough. */
@@ -53,8 +57,10 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     const onBroadcast = (e: Event): void => {
       const { from, state: next } = (e as CustomEvent<PanelBroadcast>).detail
       if (from === self) return
-      latest.current = { ...latest.current, state: next }
-      setState(next)
+      // P18: only open and width follow the other pane; the tab stays this pane's own.
+      const merged = mergeBroadcast(latest.current.state, next)
+      latest.current = { ...latest.current, state: merged }
+      setState(merged)
     }
     window.addEventListener(PANEL_EVENT, onBroadcast)
     return () => window.removeEventListener(PANEL_EVENT, onBroadcast)
@@ -62,6 +68,8 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
 
   const toggle = useCallback((): void => update({ ...latest.current.state, open: !latest.current.state.open }), [update])
   const openTerminal = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'terminal' }), [update])
+  const openFiles = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'files' }), [update])
+  const setTab = useCallback((tab: PanelTab): void => update({ ...latest.current.state, tab }), [update])
   const setWidth = useCallback((width: number, persist: boolean): void => update({ ...latest.current.state, width: clampPanelWidth(width) }, persist), [update])
   const visibleIfOpened = useCallback((): boolean => panelVisible(true, latest.current.state.width, latest.current.viewWidth), [])
 
@@ -77,19 +85,24 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled, shortcutsActive, toggle])
 
-  return { state, openTerminal, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
+  return { state, openTerminal, openFiles, setTab, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
 }
+
+const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal' }
 
 interface RightPanelProps {
   controller: PanelController
-  children: React.ReactNode
+  /** The three tabs. Overview and Terminal render only while active; Files stays mounted but hidden (P22), so its folders and preview survive. */
+  overview: React.ReactNode
+  files: React.ReactNode
+  terminal: React.ReactNode
   /** Slice 33: the usage block, pinned under the tab body. */
   usage?: React.ReactNode
 }
 
-/** The frame: a left-edge resizer (copied from the sidebar's), the tab row (one tab, `Terminal`) and the body. */
-export function RightPanel({ controller, children, usage }: RightPanelProps): React.JSX.Element {
-  const { state, setWidth } = controller
+/** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
+export function RightPanel({ controller, overview, files, terminal, usage }: RightPanelProps): React.JSX.Element {
+  const { state, setWidth, setTab } = controller
   const widthRef = useRef(state.width)
   widthRef.current = state.width
 
@@ -114,11 +127,19 @@ export function RightPanel({ controller, children, usage }: RightPanelProps): Re
     <aside className="panel" style={{ width: state.width }} aria-label="Panel">
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
       <div className="panel-tabs" role="tablist">
-        <button className="panel-tab active" role="tab" aria-selected>
-          Terminal
-        </button>
+        {PANEL_TABS.map((tab) => (
+          <button key={tab} className={`panel-tab${state.tab === tab ? ' active' : ''}`} role="tab" aria-selected={state.tab === tab} onClick={() => setTab(tab)}>
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
       </div>
-      <div className="panel-body">{children}</div>
+      <div className="panel-body">
+        {state.tab === 'overview' && <div className="panel-pane">{overview}</div>}
+        <div className="panel-pane" hidden={state.tab !== 'files'}>
+          {files}
+        </div>
+        {state.tab === 'terminal' && <div className="panel-pane">{terminal}</div>}
+      </div>
       {usage}
     </aside>
   )

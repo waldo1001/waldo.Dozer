@@ -86,12 +86,12 @@ describe('RightPanel usage prop (slice 33 B5)', () => {
     visibleIfOpened: () => true
   } as unknown as PanelController
   it('19. usage renders after the panel body', () => {
-    const out = renderToStaticMarkup(createElement(RightPanel, { controller, usage: createElement('i', { id: 'u' }), children: createElement('b', { id: 'body' }) }))
+    const out = renderToStaticMarkup(createElement(RightPanel, { controller, usage: createElement('i', { id: 'u' }), overview: null, files: null, terminal: createElement('b', { id: 'body' }) }))
     expect(out.indexOf('id="body"')).toBeGreaterThan(-1)
     expect(out.indexOf('id="u"')).toBeGreaterThan(out.indexOf('id="body"'))
     const bodyEnd = out.indexOf('</div>', out.indexOf('id="body"'))
     expect(out.indexOf('id="u"')).toBeGreaterThan(bodyEnd)
-    const without = renderToStaticMarkup(createElement(RightPanel, { controller, children: createElement('b', { id: 'body' }) }))
+    const without = renderToStaticMarkup(createElement(RightPanel, { controller, overview: null, files: null, terminal: createElement('b', { id: 'body' }) }))
     expect(without).not.toContain('usage-section')
   })
 })

@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import type { PathRef } from '../../../shared/chatPaths'
 import type { ChatEvent, PermissionAnswer, TerminalRunResult } from '../../../shared/contracts'
 import { Composer } from './Composer'
 import type { SendFn } from './drafts'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
+import { OpenPathContext } from './openPath'
 import { RunScriptContext } from './runScript'
 import { useAttachments } from './useAttachments'
 import './highlight.css'
@@ -25,6 +27,8 @@ export interface ChatPaneProps {
   onRunScript?: (text: string) => Promise<TerminalRunResult>
   /** Slice 21b: false in the unfocused pane of a split; the composer then registers no Cmd+Shift+A (default true). */
   shortcutsActive?: boolean
+  /** Slice 17b: opens a path from a tool card or the text in the Files tab. Only SessionView passes it (a live session), so replay and fixtures show nothing clickable. */
+  onOpenPath?: (ref: PathRef) => void
 }
 
 /**
@@ -41,7 +45,8 @@ export function ChatPane({
   composerPlaceholder,
   autoFocusComposer,
   onRunScript,
-  shortcutsActive
+  shortcutsActive,
+  onOpenPath
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments(draftKey)
@@ -49,44 +54,46 @@ export function ChatPane({
 
   return (
     <RunScriptContext.Provider value={onRunScript ?? null}>
-      <div
-        className={`chat${dragging ? ' dragging' : ''}`}
-        // Always swallow drops: an unhandled file drop would navigate the whole app window to the file.
-        onDragOver={(event) => {
-          event.preventDefault()
-          if (!readOnly && event.dataTransfer.types.includes('Files')) setDragging(true)
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
-        }}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDragging(false)
-          if (!readOnly && view.waitingKind !== 'permission' && event.dataTransfer.files.length > 0) {
-            void attachments.addFiles(event.dataTransfer.files)
-          }
-        }}
-      >
-        <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
-        {!readOnly && (
-          <div className="chat-footer">
-            <div className="chat-column">
-              <Composer
-                draftKey={draftKey}
-                status={view.status}
-                waitingKind={view.waitingKind}
-                attachments={attachments}
-                onSend={onSend}
-                onStop={onStop}
-                placeholder={composerPlaceholder}
-                autoFocus={autoFocusComposer}
-                shortcutsActive={shortcutsActive}
-              />
+      <OpenPathContext.Provider value={onOpenPath ?? null}>
+        <div
+          className={`chat${dragging ? ' dragging' : ''}`}
+          // Always swallow drops: an unhandled file drop would navigate the whole app window to the file.
+          onDragOver={(event) => {
+            event.preventDefault()
+            if (!readOnly && event.dataTransfer.types.includes('Files')) setDragging(true)
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            setDragging(false)
+            if (!readOnly && view.waitingKind !== 'permission' && event.dataTransfer.files.length > 0) {
+              void attachments.addFiles(event.dataTransfer.files)
+            }
+          }}
+        >
+          <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
+          {!readOnly && (
+            <div className="chat-footer">
+              <div className="chat-column">
+                <Composer
+                  draftKey={draftKey}
+                  status={view.status}
+                  waitingKind={view.waitingKind}
+                  attachments={attachments}
+                  onSend={onSend}
+                  onStop={onStop}
+                  placeholder={composerPlaceholder}
+                  autoFocus={autoFocusComposer}
+                  shortcutsActive={shortcutsActive}
+                />
+              </div>
             </div>
-          </div>
-        )}
-        {dragging && <div className="drop-hint">Drop files to attach</div>}
-      </div>
+          )}
+          {dragging && <div className="drop-hint">Drop files to attach</div>}
+        </div>
+      </OpenPathContext.Provider>
     </RunScriptContext.Provider>
   )
 }

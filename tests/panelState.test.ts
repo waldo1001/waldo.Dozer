@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { clampPanelWidth, matchPanelShortcut, PANEL_STORAGE_KEY, panelKeyToggles, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
+import { clampPanelWidth, matchPanelShortcut, mergeBroadcast, PANEL_STORAGE_KEY, panelKeyToggles, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
 
-const DEFAULT = { open: false, width: 340, tab: 'terminal' }
+const DEFAULT = { open: false, width: 340, tab: 'overview' }
 
 describe('parsePanelState (T29)', () => {
   it('null, bad JSON and non-objects give the default', () => {
@@ -10,9 +10,17 @@ describe('parsePanelState (T29)', () => {
     expect(parsePanelState('42')).toEqual(DEFAULT)
     expect(parsePanelState('null')).toEqual(DEFAULT)
   })
-  it('clamps the width and maps an unknown tab to terminal', () => {
-    expect(parsePanelState('{"open":true,"width":9999,"tab":"files"}')).toEqual({ open: true, width: 640, tab: 'terminal' })
-    expect(parsePanelState('{"open":true,"width":10}')).toEqual({ open: true, width: 260, tab: 'terminal' })
+  it('clamps the width and maps a missing or unknown tab to overview (P17)', () => {
+    expect(parsePanelState('{"open":true,"width":9999,"tab":"files"}')).toEqual({ open: true, width: 640, tab: 'files' })
+    expect(parsePanelState('{"open":true,"width":10}')).toEqual({ open: true, width: 260, tab: 'overview' })
+    expect(parsePanelState('{"tab":"nope"}').tab).toBe('overview')
+    expect(parsePanelState('{"tab":7}').tab).toBe('overview')
+    expect(parsePanelState(null).tab).toBe('overview')
+  })
+  it('keeps each valid stored tab', () => {
+    expect(parsePanelState('{"tab":"overview"}').tab).toBe('overview')
+    expect(parsePanelState('{"tab":"files"}').tab).toBe('files')
+    expect(parsePanelState('{"tab":"terminal"}').tab).toBe('terminal')
   })
   it('wrong types fall back per field', () => {
     expect(parsePanelState('{"open":"yes","width":"wide"}')).toEqual(DEFAULT)
@@ -22,6 +30,12 @@ describe('parsePanelState (T29)', () => {
   })
   it('the storage key is claunes.panel', () => {
     expect(PANEL_STORAGE_KEY).toBe('claunes.panel')
+  })
+})
+
+describe('mergeBroadcast (P18)', () => {
+  it('takes open and width from the other pane and keeps its own tab', () => {
+    expect(mergeBroadcast({ open: false, width: 300, tab: 'files' }, { open: true, width: 400, tab: 'terminal' })).toEqual({ open: true, width: 400, tab: 'files' })
   })
 })
 

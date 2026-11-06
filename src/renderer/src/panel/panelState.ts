@@ -8,20 +8,21 @@ export const PANEL_DEFAULT = 340
 export const PANEL_CHAT_MIN = 420
 const PANEL_EDGE = 6
 
-export type PanelTab = 'terminal'
+export const PANEL_TABS = ['overview', 'files', 'terminal'] as const
+export type PanelTab = (typeof PANEL_TABS)[number]
 export interface PanelState {
   open: boolean
   width: number
   tab: PanelTab
 }
 
-export const DEFAULT_PANEL_STATE: PanelState = { open: false, width: PANEL_DEFAULT, tab: 'terminal' }
+export const DEFAULT_PANEL_STATE: PanelState = { open: false, width: PANEL_DEFAULT, tab: 'overview' }
 
 export function clampPanelWidth(width: number): number {
   return Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, width)))
 }
 
-/** Bad JSON, a non-object or wrong field types give the defaults for those fields; an unknown tab is `terminal`. */
+/** Bad JSON, a non-object or wrong field types give the defaults for those fields; a missing or unknown tab is `overview` (slice 17, P17). */
 export function parsePanelState(raw: string | null): PanelState {
   if (raw === null) return { ...DEFAULT_PANEL_STATE }
   let value: unknown
@@ -34,7 +35,13 @@ export function parsePanelState(raw: string | null): PanelState {
   const record = value as Record<string, unknown>
   const open = typeof record.open === 'boolean' ? record.open : DEFAULT_PANEL_STATE.open
   const width = typeof record.width === 'number' && Number.isFinite(record.width) ? clampPanelWidth(record.width) : DEFAULT_PANEL_STATE.width
-  return { open, width, tab: 'terminal' }
+  const tab = (PANEL_TABS as readonly unknown[]).includes(record.tab) ? (record.tab as PanelTab) : DEFAULT_PANEL_STATE.tab
+  return { open, width, tab }
+}
+
+/** Slice 17 (P18): open and width are global, the tab belongs to the pane. A broadcast from the other pane changes only the first two. */
+export function mergeBroadcast(own: PanelState, other: PanelState): PanelState {
+  return { ...own, open: other.open, width: other.width }
 }
 
 /** The panel shows only when open and the session view is wide enough: `W >= 420 + width + 6`. */

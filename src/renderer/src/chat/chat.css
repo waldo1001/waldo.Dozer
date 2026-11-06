@@ -757,3 +757,22 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* Slice 17b: paths that open in the Files tab (only in a live session). */
+.chat .tool-path {
+  cursor: pointer;
+}
+.chat .tool-path:hover,
+.chat .tool-path:focus-visible {
+  color: var(--c-accent);
+  text-decoration: underline;
+}
+.chat .md-path {
+  cursor: pointer;
+}
+.chat code.md-path:hover,
+.chat code.md-path:focus-visible,
+.chat a.md-path:hover {
+  color: var(--c-accent);
+  text-decoration: underline;
+}
