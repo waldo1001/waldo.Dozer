@@ -87,7 +87,7 @@ export interface SessionManagerDeps {
   /** User-scope MCP server configs by name, read at session start and handed to the run as an owner-only file (decisions 63, 80). */
   readMcpServerConfigs(names: string[]): Record<string, unknown>
   /**
-   * Slice 19b (decision 112): the MCP servers added to an account, for every session on it. Throws when the file is corrupt: the session then
+   * Slice 19b (decision 113): the MCP servers added to an account, for every session on it. Throws when the file is corrupt: the session then
    * starts without them and says so. Absent in tests that have none.
    */
   readAccountMcpServers?(accountId: AccountId): Record<string, unknown>

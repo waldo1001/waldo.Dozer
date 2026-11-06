@@ -154,7 +154,7 @@ describe('sessionSetupOptions: nothing secret in argv', () => {
   })
 })
 
-describe('an account server (slice 19b, decision 112)', () => {
+describe('an account server (slice 19b, decision 113)', () => {
   const ACCOUNT_SECRET = 'FAKE-SECRET-ACCOUNT-SERVER'
   const accountServers = { acct: { type: 'stdio', command: 'acct-tool', env: { ACCT_TOKEN: ACCOUNT_SECRET } }, acctHttp: { type: 'http', url: 'https://acct.invalid/mcp', headers: { Authorization: `Bearer ${ACCOUNT_SECRET}` } } }
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Slice 19b (decisions 62, 63, 80, 112): MCP servers added to an account live in Claunes' own file, never in a config dir.
+// Slice 19b (decisions 62, 63, 80, 113): MCP servers added to an account live in Claunes' own file, never in a config dir.
 const logged: unknown[][] = []
 vi.mock('../src/main/platform/log', () => ({ log: (...args: unknown[]) => void logged.push(args) }))
 const fsControl = { failRename: false }

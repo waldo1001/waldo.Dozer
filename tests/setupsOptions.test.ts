@@ -251,7 +251,7 @@ describe('sessionSetupContent: title purpose', () => {
   })
 })
 
-describe('sessionSetupContent: servers added to the account (slice 19b, decision 112)', () => {
+describe('sessionSetupContent: servers added to the account (slice 19b, decision 113)', () => {
   const account = { remote: { type: 'http', url: 'https://acct.invalid/mcp' }, tool: { type: 'stdio', command: 'acct-tool' } }
 
   it('merges them whatever mcpServerNames holds, none selected included', () => {

@@ -7,7 +7,7 @@ import { transportOf } from './servers'
 import { serverHasSecrets } from './secrets'
 
 /**
- * Slice 19b, decisions 62, 63, 80 and 112: the MCP servers added to an ACCOUNT. They live in one file written by Claunes,
+ * Slice 19b, decisions 62, 63, 80 and 113: the MCP servers added to an ACCOUNT. They live in one file written by Claunes,
  * `<CLAUNES_HOME>/accounts/<id>/mcp-servers.json` (0600, folder 0700), an object of server name to config, outside the
  * account's config dir: Claunes writes nothing into a config dir, and the archive never copies this file. A session gets the
  * configs through the run files of decision 80, so no value is ever a command-line argument.

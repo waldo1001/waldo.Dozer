@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 describe('the surface', () => {
-  it('has the three MCP methods and no login: Authenticate is a follow-up (decision 112)', () => {
+  it('has the three MCP methods and no login: Authenticate is a follow-up (decision 113)', () => {
     expect(Object.keys(api()).sort()).toEqual(['addMcpServer', 'mcpServers', 'removeMcpServer'])
   })
 

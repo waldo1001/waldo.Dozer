@@ -148,7 +148,7 @@ export interface NeedsAuthHint {
 }
 
 /**
- * Decision 112: a server that needs a login. Claunes runs neither command (it writes no `.claude.json`); `claude mcp login` knows only a
+ * Decision 113: a server that needs a login. Claunes runs neither command (it writes no `.claude.json`); `claude mcp login` knows only a
  * server registered in the account's `.claude.json` (docs/SDK-FACTS.md, P-3), and its tokens then apply to the same name and URL in sessions.
  * Slice 17c's `needs-auth` row uses the same text.
  */

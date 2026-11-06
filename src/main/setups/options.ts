@@ -30,7 +30,7 @@ export interface SetupContentInput {
   /** MCP server configs by name (14a `readMcpServerConfigs`); values go to an owner-only file (decision 80). */
   mcpConfigs(names: string[]): Record<string, unknown>
   /**
-   * Slice 19b (decision 112): the servers added to the profile's ACCOUNT (`mcp/accountServers.ts`), merged over the selected ones whatever
+   * Slice 19b (decision 113): the servers added to the profile's ACCOUNT (`mcp/accountServers.ts`), merged over the selected ones whatever
    * `mcpServerNames` holds; the account wins a name clash. May throw (a corrupt file): the account servers are then skipped with a warning.
    * Never asked for by a title or bare run.
    */

@@ -190,7 +190,7 @@ describe('resume runs under the session account (the transcript lives only there
   })
 })
 
-describe('servers added to the account (slice 19b, decision 112)', () => {
+describe('servers added to the account (slice 19b, decision 113)', () => {
   const accountServers = { acct: { type: 'stdio', command: 'acct-tool', env: { ACCT_TOKEN: 'FAKE-SECRET-ACCT' } } }
 
   it('reach every profile of the account in the run file, selected servers or not, and stay out of the argv', async () => {

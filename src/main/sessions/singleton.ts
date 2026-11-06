@@ -67,7 +67,7 @@ export function sessionManager(): SessionManager {
       getProfile,
       getAccount,
       readMcpServerConfigs,
-      // Slice 19b (decision 112): the servers added to the account of the session.
+      // Slice 19b (decision 113): the servers added to the account of the session.
       readAccountMcpServers: (accountId) => readAccountServerConfigs(paths.accountMcpFile(accountId)),
       setup: {
         sourceDir: paths.defaultClaudeDir(),

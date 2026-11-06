@@ -129,7 +129,7 @@ bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment
 
 Replaced by `window.claunes.accounts.mcpServers()` (slice 14a, decision 63): names only, no sync, no drift. See "Accounts" above.
 
-### MCP servers on an account (slice 19b, decision 112)
+### MCP servers on an account (slice 19b, decision 113)
 
 The account's screen has a card "Plugins and MCP servers" (plugins come with slice 19c). "Add MCP server" takes a name (1 to 64 of
 `A-Z a-z 0-9 _ -`), a kind (a command with arguments and environment variables, or an http or sse address with headers; values in password

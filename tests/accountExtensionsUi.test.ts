@@ -103,7 +103,7 @@ describe('serverRows', () => {
   })
 })
 
-describe('needsAuthHint (decision 112, for the card and for slice 17c)', () => {
+describe('needsAuthHint (decision 113, for the card and for slice 17c)', () => {
   it('gives the exact two commands with the account dir, and says Claunes does not log in', () => {
     const hint = needsAuthHint('/Users/me/.claunes/accounts/a1/claude', 'github')
     expect(hint.addCommand).toBe(`CLAUDE_CONFIG_DIR=/Users/me/.claunes/accounts/a1/claude claude mcp add-json github '<json>' --scope user`)

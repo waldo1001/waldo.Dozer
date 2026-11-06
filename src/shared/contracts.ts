@@ -55,7 +55,7 @@ export interface McpServerOption {
   hasSecrets: boolean
 }
 
-/** Slice 19b (decision 112): an MCP server added to an account. Validated in main (`mcp/accountServers.ts`); values never come back to the renderer. */
+/** Slice 19b (decision 113): an MCP server added to an account. Validated in main (`mcp/accountServers.ts`); values never come back to the renderer. */
 export interface AccountMcpServerInput {
   name: string
   transport: 'stdio' | 'http' | 'sse'
@@ -433,7 +433,7 @@ export interface ClaunesApi {
     mcpServers(): Promise<McpServerOption[]>
   }
   /**
-   * Slice 19b (decision 112): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Claunes' own file
+   * Slice 19b (decision 113): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Claunes' own file
    * (`accounts/<id>/mcp-servers.json`), facts only come back (`source: 'this account'`). No login method: Authenticate is a follow-up.
    * Plugin methods are added by 19c.
    */
