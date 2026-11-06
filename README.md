@@ -125,7 +125,7 @@ files without a dialog, and the fake reply lists the block types it received.
 
 Your own messages sit in a warm accent-tinted bubble, and Skill cards (violet) and MCP cards (teal) stand out in the transcript with the real name in bold: `Skill claunes-spec`, `bc-code-atlas · bcatlas_diff` (slice 35, decisions 183-195; the colours are three variables at the top of `chat.css`). Every other tool card stays grey.
 
-Copy from the app pastes clean into mail: structure kept, no fonts or colours (slice 38, decisions 239-248). Select text anywhere (a reply, a table, a code block) and press Cmd+C; the HTML on the clipboard has paragraphs, bold, lists, headings, code, links and tables with thin borders only, the plain text is unchanged, and text fields and the terminal keep their own copy. Hidden panes, collapsed sections and empty leftovers stay out of it.
+Copy from the app pastes clean into mail: structure kept, no fonts or colours (slice 38, decisions 239-248). Select text anywhere (a reply, a table, a code block) and press Cmd+C; the HTML on the clipboard has paragraphs, bold, lists, headings, code, links and tables with thin borders only, the plain text is unchanged, and text fields and the terminal keep their own copy. Hidden panes, collapsed sections and empty leftovers stay out of it. Spaces inside formatting and non-breaking spaces stay.
 
 What you type in a chat's composer, and the files you attached, stay with that chat while the app runs, also when you move to another session or screen; they clear on send, come back when a send is refused, and are gone after quitting or closing the window.
 
