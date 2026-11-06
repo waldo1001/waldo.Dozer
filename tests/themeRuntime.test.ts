@@ -25,7 +25,7 @@ function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
       media.matches = matches
       listeners.forEach((l) => l({ matches }))
     },
-    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme }))
+    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme, themeAnimations: true }))
   }
 }
 

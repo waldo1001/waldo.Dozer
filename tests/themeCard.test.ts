@@ -5,7 +5,7 @@ import { ThemeCardView } from '../src/renderer/src/theme/ThemeCard'
 import { THEMES } from '../src/shared/themes'
 
 const view = (props: Partial<Parameters<typeof ThemeCardView>[0]> = {}): string =>
-  renderToStaticMarkup(createElement(ThemeCardView, { theme: 'dark', systemDark: true, ready: true, error: null, onSelect: () => {}, ...props }))
+  renderToStaticMarkup(createElement(ThemeCardView, { theme: 'dark', systemDark: true, ready: true, error: null, animations: true, onSelect: () => {}, onAnimations: () => {}, ...props }))
 const esc = (s: string): string => s.replace(/'/g, '&#x27;')
 const count = (s: string, needle: string): number => s.split(needle).length - 1
 
@@ -25,7 +25,7 @@ describe('ThemeCardView (slice 37a B11-B13)', () => {
   })
 
   it('17. disabled until main answered, and the failure line shows under the grid', () => {
-    expect(count(view({ ready: false }), 'disabled=""')).toBe(THEMES.length)
+    expect(count(view({ ready: false }), 'disabled=""')).toBe(THEMES.length + 1) // the tiles and the animations checkbox
     expect(count(view(), 'disabled=""')).toBe(0)
     expect(view({ error: 'boom' })).toContain('Could not save the theme: boom')
   })
@@ -43,5 +43,16 @@ describe('ThemeCardView (slice 37a B11-B13)', () => {
     expect(matrix).toContain('--t-bg:#000a03')
     expect(matrix).toContain('--t-font:Menlo, monospace')
     expect(matrix).toContain('--t-accent:#00ff66')
+  })
+
+  it('20. 37c: the Theme animations checkbox with its description, checked from the setting, disabled until ready', () => {
+    const out = view()
+    expect(out).toContain('Theme animations')
+    expect(out).toContain("Moving effects of The Matrix, Terminal from the 80&#x27;s and Terminal from tomorrow. They also stop when macOS Reduce motion is on or the window is not focused.")
+    expect(out).toMatch(/<input type="checkbox"[^>]*checked=""/)
+    expect(view({ animations: false })).not.toMatch(/<input type="checkbox"[^>]*checked=""/)
+    expect(view({ ready: false })).toMatch(/<input type="checkbox"[^>]*disabled=""/)
+    // The checkbox sits after the grid and before the error line.
+    expect(out.indexOf('Theme animations')).toBeGreaterThan(out.lastIndexOf('theme-tile'))
   })
 })

@@ -1,5 +1,7 @@
 import './effects.css'
+import './motion.css'
 import type { AppSettings } from '../../../shared/contracts'
+import { startMotionGate } from './motion'
 import { DEFAULT_THEME, PALETTES, isThemeId, paletteVars, resolvePalette, themeFromSearch, type Palette, type ThemeId } from '../../../shared/themes'
 
 /** Slice 37 B8. What the runtime touches, so a test can fake it. */
@@ -15,6 +17,8 @@ export interface ThemeRuntimeDeps {
 export interface ThemeRuntime {
   start(): void
   currentPalette(): Palette
+  /** The theme id now in force (37c: the backdrop needs the id, not only the palette). */
+  currentTheme(): ThemeId
   onThemeChange(cb: (palette: Palette) => void): () => void
 }
 
@@ -58,6 +62,7 @@ export function createThemeRuntime(deps: ThemeRuntimeDeps): ThemeRuntime {
       }
     },
     currentPalette: () => palette,
+    currentTheme: () => theme,
     onThemeChange(cb) {
       listeners.add(cb)
       return () => void listeners.delete(cb)
@@ -77,10 +82,15 @@ export function startThemeRuntime(): void {
     onSettingsChanged: (cb) => window.claunes.on('settings:changed', cb)
   })
   instance.start()
+  startMotionGate()
 }
 
 export function currentPalette(): Palette {
   return instance?.currentPalette() ?? PALETTES.light
+}
+
+export function currentTheme(): ThemeId {
+  return instance?.currentTheme() ?? DEFAULT_THEME
 }
 
 export function onThemeChange(cb: (palette: Palette) => void): () => void {

@@ -415,6 +415,8 @@ export interface AppSettings {
   usageMeter: boolean
   /** Slice 37 (decision 207): the theme of the whole app. Default `system`; an unknown stored value reads as `system`. */
   theme: ThemeId
+  /** Slice 37c (B15): the moving effects of The Matrix, Terminal from the 80's and Terminal from tomorrow. Default true. */
+  themeAnimations: boolean
 }
 
 /** Decision 104: one plan window of an account, as the band shows it. */

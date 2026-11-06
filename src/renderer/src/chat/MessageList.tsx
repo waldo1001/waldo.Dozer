@@ -8,6 +8,7 @@ import type { ChatItem, ChatView } from './model'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './pickers/PlanCard'
 import { QuestionCard } from './QuestionCard'
+import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { ToolJumpContext } from './toolJump'
 
 interface Props {
@@ -98,6 +99,7 @@ export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Elem
         stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
       }}
     >
+      {view.items.length === 0 && <ThemeBackdrop place="empty" />}
       <div className="chat-column">
         {view.items.length === 0 && <div className="chat-empty">Nothing here yet.</div>}
         {view.items.map((item, index) => (

@@ -1,0 +1,102 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startThemeRuntime } from '../src/renderer/src/theme/runtime'
+import { ThemeBackdrop } from '../src/renderer/src/theme/ThemeBackdrop'
+
+const SRC = join(__dirname, '..', 'src', 'renderer', 'src')
+
+/** The runtime started on a theme the way main puts it on the page address, with no bridge answer (the page address stays). */
+function runtimeOn(theme: string): void {
+  const style = { colorScheme: '', setProperty: () => undefined }
+  vi.stubGlobal('document', { documentElement: { style, dataset: {} }, hasFocus: () => true, visibilityState: 'visible', addEventListener: () => undefined })
+  vi.stubGlobal('window', {
+    location: { search: `?theme=${theme}` },
+    addEventListener: () => undefined,
+    matchMedia: () => ({ matches: true, addEventListener: () => undefined }),
+    claunes: { settings: { get: () => new Promise(() => undefined) }, on: () => () => undefined }
+  })
+  startThemeRuntime()
+}
+const render = (place: 'sidebar' | 'empty' = 'empty'): string => renderToStaticMarkup(createElement(ThemeBackdrop, { place }))
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('ThemeBackdrop (slice 37c B17)', () => {
+  it('8. matrix: a canvas in an aria-hidden theme-backdrop', () => {
+    runtimeOn('matrix')
+    const out = render('sidebar')
+    expect(out).toContain('<canvas')
+    expect(out).toContain('aria-hidden="true"')
+    expect(out).toContain('class="theme-backdrop"')
+    expect(out).toContain('data-place="sidebar"')
+  })
+
+  it('9. terminal-tomorrow: the grid, no canvas', () => {
+    runtimeOn('terminal-tomorrow')
+    const out = render()
+    expect(out).toContain('theme-grid')
+    expect(out).not.toContain('<canvas')
+  })
+
+  it('10. dark, claude and the 80s: nothing at all', () => {
+    for (const theme of ['dark', 'system', 'claude', 'terminal-80s']) {
+      runtimeOn(theme)
+      expect(render(), theme).toBe('')
+    }
+  })
+})
+
+describe('motion.css (slice 37c B19, B20)', () => {
+  const css = readFileSync(join(SRC, 'theme', 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] as string).trim(), body: m[2] as string }))
+
+  it('11. every rule with animation sits under html[data-motion=on]', () => {
+    const animated = blocks.filter((b) => /animation/.test(b.body))
+    expect(animated.length).toBeGreaterThanOrEqual(2)
+    for (const b of animated) {
+      expect(b.selector.split(',').every((s) => /\[data-motion='on'\]/.test(s)), b.selector).toBe(true)
+    }
+  })
+
+  it('12. the grid is 48 px lines at 8 % accent, the sweep is 120 px and 14 s', () => {
+    const grid = blocks.find((b) => b.selector === '.theme-grid')?.body ?? ''
+    expect(grid).toContain('inset: -48px 0 0')
+    expect(grid).toContain('48px 48px')
+    expect(grid).toContain('color-mix(in srgb, var(--accent) 8%, transparent)')
+    const drift = blocks.find((b) => /\.theme-grid$/.test(b.selector) && /animation/.test(b.body))?.body ?? ''
+    expect(drift).toMatch(/40s linear infinite/)
+    const sweep = blocks.find((b) => b.selector.includes('body::before'))?.body ?? ''
+    expect(sweep).toContain('height: 120px')
+    expect(sweep).toMatch(/14s linear infinite/)
+    expect(sweep).toContain('z-index: 9001')
+  })
+
+  it('13. the backdrop clips itself, never the sidebar', () => {
+    const backdrop = blocks.find((b) => b.selector === '.theme-backdrop')?.body ?? ''
+    expect(backdrop).toMatch(/position:\s*absolute/)
+    expect(backdrop).toMatch(/overflow:\s*hidden/)
+    expect(backdrop).toMatch(/pointer-events:\s*none/)
+    for (const b of blocks.filter((x) => x.selector.split(',').some((s) => s.trim() === '.sidebar'))) expect(b.body).not.toMatch(/overflow/)
+  })
+})
+
+describe('where the backdrop mounts (slice 37c B17)', () => {
+  const read = (...parts: string[]): string => readFileSync(join(SRC, ...parts), 'utf8')
+
+  it('14. MessageList mounts it inside the view.items.length === 0 condition, and not otherwise', () => {
+    const src = read('chat', 'MessageList.tsx')
+    expect(src).toMatch(/view\.items\.length === 0 &&[^\n]*<ThemeBackdrop place="empty" \/>/)
+    expect(src.match(/<ThemeBackdrop/g)).toHaveLength(1)
+  })
+
+  it('15. Layout, Home and SpaceWorkspace mount it with their places', () => {
+    expect(read('shell', 'Layout.tsx')).toMatch(/<aside className="sidebar">\s*<ThemeBackdrop place="sidebar" \/>/)
+    expect(read('shell', 'Home.tsx').match(/<ThemeBackdrop place="empty" \/>/g)).toHaveLength(3)
+    const ws = read('workspace', 'SpaceWorkspace.tsx')
+    expect(ws).toContain('theme-backdrop-host')
+    expect(ws).toContain('<ThemeBackdrop place="empty" />')
+  })
+})

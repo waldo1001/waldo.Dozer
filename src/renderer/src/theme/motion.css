@@ -1,0 +1,97 @@
+/*
+ * Slice 37c (B17, B19, B20): what the character themes put behind the empty places, and the moving effects.
+ * Colours only through the palette variables. Every animation sits under html[data-motion='on'], which the motion gate
+ * (motion.ts) sets only while the setting is on, the window is focused and visible, and macOS Reduce motion is off.
+ */
+
+/* The hosts of a backdrop. The clip goes on the backdrop, never on .sidebar: its menus reach outside it. */
+.sidebar,
+.home,
+.chat-scroll {
+  position: relative;
+}
+.theme-backdrop-host {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  /* Keeps the margin of .ov-empty inside the host instead of pushing the host down. */
+  display: flow-root;
+}
+
+/* Whatever else a host holds sits above the backdrop. */
+.sidebar > :not(.theme-backdrop),
+.home > :not(.theme-backdrop),
+.theme-backdrop-host > :not(.theme-backdrop),
+.chat-scroll > :not(.theme-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.theme-backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.theme-backdrop[data-place='sidebar'] canvas {
+  opacity: 0.18;
+}
+.theme-backdrop[data-place='empty'] canvas {
+  opacity: 0.35;
+}
+
+/* Terminal from tomorrow: a faint grid, 48 px, drifting one cell in 40 s. */
+.theme-grid {
+  position: absolute;
+  inset: -48px 0 0;
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+html[data-motion='on'] .theme-grid {
+  animation: theme-grid-drift 40s linear infinite;
+}
+@keyframes theme-grid-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(48px);
+  }
+}
+
+/* Terminal from the 80's: a slow sweep over the whole window. No flicker. */
+html[data-theme='terminal-80s'][data-motion='on'] body::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 120px;
+  pointer-events: none;
+  z-index: 9001;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 5%, transparent), transparent);
+  animation: theme-sweep 14s linear infinite;
+}
+@keyframes theme-sweep {
+  from {
+    transform: translateY(-120px);
+  }
+  to {
+    transform: translateY(100vh);
+  }
+}
+
+/* The Theme animations checkbox of the Settings card (B15). */
+.theme-animations {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+}

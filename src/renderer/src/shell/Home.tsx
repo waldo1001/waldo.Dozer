@@ -1,4 +1,5 @@
 import { firstProfilePrefill, onboardingStage } from '../profiles/onboarding'
+import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { useShell } from './ShellProvider'
 
 /**
@@ -11,6 +12,7 @@ export function Home(): React.JSX.Element {
   if (stage === 'add-account') {
     return (
       <div className="home">
+        <ThemeBackdrop place="empty" />
         <h1>Welcome</h1>
         <p className="muted">Claunes runs Claude Code sessions for several Claude accounts side by side.</p>
         <section className="card intro home-card" aria-label="Add your first account">
@@ -27,6 +29,7 @@ export function Home(): React.JSX.Element {
     const prefill = firstProfilePrefill(state.accounts)
     return (
       <div className="home">
+        <ThemeBackdrop place="empty" />
         <h1>Welcome</h1>
         <p className="muted">Your account is ready. Sessions start from a profile.</p>
         <section className="card intro home-card" aria-label="Create your first profile">
@@ -44,6 +47,7 @@ export function Home(): React.JSX.Element {
   }
   return (
     <div className="home">
+      <ThemeBackdrop place="empty" />
       <h1>Pick a session</h1>
       <p className="muted">Sessions of your profiles will appear in the sidebar. Choose a profile or an account to see its settings.</p>
     </div>

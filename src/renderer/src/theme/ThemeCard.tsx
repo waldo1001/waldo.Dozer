@@ -8,11 +8,15 @@ export interface ThemeCardViewProps {
   /** False until main has answered `settings.get`. */
   ready: boolean
   error: string | null
+  /** B15: the Theme animations checkbox. */
+  animations: boolean
+  animationsError?: string | null
   onSelect: (theme: ThemeId) => void
+  onAnimations: (on: boolean) => void
 }
 
 /** B11-B13: a static mini preview per theme. No effects, glow or canvas in a tile. */
-export function ThemeCardView({ theme, systemDark, ready, error, onSelect }: ThemeCardViewProps): React.JSX.Element {
+export function ThemeCardView({ theme, systemDark, ready, error, animations, animationsError, onSelect, onAnimations }: ThemeCardViewProps): React.JSX.Element {
   return (
     <section className="card" aria-label="Theme">
       <div className="card-head">
@@ -47,7 +51,14 @@ export function ThemeCardView({ theme, systemDark, ready, error, onSelect }: The
           )
         })}
       </div>
+      <label className="theme-animations">
+        <input type="checkbox" checked={animations} disabled={!ready} onChange={(e) => onAnimations(e.target.checked)} /> Theme animations
+      </label>
+      <p className="muted small">
+        Moving effects of The Matrix, Terminal from the 80's and Terminal from tomorrow. They also stop when macOS Reduce motion is on or the window is not focused.
+      </p>
       {error && <p className="muted small">Could not save the theme: {error}</p>}
+      {animationsError && <p className="muted small">Could not save the setting: {animationsError}</p>}
     </section>
   )
 }
@@ -57,15 +68,22 @@ const message = (e: unknown): string => (e instanceof Error ? e.message.replace(
 /** B13: a click saves through `settings.update` and applies from the answer; `settings:changed` keeps every window in step. */
 export function ThemeCard(): React.JSX.Element {
   const [theme, setTheme] = useState<ThemeId | null>(null)
+  const [animations, setAnimations] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [animationsError, setAnimationsError] = useState<string | null>(null)
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     let current = true
-    const off = window.claunes.on('settings:changed', (next) => setTheme(next.theme))
+    const off = window.claunes.on('settings:changed', (next) => {
+      setTheme(next.theme)
+      setAnimations(next.themeAnimations)
+    })
     void window.claunes.settings
       .get()
       .then((next) => {
-        if (current) setTheme((now) => now ?? next.theme)
+        if (!current) return
+        setTheme((now) => now ?? next.theme)
+        setAnimations(next.themeAnimations)
       })
       .catch(() => undefined)
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -81,5 +99,20 @@ export function ThemeCard(): React.JSX.Element {
     setError(null)
     window.claunes.settings.update({ theme: next }).then((saved) => setTheme(saved.theme), (e: unknown) => setError(message(e)))
   }
-  return <ThemeCardView theme={theme ?? 'system'} systemDark={systemDark} ready={theme !== null} error={error} onSelect={select} />
+  const selectAnimations = (on: boolean): void => {
+    setAnimationsError(null)
+    window.claunes.settings.update({ themeAnimations: on }).then((saved) => setAnimations(saved.themeAnimations), (e: unknown) => setAnimationsError(message(e)))
+  }
+  return (
+    <ThemeCardView
+      theme={theme ?? 'system'}
+      systemDark={systemDark}
+      ready={theme !== null}
+      error={error}
+      animations={animations}
+      animationsError={animationsError}
+      onSelect={select}
+      onAnimations={selectAnimations}
+    />
+  )
 }

@@ -5,6 +5,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { projectName } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { preselectProfileOf } from '../spaces/model'
+import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import {
   clampRatio,
   focusSession,
@@ -165,16 +166,19 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
     } else {
       const history = space?.historyCount ?? 0
       body = (
-        <div className="ov-empty">
-          <p className="muted">No live session in {name}.</p>
-          <button className="ov-button primary" onClick={newSession}>
-            New session
-          </button>
-          {history > 0 && (
-            <p className="muted">
-              {history} done or history sessions are in the sidebar under Done ({history}).
-            </p>
-          )}
+        <div className="theme-backdrop-host">
+          <ThemeBackdrop place="empty" />
+          <div className="ov-empty">
+            <p className="muted">No live session in {name}.</p>
+            <button className="ov-button primary" onClick={newSession}>
+              New session
+            </button>
+            {history > 0 && (
+              <p className="muted">
+                {history} done or history sessions are in the sidebar under Done ({history}).
+              </p>
+            )}
+          </div>
         </div>
       )
     }

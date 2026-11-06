@@ -11,6 +11,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'theme') {
       if (!isThemeId(value)) throw new Error(`Unknown theme: ${String(value)}`)
       changes.theme = value
+    } else if (key === 'themeAnimations') {
+      if (typeof value !== 'boolean') throw new Error('themeAnimations must be true or false')
+      changes.themeAnimations = value
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }
