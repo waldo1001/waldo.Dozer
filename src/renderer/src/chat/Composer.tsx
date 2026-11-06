@@ -1,9 +1,13 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { SessionStatus, WaitingKind } from '../../../shared/contracts'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
+import { matchCommands, slashQuery } from '../../../shared/slashCommands'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
 import { KindIcon, PaperclipIcon } from './KindIcon'
+import { SlashMenu } from './SlashMenu'
+import { argHintLine, isMenuOpen, wrapHighlight } from './slashMenuLogic'
 import { StopButton } from './StopButton'
+import { useCommands } from './useCommands'
 import { useDraft } from './useDraft'
 import type { AttachmentsApi } from './useAttachments'
 
@@ -35,6 +39,18 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const blocked = waitingKind === 'permission'
   const canSend = !blocked && (text.trim().length > 0 || attachments.items.length > 0)
 
+  // Slice 42 (B10): the slash menu. `armed` waits for the first edit, so a restored draft never opens it (decision 282).
+  const [armed, setArmed] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [highlight, setHighlight] = useState(0)
+  const caretAtEnd = useRef(false)
+  const menuOpen = isMenuOpen({ armed, dismissed, blocked, focused, text })
+  const commands = useCommands(draftKey, menuOpen)
+  const groups = useMemo(() => matchCommands(commands.commands, slashQuery(text) ?? ''), [commands.commands, text])
+  const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
+  const hint = menuOpen ? null : argHintLine(text, commands.commands)
+
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()
   }, [autoFocus, shortcutsActive])
@@ -56,6 +72,21 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`
   }, [text])
 
+  // B13: after a pick the caret goes behind the inserted `/name `, with the focus in the field.
+  useLayoutEffect(() => {
+    const el = area.current
+    if (!el || !caretAtEnd.current) return
+    caretAtEnd.current = false
+    el.focus()
+    el.setSelectionRange(text.length, text.length)
+    draftStore.setSelection(draftKey, text.length, text.length)
+  }, [text, draftKey])
+
+  // B12: the highlight goes to the first row whenever the rows change.
+  useEffect(() => {
+    setHighlight(0)
+  }, [menuRows])
+
   const { pick } = attachments
   useEffect(() => {
     if (blocked || !shortcutsActive) return
@@ -68,6 +99,11 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [blocked, shortcutsActive, pick])
+
+  function pickRow(row: CommandRow): void {
+    caretAtEnd.current = true
+    draftStore.setText(draftKey, `/${row.name} `)
+  }
 
   function send(): void {
     if (!canSend) return
@@ -108,6 +144,8 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           {attachments.error}
         </div>
       )}
+      {menuOpen && <SlashMenu list={commands} groups={groups} highlight={highlight} onHighlight={setHighlight} onPick={pickRow} />}
+      {hint !== null && <div className="composer-arg-hint">{hint}</div>}
       <textarea
         ref={area}
         rows={1}
@@ -117,10 +155,34 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
         aria-label="Message"
         onChange={(event) => {
           draftStore.setText(draftKey, event.target.value)
+          setArmed(true)
+          if (!event.target.value.startsWith('/')) setDismissed(false)
           draftStore.setSelection(draftKey, event.target.selectionStart, event.target.selectionEnd)
         }}
         onSelect={(event) => draftStore.setSelection(draftKey, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
+          if (menuOpen) {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              setDismissed(true)
+              return
+            }
+            if (menuRows.length > 0) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                setHighlight((current) => wrapHighlight(current, event.key === 'ArrowDown' ? 1 : -1, menuRows.length))
+                return
+              }
+              if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing)) {
+                event.preventDefault()
+                pickRow(menuRows[Math.min(highlight, menuRows.length - 1)]!)
+                return
+              }
+            }
+          }
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
           if (event.shiftKey) return
           event.preventDefault()
