@@ -18,11 +18,13 @@ interface TabStripProps {
   onOpenIn(id: SessionId, pane: PaneIndex): void
   onDone(id: SessionId): void
   onNew(): void
+  /** Slice 45b (B18): `New chat` for the chat folder; default is the session wording (`New session in <name>`). */
+  newLabel?: string
   onToggleSplit(): void
 }
 
 /** B2-B4, B6: the tab strip of a space, with the + and Split buttons at its end. */
-export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, onToggleSplit }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, newLabel, onToggleSplit }: TabStripProps): React.JSX.Element {
   const [menuFor, setMenuFor] = useState<SessionId | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const focusedId = layout.panes[layout.focused]
@@ -120,7 +122,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
           )
         })}
       </div>
-      <button className="ws-act" aria-label={`New session in ${name}`} title={`New session in ${name} (⌘T)`} onClick={onNew}>
+      <button className="ws-act" aria-label={newLabel ?? `New session in ${name}`} title={`${newLabel ?? `New session in ${name}`} (⌘T)`} onClick={onNew}>
         +
       </button>
       <button

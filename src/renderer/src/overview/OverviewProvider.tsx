@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import type { Account, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
+import type { Account, AccountId, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
+import { NewChatDialog } from '../chats/NewChatDialog'
 import { loginAccountsOf } from '../accounts/labels'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
@@ -33,6 +34,10 @@ export interface OverviewValue {
   unhideSpace(path: string): Promise<void>
   /** Decision 88: pins a profile as the space's default (null clears it). */
   setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
+  /** Slice 45b (B11): `<CLAUNES_HOME>/chat-cwd` (real path), asked of main once; '' when that failed. `isChatPath` is the only test for "is a chat". */
+  chatFolder: string
+  /** Slice 45b (B12, B13): opens the New chat dialog; `accountId` is preselected when that account is live. */
+  openNewChat(accountId?: AccountId): void
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean
 }
@@ -53,7 +58,7 @@ function upsert(list: SessionSummary[], summary: SessionSummary): SessionSummary
   return next
 }
 
-type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectPath?: string } | null
+type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectPath?: string } | { kind: 'chat'; accountId?: AccountId } | null
 
 /**
  * Slice 08's state and dialogs inside slice 05's ShellProvider: live session summaries, the Needs me order, the keyboard
@@ -61,10 +66,12 @@ type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectP
  * `{ kind: 'session', sessionId }`.
  */
 export function OverviewProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { state, select, refresh } = useShell()
+  const { state, select, refresh, openLogin } = useShell()
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [fakeSdk, setFakeSdk] = useState(false)
+  // Slice 45b (B11): null until main answered; the children wait for it, so no view shows a chat as a session.
+  const [chatFolder, setChatFolder] = useState<string | null>(null)
   const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
 
   const selectSession = useCallback((sessionId: SessionId) => {
@@ -86,6 +93,10 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
       setSummaries([...fresh.values(), ...list.filter((s) => !fresh.has(s.id))])
     })
     void api.diagnostics.get().then((d) => setFakeSdk(d.fakeSdk === true))
+    void api.sessions.chatFolder().then(
+      (folder) => setChatFolder(folder),
+      () => setChatFolder('')
+    )
     return () => {
       offSummary()
       offSelect()
@@ -108,6 +119,14 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     [refresh, refreshSpaces]
   )
 
+  const openNewChat = useCallback(
+    (accountId?: AccountId) => {
+      void refresh()
+      setDialog({ kind: 'chat', accountId })
+    },
+    [refresh]
+  )
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const action = matchShortcut(event)
@@ -125,6 +144,9 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
         case 'new-session':
           openNewSession()
           break
+        case 'new-chat':
+          openNewChat()
+          break
         case 'stop': {
           const open = summaries.find((s) => s.id === selectedId)
           if (open && (open.status === 'working' || open.status === 'waiting')) void api.sessions.stop(open.id).catch(() => undefined)
@@ -134,20 +156,36 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [needsMe, summaries, selectedId, selectSession, openNewSession])
+  }, [needsMe, summaries, selectedId, selectSession, openNewSession, openNewChat])
 
   const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, chatFolder, openNewChat, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
-      {children}
-      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
+      {chatFolder !== null && children}
+      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} chatFolder={chatFolder ?? ''} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} initialProjectPath={dialog.projectPath} rememberedProfiles={remembered} pinnedProfiles={pinned} onStarted={(summary) => { selectSession(summary.id); refreshSpaces() }} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'chat' && (
+        <NewChatDialog
+          accounts={accounts}
+          authByAccount={authByAccount}
+          summaries={summaries}
+          chatFolder={chatFolder ?? ''}
+          requestedAccountId={dialog.accountId}
+          onStarted={(summary) => selectSession(summary.id)}
+          onLogin={(accountId) => {
+            select({ kind: 'account', accountId })
+            openLogin(accountId)
+            setDialog(null)
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       <QuitDialog />
     </OverviewContext.Provider>
   )

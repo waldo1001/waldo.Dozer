@@ -59,3 +59,19 @@ describe('panel frame tabs (P17, P22)', () => {
     expect(out).not.toMatch(/<div class="panel-pane" hidden=""><div id="ov-node">/)
   })
 })
+
+describe('panel frame with one tab (slice 45b, B16, P6)', () => {
+  it('tabs={[overview]} with the saved tab terminal: no tab row, the overview shows, the saved tab stays terminal', () => {
+    const calls: string[] = []
+    const c = { ...controller('terminal'), setTab: (tab: PanelTab) => void calls.push(tab) }
+    const out = renderToStaticMarkup(createElement(RightPanel, { controller: c, tabs: ['overview'], overview: createElement('div', { id: 'ov-node' }, 'overview-node') }))
+    expect(out).not.toContain('panel-tabs')
+    expect(out).toContain('overview-node')
+    expect(out).not.toContain('terminal-node')
+    expect(c.state.tab).toBe('terminal')
+    expect(calls).toEqual([])
+  })
+  it('the default tabs still draw the row', () => {
+    expect(frame('overview')).toContain('panel-tabs')
+  })
+})

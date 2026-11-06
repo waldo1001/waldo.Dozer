@@ -132,7 +132,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, profiles, accounts } = useOverview()
+  const { spaces, spacesLoaded, selectedId, openNewSession, openNewChat, unhideSpace, profiles, accounts } = useOverview()
   const { state, filterSessions, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -236,6 +236,9 @@ export function SpacesSection(): React.JSX.Element {
       <div className="ov-sidebar-foot">
         <button className="ov-button" onClick={() => openNewSession()}>
           New session <kbd>⌘N</kbd>
+        </button>
+        <button className="ov-button" onClick={() => openNewChat()}>
+          New chat <kbd>⌘⇧N</kbd>
         </button>
       </div>
     </nav>

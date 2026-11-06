@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfSummary, profileRowLabel, sessionSearchFields } from '../accounts/labels'
 import { rankByQuery } from './fuzzy'
+import { isChatPath } from '../../../shared/chat'
+import { chatRowSub } from '../chats/model'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface QuickSwitcherProps {
@@ -9,6 +11,8 @@ export interface QuickSwitcherProps {
   profiles: Profile[]
   accounts: Account[]
   authByAccount: Record<string, AccountStatus>
+  /** Slice 45b (B19): a chat's row reads `<account label> · Chat`. */
+  chatFolder?: string
   onSelect(id: string): void
   onClose(): void
 }
@@ -16,7 +20,7 @@ export interface QuickSwitcherProps {
 const MAX_RESULTS = 10
 
 /** Cmd+K: fuzzy over title, project folder, profile name and account label (decision 26). Done sessions are not in the live tree, so not here. */
-export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, onSelect, onClose }: QuickSwitcherProps): React.JSX.Element {
+export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, chatFolder = '', onSelect, onClose }: QuickSwitcherProps): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -33,10 +37,10 @@ export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, onS
       rankByQuery(
         query,
         sessions.filter((s) => s.origin === 'claunes' && s.status !== 'done'),
-        (s) => sessionSearchFields(s, profileOf(s.profileId), accountOf(s))
+        (s) => (isChatPath(s.projectPath, chatFolder) ? sessionSearchFields({ title: s.title, projectPath: 'Chat' }, undefined, accountOf(s)) : sessionSearchFields(s, profileOf(s.profileId), accountOf(s)))
       ).slice(0, MAX_RESULTS),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, sessions, profiles, accounts]
+    [query, sessions, profiles, accounts, chatFolder]
   )
   const index = Math.min(active, Math.max(0, results.length - 1))
 
@@ -69,7 +73,7 @@ export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, onS
               <span className="tr-badge">{statusBadge(s.status)}</span>
               <span className="sw-title">{s.title || 'Untitled'}</span>
               <span className="sw-sub">
-                {rowLabel(s)} · {projectName(s.projectPath)}
+                {isChatPath(s.projectPath, chatFolder) ? chatRowSub(s, accounts) : `${rowLabel(s)} · ${projectName(s.projectPath)}`}
               </span>
             </button>
           ))}

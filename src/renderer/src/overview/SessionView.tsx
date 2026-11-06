@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isChatPath } from '../../../shared/chat'
 import type { PathRef } from '../../../shared/chatPaths'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
@@ -13,6 +14,7 @@ import { bannerText, handoverButtonState, successorOf } from '../handover/model'
 import { api } from '../lib/api'
 import { FilesTab } from '../panel/files/FilesTab'
 import { OverviewTab } from '../panel/overview/OverviewTab'
+import type { PanelTab } from '../panel/panelState'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { TerminalView } from '../terminal/TerminalView'
@@ -36,6 +38,8 @@ export interface SessionViewProps {
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
+/** Slice 45b (B16): a chat's panel has the Overview tab only (Context, Connectors, usage). */
+const CHAT_PANEL_TABS: readonly PanelTab[] = ['overview']
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
 export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
@@ -49,12 +53,15 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const [filesTarget, setFilesTarget] = useState<{ ref: PathRef; seq: number } | null>(null)
   const filesSeq = useRef(0)
   const viewRef = useRef<HTMLDivElement>(null)
-  // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2).
-  const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done'
-  const panel = usePanel(viewRef, hasTerminal, shortcutsActive)
-  const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
-  // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
-  const models = useModels(summary.profileId, summary.turns)
+  const { summaries, profiles, accounts, authByAccount, spaces, selectSession, chatFolder } = useOverview()
+  // Slice 45b (B15): a plain chat has a panel (Context, Connectors, usage) but no shell, no files and no Run.
+  const isChat = isChatPath(summary.projectPath, chatFolder)
+  // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
+  const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
+  const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
+  const panel = usePanel(viewRef, hasPanel, shortcutsActive)
+  // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
+  const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null)
   // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
   const usage = figures(useAccountUsage(summary.accountId ?? null))
 
@@ -140,7 +147,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
   const handover = handoverButtonState(summary)
-  const showHandover = summary.origin === 'claunes'
+  // 45b: a chat cannot be handed over until 45c; the banner text stays, its button goes.
+  const showHandover = summary.origin === 'claunes' && !isChat
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -155,10 +163,16 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             {statusBadge(summary.status)} {summary.title || 'Untitled'}
           </div>
           <div className="sv-sub">
-            <span className="sv-chip" title="Profile">
-              {profile?.name ?? 'Unknown profile'}
-            </span>{' '}
-            · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+            {isChat ? (
+              <span title="Account">{account?.label ?? 'Unknown account'} · Chat</span>
+            ) : (
+              <>
+                <span className="sv-chip" title="Profile">
+                  {profile?.name ?? 'Unknown profile'}
+                </span>{' '}
+                · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+              </>
+            )}
             {summary.continuedFromId && (
               <>
                 {' '}
@@ -179,9 +193,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             )}
           </div>
           <div className="sv-pickers">
-            {summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}
+            {!isChat && summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}
             <ModelPicker list={models} value={summary.model} onChange={(model) => void api.sessions.setModel(id, model).catch(report)} />
-            <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
+            {!isChat && <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />}
           </div>
         </div>
         {showHandover && (
@@ -197,16 +211,18 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         >
           Done
         </button>
-        {hasTerminal && (
+        {hasPanel && (
           <UsagePanelButton usage={usage} pressed={panel.state.open} panelVisible={panel.visible} onToggle={panel.toggle} />
         )}
       </header>
       {summary.usageLimit && summary.status !== 'done' && (
         <div className="ho-banner" role="status">
           <span>{bannerText(summary.usageLimit, account?.label ?? 'Unknown account', new Date())}</span>
-          <button className="ov-button" disabled={!handover.enabled} title={handover.title} onClick={() => setHandoverOpen(true)}>
-            Continue on another account…
-          </button>
+          {showHandover && (
+            <button className="ov-button" disabled={!handover.enabled} title={handover.title} onClick={() => setHandoverOpen(true)}>
+              Continue on another account…
+            </button>
+          )}
         </div>
       )}
       {(error ?? externalError) && (
@@ -227,7 +243,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             key={id}
             draftKey={id}
             events={events}
-            composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
+            composerPlaceholder={emptySession ? (isChat ? 'Message Claude' : 'What should Claude do?') : undefined}
+            slashMenu={!isChat}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
             onSend={(text, attachments) => api.sessions.send(id, text, attachments)}
@@ -238,9 +255,10 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             toolJump={hasTerminal ? toolJump : null}
           />
         </div>
-        {hasTerminal && panel.visible && (
+        {hasPanel && panel.visible && (
           <RightPanel
             controller={panel}
+            tabs={isChat ? CHAT_PANEL_TABS : undefined}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={
               <OverviewTab
@@ -250,18 +268,21 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 accountLabel={account?.label ?? 'Unknown account'}
                 accountConfigDir={account?.configDir ?? null}
                 onJumpToTool={jumpToTool}
+                chat={isChat}
               />
             }
-            files={<FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} />}
+            files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}
             terminal={
-              <TerminalView
-                key={id}
-                sessionId={id}
-                folderName={projectName(summary.projectPath)}
-                folderPath={summary.projectPath}
-                notice={terminalNotice}
-                onDismissNotice={() => setTerminalNotice(null)}
-              />
+              hasTerminal ? (
+                <TerminalView
+                  key={id}
+                  sessionId={id}
+                  folderName={projectName(summary.projectPath)}
+                  folderPath={summary.projectPath}
+                  notice={terminalNotice}
+                  onDismissNotice={() => setTerminalNotice(null)}
+                />
+              ) : undefined
             }
           />
         )}

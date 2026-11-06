@@ -1,3 +1,4 @@
+import { isChatPath } from '../../../shared/chat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
@@ -27,7 +28,7 @@ import { useWorkspace } from './WorkspaceProvider'
 
 /** B2-B9: the strip and up to two panes of one space. Keyed by path by `WorkspaceRoute`, so switching sessions inside a space never remounts it. */
 export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSessionId: SessionId | null }): React.JSX.Element {
-  const { summaries, spaces, spacesLoaded, openNewSession } = useOverview()
+  const { summaries, spaces, spacesLoaded, openNewSession, openNewChat, chatFolder } = useOverview()
   const { select } = useShell()
   const workspace = useWorkspace()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -60,7 +61,9 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   const splitOn = splitVisible(layout, width)
   const focusedId = layout.panes[layout.focused]
   const space = spaces.find((s) => normalizePath(s.path) === path)
-  const name = projectName(path)
+  // Slice 45b (B18): the chat folder is a workspace named Chats; its New opens the chat dialog.
+  const isChat = isChatPath(path, chatFolder)
+  const name = isChat ? 'Chats' : projectName(path)
   const { update } = workspace
 
   // B9: what is on screen. Both panes of a rendered split, else the focused one; a background window views nothing (decision 23).
@@ -101,8 +104,13 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   }, [focusSessionId, focusedId, tabIds, path, select])
 
   const newSession = useCallback((): void => {
+    if (isChat) {
+      const focused = tabs.find((s) => s.id === focusedId)
+      openNewChat(typeof focused?.accountId === 'string' && focused.accountId !== '' ? focused.accountId : undefined)
+      return
+    }
     openNewSession((space ? preselectProfileOf(space) : null) ?? undefined, path)
-  }, [openNewSession, space, path])
+  }, [isChat, tabs, focusedId, openNewChat, openNewSession, space, path])
 
   const markDone = useCallback(
     (id: SessionId): void => {
@@ -152,7 +160,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
 
   let body: React.JSX.Element
   if (tabs.length === 0) {
-    const known = space !== undefined || summaries.some((s) => normalizePath(s.projectPath) === path)
+    const known = isChat || space !== undefined || summaries.some((s) => normalizePath(s.projectPath) === path)
     if (!spacesLoaded && !known) body = <p className="ov-empty muted">Loading…</p>
     else if (!known) {
       body = (
@@ -169,9 +177,9 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         <div className="theme-backdrop-host">
           <ThemeBackdrop place="empty" />
           <div className="ov-empty">
-            <p className="muted">No live session in {name}.</p>
+            <p className="muted">{isChat ? 'No live chat.' : `No live session in ${name}.`}</p>
             <button className="ov-button primary" onClick={newSession}>
-              New session
+              {isChat ? 'New chat' : 'New session'}
             </button>
             {history > 0 && (
               <p className="muted">
@@ -212,6 +220,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         onOpenIn={(id, pane) => update(path, (l) => openInPane(l, id, pane, tabIds))}
         onDone={markDone}
         onNew={newSession}
+        newLabel={isChat ? 'New chat' : undefined}
         onToggleSplit={() => update(path, (l) => toggleSplit(l, tabIds))}
       />
       {body}

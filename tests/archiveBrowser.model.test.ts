@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ArchiveHit, SessionSummary } from '../src/shared/contracts'
 import { SOURCE_ROOT_ID } from '../src/main/archive/copy/roots'
-import { CLAUDE_HOME_ROOT, EMPTY_FORM, EMPTY_RESULT_NOTE, buildQuery, routeArchiveFilter, worktreesNote, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts } from '../src/renderer/src/archive/model'
+import { CLAUDE_HOME_ROOT, archiveFolderLabel, EMPTY_FORM, EMPTY_RESULT_NOTE, buildQuery, routeArchiveFilter, worktreesNote, hitAccountLabel, hitProfile, progressLine, resumeState, snippetParts } from '../src/renderer/src/archive/model'
 import { makeAccount, makeProfile } from './authFakes'
 
 const hit = (over: Partial<ArchiveHit> = {}): ArchiveHit => ({
@@ -136,5 +136,14 @@ describe('slice 30: folder plus worktrees', () => {
     expect(worktreesNote(0)).toBeNull()
     expect(worktreesNote(1)).toBe('Includes 1 Claude worktree of this folder')
     expect(worktreesNote(2)).toBe('Includes 2 Claude worktrees of this folder')
+  })
+})
+
+describe('archiveFolderLabel (slice 45b, B20)', () => {
+  it('gives Chat for the chat folder (also with a trailing slash), else the folder name', () => {
+    expect(archiveFolderLabel('/home/chat-cwd', '/home/chat-cwd')).toBe('Chat')
+    expect(archiveFolderLabel('/home/chat-cwd/', '/home/chat-cwd')).toBe('Chat')
+    expect(archiveFolderLabel('/work/demo', '/home/chat-cwd')).toBe('demo')
+    expect(archiveFolderLabel('/home/chat-cwd', '')).toBe('chat-cwd')
   })
 })

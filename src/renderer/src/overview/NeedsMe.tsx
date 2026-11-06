@@ -2,6 +2,8 @@ import type { Account, Profile, SessionSummary } from '../../../shared/contracts
 import { usageReason } from '../handover/model'
 import { isUsageLimited } from '../../../main/overview/needsMe'
 import { useShell } from '../shell/ShellProvider'
+import { isChatPath } from '../../../shared/chat'
+import { chatRowSub } from '../chats/model'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface NeedsMeProps {
@@ -9,6 +11,9 @@ export interface NeedsMeProps {
   profiles: Profile[]
   /** Accounts whose login is dead (decision 18). */
   loginAccounts: Account[]
+  /** Slice 45b (B19): a chat's row reads `<account label> · Chat`; without these it reads like a session. */
+  accounts?: Account[]
+  chatFolder?: string
   selectedId: string | null
   onSelect(id: string): void
 }
@@ -20,7 +25,7 @@ function reason(s: SessionSummary): string {
 }
 
 /** Decision 20: waiting sessions first (oldest first), then unread finished turns; one entry per account with a dead login on top (decision 18). */
-export function NeedsMe({ sessions, profiles, loginAccounts, selectedId, onSelect }: NeedsMeProps): React.JSX.Element {
+export function NeedsMe({ sessions, profiles, loginAccounts, accounts = [], chatFolder = '', selectedId, onSelect }: NeedsMeProps): React.JSX.Element {
   const { select, openLogin } = useShell()
   const nameOf = (id: string): string => profiles.find((p) => p.id === id)?.name ?? 'Unknown profile'
   const empty = sessions.length === 0 && loginAccounts.length === 0
@@ -51,7 +56,7 @@ export function NeedsMe({ sessions, profiles, loginAccounts, selectedId, onSelec
           <span className="nm-text">
             <span className={`nm-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             <span className="nm-sub">
-              {nameOf(s.profileId)} · {projectName(s.projectPath)} · {reason(s)}
+              {isChatPath(s.projectPath, chatFolder) ? chatRowSub(s, accounts, reason(s)) : `${nameOf(s.profileId)} · ${projectName(s.projectPath)} · ${reason(s)}`}
             </span>
           </span>
           {i < 9 && <kbd className="nm-key">⌘{i + 1}</kbd>}

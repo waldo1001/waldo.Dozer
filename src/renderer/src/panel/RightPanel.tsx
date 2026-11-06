@@ -94,17 +94,21 @@ interface RightPanelProps {
   controller: PanelController
   /** The three tabs. Overview and Terminal render only while active; Files stays mounted but hidden (P22), so its folders and preview survive. */
   overview: React.ReactNode
-  files: React.ReactNode
-  terminal: React.ReactNode
+  /** Slice 45b (B16): absent in a chat, which lists only the tabs it has. */
+  files?: React.ReactNode
+  terminal?: React.ReactNode
+  /** Slice 45b (B16, P6): the tabs on offer, default all. One tab draws no tab row; the shown tab is `state.tab` if listed, else the first, and the saved tab is never written. */
+  tabs?: readonly PanelTab[]
   /** Slice 33: the usage block, pinned under the tab body. */
   usage?: React.ReactNode
 }
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
-export function RightPanel({ controller, overview, files, terminal, usage }: RightPanelProps): React.JSX.Element {
+export function RightPanel({ controller, overview, files, terminal, usage, tabs = PANEL_TABS }: RightPanelProps): React.JSX.Element {
   const { state, setWidth, setTab } = controller
   const widthRef = useRef(state.width)
   widthRef.current = state.width
+  const shown: PanelTab = tabs.includes(state.tab) ? state.tab : (tabs[0] ?? 'overview')
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault()
@@ -126,19 +130,23 @@ export function RightPanel({ controller, overview, files, terminal, usage }: Rig
   return (
     <aside className="panel" style={{ width: state.width }} aria-label="Panel">
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
-      <div className="panel-tabs" role="tablist">
-        {PANEL_TABS.map((tab) => (
-          <button key={tab} className={`panel-tab${state.tab === tab ? ' active' : ''}`} role="tab" aria-selected={state.tab === tab} onClick={() => setTab(tab)}>
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
-      <div className="panel-body">
-        {state.tab === 'overview' && <div className="panel-pane">{overview}</div>}
-        <div className="panel-pane" hidden={state.tab !== 'files'}>
-          {files}
+      {tabs.length > 1 && (
+        <div className="panel-tabs" role="tablist">
+          {tabs.map((tab) => (
+            <button key={tab} className={`panel-tab${shown === tab ? ' active' : ''}`} role="tab" aria-selected={shown === tab} onClick={() => setTab(tab)}>
+              {TAB_LABELS[tab]}
+            </button>
+          ))}
         </div>
-        {state.tab === 'terminal' && <div className="panel-pane">{terminal}</div>}
+      )}
+      <div className="panel-body">
+        {shown === 'overview' && <div className="panel-pane">{overview}</div>}
+        {tabs.includes('files') && (
+          <div className="panel-pane" hidden={shown !== 'files'}>
+            {files}
+          </div>
+        )}
+        {shown === 'terminal' && <div className="panel-pane">{terminal}</div>}
       </div>
       {usage}
     </aside>

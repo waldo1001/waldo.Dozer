@@ -15,6 +15,8 @@ export interface OverviewTabProps {
   accountConfigDir: string | null
   /** Slice 17c (T12): shows the tool card of a task in the chat of this pane; false when there is no such card. */
   onJumpToTool: (toolUseId: string) => boolean
+  /** Slice 45b (B16): a chat has no folder or tasks; Environment and Tasks are not drawn and the environment is not asked for. */
+  chat?: boolean
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
@@ -22,12 +24,13 @@ const message = (e: unknown): string => (e instanceof Error ? e.message.replace(
 /**
  * Slice 17b: the Overview tab: Environment (folder, branch, profile, account), then slice 17c's Context, Connectors and Tasks, each a `<details open>`. The branch is read again each time the tab is shown (it mounts) and after every turn.
  */
-export function OverviewTab({ sessionId, projectPath, profileName, accountLabel, accountConfigDir, onJumpToTool }: OverviewTabProps): React.JSX.Element {
+export function OverviewTab({ sessionId, projectPath, profileName, accountLabel, accountConfigDir, onJumpToTool, chat = false }: OverviewTabProps): React.JSX.Element {
   const [branch, setBranch] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
 
   const load = useCallback((): void => {
+    if (chat) return
     const token = ++latest.current
     void api.panel
       .environment(sessionId)
@@ -37,7 +40,7 @@ export function OverviewTab({ sessionId, projectPath, profileName, accountLabel,
       .catch(() => {
         if (token === latest.current) setBranch(null)
       })
-  }, [sessionId])
+  }, [sessionId, chat])
 
   useEffect(() => {
     load()
@@ -52,46 +55,48 @@ export function OverviewTab({ sessionId, projectPath, profileName, accountLabel,
 
   return (
     <div className="panel-overview">
-      <details open className="po-section">
-        <summary>Environment</summary>
-        <dl className="po-env">
-          <dt>Folder</dt>
-          <dd>
-            <span className="po-value" title={projectPath}>
-              {projectName(projectPath)}
-            </span>
-            <button
-              className="po-button"
-              onClick={() => {
-                setError(null)
-                void api.files.reveal(sessionId, projectPath).catch((e) => setError(message(e)))
-              }}
-            >
-              Reveal
-            </button>
-          </dd>
-          {branch !== null && (
-            <>
-              <dt>Branch</dt>
-              <dd>
-                <span className="po-value">{branch}</span>
-              </dd>
-            </>
-          )}
-          <dt>Profile</dt>
-          <dd>
-            <span className="po-value">{profileName}</span>
-          </dd>
-          <dt>Account</dt>
-          <dd>
-            <span className="po-value">{accountLabel}</span>
-          </dd>
-        </dl>
-        {error && <div className="po-error">{error}</div>}
-      </details>
+      {!chat && (
+        <details open className="po-section">
+          <summary>Environment</summary>
+          <dl className="po-env">
+            <dt>Folder</dt>
+            <dd>
+              <span className="po-value" title={projectPath}>
+                {projectName(projectPath)}
+              </span>
+              <button
+                className="po-button"
+                onClick={() => {
+                  setError(null)
+                  void api.files.reveal(sessionId, projectPath).catch((e) => setError(message(e)))
+                }}
+              >
+                Reveal
+              </button>
+            </dd>
+            {branch !== null && (
+              <>
+                <dt>Branch</dt>
+                <dd>
+                  <span className="po-value">{branch}</span>
+                </dd>
+              </>
+            )}
+            <dt>Profile</dt>
+            <dd>
+              <span className="po-value">{profileName}</span>
+            </dd>
+            <dt>Account</dt>
+            <dd>
+              <span className="po-value">{accountLabel}</span>
+            </dd>
+          </dl>
+          {error && <div className="po-error">{error}</div>}
+        </details>
+      )}
       <Context sessionId={sessionId} />
       <Connectors sessionId={sessionId} configDir={accountConfigDir} />
-      <Tasks sessionId={sessionId} onJumpToTool={onJumpToTool} />
+      {!chat && <Tasks sessionId={sessionId} onJumpToTool={onJumpToTool} />}
     </div>
   )
 }

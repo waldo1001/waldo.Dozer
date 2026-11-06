@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { isChatPath } from '../../../shared/chat'
 import type { SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
@@ -70,7 +71,7 @@ function writeStored(state: WorkspaceState): void {
  * reopen at start (B13). Sits inside `OverviewProvider` and `ShellProvider`.
  */
 export function WorkspaceProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { summaries, spaces, openNewSession } = useOverview()
+  const { summaries, spaces, openNewSession, openNewChat, chatFolder } = useOverview()
   const { state: shell, select } = useShell()
   const [state, setState] = useState<WorkspaceState>(readStored)
   const [visible, setVisible] = useState<SessionId[]>([])
@@ -137,6 +138,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }): 
       const target = route.kind === 'session' || route.kind === 'space' ? routeTarget(route, list, shown) : null
       const path = target !== null && target.kind === 'workspace' ? target.path : null
       if (action.type === 'new-tab') {
+        // Slice 45b (B12, P9): in the chat workspace Cmd+T opens the New chat dialog with the focused chat's account.
+        if (path !== null && isChatPath(path, chatFolder)) {
+          const tabIds = tabsOf(list, path).map((s) => s.id)
+          const layout = reconcileLayout(layoutIn(stateRef.current, path), tabIds)
+          const focused = list.find((s) => s.id === layout.panes[layout.focused])
+          openNewChat(typeof focused?.accountId === 'string' && focused.accountId !== '' ? focused.accountId : undefined)
+          return
+        }
         const space = path !== null ? spaces.find((s) => s.path === path) : undefined
         if (path !== null) openNewSession((space ? preselectProfileOf(space) : null) ?? undefined, path)
         else openNewSession()
@@ -161,7 +170,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }): 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [spaces, openNewSession, update])
+  }, [spaces, openNewSession, openNewChat, chatFolder, update])
 
   const value = useMemo<WorkspaceValue>(
     () => ({ state, layoutOf, update, visible, reportVisible, reportWidth, touch }),

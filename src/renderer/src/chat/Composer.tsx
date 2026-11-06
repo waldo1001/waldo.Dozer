@@ -27,6 +27,8 @@ interface Props {
   autoFocus?: boolean
   /** Slice 21b (B10): false in the unfocused pane of a split: no Cmd+Shift+A listener (default true). */
   shortcutsActive?: boolean
+  /** Slice 45b (B17, P12): false in a plain chat: no `/` menu and no argument hint; the text goes as typed (default true). */
+  slashMenu?: boolean
 }
 
 /**
@@ -34,7 +36,7 @@ interface Props {
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true }: Props): React.JSX.Element {
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true }: Props): React.JSX.Element {
   const draft = useDraft(draftKey)
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
@@ -47,13 +49,13 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const caretAtEnd = useRef(false)
-  const menuOpen = isMenuOpen({ armed, dismissed, blocked, focused, text })
+  const menuOpen = slashMenu && isMenuOpen({ armed, dismissed, blocked, focused, text })
   const commands = useCommands(draftKey, menuOpen)
   const groups = useMemo(() => matchCommands(commands.commands, slashQuery(text) ?? ''), [commands.commands, text])
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.
   const [caret, setCaret] = useState(0)
-  const hint = menuOpen ? null : (argHintLine(text, commands.commands) ?? (focused && caretInCodeBlock(text, caret) ? CODE_BLOCK_HINT : null))
+  const hint = menuOpen ? null : ((slashMenu ? argHintLine(text, commands.commands) : null) ?? (focused && caretInCodeBlock(text, caret) ? CODE_BLOCK_HINT : null))
 
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()

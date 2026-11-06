@@ -1,3 +1,5 @@
+import { isChatPath } from '../../../shared/chat'
+import { projectName } from '../overview/sessionTree'
 import type { Account, ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
 
 /** Pure helpers of the archive browser (slice 11); the component only wires them to the API. */
@@ -35,7 +37,7 @@ export const CLAUDE_HOME_ROOT = 'claude-home'
 export const RESUME_IN_TERMINAL_REASON = 'Resume it in the terminal or Claude Desktop'
 
 export type ResumeState =
-  | { kind: 'enabled'; profileId: string; accountId: string }
+  | { kind: 'enabled'; profileId: string; accountId: string; chat?: true }
   | { kind: 'open'; sessionId: string }
   | { kind: 'disabled'; reason: string }
 
@@ -50,20 +52,32 @@ export function hitAccountLabel(hit: Pick<ArchiveHit, 'accountId'>, accounts: re
   return accounts.find((a) => a.id === hit.accountId && a.deletedAt === null)?.label ?? 'Unknown account'
 }
 
+const NO_TRANSCRIPT_REASON = 'Claude Code no longer has this transcript (it was cleaned up). The archive copy is read-only.'
+
+/** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. */
+export function archiveFolderLabel(path: string, chatFolder: string): string {
+  return isChatPath(path, chatFolder) ? 'Chat' : projectName(path)
+}
+
 /**
  * Resume runs under the account that owns the transcript (decisions 52, 62: it exists only in that config dir), with the
  * hit's own profile for its setup, or, for an import that has no profile of its own, the first profile (by name) attached
  * to that account. Disabled, with a reason, when the account or the transcript is gone, or no profile can carry it.
  */
-export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: readonly Account[], sessions: Pick<SessionSummary, 'id' | 'origin'>[]): ResumeState {
+export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: readonly Account[], sessions: Pick<SessionSummary, 'id' | 'origin'>[], chatFolder = ''): ResumeState {
   if (sessions.some((s) => s.id === hit.sessionId && s.origin === 'claunes')) return { kind: 'open', sessionId: hit.sessionId }
   if (hit.accountId === CLAUDE_HOME_ROOT) return { kind: 'disabled', reason: RESUME_IN_TERMINAL_REASON }
   const account = hit.accountId ? accounts.find((a) => a.id === hit.accountId && a.deletedAt === null) : undefined
   if (!account) return { kind: 'disabled', reason: 'The account this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }
+  // Slice 45b (B20): a chat has no profile; it resumes as a chat on the account that owns its transcript.
+  if (isChatPath(hit.projectPath, chatFolder)) {
+    if (!hit.resumable) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
+    return { kind: 'enabled', profileId: '', accountId: account.id, chat: true }
+  }
   const own = hitProfile(hit, profiles)
   const carrier = own ?? [...profiles].filter((p) => p.deletedAt === null && p.accountId === account.id).sort((a, b) => a.name.localeCompare(b.name))[0]
   if (!carrier) return { kind: 'disabled', reason: `No profile uses "${account.label}". Create or attach one to resume this session.` }
-  if (!hit.resumable) return { kind: 'disabled', reason: 'Claude Code no longer has this transcript (it was cleaned up). The archive copy is read-only.' }
+  if (!hit.resumable) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
   return { kind: 'enabled', profileId: carrier.id, accountId: account.id }
 }
 

@@ -32,6 +32,8 @@ export interface ChatPaneProps {
   onOpenPath?: (ref: PathRef) => void
   /** Slice 17c (T10): the tool card the Tasks section wants shown. Only SessionView passes it; replay and fixtures leave it out, so nothing changes there. */
   toolJump?: ToolJump | null
+  /** Slice 45b (B17, P12): false in a plain chat; passed on to the composer (default true). */
+  slashMenu?: boolean
 }
 
 /**
@@ -50,7 +52,8 @@ export function ChatPane({
   onRunScript,
   shortcutsActive,
   onOpenPath,
-  toolJump
+  toolJump,
+  slashMenu = true
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments(draftKey)
@@ -92,6 +95,7 @@ export function ChatPane({
                     placeholder={composerPlaceholder}
                     autoFocus={autoFocusComposer}
                     shortcutsActive={shortcutsActive}
+                    slashMenu={slashMenu}
                   />
                 </div>
               </div>

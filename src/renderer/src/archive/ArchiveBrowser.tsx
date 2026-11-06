@@ -3,10 +3,9 @@ import type { Account, ArchiveHit, ArchiveProgress, ChatEvent, Profile } from '.
 import { ChatPane } from '../chat/ChatPane'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
-import { projectName } from '../overview/sessionTree'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
+import { archiveFolderLabel, EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
 import './archive.css'
 
 const NOOP = (): void => undefined
@@ -65,7 +64,7 @@ export interface DetailProps {
 
 /** Read-only replay of one archived session with Export and Resume (also used by a space's Done group). */
 export function Detail({ hit, profile, accountLabel, liveFallback = false }: DetailProps): React.JSX.Element {
-  const { profiles, accounts, summaries, selectSession } = useOverview()
+  const { profiles, accounts, summaries, selectSession, chatFolder } = useOverview()
   const [events, setEvents] = useState<ChatEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -94,14 +93,17 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
     }
   }, [hit.sessionId, liveFallback])
 
-  const resume = resumeState(hit, profiles, accounts, summaries)
+  const resume = resumeState(hit, profiles, accounts, summaries, chatFolder)
 
   async function startResume(): Promise<void> {
     if (resume.kind !== 'enabled' || message.trim() === '') return
     setBusy(true)
     setError(null)
     try {
-      const summary = await api.sessions.start({ profileId: resume.profileId, projectPath: hit.projectPath, firstMessage: message.trim(), resumeSessionId: hit.sessionId, accountId: resume.accountId })
+      // Slice 45b (B20): a chat resumes as a chat on its account; it has no profile and no folder of its own.
+      const summary = resume.chat
+        ? await api.sessions.startChat({ accountId: resume.accountId, firstMessage: message.trim(), resumeSessionId: hit.sessionId })
+        : await api.sessions.start({ profileId: resume.profileId, projectPath: hit.projectPath, firstMessage: message.trim(), resumeSessionId: hit.sessionId, accountId: resume.accountId })
       selectSession(summary.id)
     } catch (e) {
       setError(friendlyError(e))
@@ -127,7 +129,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
           <div className="ar-title">{hit.title || 'Untitled'}</div>
           <div className="muted small">
             <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}
-            {accountLabel} · <span title={hit.projectPath}>{projectName(hit.projectPath)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
+            {accountLabel} · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
             {hit.attribution === 'mixed' && (
               <span className="ar-badge" title="Imported from before Claunes existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
                 mixed account
@@ -155,7 +157,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
           <input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder={resume.kind === 'enabled' ? `Resume as ${resume.kind === 'enabled' ? (profiles.find((p) => p.id === resume.profileId)?.name ?? 'this profile') : 'this profile'}: your next message` : 'Resume is not available'}
+            placeholder={resume.kind === 'enabled' ? (resume.chat ? `Resume as a chat on ${accountLabel}: your next message` : `Resume as ${profiles.find((p) => p.id === resume.profileId)?.name ?? 'this profile'}: your next message`) : 'Resume is not available'}
             disabled={resume.kind !== 'enabled' || busy}
             aria-label="Message to resume with"
           />
@@ -184,7 +186,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
 }
 
 export function ArchiveBrowser(): React.JSX.Element {
-  const { profiles, accounts } = useOverview()
+  const { profiles, accounts, chatFolder } = useOverview()
   const { state } = useShell()
   // A space's "Show all in Archive" opens the browser with the folder filter set and lists its sessions without a search text.
   const { projectPath: routeProject, alsoProjectPaths: routeAlsoPaths } = routeArchiveFilter(state.route)
@@ -238,8 +240,8 @@ export function ArchiveBrowser(): React.JSX.Element {
     const all = new Set(recent)
     for (const hit of hits ?? []) all.add(hit.projectPath)
     if (form.projectPath) all.add(form.projectPath)
-    return [...all].sort((a, b) => projectName(a).localeCompare(projectName(b)))
-  }, [recent, hits, form.projectPath])
+    return [...all].sort((a, b) => archiveFolderLabel(a, chatFolder).localeCompare(archiveFolderLabel(b, chatFolder)))
+  }, [recent, hits, form.projectPath, chatFolder])
 
   const selected = hits?.find((h) => h.sessionId === selectedId) ?? null
   const worktreeNote = worktreesNote(form.alsoProjectPaths?.length ?? 0)
@@ -279,7 +281,7 @@ export function ArchiveBrowser(): React.JSX.Element {
             <option value="">All projects</option>
             {projects.map((path) => (
               <option key={path} value={path} title={path}>
-                {projectName(path)}
+                {archiveFolderLabel(path, chatFolder)}
               </option>
             ))}
           </select>
@@ -303,7 +305,7 @@ export function ArchiveBrowser(): React.JSX.Element {
                 <button className={hit.sessionId === selectedId ? 'ar-hit selected' : 'ar-hit'} onClick={() => setSelectedId(hit.sessionId)}>
                   <span className="ar-hit-title">{hit.title || 'Untitled'}</span>
                   <span className="ar-hit-meta muted small">
-                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)} · {projectName(hit.projectPath)} · {dateText(hit.startedAt)}
+                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)} · {archiveFolderLabel(hit.projectPath, chatFolder)} · {dateText(hit.startedAt)}
                   </span>
                   <Snippet text={hit.snippet} />
                 </button>

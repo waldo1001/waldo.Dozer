@@ -1,0 +1,19 @@
+/* Slice 45b: the Chats section reuses the .sp-* classes of the Spaces section; only what differs lives here. */
+.chats-section {
+  padding-bottom: 2px;
+}
+.chats-section .sp-session {
+  padding-left: 8px;
+}
+.chats-section .sp-session.done {
+  padding-left: 20px;
+}
+.chats-section .sp-link {
+  padding-left: 20px;
+}
+.ov-sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
