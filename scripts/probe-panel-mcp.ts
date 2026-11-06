@@ -34,7 +34,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { query, type Query } from '@anthropic-ai/claude-agent-sdk'
-import { check, describeShape, diffTrees, exitCode, hashTree, isNoise, isObject, makeFixture, neverPrompt, printStub, scrub, timed, type Fixture } from './probe-panel-common'
+import { check, checkStubUsed, describeShape, diffTrees, exitCode, hashTree, isNoise, isObject, makeFixture, neverPrompt, printStub, scrub, timed, type Fixture } from './probe-panel-common'
 
 const args = process.argv.slice(2)
 
@@ -201,6 +201,8 @@ async function main(): Promise<void> {
   const fx = makeFixture(scratch)
   await p3(fx)
   await p4(fx)
+  printStub(fx, 'P-3 and P-4, total')
+  checkStubUsed(fx)
 }
 
 void main().then(

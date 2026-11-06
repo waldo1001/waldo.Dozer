@@ -5,7 +5,8 @@
  * MANUAL, WALDO ONLY: needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create
  * it in a test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, pass its config dir (`<scratch>/accounts/<id>/claude`).
  * Costs four small turns on model `haiku` by default. It runs with the REAL HOME, PATH and `security` (that account's login may live in
- * the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1`: a Claunes session, an agent, or a terminal tab of the app (the tab's
+ * the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1` (a Claunes session, an agent, or a terminal tab of the app) or when `CLAUDECODE` is set (Claude Code sets it
+ * for the commands its Bash tool runs, so a plain `claude` session in a terminal is refused too; the tab's
  * shell env comes from `buildShellEnv` -> `buildSessionEnv`, which sets that marker: `src/main/terminal/shellEnv.ts`, `src/main/profiles/env.ts:67`;
  * `tests/terminalRendererDevFake.test.ts:32` even echoes it from a tab). Waldo runs it from a normal Terminal window. Both paths must be strictly
  * inside the temp dir or `/tmp` and clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json`. Usage: `<configDir> <work> [model]`.

@@ -11,7 +11,9 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { check, checkFixtureRoot, checkScratchPath, defaultWhere, exitCode, FIXTURE_MARKER, realResolve, type Where } from './probe-panel-common'
+import { check, checkFixtureRoot, checkScratchPath, defaultWhere, exitCode, FIXTURE_MARKER, makeFixture, realResolve, type Where } from './probe-panel-common'
+
+let cases = 0
 
 const base = realResolve(mkdtempSync(join(tmpdir(), 'probe-panel-selftest-')))
 const fakeHome = join(base, 'fakehome')
@@ -27,16 +29,18 @@ const where: Where = { scratchRoots: [scratch], real: [...dirs, join(fakeHome, '
 // A second stand-in where the fake HOME is INSIDE the scratch root, so only the overlap rule can refuse it.
 const where2: Where = { scratchRoots: [base], real: where.real }
 
-const refused = (name: string, f: () => unknown): void => {
+const refused = (name: string, f: () => unknown, reason?: RegExp): void => {
+  cases += 1
   let msg = ''
   try {
     f()
   } catch (e) {
     msg = e instanceof Error ? e.message : String(e)
   }
-  check(`refused: ${name}`, msg !== '', msg.replace(base, '<base>').slice(0, 110))
+  check(`refused: ${name}`, msg !== '' && (reason === undefined || reason.test(msg)), msg.replace(base, '<base>').slice(0, 110))
 }
 const allowed = (name: string, f: () => unknown): void => {
+  cases += 1
   let msg = ''
   try {
     f()
@@ -85,5 +89,10 @@ allowed('a non-empty folder WITH the probe marker', () => checkFixtureRoot(join(
 writeFileSync(join(scratch, 'afile'), '')
 refused('a file as the fixture root', () => checkFixtureRoot(join(scratch, 'afile'), where))
 
+// `makeFixture` must refuse a root that would split or break PATH, before it creates or deletes anything (the root does not exist here).
+refused('makeFixture: a colon in the root (it would split PATH and put the real security first)', () => makeFixture(join(scratch, 'a:b'), where), /colon/)
+refused('makeFixture: a quote in the root', () => makeFixture(join(scratch, "it's"), where), /colon, a quote/)
+
+console.log(`${cases} cases`)
 console.log(`stand-ins live in ${base.replace(tmpdir(), '<tmpdir>')} (left in place; nothing was deleted)`)
 process.exit(exitCode())

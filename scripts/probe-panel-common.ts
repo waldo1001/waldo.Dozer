@@ -99,10 +99,16 @@ export function checkFixtureRoot(p: string, where: Where = defaultWhere()): stri
 /** For the manual paths (a config dir and a work dir the probe does not wipe): the same check, nothing else. */
 export const refuseReal = (p: string): string => checkScratchPath(p)
 
-/** The manual probes use the real HOME and PATH, so a session (an agent or a terminal tab of the app) must not run them (the rule of `scripts/deploy.sh:56`). */
+/**
+ * The manual probes use the real HOME, PATH and keychain, so a session must not run them. Refuses when `CLAUNES_AGENTS_SESSION=1`
+ * (set by `buildSessionEnv`: a Claunes session's process and its Bash tool, and the shell of an app terminal tab; the rule of
+ * `scripts/deploy.sh:56`) or when `CLAUDECODE` is set (Claude Code sets it for the commands its Bash tool runs, so a plain `claude`
+ * session in a terminal is refused too). A Terminal window in which waldo types the command carries neither.
+ */
 export function refuseInSession(): void {
-  if (process.env['CLAUNES_AGENTS_SESSION'] === '1') {
-    throw new Error('refusing: CLAUNES_AGENTS_SESSION=1 (this runs inside a Claunes session or one of its terminal tabs). Run this probe from a normal Terminal window, by waldo.')
+  const marked = ['CLAUNES_AGENTS_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? process.env[n] !== undefined && process.env[n] !== '' : process.env[n] === '1'))
+  if (marked.length > 0) {
+    throw new Error(`refusing: ${marked.join(' and ')} is set (this runs inside a Claunes session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`)
   }
 }
 
@@ -126,7 +132,9 @@ export interface Fixture {
  */
 export function makeFixture(rootArg: string, where?: Where): Fixture {
   const root = checkFixtureRoot(rootArg, where)
-  if (root.includes("'")) throw new Error(`refusing ${root}: a quote in the path`)
+  // The root is spliced into `PATH` (`<root>/stubs:/usr/bin:/bin`) and into the stub script: a colon would split PATH and let the real
+  // `security` come first, a quote or a line break would break the script.
+  if (/['":\n\r]/.test(root)) throw new Error(`refusing ${root}: a colon, a quote or a line break in the path`)
   rmSync(root, { recursive: true, force: true })
   const account = join(root, 'account')
   const home = join(root, 'home')
@@ -144,7 +152,7 @@ export function makeFixture(rootArg: string, where?: Where): Fixture {
   }
   mkdirSync(join(root, 'tmp'), { recursive: true })
   const path = options.env?.['PATH'] ?? ''
-  if (!path.startsWith(stubs + ':')) throw new Error('the stub security is not first on PATH')
+  if (path.split(':')[0] !== stubs) throw new Error('the stub security is not first on PATH')
   return { root, account, home, cwd, stubs, stubLog, options }
 }
 
@@ -154,6 +162,11 @@ export function stubCalls(fx: Fixture): { total: number; bySub: Record<string, n
   const lines = existsSync(fx.stubLog) ? readFileSync(fx.stubLog, 'utf8').split('\n').filter(Boolean) : []
   for (const l of lines) bySub[l] = (bySub[l] ?? 0) + 1
   return { total: lines.length, bySub }
+}
+/** Fatal when the stub was never called: the CLI may have stopped using PATH for `security`, and then the stub protects nothing. */
+export function checkStubUsed(fx: Fixture): void {
+  const c = stubCalls(fx)
+  check('the stub security was called at least once (the CLI still reaches `security` through PATH)', c.total > 0, `${c.total} call(s)`)
 }
 export function printStub(fx: Fixture, label: string): number {
   const c = stubCalls(fx)

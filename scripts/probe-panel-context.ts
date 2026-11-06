@@ -20,7 +20,7 @@
  *    turn, or with `--during-turn` one turn that runs `sleep 30` in Bash. It runs with the REAL HOME, PATH and `security` (the login of
  *    that account may live in the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1` (a Claunes session, an agent, or a
  *    terminal tab of the app: `buildShellEnv` -> `buildSessionEnv` sets that marker for the tab's shell too, `src/main/terminal/shellEnv.ts`,
- *    `src/main/profiles/env.ts:67`). Waldo runs it from a normal Terminal window. Both paths must be strictly inside the temp dir or `/tmp`
+ *    `src/main/profiles/env.ts:67`) or `CLAUDECODE` is set (Claude Code sets it for the commands its Bash tool runs). Waldo runs it from a normal Terminal window. Both paths must be strictly inside the temp dir or `/tmp`
  *    and clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json`. `canUseTool` allows only a `Bash` command starting with
  *    `sleep ` and denies the rest. It exits 1 when the turn ends in an error (for example not logged in) or when `--during-turn` never ran.
  *
@@ -32,7 +32,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { query, type Options, type Query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
-import { bin, check, exitCode, isObject, makeFixture, neverPrompt, printStub, refuseInSession, refuseReal, scrub, timed } from './probe-panel-common'
+import { bin, check, checkStubUsed, exitCode, isObject, makeFixture, neverPrompt, printStub, refuseInSession, refuseReal, scrub, timed } from './probe-panel-common'
 
 const args = process.argv.slice(2)
 const live = args[0] === '--live'
@@ -88,6 +88,7 @@ async function fixtureMode(): Promise<void> {
     check('some category has tokens > 0 in summary', f.categoriesWithTokens > 0, `${f.categoriesWithTokens}/${f.count}`, false)
     check('mcpServerStatus lists probe-mcp', Array.isArray(status.value) && status.value.some((s) => s.name === 'probe-mcp'), '', false)
     printStub(fx, 'P-1/P-2 fixture')
+    checkStubUsed(fx)
   } finally {
     q.close()
   }
@@ -106,7 +107,7 @@ async function liveMode(): Promise<void> {
   const stamp = (): string => `${String(Date.now() - t0).padStart(6)} ms`
   let resultAt: number | null = null
   let duringStarted: Promise<void> | null = null
-  let duringRan = false
+  let duringStartedAt: number | null = null
   let releasePrompt: () => void = () => {}
   const gate = new Promise<void>((r) => (releasePrompt = r))
   const prompt = (async function* () {
@@ -144,7 +145,7 @@ async function liveMode(): Promise<void> {
     duringStarted = new Promise<void>((done) => setTimeout(() => void probeDuringTurn().finally(done), 2_000))
   }
   async function probeDuringTurn(): Promise<void> {
-    duringRan = true
+    duringStartedAt = Date.now() - t0
     console.log(`${stamp()}  --- during the turn (the Bash sleep runs)`)
     const ctx = await timed(summary(q), 6_000, late('getContextUsage'))
     console.log(`${stamp()}  getContextUsage(summary): ${ctx.outcome} in ${ctx.ms} ms${ctx.error ? ` error=${ctx.error}` : ''}`)
@@ -202,7 +203,11 @@ async function liveMode(): Promise<void> {
   check('the turn ended without error (logged in; a result with is_error is a failed probe)', resultError === false, `is_error=${String(resultError)}`)
   check('getContextUsage(summary) answers after the turn', after.outcome === 'answered', after.error ?? '')
   check('categories have ids and tokens after the turn', f.count > 0 && f.categoriesWithId === f.count && f.categoriesWithTokens > 0, `${f.categoriesWithId}/${f.count} ids, ${f.categoriesWithTokens} with tokens`, false)
-  if (duringTurn) check('the during-turn section ran (a Bash tool_use frame was seen)', duringRan, duringRan ? '' : 'no assistant frame with a Bash tool_use arrived: nothing about P-2 was measured')
+  if (duringTurn) {
+    // The section must have STARTED while the turn was still running (before the result), or it measured an idle session.
+    const ranDuring = duringStartedAt !== null && resultAt !== null && duringStartedAt < resultAt
+    check('the during-turn section started before the result (the Bash sleep was still running)', ranDuring, duringStartedAt === null ? 'no assistant frame with a Bash tool_use arrived: nothing about P-2 was measured' : `section started at ${duringStartedAt} ms, result at ${String(resultAt)} ms`)
+  }
 }
 
 void (live ? liveMode() : fixtureMode()).then(
