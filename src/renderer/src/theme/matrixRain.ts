@@ -35,6 +35,7 @@ export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => v
   let rows = 0
   let width = 0
   let height = 0
+  let ratio = 0
   let frame = 0
   let last = 0
 
@@ -77,10 +78,11 @@ export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => v
   function resize(): void {
     const w = host.clientWidth
     const h = host.clientHeight
-    if (w === 0 || h === 0 || (w === width && h === height)) return
     const dpr = window.devicePixelRatio || 1
+    if (w === 0 || h === 0 || (w === width && h === height && dpr === ratio)) return
     width = w
     height = h
+    ratio = dpr
     canvas.width = Math.ceil(w * dpr)
     canvas.height = Math.ceil(h * dpr)
     ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)

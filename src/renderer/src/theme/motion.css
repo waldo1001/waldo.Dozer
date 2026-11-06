@@ -18,13 +18,17 @@
   display: flow-root;
 }
 
-/* Whatever else a host holds sits above the backdrop. */
-.sidebar > :not(.theme-backdrop),
+/* Whatever else a host holds sits above the backdrop. The sidebar gets a z-index as the spec says. The other hosts do not: the backdrop is
+   their first child with z-index auto, so positioned siblings paint above it in tree order, and a z-index here would trap popovers
+   and the drop hint of the chat (absolute, no z-index) beneath the message column. */
+.sidebar > :not(.theme-backdrop) {
+  position: relative;
+  z-index: 1;
+}
 .home > :not(.theme-backdrop),
 .theme-backdrop-host > :not(.theme-backdrop),
 .chat-scroll > :not(.theme-backdrop) {
   position: relative;
-  z-index: 1;
 }
 
 .theme-backdrop {

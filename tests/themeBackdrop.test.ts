@@ -83,6 +83,23 @@ describe('motion.css (slice 37c B19, B20)', () => {
   })
 })
 
+describe('motion.css stacking (slice 37c FIX 1)', () => {
+  const css = readFileSync(join(SRC, 'theme', 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] as string).trim(), body: m[2] as string }))
+
+  it('16. no rule that reaches .chat-scroll, .home or the no-session host carries z-index (the drop hint and popovers must stay above them)', () => {
+    const reaching = blocks.filter((b) => /\.chat-scroll|\.home|\.theme-backdrop-host/.test(b.selector))
+    expect(reaching.length).toBeGreaterThanOrEqual(2)
+    for (const b of reaching) expect(b.body, b.selector).not.toMatch(/z-index/)
+  })
+
+  it('17. the spec-mandated sidebar rule keeps position: relative and z-index: 1', () => {
+    const rule = blocks.find((b) => b.selector === '.sidebar > :not(.theme-backdrop)')
+    expect(rule?.body).toMatch(/position:\s*relative/)
+    expect(rule?.body).toMatch(/z-index:\s*1/)
+  })
+})
+
 describe('where the backdrop mounts (slice 37c B17)', () => {
   const read = (...parts: string[]): string => readFileSync(join(SRC, ...parts), 'utf8')
 

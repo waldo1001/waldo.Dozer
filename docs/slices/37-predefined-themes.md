@@ -8,7 +8,7 @@ edits.37a: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appS
 owns.37b: src/renderer/src/theme/effects.css, tests/themeEffectsCss.test.ts
 edits.37b: src/shared/themes.ts, src/renderer/src/theme/runtime.ts, tests/appSettings.test.ts, tests/themeRegistry.test.ts, tests/themeContrast.test.ts, tests/themeCard.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
 owns.37c: src/renderer/src/theme/motion.ts, src/renderer/src/theme/matrixRain.ts, src/renderer/src/theme/ThemeBackdrop.tsx, src/renderer/src/theme/motion.css, tests/themeMotion.test.ts, tests/themeMatrixRain.test.ts, tests/themeBackdrop.test.ts
-edits.37c: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/renderer/src/theme/runtime.ts, src/renderer/src/theme/ThemeCard.tsx, src/renderer/src/shell/Layout.tsx, src/renderer/src/shell/Home.tsx, src/renderer/src/workspace/SpaceWorkspace.tsx, src/renderer/src/chat/MessageList.tsx, tests/appSettings.test.ts, tests/themeCard.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
+edits.37c: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/renderer/src/theme/runtime.ts, src/renderer/src/theme/ThemeCard.tsx, src/renderer/src/shell/Layout.tsx, src/renderer/src/shell/Home.tsx, src/renderer/src/workspace/SpaceWorkspace.tsx, src/renderer/src/chat/MessageList.tsx, tests/appSettings.test.ts, tests/themeCard.test.ts, tests/themeRuntime.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
 ---
 
 # Slice 37: Predefined themes
