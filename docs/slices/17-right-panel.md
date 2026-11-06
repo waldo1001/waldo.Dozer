@@ -27,8 +27,8 @@ project with a read-only preview (also opened from a path in the chat) and "Open
 the state of the MCP connectors; the tasks a turn runs, subagents nested as a tree, each row a way to its tool card in the chat.
 
 **Out of scope:** editing files, a Compact button, Remote Control, the environment gear, the diff and browser tabs, changes to the Terminal tab's own view (`src/renderer/src/terminal/**`), an open state per pane (21b keeps it global), and any panel on a Done session (P19).
-Also out, by name: the options `forwardSubagentText` and `agentProgressSummaries` (neither is set anywhere in this slice, the probes included) and
-loading subagent turns after a restart. Those belong to a later slice that is not written yet; see slice 29 P6 (decision 101, P6). Also out: listing other
+Also out, by name: the options `forwardSubagentText` and `agentProgressSummaries` (this slice sets neither, its probes included) and
+loading subagent turns after a restart. Slice 34 does the first and the last (decisions 171-182); `agentProgressSummaries` stays off (decision 176). Also out: listing other
 running Claunes sessions in the panel (waldo has not decided that).
 The panel exists only on the `session` route (`SessionRoute` → `SessionView`), never on history or archive replays.
 
@@ -81,7 +81,7 @@ Tasks tree and jump, checked at commit `a6d5a63`, 2026-11-06, SDK 0.3.318 (`pack
 | Two panes are two `SessionView`s; the same session is never in both; a click in a pane focuses it | `docs/slices/21-session-tabs.md` B6 (`reconcileLayout` R3, `focusPane`); `workspace/layout.ts:72` | Per-pane state, no DOM ids |
 | A rehydrated log holds the main transcript only, the latest 2,000 lines; nothing nests under an Agent card | Decision 101 (P4, P6); `docs/slices/29-session-history.md:122` | A row's card can be missing: T9 |
 | Component tests render with `renderToStaticMarkup` under `environment: 'node'`, no jsdom in `package.json`; effects do not run | `vitest.config.mts:12`, `tests/chatRunButton.test.ts:2` | Jump logic stays in pure functions; effects are checked in the smoke |
-| Neither option is set in the code | `grep -rn 'forwardSubagentText\|agentProgressSummaries' src scripts`: no hits | Stays so |
+| Neither option is set in the code | `grep -rn 'forwardSubagentText\|agentProgressSummaries' src scripts`: no hits at the time | This slice sets neither. Slice 34b sets `forwardSubagentText`, so the grep may hit once it lands; the tree and the jump read the same frames either way |
 
 ## Behaviour
 
@@ -249,7 +249,7 @@ Renderer hook points (allowed edits):
 - **T8 Path.** `findToolPath(items, toolUseId)` in `chat/toolJump.ts` returns the tool ids from the outermost ancestor down to the target, or `null`. Depth-first over `kind === 'assistant'` items, their `tool` blocks and those blocks' `children`. `SessionView.jumpToTool(toolUseId): boolean` calls it with `reduceEvents(events).items` at click time only, so no work happens per delta.
 - **T9 No way there.**
   - `toolUseId === null` (`background_tasks_changed` has none, a `task_started` may lack it): the row is not a button, no hover, no tooltip. It becomes one if a later frame fills the id.
-  - `findToolPath` is `null` (older than the 2,000 history lines of decision 101; a nested card from before a restart, decision 101 P6; a card not arrived yet): `jumpToTool` returns `false`, nothing in the chat moves, and the row shows `.task-note` with the text `Not in this chat.` for 4,000 ms. A later click tries again.
+  - `findToolPath` is `null` (older than the 2,000 history lines of decision 101; a nested card from before a restart when slice 34a has not landed, or the history came from the archive copy, decision 180; a card not arrived yet): `jumpToTool` returns `false`, nothing in the chat moves, and the row shows `.task-note` with the text `Not in this chat.` for 4,000 ms. A later click tries again.
 - **T10 Reaching a collapsed or nested card.** The request goes down by context, since the memoized `AssistantMessage` must not get a new prop, and so needs no edit. `SessionView` holds `toolJump: ToolJump | null` and passes it to `ChatPane` as a prop; `ChatPane` provides `ToolJumpContext`; replay and fixtures pass nothing, so the value is `null` and nothing changes. In `ToolCard`, with `role = jumpRole(jump, block.id)`:
   - `useState(role !== 'none')` for `open`, so a nested card mounted by its parent's opening is already open.
   - An effect on `[jump?.seq, role]`: `role !== 'none'` → `setOpen(true)`. An ancestor opens, its child mounts, and so on down. The target opens as well (P13).

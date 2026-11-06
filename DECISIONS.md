@@ -358,3 +358,22 @@ Spec `docs/slices/17-right-panel.md`, each as recommended there. Its P6 is decis
 | 168 | Usage status words (slice 33, P13) | From 90 %: `Almost out · 93%`; from 100 %: `Limit reached · 100%`; none below. | A high limit is not shown by colour alone. | waldo, 2026-11-06 |
 | 169 | Usage reset text (slice 33, P14) | `Resets in 4h 10m`, the local date and time as a tooltip, `Resetting…` once the time has passed. | Answers how long is left at a glance. | waldo, 2026-11-06 |
 | 170 | Usage meter settings text (slice 33, P15) | The description changes to say right panel; heading `Usage meter`, checkbox and key `usageMeter` stay. | Stored choices and names stay. | waldo, 2026-11-06 |
+
+## Subagent conversation view (slice 34; waldo, 2026-11-06)
+
+Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
+
+| # | Decision | Choice | Why | Date |
+|---|---|---|---|---|
+| 171 | The conversation shows inside the `Agent` tool card (slice 34, P1) | In the existing nested block, as text, thinking and tool steps. Not a panel tab, not a separate view. | Same renderer, and slice 17c's task rows already jump there. Cost: deep nesting gets narrow. | waldo, 2026-11-06 |
+| 172 | Restored subagent turns load with the history (slice 34, P2; supersedes 101 P6 for sessions) | Read from `<id>/subagents/` when the session's history loads, into the same log. Decision 101 P6 still holds for replay. | Step counts, the jump and chat-path grants work at once, with no new IPC. Cost: more to read at first open and more in memory. | waldo, 2026-11-06 |
+| 173 | Restored turns only in the session view (slice 34, P3) | The Archive browser and history replay stay as they are. | No `.gz` reading of subagent files; a follow-up can add it. Imported history stays flat. | waldo, 2026-11-06 |
+| 174 | Linking a subagent to its card (slice 34, P4) | `toolUseId` in `agent-<id>.meta.json`; if missing, `toolUseResult.agentId` in the main or a loaded subagent transcript. No match: that subagent is not shown. | Older sessions still nest, for about 20 lines. | waldo, 2026-11-06 |
+| 175 | Subagent cards stay collapsed (slice 34, P5) | Nothing opens by itself while a subagent runs; the step count climbs. | The main chat stays readable with parallel subagents. | waldo, 2026-11-06 |
+| 176 | `agentProgressSummaries` stays off (slice 34, P6) | No model-written status lines for subagents. | No extra model calls; one option to add later. | waldo, 2026-11-06 |
+| 177 | Limits on restored subagent turns (slice 34, P7) | A separate budget per session: 16 Mi characters, 50 subagents, 2,000 lines each, tool output cut at 50,000 characters, its own 10 s. Over the limit: newest kept, and one notice says how many. | Busy subagents must not push the main conversation out, and a slow load must not cost the main history. | waldo, 2026-11-06 |
+| 178 | A subagent's last text and the card's Result both stay (slice 34, P8) | No de-duplication. | No matching logic that could hide the wrong text. | waldo, 2026-11-06 |
+| 179 | Live subagent text waits for the probe (slice 34, P9) | 34a runs without waldo. 34b stops as `blocked (probe manual)` until waldo has run `scripts/probe-subagent-text.ts`. | Streaming and volume are not recorded, and nothing unmeasured reaches his real sessions. | waldo, 2026-11-06 |
+| 180 | Subagents only with an account-loaded history (slice 34, P10) | A history read from the archive copy stays flat, with no extra notice. | The existing "read from its archive copy" line already says the source. | waldo, 2026-11-06 |
+| 181 | A continuation also reads its source's subagents (slice 34, P11) | It looks in `<continuedFromId>/subagents` in the same account. | A session moved mid-work keeps its detail. | waldo, 2026-11-06 |
+| 182 | A subagent read failure shows one notice (slice 34, P12) | `Some subagent turns could not be read, so those cards show only their result.`, once per session, with the reason in the log. | A flat card otherwise looks like a subagent that did nothing. | waldo, 2026-11-06 |
