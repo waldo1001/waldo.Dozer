@@ -15,7 +15,7 @@ export interface KeepAwakeDeps {
 
 /**
  * Slice 46: one power-save blocker while any session works or runs a subagent (B1-B9). No Electron import: the
- * blocker, the timer and the logging of Electron's failures go through `deps`.
+ * blocker and the timer go through `deps`.
  */
 export class KeepAwake {
   private readonly working = new Set<SessionId>()
