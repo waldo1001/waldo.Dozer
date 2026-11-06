@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
@@ -12,6 +13,19 @@ import { agentLinks, loadSubagents } from '../src/main/sessions/subagentHistory'
 import type { SessionManagerDeps } from '../src/main/sessions/manager'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
+
+// A toggle to make `loadSubagents` throw (R8: the main history must survive it). Off by default: the real function runs.
+const toggle = vi.hoisted(() => ({ throwNext: false }))
+vi.mock('../src/main/sessions/subagentHistory', async (importActual) => {
+  const actual = await importActual<typeof import('../src/main/sessions/subagentHistory')>()
+  return {
+    ...actual,
+    loadSubagents: (args: Parameters<typeof actual.loadSubagents>[0]) => {
+      if (toggle.throwNext) throw new Error('subagent boom')
+      return actual.loadSubagents(args)
+    }
+  }
+})
 
 const ID = '11111111-2222-3333-4444-555555555555'
 const AT = '2026-11-06T10:00:00.000Z'
@@ -505,6 +519,25 @@ describe('loadSessionHistory with subagents', () => {
     expect(load.subagents?.failed).toBe(true)
     expect(types(load.events)).toEqual(['user_message', 'assistant_message', 'tool_result'])
   })
+
+  it('25b: loadSubagents throwing leaves kind loaded and the main events equal to a load without a subagent folder', async () => {
+    const { projectDir } = transcripts()
+    toggle.throwNext = true
+    let thrown: Awaited<ReturnType<typeof loadSessionHistory>>
+    try {
+      thrown = await loadSessionHistory({ subject: subject(), account: account(), archiveFiles: () => [] })
+    } finally {
+      toggle.throwNext = false
+    }
+    if (thrown.kind !== 'loaded') throw new Error(`expected loaded, got ${JSON.stringify(thrown)}`)
+    expect(thrown.subagents).toMatchObject({ failed: true, reason: 'subagent boom', events: [] })
+    rmSync(join(projectDir, ID), { recursive: true, force: true })
+    const plain = await loadSessionHistory({ subject: subject(), account: account(), archiveFiles: () => [] })
+    if (plain.kind !== 'loaded') throw new Error('expected loaded')
+    expect(thrown.events).toEqual(plain.events)
+    expect(thrown.dropped).toBe(plain.dropped)
+    expect(thrown.events.length).toBeGreaterThan(0)
+  })
 })
 
 describe('historyEvents with subagents (R9)', () => {
@@ -633,5 +666,60 @@ describe('manager subject (continuedFromId)', () => {
     h.repository.upsert(summary({ id: 'old', accountId: 'A' }))
     const events = await h.manager.loadEvents('old')
     expect(events.some((e) => e.type === 'notice' && e.text === 'Some subagent turns could not be read, so those cards show only their result.')).toBe(true)
+  })
+})
+
+describe('probe-subagent-text refuses protected folders before any SDK call', () => {
+  // The script is bundled like waldo runs it (into out/, gitignored, so the external SDK import resolves) and started with HOME set to a
+  // temp folder, so "the protected folders" are stand-ins and the real ones are never read.
+  const bundle = join(process.cwd(), 'out', 'probe', `test-subagent-text-${process.pid}.mjs`)
+  let home: string
+  const run = (configDir: string, work: string) =>
+    spawnSync(process.execPath, [bundle, configDir, work], {
+      env: { ...process.env, HOME: home, ELECTRON_RUN_AS_NODE: '1' },
+      encoding: 'utf8',
+      timeout: 20_000
+    })
+
+  beforeEach(() => {
+    home = join(dir, 'home')
+    mkdirSync(join(home, '.claude'), { recursive: true })
+    mkdirSync(join(dir, 'scratch'), { recursive: true })
+    mkdirSync(join(process.cwd(), 'out', 'probe'), { recursive: true })
+    const built = spawnSync(
+      join(process.cwd(), 'node_modules', '.bin', 'rolldown'),
+      ['scripts/probe-subagent-text.ts', '--platform', 'node', '--format', 'esm', '--external', '@anthropic-ai/claude-agent-sdk', '--file', bundle],
+      {
+        encoding: 'utf8'
+      }
+    )
+    expect(built.status).toBe(0)
+  })
+  afterEach(() => rmSync(bundle, { force: true }))
+
+  it('31: the root, which contains the protected folders, is refused', () => {
+    const out = run('/', join(dir, 'scratch'))
+    expect(out.status).not.toBe(0)
+    expect(out.stderr).toContain('refusing /')
+    expect(out.stdout).not.toContain('=== turn')
+  })
+
+  it('32: a symlink to a protected folder is refused, for the config dir and for the work folder', () => {
+    const link = join(dir, 'scratch', 'link')
+    symlinkSync(join(home, '.claude'), link)
+    for (const [configDir, work] of [
+      [link, join(dir, 'scratch')],
+      [join(dir, 'scratch'), join(link, 'work')]
+    ] as const) {
+      const out = run(configDir, work)
+      expect(out.status).not.toBe(0)
+      expect(out.stderr).toContain('refusing')
+      expect(out.stdout).not.toContain('=== turn')
+    }
+  })
+
+  it('33: a plain scratch folder passes the guard (it stops at the missing config dir, still before the SDK)', () => {
+    const out = run(join(dir, 'scratch', 'nope'), join(dir, 'scratch', 'work'))
+    expect(out.stderr).toContain('config dir not found')
   })
 })

@@ -13,7 +13,7 @@
  *
  * Options: `includePartialMessages: true`, `forwardSubagentText: true`, `settingSources: []`, env from `buildSessionEnv`; never
  * `agentProgressSummaries`. `canUseTool` allows `Agent` and a `Bash` command starting with `echo `, denies the rest. `options.agents`
- * defines `outer` (tools `Agent`) and `inner` (tools `Bash`), both on the model given.
+ * defines `outer` (tools `Agent`) and `inner` (tools `Bash`), both with `model: 'haiku'`; the `[model]` argument is the main session's.
  *
  * Turns (one session; turn 2 resumes the session id of turn 1):
  *   (1) the `inner` subagent runs `echo hi` and answers with one sentence;
@@ -25,9 +25,9 @@
  * the `toolUseId` and `spawnDepth` of its meta file, and whether the main or a sibling transcript has a `toolUseResult.agentId` for it.
  * Prints the `CLI` version from `system/init`. The answers (a) to (h) of the spec go to `docs/SDK-FACTS.md`, "Observed in slice 34".
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
 
@@ -35,9 +35,31 @@ const [argDir, argWork, model = 'haiku'] = process.argv.slice(2)
 if (!argDir || !argWork) throw new Error('usage: probe-subagent-text <configDir> <work> [model]')
 const configDir = resolve(argDir)
 const work = resolve(argWork)
+/** Symlinks resolved for the part of the path that exists, the rest appended as written. */
+function real(path: string): string {
+  let rest = ''
+  let current = path
+  for (;;) {
+    try {
+      return join(realpathSync(current), rest)
+    } catch {
+      const parent = dirname(current)
+      if (parent === current) return path
+      rest = join(basename(current), rest)
+      current = parent
+    }
+  }
+}
+/** `a` is `b` or inside `b` (a root `b` contains everything). */
+const within = (a: string, b: string): boolean => a === b || a.startsWith(b.endsWith(sep) ? b : b + sep)
 for (const p of [configDir, work]) {
-  for (const real of [join(homedir(), '.claude'), join(homedir(), '.claunes'), join(homedir(), '.clauth')]) {
-    if (p === real || p.startsWith(real + sep) || real.startsWith(p + sep)) throw new Error(`refusing ${p}: it overlaps ${real}`)
+  for (const protectedDir of [join(homedir(), '.claude'), join(homedir(), '.claunes'), join(homedir(), '.clauth')]) {
+    for (const [a, b] of [
+      [p, protectedDir],
+      [real(p), real(protectedDir)]
+    ] as const) {
+      if (within(a, b) || within(b, a)) throw new Error(`refusing ${p}: it overlaps ${protectedDir}`)
+    }
   }
 }
 if (!existsSync(configDir)) throw new Error(`config dir not found: ${configDir}`)
@@ -59,8 +81,18 @@ const options: Options = {
   permissionMode: 'default',
   maxTurns: 12,
   agents: {
-    outer: { description: 'Uses the inner subagent.', prompt: 'You delegate to the `inner` subagent with the Agent tool and then answer in one sentence.', tools: ['Agent'], model: 'haiku' },
-    inner: { description: 'Runs one echo command.', prompt: 'You run the Bash command you are told to and then answer in one sentence.', tools: ['Bash'], model: 'haiku' }
+    outer: {
+      description: 'Uses the inner subagent.',
+      prompt: 'You delegate to the `inner` subagent with the Agent tool and then answer in one sentence.',
+      tools: ['Agent'],
+      model: 'haiku'
+    },
+    inner: {
+      description: 'Runs one echo command.',
+      prompt: 'You run the Bash command you are told to and then answer in one sentence.',
+      tools: ['Bash'],
+      model: 'haiku'
+    }
   },
   canUseTool: async (toolName, input) => {
     if (toolName === 'Agent') return { behavior: 'allow', updatedInput: input }
@@ -100,12 +132,22 @@ function describe(position: number, m: SDKMessage): { chars: number; line: strin
         blocks.push(String(block['type']))
         if (typeof block['text'] === 'string') chars += block['text'].length
         if (typeof block['thinking'] === 'string') chars += block['thinking'].length
-        if (m.type === 'assistant' && block['type'] === 'tool_use' && block['name'] === 'Agent' && typeof block['id'] === 'string' && !agentToolIds.includes(block['id'])) agentToolIds.push(block['id'])
+        if (
+          m.type === 'assistant' &&
+          block['type'] === 'tool_use' &&
+          block['name'] === 'Agent' &&
+          typeof block['id'] === 'string' &&
+          !agentToolIds.includes(block['id'])
+        )
+          agentToolIds.push(block['id'])
       }
     }
   }
   if (parent === null) return { chars, line: null }
-  return { chars, line: `#${position} ${m.type}${eventType ? `/${eventType}` : ''} blocks=[${blocks.join(',')}] chars=${chars} message.id=${messageId || '-'} parent=${parent}` }
+  return {
+    chars,
+    line: `#${position} ${m.type}${eventType ? `/${eventType}` : ''} blocks=[${blocks.join(',')}] chars=${chars} message.id=${messageId || '-'} parent=${parent}`
+  }
 }
 
 async function turn(label: string, prompt: string, resume: string | undefined): Promise<string | undefined> {
@@ -124,7 +166,9 @@ async function turn(label: string, prompt: string, resume: string | undefined): 
       console.log(`CLI ${m.claude_code_version}`)
     }
   }
-  console.log(`${label}: frames=${frames} text chars=${chars}${frames > 5000 || chars > 1024 * 1024 ? '  (f) VOLUME OVER THE LIMIT: stop and report to waldo' : ''}`)
+  console.log(
+    `${label}: frames=${frames} text chars=${chars}${frames > 5000 || chars > 1024 * 1024 ? '  (f) VOLUME OVER THE LIMIT: stop and report to waldo' : ''}`
+  )
   return sessionId
 }
 
@@ -172,7 +216,9 @@ function disk(sessionId: string): void {
       const meta = readJson(join(folder, `agent-${id}.meta.json`))
       const inMain = hasAgentResult(main, id)
       const inSibling = files.some((other) => other !== name && hasAgentResult(join(folder, other), id))
-      console.log(`${name}: toolUseId=${String(meta?.['toolUseId'] ?? '(no meta)')} spawnDepth=${String(meta?.['spawnDepth'] ?? '-')} toolUseResult.agentId in main=${inMain} in a sibling=${inSibling}`)
+      console.log(
+        `${name}: toolUseId=${String(meta?.['toolUseId'] ?? '(no meta)')} spawnDepth=${String(meta?.['spawnDepth'] ?? '-')} toolUseResult.agentId in main=${inMain} in a sibling=${inSibling}`
+      )
     }
   }
 }
