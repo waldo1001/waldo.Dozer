@@ -58,7 +58,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 42a Slash command menu: main process | done | Released spec `42-slash-command-menu.md` (decisions 268-290): list of what `/` can run (list-only process, memory cache), `/clear` refused, restored chats show commands and their output. |
 | 42b Slash command menu: the menu | done (see git log: Slice 42b; manual M1 by waldo, not blocking) | `42-slash-command-menu.md`, after 42a: menu in the composer. Manual M1 by waldo, not blocking. |
 | 43a Backtick formatting: parser and sent message | done | `43-backtick-formatting.md`: `backticks.ts` (all of the interface), `UserText`, CSS; mutation T7; smoke S1-S3 passed. |
-| 43b Backtick formatting: composer | todo | `43-backtick-formatting.md`, after 43a: mirror behind the textarea, Enter in a block, hint. |
+| 43b Backtick formatting: composer | review (branch feat/loop-43b) | `43-backtick-formatting.md`: `ComposerMirror`, Enter in a block, hint, CSS; mutation T34; smoke S4-S9 passed (scroll and resize sync proved by synthetic events: hidden window). |
 | 44 Link cursor | todo | Released spec `44-link-cursor.md` (decisions 313-316): the hand on Markdown links whose click does something, the arrow on inert ones. After 43, never beside it. Renderer only. |
 | 45a Plain chat: main process | todo | Released spec `45-plain-chat.md` (decisions 317-344): a chat on any account with no folder, profile or file tools. Probe first; stops if a plugin hook still fires with `disableAllHooks`. |
 | 45b Plain chat: the renderer | todo | `45-plain-chat.md`, after 45a: dialog, ⌘⇧N, Chats section, header, panel, Archive Resume. |

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
+import { caretInCodeBlock, CODE_BLOCK_HINT, enterAction } from './backticks'
+import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
 import { KindIcon, PaperclipIcon } from './KindIcon'
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /**
- * Enter sends, Shift+Enter inserts a newline, Cmd+Enter also sends. Disabled, with the reason as placeholder,
+ * Enter sends, Shift+Enter inserts a newline, Cmd+Enter also sends. In a fenced code block (slice 43b) Enter adds a line and Cmd+Enter sends. Disabled, with the reason as placeholder,
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
@@ -49,7 +51,9 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const commands = useCommands(draftKey, menuOpen)
   const groups = useMemo(() => matchCommands(commands.commands, slashQuery(text) ?? ''), [commands.commands, text])
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
-  const hint = menuOpen ? null : argHintLine(text, commands.commands)
+  // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.
+  const [caret, setCaret] = useState(0)
+  const hint = menuOpen ? null : (argHintLine(text, commands.commands) ?? (focused && caretInCodeBlock(text, caret) ? CODE_BLOCK_HINT : null))
 
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()
@@ -60,7 +64,10 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     const el = area.current
     const kept = draftStore.get(draftKey)
     if (!el || !shortcutsActive || (kept.text === '' && kept.attachments.length === 0)) return
-    if (kept.selection) el.setSelectionRange(kept.selection.start, kept.selection.end)
+    if (kept.selection) {
+      el.setSelectionRange(kept.selection.start, kept.selection.end)
+      setCaret(kept.selection.start)
+    }
     el.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -151,54 +158,66 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
       )}
       {menuOpen && <SlashMenu list={commands} groups={groups} highlight={highlight} onHighlight={setHighlight} onPick={pickRow} />}
       {hint !== null && <div className="composer-arg-hint">{hint}</div>}
-      <textarea
-        ref={area}
-        rows={1}
-        value={text}
-        disabled={blocked}
-        placeholder={blocked ? 'Answer the permission card first' : (placeholder ?? 'Reply to Claude, or drop files here')}
-        aria-label="Message"
-        onChange={(event) => {
-          draftStore.setText(draftKey, event.target.value)
-          setArmed(true)
-          draftStore.setSelection(draftKey, event.target.selectionStart, event.target.selectionEnd)
-        }}
-        onSelect={(event) => draftStore.setSelection(draftKey, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onKeyDown={(event) => {
-          if (menuOpen && !event.nativeEvent.isComposing) {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setDismissed(true)
-              return
-            }
-            if (menuRows.length > 0) {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      <div className="composer-field">
+        <ComposerMirror text={text} areaRef={area} />
+        <textarea
+          ref={area}
+          rows={1}
+          value={text}
+          disabled={blocked}
+          placeholder={blocked ? 'Answer the permission card first' : (placeholder ?? 'Reply to Claude, or drop files here')}
+          aria-label="Message"
+          onChange={(event) => {
+            draftStore.setText(draftKey, event.target.value)
+            setArmed(true)
+            draftStore.setSelection(draftKey, event.target.selectionStart, event.target.selectionEnd)
+            setCaret(event.target.selectionStart)
+          }}
+          onSelect={(event) => {
+            draftStore.setSelection(draftKey, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
+            setCaret(event.currentTarget.selectionStart)
+          }}
+          onFocus={(event) => {
+            setFocused(true)
+            setCaret(event.currentTarget.selectionStart)
+          }}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (menuOpen && !event.nativeEvent.isComposing) {
+              if (event.key === 'Escape') {
                 event.preventDefault()
-                setHighlight((current) => wrapHighlight(current, event.key === 'ArrowDown' ? 1 : -1, menuRows.length))
+                event.stopPropagation()
+                setDismissed(true)
                 return
               }
-              if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
-                event.preventDefault()
-                pickRow(menuRows[Math.min(highlight, menuRows.length - 1)]!)
-                return
+              if (menuRows.length > 0) {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setHighlight((current) => wrapHighlight(current, event.key === 'ArrowDown' ? 1 : -1, menuRows.length))
+                  return
+                }
+                if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                  event.preventDefault()
+                  pickRow(menuRows[Math.min(highlight, menuRows.length - 1)]!)
+                  return
+                }
               }
             }
-          }
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-          if (event.shiftKey) return
-          event.preventDefault()
-          send()
-        }}
-        onPaste={(event) => {
-          if (event.clipboardData.files.length > 0) {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            if (event.shiftKey) return
+            // Slice 43b (B13): inside a code block Enter adds a line; Cmd or Ctrl+Enter sends.
+            if (enterAction(text, event.currentTarget.selectionStart, { meta: event.metaKey, ctrl: event.ctrlKey }) === 'newline') return
             event.preventDefault()
-            void attachments.addFiles(event.clipboardData.files)
-          }
-        }}
-      />
+            send()
+          }}
+          onPaste={(event) => {
+            if (event.clipboardData.files.length > 0) {
+              event.preventDefault()
+              void attachments.addFiles(event.clipboardData.files)
+            }
+          }}
+        />
+      </div>
       <div className="composer-actions">
         <button type="button" className="attach-button" disabled={blocked} onClick={() => void pick()} aria-label="Attach files" title="Attach files (⌘⇧A)">
           <PaperclipIcon />

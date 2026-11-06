@@ -634,7 +634,7 @@
   background: none;
   font: inherit;
   color: inherit;
-  padding: 4px 0;
+  padding: 4px 8px;
   box-sizing: border-box;
   max-height: 220px;
 }
@@ -918,3 +918,16 @@
   font-size: 12.5px;
   color: var(--c-muted);
 }
+
+/* Slice 43 */
+.chat .composer-field { position: relative; margin: 0 -8px; }
+.chat .composer-field textarea { position: relative; z-index: 1; display: block; color: transparent; caret-color: var(--c-fg); }
+.chat .composer-field textarea::selection { color: transparent; background: color-mix(in srgb, var(--c-accent) 35%, transparent); }
+.chat .composer-mirror { position: absolute; top: 0; left: 0; bottom: 0; box-sizing: border-box; padding: 4px 8px; overflow: hidden; isolation: isolate; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none; }
+.chat .composer.blocked .composer-mirror { color: var(--c-muted); }
+.chat .cm-code { background: var(--c-surface-2); border-radius: 5px; }
+.chat .cm-mark { color: var(--c-muted); }
+.chat .cm-line { position: relative; }
+.chat .cm-open::before, .chat .cm-body::before, .chat .cm-close::before { content: ''; position: absolute; inset: 0 -6px; z-index: -1; background: var(--c-surface); border-left: 1px solid var(--c-line); border-right: 1px solid var(--c-line); }
+.chat .cm-open::before { border-top: 1px solid var(--c-line); border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.chat .cm-last::before { border-bottom: 1px solid var(--c-line); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
