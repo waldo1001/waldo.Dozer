@@ -564,3 +564,11 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 355 | Other task types (slice 46, P11) | Workflows, MCP tasks and monitors do not hold. Only a running task with `subagentType` set. | One clear test on what the app stores today. | waldo, 2026-11-06 |
 | 356 | Test copies (slice 46, P12) | They hold like the real app, so the smoke can prove the real assertion. Automated tests use fake deps. | Otherwise nothing automated proves the Electron call. | waldo, 2026-11-06 |
 | 357 | Parts (slice 46, P13) | One part. | About 150 lines; nothing gains from parallel work. | waldo, 2026-11-06 |
+| 358 | Where VS Code opens from (slice 47, P1) | The Overview tab's Folder row only, next to Reveal. Main takes the session id and opens that session's project folder; the renderer sends no path. | The request was the folder; no path argument means no new reach to validate. | waldo, 2026-11-06 |
+| 359 | VS Code button label (slice 47, P2) | `VS Code`, tooltip `Open this folder in VS Code`. | The row is narrow and the folder name already truncates. | waldo, 2026-11-06 |
+| 360 | How VS Code is launched (slice 47, P3) | `/usr/bin/open -b com.microsoft.VSCode <folder>`, empty environment, no shell. Stable VS Code only. | Needs no `code` CLI on PATH; the app's environment stays out of VS Code (decision 291). | waldo, 2026-11-06 |
+| 361 | VS Code not installed (slice 47, P4) | The button is always shown; a click shows `VS Code is not installed.` No detection beforehand. | No extra IPC call or lookup. | waldo, 2026-11-06 |
+| 362 | VS Code focus (slice 47, P5) | VS Code comes to the front (no `-g`). VS Code decides on a new or existing window. | The click means you want to go there. | waldo, 2026-11-06 |
+| 363 | VS Code on a missing folder (slice 47, P6) | Main checks for a directory first and shows `That folder no longer exists`. Reveal keeps its own text. | Accurate for a folder, for example a deleted worktree. | waldo, 2026-11-06 |
+| 364 | Other VS Code launch failures (slice 47, P7) | 10 s timeout; shows `VS Code could not be opened.`; stderr goes to the log with the path replaced. | Readable in the UI; the raw reason is in the log. | waldo, 2026-11-06 |
+| 365 | Parts (slice 47, P8) | One part. | About 60 lines; nothing gains from a split. | waldo, 2026-11-06 |

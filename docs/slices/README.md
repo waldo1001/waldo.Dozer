@@ -53,6 +53,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | done | [44 Link cursor](44-link-cursor.md) | 07, 43; never in parallel with 43; released (decisions 313-316) | `tests/chatLinkCursor.test.ts`; edits `src/renderer/src/chat/{Markdown.tsx,chat.css}`; renderer only |
 | done | [45 Plain chat on any account](45-plain-chat.md) | 14c, 17c, 19c, 21b, 22, 24b, 33, 42b; released (decisions 317-344) | 45a, then 45b, then 45c: `src/main/sessions/chat.ts`, `src/shared/chat.ts`, `src/renderer/src/chats/**`, `scripts/probe-chat-options.ts`; see the spec's frontmatter for one-concern edits |
 | now | [46 Keep the Mac awake](46-keep-mac-awake.md) | 17c, 27, 37c; released (decisions 345-357) | `src/main/keepAwake/**`, `tests/keepAwake.test.ts`; see the spec's frontmatter for one-concern edits |
+| now | [47 Open the folder in VS Code](47-open-in-vscode.md) | 17b, 45; released (decisions 358-365) | `src/main/files/vscode.ts`, `tests/{filesVsCode,panelOverviewVsCode}.test.ts`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
