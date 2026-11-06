@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { parsePathRef } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
 import { commandText, hasBlockedChars, isRunnableLang } from '../../../shared/runnable'
-import { CodeCopyButton } from './CodeCopyButton'
+import { CodeCopyButton, CodeCopyContext } from './CodeCopyButton'
 import { copyTextOf } from './copyBlock'
 import { OpenPathContext } from './openPath'
 import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
@@ -19,7 +19,7 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
  * - images are not fetched (the app makes no network calls of its own, and CSP would block them);
  * - a Run button (slice 24b, decision 96) appears only on shell blocks of a live session; a click sends the visible block text to
  *   that session's terminal, never on render, never while the message streams;
- * - a Copy button (slice 36) appears on every non-empty code block and writes to the clipboard only on a click, never on render;
+ * - a Copy button (slice 36) appears on every non-empty code block and writes to the clipboard only on a click, never on render (not in the Files tab preview, which turns `CodeCopyContext` off);
  * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
  *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed).
  */
@@ -27,8 +27,9 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
 function CodeBlock({ node, children }: { node: unknown; children: React.ReactNode }): React.JSX.Element {
   const run = useContext(RunScriptContext)
   const streaming = useContext(StreamingContext)
+  const copyOn = useContext(CodeCopyContext)
   const [inFlight, setInFlight] = useState(false)
-  const block = codeBlockOf(node)
+  const block = copyOn ? codeBlockOf(node) : null
   const copyText = block ? copyTextOf(block.text) : ''
   if (!block || copyText.length === 0) return <pre>{children}</pre>
   const command = run && isRunnableLang(block.lang) ? commandText(block.lang, block.text) : ''

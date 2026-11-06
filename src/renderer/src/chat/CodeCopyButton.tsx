@@ -1,8 +1,11 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { hasBlockedChars } from '../../../shared/runnable'
 import { copyTitle, createCopyController } from './copyBlock'
 import type { CopyController, CopyState } from './copyBlock'
 import { StreamingContext } from './runScript'
+
+/** True by default. A surface where the Copy styles do not apply (the Files tab preview) provides `false`: its code blocks stay bare `<pre>`. */
+export const CodeCopyContext = createContext<boolean>(true)
 
 const SVG = {
   width: 14,

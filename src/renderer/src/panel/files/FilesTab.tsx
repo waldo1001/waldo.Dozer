@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import hljs from 'highlight.js/lib/common'
 import type { PathRef } from '../../../../shared/chatPaths'
 import type { FileEntry, FileListing, FilePreview, SessionId } from '../../../../shared/contracts'
+import { CodeCopyContext } from '../../chat/CodeCopyButton'
 import { Markdown } from '../../chat/Markdown'
 import { api } from '../../lib/api'
 import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
@@ -271,7 +272,9 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
           {text && text.truncated && <div className="fp-banner">Truncated; open externally to see it all</div>}
           {text && isMarkdownPath(text.path) && !showSource && (
             <div className="fp-md">
-              <Markdown text={text.text} />
+              <CodeCopyContext.Provider value={false}>
+                <Markdown text={text.text} />
+              </CodeCopyContext.Provider>
             </div>
           )}
           {text && (!isMarkdownPath(text.path) || showSource) && (

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { CodeCopyContext } from '../src/renderer/src/chat/CodeCopyButton'
 import { Markdown } from '../src/renderer/src/chat/Markdown'
 import { RunScriptContext, StreamingContext } from '../src/renderer/src/chat/runScript'
 
@@ -67,11 +70,33 @@ describe('Copy button on code blocks (T11 to T21)', () => {
   it('T20 a blocked character disables Run but not Copy', () => {
     const out = html('```bash\necho ‮ hi\n```')
     expect(tag(out, 'md-run')).toContain('disabled')
+    expect(tag(out, 'md-copy')).toContain('class="md-copy"')
     expect(tag(out, 'md-copy')).not.toContain('disabled')
   })
   it('T21 the code stays outside the buttons', () => {
     const out = html('```bash\necho hi\n```')
     expect(out.indexOf('</pre>')).toBeGreaterThan(-1)
     expect(out.indexOf('</pre>')).toBeLessThan(out.indexOf('class="md-actions"'))
+  })
+})
+
+describe('Copy switched off for the Files tab preview (decision 249)', () => {
+  const off = (text: string): string =>
+    renderToStaticMarkup(createElement(CodeCopyContext.Provider, { value: false }, createElement(Markdown, { text })))
+  it('T22 with the context off a block is a bare pre: no md-copy, no md-actions', () => {
+    for (const text of ['```ts\nconst x = 1\n```', '```bash\necho hi\n```', '```\nls\n```']) {
+      const out = off(text)
+      expect(out).toContain('<pre>')
+      expect(out).not.toContain('md-copy')
+      expect(out).not.toContain('md-actions')
+      expect(out).not.toContain('md-code')
+    }
+  })
+  it('T22b the default (no provider) still shows Copy', () => {
+    expect(count(html('```ts\nconst x = 1\n```'), 'md-copy')).toBe(1)
+  })
+  it('T23 FilesTab wraps its Markdown preview in the context set to false', () => {
+    const source = readFileSync(join(__dirname, '../src/renderer/src/panel/files/FilesTab.tsx'), 'utf8')
+    expect(source).toMatch(/<CodeCopyContext\.Provider value=\{false\}>\s*<Markdown /)
   })
 })

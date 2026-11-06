@@ -4,12 +4,12 @@ title: Copy button on code blocks
 parts: 36
 depends: 07, 24b
 owns.36: src/renderer/src/chat/copyBlock.ts, src/renderer/src/chat/CodeCopyButton.tsx, tests/chatCopyBlock.test.ts, tests/chatCopyButton.test.ts
-edits.36: src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/chat.css, README.md, docs/slices/STATUS.md, docs/slices/README.md
+edits.36: src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/chat.css, src/renderer/src/panel/files/FilesTab.tsx, README.md, docs/slices/STATUS.md, docs/slices/README.md
 ---
 
 # Slice 36: Copy button on code blocks
 
-**Released by waldo 2026-11-06 (decisions 197-204, P1-P8 in order).** Before starting, re-run the "Verified against the code" list if the code moved.
+**Released by waldo 2026-11-06 (decisions 197-204, P1-P8 in order; P9 added in FIX round 1, decision 249).** Before starting, re-run the "Verified against the code" list if the code moved.
 
 `now`. Depends on: 07 (done), 24b (done). Decisions: 96, 100 (P10, P13, P14), 197-204. Owns: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`. Renderer only.
 
@@ -29,7 +29,7 @@ Out of scope: tool card panes in `ToolCard.tsx` (P2), `PermissionCard` panes, in
 | `codeBlockOf` returns the block's source text and needs no Run provider | `chat/runScript.tsx`, function `codeBlockOf` | Copy reads the same source text |
 | The Run provider is `null` in the Archive and without a terminal | `chat/ChatPane.tsx:55`, `archive/ArchiveBrowser.tsx:180`, `overview/SessionView.tsx:197` | Copy must not depend on `RunScriptContext` (P1) |
 | `StreamingContext` defaults to `false` and is set only by the assistant message | `chat/runScript.tsx`, `chat/AssistantMessage.tsx:19` | A plan card's Copy is never disabled |
-| `Markdown` is rendered only by the assistant message and the plan card | `grep -n "<Markdown" -r src/renderer/src`: `AssistantMessage.tsx:22`, `pickers/PlanCard.tsx:27` | User messages get no Copy; no extra code needed |
+| `Markdown` is rendered by the assistant message, the plan card and the Files tab preview | `grep -n "<Markdown" -r src/renderer/src`: `AssistantMessage.tsx:22`, `pickers/PlanCard.tsx:27`, `panel/files/FilesTab.tsx:274` | User messages get no Copy. The Files preview is outside `.chat`, so the Copy CSS does not reach it: it gets no Copy (decision 249, below) |
 | Run is absolutely positioned on `.md-code` | `chat/chat.css:736-759` | Moves into a positioned group (Behaviour 7) |
 | The streaming dot sits on the last child of `.assistant`, with an exception for a bare `pre` | `chat/chat.css:195,206` | Once every block is wrapped, the wrapper needs the same exception (Behaviour 8) |
 | A direct last child of `.assistant` loses its bottom margin; a `pre` inside the wrapper does not | `chat/chat.css:112` (`.chat .assistant > :last-child`) | A wrapped block at the end of a message needs its margin removed (Behaviour 8) |
@@ -138,6 +138,7 @@ Follows 96 and 100 (P13, P14) for Run, unchanged. Asked of waldo, 2026-11-06:
 - **P6** Feedback: icon swaps to a check or a cross for 1.5 s, titles `Copied` and `Could not copy. Select the text and copy it yourself.`, no toast. Answer: as recommended.
 - **P7** The icon sits left of Run, in a group at the top right, always visible, same opacity as Run. Answer: as recommended.
 - **P8** An empty block has no Copy, like Run; a block of only spaces keeps it. Answer: as recommended.
+- **P9** No Copy in the Files tab Markdown preview (waldo, 2026-11-06, decision 249): `CodeCopyContext` (exported by `CodeCopyButton.tsx`, default on) is provided as `false` around `<Markdown>` in `FilesTab.tsx`, and `CodeBlock` then returns the bare `<pre>`. Files can get Copy in a later slice.
 
 ## Tests (Red first)
 
@@ -180,10 +181,13 @@ Only a test copy: scratch `CLAUNES_HOME`, its own `--user-data-dir` and `CLAUNES
 export CLAUNES_HOME=$(mktemp -d)
 scripts/build-app-copy.sh --adhoc     # prints the bundle path
 SMOKE_APP="<printed bundle path>" SMOKE_KEEP=1 scripts/smoke.sh 9341
-node scripts/eval-window.mjs 9341 "location.search='?fixture=chat'; 1"
+# The fixture is internal route state (src/renderer/src/App.tsx:25), not a URL: Settings, then "Chat fixture", Open.
+node scripts/eval-window.mjs 9341 "[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Settings').click(); 1"
+sleep 1
+node scripts/eval-window.mjs 9341 "document.querySelector('section[aria-label=\"Chat fixture\"] button').click(); 1"
 sleep 2
-node scripts/eval-window.mjs 9341 "(()=>{window.__c=[];Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:(t)=>{window.__c.push(t);return Promise.resolve()}});const b=document.querySelector('.md-copy');window.__t=[b.title];b.click();setTimeout(()=>window.__t.push(b.title),300);setTimeout(()=>window.__t.push(b.title),1900);return {buttons:document.querySelectorAll('.md-copy').length,run:document.querySelectorAll('.md-run').length}})()"
-sleep 3
+node scripts/eval-window.mjs 9341 "(()=>{window.__c=[];Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:(t)=>{window.__c.push(t);return Promise.resolve()}});const b=document.querySelector('.md-copy');window.__t=[b.title];b.click();setTimeout(()=>window.__t.push(b.title),300);setTimeout(()=>window.__t.push(b.title),3500);return {buttons:document.querySelectorAll('.md-copy').length,run:document.querySelectorAll('.md-run').length}})()"
+sleep 5
 node scripts/eval-window.mjs 9341 "({titles:window.__t,first:window.__c[0].slice(0,21),endsNewline:window.__c[0].endsWith('\n'),calls:window.__c.length})"
 kill <the pid smoke.sh printed>
 ```
@@ -199,7 +203,7 @@ Manual steps for waldo:
 
 Owned: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`.
 
-Edits, one concern each: `src/renderer/src/chat/Markdown.tsx` (`RunnablePre` becomes `CodeBlock`, group markup, the doc comment), `src/renderer/src/chat/chat.css` (the slice 24b block at the end, plus the two rules of Behaviour 8), `README.md` (one sentence after the Run paragraph at line 325), `docs/slices/STATUS.md` and `docs/slices/README.md` (this slice's row).
+Edits, one concern each: `src/renderer/src/chat/Markdown.tsx` (`RunnablePre` becomes `CodeBlock`, group markup, the doc comment), `src/renderer/src/panel/files/FilesTab.tsx` (wrap its `<Markdown>` in `CodeCopyContext.Provider value={false}`, P9), `src/renderer/src/chat/chat.css` (the slice 24b block at the end, plus the two rules of Behaviour 8), `README.md` (one sentence after the Run paragraph at line 325), `docs/slices/STATUS.md` and `docs/slices/README.md` (this slice's row).
 
 ## Done when
 
