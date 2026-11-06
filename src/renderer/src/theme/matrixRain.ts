@@ -77,7 +77,7 @@ export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => v
   function resize(): void {
     const w = host.clientWidth
     const h = host.clientHeight
-    if (w === 0 || h === 0) return
+    if (w === 0 || h === 0 || (w === width && h === height)) return
     const dpr = window.devicePixelRatio || 1
     width = w
     height = h
@@ -91,6 +91,8 @@ export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => v
 
   const observer = new ResizeObserver(resize)
   observer.observe(host)
+  // A hidden window delivers no ResizeObserver callback (it renders no frames): size and draw the first time at mount as well.
+  resize()
   const off = onMotionChange(sync)
   sync()
   return () => {

@@ -321,7 +321,7 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
-## Themes (slices 37a and 37b, decisions 205-237 and 250-252)
+## Themes (slices 37a, 37b and 37c, decisions 205-237 and 250-252)
 
 Settings → Theme (the first card) changes the whole app at once, with no restart: colours, the code highlighting, the terminal (live, also in
 an open Terminal tab) and the right panel. Thirteen themes: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
@@ -329,8 +329,12 @@ and **Claude** (the earlier warm look, with a serif for Claude's replies; follow
 **Night shift**, **Solarized Light** and **Dark**, **Nord**, **Dracula**, and three character themes with a monospace interface:
 **The Matrix** (green on black), **Terminal from the 80's** (amber on black, faint scanlines over the whole window) and **Terminal from
 tomorrow** (cyan glass on navy). The character themes add a soft glow on headings, the sidebar and primary buttons, never on chat text
-(`src/renderer/src/theme/effects.css`). Moving effects follow in 37c. The choice is kept in
-`<CLAUNES_HOME>/app-settings.json` as `"theme"`. After this update `System` shows the neutral grey and blue look until you pick Claude. The
+(`src/renderer/src/theme/effects.css`). Moving effects (37c): **The Matrix** rains katakana and digits (15 frames a second) behind the sidebar
+and the empty screens (Home, a space without a live session, a chat before its first message), never under chat text; **Terminal from tomorrow**
+has a faint grid drifting behind the same places; **Terminal from the 80's** has a slow scanline sweep over the window. They stop when
+Settings → Theme → "Theme animations" is off, when macOS Reduce motion is on and when the window is not focused or visible; a still frame stays
+(`src/renderer/src/theme/motion.ts`, `matrixRain.ts`, `motion.css`). The choice is kept in
+`<CLAUNES_HOME>/app-settings.json` as `"theme"`, the checkbox as `"themeAnimations"`. After this update `System` shows the neutral grey and blue look until you pick Claude. The
 window background has the theme's colour from the first frame. Try it: Settings → Theme, click a tile; with the fake SDK open a session, the
 panel's Files tab and a code file, and switch themes. The palettes are in `src/shared/themes.ts`, and `tests/themeContrast.test.ts` keeps every
 text colour at 4.5:1 or better (7:1 for High contrast).
