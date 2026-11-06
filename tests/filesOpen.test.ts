@@ -50,7 +50,7 @@ describe('isOpenable (P3)', () => {
     expect(isOpenable(file(0o601), 'a.txt').openable).toBe(false)
     expect(isOpenable(file(0o744), 'a.txt').reason).toMatch(/runs|execut/i)
   })
-  it.each(['.app', '.command', '.tool', '.terminal', '.sh', '.zsh', '.bash', '.pkg', '.mpkg', '.dmg', '.scpt', '.workflow', '.webloc', '.inetloc', '.fileloc', '.jar', '.url'])('the %s type refuses, any case', (ext) => {
+  it.each(['.app', '.command', '.tool', '.terminal', '.sh', '.zsh', '.bash', '.pkg', '.mpkg', '.dmg', '.scpt', '.workflow', '.webloc', '.inetloc', '.fileloc', '.jar', '.url', '.py', '.rb', '.pl', '.php'])('the %s type refuses, any case', (ext) => {
     expect(isOpenable(file(0o644), `x${ext}`).openable).toBe(false)
     expect(isOpenable(file(0o644), `X${ext.toUpperCase()}`).openable).toBe(false)
   })

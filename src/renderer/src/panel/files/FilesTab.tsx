@@ -13,6 +13,8 @@ export interface FilesTabProps {
   active: boolean
   /** A path clicked in the chat; opens when `seq` changes, also on mount. */
   target: { ref: PathRef; seq: number } | null
+  /** Called once the target has opened, so the parent can drop it: closing and reopening the panel must not reopen the last clicked path. */
+  onTargetHandled?: () => void
 }
 
 type Listing = FileListing | { error: string }
@@ -42,7 +44,7 @@ function linesHtml(text: string, language: string | null): string {
 }
 
 /** The Files tab (slice 17b, decisions 133-137, 152, 153): a project tree, a read-only preview, Open and Reveal. */
-export function FilesTab({ sessionId, projectPath, active, target }: FilesTabProps): React.JSX.Element {
+export function FilesTab({ sessionId, projectPath, active, target, onTargetHandled }: FilesTabProps): React.JSX.Element {
   const [listings, setListings] = useState<Record<string, Listing>>({})
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [preview, setPreview] = useState<PreviewState | null>(null)
@@ -54,6 +56,7 @@ export function FilesTab({ sessionId, projectPath, active, target }: FilesTabPro
   previewRef.current = preview
   const activeRef = useRef(active)
   activeRef.current = active
+  const mounted = useRef(true)
   const tokens = useRef(0)
   const handledSeq = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -75,14 +78,15 @@ export function FilesTab({ sessionId, projectPath, active, target }: FilesTabPro
       void api.files
         .read(sessionId, state.asked)
         .then((data) => {
-          if (previewRef.current?.token !== state.token) return
+          // A read still in flight at unmount must not start a watcher after the unmount's own stop.
+          if (!mounted.current || previewRef.current?.token !== state.token) return
           setPreview((current) => (current && current.token === state.token ? { ...current, data, error: null, deleted: false } : current))
           if (top !== undefined) requestAnimationFrame(() => scrollRef.current && (scrollRef.current.scrollTop = top))
           const gone = data.kind === 'none' && data.reason === 'missing'
           void api.files.watch(sessionId, gone ? null : data.path).catch(() => undefined)
         })
         .catch((e) => {
-          if (previewRef.current?.token !== state.token) return
+          if (!mounted.current || previewRef.current?.token !== state.token) return
           setPreview((current) => (current && current.token === state.token ? { ...current, data: null, error: message(e) } : current))
           void api.files.watch(sessionId, null).catch(() => undefined)
         })
@@ -137,18 +141,20 @@ export function FilesTab({ sessionId, projectPath, active, target }: FilesTabPro
     return off
   }, [sessionId, readPreview])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
       void api.files.watch(sessionId, null).catch(() => undefined)
-    },
-    [sessionId]
-  )
+    }
+  }, [sessionId])
 
   useEffect(() => {
     if (!target || !active || target.seq === handledSeq.current) return
     handledSeq.current = target.seq
     openPreview(target.ref.path, target.ref.line)
-  }, [target, active, openPreview])
+    onTargetHandled?.()
+  }, [target, active, openPreview, onTargetHandled])
 
   const text = preview?.data?.kind === 'text' ? preview.data : null
   const html = useMemo(() => (text ? linesHtml(text.text, text.language) : ''), [text?.text, text?.language])

@@ -67,6 +67,24 @@ describe('files.read', () => {
     expect(p.kind).toBe('image')
     if (p.kind === 'image') expect(p.dataUrl.startsWith('data:image/svg+xml;base64,')).toBe(true)
   })
+  it('PNG bytes under another extension are an image (F6: the bytes decide)', async () => {
+    writeFileSync(join(project, 'foo.dat'), PNG)
+    const p = await svc().read('s1', join(project, 'foo.dat'))
+    expect(p.kind).toBe('image')
+    if (p.kind === 'image') expect(p.dataUrl.startsWith('data:image/png;base64,')).toBe(true)
+  })
+  it('text under a binary extension is text (F6: a PEM .key, a .bin that holds text)', async () => {
+    writeFileSync(join(project, 'cert.key'), '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n')
+    writeFileSync(join(project, 'notes.bin'), 'plain words\n')
+    expect(await svc().read('s1', join(project, 'cert.key'))).toMatchObject({ kind: 'text', text: expect.stringContaining('BEGIN PRIVATE KEY') })
+    expect(await svc().read('s1', join(project, 'notes.bin'))).toMatchObject({ kind: 'text', text: 'plain words\n' })
+  })
+  it('a real binary under a text extension stays binary, and a .png that is not a PNG but text is text', async () => {
+    writeFileSync(join(project, 'bin.txt'), Buffer.from([0, 1, 2, 3, 0, 0, 0, 9]))
+    writeFileSync(join(project, 'fake.png'), 'not really a png\n')
+    expect(await svc().read('s1', join(project, 'bin.txt'))).toMatchObject({ kind: 'none', reason: 'binary' })
+    expect(await svc().read('s1', join(project, 'fake.png'))).toMatchObject({ kind: 'text' })
+  })
   it('an 11 MB png is too_large', async () => {
     writeFileSync(join(project, 'huge.png'), Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]))
     expect(await svc().read('s1', join(project, 'huge.png'))).toMatchObject({ kind: 'none', reason: 'too_large' })

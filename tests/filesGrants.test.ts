@@ -78,6 +78,31 @@ describe('grants from the loaded log (P23)', () => {
     await expect(refused.read('s1', vault)).rejects.toThrow(/not part of this session/i)
     expect(await svc.read('s1', vault)).toMatchObject({ kind: 'text' }) // not refused without the account dir: control
   })
+  it('a new mention is granted even when the log keeps its length (F7: deltas are replaced by the final message)', async () => {
+    let events: ChatEvent[] = [assistant(`first \`${outsideA}\``)]
+    const svc = createFilesService({
+      manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => events },
+      accounts: () => [],
+      home: join(root, 'home'),
+      claunesHome: join(root, 'ch'),
+      shell: { openPath: async () => '', showItemInFolder: () => undefined },
+      fs: nodeFs,
+      watch: () => ({ close: () => undefined }),
+      emit: () => undefined
+    })
+    expect(await svc.read('s1', outsideA)).toMatchObject({ kind: 'text' })
+    await expect(svc.read('s1', outsideB)).rejects.toThrow('not part of this session')
+    const delta: ChatEvent = { type: 'text_delta', messageId: 'm2', text: 'x' } as ChatEvent
+    events = [assistant(`first \`${outsideA}\``), delta]
+    await expect(svc.read('s1', outsideB)).rejects.toThrow('not part of this session')
+    // the delta is replaced by the final message of the same text: the log is as long as before, with one more assistant message
+    events = [assistant(`first \`${outsideA}\``), assistant(`and \`${outsideB}\``)]
+    expect(await svc.read('s1', outsideB)).toMatchObject({ kind: 'text' })
+  })
+  it('the refusal reads "not part of this session", in lower case', async () => {
+    const { svc } = service([])
+    await expect(svc.read('s1', outsideA)).rejects.toThrow('not part of this session')
+  })
   it('a relative mention resolves against the project', async () => {
     writeFileSync(join(project, 'rel.md'), '# hi\n')
     const { svc } = service([assistant('see [it](./rel.md)')])

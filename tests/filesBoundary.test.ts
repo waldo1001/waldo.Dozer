@@ -121,3 +121,47 @@ describe('refused root inside the project (P4)', () => {
     await expect(service().list('nope', project)).rejects.toThrow(/session/i)
   })
 })
+
+describe('classifyPath, round 2 (F1, F2): other spellings of a refused path', () => {
+  const ctx = (extra: Partial<Parameters<typeof classifyPath>[1]> = {}) => ({ projectReal: '/p', grants: new Set<string>(), refusedRoots: ['/h/.ssh', '/c/accounts', '/c/run'], ...extra })
+  it('compares refused roots case-folded', () => {
+    expect(classifyPath('/h/.SSH/id_rsa', ctx())).toBe('refused')
+    expect(classifyPath('/c/ACCOUNTS/a/claude/x', ctx())).toBe('refused')
+    expect(classifyPath('/c/Run/s/settings.json', ctx())).toBe('refused')
+  })
+  it('compares the .credentials.json name case-folded, also with a long s', () => {
+    for (const name of ['.CREDENTIALS.JSON', '.Credentials.Json', '.credentialſ.json']) expect(classifyPath(`/p/x/${name}`, ctx())).toBe('refused')
+  })
+  it('compares NFC and NFD spellings of a refused root as the same', () => {
+    expect(classifyPath('/hé/.ssh/id', ctx({ refusedRoots: ['/hé/.ssh'] }))).toBe('refused')
+    expect(classifyPath('/hé/.ssh/id', ctx({ refusedRoots: ['/hé/.ssh'] }))).toBe('refused')
+  })
+  it('refuses /.vol and /System/Volumes/Data paths outright', () => {
+    expect(classifyPath('/.vol/16777234/42', ctx())).toBe('refused')
+    expect(classifyPath('/.VOL', ctx())).toBe('refused')
+    expect(classifyPath('/System/Volumes/Data/Users/x/proj/a.ts', ctx({ projectReal: '/System/Volumes/Data/Users/x/proj' }))).toBe('refused')
+    expect(classifyPath('/System/Volumes/Datafoo/a', ctx())).toBe('outside')
+  })
+  it('compares by identity: any ancestor with the identity of a refused root is refused', () => {
+    const ids = new Map([['/h/.ssh', '1:10'], ['/alias', '1:10'], ['/alias/id', '1:99'], ['/other', '1:5']])
+    const idOf = (path: string): string | null => ids.get(path) ?? null
+    const c = ctx({ refusedRoots: [], refusedIds: new Set(['1:10']), idOf })
+    expect(classifyPath('/alias/id', c)).toBe('refused')
+    expect(classifyPath('/alias', c)).toBe('refused')
+    expect(classifyPath('/other', c)).toBe('outside')
+  })
+  it('fails closed when the identity of a path cannot be determined', () => {
+    const idOf = (path: string): string | null => {
+      if (path === '/p/locked') throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+      return null
+    }
+    const c = ctx({ refusedRoots: [], refusedIds: new Set(['1:10']), idOf })
+    expect(classifyPath('/p/locked/x', c)).toBe('refused')
+    expect(classifyPath('/p/free/x', c)).toBe('project')
+  })
+  it('refused still outranks project and granted', () => {
+    const c = ctx({ grants: new Set(['/h/.SSH/id_rsa']) })
+    expect(classifyPath('/h/.SSH/id_rsa', c)).toBe('refused')
+    expect(classifyPath('/p/.CREDENTIALS.JSON', c)).toBe('refused')
+  })
+})

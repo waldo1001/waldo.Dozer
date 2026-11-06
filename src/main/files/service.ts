@@ -1,10 +1,11 @@
 import type * as NodeFs from 'node:fs'
 import { basename, extname, join } from 'node:path'
-import { detectKind, imageMediaType, looksLikeText } from '../../shared/attachmentKinds'
+import { imageMediaType, isPdfBytes, looksLikeText } from '../../shared/attachmentKinds'
 import { mentionedPaths, resolvePathRef } from '../../shared/chatPaths'
 import type { ChatEvent, FileEntry, FileListing, FilePreview, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
-import { classifyPath, isOpenable, type BoundaryContext, type PathClass } from './boundary'
+import { classifyPath, isOpenable, isRefused, type BoundaryContext } from './boundary'
 import { readBranch } from './git'
+import { openRegular } from './regular'
 import { createFileWatchers, type WatchHandle } from './watcher'
 
 /**
@@ -48,7 +49,10 @@ const MAX_ENTRIES = 5000
 const TEXT_LIMIT = 1024 * 1024
 const IMAGE_LIMIT = 10 * 1024 * 1024
 const SNIFF_BYTES = 8192
-const NOT_PART = 'Not part of this session'
+/** Lower case, as the spec words it. */
+const NOT_PART = 'not part of this session'
+/** `panel.environment` reads at most this much of a `.git/HEAD` or `.git` file. */
+const ENV_READ_LIMIT = 4096
 const TEXT_NAMES: ReadonlySet<string> = new Set(['makefile', 'dockerfile', 'gemfile', 'rakefile', 'podfile', 'procfile'])
 
 interface Access {
@@ -56,6 +60,7 @@ interface Access {
   resolved: string
   real: string
   cls: 'project' | 'granted'
+  ctx: BoundaryContext & { refusedIds: ReadonlySet<string> }
 }
 
 export function createFilesService(deps: FilesServiceDeps): FilesService {
@@ -65,12 +70,13 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     exists: (path) => fs.existsSync(path),
     emit: deps.emit
   })
-  const grantCache = new Map<SessionId, { length: number; real: Set<string> }>()
+  const grantCache = new Map<SessionId, { assistantMessages: number; real: Set<string> }>()
+  const watchGeneration = new Map<SessionId, number>()
 
-  /** `fs.realpath` of the longest existing prefix plus the rest, so a deleted file still classifies (and a link anywhere on the way counts). */
+  /** `fs.realpathSync.native` of the longest existing prefix plus the rest, so a deleted file still classifies (and a link anywhere on the way counts). Native: it also returns the case the disk stores. */
   function realpathLoose(path: string): string {
     try {
-      return fs.realpathSync(path)
+      return fs.realpathSync.native(path)
     } catch {
       if (path === '/' || path === '') return path
       const cut = path.lastIndexOf('/')
@@ -79,12 +85,27 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     }
   }
 
+  /** `dev:ino` of a path, `null` when it does not exist; any other error throws (the boundary then fails closed). */
+  function idOf(path: string): string | null {
+    try {
+      const st = fs.statSync(path, { bigint: true })
+      return `${st.dev}:${st.ino}`
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ENOTDIR') return null
+      throw error
+    }
+  }
+
   function refusedRoots(): string[] {
     const { home, claunesHome } = deps
     const roots = [
       ...deps.accounts().map((a) => a.configDir),
       join(claunesHome, 'accounts'),
+      // Decision 80's run files (settings and MCP configs with secrets); added to the refused locations by decision 238.
+      join(claunesHome, 'run'),
       join(home, '.claunes', 'accounts'),
+      join(home, '.claunes', 'run'),
       join(home, '.clauth'),
       join(home, '.claude', '.credentials.json'),
       join(home, '.ssh'),
@@ -105,34 +126,47 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
   async function grantsFor(summary: SessionSummary): Promise<Set<string>> {
     const events = await deps.manager.loadEvents(summary.id)
+    // Keyed on the assistant messages, not the log length: a final message replaces its streamed deltas, so the length can repeat.
+    const assistantMessages = events.reduce((n, event) => n + (event.type === 'assistant_message' ? 1 : 0), 0)
     const cached = grantCache.get(summary.id)
-    if (cached && cached.length === events.length) return cached.real
+    if (cached && cached.assistantMessages === assistantMessages) return cached.real
     const real = new Set<string>()
     for (const event of events) {
       for (const mention of mentionedPaths(event)) real.add(realpathLoose(resolvePathRef({ path: mention, line: null }, summary.projectPath, deps.home)))
     }
-    grantCache.set(summary.id, { length: events.length, real })
+    grantCache.set(summary.id, { assistantMessages, real })
     return real
   }
 
-  function context(summary: SessionSummary, grants: ReadonlySet<string>): BoundaryContext {
-    return { projectReal: realpathLoose(summary.projectPath), grants, refusedRoots: refusedRoots() }
+  /** The one boundary context: refused roots by name and by identity (device and inode), the project and the grants. */
+  function context(summary: SessionSummary, grants: ReadonlySet<string>): Access['ctx'] {
+    const roots = refusedRoots()
+    const refusedIds = new Set<string>()
+    for (const root of roots) {
+      try {
+        const id = idOf(root)
+        if (id !== null) refusedIds.add(id)
+      } catch {
+        // a root that cannot be examined still matches by name
+      }
+    }
+    return { projectReal: realpathLoose(summary.projectPath), grants, refusedRoots: roots, refusedIds, idOf }
   }
 
-  function classifyResolved(summary: SessionSummary, resolved: string, grants: ReadonlySet<string>): { real: string; cls: PathClass } {
-    const real = realpathLoose(resolved)
-    return { real, cls: classifyPath(real, context(summary, grants)) }
-  }
-
-  /** The one gate: project or chat-mentioned (`allowGranted`), never a refused location. Throws `Not part of this session` otherwise. */
+  /** The one gate: project or chat-mentioned (`allowGranted`), never a refused location. Throws `not part of this session` otherwise. */
   async function access(sessionId: SessionId, raw: string, allowGranted: boolean): Promise<Access> {
     checkRaw(raw)
     const summary = sessionOf(sessionId)
     const resolved = resolvePathRef({ path: raw, line: null }, summary.projectPath, deps.home)
-    let { real, cls } = classifyResolved(summary, resolved, new Set())
-    if (cls === 'outside' && allowGranted) ({ real, cls } = classifyResolved(summary, resolved, await grantsFor(summary)))
+    const real = realpathLoose(resolved)
+    let ctx = context(summary, new Set())
+    let cls = classifyPath(real, ctx)
+    if (cls === 'outside' && allowGranted) {
+      ctx = context(summary, await grantsFor(summary))
+      cls = classifyPath(real, ctx)
+    }
     if (cls !== 'project' && !(allowGranted && cls === 'granted')) throw new Error(NOT_PART)
-    return { summary, resolved, real, cls }
+    return { summary, resolved, real, cls, ctx }
   }
 
   const statOf = (path: string): NodeFs.Stats | null => {
@@ -143,25 +177,24 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     }
   }
 
-  function readHead(path: string, size: number): Buffer {
-    const fd = fs.openSync(path, 'r')
-    try {
-      const buffer = Buffer.alloc(Math.min(size, SNIFF_BYTES))
-      const read = fs.readSync(fd, buffer, 0, buffer.length, 0)
-      return buffer.subarray(0, read)
-    } finally {
-      fs.closeSync(fd)
-    }
-  }
-
-  function readFirst(path: string, length: number): Buffer {
-    const fd = fs.openSync(path, 'r')
-    try {
-      const buffer = Buffer.alloc(length)
-      const read = fs.readSync(fd, buffer, 0, length, 0)
-      return buffer.subarray(0, read)
-    } finally {
-      fs.closeSync(fd)
+  /** A file for `panel.environment`: through the same gate, a regular file only, at most 4 KB. `undefined` for anything else. */
+  function readSmall(summary: SessionSummary): (path: string) => string | undefined {
+    const ctx = context(summary, new Set())
+    return (path) => {
+      try {
+        const real = realpathLoose(path)
+        if (isRefused(real, ctx)) return undefined
+        const file = openRegular(fs, real)
+        if (!file) return undefined
+        try {
+          if (ctx.refusedIds.has(file.id)) return undefined
+          return file.read(Math.min(file.stat.size, ENV_READ_LIMIT)).toString('utf8')
+        } finally {
+          file.close()
+        }
+      } catch {
+        return undefined
+      }
     }
   }
 
@@ -175,11 +208,10 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
   return {
     async list(sessionId, dir) {
-      const { summary, resolved, real } = await access(sessionId, dir, false)
+      const { resolved, real, ctx } = await access(sessionId, dir, false)
       const st = statOf(real)
       if (!st) throw new Error('Folder not found')
       if (!st.isDirectory()) throw new Error('Not a directory')
-      const ctx = context(summary, new Set())
       const dirents = fs.readdirSync(real, { withFileTypes: true }).filter((d) => d.name !== '.git')
       const kindOf = (d: NodeFs.Dirent): FileEntry['kind'] => (d.isSymbolicLink() ? 'link' : d.isDirectory() ? 'dir' : 'file')
       const sorted = dirents
@@ -191,6 +223,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
         })
       const entries = sorted.slice(0, MAX_ENTRIES).map((d): FileEntry => {
         const path = join(resolved, d.name)
+        // The folder itself passed the gate, so a plain entry needs only its own check; a link is judged by its target and that target's ancestors.
         const realChild = d.kind === 'link' ? realpathLoose(path) : join(real, d.name)
         let size: number | null = null
         if (d.kind === 'file') {
@@ -200,48 +233,56 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
             size = null
           }
         }
-        return { name: d.name, path, kind: d.kind, size, locked: classifyPath(realChild, ctx) === 'refused' }
+        return { name: d.name, path, kind: d.kind, size, locked: isRefused(realChild, ctx, d.kind !== 'link') }
       })
       return { entries, truncated: sorted.length > MAX_ENTRIES, total: sorted.length }
     },
 
     async read(sessionId, path) {
-      const { resolved, real, cls } = await access(sessionId, path, true)
-      const outsideProject = cls !== 'project'
-      const base = { path: resolved, outsideProject }
-      const st = statOf(real)
-      if (!st || !st.isFile()) return { ...base, size: null, openable: false, openRefusedReason: null, kind: 'none', reason: 'missing' }
-      const name = basename(real)
-      const opening = isOpenable(st, name)
-      const common = { ...base, size: st.size, openable: opening.openable, openRefusedReason: opening.reason }
-      const head = readHead(real, st.size)
-      const ext = extname(name).toLowerCase()
-      if (ext === '.svg' && looksLikeText(head)) {
-        if (st.size > IMAGE_LIMIT) return { ...common, kind: 'none', reason: 'too_large' }
-        return { ...common, kind: 'image', dataUrl: `data:image/svg+xml;base64,${fs.readFileSync(real).toString('base64')}` }
+      const { resolved, real, cls, ctx } = await access(sessionId, path, true)
+      const base = { path: resolved, outsideProject: cls !== 'project' }
+      // One open, then everything (kind, size, mode, bytes) from that descriptor (F4): nothing can change between the check and the read.
+      const file = openRegular(fs, real)
+      if (!file) return { ...base, size: null, openable: false, openRefusedReason: null, kind: 'none', reason: 'missing' }
+      try {
+        if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
+        const st = file.stat
+        const name = basename(real)
+        const opening = isOpenable(st, name)
+        const common = { ...base, size: st.size, openable: opening.openable, openRefusedReason: opening.reason }
+        const head = file.read(Math.min(st.size, SNIFF_BYTES))
+        const mediaType = imageMediaType(head)
+        const svg = extname(name).toLowerCase() === '.svg' && looksLikeText(head)
+        // The bytes decide, not the extension (F6): an image by its signature, a PDF as binary, anything else that reads as text is text.
+        if (mediaType || svg) {
+          if (st.size > IMAGE_LIMIT) return { ...common, kind: 'none', reason: 'too_large' }
+          return { ...common, kind: 'image', dataUrl: `data:${mediaType ?? 'image/svg+xml'};base64,${file.read(st.size).toString('base64')}` }
+        }
+        if (isPdfBytes(head) || !looksLikeText(head)) return { ...common, kind: 'none', reason: 'binary' }
+        let buffer = file.read(Math.min(st.size, TEXT_LIMIT))
+        let truncated = false
+        if (st.size > TEXT_LIMIT) {
+          truncated = true
+          const cut = buffer.lastIndexOf(0x0a)
+          if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
+        }
+        return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name) }
+      } finally {
+        file.close()
       }
-      const kind = detectKind(name, head)
-      if (kind === 'image') {
-        if (st.size > IMAGE_LIMIT) return { ...common, kind: 'none', reason: 'too_large' }
-        const type = imageMediaType(head) ?? 'image/png'
-        return { ...common, kind: 'image', dataUrl: `data:${type};base64,${fs.readFileSync(real).toString('base64')}` }
-      }
-      if (kind !== 'text') return { ...common, kind: 'none', reason: 'binary' }
-      let buffer = readFirst(real, Math.min(st.size, TEXT_LIMIT))
-      let truncated = false
-      if (st.size > TEXT_LIMIT) {
-        truncated = true
-        const cut = buffer.lastIndexOf(0x0a)
-        if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
-      }
-      return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name) }
     },
 
     async open(sessionId, path) {
-      const { real } = await access(sessionId, path, true)
-      const st = statOf(real)
-      if (!st || !st.isFile()) throw new Error('That file no longer exists')
-      const opening = isOpenable(st, basename(real))
+      const { real, ctx } = await access(sessionId, path, true)
+      const file = openRegular(fs, real)
+      if (!file) throw new Error('That is not a file that can be opened')
+      let opening: ReturnType<typeof isOpenable>
+      try {
+        if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
+        opening = isOpenable(file.stat, basename(real))
+      } finally {
+        file.close()
+      }
       if (!opening.openable) throw new Error(opening.reason ?? 'This file cannot be opened')
       const failure = await deps.shell.openPath(real)
       if (failure) throw new Error(failure)
@@ -254,26 +295,22 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     },
 
     async watch(sessionId, path) {
+      // Every call, also a stop, takes the next number first: a watch that is still resolving when a later call comes in must not start (F7).
+      const generation = (watchGeneration.get(sessionId) ?? 0) + 1
+      watchGeneration.set(sessionId, generation)
       if (path === null) {
         watchers.watch(sessionId, null, null)
         return
       }
       const { resolved, real } = await access(sessionId, path, true)
+      if (watchGeneration.get(sessionId) !== generation) return
       watchers.watch(sessionId, resolved, real)
     },
 
     async environment(sessionId) {
       const summary = sessionOf(sessionId)
-      const branch = readBranch(summary.projectPath, {
-        readFile: (p) => {
-          try {
-            return fs.readFileSync(p, 'utf8')
-          } catch {
-            return undefined
-          }
-        }
-      })
-      return { projectPath: summary.projectPath, branch }
+      // F3: `.git/HEAD` and a `.git` pointer are untrusted files of the project: read through the gate, regular files only, 4 KB at most.
+      return { projectPath: summary.projectPath, branch: readBranch(summary.projectPath, { readFile: readSmall(summary) }) }
     },
 
     closeAll() {

@@ -113,6 +113,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     [openFiles, visibleIfOpened]
   )
   useEffect(() => setFilesTarget(null), [id])
+  const dropFilesTarget = useCallback(() => setFilesTarget(null), [])
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
@@ -219,7 +220,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             controller={panel}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={<OverviewTab sessionId={id} projectPath={summary.projectPath} profileName={profile?.name ?? 'Unknown profile'} accountLabel={account?.label ?? 'Unknown account'} />}
-            files={<FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} />}
+            files={<FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} />}
             terminal={
               <TerminalView
                 key={id}
