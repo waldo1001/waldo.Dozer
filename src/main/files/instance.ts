@@ -4,6 +4,8 @@ import { BrowserWindow, shell } from 'electron'
 import { emitEvent } from '../ipc/registry'
 import { paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
+import { isChatPath } from '../../shared/chat'
+import { chatFolder } from '../sessions/chat'
 import { sessionManager } from '../sessions/singleton'
 import { createFilesService, type FilesService } from './service'
 
@@ -14,6 +16,7 @@ export function filesService(): FilesService {
   service ??= createFilesService({
     manager: sessionManager(),
     accounts: () => getProfileStore().listAccounts(),
+    isChat: (path) => isChatPath(path, chatFolder()),
     home: homedir(),
     claunesHome: paths.home(),
     shell,

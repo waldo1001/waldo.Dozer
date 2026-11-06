@@ -41,7 +41,8 @@ export function cleanTitle(raw: string): string | null {
 
 export interface GenerateTitleDeps {
   sdk: SdkClient
-  profile: Profile
+  /** What the title run reads of a profile. A chat (slice 45) has none and passes the empty form. */
+  profile: Pick<Profile, 'id' | 'sharedItems' | 'telemetryEnabled' | 'defaultModel'>
   /** Decision 62: the account the title query runs under (its login and config dir). */
   account: Account
   claudePath: string
@@ -53,6 +54,9 @@ export interface GenerateTitleDeps {
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** Slice 45, B8: the profile of a title run for a chat, which has none. */
+const CHAT_PROFILE = { id: '', sharedItems: [], telemetryEnabled: false, defaultModel: null } as const satisfies Pick<Profile, 'id' | 'sharedItems' | 'telemetryEnabled' | 'defaultModel'>
 
 /**
  * One SDK query under the session's own profile: a single turn, no tools, nothing persisted, so it neither shows up in
@@ -154,8 +158,10 @@ export class TitleService {
     this.inFlight.add(summary.id)
     void (async () => {
       try {
-        const profile = this.deps.getProfile(summary.profileId)
-        const account = this.deps.getAccount(summary.accountId ?? profile.accountId ?? '')
+        // Slice 45, B8: a chat (`profileId ''`) runs on its account alone, with the empty profile.
+        const stored = summary.profileId === '' ? undefined : this.deps.getProfile(summary.profileId)
+        const profile = stored ?? CHAT_PROFILE
+        const account = this.deps.getAccount(summary.accountId ?? stored?.accountId ?? '')
         if (!account || account.deletedAt) return // no login to run the title query under: keep the first-message title
         const title = await generateTitle(
           { sdk: this.deps.sdk(), profile, account, claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },

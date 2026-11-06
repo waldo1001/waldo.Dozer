@@ -4,6 +4,8 @@ import { emitEvent } from '../ipc/registry'
 import { paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
 import { getLoginShellPath } from '../profiles/loginShell'
+import { isChatPath } from '../../shared/chat'
+import { chatFolder } from '../sessions/chat'
 import { sessionManager } from '../sessions/singleton'
 import { realSpawnPty } from './ptyHost'
 import { createTerminalService, type TerminalService } from './service'
@@ -15,6 +17,7 @@ export function terminalService(): TerminalService {
   service ??= createTerminalService({
     spawnPty: realSpawnPty,
     sessions: () => sessionManager().list(),
+    isChat: (path) => isChatPath(path, chatFolder()),
     profileAccountId: (profileId) => getProfileStore().get(profileId)?.accountId ?? undefined,
     getAccount: (id) => getProfileStore().getAccount(id),
     loginShellPath: getLoginShellPath,

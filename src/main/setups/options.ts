@@ -44,9 +44,10 @@ export interface SetupContentInput {
   /**
    * `title`: the one-shot title query. Only the account env and the telemetry override: no setting sources, setup,
    * plugins or servers. `bare`: a session of a deleted profile, the account env, the project's own settings and the
-   * telemetry override, still no setup, plugins or servers.
+   * telemetry override, still no setup, plugins or servers. `chat` (slice 45, B5): a plain chat. The account's env, no setting sources
+   * (so no CLAUDE.md, project or user settings), hooks off, the account's own plugins and MCP servers and nothing of a profile or ~/.claude.
    */
-  purpose?: 'session' | 'title' | 'bare'
+  purpose?: 'session' | 'title' | 'bare' | 'chat'
 }
 
 /** What `sessionSetupOptions` needs on top of the content: the run the files belong to and where they are written (decision 80). */
@@ -223,6 +224,28 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
 
   const warn = input.warn ?? ((message: string) => log('warn', 'setups', message, { profileId: profile.id }))
   const exists = input.exists ?? existsSync
+
+  if (input.purpose === 'chat') {
+    // Slice 45, B5 (P23, P26): the account's plugins load, their hooks do not (`disableAllHooks`, probe C of docs/SDK-FACTS.md); every
+    // server and plugin comes from the account's own files, whatever the (empty) profile says.
+    const own = accountPlugins(input, warn, exists)
+    let chatSettings: Record<string, unknown> = { ...(override ?? {}), disableAllHooks: true }
+    if (Object.keys(own.pluginConfigs).length > 0) chatSettings = deepMerge(chatSettings, { pluginConfigs: own.pluginConfigs })
+    let chatServers: Record<string, unknown> = {}
+    try {
+      chatServers = input.accountMcpConfigs?.() ?? {}
+    } catch (error) {
+      warn(`MCP servers of the account skipped: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return {
+      env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath }),
+      settingSources: [],
+      settings: chatSettings as Options['settings'],
+      ...(own.entries.length > 0 ? { plugins: own.entries.map((e) => ({ type: 'local' as const, path: e.path })) } : {}),
+      mcpServers: chatServers as Record<string, McpServerConfig>
+    }
+  }
+
   const memory = shared('CLAUDE.md')
 
   let settings: Record<string, unknown> = {}

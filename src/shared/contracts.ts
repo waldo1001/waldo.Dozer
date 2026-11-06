@@ -282,6 +282,17 @@ export interface NewSessionRequest {
   accountId?: AccountId
 }
 
+/** Slice 45 (add-only): a plain chat on an account. No profile, no folder; the chat folder is main's own (`sessions.chatFolder`). */
+export interface NewChatRequest {
+  accountId: AccountId
+  /** Optional, as for a session (decision 76): without it the chat is created empty and the first `sessions.send` starts it. A resume needs it. */
+  firstMessage?: string
+  attachments?: SendAttachment[]
+  model?: string
+  /** Reopen an archived chat: only a session that ran in the chat folder is accepted. */
+  resumeSessionId?: SessionId
+}
+
 /** A tool call that needs the user: a permission or, when toolName is "AskUserQuestion", a question. */
 export interface PermissionRequest {
   id: string
@@ -501,6 +512,12 @@ export interface ClaunesApi {
   sessions: {
     list(): Promise<SessionSummary[]>
     start(request: NewSessionRequest): Promise<SessionSummary>
+    /** Slice 45: starts a plain chat on an account (no profile, no folder, no file tools). */
+    startChat(request: NewChatRequest): Promise<SessionSummary>
+    /** Slice 45: the real path of the folder every chat runs in; a session is a chat exactly when its `projectPath` is this. */
+    chatFolder(): Promise<string>
+    /** Slice 45: the models of an account for a chat's picker (the profile-less form of `models`). */
+    chatModels(accountId: AccountId): Promise<ModelList>
     send(id: SessionId, text: string, attachments?: SendAttachment[]): Promise<void>
     answer(id: SessionId, requestId: string, answer: PermissionAnswer): Promise<void>
     stop(id: SessionId): Promise<void>

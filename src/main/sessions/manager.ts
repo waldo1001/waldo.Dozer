@@ -13,6 +13,7 @@ import {
   type ContextUsageView,
   type HandoverPreview,
   type ModelList,
+  type NewChatRequest,
   type NewSessionRequest,
   type PermissionAnswer,
   type PermissionMode,
@@ -25,6 +26,7 @@ import {
   type TaskView,
   type WaitingKind
 } from '../../shared/contracts'
+import { isChatPath } from '../../shared/chat'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
@@ -37,6 +39,7 @@ import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, type BuiltMessage } from './attachments'
+import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
 import { createCommandCatalog } from './commandCatalog'
 import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
@@ -120,6 +123,8 @@ export interface SessionManagerDeps {
   usage?: UsageHooks
   /** Slice 29: the earlier conversation of a stored session. Without it, a stored session opens with today's notice only. */
   loadHistory?: (subject: HistorySubject, account: Account | undefined) => Promise<HistoryLoad>
+  /** Slice 45 (B2): the real path of the chat folder. Default: `chatFolder()`, i.e. `<CLAUNES_HOME>/chat-cwd`. Tests inject a temp folder. */
+  chatFolder?: () => string
 }
 
 interface LiveSession {
@@ -256,6 +261,7 @@ export class SessionManager {
   // ---- commands ----
 
   async start(request: NewSessionRequest): Promise<SessionSummary> {
+    if (isChatPath(request.projectPath, this.chatFolderPath())) throw new Error('This folder belongs to chats. Start a chat instead.')
     const profile = this.deps.getProfile(request.profileId)
     // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
     // under the account that owns the transcript (the stored summary, else the request, else the profile's account).
@@ -269,26 +275,65 @@ export class SessionManager {
     const id = request.resumeSessionId ?? randomUUID()
     if (this.sessions.has(id)) throw new Error(`Session ${id} is already open`)
 
-    const live: LiveSession = {
-      summary: {
-        id,
-        profileId: profile.id,
-        accountId: account.id,
-        projectPath: request.projectPath,
-        title: empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
-        titleSource: 'first_message',
-        origin: 'claunes',
-        status: 'idle',
-        waitingKind: null,
-        unread: false,
-        needsMeSince: null,
-        model: request.model ?? profile.defaultModel ?? null,
-        permissionMode,
-        startedAt: this.now().toISOString(),
-        endedAt: null,
-        turns: 0,
-        ...(empty ? { started: false } : {})
-      },
+    const live = this.newLive({
+      id,
+      profileId: profile.id,
+      accountId: account.id,
+      projectPath: request.projectPath,
+      title: empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
+      titleSource: 'first_message',
+      origin: 'claunes',
+      status: 'idle',
+      waitingKind: null,
+      unread: false,
+      needsMeSince: null,
+      model: request.model ?? profile.defaultModel ?? null,
+      permissionMode,
+      startedAt: this.now().toISOString(),
+      endedAt: null,
+      turns: 0,
+      ...(empty ? { started: false } : {})
+    })
+    return this.openLive(live, request, false)
+  }
+
+  /**
+   * Slice 45, B3 (decisions 317-344): a plain chat on an account: no profile, no setup, the chat folder as its folder. Login state is not
+   * checked here, as for a session; a failing turn reports it (B8).
+   */
+  async startChat(request: NewChatRequest): Promise<SessionSummary> {
+    const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
+    if (stored && !this.isChat(stored)) throw new Error('That session is not a chat.')
+    const account = this.accountForChat(stored?.accountId ?? request.accountId)
+    const empty = request.firstMessage === undefined
+    if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
+    const id = request.resumeSessionId ?? randomUUID()
+    if (this.sessions.has(id)) throw new Error(`Session ${id} is already open`)
+    const live = this.newLive({
+      id,
+      profileId: '', // the in-memory form of "no profile" (stored as NULL)
+      accountId: account.id,
+      projectPath: this.chatFolderPath(),
+      title: empty ? CHAT_TITLE : firstMessageTitle(request.firstMessage ?? '') || CHAT_TITLE,
+      titleSource: 'first_message',
+      origin: 'claunes',
+      status: 'idle',
+      waitingKind: null,
+      unread: false,
+      needsMeSince: null,
+      model: null, // P13: no model passed, so the account's default; the picker can change it
+      permissionMode: 'default',
+      startedAt: this.now().toISOString(),
+      endedAt: null,
+      turns: 0,
+      ...(empty ? { started: false } : {})
+    })
+    return this.openLive(live, request, true)
+  }
+
+  private newLive(summary: SessionSummary): LiveSession {
+    return {
+      summary,
       events: [],
       run: null,
       queue: new PromptQueue(),
@@ -304,18 +349,23 @@ export class SessionManager {
       tasksDirty: false,
       lastContext: null
     }
-    if (empty) {
+  }
+
+  /** The part of `start` and `startChat` after the summary exists: an empty record, or the first message and the process. */
+  private async openLive(live: LiveSession, request: { firstMessage?: string; attachments?: SendAttachment[]; resumeSessionId?: SessionId }, chat: boolean): Promise<SessionSummary> {
+    const id = live.summary.id
+    if (request.firstMessage === undefined) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
       this.sessions.set(id, live)
       this.publish(live)
       return { ...live.summary }
     }
-    const firstMessage = request.firstMessage ?? ''
-    const first = await buildUserMessage(id, firstMessage, request.attachments ?? [])
+    const firstMessage = request.firstMessage
+    const first = await buildUserMessage(id, firstMessage, request.attachments ?? [], chat ? { inlineOnly: true } : {})
     this.sessions.set(id, live)
     // Slice 29, B6 (P8): an archive "Resume" shows the earlier conversation too; it is read before any process appends to the transcript.
     if (request.resumeSessionId !== undefined && this.deps.loadHistory) {
-      live.history = this.fillHistory(live, { id, projectPath: request.projectPath, accountId: account.id }, false)
+      live.history = this.fillHistory(live, { id, projectPath: live.summary.projectPath, accountId: live.summary.accountId ?? null }, false)
       await live.history
     }
     try {
@@ -344,7 +394,8 @@ export class SessionManager {
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const epoch = live.handoverEpoch
     await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
-    const built = await buildUserMessage(id, text, attachments) // decision 79: picked files are read here
+    const chat = this.isChat(live.summary)
+    const built = await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     const wasEmpty = live.summary.started === false
     // Belt and braces: a launch in progress is joined even in the tick between `live.run` being set and `launching` being cleared.
@@ -352,7 +403,7 @@ export class SessionManager {
     if (live.launching || !live.run) await this.ensureRun(live)
     this.assertNoHandoverSince(live, epoch) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
-    if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || EMPTY_TITLE
+    if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || (chat ? CHAT_TITLE : EMPTY_TITLE)
     this.beginTurn(live, text, built)
   }
 
@@ -427,6 +478,7 @@ export class SessionManager {
   async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
     assertOffered(mode)
     const live = this.require(id)
+    if (this.isChat(live.summary)) throw new Error('A chat always asks before connector actions.') // P14
     await live.run?.setPermissionMode(mode)
     live.summary.permissionMode = mode
     this.publish(live)
@@ -440,7 +492,13 @@ export class SessionManager {
     const live = this.require(id)
     const accountId = live.summary.accountId ?? null
     if (accountId !== null) await this.refreshModels(accountId, live.run)
+    if (this.isChat(live.summary)) return this.chatModels(accountId ?? '')
     return this.modelsFor(live.summary.profileId)
+  }
+
+  /** Slice 45, B8: the models for a chat's picker. The cache is per account; a chat has no profile to ask. Never starts a process. */
+  async chatModels(accountId: AccountId): Promise<ModelList> {
+    return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
   /**
@@ -486,6 +544,7 @@ export class SessionManager {
    */
   async commands(id: SessionId, opening: boolean): Promise<CommandList> {
     const live = this.require(id)
+    if (this.isChat(live.summary)) return { state: 'ready', commands: [] } // P12: no `/` menu in a chat, and no list-only process either
     const key = this.commandKey(live.summary)
     const catalog = this.commandCatalog
     if (live.run) {
@@ -809,18 +868,44 @@ export class SessionManager {
     return account
   }
 
+  /** Slice 45, B3: the live account of a chat, or a clear refusal. Decision 65 applies. */
+  private accountForChat(accountId: AccountId | null | undefined): Account {
+    const account = accountId ? this.deps.getAccount(accountId) : undefined
+    if (!account || account.deletedAt) throw new Error('The account of this chat no longer exists.')
+    assertNotSourceDir(account.configDir)
+    return account
+  }
+
+  /** B2: the real path of the chat folder; '' (nothing is a chat) when it cannot be made. */
+  private chatFolderPath(): string {
+    try {
+      return (this.deps.chatFolder ?? chatFolder)()
+    } catch (error) {
+      log('warn', 'sessions', 'chat folder unavailable', { error: String(error) })
+      return ''
+    }
+  }
+
+  /** B2: a session is a chat exactly when its folder is the chat folder (`isChatPath`). */
+  isChat(summary: Pick<SessionSummary, 'projectPath'>): boolean {
+    return isChatPath(summary.projectPath, this.chatFolderPath())
+  }
+
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
-    // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b).
+    const chat = this.isChat(summary)
+    // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b). A chat has none.
     let profile: Profile | undefined
     let profileGone = false
-    try {
-      profile = this.deps.getProfile(summary.profileId)
-    } catch (error) {
-      if (!resume) throw error
-      profileGone = true
+    if (!chat) {
+      try {
+        profile = this.deps.getProfile(summary.profileId)
+      } catch (error) {
+        if (!resume) throw error
+        profileGone = true
+      }
     }
-    const account = this.accountFor(summary.accountId ?? profile?.accountId ?? null, profile?.name ?? summary.profileId) // the last line of defence: every process start goes through here
+    const account = chat ? this.accountForChat(summary.accountId) : this.accountFor(summary.accountId ?? profile?.accountId ?? null, profile?.name ?? summary.profileId) // the last line of defence: every process start goes through here
     live.summary.accountId = account.id
     let loginShellPath: string | undefined
     try {
@@ -829,7 +914,7 @@ export class SessionManager {
       log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
     }
     let accountServers: Record<string, unknown> = {}
-    if (profile && this.deps.readAccountMcpServers) {
+    if ((profile || chat) && this.deps.readAccountMcpServers) {
       try {
         accountServers = this.deps.readAccountMcpServers(account.id)
       } catch (error) {
@@ -838,7 +923,7 @@ export class SessionManager {
         this.notice(live, 'warning', `The MCP servers added to this account were left out of this session. ${reason}`)
       }
     }
-    const setup = this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
+    const setup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
     if (profileGone) this.notice(live, 'info', 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.')
     const queue = new PromptQueue()
     const abort = new AbortController()
@@ -848,8 +933,10 @@ export class SessionManager {
       pathToClaudeCodeExecutable: this.deps.claudePath,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
-      permissionMode: summary.permissionMode,
+      permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
+      // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
+      ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
@@ -873,6 +960,25 @@ export class SessionManager {
     this.usageHook((u) => u.runStarted(summary.id, account.id, run))
     // Slice 12: fill the model cache without waiting for a picker. Failure only means the fallback list stays.
     if (!this.modelCache.has(account.id)) void this.refreshModels(account.id, run)
+  }
+
+  /** Slice 45, B4 and B5: the account alone, for a chat. Settings and MCP configs go through run files (decision 80). */
+  private chatSetupOptions(sessionId: SessionId, account: Account, loginShellPath: string | undefined, accountServers: Record<string, unknown>): Partial<Options> {
+    return sessionSetupOptions({
+      account,
+      sourceDir: this.deps.setup.sourceDir,
+      base: process.env,
+      loginShellPath,
+      sessionId,
+      runFiles: this.runFiles,
+      profile: { id: '', sharedItems: [], telemetryEnabled: false },
+      setupDir: '',
+      readJson: (path) => this.deps.setup.readJson(path),
+      exists: this.deps.setup.exists ? (path) => this.deps.setup.exists!(path) : undefined,
+      mcpConfigs: () => ({}),
+      accountMcpConfigs: () => accountServers,
+      purpose: 'chat'
+    })
   }
 
   /** Decision 63: the account's config dir plus the profile's setup. Without a profile, the account alone (telemetry off). */
@@ -1028,9 +1134,11 @@ export class SessionManager {
   private reportAuthFailure(live: LiveSession): void {
     if (live.authReported) return
     live.authReported = true
-    this.notice(live, 'error', 'The login of this profile has expired. Log in again from Needs me, then send your message again.')
+    // Slice 45, B8: a chat has no profile; it reports its account (`recheck` and `markNeedsLogin` take either).
+    const chat = this.isChat(live.summary)
+    this.notice(live, 'error', `The login of this ${chat ? 'account' : 'profile'} has expired. Log in again from Needs me, then send your message again.`)
     try {
-      this.deps.onAuthFailure?.(live.summary.profileId, live.summary.id)
+      this.deps.onAuthFailure?.(chat ? (live.summary.accountId ?? '') : live.summary.profileId, live.summary.id)
     } catch (error) {
       log('warn', 'sessions', 'onAuthFailure failed', { sessionId: live.summary.id, error: String(error) })
     }

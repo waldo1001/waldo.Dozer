@@ -120,7 +120,18 @@ async function entryOf(attachment: FileAttachment, skipped: string[]): Promise<E
  * Builds the user message: the text (with path lines for what goes by path) first, then one block per inline file.
  * Without attachments the content stays a plain string. A file that cannot be attached is skipped and reported.
  */
-export async function buildUserMessage(sessionId: string, text: string, attachments: SendAttachment[] = []): Promise<BuiltMessage> {
+export interface BuildOptions {
+  /**
+   * Slice 45, B7 (P8): a chat has no file tools, so a file that would go by path is left out with a notice instead of an `Attached file:`
+   * line. When nothing is left of the message the call throws, and the renderer restores the draft (decision 124).
+   */
+  inlineOnly?: boolean
+}
+
+/** B7: the reason shown (as `Not attached: <name> <this>`) for a file a chat cannot take. */
+export const NOT_IN_CHAT = "can't go into a chat: too large or not a supported type."
+
+export async function buildUserMessage(sessionId: string, text: string, attachments: SendAttachment[] = [], options: BuildOptions = {}): Promise<BuiltMessage> {
   const skipped: string[] = []
   const items: Item[] = []
   for (const attachment of attachments) {
@@ -151,7 +162,10 @@ export async function buildUserMessage(sessionId: string, text: string, attachme
       if (block === null) delivery = 'path' // unreadable now, or the bytes are not what the name said
     }
     if (block) blocks.push(block)
-    else if (entry.path !== undefined) paths.push(entry.path)
+    else if (options.inlineOnly) {
+      skipped.push(`${entry.name} ${NOT_IN_CHAT}`)
+      continue
+    } else if (entry.path !== undefined) paths.push(entry.path)
     else {
       skipped.push(`${entry.name} has no path on disk and cannot be sent inline.`)
       continue
@@ -160,6 +174,7 @@ export async function buildUserMessage(sessionId: string, text: string, attachme
   }
 
   const legacy = items.flatMap((item) => ('legacy' in item ? [item.legacy] : []))
+  if (options.inlineOnly && attachments.length > 0 && text.trim() === '' && blocks.length === 0) throw new Error('None of these files can go into a chat: too large or not a supported type.')
   const fullText = pathFallbackText(text, paths)
   const content: Content = blocks.length === 0 && paths.length === 0 ? fullText : [...(fullText === '' ? [] : [{ type: 'text' as const, text: fullText }]), ...blocks]
   return { message: makeUserMessage(sessionId, content), files, legacy, skipped }

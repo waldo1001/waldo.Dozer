@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { PERMISSION_MODES, type AttachmentKind, type FileAttachment, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
+import { PERMISSION_MODES, type AttachmentKind, type FileAttachment, type NewChatRequest, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
 
 /** The renderer is untrusted input: every argument of api.sessions.* passes through here before it reaches the manager. */
 
@@ -90,6 +90,18 @@ export function parseNewSessionRequest(value: unknown, isGranted?: (path: string
   if (value['permissionMode'] !== undefined) request.permissionMode = parseMode(value['permissionMode'])
   if (value['resumeSessionId'] !== undefined) request.resumeSessionId = parseId(value['resumeSessionId'], 'session id')
   if (value['accountId'] !== undefined) request.accountId = parseId(value['accountId'], 'account id')
+  return request
+}
+
+/** Slice 45: a chat has an account and nothing else of a session's identity. Unknown keys (a profile, a folder) are dropped, never passed on. */
+export function parseNewChatRequest(value: unknown, isGranted?: (path: string) => boolean): NewChatRequest {
+  if (!isObject(value)) throw new Error('Invalid chat request')
+  const request: NewChatRequest = { accountId: parseId(value['accountId'], 'account id') }
+  if (value['firstMessage'] !== undefined) request.firstMessage = parseText(value['firstMessage'], 'first message')
+  const attachments = parseAttachments(value['attachments'], isGranted)
+  if (attachments.length > 0) request.attachments = attachments
+  if (value['model'] !== undefined) request.model = parseId(value['model'], 'model')
+  if (value['resumeSessionId'] !== undefined) request.resumeSessionId = parseId(value['resumeSessionId'], 'session id')
   return request
 }
 

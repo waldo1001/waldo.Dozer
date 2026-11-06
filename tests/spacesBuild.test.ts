@@ -419,3 +419,24 @@ describe('buildSpaces: spaces are repos (slice 30)', () => {
     expect(paths(spaces)).toEqual(['/private/tmp/x', '/w/repo/.claude/worktrees/y'])
   })
 })
+
+describe('buildSpaces: the chat folder (slice 45a, B9)', () => {
+  const isChat = (path: string): boolean => path === '/home/chat-cwd'
+
+  it('makes no space for the chat folder: not from its sessions and not from a projects row', () => {
+    const spaces = buildSpaces(
+      [summary({ id: 'c1', projectPath: '/home/chat-cwd', profileId: '' }), summary({ id: 'a', projectPath: '/w/alpha' })],
+      [project('/home/chat-cwd'), project('/w/alpha')],
+      [live('p1')],
+      { isChat }
+    )
+    expect(spaces.map((s) => s.path)).toEqual(['/w/alpha'])
+    expect(spaces[0]!.active.map((s) => s.id)).toEqual(['a'])
+  })
+
+  it('a trailing slash on the folder does not let it through, and without isChat nothing changes', () => {
+    const sessions = [summary({ id: 'c1', projectPath: '/home/chat-cwd/', profileId: '' })]
+    expect(buildSpaces(sessions, [], [], { isChat }).map((s) => s.path)).toEqual([])
+    expect(buildSpaces(sessions, [], []).map((s) => s.path)).toEqual(['/home/chat-cwd'])
+  })
+})

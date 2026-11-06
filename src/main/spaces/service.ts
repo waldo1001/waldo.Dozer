@@ -15,6 +15,8 @@ export interface SpacesDeps {
   profiles(): Pick<Profile, 'id' | 'deletedAt'>[]
   /** Decision 112: what a folder is. Required, so forgetting it is a type error. */
   classifyFolder(path: string): FolderClass
+  /** Slice 45, B9: whether a folder is the chat folder, which is never a space. */
+  isChat?: (path: string) => boolean
   now?: () => Date
 }
 
@@ -28,7 +30,7 @@ export function createSpacesService(deps: SpacesDeps) {
   const now = (): Date => (deps.now ?? (() => new Date()))()
   return {
     list(): Space[] {
-      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder })
+      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder, isChat: deps.isChat })
     },
     hide(path: string): void {
       deps.projects.setHidden(assertFolder(path), now().toISOString())

@@ -17,6 +17,8 @@ export const paths = {
   accountConfigDir: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'claude'),
   /** Slice 19c: the empty working folder of `claude plugin` commands, so no project settings of the app's own cwd are read. Created 0700 by `accountPlugins`. */
   pluginCwd: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'plugin-cwd'),
+  /** Slice 45 (decision 337): the one working folder of every plain chat. Made 0700 by `chatFolder`; chats are the sessions that run here. */
+  chatCwd: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'chat-cwd'),
   /** Slice 19b (decision 113): the MCP servers added to an account, written by Claunes (0600), outside the config dir and never archived. */
   accountMcpFile: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'mcp-servers.json'),
   /** Decision 63: the folder of one profile's injected setup (built by slice 14b). */

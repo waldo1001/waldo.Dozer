@@ -23,6 +23,8 @@ export interface FilesShell {
 export interface FilesServiceDeps {
   manager: { list(): SessionSummary[]; loadEvents(id: SessionId): Promise<ChatEvent[]> }
   accounts: () => ReadonlyArray<{ configDir: string }>
+  /** Slice 45, B10 (P24): whether a folder is the chat folder. A chat has no files; `environment` still answers. */
+  isChat?: (path: string) => boolean
   /** `os.homedir()`. */
   home: string
   /** `CLAUNES_HOME` (decision 136 refuses its `accounts` folder). */
@@ -142,6 +144,11 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     return summary
   }
 
+  /** B10: `list`, `read`, `open`, `reveal` and `watch` refuse a chat before anything else is looked at. */
+  function assertNotChat(sessionId: SessionId): void {
+    if (deps.isChat?.(sessionOf(sessionId).projectPath)) throw new Error('A chat has no files.')
+  }
+
   function checkRaw(raw: string): void {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > 4096 || raw.includes('\0')) throw new Error('Invalid path')
   }
@@ -258,6 +265,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
   return {
     async list(sessionId, dir) {
+      assertNotChat(sessionId)
       const { resolved, real, ctx } = await access(sessionId, dir, false)
       const st = statOf(real)
       if (!st) throw new Error('Folder not found')
@@ -289,6 +297,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     },
 
     async read(sessionId, path) {
+      assertNotChat(sessionId)
       const { resolved, real, cls, ctx } = await access(sessionId, path, true)
       const base = { path: resolved, outsideProject: cls !== 'project' }
       // One open, then kind, size, mode and bytes from that descriptor; the path is compared with the open file after the open and after the read (assertSameFile).
@@ -307,6 +316,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
 
     async open(sessionId, path) {
+      assertNotChat(sessionId)
       const { real, ctx } = await access(sessionId, path, true)
       const file = openRegular(fs, real)
       if (!file) throw new Error('That is not a file that can be opened')
@@ -325,12 +335,14 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     },
 
     async reveal(sessionId, path) {
+      assertNotChat(sessionId)
       const { real } = await access(sessionId, path, true)
       if (!fs.existsSync(real)) throw new Error('That file no longer exists')
       deps.shell.showItemInFolder(real)
     },
 
     async watch(sessionId, path) {
+      assertNotChat(sessionId)
       // Every call, also a stop, takes the next number first: a watch that is still resolving when a later call comes in must not start (F7).
       const generation = (watchGeneration.get(sessionId) ?? 0) + 1
       watchGeneration.set(sessionId, generation)

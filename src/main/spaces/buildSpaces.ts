@@ -47,6 +47,8 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
  * session's, and null once that profile is deleted or unknown. The pinned profile (decision 88) is the stored one only, with
  * the same liveness filter; it never falls back to anything.
  *
+ * Slice 45 (B9, decision 337): `options.isChat` names the chat folder; a path it accepts is skipped in both loops, so it is never a space.
+ *
  * Decision draft of slice 30: a space is a repo root or a folder Claunes started in; Claude worktrees roll up into the parent.
  * `options.classify` decides what a folder is (absent: every path is a repo, so only grouping is tested).
  */
@@ -54,7 +56,7 @@ export function buildSpaces(
   sessions: readonly SessionSummary[],
   projects: readonly SpaceProject[],
   profiles: readonly Pick<Profile, 'id' | 'deletedAt'>[],
-  options: { historyLimit?: number; classify?: (path: string) => FolderClass } = {}
+  options: { historyLimit?: number; classify?: (path: string) => FolderClass; isChat?: (path: string) => boolean } = {}
 ): Space[] {
   const limit = options.historyLimit ?? HISTORY_LIMIT
   const classifyRaw = options.classify ?? ((): FolderClass => ({ kind: 'repo' }))
@@ -72,6 +74,7 @@ export function buildSpaces(
   for (const s of sessions) {
     if (s.projectPath === '') continue
     const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
+    if (options.isChat?.(key)) continue // slice 45, B9: the chat folder is never a space
     const list = byPath.get(key)
     if (list) list.push(s)
     else byPath.set(key, [s])
@@ -80,6 +83,7 @@ export function buildSpaces(
   for (const p of projects) {
     if (p.path === '') continue
     const key = p.path.length > 1 ? p.path.replace(/\/+$/, '') : p.path
+    if (options.isChat?.(key)) continue
     projectByPath.set(key, p)
     if (!byPath.has(key)) byPath.set(key, [])
   }

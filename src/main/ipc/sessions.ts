@@ -3,7 +3,8 @@ import { dialog } from 'electron'
 import { projectsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
-import { parseAnswer, parseAttachments, parseId, parseIdList, parseMode, parseNewSessionRequest, parseText } from '../sessions/validate'
+import { chatFolder } from '../sessions/chat'
+import { parseAnswer, parseAttachments, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
 import { spacesService } from '../spaces/instance'
@@ -30,6 +31,10 @@ export function registerSessions(): void {
       spacesService().recordStart({ projectPath: parsed.projectPath, profileId: started.profileId })
       return started
     },
+    // Slice 45: a chat has no folder to check and no space to remember, so `recordStart` is not called (the chat folder never shows as recent).
+    startChat: async (request) => sessionManager().startChat(parseNewChatRequest(request, isGrantedPath)),
+    chatFolder: async () => chatFolder(),
+    chatModels: async (accountId) => sessionManager().chatModels(parseId(accountId, 'account id')),
     send: async (id, text, attachments) => sessionManager().send(parseId(id), parseText(text), parseAttachments(attachments, isGrantedPath)),
     answer: async (id, requestId, answer) => sessionManager().answer(parseId(id), parseId(requestId, 'request id'), parseAnswer(answer)),
     stop: async (id) => sessionManager().stop(parseId(id)),

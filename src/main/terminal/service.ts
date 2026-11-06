@@ -13,6 +13,8 @@ export interface TerminalServiceDeps {
   spawnPty: SpawnPty
   sessions: () => SessionSummary[]
   profileAccountId: (profileId: ProfileId) => AccountId | undefined
+  /** Slice 45, B10 (P24): whether a folder is the chat folder. A chat has no terminal. */
+  isChat?: (path: string) => boolean
   getAccount: (id: AccountId) => Account | undefined
   loginShellPath: () => Promise<string | undefined>
   base: NodeJS.ProcessEnv
@@ -89,6 +91,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   function resolveTarget(id: SessionId): { summary: SessionSummary; account: Account } {
     const summary = deps.sessions().find((s) => s.id === id)
     if (!summary) throw new Error('Unknown session')
+    if (deps.isChat?.(summary.projectPath)) throw new Error('A chat has no terminal.')
     if (summary.origin !== 'claunes' || summary.status === 'done') throw new Error('This session has no terminal: it is done or not a Claunes session.')
     const accountId = summary.accountId ?? deps.profileAccountId(summary.profileId)
     const account = accountId ? deps.getAccount(accountId) : undefined
