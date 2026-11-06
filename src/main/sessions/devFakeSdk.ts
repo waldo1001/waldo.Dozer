@@ -11,6 +11,7 @@
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
  *   contains "subagent tree" -> an `Agent` card with a nested one, four task rows (one with a lost parent, one with no card), 200 lines of text, then
  *                           waits 20 s (or an abort, or `stopTask`) and ends the tasks (slice 17c)
+ *   contains "subagent text" -> an `Agent` card whose subagent sends streamed text, a thinking-and-text message and a `Bash` step, as a forwarded subagent does (slice 34b)
  *   contains "compact"     -> a reply and a `compact_boundary`, after which the context numbers drop (slice 17c)
  *   contains "read file"   -> a `Read` card on `package.json` of the project folder (slice 17b smoke: its path is clickable)
  *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
@@ -325,6 +326,45 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     yield resultSuccess(sessionId)
   }
 
+  /** The frame as a forwarded subagent sends it: the same message with `parent_tool_use_id` set to its `Agent` tool_use id. */
+  const inside = (message: SDKMessage, parent: string): SDKMessage => ({ ...(message as unknown as Record<string, unknown>), parent_tool_use_id: parent }) as unknown as SDKMessage
+
+  /**
+   * Slice 34b smoke: an `Agent` card `t-text` whose subagent talks (`forwardSubagentText`). The streamed "Working on it" has its own message id, so it
+   * stays beside the final message here (the real CLI sent no subagent deltas in the probe, docs/SDK-FACTS.md "Observed in slice 34").
+   */
+  async function* subagentText(signal: AbortSignal): AsyncGenerator<SDKMessage> {
+    yield assistantToolUse(sessionId, 't-text', 'Agent', { description: 'Talkative agent', subagent_type: 'general-purpose', prompt: 'Say what you do' }, model)
+    const streamId = `msg_fake_${nextId()}`
+    yield inside(messageStart(sessionId, streamId), 't-text')
+    for (const piece of chunks('Working on it')) {
+      await sleep(stepMs, signal)
+      yield inside(textDelta(sessionId, piece), 't-text')
+    }
+    const finalId = `msg_fake_${nextId()}`
+    yield {
+      type: 'assistant',
+      session_id: sessionId,
+      uuid: randomUUID(),
+      parent_tool_use_id: 't-text',
+      message: {
+        id: finalId,
+        role: 'assistant',
+        model,
+        content: [
+          { type: 'thinking', thinking: 'Fake subagent thinking: look, then answer.' },
+          { type: 'text', text: 'Subagent final text (fake)' }
+        ]
+      }
+    } as unknown as SDKMessage
+    yield assistantToolUse(sessionId, 't-text-bash', 'Bash', { command: 'echo hi', description: 'Say hi' }, model, 't-text')
+    yield inside(toolResult(sessionId, 't-text-bash', 'hi'), 't-text')
+    yield toolResult(sessionId, 't-text', 'The subagent is done (fake).')
+    if (signal.aborted) return yield* interrupted()
+    yield* streamed('The subagent finished (fake).', signal)
+    yield resultSuccess(sessionId)
+  }
+
   async function* scriptTurn(text: string, signal: AbortSignal, blocks: string[] = []): AsyncGenerator<SDKMessage> {
     const lower = text.toLowerCase()
     const canUseTool = options.canUseTool
@@ -421,6 +461,10 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
 
     if (lower.includes('subagent tree')) {
       yield* subagentTree(signal)
+      return
+    }
+    if (lower.includes('subagent text')) {
+      yield* subagentText(signal)
       return
     }
     if (lower.includes('compact')) {

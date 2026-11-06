@@ -704,6 +704,7 @@ export class SessionManager {
       ...setup,
       pathToClaudeCodeExecutable: this.deps.claudePath,
       includePartialMessages: true,
+      forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
       permissionMode: summary.permissionMode,
       model: summary.model ?? undefined,
       canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),

@@ -51,6 +51,7 @@ const NON_ARGV_KEYS = new Set<string>([
   'agents',
   'systemPrompt',
   'hooks',
+  'forwardSubagentText', // slice 34: sent in the initialize request (`initConfig`), never as an argument
   'spawnClaudeCodeProcess'
 ])
 
