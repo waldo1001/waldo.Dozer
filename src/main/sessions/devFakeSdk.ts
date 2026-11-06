@@ -56,6 +56,17 @@ export const FAKE_MODELS = [
   { value: 'fake-small', displayName: 'Fake Small', description: 'Pretends to be the quick model' }
 ]
 
+/** What `supportedCommands()` answers in fake mode (slice 42). Fake-only: the real list comes from the SDK. */
+export const FAKE_COMMANDS = [
+  { name: 'compact', description: 'Compact the conversation', argumentHint: '', builtin: true },
+  { name: 'context', description: 'Show context usage', argumentHint: '', builtin: true },
+  { name: 'clear', description: 'Clear the conversation', argumentHint: '', builtin: true },
+  { name: 'model', description: 'Set the model', argumentHint: '', builtin: true },
+  { name: 'shared:fake-skill', description: 'A fake skill', argumentHint: '<file>' },
+  { name: 'fake-plugin:review', description: 'Reviews code', argumentHint: '' },
+  { name: 'fx:hello (MCP)', description: 'A fake prompt', argumentHint: '' }
+]
+
 /** What `usage()` answers in fake mode (slice 27): percentages and minutes to the resets (3900 min = 2d17h). */
 export const FAKE_USAGE = { fiveHour: 24, sevenDay: 60, fable: 0, fiveHourResetMin: 92, weekResetMin: 3900 }
 
@@ -537,6 +548,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       model = next ?? 'claude-sonnet-5-5'
     },
     supportedModels: async () => FAKE_MODELS.map((m) => ({ ...m })),
+    supportedCommands: async () => FAKE_COMMANDS.map((c) => ({ ...c })),
     getContextUsage: async (opts) => {
       record(`getContextUsage:${opts?.detail ?? 'summary'}`)
       return fakeContextUsage(contextTokens, options.cwd ?? '.')

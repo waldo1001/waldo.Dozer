@@ -509,6 +509,8 @@ export interface ClaunesApi {
     setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void>
     /** Slice 12: the models to offer for a profile (null: no profile chosen yet). The SDK's list once a session ran, else a static fallback. */
     models(profileId: ProfileId | null): Promise<ModelList>
+    /** Slice 42: what `/` can run in this session. `opening` is true only when the menu just opened; only then may a list-only process start. */
+    commands(id: SessionId, opening: boolean): Promise<CommandList>
     /** Full event log of a live session, for a renderer that (re)opens it. */
     events(id: SessionId): Promise<ChatEvent[]>
     /** Slice 08, decision 23: the session the user is looking at (null: none, or the window is in the background). It gets no notifications. */
@@ -621,6 +623,22 @@ export interface ClaunesEvents {
   'files:changed': { sessionId: SessionId; path: string; deleted: boolean }
   /** Slice 17c: the tasks of a session, at most every 500 ms per session. */
   'session:tasks': { sessionId: SessionId; tasks: TaskView[] }
+  /** Slice 42: the commands of this profile and folder changed (a list run ended or failed, or the CLI pushed a new list). Ask `sessions.commands(id, false)`. */
+  'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
+}
+
+/** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */
+export interface CommandRow {
+  name: string
+  description: string
+  argumentHint: string
+  builtin: boolean
+  aliases: string[]
+}
+export type CommandListState = 'ready' | 'loading' | 'failed'
+export interface CommandList {
+  state: CommandListState
+  commands: CommandRow[]
 }
 
 /** Slice 17b. `path` is absolute. */

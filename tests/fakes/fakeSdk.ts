@@ -4,7 +4,7 @@
  * Message builders produce the minimal shape the session manager reads; they are cast, so keep
  * the fields the manager uses in sync with docs/SDK-FACTS.md ("Message shapes").
  */
-import type { McpServerStatus, Options, PermissionResult, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerStatus, Options, PermissionResult, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from '../../src/main/sessions/sdkClient'
 
 type Resolver = (value: IteratorResult<SDKMessage>) => void
@@ -82,6 +82,17 @@ export class FakeRun implements SdkQueryHandle {
     this.modelQueries += 1
     if (this.modelsError) throw this.modelsError
     return this.models
+  }
+  /** Slice 42: what `supportedCommands()` answers, how often it was asked, a failure to throw, and a gate to hold the answer. Not in `calls`. */
+  commands: SlashCommand[] = []
+  commandsCalls = 0
+  commandsError: Error | null = null
+  commandsGate: Promise<void> | null = null
+  async supportedCommands(): Promise<SlashCommand[]> {
+    this.commandsCalls += 1
+    if (this.commandsGate) await this.commandsGate
+    if (this.commandsError) throw this.commandsError
+    return this.commands
   }
   /** Slice 27: what `usage()` answers, how often it was asked, a failure to throw, and a gate to hold the answer. Not in `calls`. */
   usageResponse: unknown = null

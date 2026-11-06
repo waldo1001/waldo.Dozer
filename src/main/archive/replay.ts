@@ -25,8 +25,11 @@ export interface ReplayOptions {
 export const REPLAY_MAX_TOOL_OUTPUT = 50_000
 export const REPLAY_MAX_EVENTS = 20_000
 
-/** Same cheap pre-filter as the indexer: only conversation lines are worth parsing. */
-export const CONVERSATION = /"type"\s*:\s*"(?:user|assistant)"/
+/**
+ * Same cheap pre-filter as the indexer: only conversation lines are worth parsing. Slice 42: also the `system/local_command` line that holds
+ * the output of a local command (`/context`, `/usage`, ...). Shared with `history.ts`, `subagentHistory.ts` and `readReplay`.
+ */
+export const CONVERSATION = /"type"\s*:\s*"(?:user|assistant)"|"subtype"\s*:\s*"local_command"/
 
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -42,6 +45,15 @@ function humanText(content: unknown): string {
     else if (block['type'] === 'image') parts.push('[image]')
   }
   return parts.filter((p) => p !== '').join('\n')
+}
+
+/** Slice 42, B8: a typed local command is stored as tags; `/name args` is what the user typed. `null` for any other text. */
+function commandText(content: unknown): string | null {
+  if (typeof content !== 'string' || !content.startsWith('<command-name>/')) return null
+  const name = /<command-name>([\s\S]*?)<\/command-name>/.exec(content)?.[1]?.trim() ?? ''
+  if (!name.startsWith('/')) return null
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(content)?.[1]?.trim() ?? ''
+  return args === '' ? name : `${name} ${args}`
 }
 
 function cut(content: string, max: number): string {
@@ -81,6 +93,15 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     if ((line['isSidechain'] === true && subagentOf === undefined) || line['isMeta'] === true) continue
     const at = str(line['timestamp']) || lastAt
     lastAt = at
+    // Slice 42, B8: the output of a local command is a `system` line with the text between <local-command-stdout> tags, and no assistant line.
+    if (line['type'] === 'system') {
+      const content = line['subtype'] === 'local_command' ? line['content'] : undefined
+      if (typeof content === 'string' && subagentOf === undefined) {
+        const text = /<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(content)?.[1]?.trim() ?? ''
+        if (text !== '') add({ type: 'assistant_message', messageId: str(line['uuid']) || `local-${events.length}`, blocks: [{ type: 'text', text }], model: '<synthetic>', at, parentToolUseId: null })
+      }
+      continue
+    }
     const message = isObject(line['message']) ? line['message'] : undefined
     if (!message) continue
 
@@ -97,7 +118,7 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     // user line: the prompt (text), tool results, or both
     const content = message['content']
     // A subagent's prompt is the card's Input already: its user text is not a message of the chat.
-    const text = subagentOf !== undefined ? '' : humanText(Array.isArray(content) ? content.filter((b) => isObject(b) && b['type'] !== 'tool_result') : content)
+    const text = subagentOf !== undefined ? '' : commandText(content) ?? humanText(Array.isArray(content) ? content.filter((b) => isObject(b) && b['type'] !== 'tool_result') : content)
     if (text !== '') add({ type: 'user_message', id: str(line['uuid']) || `line-${events.length}`, text, attachments: [], at })
     for (const event of translate(line as unknown as SDKMessage, ctx, () => new Date(at))) {
       if (event.type === 'tool_result') add({ ...event, content: cut(event.content, maxTool), ...(subagentOf !== undefined ? { parentToolUseId: subagentOf } : {}) })

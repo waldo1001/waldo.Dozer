@@ -7,6 +7,8 @@ import {
   type AccountId,
   type ChatEvent,
   type ClaunesEvents,
+  type CommandList,
+  type CommandRow,
   type ConnectorView,
   type ContextUsageView,
   type HandoverPreview,
@@ -24,6 +26,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
+import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
 import type { HandoverCopyResult } from '../handover/copy'
 import type { HandoverSource } from '../handover/source'
@@ -34,6 +37,8 @@ import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, type BuiltMessage } from './attachments'
+import { createCommandCatalog } from './commandCatalog'
+import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
@@ -211,6 +216,9 @@ export class SessionManager {
   /** Slice 12: the SDK's model list per ACCOUNT (the models depend on the login, not on the setup), filled by the first live session. */
   private readonly modelCache = new Map<AccountId, ModelList>()
 
+  /** Slice 42 (decision 278): what `/` can run, per profile and folder; memory only. */
+  private readonly commandCatalog = createCommandCatalog(() => this.now().getTime())
+
   private get runFiles(): RunFiles {
     return (this.deps.runFiles ??= defaultRunFiles())
   }
@@ -329,6 +337,9 @@ export class SessionManager {
 
   async send(id: SessionId, text: string, attachments: SendAttachment[] = []): Promise<void> {
     const live = this.require(id)
+    // Slice 42, B7 (decision 275): /clear, /reset and /new start a new session id, which Claunes does not track. Nothing else runs.
+    const refused = refusedCommand(text)
+    if (refused) throw new Error(`${refused} does not work here yet. Start a new session with ⌘T.`)
     this.assertNotHandingOver(live)
     transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     const epoch = live.handoverEpoch
@@ -451,6 +462,137 @@ export class SessionManager {
     return anyCached ?? fallbackModelList()
   }
 
+  // ---- the slash command menu (slice 42, decisions 268-290) ----
+
+  private commandKey(summary: SessionSummary): string {
+    return `${summary.profileId}\0${summary.projectPath}`
+  }
+
+  /** Stores the rows of a key and tells the renderer, but only when they changed: a refetch must not start a loop. */
+  private setCommandRows(summary: SessionSummary, rows: CommandRow[]): void {
+    const key = this.commandKey(summary)
+    const before = this.commandCatalog.get(key)
+    this.commandCatalog.set(key, rows)
+    if (!before || JSON.stringify(before.rows) !== JSON.stringify(rows)) this.emitCommandsChanged(summary)
+  }
+
+  private emitCommandsChanged(summary: SessionSummary): void {
+    this.safeEmit('sessions:commands-changed', { profileId: summary.profileId, projectPath: summary.projectPath })
+  }
+
+  /**
+   * What `/` can run in a session (B3). With a process: asks it. Else the cache of the profile and folder, started by a list-only process
+   * when `opening` and nothing is cached or the cache is older than ten minutes. `opening: false` never starts a process.
+   */
+  async commands(id: SessionId, opening: boolean): Promise<CommandList> {
+    const live = this.require(id)
+    const key = this.commandKey(live.summary)
+    const catalog = this.commandCatalog
+    if (live.run) {
+      try {
+        const rows = toCommandRows(await withTimeout(live.run.supportedCommands(), PANEL_CALL_TIMEOUT_MS, 'supportedCommands'))
+        this.setCommandRows(live.summary, rows)
+        return { state: 'ready', commands: rows }
+      } catch (error) {
+        log('debug', 'sessions', 'supportedCommands failed', { sessionId: id, error: String(error) })
+      }
+    }
+    const entry = catalog.get(key)
+    if (entry) {
+      if (opening && catalog.isStale(key) && !catalog.inFlight(key)) this.startCommandList(live)
+      return { state: 'ready', commands: entry.rows }
+    }
+    if (catalog.inFlight(key)) return { state: 'loading', commands: [] }
+    if (opening) {
+      catalog.setFailed(key, false)
+      if (this.startCommandList(live)) return { state: 'loading', commands: [] }
+      catalog.setFailed(key, true)
+      this.emitCommandsChanged(live.summary)
+    }
+    if (catalog.failed(key)) return { state: 'failed', commands: [] }
+    return { state: 'loading', commands: [] }
+  }
+
+  /**
+   * B4: a process that never gets a prompt, only to read the command list; same setup as a session of this profile (decisions 62, 63, 80),
+   * no transcript. Returns false when it cannot start (deleted profile, no account); every later failure goes to `onFailed`.
+   */
+  private startCommandList(live: LiveSession): boolean {
+    const { summary } = live
+    const key = this.commandKey(summary)
+    let profile: Profile
+    let account: Account
+    try {
+      profile = this.deps.getProfile(summary.profileId)
+      account = this.accountFor(summary.accountId ?? profile.accountId ?? null, profile.name) // the last line of defence, as in `launch`
+    } catch (error) {
+      log('debug', 'sessions', 'command list cannot start', { profileId: summary.profileId, reason: error instanceof Error ? error.message : String(error) })
+      return false
+    }
+    const id = `cmdlist-${randomUUID()}`
+    const abort = new AbortController()
+    this.commandCatalog.begin(key, abort)
+    void (async () => {
+      let run: SdkQueryHandle | undefined
+      try {
+        let loginShellPath: string | undefined
+        try {
+          loginShellPath = await this.deps.loginShellPath?.()
+        } catch (error) {
+          log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
+        }
+        let accountServers: Record<string, unknown> = {}
+        if (this.deps.readAccountMcpServers) {
+          try {
+            accountServers = this.deps.readAccountMcpServers(account.id)
+          } catch (error) {
+            log('warn', 'sessions', 'MCP servers of the account skipped for the command list', { accountId: account.id, reason: error instanceof Error ? error.message : String(error) })
+          }
+        }
+        const options: Options = {
+          cwd: summary.projectPath,
+          ...this.setupOptions(id, profile, account, loginShellPath, accountServers),
+          pathToClaudeCodeExecutable: this.deps.claudePath,
+          permissionMode: 'default',
+          persistSession: false,
+          abortController: abort,
+          stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { text: data.slice(0, 300) })
+        }
+        run = this.deps.sdk.start({ prompt: new PromptQueue(), options }) // never pushed to: no message is ever sent
+      } catch (error) {
+        this.runFiles.remove(id)
+        this.commandCatalog.end(key)
+        this.commandCatalog.setFailed(key, true)
+        log('debug', 'sessions', 'command list failed to start', { reason: error instanceof Error ? error.message : String(error) })
+        this.emitCommandsChanged(summary)
+        return
+      }
+      try {
+        await runCommandList({
+          run,
+          onRows: (rows) => {
+            this.commandCatalog.setFailed(key, false)
+            this.setCommandRows(summary, rows)
+          },
+          onFailed: (reason) => {
+            log('debug', 'sessions', 'command list failed', { reason })
+            this.commandCatalog.setFailed(key, true)
+            this.emitCommandsChanged(summary)
+          },
+          sleep: (ms) =>
+            new Promise<void>((resolve) => {
+              setTimeout(resolve, ms).unref()
+            }),
+          now: () => Date.now(),
+          cleanup: () => this.runFiles.remove(id)
+        })
+      } finally {
+        this.commandCatalog.end(key)
+      }
+    })()
+    return true
+  }
+
   private async refreshModels(accountId: AccountId, run: SdkQueryHandle | null): Promise<void> {
     if (!run) return
     try {
@@ -463,6 +605,7 @@ export class SessionManager {
 
   /** Decision 22: interrupts every working or waiting session and marks it interrupted; closes every live run. */
   async quitAll(): Promise<void> {
+    this.commandCatalog.abortAll() // slice 42: the list-only processes go too
     await Promise.allSettled(
       [...this.sessions.values()].map(async (live) => {
         if (isBusy(live.summary.status)) {
@@ -796,6 +939,11 @@ export class SessionManager {
     }
     const raw = message as unknown as { type?: unknown; rate_limit_info?: Record<string, unknown> }
     if (raw.type === 'rate_limit_event' && raw.rate_limit_info) this.onRateLimitEvent(live, raw.rate_limit_info)
+    // Slice 42, B6: the CLI pushes the whole new list after a mid-session change; it replaces the cache of this profile and folder.
+    const pushed = message as unknown as { type?: unknown; subtype?: unknown; commands?: unknown }
+    if (pushed.type === 'system' && pushed.subtype === 'commands_changed' && Array.isArray(pushed.commands)) {
+      this.setCommandRows(live.summary, toCommandRows(pushed.commands as Parameters<typeof toCommandRows>[0]))
+    }
     // Slice 17c: `translate` drops every `system` subtype but `init` and `compact_boundary`, so the task frames have their own reader.
     if (live.tasks.apply(message)) this.scheduleTasks(live)
     for (const event of translate(message, live.translateContext, () => this.now())) {

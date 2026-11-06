@@ -6,7 +6,8 @@ import {
   type PermissionMode,
   type SDKControlGetContextUsageResponse,
   type SDKMessage,
-  type SDKUserMessage
+  type SDKUserMessage,
+  type SlashCommand
 } from '@anthropic-ai/claude-agent-sdk'
 
 /**
@@ -27,6 +28,8 @@ export interface SdkQueryHandle {
   reconnectMcpServer(name: string): Promise<void>
   /** An unknown id resolves (P-2). `toggleMcpServer` is deliberately absent: it writes the account's `.claude.json` (decision 196). */
   stopTask(taskId: string): Promise<void>
+  /** Slice 42: what `/` can run in this run (skills, commands, plugin commands, MCP prompts, built-ins). Answers on a process that never got a prompt. */
+  supportedCommands(): Promise<SlashCommand[]>
   /** Slice 27: the plan usage of the run's login (`get_usage`, experimental). Optional: handles without it show no band. */
   usage?(): Promise<unknown>
 }
@@ -56,6 +59,7 @@ export const realSdkClient: SdkClient = {
       mcpServerStatus: () => q.mcpServerStatus(),
       reconnectMcpServer: (name) => q.reconnectMcpServer(name),
       stopTask: (taskId) => q.stopTask(taskId),
+      supportedCommands: () => q.supportedCommands(),
       usage: () => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
     }
   }

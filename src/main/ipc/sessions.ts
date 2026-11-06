@@ -43,6 +43,7 @@ export function registerSessions(): void {
     setModel: async (id, model) => sessionManager().setModel(parseId(id), model === null ? null : parseId(model, 'model')),
     setPermissionMode: async (id, mode) => sessionManager().setPermissionMode(parseId(id), parseMode(mode)),
     models: async (profileId) => sessionManager().modelsFor(profileId === null || profileId === undefined ? null : parseId(profileId, 'profile id')),
+    commands: async (id, opening) => sessionManager().commands(parseId(id), opening === true),
     events: async (id) => sessionManager().loadEvents(parseId(id)),
     // Slice 08
     setViewed: async (id) => setViewedSession(id === null ? null : parseId(id)),
