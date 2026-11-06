@@ -8,9 +8,9 @@ edits.40: src/main/index.ts, scripts/smoke.sh, scripts/build-app-copy.sh, docs/s
 
 # Slice 40: Test copy home guard
 
-**Released by waldo 2026-11-06 (decisions 258-263, P1-P6 in order; amended the same day after review: 268-270, P7-P9).** Before starting, re-run the "Verified against the code" list if the code moved.
+**Released by waldo 2026-11-06 (decisions 258-263, P1-P6 in order; amended the same day after review: 291-293, P7-P9).** Before starting, re-run the "Verified against the code" list if the code moved.
 
-`now`. Depends on: nothing. Must land before part 37c starts (P6). Decisions: 8, 43, 80, 84, 86, 114, 258-263 (P1-P6) and 268-270 (P7-P9) below. Owns: `src/main/platform/homeGuard.ts`, `tests/homeGuard.test.ts`, `tests/smokeRestart.test.ts`. No IPC, no new dependency, the preload stays frozen.
+`now`. Depends on: nothing. Must land before part 37c starts (P6). Decisions: 8, 43, 80, 84, 86, 114, 258-263 (P1-P6) and 291-293 (P7-P9) below. Owns: `src/main/platform/homeGuard.ts`, `tests/homeGuard.test.ts`, `tests/smokeRestart.test.ts`. No IPC, no new dependency, the preload stays frozen.
 
 ## Goal
 
