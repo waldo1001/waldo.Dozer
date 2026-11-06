@@ -377,3 +377,16 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 180 | Subagents only with an account-loaded history (slice 34, P10) | A history read from the archive copy stays flat, with no extra notice. | The existing "read from its archive copy" line already says the source. | waldo, 2026-11-06 |
 | 181 | A continuation also reads its source's subagents (slice 34, P11) | It looks in `<continuedFromId>/subagents` in the same account. | A session moved mid-work keeps its detail. | waldo, 2026-11-06 |
 | 182 | A subagent read failure shows one notice (slice 34, P12) | `Some subagent turns could not be read, so those cards show only their result.`, once per session, with the reason in the log. | A flat card otherwise looks like a subagent that did nothing. | waldo, 2026-11-06 |
+| 183 | Your message colour (slice 35, P1) | Bubble is 18 % `--c-accent` over `--c-bg`. | Differs from tool cards by hue, not only brightness. | waldo, 2026-11-06 |
+| 184 | Your message position (slice 35, P2) | Stays on the left. | Colour was the request; one reading edge stays. | waldo, 2026-11-06 |
+| 185 | Where the look applies (slice 35, P3) | Live sessions and the Archive. | Both render `ChatPane`; one rule. | waldo, 2026-11-06 |
+| 186 | Skill and MCP tint (slice 35, P4) | Skill violet, MCP teal; all other cards grey. | Tells them apart at a glance, away from the bubble's hue. | waldo, 2026-11-06 |
+| 187 | Skill and MCP card name (slice 35, P5) | The real name is the bold part (`Skill claunes-spec`, `bc-code-atlas · bcatlas_diff`), `plugin_<plugin>_` stripped; `toolSummary` and exports unchanged. | Shows what ran without opening the card. | waldo, 2026-11-06 |
+| 188 | Which cards stand out (slice 35, P6) | Only Skill and MCP; Agent and Task stay grey. | What waldo asked for. | waldo, 2026-11-06 |
+| 189 | Question card answers (slice 35, P7) | Unchanged. | The warm tint means only what you typed. | waldo, 2026-11-06 |
+| 190 | Grey text on Skill and MCP cards (slice 35, P8) | Skill args or first MCP text input, cut at 60 characters; empty without one. | Shows what was asked; the name no longer repeats. | waldo, 2026-11-06 |
+| 191 | Tint reach (slice 35, P9) | Whole card, also open and nested inside Agent cards. | One rule, no special cases. | waldo, 2026-11-06 |
+| 192 | Connector names (slice 35, P10) | `claude_ai_` stripped too (`Atlassian · search`). | Short and readable. | waldo, 2026-11-06 |
+| 193 | Permission cards (slice 35, P11) | Unchanged. | They keep reading as a decision, not tool activity. | waldo, 2026-11-06 |
+| 194 | Emphasis colours (slice 35, P12) | Fixed variables in `chat.css`; no Settings control. | Small change; a shade is one edit. | waldo, 2026-11-06 |
+| 195 | Slice 35 parts (slice 35, P13) | One part. | Both changes edit `chat.css`, so they cannot run in parallel. | waldo, 2026-11-06 |

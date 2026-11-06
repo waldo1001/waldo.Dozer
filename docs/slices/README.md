@@ -41,6 +41,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [32 Composer drafts survive navigation](32-composer-drafts.md) | 07, 08, 21b; released (decisions 120-132) | `src/renderer/src/chat/{drafts.ts,useDraft.ts}`, `tests/{chatDrafts,chatComposerDraft}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [33 Usage section in the right panel](33-usage-panel-section.md) | 24b, 27; released (decisions 156-170) | `src/renderer/src/usage/**`, `tests/{usageModel,usageFold,usageSectionView}.test.ts`; removes the band of slice 27; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [34 Subagent conversation view](34-subagent-conversation-view.md) | 29; released (decisions 171-182); 34b also the probe by waldo | `src/main/sessions/subagentHistory.ts`, `scripts/probe-subagent-text.ts`, `tests/sessions{SubagentHistory,ForwardText}.test.ts`; edits `archive/replay.ts`, `sessions/history.ts`, `sessions/manager.ts`, `sessions/devFakeSdk.ts` |
+| now | [35 Transcript emphasis](35-transcript-emphasis.md) | 07; released (decisions 183-195) | `src/renderer/src/chat/toolCardHead.ts`, `tests/{chatToolCardHead,chatTranscriptEmphasis}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
