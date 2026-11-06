@@ -194,7 +194,7 @@ Followed: 77 (hide deletes nothing, a start unhides, 15 + Show all + filter, the
 | P3 | **A real repo known only through its worktrees** (no session of its own). | It becomes a space: it is a real repo and B wants its worktree sessions in its Done group. Cost: the sidebar can show a few more than the expected 30 repos. | Worktree sessions are archive only until the repo has its own session. Those sessions leave the sidebar with no visible home. |
 | P4 | **A worktree whose parent is a space only through rule 2** (gone, or in temp, with a Claunes session). | Roll up into that space: the space is there anyway, and it is the most findable place. A gone parent with no Claunes session stays archive only, as asked. | Require a live repo for every rollup. Slightly stricter, one more stat, and those sessions lose their sidebar home for no gain. |
 
-Reversible choices of this spec, not for waldo: an explicit path list in the query rather than a lexical `LIKE` on `/.claude/worktrees/%` (the count on the link and the list always agree, also with P1 (a), and `LIKE` is case-insensitive); no cache of the stat (measured, table above; a new `git init` or a removed repo shows at the next refresh); exact `.cache` segment, not `.cache*`; a subfolder of a worktree is not a rollup (none in the evidence).
+Reversible choices of this spec, not for waldo: an explicit path list in the query rather than a lexical `LIKE` on `/.claude/worktrees/%` (the count on the link and the list agree on which folders are included, also with P1 (a), and `LIKE` is case-insensitive; the listing can exceed the count by the live sessions of the parent, as on main before this slice, and it stops at the existing limit of 500); no cache of the stat (measured, table above; a new `git init` or a removed repo shows at the next refresh); exact `.cache` segment, not `.cache*`; a subfolder of a worktree is not a rollup (none in the evidence).
 
 ### Decision text for `DECISIONS.md`
 
@@ -306,7 +306,7 @@ If `.ar-list li` counts differently because of list markup, count the result row
 
 ### Manual steps for waldo
 
-None for the slice. After the deploy, in the real app: the sidebar lists about 30 repos minus those he hid, plus `Temp/iFactoAI` and any repo known only through a worktree (P3); `Hidden spaces (n)` drops from 38 to the hidden rows that still qualify; "Archive" with a search still finds a `run99-v7a1` session.
+None for the slice. After the deploy, in the real app: (1) check that a repo under `~/Documents` (or `~/Desktop`, or on a network or removable volume) still shows as a space and that no macOS privacy prompt appears. `hasGitDirectory` in `src/main/spaces/folderClass.ts` stats inside imported folders and any stat error reads as false, which would silently drop that repo from the sidebar; this could not be tested on a scratch folder. (2) The rest: the sidebar lists about 30 repos minus those he hid, plus `Temp/iFactoAI` and any repo known only through a worktree (P3); `Hidden spaces (n)` drops from 38 to the hidden rows that still qualify; "Archive" with a search still finds a `run99-v7a1` session.
 
 ## Files
 
