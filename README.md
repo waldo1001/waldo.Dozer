@@ -120,7 +120,7 @@ files); dropping or pasting files works too. Images and PDFs reach Claude as con
 with their name, and everything else (zip, office files, big files) as its absolute path in the message, so Claude reads
 it with its tools. Chips show name, size and kind and can be removed; a calm note says when a file goes as a path. Dropped
 files are limited to 5 MB and to images, PDFs and text (the renderer has no file path); use the paperclip for the rest.
-To try it with the fake SDK: `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_PICK=/abs/a.png,/abs/b.zip` makes the paperclip pick those
+To try it with the fake SDK: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_PICK=/abs/a.png,/abs/b.zip` makes the paperclip pick those
 files without a dialog, and the fake reply lists the block types it received.
 
 Your own messages sit in a warm accent-tinted bubble, and Skill cards (violet) and MCP cards (teal) stand out in the transcript with the real name in bold: `Skill claunes-spec`, `bc-code-atlas · bcatlas_diff` (slice 35, decisions 183-195; the colours are three variables at the top of `chat.css`). Every other tool card stays grey.
@@ -295,7 +295,7 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
   (enabled whenever the session has run and is not working) that opens a dialog with the profiles on other logged-in accounts
   (the space's pinned profile preselected). The dialog gives the transcript size as size on disk (an archive copy may be compressed, so the
   notice after the copy can show more). The new session says `Continued from “…”`, the old one `Continued on <account> →`. Try it
-  with the fake SDK (`CLAUNES_FAKE_SDK=1`): send `please hit the usage limit`; with no second logged-in account the dialog says so.
+  with the fake SDK (`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1`): send `please hit the usage limit`; with no second logged-in account the dialog says so.
 - Quit (Cmd+Q) with working sessions asks first; "Interrupt and quit" marks them `interrupted`. After a crash they also become
   `interrupted` at the next start. Sending a message to an interrupted or done session resumes it.
 - Titles: the first message, replaced after the first turn by a generated 3-6 word title (a one-turn haiku query, nothing persisted),
@@ -311,11 +311,11 @@ header follows the summary; a "Plan" chip shows in plan mode. `ExitPlanMode` arr
 or "Keep planning" (with an optional note for Claude). The profile form's default model is the same picker. Telemetry (decision 39)
 is a profile switch that passes `settings.env.CLAUDE_CODE_ENABLE_TELEMETRY = '0'` on every start and resume (unit-tested).
 Fake SDK: a session in plan mode, or a prompt containing "plan", asks `ExitPlanMode`; `setModel` changes the model of the next
-assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES_FAKE_SDK=1`, new session, then type "Plan a README" as the first prompt.
+assistant message; `supportedModels()` lists three fake models. Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1`, new session, then type "Plan a README" as the first prompt.
 
 ### Fake SDK mode (no login needed)
 
-`CLAUNES_FAKE_SDK=1` makes every session, and the title call, run on `src/main/sessions/devFakeSdk.ts` instead of Claude Code. No process
+`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1` makes every session, and the title call, run on `src/main/sessions/devFakeSdk.ts` instead of Claude Code. No process
 is spawned and nothing is read from or written to any config dir. The sidebar shows a "Fake SDK" badge. The prompt text picks the script:
 "auth" ends with the authentication failure above, "fail" with an error result, "permission" asks to run `Bash`, "question" asks
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
@@ -392,7 +392,7 @@ window "Claunes Agents — TEST COPY" and shows a yellow banner "Test copy — n
 is never mistaken for the real app. `scripts/smoke.sh` also hides the window and stops only its own pid; `SMOKE_APP=<path to
 .app>` launches a copy built by `build-app-copy.sh` instead of building `dist/`. Every session Claunes starts carries
 `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP=<running .app>` so a session knows it runs inside the app it is changing
-(`CLAUDE.md`, "Working on Claunes from inside Claunes").
+(`CLAUDE.md`, "Working on Claunes from inside Claunes"). Without a safe `CLAUNES_HOME` such a copy, or a launch from an agent session, refuses to start and exits with code 78.
 
 ## CI/CD (slice 18a, decisions 81, 83, 85)
 

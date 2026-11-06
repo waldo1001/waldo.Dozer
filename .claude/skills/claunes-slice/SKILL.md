@@ -46,7 +46,7 @@ Run the spec's smoke section against the built app with `CLAUNES_HOME` pointing 
 `await window.claunes.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
 The real `~/.claude` may be read through the default profile; never log in, log out, sync MCP servers into it, or
 change its settings during a smoke test. Kill the app afterwards and delete the scratch folder. Steps that need
-waldo's browser login go in the final message under "Manual steps for waldo".
+waldo's browser login go in the final message under "Manual steps for waldo". Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 ## 6. Stop conditions
 

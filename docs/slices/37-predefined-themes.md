@@ -305,9 +305,9 @@ Follows decisions 43, 67, 86 and the safety rules. Refines 194: the Skill and MC
 Always a test copy, scratch home, fake SDK where a session is needed. Never the running app.
 
 ```
-export CLAUNES_HOME=$(mktemp -d)
+H=/tmp/claunes-37-smoke; mkdir -p "$H"     # Each Bash call is a new shell: export does not carry over.
 scripts/build-app-copy.sh --adhoc     # prints the bundle path
-SMOKE_APP="<printed bundle path>" SMOKE_KEEP=1 scripts/smoke.sh 9341
+CLAUNES_HOME="$H" SMOKE_APP="<printed bundle path>" SMOKE_KEEP=1 scripts/smoke.sh 9341
 E() { node scripts/eval-window.mjs 9341 "$1"; }
 V='getComputedStyle(document.documentElement)'
 ```
@@ -316,7 +316,7 @@ V='getComputedStyle(document.documentElement)'
 1. `E "$V.getPropertyValue('--bg').trim()"`: `#f7f8fa` or `#1e2024`, according to macOS. `E "document.documentElement.dataset.theme"`: `system`.
 2. `E "window.claunes.settings.update({theme:'claude'}).then(()=>$V.getPropertyValue('--accent').trim())"`: `#ad4b29` or `#e08a68`. `<scratch>/app-settings.json` holds `"theme": "claude"`.
 3. `E "getComputedStyle(document.querySelector('.test-copy-banner')).backgroundColor"`: `rgb(255, 212, 0)`.
-4. Stop only this pid, start again with the same `CLAUNES_HOME`: `E "location.search"` holds `theme=claude`.
+4. Restart: `CLAUNES_HOME="$H" SMOKE_RESTART=<pid> SMOKE_APP="<bundle>" SMOKE_KEEP=1 scripts/smoke.sh 9341`, then `E "location.search"` holds `theme=claude`.
 5. `E "window.claunes.settings.update({theme:'nope'}).catch(e=>e.message)"` contains `Unknown theme: nope`.
 
 **37b**
@@ -330,10 +330,10 @@ V='getComputedStyle(document.documentElement)'
 11. Open the chat fixture: no `.chat-scroll canvas`. With `update({theme:'dark'})`: `E "document.querySelectorAll('.theme-backdrop').length"` is 0.
 12. `update({theme:'matrix'})`, open a space's `…` menu in the sidebar: its bounding box is not clipped by `.sidebar` (right edge may exceed the sidebar and `elementFromPoint` there returns the menu).
 
-Stop only this script's pid.
+Stop only this script's pid. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 **Manual steps for waldo** (after each landing, not blocking)
-- M1 (P29, after 37c): on a visible test copy (`open` the build, with a scratch `CLAUNES_HOME`, yellow banner showing): The Matrix, Home screen, focused. In Activity Monitor, the Claunes Agents Helper (Renderer) averages at most 5 % of one core over 60 s. Over budget comes back as a fix.
+- M1 (P29, after 37c): on a visible test copy (`open -n --env CLAUNES_HOME=<scratch> --env CLAUNES_TEST_COPY=1 "<bundle>" --args --user-data-dir=<scratch>/electron-user-data`: a plain `open` passes no environment and is not a test copy; yellow banner showing): The Matrix, Home screen, focused. In Activity Monitor, the Claunes Agents Helper (Renderer) averages at most 5 % of one core over 60 s. Over budget comes back as a fix.
 - M2 (after 37c): rain moves, stops when the window loses focus and with macOS Reduce motion, and the checkbox stops rain, grid and sweep.
 - M3 (after 37a): flip macOS light and dark with `System` selected: the app, an open terminal and the native window background follow. No light flash when opening with a dark theme.
 - M4 (after 37b): look at each theme once and say which palette to change. A hex change is one edit, and the contrast test guards it.

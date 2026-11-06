@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
@@ -25,6 +26,11 @@ import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { sweepRunFiles } from './setups/runFiles'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
+import { homeRefusal } from './platform/homeGuard'
+
+// Slice 40: a test copy or an agent session without a safe CLAUNES_HOME must not run on the real data. This is the first statement
+// of the module body: neither the single-instance lock nor main() runs when it refuses.
+const refusal = homeRefusal(process.env, homedir())
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -78,7 +84,7 @@ function createWindow(): BrowserWindow {
 // Decision 84: one instance per data dir. The lock is keyed on Electron's userData path, which `--user-data-dir` changes, so
 // a test copy never collides with the real app. A second launch on the same dir must not run ANY of the module body below
 // (it would open the database and sweep the first instance's run files, decision 80): it quits at once.
-const primary = app.requestSingleInstanceLock()
+const primary = refusal === null && app.requestSingleInstanceLock()
 
 function focusOrCreateWindow(): void {
   const w = allWindows()[0]
@@ -200,7 +206,10 @@ function main(): void {
   app.on('second-instance', focusOrCreateWindow)
 }
 
-if (primary) {
+if (refusal !== null) {
+  process.stderr.write(`Refused: a test copy or agent session needs a scratch CLAUNES_HOME (${refusal}). Nothing was started.\n`)
+  app.exit(78)
+} else if (primary) {
   main()
 } else {
   log('info', 'app', 'another copy runs on this data dir; quitting')

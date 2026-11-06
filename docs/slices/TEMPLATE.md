@@ -63,7 +63,7 @@ that must make a named test fail.
 ## Smoke
 
 The exact commands and what to look for, with a scratch `CLAUNES_HOME`, `--user-data-dir` in scratch, `Test-*` profiles and the
-fake SDK. Steps that need waldo's login or his real Mac go under "Manual steps for waldo".
+fake SDK. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`. Steps that need waldo's login or his real Mac go under "Manual steps for waldo".
 
 ## Files
 

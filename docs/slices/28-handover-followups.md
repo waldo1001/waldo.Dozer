@@ -264,9 +264,11 @@ has one account); they are covered by the tests above and by M2. The smoke shows
 dialog path:
 
 ```sh
-export CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1
-scripts/smoke.sh 9351
+H=/tmp/claunes-28-smoke; mkdir -p "$H"     # Each Bash call is a new shell: export does not carry over.
+CLAUNES_HOME="$H" CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9351
 ```
+
+Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 With `scripts/eval-window.mjs 9351 '<expr>'`: create account `Test-A` and profile `Test-One` on it (as in spec 22's smoke), start a
 session in a scratch folder (`mktemp -d`), send `hello`, wait 2 s, `window.claunes.sessions.list()` shows it `idle` with `turns: 1` (28a's check passed); send `please hit the usage limit`,

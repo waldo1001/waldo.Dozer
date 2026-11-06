@@ -46,6 +46,8 @@ Spec: docs/slices/{file}, part {id} only. Follow .claude/agents/claunes-coder.md
 the named mutation, smoke, commit, push your branch, STATUS row {id} = review (branch {branch}), then STOP. Do not land until told "land".
 Owned: {owns}. Edits allowed: {edits} plus the shared one-line files. Running beside you: {others} — never touch their files or worktrees.
 Never touch /Applications, ~/.claude, ~/.clauth, the real ~/.claunes, dist-next/ or the running app; never quit or kill it.
+Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
+Do not run or touch the real keychain or the security command (decision 114).
 Report: state (review|blocked), branch, sha, tests with Red evidence, mutation, smoke, manual steps for waldo, every P<n> you took.
 ```
 

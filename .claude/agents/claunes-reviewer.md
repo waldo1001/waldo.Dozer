@@ -22,7 +22,7 @@ report (tests, mutation, smoke). Read the diff: `git diff origin/main...HEAD` in
    the one claimed; tests use only temp dirs, fixtures and the fake SDK.
 5. **Correctness**: trace the main paths; name concrete inputs that break it. Shell scripts: `set -euo pipefail` pitfalls,
    `pgrep` patterns, quoting, SIGPIPE under pipefail.
-6. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`.
+6. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 ## Output
 Verdict first: `LAND`, `FIX` (list what, the coder is relaunched with it), or `BLOCK` (a safety rule or a decision for waldo).

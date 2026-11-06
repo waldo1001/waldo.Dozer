@@ -3,6 +3,8 @@
 # Usage: CLAUNES_HOME=$(mktemp -d) scripts/smoke.sh [port]   (SMOKE_KEEP=1 leaves the app running for the debugging protocol)
 #   SMOKE_APP="<path to a Claunes Agents.app>"   launch that bundle (for example from scripts/build-app-copy.sh) instead of
 #                                               building dist/ with `npm run app`.
+# Restart a copy on the same home: CLAUNES_HOME=<same scratch> SMOKE_RESTART=<pid> SMOKE_APP=... scripts/smoke.sh <port>
+#   SMOKE_RESTART=<pid> stops that pid first, only when its command line holds this home's --user-data-dir (slice 40).
 # Always: own --user-data-dir in scratch and CLAUNES_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
 # window is hidden, and only this script's own pid is ever killed.
 set -euo pipefail
@@ -18,6 +20,25 @@ fi
 APP="$BUNDLE/Contents/MacOS/Claunes Agents"
 # Own Chromium data folder: never share it with a real copy of the app that may be running.
 USER_DATA="${CLAUNES_HOME:?set CLAUNES_HOME to a scratch folder}/electron-user-data"
+
+# Restart mode (slice 40): stop an earlier copy on this same home, never anything else. The ps output is never printed:
+# command lines of sessions can hold secrets.
+if [ -n "${SMOKE_RESTART:-}" ]; then
+  RPID=$SMOKE_RESTART
+  if [[ "$RPID" != <-> ]] || ! ps -o command= -p "$RPID" 2>/dev/null | grep -qF -e "--user-data-dir=$USER_DATA"; then
+    echo "smoke: pid $RPID is not a test copy on this CLAUNES_HOME; nothing stopped" >&2
+    exit 2
+  fi
+  kill "$RPID" 2>/dev/null || true
+  for ((i = 0; i < 20; i++)); do
+    kill -0 "$RPID" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -0 "$RPID" 2>/dev/null; then
+    echo "smoke: pid $RPID did not stop" >&2
+    exit 3
+  fi
+fi
 CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>&1 &
 PID=$!
 
