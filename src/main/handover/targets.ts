@@ -18,3 +18,14 @@ export function handoverTargets(profiles: Profile[], accounts: Account[], source
   entries.sort((a, b) => byText(a.account.label, b.account.label) || byText(a.profile.name, b.profile.name) || (a.profile.id < b.profile.id ? -1 : a.profile.id > b.profile.id ? 1 : 0))
   return entries.map(({ profile, account }) => ({ profileId: profile.id, accountId: account.id }))
 }
+
+/**
+ * Slice 45c, B21: the accounts a chat can continue on. Live, logged in, not the chat's own account; by label, then id.
+ * `~/.claude` is no account (decision 65). Pure.
+ */
+export function chatHandoverTargets(accounts: readonly Account[], sourceAccountId: AccountId | null | undefined): AccountId[] {
+  return accounts
+    .filter((a) => a.deletedAt === null && a.lastAuthState === 'logged_in' && a.id !== sourceAccountId)
+    .sort((a, b) => byText(a.label, b.label) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((a) => a.id)
+}

@@ -146,9 +146,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
-  const handover = handoverButtonState(summary)
-  // 45b: a chat cannot be handed over until 45c; the banner text stays, its button goes.
-  const showHandover = summary.origin === 'claunes' && !isChat
+  const handover = handoverButtonState(summary, isChat)
+  const showHandover = summary.origin === 'claunes' // 45c: a chat continues on another account too
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -294,6 +293,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           accounts={accounts}
           authByAccount={authByAccount}
           spacePin={spacePin}
+          chat={isChat}
           onContinued={(next) => {
             setHandoverOpen(false)
             selectSession(next.id)

@@ -211,6 +211,8 @@ export interface HandoverPreview {
   source: 'account' | 'archive' | null
   transcriptBytes: number | null
   blockedReason: string | null
+  /** Slice 45c (B21): for a chat, the logged-in accounts it can continue on (`targets` is empty then). Absent for a session. */
+  accountTargets?: AccountId[]
 }
 
 /** Slice 12 (add-only): one selectable model. `value` is what `setModel` and `Options.model` take. */
@@ -561,6 +563,8 @@ export interface ClaunesApi {
     handoverPreview(id: SessionId): Promise<HandoverPreview>
     /** Decision 90: copies the transcript to the profile's account, marks `id` Done and returns the new, not yet started session. */
     continueOnAccount(id: SessionId, profileId: ProfileId): Promise<SessionSummary>
+    /** Slice 45c (B22): like `continueOnAccount` for a chat, which has no profile: copies the transcript to the account and returns the new chat. */
+    continueChatOnAccount(id: SessionId, accountId: AccountId): Promise<SessionSummary>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>

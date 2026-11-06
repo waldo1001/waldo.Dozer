@@ -33,7 +33,7 @@ import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
 import type { HandoverCopyResult } from '../handover/copy'
 import type { HandoverSource } from '../handover/source'
-import { handoverTargets } from '../handover/targets'
+import { chatHandoverTargets, handoverTargets } from '../handover/targets'
 import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
@@ -89,6 +89,9 @@ export interface UsageHooks {
   runEnded(sessionId: SessionId): void
   refresh(accountId: AccountId, reason: UsageRefreshReason): void
 }
+
+/** Slice 45c (B22): where a handover goes: a profile (a session) or an account (a chat has no profile). */
+type HandoverTarget = { kind: 'profile'; id: ProfileId } | { kind: 'account'; id: AccountId }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
 export const HANDOVER_STOP_TIMEOUT_MS = 5000
@@ -717,15 +720,17 @@ export class SessionManager {
     return account && !account.deletedAt ? account : undefined
   }
 
-  /** B8: why a session cannot be handed over (first match wins), and the transcript it would copy. Reads only. */
+  /** B8: why a session cannot be handed over (first match wins), and the transcript it would copy. Reads only. Slice 45c, B23: a chat has its own wording. */
   private async handoverCheck(summary: SessionSummary, handover: HandoverDeps): Promise<{ blockedReason: string | null; source: HandoverSource | undefined }> {
+    const chat = this.isChat(summary)
+    const noun = chat ? 'chat' : 'session'
     let blockedReason: string | null = null
     if (summary.origin !== 'claunes') blockedReason = 'Only sessions started in Claunes can be continued on another account.'
-    else if (summary.started === false) blockedReason = 'This session has no conversation yet. Start a new session on the other profile instead.'
-    else if (isBusy(summary.status)) blockedReason = 'Stop the session first: it is still working.'
+    else if (summary.started === false) blockedReason = chat ? 'This chat has no conversation yet. Start a new chat on the other account instead.' : 'This session has no conversation yet. Start a new session on the other profile instead.'
+    else if (isBusy(summary.status)) blockedReason = `Stop the ${noun} first: it is still working.`
     if (blockedReason) return { blockedReason, source: undefined }
     const source = await handover.locate({ ...summary }, this.liveAccountOf(summary))
-    if (!source) return { blockedReason: 'The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.', source: undefined }
+    if (!source) return { blockedReason: `The transcript of this ${noun} is gone from its account and the archive has no copy, so it cannot be continued elsewhere.`, source: undefined }
     return { blockedReason: null, source }
   }
 
@@ -741,12 +746,10 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { summary } = this.handoverSubject(id)
     const { blockedReason, source } = await this.handoverCheck(summary, handover)
-    return {
-      targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId),
-      source: source?.kind ?? null,
-      transcriptBytes: source ? source.bytes : null,
-      blockedReason
-    }
+    const found = { source: source?.kind ?? null, transcriptBytes: source ? source.bytes : null, blockedReason }
+    // Slice 45c, B21: a chat has no profile, so it lists accounts.
+    if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId), ...found }
+    return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId), ...found }
   }
 
   /**
@@ -754,26 +757,39 @@ export class SessionManager {
    * first message, and marks the source Done. Any throw before the new record exists leaves nothing new behind.
    */
   async continueOnAccount(id: SessionId, targetProfileId: ProfileId): Promise<SessionSummary> {
+    return this.continueFrom(id, { kind: 'profile', id: targetProfileId })
+  }
+
+  /** Slice 45c, B22: like `continueOnAccount` for a chat, which has no profile: the target is an account. */
+  async continueChatOnAccount(id: SessionId, accountId: AccountId): Promise<SessionSummary> {
+    return this.continueFrom(id, { kind: 'account', id: accountId })
+  }
+
+  private async continueFrom(id: SessionId, target: HandoverTarget): Promise<SessionSummary> {
     const handover = this.handoverDeps()
     const { live: sourceLive, summary: source } = this.handoverSubject(id)
+    // Before anything is stopped or copied: a chat never continues on a profile, a session never directly on an account.
+    if (target.kind === 'profile' && this.isChat(source)) throw new Error('Pick an account: a chat has no profile.')
+    if (target.kind === 'account' && !this.isChat(source)) throw new Error('Only a chat continues on an account directly.')
     if (sourceLive?.handingOver) throw new Error('This session is already being continued on another account.')
     // From here to the end `send` is refused for the source, so nothing can start a process or append to the transcript.
     if (sourceLive) sourceLive.handingOver = true
     try {
-      return await this.handOver(handover, sourceLive, source, targetProfileId)
+      return await this.handOver(handover, sourceLive, source, target)
     } finally {
       if (sourceLive) sourceLive.handingOver = false
     }
   }
 
-  private async handOver(handover: HandoverDeps, sourceLive: LiveSession | undefined, source: SessionSummary, targetProfileId: ProfileId): Promise<SessionSummary> {
+  private async handOver(handover: HandoverDeps, sourceLive: LiveSession | undefined, source: SessionSummary, target: HandoverTarget): Promise<SessionSummary> {
     const check = await this.handoverCheck(source, handover)
     if (check.blockedReason) throw new Error(check.blockedReason)
     if (!sourceLive) throw new Error(`Unknown session ${source.id}`)
 
-    const profile = this.deps.getProfile(targetProfileId)
-    const account = this.accountFor(profile.accountId ?? null, profile.name) // decision 65: never ~/.claude
-    if (account.id === source.accountId) throw new Error('Pick a profile on another account: this one uses the same account as the session.')
+    const chat = target.kind === 'account'
+    const profile = target.kind === 'profile' ? this.deps.getProfile(target.id) : undefined
+    const account = profile ? this.accountFor(profile.accountId ?? null, profile.name) : this.accountForChat(target.id) // decision 65: never ~/.claude
+    if (account.id === source.accountId) throw new Error(chat ? 'Pick another account: the chat already runs on this one.' : 'Pick a profile on another account: this one uses the same account as the session.')
     if (account.lastAuthState !== 'logged_in') throw new Error(`${account.label} is not logged in. Log in to it first.`)
     assertOffered(source.permissionMode)
 
@@ -795,7 +811,7 @@ export class SessionManager {
     if (isBusy(sourceLive.summary.status) || sourceLive.launching || sourceLive.run) throw new Error('Stop the session first: it is still working.')
 
     const located = await handover.locate({ ...sourceLive.summary }, this.liveAccountOf(sourceLive.summary))
-    if (!located) throw new Error('The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.')
+    if (!located) throw new Error(`The transcript of this ${chat ? 'chat' : 'session'} is gone from its account and the archive has no copy, so it cannot be continued elsewhere.`)
     const copied = await handover.copy(located, account)
 
     const now = this.now()
@@ -803,7 +819,7 @@ export class SessionManager {
     const continuation: LiveSession = {
       summary: {
         id: randomUUID(),
-        profileId: profile.id,
+        profileId: profile?.id ?? '', // a chat has no profile
         accountId: account.id,
         projectPath: source.projectPath,
         title: source.title,
@@ -853,7 +869,7 @@ export class SessionManager {
       sourceLive.summary.unread = false
       sourceLive.summary.needsMeSince = null
     }
-    this.notice(sourceLive, 'info', `Continued on ${account.label} as a new session.`)
+    this.notice(sourceLive, 'info', `Continued on ${account.label} as a new ${chat ? 'chat' : 'session'}.`)
     this.publish(sourceLive)
     return { ...continuation.summary }
   }

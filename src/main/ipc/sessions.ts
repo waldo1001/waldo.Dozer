@@ -81,6 +81,8 @@ export function registerSessions(): void {
       spacesService().recordStart({ projectPath: continued.projectPath, profileId: continued.profileId })
       return continued
     },
+    // Slice 45c: a chat has no folder to remember and no profile, so `recordStart` is not called.
+    continueChatOnAccount: async (id, accountId) => sessionManager().continueChatOnAccount(parseId(id), parseId(accountId, 'account id')),
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {

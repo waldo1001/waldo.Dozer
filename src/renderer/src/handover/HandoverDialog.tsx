@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Account, AccountStatus, HandoverPreview, Profile, ProfileId, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountId, AccountStatus, HandoverPreview, Profile, ProfileId, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
 import { preselectTarget, sizeLine } from './model'
@@ -12,6 +12,8 @@ export interface HandoverDialogProps {
   authByAccount: Record<string, AccountStatus>
   /** The space's pinned default profile (decision 88); preselected when it is a target. */
   spacePin: ProfileId | null
+  /** Slice 45c (B24): a chat has no profile; the rows are accounts and the call is `continueChatOnAccount`. */
+  chat?: boolean
   /** Success: the new, not yet started session. The caller selects it. */
   onContinued(summary: SessionSummary): void
   onClose(): void
@@ -19,10 +21,10 @@ export interface HandoverDialogProps {
 
 const stripIpc = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
-/** Decision 90 / slice 22, B20: pick a profile on another logged-in account; the conversation is copied there and continues as a new session. */
-export function HandoverDialog({ summary, profiles, accounts, authByAccount, spacePin, onContinued, onClose }: HandoverDialogProps): React.JSX.Element {
+/** Decision 90 / slice 22, B20: pick a profile on another logged-in account (a chat: the account itself, 45c); the conversation is copied there and continues as a new session. */
+export function HandoverDialog({ summary, profiles, accounts, authByAccount, spacePin, chat = false, onContinued, onClose }: HandoverDialogProps): React.JSX.Element {
   const [preview, setPreview] = useState<HandoverPreview | null>(null)
-  const [choice, setChoice] = useState<ProfileId | null>(null)
+  const [choice, setChoice] = useState<ProfileId | AccountId | null>(null) // a profile id, or an account id for a chat
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,7 +35,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
       .then((p) => {
         if (!alive) return
         setPreview(p)
-        setChoice(preselectTarget(p.targets, spacePin))
+        setChoice(chat ? (p.accountTargets?.[0] ?? null) : preselectTarget(p.targets, spacePin))
       })
       .catch((e) => alive && setError(stripIpc(e)))
     return () => {
@@ -43,12 +45,18 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summary.id])
 
-  const rows = (preview?.targets ?? []).flatMap((t) => {
-    const profile = profiles.find((p) => p.id === t.profileId)
-    const account = profile ? accountOfProfile(profile, accounts) : accounts.find((a) => a.id === t.accountId)
-    return profile ? [{ profile, label: profileRowLabel(profile, account, authByAccount[t.accountId]) }] : []
-  })
-  const chosen = rows.find((r) => r.profile.id === choice)
+  // One row per target: a profile of a session, or an account of a chat. `key` is the id the radio and the call use.
+  const rows: { key: string; text: string; name: string }[] = chat
+    ? (preview?.accountTargets ?? []).flatMap((accountId) => {
+        const account = accounts.find((a) => a.id === accountId)
+        return account ? [{ key: account.id, text: account.label, name: account.label }] : []
+      })
+    : (preview?.targets ?? []).flatMap((t) => {
+        const profile = profiles.find((p) => p.id === t.profileId)
+        const account = profile ? accountOfProfile(profile, accounts) : accounts.find((a) => a.id === t.accountId)
+        return profile ? [{ key: profile.id, text: profileRowLabel(profile, account, authByAccount[t.accountId]), name: profile.name }] : []
+      })
+  const chosen = rows.find((r) => r.key === choice)
   const blocked = preview?.blockedReason ?? null
   const ready = preview !== null && blocked === null && chosen !== undefined && !busy
 
@@ -57,7 +65,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
     setBusy(true)
     setError(null)
     try {
-      onContinued(await api.sessions.continueOnAccount(summary.id, chosen.profile.id))
+      onContinued(await (chat ? api.sessions.continueChatOnAccount(summary.id, chosen.key) : api.sessions.continueOnAccount(summary.id, chosen.key)))
     } catch (e) {
       setError(stripIpc(e))
       setBusy(false)
@@ -82,7 +90,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
         {preview === null && !error && <p className="muted">Looking at the transcript…</p>}
         {preview !== null && (
           <>
-            <p>{sizeLine(preview.transcriptBytes)}</p>
+            <p>{sizeLine(preview.transcriptBytes, chat)}</p>
             {preview.source === 'archive' && <p>The account no longer has the transcript; the archive copy is used.</p>}
             <div className="ho-warning">The first message on the other account re-reads the whole conversation without the prompt cache. That uses more of its usage than a normal turn; for a long session, much more.</div>
             {blocked !== null && <div className="sv-error">{blocked}</div>}
@@ -90,10 +98,10 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
               <p>No other account is logged in. Log in to another account first.</p>
             ) : (
               <fieldset className="ho-targets" disabled={busy}>
-                {rows.map(({ profile, label }) => (
-                  <label key={profile.id} className="ho-target">
-                    <input type="radio" name="handover-target" value={profile.id} checked={choice === profile.id} onChange={() => setChoice(profile.id)} />
-                    <span>{label}</span>
+                {rows.map(({ key, text }) => (
+                  <label key={key} className="ho-target">
+                    <input type="radio" name="handover-target" value={key} checked={choice === key} onChange={() => setChoice(key)} />
+                    <span>{text}</span>
                   </label>
                 ))}
               </fieldset>
@@ -106,7 +114,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
             Cancel
           </button>
           <button type="submit" className="ov-button primary" disabled={!ready}>
-            {busy ? 'Copying…' : `Continue on ${chosen?.profile.name ?? '…'}`}
+            {busy ? 'Copying…' : `Continue on ${chosen?.name ?? '…'}`}
           </button>
         </div>
       </form>
