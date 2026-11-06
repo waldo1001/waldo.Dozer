@@ -95,8 +95,11 @@ describe('Copy switched off for the Files tab preview (decision 249)', () => {
   it('T22b the default (no provider) still shows Copy', () => {
     expect(count(html('```ts\nconst x = 1\n```'), 'md-copy')).toBe(1)
   })
-  it('T23 FilesTab wraps its Markdown preview in the context set to false', () => {
-    const source = readFileSync(join(__dirname, '../src/renderer/src/panel/files/FilesTab.tsx'), 'utf8')
+  it('T23 FilesTab renders exactly one Markdown, wrapped in the context set to false (comments ignored)', () => {
+    // A source-text guard: the repo has no jsdom or happy-dom, and the preview only appears after effects have run, so a static render cannot reach it.
+    const raw = readFileSync(join(__dirname, '../src/renderer/src/panel/files/FilesTab.tsx'), 'utf8')
+    const source = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(source.split('<Markdown ').length - 1).toBe(1)
     expect(source).toMatch(/<CodeCopyContext\.Provider value=\{false\}>\s*<Markdown /)
   })
 })

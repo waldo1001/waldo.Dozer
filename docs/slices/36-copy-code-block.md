@@ -11,7 +11,7 @@ edits.36: src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/chat.css, sr
 
 **Released by waldo 2026-11-06 (decisions 197-204, P1-P8 in order; P9 added in FIX round 1, decision 249).** Before starting, re-run the "Verified against the code" list if the code moved.
 
-`now`. Depends on: 07 (done), 24b (done). Decisions: 96, 100 (P10, P13, P14), 197-204. Owns: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`. Renderer only.
+`now`. Depends on: 07 (done), 24b (done). Decisions: 96, 100 (P10, P13, P14), 197-204, 249. Owns: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`. Renderer only.
 
 ## Goal
 
@@ -40,7 +40,7 @@ Out of scope: tool card panes in `ToolCard.tsx` (P2), `PermissionCard` panes, in
 
 ## Behaviour
 
-1. **Which blocks (P1, P8).** `CodeBlock` in `chat/Markdown.tsx` (renamed from `RunnablePre`) shows Copy on every `pre` for which `codeBlockOf(node)` is not null and `copyTextOf(block.text)` is not empty. Any language, labelled or not, live session, Archive and plan card. Otherwise it returns a bare `<pre>{children}</pre>`. A block of only spaces has text and keeps Copy.
+1. **Which blocks (P1, P8).** `CodeBlock` in `chat/Markdown.tsx` (renamed from `RunnablePre`) shows Copy on every `pre` for which `codeBlockOf(node)` is not null and `copyTextOf(block.text)` is not empty. Any language, labelled or not, live session, Archive and plan card, but not where `CodeCopyContext` is `false` (the Files tab preview, P9, decision 249). Otherwise it returns a bare `<pre>{children}</pre>`. A block of only spaces has text and keeps Copy.
 2. **Run stays as it is.** Run shows under exactly today's conditions: `run` is set, `isRunnableLang(block.lang)`, and `commandText(...)` is not empty. Its title, disabled rules and click do not change.
 3. **What is copied (P3).** `copyTextOf(raw)`: `raw` with one trailing `\n` removed, nothing else. A `console` block keeps its prompts and output.
 4. **While streaming (P4).** Disabled, title `Wait until the message is complete`.
@@ -118,6 +118,8 @@ export function createCopyController(write: (text: string) => Promise<void>, onS
 
 ```tsx
 // src/renderer/src/chat/CodeCopyButton.tsx
+/** True by default. `FilesTab.tsx` provides `false` around its `<Markdown>`; `CodeBlock` then returns the bare `<pre>` (P9, decision 249). */
+export const CodeCopyContext: React.Context<boolean>
 export function CodeCopyButton({ text }: { text: string }): React.JSX.Element
 // Reads StreamingContext. Holds CopyState in useState, one controller per mount in useRef, dispose in the cleanup of useEffect.
 // write is (t) => navigator.clipboard.writeText(t), so a missing clipboard reaches the failure branch.
@@ -166,8 +168,11 @@ Follows 96 and 100 (P13, P14) for Run, unchanged. Asked of waldo, 2026-11-06:
 - T17 a block of only spaces (a fence holding `   `): one `md-copy`.
 - T18 streaming `true`, `ts` block: the `md-copy` button has `disabled` and the wait title.
 - T19 blocked character (U+202E) in a `ts` block: `md-copy` has no `disabled`, title `Copy (contains control or invisible characters)`.
-- T20 blocked character in a `bash` block with a provider: `md-run` has `disabled`, `md-copy` does not.
+- T20 blocked character in a `bash` block with a provider: `md-run` has `disabled`, `md-copy` is present (its tag contains `class="md-copy"`, so a missing button cannot pass) and does not have `disabled`.
 - T21 the code stays outside the buttons: the string has `</pre>` before `class="md-actions"`.
+- T22 with `CodeCopyContext.Provider value={false}` around `Markdown`, a `ts`, a `bash` and an unlabelled block each render a bare `<pre>`: no `md-copy`, no `md-actions`, no `md-code`.
+- T22b without that provider, a `ts` block still has one `md-copy`.
+- T23 source guard on `panel/files/FilesTab.tsx` (no jsdom or happy-dom in the repo, and the preview only appears after effects run, so a static render cannot reach it): with comments stripped, exactly one `<Markdown ` and it sits directly inside `<CodeCopyContext.Provider value={false}>`.
 
 `tests/chatRunButton.test.ts` stays unchanged and green. Its checks on `disabled` also see Copy's button, which agrees in every case it covers. If one fails, the code is wrong, not the test.
 
@@ -198,6 +203,7 @@ Manual steps for waldo:
 
 - M1, after deploy: in a real session click Copy on a shell block and on a `ts` block, paste each one. This is the only check of the real clipboard. A cross instead of a check means `writeText` is refused in the app; report it.
 - M2, after deploy: judge the icon beside Run in dark and light mode, on a long first line. A size or spacing change is a small follow-up in `chat.css`.
+- M3, optional (the reviewer already saw it in a test copy with `CLAUNES_FAKE_SDK=1`): open a `.md` file in the Files tab and check its code blocks look as before, with no Copy icon (P9).
 
 ## Files
 
