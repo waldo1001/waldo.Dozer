@@ -4,14 +4,14 @@ title: Slash command menu
 parts: 42a, 42b
 depends: 07, 14c, 32
 owns.42a: src/shared/slashCommands.ts, src/main/sessions/commandCatalog.ts, src/main/sessions/commandList.ts, scripts/probe-slash-commands.ts, tests/slashCommands.test.ts, tests/sessionsCommandCatalog.test.ts, tests/sessionsCommandList.test.ts, tests/sessionsCommands.test.ts, tests/archiveReplayCommands.test.ts
-edits.42a: src/main/sessions/manager.ts, src/main/sessions/sdkClient.ts, src/main/sessions/devFakeSdk.ts, tests/fakes/fakeSdk.ts, src/main/archive/replay.ts, src/main/ipc/sessions.ts, src/shared/contracts.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, docs/slices/README.md
+edits.42a: src/main/sessions/manager.ts, src/main/sessions/sdkClient.ts, src/main/sessions/devFakeSdk.ts, tests/fakes/fakeSdk.ts, src/main/archive/replay.ts, src/main/sessions/history.ts, src/main/ipc/sessions.ts, src/shared/contracts.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, docs/slices/README.md
 owns.42b: src/renderer/src/chat/slashMenu.ts, src/renderer/src/chat/SlashMenu.tsx, src/renderer/src/chat/useCommands.ts, tests/chatSlashMenu.test.ts, tests/chatSlashMenuView.test.ts
 edits.42b: src/renderer/src/chat/Composer.tsx, src/renderer/src/chat/chat.css, README.md, docs/slices/STATUS.md, docs/slices/README.md
 ---
 
 # Slice 42: Slash command menu
 
-**Released by waldo 2026-11-06 (decisions 268-290, P1-P22 in order, then the details at release).** Before starting, re-run the "Verified against the code" list if the code moved.
+**Released by waldo 2026-11-06 (decisions 268-290, P1-P22 in order, then the details at release; amended after 42a found a gap: 294, P23).** Before starting, re-run the "Verified against the code" list if the code moved.
 
 `now`. Depends on: 07, 14c, 32. Decisions: 62, 63, 64, 76, 80, 99, 100, 124, 138; the P list below. Owns: see the frontmatter.
 
@@ -38,7 +38,7 @@ Probes marked **fixture** ran in this spec session against a scratch `HOME` and 
 | Claunes always resumes with its own id | `manager.ts:715` (`resume: summary.id`) | A cleared conversation returns after a restart, so B7 refuses `/clear` |
 | The built-in rows of a bare fixture hold internals and commands that do nothing here: `__remote-workflow`, `workflow-launch-exec`; `terminal_slash_commands` = `doctor, color, focus, reload-plugins`; `/fast` "not available in the Agent SDK"; `/agents` "wizard has been removed"; `/model` and `/rename` change only the CLI's state | fixture probes A, D; `sdk.d.ts:6335-6339`; pickers read `summary.model` | The hide list (B2). Terminal names come from `init`, which a list-only process does not emit (probe E: no init without a prompt), so the list is fixed in code |
 | A transcript stores a local command as `<command-name>/x</command-name> ... <command-args>y</command-args>` in a `user` line (the caveat line is `isMeta`) and its output as `type: system, subtype: local_command, content: <local-command-stdout>…</local-command-stdout>`, with no `assistant` line | fixture transcripts | B8 |
-| `linesToEvents` keeps such a user line as raw text and drops the system line; the pre-filter `CONVERSATION` admits only `user` and `assistant` | `archive/replay.ts:29, 36, 71, 81-85`, `grep -rn command-name src` finds nothing | B8. `CONVERSATION` is shared with `history.ts:54`, `replay.ts:171`, `subagentHistory.ts:182`, so extending it covers restored sessions and the Archive |
+| `linesToEvents` keeps such a user line as raw text and drops the system line; the pre-filter `CONVERSATION` admits only `user` and `assistant` | `archive/replay.ts:29, 36, 71, 81-85`, `grep -rn command-name src` finds nothing | B8. `CONVERSATION` is shared with `history.ts:54`, `replay.ts:171`, `subagentHistory.ts:182`. Extending it covers the Archive (`replay.ts:171`) but NOT restored sessions: `history.ts:63` and `:65` keep a second filter (`type` must be `user` or `assistant`, and `message` must be an object), which drops `system/local_command` lines (found by 42a, re-checked on c535ff8). waldo decided 294: `history.ts` gets a minimal edit, and `subagentHistory.ts` stays untouched (B8 skips subagents) |
 | `messages` need not be consumed for `supportedCommands` and `mcpServerStatus` to answer | fixture probes A, C | `commandList.ts` has no reader |
 | An empty or restored session has `live.run === null`; `modelsFor` never starts a process | `manager.ts:439-452`, decision 76 | B3 |
 | `setupOptions(sessionId, profile, account, loginShellPath, accountServers)` builds env (via `sessionSetupOptions`/`buildSessionEnv`) and run files per id; `SAFE_ID` allows `A-Za-z0-9_-`, 1-100 | `manager.ts:736`, `setups/runFiles.ts` `SAFE_ID` | B4 uses it with its own id; decision 80 holds |
@@ -227,6 +227,7 @@ Follows 62, 63 (setup per session), 64 (`shared:` names show as they are), 76 (n
 | P20 | While narrowing | Flat by rank, no headings |
 | P21 | Refusal text | Names what was typed |
 | P22 | Parts | 42a main, then 42b menu |
+| P23 | Restored sessions (found by 42a, 2026-11-06) | `history.ts` gets the minimal edit (decision 294); `subagentHistory.ts` stays untouched |
 
 ## Tests (Red first)
 
@@ -272,7 +273,7 @@ Follows 62, 63 (setup per session), 64 (`shared:` names show as they are), 76 (n
   - T33 The command line with args `world` and the name `/fx:hello (MCP)` → text `/fx:hello (MCP) world`.
   - T34 `local_command` with empty stdout → no message; another `system` line holding `"subtype":"local_command"` only in text content is not a message.
   - T35 A normal user text starting with `<command-name>` but no `/` stays as it is.
-  - T36 `readHistory` pre-filter: a temp transcript with these lines → the restored log holds `/context` and the output (`tests/sessionsHistory.test.ts` helpers).
+  - T36 `readHistory` on a temp transcript with a `/context` command line and its `local_command` line → the restored log holds `/context` and the output. In `tests/archiveReplayCommands.test.ts`, with the helpers of `tests/sessionsHistory.test.ts`. `history.ts` admits `type === 'system' && subtype === 'local_command'` and skips its `message` check for that line, nothing else.
 
 **Mutation 42a:** in `refusedCommand`, remove `new` from the pattern; T10 and T29 must fail.
 
@@ -323,7 +324,7 @@ kill <the pid smoke.sh printed>
 
 **42a owns:** `src/shared/slashCommands.ts`, `src/main/sessions/commandCatalog.ts`, `src/main/sessions/commandList.ts`, `scripts/probe-slash-commands.ts` (fixture only: scratch `HOME` and `CLAUDE_CONFIG_DIR`, no login, the probes A-F of the verification table), `tests/slashCommands.test.ts`, `tests/sessionsCommandCatalog.test.ts`, `tests/sessionsCommandList.test.ts`, `tests/sessionsCommands.test.ts`, `tests/archiveReplayCommands.test.ts`.
 
-**42a edits:** `manager.ts` (`commands`, `startCommandList`, one line each in `send`, `handleMessage`, `quitAll`), `sdkClient.ts` (one method), `devFakeSdk.ts` and `tests/fakes/fakeSdk.ts` (list), `archive/replay.ts` (B8), `ipc/sessions.ts` (one line), `contracts.ts` (add only), `docs/SDK-FACTS.md` (append the table's probe facts), `STATUS.md`, `docs/slices/README.md`.
+**42a edits:** `manager.ts` (`commands`, `startCommandList`, one line each in `send`, `handleMessage`, `quitAll`), `sdkClient.ts` (one method), `devFakeSdk.ts` and `tests/fakes/fakeSdk.ts` (list), `archive/replay.ts` (B8), `sessions/history.ts` (the filter of line 63 and 65, P23), `ipc/sessions.ts` (one line), `contracts.ts` (add only), `docs/SDK-FACTS.md` (append the table's probe facts), `STATUS.md`, `docs/slices/README.md`.
 
 **42b owns:** `src/renderer/src/chat/{slashMenu.ts,SlashMenu.tsx,useCommands.ts}`, `tests/{chatSlashMenu,chatSlashMenuView}.test.ts`.
 
