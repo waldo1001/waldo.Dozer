@@ -41,7 +41,7 @@ function real(path: string): string {
   let current = path
   for (;;) {
     try {
-      return join(realpathSync(current), rest)
+      return join(realpathSync.native(current), rest)
     } catch {
       const parent = dirname(current)
       if (parent === current) return path

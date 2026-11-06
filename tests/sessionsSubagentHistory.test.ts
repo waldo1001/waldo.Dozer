@@ -676,6 +676,8 @@ describe('probe-subagent-text refuses protected folders before any SDK call', ()
   let home: string
   const run = (configDir: string, work: string) =>
     spawnSync(process.execPath, [bundle, configDir, work], {
+      // cwd in the temp folder: the probe looks for the `claude` binary under process.cwd(), so a regressed guard finds none and launches nothing.
+      cwd: dir,
       env: { ...process.env, HOME: home, ELECTRON_RUN_AS_NODE: '1' },
       encoding: 'utf8',
       timeout: 20_000
@@ -710,6 +712,19 @@ describe('probe-subagent-text refuses protected folders before any SDK call', ()
     for (const [configDir, work] of [
       [link, join(dir, 'scratch')],
       [join(dir, 'scratch'), join(link, 'work')]
+    ] as const) {
+      const out = run(configDir, work)
+      expect(out.status).not.toBe(0)
+      expect(out.stderr).toContain('refusing')
+      expect(out.stdout).not.toContain('=== turn')
+    }
+  })
+
+  it('32b: a differently cased spelling of a protected folder is refused on a case-insensitive volume', (ctx) => {
+    if (!existsSync(join(home, '.CLAUDE'))) return ctx.skip() // a case-sensitive volume: ".CLAUDE" is a different folder
+    for (const [configDir, work] of [
+      [join(home, '.CLAUDE'), join(dir, 'scratch')],
+      [join(dir, 'scratch'), join(home, '.CLAUDE', 'work')]
     ] as const) {
       const out = run(configDir, work)
       expect(out.status).not.toBe(0)
