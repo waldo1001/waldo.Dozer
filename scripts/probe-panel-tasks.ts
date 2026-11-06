@@ -2,9 +2,13 @@
  * Slice 17a probe P-5: the exact order and fields of the task events of a background Bash, a subagent and a subagent inside a
  * subagent; the map from a task to its transcript; the join to the tool card (docs/slices/17-right-panel.md, "P-5 in detail").
  *
- * MANUAL: needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create it in
- * a test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, pass its config dir (`<scratch>/accounts/<id>/claude`).
- * Costs four small turns on model `haiku` by default. Run by waldo, never by a session.
+ * MANUAL, WALDO ONLY: needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create
+ * it in a test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, pass its config dir (`<scratch>/accounts/<id>/claude`).
+ * Costs four small turns on model `haiku` by default. It runs with the REAL HOME, PATH and `security` (that account's login may live in
+ * the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1`: a Claunes session, an agent, or a terminal tab of the app (the tab's
+ * shell env comes from `buildShellEnv` -> `buildSessionEnv`, which sets that marker: `src/main/terminal/shellEnv.ts`, `src/main/profiles/env.ts:67`;
+ * `tests/terminalRendererDevFake.test.ts:32` even echoes it from a tab). Waldo runs it from a normal Terminal window. Both paths must be strictly
+ * inside the temp dir or `/tmp` and clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json`. Usage: `<configDir> <work> [model]`.
  *
  *   node_modules/.bin/rolldown scripts/probe-panel-tasks.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/panel-tasks.mjs
@@ -25,10 +29,11 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { listSubagents, query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
-import { bin, isObject, refuseReal } from './probe-panel-common'
+import { bin, isObject, refuseInSession, refuseReal } from './probe-panel-common'
 
 const [argDir, argWork, model = 'haiku'] = process.argv.slice(2)
 if (!argDir || !argWork) throw new Error('usage: probe-panel-tasks <configDir> <work> [model]')
+refuseInSession() // before any path work and before any SDK call: the real HOME and the real keychain are in play
 const configDir = refuseReal(argDir)
 const work = refuseReal(argWork)
 if (!existsSync(configDir)) throw new Error(`config dir not found: ${configDir}`)
@@ -111,9 +116,10 @@ function describe(m: SDKMessage): void {
   line(parts.filter(Boolean).join(' '))
 }
 
-async function main(): Promise<void> {
+async function main(): Promise<boolean> {
   const q = query({ prompt, options })
   let sessionId = ''
+  let ok = true
   for await (const m of q as AsyncIterable<SDKMessage>) {
     if (!sessionId && 'session_id' in m && typeof m.session_id === 'string') sessionId = m.session_id
     describe(m)
@@ -121,6 +127,7 @@ async function main(): Promise<void> {
       results += 1
       if (m.is_error) {
         console.log('--- a turn failed (not logged in?): stopping, nothing to record')
+        ok = false
         break
       }
       if (results >= TURNS.length) break
@@ -143,11 +150,12 @@ async function main(): Promise<void> {
     const onDisk = found.map((f) => f.split('/').pop() ?? '')
     for (const id of ids) console.log(`  id ${id} ${onDisk.some((f) => f.includes(id)) ? 'is' : 'is NOT'} a file name under the config dir`)
   }
-  console.log('--- done; paste this output into the report so the answers can go to docs/SDK-FACTS.md ("Observed in slice 17a")')
+  console.log(ok ? '--- done; paste this output into the report so the answers can go to docs/SDK-FACTS.md ("Observed in slice 17a")' : '--- FAILED: a turn ended in an error, the output above answers nothing')
+  return ok
 }
 
 void main().then(
-  () => process.exit(0),
+  (ok) => process.exit(ok ? 0 : 1),
   (e: unknown) => {
     console.error(e instanceof Error ? e.message : e)
     process.exit(1)

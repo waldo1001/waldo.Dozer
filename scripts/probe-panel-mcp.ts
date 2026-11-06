@@ -11,28 +11,32 @@
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/panel-mcp.mjs
  *   node out/probe/panel-mcp.mjs <scratch>
  *
- * No login and no model call: an empty fixture account dir, a scratch HOME, a prompt that never yields. Refuses a scratch folder
- * that overlaps `~/.claude`, `~/.claunes` or `~/.clauth`. Everything it starts listens on 127.0.0.1 only.
+ * No login and no model call: an empty fixture account dir, a scratch HOME, a prompt that never yields. `<scratch>` must be a new or
+ * empty folder, or one a probe made (it holds `.probe-panel-fixture`), strictly inside the temp dir; anything else is refused before a
+ * single file is deleted. Everything it starts listens on 127.0.0.1 only.
+ *
+ * SECURITY STUB. The CLI runs `security` through PATH for its secure storage, and a fixture 401 server is enough to reach its WRITE path
+ * (`security -i`, observed in slice 17a; not calling `mcpAuthenticate` does not avoid it). So every query here runs with a stub
+ * `security` first on PATH (`makeFixture`): it exits 44 (item not found), logs the sub-command only (`$1`, never the arguments, which could
+ * hold a value) and never forwards to the real binary; the CLI then falls back to a plaintext `<account>/.credentials.json`, which this
+ * probe describes by key names and types only. The call count of the stub is printed after each part. Decision 114: the real keychain is
+ * the one thing a session must not touch.
  *
  * P-3: hashes every file under the whole scratch root (account dir, HOME, cwd) before and after `toggleMcpServer(name, false)`,
  * after the process is closed, and again after a fresh process on the same dirs; also reads the status in that fresh process.
  * P-4: a fixture `http` MCP server answers 401 with an OAuth `WWW-Authenticate` challenge and serves OAuth metadata, so the CLI
- * reports `needs-auth`. The probe records the status, the requests the CLI made to the server, which authentication methods
- * exist on the `Query` object at run time (`typeof`) against what `sdk.d.ts` declares, and reads the control-request kinds from
- * `sdk.mjs`. It does NOT call `mcpAuthenticate`: that call registers an OAuth client and may store it in the OS keychain, which a
- * session must not touch. The manual flag `--authenticate <configDir> <work>` (waldo, a `Test-*` account in a scratch `CLAUNES_HOME`)
- * calls it once (read from the CLI binary: it never opens a browser itself, it hands back an `authUrl`) and prints the shape of
- * the answer (keys, the URL's origin and path, the query parameter NAMES, never values).
+ * reports `needs-auth`. The probe records the status (polled once a second, with the elapsed time), the requests the CLI made to the
+ * server, the files the CLI wrote, which authentication methods exist on the `Query` object at run time (`typeof`) against what
+ * `sdk.d.ts` declares, and reads the control-request kinds from `sdk.mjs`. It never calls `mcpAuthenticate` (waldo decided on
+ * 2026-11-06: no Authenticate follow-up while the API is undeclared), and has no flag for it.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { query, type Query } from '@anthropic-ai/claude-agent-sdk'
-import { buildSessionEnv } from '../src/main/profiles/env'
-import { bin, check, diffTrees, exitCode, hashTree, isObject, makeFixture, neverPrompt, refuseReal, scrub, timed, type Fixture } from './probe-panel-common'
+import { check, describeShape, diffTrees, exitCode, hashTree, isNoise, isObject, makeFixture, neverPrompt, printStub, scrub, timed, type Fixture } from './probe-panel-common'
 
 const args = process.argv.slice(2)
-const authIndex = args.indexOf('--authenticate')
 
 /** Fixture MCP http server: 401 with an OAuth challenge on /mcp, OAuth metadata, and a log of the requests it saw. */
 function startFixtureServer(): Promise<{ server: Server; url: string; seen: string[] }> {
@@ -112,9 +116,8 @@ async function p3(fx: Fixture): Promise<void> {
   }
   await settle(1_500)
   const afterClose = hashTree(fx.root)
-  // The CLI's own housekeeping (live-session files, plugin store, cache logs) is not the toggle.
-  const noise = /^account\/(sessions|plugins\/store)\/|\/Library\/Caches\//
-  const written = diffTrees(before, afterClose).filter((l) => !noise.test(l.split(/\s+/).slice(1).join(' ')))
+  // The CLI's own housekeeping (live-session files, plugin store, cache logs) and the stub's log are not the toggle.
+  const written = diffTrees(before, afterClose).filter((l) => !isNoise(l))
   console.log(`files changed or added under the scratch root by the toggle (account dir, HOME, cwd): ${written.length === 0 ? '(none)' : '\n  ' + written.join('\n  ')}`)
   console.log(`changed while the first process was still open: ${diffTrees(before, after).length} file(s)`)
   for (const line of written.filter((w) => /\.claude\.json|settings(\.local)?\.json/.test(w))) {
@@ -136,6 +139,7 @@ async function p3(fx: Fixture): Promise<void> {
   } finally {
     q2.close()
   }
+  printStub(fx, 'P-3')
   console.log('resume: not probed here (it needs a transcript, so a login); manual: toggle off in a session, end it, resume it, read mcpServerStatus.')
   check('toggle answered without error', true, '', false)
   check('P-3: nothing written under the account dir, HOME or cwd by the toggle', written.length === 0, written.join('; '), false)
@@ -149,15 +153,30 @@ async function p4(fx: Fixture): Promise<void> {
   const q = query({ prompt: neverPrompt(), options: { ...fx.options, mcpServers: { 'probe-http': { type: 'http' as const, url } } } })
   try {
     await ready(q)
+    const t0 = Date.now()
+    const polls: string[] = []
     let status = await statusOf(q, 'probe-http')
+    polls.push(`${Date.now() - t0} ms: ${status.split(' ')[0]}`)
     for (let i = 0; i < 20 && status.startsWith('pending'); i += 1) {
       await settle(1_000)
       status = await statusOf(q, 'probe-http')
+      polls.push(`${Date.now() - t0} ms: ${status.split(' ')[0]}`)
     }
+    console.log(`status polls after the process answered its first control request (ms since then): ${polls.join(' | ')}`)
     console.log(`status of the fixture server that answers 401 with an OAuth challenge: ${status}`)
     console.log(`requests the CLI made to the fixture server: ${seen.length === 0 ? '(none)' : '\n  ' + seen.join('\n  ')}`)
-    const written = diffTrees(before, hashTree(fx.root)).filter((l) => !/^account\/(sessions|plugins\/store)\/|\/Library\/Caches\//.test(l.split(/\s+/).slice(1).join(' ')))
+    const written = diffTrees(before, hashTree(fx.root)).filter((l) => !isNoise(l))
     console.log(`files changed or added under the scratch root meanwhile: ${written.length === 0 ? '(none)' : '\n  ' + written.join('\n  ')}`)
+    const cred = join(fx.account, '.credentials.json')
+    if (existsSync(cred)) {
+      // Key names and value TYPES only; a key after `|` (the server config hash) is shown as <hash>.
+      try {
+        console.log(`account/.credentials.json (the fallback after the stub security exited 44), shape:\n  ${describeShape(JSON.parse(readFileSync(cred, 'utf8'))).join('\n  ')}`)
+      } catch {
+        console.log('account/.credentials.json exists and is not JSON')
+      }
+    } else console.log('account/.credentials.json: absent')
+    printStub(fx, 'P-3 and P-4 so far')
     const runtime = q as unknown as Record<string, unknown>
     const declared = readFileSync(join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts'), 'utf8')
     const mjs = readFileSync(join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs'), 'utf8')
@@ -176,44 +195,9 @@ async function p4(fx: Fixture): Promise<void> {
   }
 }
 
-/** Manual: one `mcpAuthenticate` call against the fixture, with a `Test-*` account. Prints the shape only. */
-async function authenticateOnce(configDirArg: string, workArg: string): Promise<void> {
-  const configDir = refuseReal(configDirArg)
-  const { server, url, seen } = await startFixtureServer()
-  const fx = makeFixture(join(refuseReal(workArg), 'auth-fixture'))
-  const q = query({ prompt: neverPrompt(), options: { ...fx.options, env: buildSessionEnv({ base: process.env, configDir }), pathToClaudeCodeExecutable: bin, mcpServers: { 'probe-http': { type: 'http' as const, url } } } })
-  try {
-    await ready(q)
-    await settle(2_000)
-    console.log(`status before: ${await statusOf(q, 'probe-http')}`)
-    const authenticate = (q as unknown as { mcpAuthenticate?: (name: string, redirectUri?: string, o?: { redirectUriOnly?: boolean }) => Promise<unknown> }).mcpAuthenticate
-    if (!authenticate) throw new Error('mcpAuthenticate does not exist on this SDK')
-    const r = await timed(() => authenticate.call(q, 'probe-http'), 30_000)
-    console.log(`mcpAuthenticate(probe-http): ${r.outcome} in ${r.ms} ms${r.error ? ` error=${r.error}` : ''}`)
-    if (isObject(r.value)) {
-      console.log(`answer keys: ${Object.keys(r.value).join(', ')}`)
-      for (const [k, v] of Object.entries(r.value)) {
-        if (typeof v === 'string' && /^https?:\/\//.test(v)) {
-          const u = new URL(v)
-          console.log(`  ${k}: ${u.origin}${u.pathname}  query names: ${[...u.searchParams.keys()].join(', ')}`)
-        } else console.log(`  ${k}: ${typeof v === 'string' ? JSON.stringify(v) : typeof v === 'number' || typeof v === 'boolean' ? String(v) : typeof v}`)
-      }
-    }
-    console.log(`requests the fixture server saw: \n  ${seen.join('\n  ')}`)
-  } finally {
-    q.close()
-    server.close()
-  }
-}
-
 async function main(): Promise<void> {
-  if (authIndex !== -1) {
-    const [dir, work] = [args[authIndex + 1], args[authIndex + 2]]
-    if (!dir || !work) throw new Error('usage: probe-panel-mcp --authenticate <configDir> <work>')
-    return authenticateOnce(dir, work)
-  }
   const [scratch] = args
-  if (!scratch) throw new Error('usage: probe-panel-mcp <scratch> | --authenticate <configDir>')
+  if (!scratch || args.length !== 1) throw new Error('usage: probe-panel-mcp <scratch>   (a new or empty folder inside the temp dir)')
   const fx = makeFixture(scratch)
   await p3(fx)
   await p4(fx)
