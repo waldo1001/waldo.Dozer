@@ -9,7 +9,9 @@ edits.36: src/renderer/src/chat/Markdown.tsx, src/renderer/src/chat/chat.css, RE
 
 # Slice 36: Copy button on code blocks
 
-`queued`. Depends on: 07 (done), 24b (done). Decisions: 96, 100 (P10, P13, P14), plus P1-P8 below. Owns: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`. Renderer only.
+**Released by waldo 2026-11-06 (decisions 197-204, P1-P8 in order).** Before starting, re-run the "Verified against the code" list if the code moved.
+
+`now`. Depends on: 07 (done), 24b (done). Decisions: 96, 100 (P10, P13, P14), 197-204. Owns: `src/renderer/src/chat/copyBlock.ts`, `src/renderer/src/chat/CodeCopyButton.tsx`, `tests/chatCopyBlock.test.ts`, `tests/chatCopyButton.test.ts`. Renderer only.
 
 ## Goal
 
