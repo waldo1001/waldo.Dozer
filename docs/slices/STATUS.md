@@ -51,4 +51,4 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 37a Predefined themes: engine, colour clean-up, Settings card, System/Light/Dark/Claude | todo | Released spec `37-predefined-themes.md` (decisions 205-237). |
 | 37b Predefined themes: the other palettes, fonts, static effects | todo | `37-predefined-themes.md`, after 37a. |
 | 37c Predefined themes: animations and their checkbox | todo | `37-predefined-themes.md`, after 37b. Manual M1 (CPU budget) by waldo, not blocking. |
-| 38 Clean copy | review (branch feat/loop-38) | Released spec `38-clean-copy.md` (decisions 239-248): Cmd+C writes structure-only HTML (no fonts, colours, backgrounds; tables with thin borders). Renderer only. |
+| 38 Clean copy | done | Released spec `38-clean-copy.md` (decisions 239-248): Cmd+C writes structure-only HTML (no fonts, colours, backgrounds; tables with thin borders). Renderer only. |
