@@ -47,7 +47,7 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 34a Subagent conversation view: restore and probe script | done (e192628) | Released spec `34-subagent-conversation-view.md` (decisions 171-182): restores subagent turns inside their `Agent` card. Needs no login. |
 | 34b Subagent conversation view: live text | done | `34-subagent-conversation-view.md`, after 34a. Probe answers recorded in `docs/SDK-FACTS.md`; `forwardSubagentText: true` set, dev fake script `subagent text`. |
 | 35 Transcript emphasis | done (see git log: Slice 35; manual M1 and M2 by waldo, not blocking) | Released spec `35-transcript-emphasis.md` (decisions 183-195): your message bubble gets a warm tint, Skill and MCP cards a violet and teal tint with their real name in bold. Renderer only. |
-| 36 Copy button on code blocks | review (branch feat/loop-36) | Released spec `36-copy-code-block.md` (decisions 197-204): a copy icon on every fenced Markdown block, left of Run. Renderer only. |
+| 36 Copy button on code blocks | done (see git log: Slice 36; manual M1 and M2 by waldo, M3 optional, not blocking) | Released spec `36-copy-code-block.md` (decisions 197-204, 249): a copy icon on every fenced Markdown block of a message, plan card or the Archive, left of Run; the Files tab preview has none (249). Renderer only. |
 | 37a Predefined themes: engine, colour clean-up, Settings card, System/Light/Dark/Claude | todo | Released spec `37-predefined-themes.md` (decisions 205-237). |
 | 37b Predefined themes: the other palettes, fonts, static effects | todo | `37-predefined-themes.md`, after 37a. |
 | 37c Predefined themes: animations and their checkbox | todo | `37-predefined-themes.md`, after 37b. Manual M1 (CPU budget) by waldo, not blocking. |
