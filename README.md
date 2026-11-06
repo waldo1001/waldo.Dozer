@@ -295,7 +295,7 @@ a "needs login" badge and an entry with a Log in button; other sessions keep run
   `interrupted` at the next start. Sending a message to an interrupted or done session resumes it.
 - Titles: the first message, replaced after the first turn by a generated 3-6 word title (a one-turn haiku query, nothing persisted),
   unless you renamed the session.
-- Summaries live in `claunes.db` (SQLite). A session from an earlier run shows its earlier conversation, read from its transcript (or the archive copy), the latest 2,000 transcript lines at most; permission cards and notices of earlier runs are not kept.
+- Summaries live in `claunes.db` (SQLite). A session from an earlier run shows its earlier conversation, read from its transcript (or the archive copy), the latest 2,000 transcript lines at most; permission cards and notices of earlier runs are not kept. The text, thinking and tool steps of its subagents come back too, inside their `Agent` card (open it with the card head): from `<session>/subagents/` of the account's own transcript folder, at most the 50 newest subagents, 2,000 lines each and 16 Mi characters together, read-only; a notice says when some were left out or could not be read. Not for a history that came from the archive copy, and not in the Archive browser. (Live subagent text while it runs is slice 34b, after the probe `scripts/probe-subagent-text.ts`, which waldo runs.)
 
 ### Model and mode pickers, plan mode (slice 12)
 
