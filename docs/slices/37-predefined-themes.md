@@ -4,7 +4,7 @@ title: Predefined themes
 parts: 37a, 37b, 37c
 depends: 33, 35
 owns.37a: src/shared/themes.ts, src/renderer/src/theme/runtime.ts, src/renderer/src/theme/ThemeCard.tsx, src/renderer/src/theme/theme.css, tests/themeRegistry.test.ts, tests/themeContrast.test.ts, tests/themeCss.test.ts, tests/themeRuntime.test.ts, tests/themeCard.test.ts
-edits.37a: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/main/ipc/settings.ts, src/main/index.ts, src/renderer/src/main.tsx, src/renderer/src/shell/SettingsScreen.tsx, src/renderer/src/styles.css, src/renderer/src/chat/chat.css, src/renderer/src/chat/highlight.css, src/renderer/src/chat/pickers/pickers.css, src/renderer/src/overview/overview.css, src/renderer/src/handover/handover.css, src/renderer/src/terminal/TerminalView.tsx, tests/appSettings.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
+edits.37a: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/main/ipc/settings.ts, src/main/index.ts, src/renderer/src/main.tsx, src/renderer/src/shell/SettingsScreen.tsx, src/renderer/src/styles.css, src/renderer/src/chat/chat.css, src/renderer/src/chat/highlight.css, src/renderer/src/chat/pickers/pickers.css, src/renderer/src/overview/overview.css, src/renderer/src/handover/handover.css, src/renderer/src/panel/panel.css, src/renderer/src/panel/overview/Tasks.css, src/renderer/src/panel/overview/Connectors.css, src/renderer/src/panel/overview/Context.css, src/renderer/src/terminal/TerminalView.tsx, tests/appSettings.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
 owns.37b: src/renderer/src/theme/effects.css, tests/themeEffectsCss.test.ts
 edits.37b: src/shared/themes.ts, src/renderer/src/theme/runtime.ts, tests/themeRegistry.test.ts, tests/themeContrast.test.ts, tests/themeCard.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
 owns.37c: src/renderer/src/theme/motion.ts, src/renderer/src/theme/matrixRain.ts, src/renderer/src/theme/ThemeBackdrop.tsx, src/renderer/src/theme/motion.css, tests/themeMotion.test.ts, tests/themeMatrixRain.test.ts, tests/themeBackdrop.test.ts
@@ -13,9 +13,9 @@ edits.37c: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appS
 
 # Slice 37: Predefined themes
 
-**Released by waldo 2026-11-06 (decisions 205-237, P1-P33 in order).** Before starting, re-run the "Verified against the code" list if the code moved.
+**Released by waldo 2026-11-06 (decisions 205-237, P1-P33 in order; amended the same day: 250-252, P34-P36).** Before starting, re-run the "Verified against the code" list if the code moved.
 
-`now`. Depends on: 33, 35 (both done). Decisions: 5, 43, 67, 86, 194 (refined by 237), and 205-237 (P1-P33 below). Owns: see the frontmatter. No new IPC; the preload stays frozen.
+`now`. Depends on: 33, 35 (both done). Decisions: 5, 43, 67, 86, 194 (refined by 237), 205-237 (P1-P33 below) and 250-252 (P34-P36, the right panel, amended after slice 17). Owns: see the frontmatter. No new IPC; the preload stays frozen.
 
 ## Goal
 
@@ -31,6 +31,8 @@ Out of scope: per-profile or per-pane themes, user-made themes or a theme editor
 |---|---|---|
 | Colours are CSS variables on `:root`, with a dark set under `prefers-color-scheme` | `src/renderer/src/styles.css:1-28` | Replaced by variables the runtime sets |
 | `color-scheme: light dark` | `styles.css:2` | Removed; each palette sets its own |
+| The right panel (slice 17, read at e98ebb4) has fixed colours: `#b3261e`, a `.fp-code` highlight set with a dark media block, connector dots, fixed mono fonts | `panel/panel.css:104,130,182,191,229-276`; `panel/overview/Tasks.css:70`; `Connectors.css:53-62`; `Context.css:24,35,38`; `overview/overview.css:90` | Mapped in B5 and B6 (P34-P36). The panel background is `var(--bg)` (`panel.css:8`), so B4's pairs on `bg` cover it |
+| `panel/overview/contextColors.ts` holds fixed hex values | TypeScript, outside `tests/themeCss.test.ts` | Stays: data colours, not theme colours (P35) |
 | Highlighting has a light set and a `prefers-color-scheme: dark` set | `src/renderer/src/chat/highlight.css:3-83`, `:85-167` | Rewritten on variables, one set |
 | Chat accent is fixed | `src/renderer/src/chat/chat.css:8` | Becomes `var(--accent)` |
 | Slice 35's tints are fixed hues over `--c-bg` | `chat.css:13-14` (decision 194) | Hues become per-palette tokens |
@@ -102,19 +104,22 @@ B5. CSS (`var()` fallbacks with colours are removed everywhere). `tests/themeCss
 | `styles.css:1-28` | `:root` colours and media block | `:root` keeps only `--line`, `--hover`, `--selected`, `--warn-bg`, which are mixes |
 | `chat.css:3-8` | fallbacks; `#c96442` | `var(--text)`, `var(--bg)`, `var(--muted)`, `var(--ok)`, `var(--failed)`, `var(--accent)` |
 | `chat.css:13-14` | `#8b6fd6`, `#2f9c95` | `var(--tool-skill)`, `var(--tool-mcp)`; the 16 % mix stays |
-| `styles.css:437,445`; `chat.css:533,605`; `overview.css:127,235,240` | `#fff` | `var(--bg)` |
-| `chat.css:553` | `#9a6a12` | `var(--warn)` |
+| `styles.css:437,445`; `chat.css:537,628`; `overview.css:127,235,240` | `#fff` | `var(--bg)` |
+| `chat.css:576` | `#9a6a12` | `var(--warn)` |
 | `overview.css:19-20` | `#e0a31a`, `#2b2a27` | `var(--warn)`, `var(--bg)` |
 | `overview.css:126,238,239` | `#b3402a` | `var(--failed)` |
 | `overview.css:204` | `#b3402a` in a mix | `var(--failed)` in the mix |
 | `handover.css:6,18` | `#c98a1a` in a mix | `var(--warn)` in the mix |
 | `highlight.css` | two sets | one set, no media block: keyword rule `var(--code-keyword)`, title `--code-title`, attr-literal rule and `.hljs-section` `--code-literal`, string `--code-string`, built-in and `.hljs-bullet` `--code-builtin`, comment `--code-comment`, name `--code-name`; subst, emphasis, strong `var(--text)`; addition: `color: var(--text)`, background `ok` 18 % over `--bg`; deletion the same with `failed` |
+| `panel.css:104,182`; `panel/overview/Tasks.css:70`; `panel/overview/Context.css:24,35,38` | `#b3261e` | `var(--failed)` |
+| `panel.css:229-276` | `.fp-code .hljs-*`, a light set and a media block | one set, no media block: comment, quote `var(--code-comment)`; keyword, doctag, type, selector-tag `var(--code-keyword)`; string, regexp, attr, attribute `var(--code-string)`; number, literal `var(--code-literal)`; built_in `var(--code-builtin)`, split out of today's shared rule; title, section, name `var(--code-title)` |
+| `panel/overview/Connectors.css:53-62` | status dots | `.connected` `var(--ok)`, `.failed` `var(--failed)`, `.needs-auth` `var(--warn)`, `.pending` `var(--accent)` |
 
 Status colours stay red and yellow in every theme (P15): Matrix and 80s keep `#ff5c5c` for `failed`, and yellow for `warn`.
 
 ### Fonts (P12, P18, P19)
 
-B6. `styles.css:41` uses `var(--font-ui)`; `styles.css:56,589,611` and `chat.css:12` use `var(--font-mono)`; `.chat .assistant` gets `font-family: var(--font-assistant)`. Code inside a reply stays mono (`chat.css:45,151`).
+B6. `styles.css:41` uses `var(--font-ui)`; `styles.css:56,589,611`, `chat.css:12` and `panel/panel.css:130,191` use `var(--font-mono)`; `overview/overview.css:90` becomes `font: 11px var(--font-mono)`; `.chat .assistant` gets `font-family: var(--font-assistant)`. Code inside a reply stays mono (`chat.css:45,151`).
 
 | Palettes | `fontUi` | `fontMono` | `fontAssistant` |
 |---|---|---|---|
@@ -249,6 +254,9 @@ Follows decisions 43, 67, 86 and the safety rules. Refines 194: the Skill and MC
 | P31 | Rain glyphs | Half-width katakana and digits |
 | P32 | Claude light accent | `#ad4b29`, not `#c96442` |
 | P33 | The details this spec fixes without a separate question (card first on Settings, all wording, palette hex values, `bg` as the text on filled buttons, sweep and grid timing, scanline strength, 40-step still rain) | Accepted as written |
+| P34 | The right panel of slice 17, found after release: theme it in 37a, allowlist it, or a separate slice? | Theme it in 37a: its four CSS files join `edits.37a`, mapped in B5 and B6, no allowlist (P3 says the whole app) |
+| P35 | Panel colour mapping | As in B5 and B6: `.fp-code` on the `--code-*` tokens, one set; `panel/overview/contextColors.ts` stays fixed as data colours |
+| P36 | The `pending` connector dot, `#6d9eeb` today; no blue token exists: `--accent` or `--muted`? | `var(--accent)`: it stays visibly distinct and follows the theme |
 
 ## Tests (Red first)
 
@@ -261,6 +269,7 @@ Follows decisions 43, 67, 86 and the safety rules. Refines 194: the Skill and MC
 - `tests/themeContrast.test.ts`: for each palette and each pair of B4, contrast is at least its floor; the message names palette, pair and value.
 - `tests/themeCss.test.ts`: walk `src/renderer/src/**/*.css`; no colour outside the allowlist of B5.
 - `tests/themeCss.test.ts`: no `.css` under `src/renderer/src` contains `prefers-color-scheme`.
+- `tests/themeCss.test.ts`: read `panel/panel.css` and `panel/overview/Connectors.css`: the `.fp-code .hljs-built_in` rule holds `var(--code-builtin)`, `.fp-code .hljs-number` holds `var(--code-literal)`, and `.cn-dot.pending` holds `var(--accent)`.
 - `tests/appSettings.test.ts` (edit): temp file, missing or `{"theme":"nope"}` gives `theme: 'system'`; `{"theme":"dark"}` gives `dark`.
 - `tests/appSettings.test.ts`: `saveAppSettings` keeps an unknown key and writes `theme`.
 - `tests/appSettings.test.ts`: `parseSettingsChanges({ theme: 'nope' })` throws `Unknown theme: nope`.
