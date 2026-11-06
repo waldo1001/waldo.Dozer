@@ -44,6 +44,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [35 Transcript emphasis](35-transcript-emphasis.md) | 07; released (decisions 183-195) | `src/renderer/src/chat/toolCardHead.ts`, `tests/{chatToolCardHead,chatTranscriptEmphasis}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [37 Predefined themes](37-predefined-themes.md) | 33, 35; released (decisions 205-237) | 37a, then 37b, then 37c: `src/shared/themes.ts`, `src/renderer/src/theme/**`, `tests/theme*.test.ts`; see the spec's frontmatter for one-concern edits |
 | now | [36 Copy button on code blocks](36-copy-code-block.md) | 07, 24b; released (decisions 197-204) | `src/renderer/src/chat/{copyBlock.ts,CodeCopyButton.tsx}`, `tests/{chatCopyBlock,chatCopyButton}.test.ts`; edits `chat/Markdown.tsx`, `chat/chat.css`; renderer only |
+| queued | [38 Clean copy](38-clean-copy.md) | 07; waldo's release (P1-P10) | `src/renderer/src/copy/{cleanCopy,installCleanCopy}.ts`, `tests/{copyClean,copyListener}.test.ts`; edits `main.tsx` (one import, one call); renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
