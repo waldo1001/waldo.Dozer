@@ -462,3 +462,26 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 265 | Clean copy: what is blank (slice 41, P2) | Narrows 255. ASCII whitespace only: space, tab, CR, LF, form feed. Non-breaking and other Unicode spaces stay. | `trim()` removed visible spacers; triple-click leftovers hold only newlines. | waldo, 2026-11-06 |
 | 266 | Clean copy: empty list items (slice 41, P3) | Unchanged: an empty `li` goes wherever it is. | Rare; later numbers shift by one in that case. | waldo, 2026-11-06 |
 | 267 | Clean copy: ranges inside hidden content (slice 41, P4) | A range with a `hidden` ancestor or inside a closed `details` body writes nothing; a closed `details` as last ancestor keeps only its `summary`. | A selection in the Files pane survives a tab switch; closing it needs no real-clipboard check. | waldo, 2026-11-06 |
+| 268 | List content (slice 42, P1) | All commands the session can run: skills, commands, plugin commands, MCP prompts, built-ins. No subagents. | Every row runs as `/name`; subagents do not. | waldo, 2026-11-06 |
+| 269 | No process running (slice 42, P2; decision 76 stands) | The first `/` for a profile and folder starts a list-only process with no prompt, reads the list and closes it. | The menu is needed most in a new chat. Probe: under a second, no login, no model call, no transcript. | waldo, 2026-11-06 |
+| 270 | Pick (slice 42, P3) | Inserts `/name `; you send. | Nothing runs by accident. | waldo, 2026-11-06 |
+| 271 | Command output in the chat (slice 42, P4) | No `translate.ts` change, one pinning test. | The probe showed local commands already answer with a normal `<synthetic>` assistant message. | waldo, 2026-11-06 |
+| 272 | Trigger (slice 42, P5) | Only at the start of the message; closes at the first space. | Paths in normal text never open it. | waldo, 2026-11-06 |
+| 273 | Order with only `/` (slice 42, P6) | `Skills and commands`, then `Built-in`, each A-Z. | Your own items first; no stored data. | waldo, 2026-11-06 |
+| 274 | Matching (slice 42, P7) | Name, then description, case-insensitive; no fuzzy. | Finds a skill by what it does. | waldo, 2026-11-06 |
+| 275 | `/clear`, `/reset`, `/new` (slice 42, P8) | Hidden, and refused when typed. | They move to a new session id while Claunes resumes with its own (`manager.ts:715`), so the cleared conversation would return after a restart. Tracking the new id can be a later slice. | waldo, 2026-11-06 |
+| 276 | Menu look (slice 42, P9) | Popover above the composer, 8 rows, one line per row. | Dense enough for about 100 skills. | waldo, 2026-11-06 |
+| 277 | Esc and no match (slice 42, P10) | Esc closes and keeps the text; `No matching commands`, and Enter sends. | Esc deletes nothing; a message may start with `/`. | waldo, 2026-11-06 |
+| 278 | Command cache (slice 42, P11) | Memory per profile and folder; older than 10 minutes, one background refresh on the next `/`. | A new skill shows up soon, with no file to manage. | waldo, 2026-11-06 |
+| 279 | List failure (slice 42, P12) | 45 s, then `Commands could not be loaded.`; the next `/` retries; the reason only in the log. | Typing and sending are never blocked. | waldo, 2026-11-06 |
+| 280 | List-only setup (slice 42, P13) | The full setup, MCP servers included. | The list matches what the session will have. | waldo, 2026-11-06 |
+| 281 | Argument hint (slice 42, P14) | A small line above the field. | No overlay code. | waldo, 2026-11-06 |
+| 282 | Restored draft (slice 42, P15) | The menu opens only on typing. | Switching chats never pops up a list. | waldo, 2026-11-06 |
+| 283 | Title of a command message (slice 42, P16) | Unchanged. | An accurate name, no new rule. | waldo, 2026-11-06 |
+| 284 | Hide list (slice 42, P17) | `__*`, `workflow-launch-exec`, `doctor`, `color`, `focus`, `reload-plugins`, `fast`, `agents`, `model`, `rename`, only as built-ins. They still run if typed. | Listed rows must work here. | waldo, 2026-11-06 |
+| 285 | Commands in restored chats and the Archive (slice 42, P18) | Shown as `/name args` with the stored output as a reply. | They showed raw tags with no answer. | waldo, 2026-11-06 |
+| 286 | Aliases (slice 42, P19) | Found, ranked like a name; the pick inserts the real name. | Terminal habits keep working. | waldo, 2026-11-06 |
+| 287 | While narrowing (slice 42, P20) | Flat by rank, no headings. | The best match is first and Enter takes it. | waldo, 2026-11-06 |
+| 288 | Refusal text (slice 42, P21) | `Not sent: <typed name> does not work here yet. Start a new session with ⌘T.` | Clear about which command was refused. | waldo, 2026-11-06 |
+| 289 | Slice 42 parts (slice 42, P22) | 42a main, then 42b menu. | Each reviewable alone; the fixes land first. | waldo, 2026-11-06 |
+| 290 | Slice 42 details (accepted at release) | The menu closes on blur; Up and Down wrap; `/CLEAR` in any case is refused; a list run waits at most 45 s for `pending` servers; 30 px rows. | Set in the spec and listed to waldo at release. | waldo, 2026-11-06 |

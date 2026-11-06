@@ -55,3 +55,5 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 39 Clean copy: hidden and empty content | done | Released spec `39-clean-copy-hidden-empty.md` (decisions 253-257): hidden panes and closed `details` stay out of the copied HTML, empty kept elements are removed. Renderer only. |
 | 40 Test copy home guard | todo | Released spec `40-test-copy-home-guard.md` (decisions 258-263): a test copy or agent-session launch without a safe `CLAUNES_HOME` refuses to start; `SMOKE_RESTART` in `scripts/smoke.sh`. |
 | 41 Clean copy keeps visible whitespace | done | Released spec `41-clean-copy-visible-whitespace.md` (decisions 264-267): spaces inside formatting and non-breaking spaces stay; ranges inside hidden content write nothing. Renderer only. |
+| 42a Slash command menu: main process | todo | Released spec `42-slash-command-menu.md` (decisions 268-290): list of what `/` can run (list-only process, memory cache), `/clear` refused, restored chats show commands and their output. |
+| 42b Slash command menu: the menu | todo | `42-slash-command-menu.md`, after 42a: menu in the composer. Manual M1 by waldo, not blocking. |
