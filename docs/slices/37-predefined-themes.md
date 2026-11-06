@@ -13,7 +13,9 @@ edits.37c: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appS
 
 # Slice 37: Predefined themes
 
-`queued`. Depends on: 33, 35 (both done). Decisions: 5, 43, 67, 86, 194 (refined here), and P1-P33 below. Owns: see the frontmatter. No new IPC; the preload stays frozen.
+**Released by waldo 2026-11-06 (decisions 205-237, P1-P33 in order).** Before starting, re-run the "Verified against the code" list if the code moved.
+
+`now`. Depends on: 33, 35 (both done). Decisions: 5, 43, 67, 86, 194 (refined by 237), and 205-237 (P1-P33 below). Owns: see the frontmatter. No new IPC; the preload stays frozen.
 
 ## Goal
 

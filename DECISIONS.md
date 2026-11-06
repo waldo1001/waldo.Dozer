@@ -399,3 +399,36 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 202 | Copy feedback (slice 36, P6) | Icon swaps to a check or a cross for 1.5 s, titles `Copied` and `Could not copy. Select the text and copy it yourself.`; no toast. | No layout shift, nothing draws the eye away. | waldo, 2026-11-06 |
 | 203 | Copy placement (slice 36, P7) | Icon left of Run in a group at the top right, always visible, Run's opacity. | Run keeps its spot; the icon is found without hovering. | waldo, 2026-11-06 |
 | 204 | Copy on an empty block (slice 36, P8) | Hidden, like Run; a block of only spaces keeps it. | A click would overwrite the clipboard with nothing. | waldo, 2026-11-06 |
+| 205 | Themes beyond the six (slice 37, P1) | High contrast, Night shift, Solarized Light and Dark, Nord, Dracula, on top of The Matrix, Terminal from the 80's, Terminal from tomorrow, Light, Dark, Claude. | High contrast has a practical use; the others are for choice of taste. | waldo, 2026-11-06 |
+| 206 | System theme (slice 37, P2) | Stays as a choice and is the default. | Keeps automatic day and night switching. | waldo, 2026-11-06 |
+| 207 | Theme scope (slice 37, P3) | Whole app, one setting in `app-settings.json`; no per-profile or per-pane theme. | Smallest build; per profile can follow later. | waldo, 2026-11-06 |
+| 208 | Theme depth (slice 37, P4) | Colours, fonts, static effects and animated effects. | The character themes should really look the part. | waldo, 2026-11-06 |
+| 209 | 80s terminal colour (slice 37, P5) | Amber on black. | Green would look like The Matrix. | waldo, 2026-11-06 |
+| 210 | Light, Dark and Claude (slice 37, P6) | Light and Dark neutral with a blue accent; Claude takes today's warm palette plus a serif. | Today's look was already Claude-like, so all three need to differ. | waldo, 2026-11-06 |
+| 211 | Claude theme mode (slice 37, P7) | Follows macOS, two palettes behind one entry. | Ivory by day, warm dark by night. | waldo, 2026-11-06 |
+| 212 | Where the Matrix rain runs (slice 37, P8) | Sidebar and empty areas, never under chat text. | Keeps text readable and costs less to draw. | waldo, 2026-11-06 |
+| 213 | What System shows (slice 37, P9) | Neutral Light or Dark; the app turns neutral and blue on update until Claude is picked. | One clear meaning for System, at the cost of one visible change. | waldo, 2026-11-06 |
+| 214 | Turning motion off (slice 37, P10) | A `Theme animations` checkbox, on by default; motion also stops with macOS Reduce motion or an unfocused window. Static effects stay. | An app open all day must not animate for nothing. | waldo, 2026-11-06 |
+| 215 | 80s motion (slice 37, P11) | A slow sweep; no flicker. | Flicker is tiring and harder to read through. | waldo, 2026-11-06 |
+| 216 | Theme fonts (slice 37, P12) | macOS fonts only; nothing bundled, no web fonts. | Nothing added to the app, and no network calls. | waldo, 2026-11-06 |
+| 217 | Terminal from tomorrow (slice 37, P13) | Cyan glass on deep navy, soft glow, a faint drifting grid. | Clearly unlike Matrix and 80s, and cheap to draw. | waldo, 2026-11-06 |
+| 218 | Theme picker (slice 37, P14) | A Settings card only; no Cmd+K or menu entries. | Uses the existing settings call. | waldo, 2026-11-06 |
+| 219 | Status colours in themes (slice 37, P15) | Errors stay red and warnings yellow in every theme. | A failure or warning must always stand out. | waldo, 2026-11-06 |
+| 220 | Terminal and code colours (slice 37, P16) | A full colour set per palette, and an open terminal changes live. | `ls` colours and code tokens must not clash with a theme. | waldo, 2026-11-06 |
+| 221 | Empty areas for effects (slice 37, P17) | Home, a space without a live session, a chat before its first message, plus the sidebar. | Motion stays away from text being read. | waldo, 2026-11-06 |
+| 222 | Monospace interface (slice 37, P18) | The Matrix, 80s and Tomorrow; other themes keep the system font. | Strong character, at the cost of wrapping sooner. | waldo, 2026-11-06 |
+| 223 | Claude serif reach (slice 37, P19) | Claude's replies only (`.chat .assistant`), in Georgia. | Separates the two voices at a glance. | waldo, 2026-11-06 |
+| 224 | Slice 37 order (slice 37, P20) | After slices 33 and 35. | Covers their new colours and needs no merge in `chat.css`. | waldo, 2026-11-06 |
+| 225 | High contrast mode (slice 37, P21) | Follows macOS, two palettes behind one entry. | Covers both a bright room and the night. | waldo, 2026-11-06 |
+| 226 | Theme contrast floor (slice 37, P22) | Tested: 4.5:1, and 7:1 for High contrast; published palettes are adjusted where they fall short. | An unreadable palette cannot land. | waldo, 2026-11-06 |
+| 227 | Profile colours in themes (slice 37, P23) | Unchanged in every theme. | An account looks the same everywhere. | waldo, 2026-11-06 |
+| 228 | Rain strength (slice 37, P24) | 15 fps; 18 % opacity in the sidebar, 35 % on empty screens. | Sidebar text stays readable, at the lowest cost. | waldo, 2026-11-06 |
+| 229 | Theme list (slice 37, P25) | Everyday first, characters last, under waldo's names (order in spec B1). | The daily themes are at the top. | waldo, 2026-11-06 |
+| 230 | Startup flash (slice 37, P26) | Fully prevented: main sets the native window background and passes the theme on the renderer URL. | A theme is right from the first frame. | waldo, 2026-11-06 |
+| 231 | Effects and chat text (slice 37, P27) | No glow on chat text; faint 80s scanlines and the sweep cross the whole window. | Long replies stay sharp. | waldo, 2026-11-06 |
+| 232 | Slice 37 parts (slice 37, P28) | Three: 37a engine and four themes, 37b other palettes, fonts and static effects, 37c animations. | Each can be reviewed and stopped on its own. | waldo, 2026-11-06 |
+| 233 | Animation CPU check (slice 37, P29) | waldo measures on a visible test copy: at most 5 % of one core over 60 s; not blocking, over budget comes back as a fix. | A hidden test window does not draw (PT-6). | waldo, 2026-11-06 |
+| 234 | Theme tile (slice 37, P30) | A static mini preview in the theme's own colours and font. | Each theme shows at a glance. | waldo, 2026-11-06 |
+| 235 | Rain glyphs (slice 37, P31) | Half-width katakana and digits. | Recognisable as the Matrix, with no fonts added. | waldo, 2026-11-06 |
+| 236 | Claude light accent (slice 37, P32) | `#ad4b29`, not `#c96442`. | `#c96442` is only 3.70:1 on the ivory background. | waldo, 2026-11-06 |
+| 237 | Slice 37 details (slice 37, P33) | As written in the spec: card first on Settings, wording, palette values, `--bg` as the text on filled buttons, sweep and grid timing, scanline strength, frozen rain when motion is off. Refines 194: Skill and MCP tint hues move into the palettes. | Accepted by waldo at release. | waldo, 2026-11-06 |
