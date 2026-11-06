@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync, realpathSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { AccountPlugin, AvailablePlugin, PluginInstallResult, PluginOptionField, Account } from '../../shared/contracts'
 import type { CliRunner } from '../platform/cli'
@@ -243,7 +243,7 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
   /**
    * The `userConfig` schema, read from the installed plugin's own manifest (`<installPath>/.claude-plugin/plugin.json`) with no CLI call:
    * `plugin configure <id> --json` also prints the SAVED values, and a sensitive one would come from the keychain into this process.
-   * The manifest must lie inside the account's config dir (where `claude` puts installed plugins).
+   * The manifest's real path must lie inside the account's config dir (where `claude` puts installed plugins).
    */
   function fetchFields(account: Account, id: string): PluginOptionField[] {
     const installed = readFile(account, ['plugins', 'installed_plugins.json'])
@@ -253,11 +253,27 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
     const entry = entries.find((e): e is Record<string, unknown> => isObject(e) && (e['scope'] === undefined || e['scope'] === 'user') && typeof e['installPath'] === 'string')
     if (!entry) throw new AccountPluginsError('This plugin is not installed on this account.')
     const installPath = entry['installPath'] as string
-    const root = account.configDir.endsWith(sep) ? account.configDir : account.configDir + sep
-    if (!installPath.startsWith(root) || installPath.split(sep).includes('..')) throw new AccountPluginsError('The folder of this plugin is not inside the account folder, so its options cannot be read.')
+    const inside = 'The folder of this plugin is not inside the account folder, so its options cannot be read.'
+    if (installPath.split(sep).includes('..')) throw new AccountPluginsError(inside)
+    // Real paths, so a symlink (the plugin folder, `.claude-plugin` or `plugin.json`) cannot lead out of the account dir.
+    let manifestPath: string
+    try {
+      manifestPath = realpathSync(join(installPath, '.claude-plugin', 'plugin.json'))
+    } catch (error) {
+      // No manifest: a marketplace entry with `strict: false` declares its options in marketplace.json and installs none. Nothing of its own to show.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') return []
+      throw new AccountPluginsError('plugin.json of this plugin could not be read.')
+    }
+    let root: string
+    try {
+      root = realpathSync(account.configDir)
+    } catch {
+      throw new AccountPluginsError(inside)
+    }
+    if (!manifestPath.startsWith(root.endsWith(sep) ? root : root + sep)) throw new AccountPluginsError(inside)
     let manifest: unknown
     try {
-      manifest = readJson(join(installPath, '.claude-plugin', 'plugin.json'))
+      manifest = readJson(manifestPath)
     } catch {
       throw new AccountPluginsError('plugin.json of this plugin could not be read (it is not valid JSON or not readable).')
     }

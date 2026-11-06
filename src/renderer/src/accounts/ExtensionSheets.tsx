@@ -339,7 +339,13 @@ export function PluginOptionsSheet({ account, plugin, onClose }: { account: Acco
     <Sheet title={`Options of ${plugin.name}`} onClose={onClose}>
       <form className="form" onSubmit={(e) => void save(e)} noValidate>
         {fields === null ? <p className="muted">Loading…</p> : null}
-        {fields !== null && fields.length === 0 && !failure ? <p className="muted">This plugin has no options.</p> : null}
+        {fields !== null && fields.length === 0 && !failure ? (
+          <>
+            <p className="muted">This plugin declares no options of its own.</p>
+            <p className="muted small">If its marketplace declares options for it, set them in a terminal:</p>
+            <code className="ext-command">{configureHint(account.configDir, plugin.id)}</code>
+          </>
+        ) : null}
         {(fields ?? []).map((f) =>
           f.sensitive ? (
             <div className="field" key={f.key}>

@@ -276,6 +276,10 @@ implemented as written. Two things differ from the 19a text and are fixed in `sr
 Also observed: `plugin install` of a marketplace-declared command plugin with `--accept-command <sha256>` from the shown `shownCommand` installs it (version `0.1.0-<hash>`); `configure <id> --values-stdin --json` wrote
 `pluginConfigs.<id>.options.greeting` to the account's `settings.json`; a session of a profile on that account got both plugins by `installPath` and `pluginConfigs` in its `settings` (the fake's "run started" line lists the paths and
 the settings key); the scratch HOME stayed empty (nothing written outside the account dir) and the hashes of `~/.claude/settings.json`, `~/.claude.json` and `~/.claude/plugins/installed_plugins.json` did not change.
+Round 1 and 2 of 19c: the options schema is read from the installed plugin's own `<installPath>/.claude-plugin/plugin.json` `userConfig` (real path inside the account dir), not from `plugin configure <id> --json`,
+because that command also prints the SAVED values (a sensitive one from the keychain). Observed by the reviewer with CLI 2.1.318: a marketplace entry with `strict: false` declares its `userConfig` in `marketplace.json` and
+installs **no** `.claude-plugin/plugin.json`; Claunes then shows "This plugin declares no options of its own" with the terminal command (`configure --json` would show the schema). `plugin list --available --json` run by the app
+omits plugins that are already installed from `available` (they are in `installed`). Plugin commands run in `<CLAUNES_HOME>/plugin-cwd` (empty, 0700), not the cwd of the app.
 Not observed: a remote (git) marketplace, a plugin with a sensitive option set in a terminal, the real keychain (waldo's manual check).
 
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import type { ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -360,6 +360,39 @@ describe('plugin options (docs/SDK-FACTS.md, P-4)', () => {
     installedFile({ [id]: [{ scope: 'user', installPath, version: '1.0.0' }] })
     return installPath
   }
+
+  it('refuses a manifest that is reached through a symlink pointing outside the account dir, whichever part is the link (round 2, item 1)', async () => {
+    const outside = join(dir, 'outside')
+    write(join(outside, '.claude-plugin', 'plugin.json'), { userConfig: schema })
+    write(join(outside, 'other.json'), { userConfig: schema })
+    const cache = join(configDir, 'plugins', 'cache', 'm', 'p')
+    mkdirSync(cache, { recursive: true })
+    const attempts: [string, () => string][] = [
+      ['the plugin folder', () => (symlinkSync(outside, join(cache, 'folder-link')), join(cache, 'folder-link'))],
+      ['the .claude-plugin folder', () => (mkdirSync(join(cache, 'dir-link')), symlinkSync(join(outside, '.claude-plugin'), join(cache, 'dir-link', '.claude-plugin')), join(cache, 'dir-link'))],
+      ['plugin.json itself', () => (mkdirSync(join(cache, 'file-link', '.claude-plugin'), { recursive: true }), symlinkSync(join(outside, 'other.json'), join(cache, 'file-link', '.claude-plugin', 'plugin.json')), join(cache, 'file-link'))]
+    ]
+    for (const [what, make] of attempts) {
+      installedFile({ 'p@m': [{ scope: 'user', installPath: make() }] })
+      await expect(service().options(account(), 'p@m'), what).rejects.toThrow(/inside the account folder/i)
+    }
+    expect(cli.runs).toHaveLength(0)
+  })
+
+  it('a plugin folder that is a symlink INSIDE the account dir is fine', async () => {
+    const real = join(configDir, 'plugins', 'cache', 'm', 'p', '1.0.0')
+    write(join(real, '.claude-plugin', 'plugin.json'), { userConfig: schema })
+    symlinkSync(real, join(configDir, 'plugins', 'cache', 'm', 'p', 'current'))
+    installedFile({ 'p@m': [{ scope: 'user', installPath: join(configDir, 'plugins', 'cache', 'm', 'p', 'current') }] })
+    expect((await service().options(account(), 'p@m')).map((f) => f.key)).toEqual(['greeting', 'token'])
+  })
+
+  it('a plugin with no plugin.json (a marketplace entry with strict: false declares its options in marketplace.json) has no options of its own', async () => {
+    const installPath = join(configDir, 'plugins', 'cache', 'm', 'p', '1.0.0')
+    mkdirSync(installPath, { recursive: true })
+    installedFile({ 'p@m': [{ scope: 'user', installPath }] })
+    expect(await service().options(account(), 'p@m')).toEqual([])
+  })
 
   it('reads the schema from the installed plugin.json with no CLI call (the CLI prints saved values, a sensitive one from the keychain); a value only for a non-sensitive option, from settings.json (round 1, item 2)', async () => {
     installPlugin()
