@@ -84,7 +84,8 @@ export function createDraftStore(): DraftStore {
     addAttachments(key, incoming) {
       const existing = current(key)
       const result = addDrafts(existing.attachments, incoming)
-      write(key, { ...existing, attachments: result.items, sendError: null })
+      // Decision 132: only an edit clears the send error; a cancelled picker or a duplicate path changes nothing.
+      if (result.items.length !== existing.attachments.length) write(key, { ...existing, attachments: result.items, sendError: null })
       return result.problems
     },
     removeAttachment(key, id) {

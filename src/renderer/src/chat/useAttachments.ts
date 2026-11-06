@@ -31,7 +31,7 @@ export interface AttachmentsApi {
 
 /**
  * Decision 79 (supersedes 47): files come from the paperclip (native picker, by path) or from drag-and-drop and paste
- * (data URL, 5 MB). State lives here; the rules are in `attachmentState`.
+ * (data URL, 5 MB). The list lives in the draft store (slice 32), the notes and error here; the rules are in `attachmentState`.
  */
 export function useAttachments(draftKey: string): AttachmentsApi {
   // Slice 32: the list lives in the draft store under the chat's key, so it survives navigation; the callbacks close

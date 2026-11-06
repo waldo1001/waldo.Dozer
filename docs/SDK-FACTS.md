@@ -501,4 +501,4 @@ Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` o
 ## Observed in slice 32 (Electron 45.2.3, macOS, 2026-11-06)
 
 - Cmd+R / `location.reload()` in a test copy clears renderer memory: after `setTimeout(() => location.reload(), 100)` the composer of a session that held a draft is empty (decision 121). Drafts live in the renderer only.
-- A test copy ignored SIGTERM for 15+ seconds (the pid printed by `scripts/smoke.sh` stayed alive); the smoke ended it with SIGKILL on that one pid. `smoke.sh`'s own `kill "$PID"` therefore may leave the copy running.
+- SIGTERM on a test copy runs `before-quit`, so the quit guard (decision 22, `src/main/overview/quitGuard.ts:32-41`) holds the app open while a session is busy: with a session in `waiting` (S8's question card) the pid printed by `scripts/smoke.sh` stayed alive past 20 s behind the "Quit with a session still working?" dialog; with all sessions idle it exits at once. The slice 32 smoke ended its busy copy with SIGKILL on that one pid. `smoke.sh`'s own `kill "$PID"` therefore leaves a copy running only when a session of it is still busy.

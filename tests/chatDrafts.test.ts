@@ -176,6 +176,17 @@ describe('submitDraft (B4, B5)', () => {
     expect(store.get('a').sendError).toBeNull()
   })
 
+  it('T16b an add that changes nothing (cancelled picker, duplicate path) keeps the send error', async () => {
+    const store = createDraftStore()
+    store.addAttachments('a', [picked('/x/a.txt')])
+    await submitDraft(store, 'a', () => Promise.reject(new Error('nope')))
+    store.addAttachments('a', [])
+    expect(store.get('a').sendError).toBe('Not sent: nope')
+    store.addAttachments('a', [picked('/x/a.txt')])
+    expect(store.get('a').sendError).toBe('Not sent: nope')
+    expect(store.get('a').attachments).toHaveLength(1)
+  })
+
   it('T17 a send returning undefined restores nothing', async () => {
     const store = createDraftStore()
     store.setText('a', 'x')
