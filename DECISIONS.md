@@ -507,3 +507,7 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 310 | Long text in the composer (slice 43, P16) | Above 100,000 characters the composer mirror shows plain text; sending and the Enter rules stay the same. The sent message keeps its formatting. | Typing stays quick after a huge paste. | waldo, 2026-11-06 |
 | 311 | Look of code (slice 43, P17) | The same as Claude's answers: `--c-surface-2` inline, `--c-surface` and `--c-line` for blocks, the same corners; backticks in `--c-muted`. | No new colours, so every theme works at once. | waldo, 2026-11-06 |
 | 312 | Enter with a selection (slice 43, P18) | Enter decides from the selection's start. | That is where the new line lands. | waldo, 2026-11-06 |
+| 313 | Inert links show the arrow (slice 44, P1) | A Markdown link whose click does nothing gets the class `md-inert` and `cursor: default`; http(s) and path links show the hand. | The hand appears only where a click does something. | waldo, 2026-11-06 |
+| 314 | Link cursor everywhere (slice 44, P2) | The `md-inert` rule is unscoped, so it holds in chat messages, plan cards and the Files preview. | The same link behaves the same wherever it appears. | waldo, 2026-11-06 |
+| 315 | Link cursor scope (slice 44, P3) | The cursor only: no hover effect or other link styling, and terminal tab links stay out. | The complaint was the cursor. | waldo, 2026-11-06 |
+| 316 | Link cursor order (slice 44, P4) | After slice 43, never beside it (`depends: 43`, `notWith: 43`). | Both edit `chat.css`. | waldo, 2026-11-06 |

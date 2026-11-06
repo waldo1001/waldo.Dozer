@@ -50,6 +50,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [41 Clean copy keeps visible whitespace](41-clean-copy-visible-whitespace.md) | 39; released (decisions 264-267) | `tests/copyWhitespace.test.ts`; edits `src/renderer/src/copy/cleanCopy.ts`; renderer only |
 | now | [42 Slash command menu](42-slash-command-menu.md) | 07, 14c, 32; released (decisions 268-290) | 42a then 42b: `src/shared/slashCommands.ts`, `src/main/sessions/{commandCatalog,commandList}.ts`, `src/renderer/src/chat/{slashMenuLogic.ts,SlashMenu.tsx,useCommands.ts}`, `scripts/probe-slash-commands.ts`; see the spec's frontmatter for one-concern edits |
 | now | [43 Backtick formatting](43-backtick-formatting.md) | 07, 32, 36, 42b; released (decisions 295-312) | 43a then 43b: `src/renderer/src/chat/{backticks.ts,UserText.tsx,ComposerMirror.tsx}`, `tests/{chatBackticks,chatUserText,chatComposerMirror}.test.ts`; see the spec's frontmatter |
+| now | [44 Link cursor](44-link-cursor.md) | 07, 43; never in parallel with 43; released (decisions 313-316) | `tests/chatLinkCursor.test.ts`; edits `src/renderer/src/chat/{Markdown.tsx,chat.css}`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
