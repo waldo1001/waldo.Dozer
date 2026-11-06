@@ -1,7 +1,9 @@
+import { dirname, join } from 'node:path'
 import type { Account, ChatEvent, SessionSummary } from '../../shared/contracts'
 import { CONVERSATION, linesToEvents, readLines, REPLAY_MAX_TOOL_OUTPUT } from '../archive/replay'
 import { findTranscript } from '../archive/sessionEnd'
 import { locateHandoverSource, type ArchiveFileForHandover } from '../handover/source'
+import { agentLinks, loadSubagents, type SubagentLoad } from './subagentHistory'
 
 /**
  * Slice 29 (decision 101): the earlier conversation of a session that is loaded from the database after a restart, rebuilt from
@@ -14,10 +16,11 @@ export const HISTORY_MAX_CHARS = 32 * 1024 * 1024
 export const HISTORY_MAX_TOOL_OUTPUT = REPLAY_MAX_TOOL_OUTPUT
 export const HISTORY_DEADLINE_MS = 10_000
 
-export type HistorySubject = Pick<SessionSummary, 'id' | 'projectPath'> & { accountId: string | null | undefined }
+/** `continuedFromId` (slice 34, P11): the source of a started continuation, whose `subagents` folder is read too. */
+export type HistorySubject = Pick<SessionSummary, 'id' | 'projectPath'> & { accountId: string | null | undefined; continuedFromId?: string | null }
 
 export type HistoryLoad =
-  | { kind: 'loaded'; events: ChatEvent[]; from: 'account' | 'archive'; dropped: number }
+  | { kind: 'loaded'; events: ChatEvent[]; from: 'account' | 'archive'; dropped: number; subagents?: SubagentLoad }
   | { kind: 'missing' }
   | { kind: 'failed'; reason: string }
 
@@ -27,6 +30,8 @@ export interface ReadHistoryOptions {
   maxToolOutput?: number
   deadlineMs?: number
   now?: () => number
+  /** Called once with the kept raw lines, before they are turned into events (slice 34: the links to subagent files). */
+  onKept?: (lines: readonly string[]) => void
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -74,7 +79,9 @@ export async function readHistory(file: { path: string; gz: boolean; from: 'acco
   } catch (error) {
     return { kind: 'failed', reason: messageOf(error) }
   }
-  const events = linesToEvents(kept.slice(head), { maxToolOutput: options.maxToolOutput ?? HISTORY_MAX_TOOL_OUTPUT, maxEvents: Infinity })
+  const keptLines = kept.slice(head)
+  options.onKept?.(keptLines)
+  const events = linesToEvents(keptLines, { maxToolOutput: options.maxToolOutput ?? HISTORY_MAX_TOOL_OUTPUT, maxEvents: Infinity })
   return { kind: 'loaded', events, from: file.from, dropped }
 }
 
@@ -89,7 +96,25 @@ export async function loadSessionHistory(args: {
   try {
     if (account) {
       const path = await findTranscript(account.configDir, subject.projectPath, subject.id)
-      if (path) return await readHistory({ path, gz: false, from: 'account' }, options)
+      if (path) {
+        // Slice 34a (R1): the subagent turns, on the account branch only (P10). A failure there never touches the main history.
+        let mainLinks = new Map<string, string>()
+        const onKept = (lines: readonly string[]): void => {
+          options?.onKept?.(lines)
+          mainLinks = agentLinks(lines)
+        }
+        const load = await readHistory({ path, gz: false, from: 'account' }, { ...options, onKept })
+        if (load.kind !== 'loaded') return load
+        const folders = [join(dirname(path), subject.id, 'subagents')]
+        if (subject.continuedFromId) folders.push(join(dirname(path), subject.continuedFromId, 'subagents'))
+        let subagents: SubagentLoad
+        try {
+          subagents = await loadSubagents({ folders, mainEvents: load.events, mainLinks })
+        } catch (error) {
+          subagents = { events: [], shortened: 0, failed: true, reason: messageOf(error) }
+        }
+        return { ...load, subagents }
+      }
     }
     if (subject.accountId) {
       const source = await locateHandoverSource({
@@ -120,7 +145,14 @@ export function historyEvents(load: HistoryLoad, context: { continuation: boolea
   if (load.dropped > 0) {
     out.push(notice('info', `Only the latest part of this session is shown: ${load.dropped.toLocaleString('en-US')} older transcript lines are left out. The Archive has the whole conversation.`))
   }
+  const subagents = load.subagents
+  if (subagents?.failed) out.push(notice('info', 'Some subagent turns could not be read, so those cards show only their result.'))
+  if (subagents && subagents.shortened > 0) {
+    const who = subagents.shortened === 1 ? '1 subagent is' : `${subagents.shortened.toLocaleString('en-US')} subagents are`
+    out.push(notice('info', `${who} left out or shortened here: over the limit for one session.`))
+  }
   out.push(...load.events)
+  if (subagents) out.push(...subagents.events)
   if (context.continuation) {
     out.push(
       notice(

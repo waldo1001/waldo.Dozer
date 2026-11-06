@@ -18,6 +18,8 @@ export interface ReplayOptions {
   maxToolOutput?: number
   /** Events after this many are dropped and replaced by one notice. Default 20,000; `Infinity` for the export. */
   maxEvents?: number
+  /** Keep sidechain lines, drop user text, and tag events with this parent tool id (slice 34). */
+  subagentOf?: string
 }
 
 export const REPLAY_MAX_TOOL_OUTPUT = 50_000
@@ -54,6 +56,7 @@ function cut(content: string, max: number): string {
 export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = {}): ChatEvent[] {
   const maxTool = options.maxToolOutput ?? REPLAY_MAX_TOOL_OUTPUT
   const maxEvents = options.maxEvents ?? REPLAY_MAX_EVENTS
+  const subagentOf = options.subagentOf
   const ctx = createTranslateContext()
   const events: ChatEvent[] = []
   let dropped = 0
@@ -74,7 +77,8 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     }
     if (!isObject(line)) continue
     // Sub-agent turns that sit in the main file and meta lines (hooks, caveats) are not part of the conversation.
-    if (line['isSidechain'] === true || line['isMeta'] === true) continue
+    // A subagent's own transcript (slice 34) is all sidechain lines: `subagentOf` keeps them.
+    if ((line['isSidechain'] === true && subagentOf === undefined) || line['isMeta'] === true) continue
     const at = str(line['timestamp']) || lastAt
     lastAt = at
     const message = isObject(line['message']) ? line['message'] : undefined
@@ -85,17 +89,18 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
         if (event.type !== 'assistant_message') continue
         if (event.blocks.length === 0) continue
         // Claude Code writes one line per content block, all sharing the message id; a missing id must not merge two messages.
-        add({ ...event, messageId: event.messageId || str(line['uuid']), at })
+        add({ ...event, messageId: event.messageId || str(line['uuid']), at, ...(subagentOf !== undefined ? { parentToolUseId: subagentOf } : {}) })
       }
       continue
     }
 
     // user line: the prompt (text), tool results, or both
     const content = message['content']
-    const text = humanText(Array.isArray(content) ? content.filter((b) => isObject(b) && b['type'] !== 'tool_result') : content)
+    // A subagent's prompt is the card's Input already: its user text is not a message of the chat.
+    const text = subagentOf !== undefined ? '' : humanText(Array.isArray(content) ? content.filter((b) => isObject(b) && b['type'] !== 'tool_result') : content)
     if (text !== '') add({ type: 'user_message', id: str(line['uuid']) || `line-${events.length}`, text, attachments: [], at })
     for (const event of translate(line as unknown as SDKMessage, ctx, () => new Date(at))) {
-      if (event.type === 'tool_result') add({ ...event, content: cut(event.content, maxTool) })
+      if (event.type === 'tool_result') add({ ...event, content: cut(event.content, maxTool), ...(subagentOf !== undefined ? { parentToolUseId: subagentOf } : {}) })
     }
   }
 

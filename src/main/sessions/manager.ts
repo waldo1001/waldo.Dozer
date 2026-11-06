@@ -1033,7 +1033,7 @@ export class SessionManager {
           live.history = this.fillHistory(live, { id: stored.continuedFromId, projectPath: stored.projectPath, accountId: source?.accountId ?? null }, true)
         }
       } else {
-        live.history = this.fillHistory(live, { id, projectPath: stored.projectPath, accountId: stored.accountId }, false)
+        live.history = this.fillHistory(live, { id, projectPath: stored.projectPath, accountId: stored.accountId, continuedFromId: stored.continuedFromId }, false)
       }
       return live
     }
@@ -1065,6 +1065,7 @@ export class SessionManager {
       .catch((error): HistoryLoad => ({ kind: 'failed', reason: error instanceof Error ? error.message : String(error) }))
       .then((load) => {
         if (load.kind === 'failed') log('warn', 'sessions', 'history load failed', { sessionId: live.summary.id, reason: load.reason })
+        if (load.kind === 'loaded' && load.subagents?.failed) log('warn', 'sessions', 'subagent history failed', { sessionId: live.summary.id, reason: load.subagents.reason })
         const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString() })
         live.fromHistory = new Set(fromHistory)
         live.events = [...fromHistory, ...live.events]

@@ -502,3 +502,15 @@ Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` o
 
 - Cmd+R / `location.reload()` in a test copy clears renderer memory: after `setTimeout(() => location.reload(), 100)` the composer of a session that held a draft is empty (decision 121). Drafts live in the renderer only.
 - SIGTERM on a test copy runs `before-quit`, so the quit guard (decision 22, `src/main/overview/quitGuard.ts:32-41`) holds the app open while a session is busy: with a session in `waiting` (S8's question card) the pid printed by `scripts/smoke.sh` stayed alive past 20 s behind the "Quit with a session still working?" dialog; with all sessions idle it exits at once. The slice 32 smoke ended its busy copy with SIGKILL on that one pid. `smoke.sh`'s own `kill "$PID"` therefore leaves a copy running only when a session of it is still busy.
+
+## Observed in slice 34: transcript facts (34a, read 2026-11-06); the probe answers (a) to (h) are NOT recorded yet
+
+Key-only read of the running account's transcripts on 2026-11-06 (14 subagents; no text was read or copied). Probe `scripts/probe-subagent-text.ts` (waldo runs it, decision 179) has not run: the answers (a) to (h) of the spec,
+the CLI version and the live frame counts go below this line when it has. **Until then slice 34b stays `blocked (probe manual)`.**
+
+- A subagent line is a normal `user` or `assistant` line with `isSidechain: true`, `agentId`, `message`, `uuid`, `timestamp`; other line types exist (`attachment`, `api-request*`) and `CONVERSATION` (`replay.ts`) already filters them.
+- `<configDir>/projects/<slug>/<sessionId>/subagents/agent-<agentId>.jsonl` holds the subagent's own transcript; `agent-<agentId>.meta.json` lies beside it with `toolUseId`, `spawnDepth`, `agentType`, `description`, `finished`.
+  14 of 14 had a `toolUseId`, each found in the main transcript. No `spawnDepth` above 1 was seen (depth 2 is probe question (g)).
+- The main transcript's tool result line carries `toolUseResult.agentId` beside the `tool_result` block's `tool_use_id`: 14 of 14 agent ids were found there (the fallback link of P4; foreground-only is probe question (h)).
+- Sizes: the largest subagent file was 237 lines and 1.4 MB; the largest session 2.8 MB with 4 subagents, including request data that is not shown. P7's limits are far above that.
+- Claunes reads these files read-only (`src/main/sessions/subagentHistory.ts`), only `toolUseId` of the meta file, and never writes in a config dir (decisions 62, 63, 69).
