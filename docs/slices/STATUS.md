@@ -48,3 +48,6 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 34b Subagent conversation view: live text | todo | `34-subagent-conversation-view.md`, after 34a. Stops as `blocked (probe manual)` until waldo has run the probe (decision 179). |
 | 35 Transcript emphasis | done (see git log: Slice 35; manual M1 and M2 by waldo, not blocking) | Released spec `35-transcript-emphasis.md` (decisions 183-195): your message bubble gets a warm tint, Skill and MCP cards a violet and teal tint with their real name in bold. Renderer only. |
 | 36 Copy button on code blocks | todo | Released spec `36-copy-code-block.md` (decisions 197-204): a copy icon on every fenced Markdown block, left of Run. Renderer only. |
+| 37a Predefined themes: engine, colour clean-up, Settings card, System/Light/Dark/Claude | blocked (not approved yet) | Spec `37-predefined-themes.md`. |
+| 37b Predefined themes: the other palettes, fonts, static effects | blocked (not approved yet) | `37-predefined-themes.md`, after 37a. |
+| 37c Predefined themes: animations and their checkbox | blocked (not approved yet) | `37-predefined-themes.md`, after 37b. Manual M1 (CPU budget) by waldo, not blocking. |
