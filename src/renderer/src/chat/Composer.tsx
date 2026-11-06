@@ -1,16 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { SendAttachment, SessionStatus, WaitingKind } from '../../../shared/contracts'
-import { toSendAttachments } from './attachmentState'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { SessionStatus, WaitingKind } from '../../../shared/contracts'
+import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
 import { KindIcon, PaperclipIcon } from './KindIcon'
 import { StopButton } from './StopButton'
+import { useDraft } from './useDraft'
 import type { AttachmentsApi } from './useAttachments'
 
 interface Props {
+  /** Slice 32: the key of this chat's draft (its session id). Every read and write of the draft goes through it. */
+  draftKey: string
   status: SessionStatus
   waitingKind: WaitingKind | null
   attachments: AttachmentsApi
-  onSend: (text: string, attachments: SendAttachment[]) => void
+  onSend: SendFn
   onStop: () => void
   /** Decision 76: the placeholder while the session is empty ("What should Claude do?"); default text otherwise. */
   placeholder?: string
@@ -25,8 +28,9 @@ interface Props {
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true }: Props): React.JSX.Element {
-  const [text, setText] = useState('')
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true }: Props): React.JSX.Element {
+  const draft = useDraft(draftKey)
+  const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
   const blocked = waitingKind === 'permission'
   const canSend = !blocked && (text.trim().length > 0 || attachments.items.length > 0)
@@ -34,6 +38,16 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()
   }, [autoFocus, shortcutsActive])
+
+  // B8: coming back to a chat with a draft puts the caret where it was and the focus in the field. Mount only.
+  useEffect(() => {
+    const el = area.current
+    const kept = draftStore.get(draftKey)
+    if (!el || !shortcutsActive || (kept.text === '' && kept.attachments.length === 0)) return
+    if (kept.selection) el.setSelectionRange(kept.selection.start, kept.selection.end)
+    el.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useLayoutEffect(() => {
     const el = area.current
@@ -57,8 +71,7 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
 
   function send(): void {
     if (!canSend) return
-    onSend(text.trim(), toSendAttachments(attachments.items))
-    setText('')
+    void submitDraft(draftStore, draftKey, onSend)
     attachments.clear()
   }
 
@@ -85,6 +98,11 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
           ))}
         </div>
       )}
+      {draft.sendError && (
+        <div className="composer-error" role="alert">
+          {draft.sendError}
+        </div>
+      )}
       {attachments.error && (
         <div className="composer-error" role="alert">
           {attachments.error}
@@ -97,7 +115,11 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
         disabled={blocked}
         placeholder={blocked ? 'Answer the permission card first' : (placeholder ?? 'Reply to Claude, or drop files here')}
         aria-label="Message"
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          draftStore.setText(draftKey, event.target.value)
+          draftStore.setSelection(draftKey, event.target.selectionStart, event.target.selectionEnd)
+        }}
+        onSelect={(event) => draftStore.setSelection(draftKey, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
           if (event.shiftKey) return

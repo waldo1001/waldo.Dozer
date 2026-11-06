@@ -122,6 +122,8 @@ files are limited to 5 MB and to images, PDFs and text (the renderer has no file
 To try it with the fake SDK: `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_PICK=/abs/a.png,/abs/b.zip` makes the paperclip pick those
 files without a dialog, and the fake reply lists the block types it received.
 
+What you type in a chat's composer, and the files you attached, stay with that chat while the app runs, also when you move to another session or screen; they clear on send, come back when a send is refused, and are gone after quitting or closing the window.
+
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the
 bottom can be answered and the composer used. (The `CLAUNES_FIXTURE` environment variable is gone since slice 08.)
 

@@ -177,7 +177,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
       )}
       <div className="ar-replay">
         {events === null && !error ? <p className="muted ar-pad">Loading the transcript…</p> : null}
-        {events !== null && <ChatPane key={hit.sessionId} events={events} readOnly onSend={NOOP} onAnswer={NOOP} onStop={NOOP} />}
+        {events !== null && <ChatPane key={hit.sessionId} draftKey={hit.sessionId} events={events} readOnly onSend={NOOP} onAnswer={NOOP} onStop={NOOP} />}
       </div>
     </div>
   )

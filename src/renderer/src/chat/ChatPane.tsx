@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import type { AccountUsage, ChatEvent, PermissionAnswer, SendAttachment, TerminalRunResult } from '../../../shared/contracts'
+import type { AccountUsage, ChatEvent, PermissionAnswer, TerminalRunResult } from '../../../shared/contracts'
 import { Composer } from './Composer'
+import type { SendFn } from './drafts'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
 import { RunScriptContext } from './runScript'
@@ -11,7 +12,9 @@ import './chat.css'
 
 export interface ChatPaneProps {
   events: ChatEvent[]
-  onSend: (text: string, attachments: SendAttachment[]) => void
+  /** Slice 32: the key of this chat's composer draft (its session id); required so a missed call site does not compile. */
+  draftKey: string
+  onSend: SendFn
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
   onStop: () => void
   /** Archive replay (slice 11): no composer, no answering. */
@@ -33,6 +36,7 @@ export interface ChatPaneProps {
  */
 export function ChatPane({
   events,
+  draftKey,
   onSend,
   onAnswer,
   onStop,
@@ -44,7 +48,7 @@ export function ChatPane({
   shortcutsActive
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
-  const attachments = useAttachments()
+  const attachments = useAttachments(draftKey)
   const [dragging, setDragging] = useState(false)
 
   return (
@@ -73,6 +77,7 @@ export function ChatPane({
             <div className="chat-column">
               {usage && <UsageBand usage={usage} />}
               <Composer
+                draftKey={draftKey}
                 status={view.status}
                 waitingKind={view.waitingKind}
                 attachments={attachments}

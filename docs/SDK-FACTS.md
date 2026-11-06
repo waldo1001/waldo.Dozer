@@ -498,3 +498,7 @@ Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` o
   Dispatched events bypass the native menu, so a real key press is a manual step for waldo.
 - `document.hasFocus()` is false in a hidden test copy window, so main then treats nothing as viewed; to check "no banner for a visible session" hold `Emulation.setFocusEmulationEnabled` on the CDP connection while the turn runs.
 
+## Observed in slice 32 (Electron 45.2.3, macOS, 2026-11-06)
+
+- Cmd+R / `location.reload()` in a test copy clears renderer memory: after `setTimeout(() => location.reload(), 100)` the composer of a session that held a draft is empty (decision 121). Drafts live in the renderer only.
+- A test copy ignored SIGTERM for 15+ seconds (the pid printed by `scripts/smoke.sh` stayed alive); the smoke ended it with SIGKILL on that one pid. `smoke.sh`'s own `kill "$PID"` therefore may leave the copy running.

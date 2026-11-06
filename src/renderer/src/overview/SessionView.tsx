@@ -185,12 +185,13 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         <div className="sv-chat">
           <ChatPane
             key={id}
+            draftKey={id}
             events={events}
             composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
             usage={usage}
-            onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
+            onSend={(text, attachments) => api.sessions.send(id, text, attachments)}
             onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
             onStop={() => void api.sessions.stop(id).catch(report)}
             onRunScript={hasTerminal ? runScript : undefined}

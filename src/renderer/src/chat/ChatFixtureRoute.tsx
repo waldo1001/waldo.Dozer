@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ChatEvent } from '../../../shared/contracts'
 import { ChatPane } from './ChatPane'
+import { FIXTURE_DRAFT_KEY } from './drafts'
 import { CHAT_FIXTURE } from './fixtures'
 
 /** True when the app was opened with `?fixture=chat` (the main process adds it when CLAUNES_FIXTURE=chat is set). */
@@ -18,6 +19,7 @@ export function ChatFixtureRoute(): React.JSX.Element {
   return (
     <div style={{ height: '100vh' }}>
       <ChatPane
+        draftKey={FIXTURE_DRAFT_KEY}
         events={events}
         onSend={(text, attachments) =>
           append(

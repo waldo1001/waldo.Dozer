@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { deliveryNotes } from '../../../shared/attachmentKinds'
 import { api } from '../lib/api'
-import { addDrafts, classifyDrop, deliveryOf, removeDraft, type DraftAttachment, type NewDraft } from './attachmentState'
+import { classifyDrop, deliveryOf, type DraftAttachment, type NewDraft } from './attachmentState'
+import { draftStore } from './drafts'
+import { useDraft } from './useDraft'
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -31,18 +33,19 @@ export interface AttachmentsApi {
  * Decision 79 (supersedes 47): files come from the paperclip (native picker, by path) or from drag-and-drop and paste
  * (data URL, 5 MB). State lives here; the rules are in `attachmentState`.
  */
-export function useAttachments(): AttachmentsApi {
-  const [items, setItems] = useState<DraftAttachment[]>([])
+export function useAttachments(draftKey: string): AttachmentsApi {
+  // Slice 32: the list lives in the draft store under the chat's key, so it survives navigation; the callbacks close
+  // over `draftKey` and never read "the current session", so a pick in flight lands on the chat it started from.
+  const items = useDraft(draftKey).attachments
   const [problems, setProblems] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const current = useRef<DraftAttachment[]>([])
 
-  const commit = useCallback((incoming: NewDraft[], extraProblems: string[]) => {
-    const result = addDrafts(current.current, incoming)
-    current.current = result.items
-    setItems(result.items)
-    setProblems([...extraProblems, ...result.problems])
-  }, [])
+  const commit = useCallback(
+    (incoming: NewDraft[], extraProblems: string[]) => {
+      setProblems([...extraProblems, ...draftStore.addAttachments(draftKey, incoming)])
+    },
+    [draftKey]
+  )
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -78,19 +81,20 @@ export function useAttachments(): AttachmentsApi {
     }
   }, [commit])
 
-  const remove = useCallback((id: number) => {
-    current.current = removeDraft(current.current, id)
-    setItems(current.current)
-    setProblems([])
-    setError(null)
-  }, [])
+  const remove = useCallback(
+    (id: number) => {
+      draftStore.removeAttachment(draftKey, id)
+      setProblems([])
+      setError(null)
+    },
+    [draftKey]
+  )
 
   const clear = useCallback(() => {
-    current.current = []
-    setItems([])
+    draftStore.clearAttachments(draftKey)
     setProblems([])
     setError(null)
-  }, [])
+  }, [draftKey])
 
   const delivery = useMemo(() => deliveryOf(items), [items])
   const notes = useMemo(() => [...problems, ...deliveryNotes(items, delivery)], [problems, items, delivery])
