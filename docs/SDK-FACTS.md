@@ -343,8 +343,11 @@ labels joined with ", ". The permission input accepts the same `answers` map (sd
 - `ModelInfo` (sdk.d.ts:1458): `value`, `displayName`, `description` are required; `resolvedModel`, `supportsEffort`,
   `supportedEffortLevels`, `supportsAdaptiveThinking`, `supportsFastMode`, `supportsAutoMode` optional. `supportedModels()`
   (sdk.d.ts:3127) and `setModel(model?)` (sdk.d.ts:3010, "or undefined to use the default", streaming input mode only) are on `Query`.
-  Not observed: the actual `value` strings the list holds (aliases such as `opus`, or full ids), and whether a row `default` exists;
-  the picker drops a row with `value === 'default'` and has its own Default entry (`setModel(undefined)`).
+  Observed logged out (scratch config dir, no prompt): rows `default`, `opus`, `fable`, `sonnet`, `haiku`, each with `resolvedModel`
+  (`opus` → `claude-opus-5-5`). With a login the rows come from the account's model catalog, named after it ("Opus 5.5"): read from the
+  cached catalog and the CLI's row builder, not from a live query, the newest of a family has its alias as `value` and older ones their
+  full id. A stored full id can therefore differ from the `value` of the row that covers it; the picker matches on `resolvedModel` too.
+  The picker drops a row with `value === 'default'` and has its own Default entry (`setModel(undefined)`).
 - `Options.settings?: string | Settings` (sdk.d.ts:2309) accepts an object, which is how the telemetry override is passed
   (`{ env: { CLAUDE_CODE_ENABLE_TELEMETRY: '0' } }`, phase 0 probe in DECISIONS.md). A unit test pins it at session start and at resume.
 

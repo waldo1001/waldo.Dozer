@@ -16,6 +16,7 @@ export function fallbackModelList(): ModelList {
 /** The part of the SDK's `ModelInfo` that is read (sdk.d.ts: ModelInfo). */
 export interface SdkModelRow {
   value: string
+  resolvedModel?: string
   displayName?: string
   description?: string
 }
@@ -27,6 +28,11 @@ export interface SdkModelRow {
 export function modelListFromSdk(rows: readonly SdkModelRow[]): ModelList {
   const models: ModelChoice[] = rows
     .filter((row) => typeof row.value === 'string' && row.value.length > 0 && row.value !== 'default')
-    .map((row) => ({ value: row.value, displayName: row.displayName ? row.displayName : row.value, description: row.description ?? '' }))
+    .map((row) => ({
+      value: row.value,
+      displayName: row.displayName ? row.displayName : row.value,
+      description: row.description ?? '',
+      ...(row.resolvedModel ? { resolvedModel: row.resolvedModel } : {})
+    }))
   return models.length > 0 ? { models, source: 'sdk', note: null } : fallbackModelList()
 }

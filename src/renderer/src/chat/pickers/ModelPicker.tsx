@@ -1,5 +1,5 @@
 import type { ModelList } from '../../../../shared/contracts'
-import { modelOptions } from './models'
+import { modelOptions, selectedModelValue } from './models'
 import './pickers.css'
 
 interface Props {
@@ -16,13 +16,14 @@ interface Props {
 /** A menu of the models. The first entry, Default, is `null`. A note says when the list is the static one. */
 export function ModelPicker({ list, value, onChange, style = 'compact', disabled = false, id }: Props): React.JSX.Element {
   const options = modelOptions(list, value)
+  const selected = selectedModelValue(list, value)
   const select = (
     <select
       id={id}
       className={`picker picker-${style}`}
       aria-label="Model"
-      title={options.find((o) => o.value === value)?.hint}
-      value={value ?? ''}
+      title={options.find((o) => o.value === selected)?.hint}
+      value={selected ?? ''}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
     >

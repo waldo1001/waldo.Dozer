@@ -216,6 +216,8 @@ export interface ModelChoice {
   value: string
   displayName: string
   description: string
+  /** The full model id an alias row stands for (`opus` → `claude-opus-5-5`), from the SDK. Absent in the fallback list. */
+  resolvedModel?: string
 }
 
 /**
