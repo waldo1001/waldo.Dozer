@@ -1,5 +1,6 @@
 import { appSettings, setAppSettings } from '../appSettings/instance'
 import { parseSettingsChanges } from '../appSettings/validate'
+import { setKeepAwakeEnabled } from '../keepAwake/instance'
 import { getUsageMeter } from '../usage/instance'
 import { BrowserWindow, nativeTheme } from 'electron'
 import { windowBackground } from '../../shared/themes'
@@ -18,6 +19,7 @@ export function registerSettings(): void {
       const next = { ...appSettings(), ...parseSettingsChanges(changes) }
       setAppSettings(next)
       getUsageMeter().setEnabled(next.usageMeter)
+      setKeepAwakeEnabled(next.keepAwake)
       applyWindowBackgrounds()
       emitEvent(() => BrowserWindow.getAllWindows(), 'settings:changed', next)
       return next

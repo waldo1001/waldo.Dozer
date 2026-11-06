@@ -23,6 +23,7 @@ import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
+import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { sweepRunFiles } from './setups/runFiles'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
@@ -103,6 +104,7 @@ function main(): void {
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
   sweepRunFiles('start')
   app.on('will-quit', () => {
+    stopKeepAwake()
     closeDb()
     sweepRunFiles('quit')
   })
@@ -155,6 +157,8 @@ function main(): void {
     // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
     // (which also writes the init files, B4.1), so a summary before that has nothing to end.
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
+    // Slice 46: the hold is wired before the first window, so no session can run before it.
+    startKeepAwake()
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
     const sessionEnd = createSessionEndCopier({

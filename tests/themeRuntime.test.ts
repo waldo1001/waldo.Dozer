@@ -13,7 +13,7 @@ function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
     root,
     matchMedia: () => media,
     themeFromUrl: opts.theme,
-    getSettings: async () => ({ usageMeter: true, theme: opts.stored ?? opts.theme ?? 'system' }),
+    getSettings: async () => ({ usageMeter: true, theme: opts.stored ?? opts.theme ?? 'system', keepAwake: true }),
     onSettingsChanged: (cb) => {
       settingsListeners.push(cb)
       return () => undefined
@@ -25,7 +25,7 @@ function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
       media.matches = matches
       listeners.forEach((l) => l({ matches }))
     },
-    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme, themeAnimations: true }))
+    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme, themeAnimations: true, keepAwake: true }))
   }
 }
 

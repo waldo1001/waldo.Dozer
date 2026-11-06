@@ -54,6 +54,48 @@ function UsageMeterCard(): React.JSX.Element {
   )
 }
 
+/** Slice 46: the app-wide keep-awake switch. Same structure as UsageMeterCard. */
+function KeepAwakeCard(): React.JSX.Element {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    const off = api.on('settings:changed', (next) => setSettings(next))
+    void api.settings
+      .get()
+      .then((next) => {
+        if (current) setSettings((now) => now ?? next)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+      off()
+    }
+  }, [])
+  const change = (keepAwake: boolean): void => {
+    setError(null)
+    api.settings.update({ keepAwake }).then(setSettings, (e: unknown) =>
+      setError(`Could not save the setting: ${e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)}`)
+    )
+  }
+  return (
+    <section className="card" aria-label="Keep Mac awake">
+      <div className="card-head">
+        <div>
+          <h3>Keep Mac awake</h3>
+          <p className="muted small">
+            Keeps this Mac from going to sleep while a session or subagent is working, so the work finishes. It may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off as usual, and closing the lid can still put the Mac to sleep.
+          </p>
+        </div>
+      </div>
+      <label>
+        <input type="checkbox" disabled={settings === null} checked={settings?.keepAwake ?? true} onChange={(e) => change(e.target.checked)} /> Keep this Mac awake while sessions work
+      </label>
+      {error && <p className="muted small">{error}</p>}
+    </section>
+  )
+}
+
 /** Diagnostics from phase 0 and the app version. Slice 12 adds model defaults here. */
 export function SettingsScreen(): React.JSX.Element {
   const { select } = useShell()
@@ -84,6 +126,7 @@ export function SettingsScreen(): React.JSX.Element {
         )}
       </section>
       <UsageMeterCard />
+      <KeepAwakeCard />
       <section className="card" aria-label="Chat fixture">
         <div className="card-head">
           <div>

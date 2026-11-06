@@ -11,16 +11,16 @@ describe('loadAppSettings', () => {
   it('30. defaults for a missing, broken or wrongly typed file', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
-    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
+    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
     writeFileSync(file, 'not json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
     writeFileSync(file, '{"usageMeter":"no"}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
     writeFileSync(file, '[]')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
     writeFileSync(file, '{"usageMeter":false}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true })
   })
 
   it('the file lives in CLAUNES_HOME', () => {
@@ -33,16 +33,16 @@ describe('saveAppSettings', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
     writeFileSync(file, '{"other":1}')
-    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true })
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true\n}\n')
+    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true })
+    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true\n}\n')
     expect(readdirSync(dir)).toEqual(['app-settings.json'])
     expect(existsSync(`${file}.tmp`)).toBe(false)
   })
 
   it('creates the folder', () => {
     const file = join(scratch(), 'nested', 'app-settings.json')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true })
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true })
   })
 })
 
@@ -73,9 +73,9 @@ describe('theme setting (slice 37a B3)', () => {
   it('34. saveAppSettings keeps an unknown key and writes theme', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":{"a":1}}')
-    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false })
+    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false })
+    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true })
   })
 
   it('35. parseSettingsChanges accepts a known theme and throws Unknown theme: <value> otherwise', () => {
@@ -101,5 +101,32 @@ describe('themeAnimations setting (slice 37c B15)', () => {
     expect(parseSettingsChanges({ themeAnimations: false })).toEqual({ themeAnimations: false })
     expect(() => parseSettingsChanges({ themeAnimations: 'x' })).toThrow('themeAnimations must be true or false')
     expect(() => parseSettingsChanges({ themeAnimations: 1 })).toThrow('themeAnimations must be true or false')
+  })
+})
+
+describe('keepAwake setting (slice 46)', () => {
+  it('T20: missing, wrongly typed or empty gives true; a stored false is kept', () => {
+    const file = join(scratch(), 'app-settings.json')
+    expect(loadAppSettings(file).keepAwake).toBe(true)
+    writeFileSync(file, '{"keepAwake":"x"}')
+    expect(loadAppSettings(file).keepAwake).toBe(true)
+    writeFileSync(file, '{}')
+    expect(loadAppSettings(file).keepAwake).toBe(true)
+    writeFileSync(file, '{"keepAwake":false}')
+    expect(loadAppSettings(file).keepAwake).toBe(false)
+  })
+
+  it('T21: saveAppSettings writes keepAwake and keeps an unknown key', () => {
+    const file = join(scratch(), 'app-settings.json')
+    writeFileSync(file, '{"future":1}')
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false })
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    expect(saved['keepAwake']).toBe(false)
+    expect(saved['future']).toBe(1)
+  })
+
+  it('T22: parseSettingsChanges accepts a boolean and throws keepAwake must be true or false otherwise', () => {
+    expect(parseSettingsChanges({ keepAwake: false })).toEqual({ keepAwake: false })
+    expect(() => parseSettingsChanges({ keepAwake: 'x' })).toThrow('keepAwake must be true or false')
   })
 })

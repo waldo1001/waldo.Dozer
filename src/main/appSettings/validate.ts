@@ -14,6 +14,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'themeAnimations') {
       if (typeof value !== 'boolean') throw new Error('themeAnimations must be true or false')
       changes.themeAnimations = value
+    } else if (key === 'keepAwake') {
+      if (typeof value !== 'boolean') throw new Error('keepAwake must be true or false')
+      changes.keepAwake = value
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }

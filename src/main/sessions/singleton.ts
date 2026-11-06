@@ -21,7 +21,7 @@ import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
 import { getUsageMeter } from '../usage/instance'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
-import type { Account, AccountId, SessionSummary } from '../../shared/contracts'
+import type { Account, AccountId, ClaunesEvents, SessionSummary } from '../../shared/contracts'
 
 /** Decision 62: the profile store provides profiles and accounts; MCP configs are read at session start (decision 63). */
 const getProfile = getStoredProfile
@@ -30,6 +30,7 @@ const getAccount = (id: AccountId): Account | undefined => getProfileStore().get
 let manager: SessionManager | undefined
 let sdkOverride: SdkClient | undefined
 const summaryListeners = new Set<(summary: SessionSummary) => void>()
+const taskListeners = new Set<(payload: ClaunesEvents['session:tasks']) => void>()
 
 /** Slice 08: the dev fake SDK (CLAUNES_FAKE_SDK=1) replaces the real one before the first session starts. */
 export function useSdkClient(client: SdkClient): void {
@@ -44,6 +45,12 @@ export function currentSdk(): SdkClient {
 export function onSessionSummary(listener: (summary: SessionSummary) => void): () => void {
   summaryListeners.add(listener)
   return () => summaryListeners.delete(listener)
+}
+
+/** Slice 46: main-process observers of every published task list (keep the Mac awake). Returns an unsubscribe. */
+export function onSessionTasks(listener: (payload: ClaunesEvents['session:tasks']) => void): () => void {
+  taskListeners.add(listener)
+  return () => taskListeners.delete(listener)
 }
 
 /** The one session manager of the app, created on first use so importing this module has no side effects. */
@@ -83,6 +90,14 @@ export function sessionManager(): SessionManager {
               listener(payload as SessionSummary)
             } catch (error) {
               log('warn', 'overview', 'summary listener failed', { error: String(error) })
+            }
+          }
+        } else if (event === 'session:tasks') {
+          for (const listener of taskListeners) {
+            try {
+              listener(payload as ClaunesEvents['session:tasks'])
+            } catch (error) {
+              log('warn', 'keepAwake', 'task listener failed', { error: String(error) })
             }
           }
         }

@@ -430,6 +430,8 @@ export interface AppSettings {
   theme: ThemeId
   /** Slice 37c (B15): the moving effects of The Matrix, Terminal from the 80's and Terminal from tomorrow. Default true. */
   themeAnimations: boolean
+  /** Slice 46: keep the Mac from idle sleep while a session or subagent works. Default true. */
+  keepAwake: boolean
 }
 
 /** Decision 104: one plan window of an account, as the band shows it. */
