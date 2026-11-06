@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ViewBlock } from './model'
-import { toolSummary } from '../../../shared/toolSummary'
 import { editPairs } from './summary'
+import { toolCardHead } from './toolCardHead'
 
 type ToolBlock = Extract<ViewBlock, { type: 'tool' }>
 
@@ -39,16 +39,16 @@ function EditColumns({ name, input }: { name: string; input: Record<string, unkn
  */
 export function ToolCard({ block, live, children }: { block: ToolBlock; live: boolean; children?: ReactNode }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const summary = toolSummary(block.name, block.input)
+  const head = toolCardHead(block.name, block.input)
   const state = block.result === null ? (live ? 'running' : 'unknown') : block.result.isError ? 'error' : 'ok'
   const hasEdits = editPairs(block.name, block.input).length > 0
   const steps = block.children.length
   return (
-    <div className={`tool-card ${state}`}>
+    <div className={`tool-card ${state}${head.kind === 'plain' ? '' : ` tool-${head.kind}`}`}>
       <button type="button" className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="chevron" aria-hidden="true" />
-        <span className="tool-name">{block.name.startsWith('mcp__') ? 'MCP' : block.name}</span>
-        <span className="tool-summary">{summary}</span>
+        <span className="tool-name">{head.name}</span>
+        <span className="tool-summary">{head.summary}</span>
         {steps > 0 && <span className="tool-steps">{steps === 1 ? '1 step' : `${steps} steps`}</span>}
         <span className={`tool-dot ${state}`} role="img" aria-label={state === 'error' ? 'Failed' : state === 'running' ? 'Running' : 'Done'} />
       </button>

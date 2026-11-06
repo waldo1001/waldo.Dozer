@@ -119,6 +119,8 @@ files are limited to 5 MB and to images, PDFs and text (the renderer has no file
 To try it with the fake SDK: `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_PICK=/abs/a.png,/abs/b.zip` makes the paperclip pick those
 files without a dialog, and the fake reply lists the block types it received.
 
+Your own messages sit in a warm accent-tinted bubble, and Skill cards (violet) and MCP cards (teal) stand out in the transcript with the real name in bold: `Skill claunes-spec`, `bc-code-atlas · bcatlas_diff` (slice 35, decisions 183-195; the colours are three variables at the top of `chat.css`). Every other tool card stays grey.
+
 What you type in a chat's composer, and the files you attached, stay with that chat while the app runs, also when you move to another session or screen; they clear on send, come back when a send is refused, and are gone after quitting or closing the window.
 
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the

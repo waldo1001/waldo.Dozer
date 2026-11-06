@@ -9,6 +9,9 @@
   --c-line: color-mix(in srgb, var(--c-fg) 12%, transparent);
   --c-surface: color-mix(in srgb, var(--c-fg) 5%, transparent);
   --c-surface-2: color-mix(in srgb, var(--c-fg) 9%, transparent);
+  --c-user-bubble: color-mix(in srgb, var(--c-accent) 18%, var(--c-bg));
+  --c-tool-skill: color-mix(in srgb, #8b6fd6 16%, var(--c-bg));
+  --c-tool-mcp: color-mix(in srgb, #2f9c95 16%, var(--c-bg));
   --c-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   position: relative;
   display: flex;
@@ -76,7 +79,7 @@
 .chat .user-message {
   align-self: flex-start;
   max-width: 100%;
-  background: var(--c-surface);
+  background: var(--c-user-bubble);
   border-radius: 14px;
   padding: 10px 14px;
 }
@@ -249,6 +252,20 @@
   border-radius: 10px;
   background: var(--c-surface);
   overflow: hidden;
+}
+.chat .tool-card.tool-skill {
+  background: var(--c-tool-skill);
+}
+.chat .tool-card.tool-mcp {
+  background: var(--c-tool-mcp);
+}
+.chat .tool-skill > .tool-head > .tool-name,
+.chat .tool-mcp > .tool-head > .tool-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat .tool-head {
   display: flex;

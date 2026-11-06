@@ -44,7 +44,7 @@ const REPLY = [
   '| Case | Result |\n|---|---|\n| valid | `Date` |\n| invalid | throws |\n'
 ]
 
-/** A 30-event log covering every chat item: used by `?fixture=chat` and for development without a live session. */
+/** A log covering every chat item: used by `?fixture=chat` and for development without a live session. */
 export const CHAT_FIXTURE: ChatEvent[] = [
   { type: 'session_init', claudeSessionId: 'fixture', model: 'claude-sonnet-4-5', tools: ['Bash', 'Read', 'Edit'], claudeCodeVersion: '2.1.318' },
   { type: 'user_message', id: 'u1', text: 'Add a date parser to the utils and run the tests.', attachments: [], at: at(1) },
@@ -93,6 +93,18 @@ export const CHAT_FIXTURE: ChatEvent[] = [
   } as ChatEvent,
   { type: 'tool_result', toolUseId: 't-grep', content: 'No matches found', isError: false, at: at(15) },
   { type: 'tool_result', toolUseId: 't-agent', content: 'There are no existing date helpers.', isError: false, at: at(16) },
+  {
+    type: 'assistant_message',
+    messageId: 'm-tools',
+    blocks: [
+      { type: 'tool_use', id: 't-skill', name: 'Skill', input: { skill: 'date-helpers', args: 'parse ISO dates' } },
+      { type: 'tool_use', id: 't-mcp', name: 'mcp__plugin_docs-kit_docs__search', input: { query: 'date-fns parseISO' } }
+    ],
+    model: 'claude-sonnet-4-5',
+    at: at(16)
+  },
+  { type: 'tool_result', toolUseId: 't-skill', content: 'Launching skill: date-helpers', isError: false, at: at(16) },
+  { type: 'tool_result', toolUseId: 't-mcp', content: 'parseISO parses an ISO 8601 string.', isError: false, at: at(16) },
   {
     type: 'assistant_message',
     messageId: 'm3',
