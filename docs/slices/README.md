@@ -24,7 +24,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | 3 | [12 Pickers](12-pickers.md) | 08, 05 | `src/renderer/src/chat/pickers/**`; may edit `ProfileSettings` from 05 |
 | 4 | [14 Accounts and profiles](14-accounts.md) | MVP | 14a, 14b, then 14c |
 | later | [13, 15, 16](99-after-mvp.md) | MVP in use for a week | spec before starting |
-| queued | [17 Right panel](17-right-panel.md) | waldo's release | see the spec; 17a, then 17b, then 17c |
+| next | [17 Right panel](17-right-panel.md) | 14c, 24b; 17c also P-5 by waldo | see the spec; 17a, then 17b, then 17c |
 | next | [19 Account extensions](19-account-extensions.md) | 14c, decision 80 | see the spec; 19a, then 19b, then 19c |
 | now | [18 Harness](18-harness.md) | nothing; 18a and 18b run in parallel | `.github/workflows/**`, `scripts/{setup-release-secrets,bump-version,deploy}.sh`, `.claude/skills/claunes-{release,deploy}/**`, `tests/{version,bumpVersionScript,ciWorkflow,deployScript}*.test.ts`, `tests/fakes/fakeAppBundle.ts`; 18b edits `src/main/index.ts` (single instance) |
 | 5 | [20 Default profile per space](20-space-default-profile.md) | spaces (decisions 77, 78), decision 88 | `src/main/db/migrations/007_*.ts`, `src/main/spaces/**`, `src/renderer/src/spaces/**`, `src/renderer/src/overview/{prefill,pinDefault}.ts`, `NewSessionDialog.tsx`, `OverviewProvider.tsx`, `scripts/eval-window.mjs`, `tests/spaces*.test.ts`; one-line edits to `contracts.ts`, `migrations/index.ts`, `ipc/sessions.ts`, `overview.css` |
