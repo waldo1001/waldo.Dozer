@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { CONVERSATION, linesToEvents } from '../src/main/archive/replay'
+import { readHistory } from '../src/main/sessions/history'
 
 // Slice 42a, B8: a local command in a transcript is a user line with <command-name> tags and a system/local_command line with the output.
 let n = 0
@@ -47,5 +51,38 @@ describe('linesToEvents with local commands', () => {
   it('the pre-filter admits the local_command line and still refuses an api-request blob', () => {
     expect(CONVERSATION.test(output('x'))).toBe(true)
     expect(CONVERSATION.test(line({ type: 'api-request', body: 'nothing here' }))).toBe(false)
+  })
+})
+
+// T36 (decision 294): the restored session (slice 29) reads the same lines through `readHistory`, whose own filter used to drop system lines.
+describe('readHistory with local commands', () => {
+  const dirs: string[] = []
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  })
+  async function load(lines: string[]) {
+    const dir = mkdtempSync(join(tmpdir(), 'claunes-history-cmd-'))
+    dirs.push(dir)
+    const path = join(dir, 'a.jsonl')
+    writeFileSync(path, lines.join('\n') + '\n')
+    const result = await readHistory({ path, gz: false, from: 'account' })
+    if (result.kind !== 'loaded') throw new Error(`expected loaded, got ${JSON.stringify(result)}`)
+    return result
+  }
+
+  it('T36: the restored log holds /context and its output', async () => {
+    const result = await load([caveat(), command('/context'), output('Context Usage: 3k tokens')])
+    expect(result.events.map((e) => e.type)).toEqual(['user_message', 'assistant_message'])
+    expect(result.events[0]).toMatchObject({ type: 'user_message', text: '/context' })
+    expect(result.events[1]).toMatchObject({ type: 'assistant_message', model: '<synthetic>', blocks: [{ type: 'text', text: 'Context Usage: 3k tokens' }] })
+  })
+
+  it('T36: any other system line stays out of the restored log, also one that mentions local_command only in its text', async () => {
+    const other = line({ type: 'system', subtype: 'informational', content: 'a note' })
+    const mention = line({ type: 'system', subtype: 'informational', content: 'the "subtype":"local_command" is only text here' })
+    const compact = line({ type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted' })
+    const notText = line({ type: 'system', subtype: 'local_command', content: 42 })
+    const result = await load([other, mention, compact, notText, command('/focus'), output('')])
+    expect(result.events.map((e) => e.type)).toEqual(['user_message'])
   })
 })

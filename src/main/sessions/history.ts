@@ -60,9 +60,11 @@ export async function readHistory(file: { path: string; gz: boolean; from: 'acco
       }
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue
       const line = parsed as Record<string, unknown>
-      if (line['type'] !== 'user' && line['type'] !== 'assistant') continue
+      // Slice 42 (decision 294): the output of a local command is a `system/local_command` line with no `message`; no other system line passes.
+      const localCommand = line['type'] === 'system' && line['subtype'] === 'local_command'
+      if (line['type'] !== 'user' && line['type'] !== 'assistant' && !localCommand) continue
       if (line['isSidechain'] === true || line['isMeta'] === true) continue
-      if (typeof line['message'] !== 'object' || line['message'] === null || Array.isArray(line['message'])) continue
+      if (!localCommand && (typeof line['message'] !== 'object' || line['message'] === null || Array.isArray(line['message']))) continue
       kept.push(raw)
       keptChars += raw.length
       while (kept.length - head > maxLines || (keptChars > maxChars && kept.length - head > 1)) {
