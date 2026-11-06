@@ -43,3 +43,14 @@ html[data-theme='terminal-80s'] body::after {
   z-index: 9000;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px);
 }
+
+/* The yellow test-copy banner sits inside the sidebar and would inherit its glow; theming it is out of scope, so it stays plain. */
+html[data-theme='matrix'] .test-copy-banner {
+  text-shadow: none;
+}
+html[data-theme='terminal-80s'] .test-copy-banner {
+  text-shadow: none;
+}
+html[data-theme='terminal-tomorrow'] .test-copy-banner {
+  text-shadow: none;
+}

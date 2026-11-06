@@ -9,6 +9,11 @@ const blocks = (text: string): { selector: string; body: string }[] =>
 const rules = blocks(css)
 const GLOW_TARGETS = ['.screen h1', '.home h1', '.card h3', '.sidebar', '.button.primary']
 const withShadow = (theme: string) => rules.filter((r) => r.selector.includes(`data-theme='${theme}'`) && /text-shadow/.test(r.body))
+/** The one allowed `text-shadow: none`: the test-copy banner, which inherits the sidebar glow and must keep reading plainly (spec: out of scope). */
+const isBannerReset = (r: { selector: string; body: string }): boolean =>
+  /text-shadow:\s*none\s*;?\s*$/.test(r.body.trim()) && r.selector.split(',').every((s) => /^html\[data-theme='[a-z0-9-]+'\] \.test-copy-banner$/.test(s.trim()))
+/** The glow rules of a theme: every text-shadow rule except the banner reset, which is recognised only by its exact shape. */
+const glowRules = (theme: string) => withShadow(theme).filter((r) => !isBannerReset(r))
 
 describe('theme effects CSS (slice 37b B14)', () => {
   it('1. effects.css exists and holds rules', () => {
@@ -29,14 +34,14 @@ describe('theme effects CSS (slice 37b B14)', () => {
 
   it('4. matrix and terminal-80s: the 6px / 60 % glow on every B14 target', () => {
     for (const theme of ['matrix', 'terminal-80s']) {
-      const selectors = withShadow(theme).flatMap((r) => r.selector.split(','))
+      const selectors = glowRules(theme).flatMap((r) => r.selector.split(','))
       for (const target of GLOW_TARGETS) expect(selectors.some((s) => s.includes(`data-theme='${theme}'`) && s.trim().endsWith(target)), `${theme} ${target}`).toBe(true)
-      expect(withShadow(theme).every((r) => /text-shadow:\s*0 0 6px color-mix\(in srgb, var\(--accent\) 60%, transparent\)/.test(r.body)), theme).toBe(true)
+      expect(glowRules(theme).every((r) => /text-shadow:\s*0 0 6px color-mix\(in srgb, var\(--accent\) 60%, transparent\)/.test(r.body)), theme).toBe(true)
     }
   })
 
   it('5. terminal-tomorrow: 8px / 45 % glow, glass cards, no backdrop-filter', () => {
-    const glow = withShadow('terminal-tomorrow')
+    const glow = glowRules('terminal-tomorrow')
     const selectors = glow.flatMap((r) => r.selector.split(','))
     for (const target of GLOW_TARGETS) expect(selectors.some((s) => s.trim().endsWith(target)), target).toBe(true)
     expect(glow.every((r) => /text-shadow:\s*0 0 8px color-mix\(in srgb, var\(--accent\) 45%, transparent\)/.test(r.body))).toBe(true)
@@ -53,6 +58,18 @@ describe('theme effects CSS (slice 37b B14)', () => {
     expect(rule?.body).toMatch(/pointer-events:\s*none/)
     expect(rule?.body).toMatch(/z-index:\s*9000/)
     expect(rule?.body).toContain('repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px)')
+  })
+
+  it('6b. the test-copy banner keeps no glow in the three character themes, and no other rule hides one with none', () => {
+    for (const theme of ['matrix', 'terminal-80s', 'terminal-tomorrow']) {
+      const resets = withShadow(theme).filter(isBannerReset)
+      expect(resets.length, theme).toBe(1)
+      expect(resets[0]?.selector, theme).toBe(`html[data-theme='${theme}'] .test-copy-banner`)
+    }
+    // Any other `text-shadow: none` would silence a glow on another selector: only the banner may.
+    const nones = rules.filter((r) => /text-shadow:\s*none/.test(r.body))
+    expect(nones.every(isBannerReset)).toBe(true)
+    expect(nones).toHaveLength(3)
   })
 
   it('7. every rule is scoped by html[data-theme=...]', () => {
