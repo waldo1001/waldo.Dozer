@@ -57,7 +57,7 @@ describe('parseSettingsChanges', () => {
 })
 
 describe('theme setting (slice 37a B3)', () => {
-  it('33. missing or unknown reads as system, a known id is kept, a 37b id reads as system in 37a', () => {
+  it('33. missing or unknown reads as system, a known id is kept (37b ids too, B3)', () => {
     const file = join(scratch(), 'app-settings.json')
     expect(loadAppSettings(file).theme).toBe('system')
     writeFileSync(file, '{"theme":"nope"}')
@@ -67,7 +67,7 @@ describe('theme setting (slice 37a B3)', () => {
     writeFileSync(file, '{"theme":"dark"}')
     expect(loadAppSettings(file).theme).toBe('dark')
     writeFileSync(file, '{"theme":"matrix"}')
-    expect(loadAppSettings(file).theme).toBe('system')
+    expect(loadAppSettings(file).theme).toBe('matrix')
   })
 
   it('34. saveAppSettings keeps an unknown key and writes theme', () => {

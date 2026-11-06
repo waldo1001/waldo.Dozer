@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { PALETTES, THEMES, paletteVars, resolvePalette, terminalTheme, windowBackground } from '../src/shared/themes'
+import { PALETTES, THEMES, isThemeId, paletteVars, resolvePalette, terminalTheme, windowBackground } from '../src/shared/themes'
 
-describe('theme registry (slice 37a B1, B2, B7, B10, B9)', () => {
-  it('1. THEMES: the ids and names of part 37a, in order', () => {
+describe('theme registry (slice 37a/37b B1, B2, B6, B7, B10, B9)', () => {
+  it('1. THEMES: the ids and names of B1 (all 13), in order', () => {
     expect(THEMES.map((t) => [t.id, t.name])).toEqual([
       ['system', 'System'],
       ['light', 'Light'],
       ['dark', 'Dark'],
-      ['claude', 'Claude']
+      ['claude', 'Claude'],
+      ['high-contrast', 'High contrast'],
+      ['night-shift', 'Night shift'],
+      ['solarized-light', 'Solarized Light'],
+      ['solarized-dark', 'Solarized Dark'],
+      ['nord', 'Nord'],
+      ['dracula', 'Dracula'],
+      ['matrix', 'The Matrix'],
+      ['terminal-80s', 'Terminal from the 80\'s'],
+      ['terminal-tomorrow', 'Terminal from tomorrow']
     ])
   })
 
@@ -57,5 +66,60 @@ describe('theme registry (slice 37a B1, B2, B7, B10, B9)', () => {
     expect(PALETTES.claudeLight.accent).toBe('#ad4b29')
     expect(PALETTES.claudeLight.fontAssistant).toMatch(/^Georgia/)
     expect(PALETTES.light.fontAssistant).toBe('inherit')
+  })
+
+  it('7. 37b: high-contrast follows the flag, every fixed theme resolves to its own palette, there are 14 palettes', () => {
+    expect(resolvePalette('high-contrast', true)).toBe(PALETTES.highContrastDark)
+    expect(resolvePalette('high-contrast', false)).toBe(PALETTES.highContrastLight)
+    const fixed: [string, keyof typeof PALETTES][] = [
+      ['night-shift', 'nightShift'],
+      ['solarized-light', 'solarizedLight'],
+      ['solarized-dark', 'solarizedDark'],
+      ['nord', 'nord'],
+      ['dracula', 'dracula'],
+      ['matrix', 'matrix'],
+      ['terminal-80s', 'eighties'],
+      ['terminal-tomorrow', 'tomorrow']
+    ]
+    for (const [id, key] of fixed) {
+      expect(resolvePalette(id, true), id).toBe(PALETTES[key])
+      expect(resolvePalette(id, false), id).toBe(PALETTES[key])
+    }
+    expect(Object.keys(PALETTES)).toHaveLength(14)
+    expect(THEMES.map((t) => t.id).every((id) => isThemeId(id))).toBe(true)
+    expect(isThemeId('matrix')).toBe(true)
+  })
+
+  it('8. 37b fonts (B6): Matrix starts with Menlo, the 80s with "Andale Mono", Claude replies with Georgia', () => {
+    expect(resolvePalette('matrix', false).fontUi).toMatch(/^Menlo/)
+    expect(resolvePalette('terminal-80s', false).fontUi).toMatch(/^"Andale Mono"/)
+    expect(resolvePalette('claude', false).fontAssistant).toMatch(/^Georgia/)
+    expect(resolvePalette('terminal-tomorrow', false).fontUi).toBe('ui-monospace, SFMono-Regular, Menlo, monospace')
+    // Monospace interface in the three character themes; everything else keeps the system UI font and an inherited reply font.
+    for (const key of ['matrix', 'eighties', 'tomorrow'] as const) expect(PALETTES[key].fontAssistant, key).toBe('inherit')
+    expect(PALETTES.matrix.fontMono).toBe(PALETTES.matrix.fontUi)
+    expect(PALETTES.eighties.fontMono).toBe(PALETTES.eighties.fontUi)
+    expect(PALETTES.tomorrow.fontMono).toBe(PALETTES.tomorrow.fontUi)
+    expect(PALETTES.nord.fontUi).toBe(PALETTES.light.fontUi)
+    expect(PALETTES.nord.fontAssistant).toBe('inherit')
+  })
+
+  it('9. 37b status colours (P15): failed of matrix and eighties has red as its largest channel', () => {
+    for (const key of ['matrix', 'eighties'] as const) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(PALETTES[key].failed.slice(i, i + 2), 16)) as [number, number, number]
+      expect(r, key).toBeGreaterThan(g)
+      expect(r, key).toBeGreaterThan(b)
+    }
+  })
+
+  it('10. 37b values copied from the tables (spot checks)', () => {
+    expect(PALETTES.matrix.bg).toBe('#000a03')
+    expect(PALETTES.matrix.accent).toBe('#00ff66')
+    expect(PALETTES.eighties.text).toBe('#ffb000')
+    expect(PALETTES.tomorrow.accent).toBe('#3de0ff')
+    expect(PALETTES.highContrastDark.muted).toBe('#d0d0d0')
+    expect(PALETTES.nord.code.keyword).toBe('#81a1c1')
+    expect(PALETTES.dracula.ansi[15]).toBe('#ffffff')
+    expect(PALETTES.solarizedDark.ansi).toEqual(PALETTES.solarizedLight.ansi)
   })
 })

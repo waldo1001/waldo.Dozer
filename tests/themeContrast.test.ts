@@ -20,6 +20,8 @@ const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+const floorOf = (name: string): number => (name.startsWith('highContrast') ? 7 : 4.5)
+
 function pairs(p: Palette): [string, string, string][] {
   const bubble = mix(p.accent, 0.18, p.bg)
   const skill = mix(p.toolSkill, 0.16, p.bg)
@@ -41,15 +43,26 @@ function pairs(p: Palette): [string, string, string][] {
   return out
 }
 
-describe('theme contrast (slice 37a B4)', () => {
+describe('theme contrast (slice 37a/37b B4)', () => {
   it('computes WCAG contrast correctly', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5)
     expect(contrast('#ad4b29', '#faf9f5')).toBeGreaterThan(5.2)
   })
 
+  it('37b: all 14 palettes are covered, 7:1 for both high-contrast ones and 4.5:1 for the rest', () => {
+    expect(Object.keys(PALETTES).sort()).toEqual(
+      ['light', 'dark', 'claudeLight', 'claudeDark', 'highContrastLight', 'highContrastDark', 'nightShift', 'solarizedLight', 'solarizedDark', 'nord', 'dracula', 'matrix', 'eighties', 'tomorrow'].sort()
+    )
+    expect(floorOf('highContrastLight')).toBe(7)
+    expect(floorOf('highContrastDark')).toBe(7)
+    expect(floorOf('matrix')).toBe(4.5)
+    // Every palette has all B4 pairs: 7 + 5 + 12 + 1 + 3 + 4 + 7 = 39.
+    for (const [name, palette] of Object.entries(PALETTES)) expect(pairs(palette), name).toHaveLength(39)
+  })
+
   for (const [name, palette] of Object.entries(PALETTES)) {
     it(`every pair of ${name} is at least its floor`, () => {
-      const floor = name.startsWith('highContrast') ? 7 : 4.5
+      const floor = floorOf(name)
       const failures = pairs(palette)
         .map(([label, fg, bg]) => ({ label, value: contrast(fg, bg) }))
         .filter((r) => r.value < floor)

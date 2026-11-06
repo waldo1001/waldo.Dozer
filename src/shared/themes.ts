@@ -3,7 +3,20 @@
  * Every value is copied from the palette tables of `docs/slices/37-predefined-themes.md`; `tests/themeContrast.test.ts` guards them.
  */
 
-export type ThemeId = 'system' | 'light' | 'dark' | 'claude' /* 37b adds the rest of B1 */
+export type ThemeId =
+  | 'system'
+  | 'light'
+  | 'dark'
+  | 'claude'
+  | 'high-contrast'
+  | 'night-shift'
+  | 'solarized-light'
+  | 'solarized-dark'
+  | 'nord'
+  | 'dracula'
+  | 'matrix'
+  | 'terminal-80s'
+  | 'terminal-tomorrow'
 
 export interface Palette {
   scheme: 'light' | 'dark'
@@ -29,6 +42,8 @@ export interface Palette {
 const FONT_UI = '-apple-system, BlinkMacSystemFont, sans-serif'
 const FONT_MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const FONT_SERIF = 'Georgia, "Times New Roman", serif'
+const FONT_MENLO = 'Menlo, monospace'
+const FONT_ANDALE = '"Andale Mono", Menlo, monospace'
 
 type Core = [bg: string, sidebarBg: string, surface: string, text: string, muted: string, ok: string, failed: string, warn: string, accent: string, toolSkill: string, toolMcp: string]
 type Code = [keyword: string, title: string, literal: string, string: string, builtin: string, comment: string, name: string]
@@ -75,13 +90,101 @@ const claudeDark = palette(
   { fontAssistant: FONT_SERIF }
 )
 
-export const PALETTES = { light, dark, claudeLight, claudeDark } as const
+const highContrastLight = palette(
+  'light',
+  ['#ffffff', '#f2f2f2', '#ffffff', '#000000', '#333333', '#00560f', '#8f0000', '#5c3a00', '#0038a8', '#5a2ca0', '#00615c'],
+  ['#8f0000', '#4a148c', '#0038a8', '#00560f', '#5c3a00', '#333333', '#00505c'],
+  '#000000 #8f0000 #00560f #5c3a00 #0038a8 #4a148c #00505c #333333 #333333 #a30000 #006b14 #704700 #0047cc #5c1aad #00616e #000000'
+)
+const highContrastDark = palette(
+  'dark',
+  ['#000000', '#0a0a0a', '#141414', '#ffffff', '#d0d0d0', '#5cff87', '#ff9c9c', '#ffd24d', '#7fb8ff', '#c9a8ff', '#5cf0e6'],
+  ['#ff9c9c', '#c9a8ff', '#7fb8ff', '#5cff87', '#ffd24d', '#d0d0d0', '#5cf0e6'],
+  '#000000 #ff9c9c #5cff87 #ffd24d #7fb8ff #c9a8ff #5cf0e6 #ffffff #b0b0b0 #ffb8b8 #8affaa #ffe080 #a8d0ff #dcc4ff #8cf6ee #ffffff'
+)
+const nightShift = palette(
+  'dark',
+  ['#1a1410', '#140f0b', '#231b15', '#e6d2b8', '#ad9a82', '#a8c070', '#e88a6e', '#e8b860', '#d9925a', '#c29ac9', '#8fbfa8'],
+  ['#e09a7a', '#d0a8c8', '#d8b878', '#b8c480', '#e0a860', '#ad9a82', '#a0c0a0'],
+  '#2a2018 #e88a6e #a8c070 #e8b860 #b0a080 #c29ac9 #8fbfa8 #e6d2b8 #7a6a58 #f0a488 #bcd088 #f0c878 #c4b498 #d4b0d8 #a8d0bc #f5e6d0'
+)
+const solarizedLight = palette(
+  'light',
+  ['#fdf6e3', '#eee8d5', '#fffbf0', '#073642', '#4f646b', '#5f6f00', '#bf2c28', '#856000', '#18669f', '#6c71c4', '#2aa198'],
+  ['#b02a66', '#5a5fb8', '#1a6fb0', '#1a7a72', '#a8480a', '#586e75', '#5f6f00'],
+  '#073642 #dc322f #859900 #b58900 #268bd2 #d33682 #2aa198 #eee8d5 #002b36 #cb4b16 #586e75 #657b83 #839496 #6c71c4 #93a1a1 #fdf6e3'
+)
+const solarizedDark = palette(
+  'dark',
+  ['#002b36', '#073642', '#073642', '#c5cfcf', '#a0aeae', '#a4b800', '#f27d77', '#c9a000', '#4fa8e8', '#9a9fe8', '#2aa198'],
+  ['#f070a8', '#9a9fe8', '#4fa8e8', '#2fbfb5', '#ee8040', '#93a1a1', '#a4b800'],
+  '#073642 #dc322f #859900 #b58900 #268bd2 #d33682 #2aa198 #eee8d5 #002b36 #cb4b16 #586e75 #657b83 #839496 #6c71c4 #93a1a1 #fdf6e3'
+)
+const nord = palette(
+  'dark',
+  ['#2e3440', '#272c36', '#3b4252', '#eceff4', '#c0c8d6', '#a3be8c', '#e8a0a7', '#ebcb8b', '#88c0d0', '#b48ead', '#8fbcbb'],
+  ['#81a1c1', '#88c0d0', '#c3a3bd', '#a3be8c', '#dc9a85', '#c0c8d6', '#8fbcbb'],
+  '#3b4252 #bf616a #a3be8c #ebcb8b #81a1c1 #b48ead #88c0d0 #e5e9f0 #4c566a #bf616a #a3be8c #ebcb8b #81a1c1 #b48ead #8fbcbb #eceff4'
+)
+const dracula = palette(
+  'dark',
+  ['#282a36', '#21222c', '#343746', '#f8f8f2', '#b4bcd8', '#50fa7b', '#ff8a8a', '#f1fa8c', '#bd93f9', '#bd93f9', '#8be9fd'],
+  ['#ff79c6', '#50fa7b', '#bd93f9', '#f1fa8c', '#8be9fd', '#b4bcd8', '#ffb86c'],
+  '#21222c #ff5555 #50fa7b #f1fa8c #bd93f9 #ff79c6 #8be9fd #f8f8f2 #6272a4 #ff6e6e #69ff94 #ffffa5 #d6acff #ff92df #a4ffff #ffffff'
+)
+const matrix = palette(
+  'dark',
+  ['#000a03', '#000f05', '#04170b', '#3dff7a', '#1fb855', '#3dff7a', '#ff5c5c', '#ffd400', '#00ff66', '#7dffb0', '#b4ffcc'],
+  ['#a8ffc8', '#7dffb0', '#3dff7a', '#26d962', '#c8ffdc', '#1fb855', '#58f090'],
+  '#00210b #ff5c5c #3dff7a #ffd400 #26d962 #7dffb0 #58f090 #a8ffc8 #1fb855 #ff8080 #7dffb0 #ffe14d #58f090 #a8ffc8 #b4ffcc #e0ffe9',
+  { fontUi: FONT_MENLO, fontMono: FONT_MENLO }
+)
+const eighties = palette(
+  'dark',
+  ['#0d0800', '#120b00', '#1a1100', '#ffb000', '#cc8d00', '#ffc53d', '#ff5c5c', '#ffe14d', '#ffc53d', '#ffd27a', '#ffe0a3'],
+  ['#ffd27a', '#ffe0a3', '#ffb000', '#e09b00', '#ffc53d', '#c08400', '#ffcc66'],
+  '#2a1a00 #ff5c5c #ffb000 #ffe14d #e09b00 #ffd27a #ffc53d #ffe0a3 #cc8d00 #ff8080 #ffc53d #fff080 #ffb000 #ffe0a3 #ffd27a #fff2d6',
+  { fontUi: FONT_ANDALE, fontMono: FONT_ANDALE }
+)
+const tomorrow = palette(
+  'dark',
+  ['#070b1a', '#0a1024', '#101933', '#d8f3ff', '#8fb4cc', '#4dffc3', '#ff6b8a', '#ffd166', '#3de0ff', '#b08cff', '#3de0ff'],
+  ['#c9a0ff', '#3de0ff', '#7fb8ff', '#4dffc3', '#ffd166', '#8fb4cc', '#ff9ce0'],
+  '#101933 #ff6b8a #4dffc3 #ffd166 #7fb8ff #c9a0ff #3de0ff #d8f3ff #5a7a94 #ff8fa6 #80ffd4 #ffdd8c #a8d0ff #dcc0ff #7fecff #ffffff',
+  { fontUi: FONT_MONO }
+)
+
+export const PALETTES = {
+  light,
+  dark,
+  claudeLight,
+  claudeDark,
+  highContrastLight,
+  highContrastDark,
+  nightShift,
+  solarizedLight,
+  solarizedDark,
+  nord,
+  dracula,
+  matrix,
+  eighties,
+  tomorrow
+} as const
 
 export const THEMES: readonly { id: ThemeId; name: string }[] = [
   { id: 'system', name: 'System' },
   { id: 'light', name: 'Light' },
   { id: 'dark', name: 'Dark' },
-  { id: 'claude', name: 'Claude' }
+  { id: 'claude', name: 'Claude' },
+  { id: 'high-contrast', name: 'High contrast' },
+  { id: 'night-shift', name: 'Night shift' },
+  { id: 'solarized-light', name: 'Solarized Light' },
+  { id: 'solarized-dark', name: 'Solarized Dark' },
+  { id: 'nord', name: 'Nord' },
+  { id: 'dracula', name: 'Dracula' },
+  { id: 'matrix', name: 'The Matrix' },
+  { id: 'terminal-80s', name: "Terminal from the 80's" },
+  { id: 'terminal-tomorrow', name: 'Terminal from tomorrow' }
 ]
 
 export const DEFAULT_THEME: ThemeId = 'system'
@@ -99,6 +202,24 @@ export function resolvePalette(id: string, dark: boolean): Palette {
       return PALETTES.dark
     case 'claude':
       return dark ? PALETTES.claudeDark : PALETTES.claudeLight
+    case 'high-contrast':
+      return dark ? PALETTES.highContrastDark : PALETTES.highContrastLight
+    case 'night-shift':
+      return PALETTES.nightShift
+    case 'solarized-light':
+      return PALETTES.solarizedLight
+    case 'solarized-dark':
+      return PALETTES.solarizedDark
+    case 'nord':
+      return PALETTES.nord
+    case 'dracula':
+      return PALETTES.dracula
+    case 'matrix':
+      return PALETTES.matrix
+    case 'terminal-80s':
+      return PALETTES.eighties
+    case 'terminal-tomorrow':
+      return PALETTES.tomorrow
     default:
       return dark ? PALETTES.dark : PALETTES.light
   }

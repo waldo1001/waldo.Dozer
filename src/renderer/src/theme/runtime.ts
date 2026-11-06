@@ -1,3 +1,4 @@
+import './effects.css'
 import type { AppSettings } from '../../../shared/contracts'
 import { DEFAULT_THEME, PALETTES, isThemeId, paletteVars, resolvePalette, themeFromSearch, type Palette, type ThemeId } from '../../../shared/themes'
 

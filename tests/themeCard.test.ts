@@ -6,6 +6,7 @@ import { THEMES } from '../src/shared/themes'
 
 const view = (props: Partial<Parameters<typeof ThemeCardView>[0]> = {}): string =>
   renderToStaticMarkup(createElement(ThemeCardView, { theme: 'dark', systemDark: true, ready: true, error: null, onSelect: () => {}, ...props }))
+const esc = (s: string): string => s.replace(/'/g, '&#x27;')
 const count = (s: string, needle: string): number => s.split(needle).length - 1
 
 describe('ThemeCardView (slice 37a B11-B13)', () => {
@@ -16,7 +17,7 @@ describe('ThemeCardView (slice 37a B11-B13)', () => {
     expect(count(out, 'aria-pressed="false"')).toBe(THEMES.length - 1)
     expect(count(out, 'Follows macOS')).toBe(1)
     expect(out).toContain('Applies to the whole app, at once.')
-    const at = THEMES.map((t) => out.indexOf(`>${t.name}`))
+    const at = THEMES.map((t) => out.indexOf(`>${esc(t.name)}`))
     expect(at.every((n) => n > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     // The selected tile is the Dark one and carries the check.
@@ -33,5 +34,14 @@ describe('ThemeCardView (slice 37a B11-B13)', () => {
     const out = view({ systemDark: false })
     expect(out).toContain('--t-bg:#faf9f5') // Claude in a light macOS
     expect(out).toContain('--t-bg:#f7f8fa') // System in a light macOS
+  })
+
+  it('19. 37b: 13 tiles, and the tile of matrix carries its fontUi and bg', () => {
+    const out = view()
+    expect(count(out, 'class="theme-tile"')).toBe(13)
+    const matrix = out.slice(out.indexOf('>The Matrix') - 600, out.indexOf('>The Matrix'))
+    expect(matrix).toContain('--t-bg:#000a03')
+    expect(matrix).toContain('--t-font:Menlo, monospace')
+    expect(matrix).toContain('--t-accent:#00ff66')
   })
 })
