@@ -113,7 +113,7 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
     )
   }
   return (
-    <a href={href} rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
+    <a href={href} className="md-inert" rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
       {children}
     </a>
   )
