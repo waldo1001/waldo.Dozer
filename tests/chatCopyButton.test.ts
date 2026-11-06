@@ -1,0 +1,77 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { Markdown } from '../src/renderer/src/chat/Markdown'
+import { RunScriptContext, StreamingContext } from '../src/renderer/src/chat/runScript'
+
+const run = async (): Promise<{ ok: true }> => ({ ok: true })
+
+function html(text: string, opts: { run?: typeof run | null; streaming?: boolean } = {}): string {
+  const md = createElement(Markdown, { text })
+  const withStreaming = opts.streaming === undefined ? md : createElement(StreamingContext.Provider, { value: opts.streaming }, md)
+  const fn = opts.run === undefined ? run : opts.run
+  return renderToStaticMarkup(fn === null ? withStreaming : createElement(RunScriptContext.Provider, { value: fn }, withStreaming))
+}
+const count = (out: string, cls: string): number => out.split(`class="${cls}"`).length - 1
+/** The opening tag of the first button with this class. */
+const tag = (out: string, cls: string): string => out.match(new RegExp(`<button[^>]*class="${cls}"[^>]*>`))?.[0] ?? ''
+
+const WAIT = 'Wait until the message is complete'
+const BLOCKED = 'Copy (contains control or invisible characters)'
+
+describe('Copy button on code blocks (T11 to T21)', () => {
+  it('T11 a ts block with a Run provider has Copy and no Run', () => {
+    const out = html('```ts\nconst x = 1\n```')
+    expect(count(out, 'md-copy')).toBe(1)
+    expect(count(out, 'md-run')).toBe(0)
+    expect(out).toContain('title="Copy"')
+    expect(out).toContain('class="md-code"')
+  })
+  it('T12 a bash block with a provider has Copy before Run', () => {
+    const out = html('```bash\necho hi\n```')
+    expect(count(out, 'md-copy')).toBe(1)
+    expect(count(out, 'md-run')).toBe(1)
+    expect(out.indexOf('class="md-copy"')).toBeLessThan(out.indexOf('class="md-run"'))
+  })
+  it('T13 a bash block without a provider has Copy only', () => {
+    const out = html('```bash\necho hi\n```', { run: null })
+    expect(count(out, 'md-copy')).toBe(1)
+    expect(count(out, 'md-run')).toBe(0)
+  })
+  it('T14 an unlabelled block without a provider has Copy', () => {
+    expect(count(html('```\nls -la\n```', { run: null }), 'md-copy')).toBe(1)
+  })
+  it('T15 an empty bash block has neither Copy nor md-code', () => {
+    const out = html('```bash\n\n```')
+    expect(count(out, 'md-copy')).toBe(0)
+    expect(out).not.toContain('md-code')
+  })
+  it('T16 inline code has no Copy', () => {
+    expect(count(html('run `ls` now'), 'md-copy')).toBe(0)
+  })
+  it('T17 a block of only spaces keeps Copy', () => {
+    expect(count(html('```\n   \n```'), 'md-copy')).toBe(1)
+  })
+  it('T18 streaming disables Copy with the wait title', () => {
+    const out = html('```ts\nconst x = 1\n```', { streaming: true })
+    const button = tag(out, 'md-copy')
+    expect(button).toContain('disabled')
+    expect(button).toContain(`title="${WAIT}"`)
+  })
+  it('T19 a blocked character keeps Copy enabled with the blocked title', () => {
+    const out = html('```ts\nconst x = "‮"\n```')
+    const button = tag(out, 'md-copy')
+    expect(button).not.toContain('disabled')
+    expect(button).toContain(`title="${BLOCKED}"`)
+  })
+  it('T20 a blocked character disables Run but not Copy', () => {
+    const out = html('```bash\necho ‮ hi\n```')
+    expect(tag(out, 'md-run')).toContain('disabled')
+    expect(tag(out, 'md-copy')).not.toContain('disabled')
+  })
+  it('T21 the code stays outside the buttons', () => {
+    const out = html('```bash\necho hi\n```')
+    expect(out.indexOf('</pre>')).toBeGreaterThan(-1)
+    expect(out.indexOf('</pre>')).toBeLessThan(out.indexOf('class="md-actions"'))
+  })
+})

@@ -113,6 +113,9 @@
 .chat .assistant p:last-child {
   margin-bottom: 0;
 }
+.chat .assistant > .md-code:last-child > pre {
+  margin-bottom: 0;
+}
 .chat .assistant h1,
 .chat .assistant h2,
 .chat .assistant h3 {
@@ -204,6 +207,7 @@
   animation: chat-pulse 1.2s ease-in-out infinite;
 }
 .chat .assistant.streaming > pre:last-child::after,
+.chat .assistant.streaming > .md-code:last-child::after,
 .chat .assistant.streaming > .thinking:last-child::after {
   content: none;
 }
@@ -751,14 +755,19 @@
   color: var(--c-fg);
 }
 
-/* Slice 24b: Run button on shell code blocks. */
+/* Slice 24b: Run button on shell code blocks; slice 36: Copy button on every code block, in one group. */
 .chat .md-code {
   position: relative;
 }
-.chat .md-run {
+.chat .md-actions {
   position: absolute;
   top: 6px;
   right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat .md-run {
   padding: 2px 10px;
   border: 1px solid var(--c-line);
   border-radius: 6px;
@@ -768,11 +777,28 @@
   cursor: pointer;
   opacity: 0.75;
 }
+.chat .md-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  background: var(--c-bg);
+  color: var(--c-fg);
+  cursor: pointer;
+  opacity: 0.75;
+}
 .chat .md-code:hover .md-run,
-.chat .md-run:focus-visible {
+.chat .md-code:hover .md-copy,
+.chat .md-run:focus-visible,
+.chat .md-copy:focus-visible {
   opacity: 1;
 }
-.chat .md-run:disabled {
+.chat .md-run:disabled,
+.chat .md-copy:disabled {
   opacity: 0.4;
   cursor: default;
 }

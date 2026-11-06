@@ -6,6 +6,8 @@ import remarkGfm from 'remark-gfm'
 import { parsePathRef } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
 import { commandText, hasBlockedChars, isRunnableLang } from '../../../shared/runnable'
+import { CodeCopyButton } from './CodeCopyButton'
+import { copyTextOf } from './copyBlock'
 import { OpenPathContext } from './openPath'
 import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
 
@@ -17,35 +19,42 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
  * - images are not fetched (the app makes no network calls of its own, and CSP would block them);
  * - a Run button (slice 24b, decision 96) appears only on shell blocks of a live session; a click sends the visible block text to
  *   that session's terminal, never on render, never while the message streams;
+ * - a Copy button (slice 36) appears on every non-empty code block and writes to the clipboard only on a click, never on render;
  * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
  *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed).
  */
-/** A fenced block with a Run button (the context is set by `ChatPane` only for live sessions). */
-function RunnablePre({ node, children }: { node: unknown; children: React.ReactNode }): React.JSX.Element {
+/** A fenced block: a Copy button on every non-empty block, plus a Run button on shell blocks of a live session. */
+function CodeBlock({ node, children }: { node: unknown; children: React.ReactNode }): React.JSX.Element {
   const run = useContext(RunScriptContext)
   const streaming = useContext(StreamingContext)
   const [inFlight, setInFlight] = useState(false)
-  const block = run ? codeBlockOf(node) : null
-  const command = block && isRunnableLang(block.lang) ? commandText(block.lang, block.text) : ''
-  if (!run || !block || command.length === 0) return <pre>{children}</pre>
+  const block = codeBlockOf(node)
+  const copyText = block ? copyTextOf(block.text) : ''
+  if (!block || copyText.length === 0) return <pre>{children}</pre>
+  const command = run && isRunnableLang(block.lang) ? commandText(block.lang, block.text) : ''
   const blocked = hasBlockedChars(command)
   const title = streaming ? 'Wait until the message is complete' : blocked ? 'Contains control or invisible characters' : "Run in this session's terminal"
   return (
     <div className="md-code">
       <pre>{children}</pre>
-      <button
-        className="md-run"
-        title={title}
-        disabled={streaming || inFlight || blocked}
-        onClick={() => {
-          setInFlight(true)
-          void run(command)
-            .catch(() => undefined)
-            .finally(() => setInFlight(false))
-        }}
-      >
-        Run
-      </button>
+      <div className="md-actions">
+        <CodeCopyButton text={copyText} />
+        {run && command.length > 0 && (
+          <button
+            className="md-run"
+            title={title}
+            disabled={streaming || inFlight || blocked}
+            onClick={() => {
+              setInFlight(true)
+              void run(command)
+                .catch(() => undefined)
+                .finally(() => setInFlight(false))
+            }}
+          >
+            Run
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -119,7 +128,7 @@ function safeDecode(href: string): string {
 
 const components: Components = {
   pre({ node, children }) {
-    return <RunnablePre node={node}>{children}</RunnablePre>
+    return <CodeBlock node={node}>{children}</CodeBlock>
   },
   a({ node: _node, href, children }) {
     return <MdLink href={href}>{children}</MdLink>
