@@ -609,6 +609,8 @@ export interface ClaunesApi {
     /** Decision 135: refuses a file that runs when opened. */
     open(sessionId: SessionId, path: string): Promise<void>
     reveal(sessionId: SessionId, path: string): Promise<void>
+    /** Slice 47: opens the session's own project folder in VS Code. Main takes no path from the renderer. */
+    openInVsCode(sessionId: SessionId): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
   }

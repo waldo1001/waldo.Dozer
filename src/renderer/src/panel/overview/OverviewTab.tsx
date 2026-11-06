@@ -73,6 +73,16 @@ export function OverviewTab({ sessionId, projectPath, profileName, accountLabel,
               >
                 Reveal
               </button>
+              <button
+                className="po-button"
+                title="Open this folder in VS Code"
+                onClick={() => {
+                  setError(null)
+                  void api.files.openInVsCode(sessionId).catch((e) => setError(message(e)))
+                }}
+              >
+                VS Code
+              </button>
             </dd>
             {branch !== null && (
               <>

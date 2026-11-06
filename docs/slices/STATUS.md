@@ -64,4 +64,4 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 45b Plain chat: the renderer | done | `45-plain-chat.md`, after 45a: dialog, ⌘⇧N, Chats section, header, panel, Archive Resume. Mutation: drop the folder check in `chatsOf`. |
 | 45c Plain chat: continue on another account | done | `45-plain-chat.md`, after 45b: handover to an account. Manual M1 by waldo after landing, not blocking. |
 | 46 Keep the Mac awake | done | Released spec `46-keep-mac-awake.md` (decisions 345-357): a setting, on by default, that holds off idle sleep while a session or subagent works; released 30 s after everything is finished or waiting. Manual M1, M2 by waldo, not blocking. |
-| 47 Open the folder in VS Code | todo | Released spec `47-open-in-vscode.md` (decisions 358-365): a VS Code button next to Reveal in the Overview tab's Folder row. Manual M1 by waldo, not blocking. |
+| 47 Open the folder in VS Code | review (branch feat/loop-47) | Released spec `47-open-in-vscode.md` (decisions 358-365): a VS Code button next to Reveal in the Overview tab's Folder row. Manual M1 by waldo, not blocking. |

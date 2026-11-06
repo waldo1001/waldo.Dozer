@@ -19,6 +19,7 @@ export function filesHandlers(service: () => FilesService): ClaunesApi['files'] 
     read: async (sessionId, path) => service().read(parseId(sessionId, 'id'), parsePath(path)),
     open: async (sessionId, path) => service().open(parseId(sessionId, 'id'), parsePath(path)),
     reveal: async (sessionId, path) => service().reveal(parseId(sessionId, 'id'), parsePath(path)),
+    openInVsCode: async (sessionId) => service().openInVsCode(parseId(sessionId, 'id')),
     watch: async (sessionId, path) => service().watch(parseId(sessionId, 'id'), path === null ? null : parsePath(path))
   }
 }

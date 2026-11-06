@@ -30,6 +30,8 @@ export interface FilesServiceDeps {
   /** `CLAUNES_HOME` (decision 136 refuses its `accounts` folder). */
   claunesHome: string
   shell: FilesShell
+  /** Slice 47: launches VS Code on a folder; rejects with a text for the user. Optional, like `isChat`, so existing test deps stay valid. */
+  openFolderInVsCode?: (folder: string) => Promise<void>
   fs: typeof NodeFs
   /** `fs.watch` on a file. */
   watch: (path: string, onEvent: (eventType: string) => void) => WatchHandle
@@ -41,6 +43,8 @@ export interface FilesService {
   read(sessionId: SessionId, path: string): Promise<FilePreview>
   open(sessionId: SessionId, path: string): Promise<void>
   reveal(sessionId: SessionId, path: string): Promise<void>
+  /** Slice 47: opens the session's own project folder in VS Code (decisions 358-365). */
+  openInVsCode(sessionId: SessionId): Promise<void>
   watch(sessionId: SessionId, path: string | null): Promise<void>
   environment(sessionId: SessionId): Promise<SessionEnvironment>
   /** For quit: closes every watcher. */
@@ -339,6 +343,15 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       const { real } = await access(sessionId, path, true)
       if (!fs.existsSync(real)) throw new Error('That file no longer exists')
       deps.shell.showItemInFolder(real)
+    },
+
+    /** Slice 47: the path is always the session's own project path (the renderer sends none), through the same gate as `reveal` without the chat grants. */
+    async openInVsCode(sessionId) {
+      assertNotChat(sessionId)
+      const { real } = await access(sessionId, sessionOf(sessionId).projectPath, false)
+      if (!statOf(real)?.isDirectory()) throw new Error('That folder no longer exists')
+      if (!deps.openFolderInVsCode) throw new Error('VS Code could not be opened.')
+      await deps.openFolderInVsCode(real)
     },
 
     async watch(sessionId, path) {

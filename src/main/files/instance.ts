@@ -8,6 +8,7 @@ import { isChatPath } from '../../shared/chat'
 import { chatFolder } from '../sessions/chat'
 import { sessionManager } from '../sessions/singleton'
 import { createFilesService, type FilesService } from './service'
+import { openFolderInVsCode } from './vscode'
 
 let service: FilesService | undefined
 
@@ -20,6 +21,7 @@ export function filesService(): FilesService {
     home: homedir(),
     claunesHome: paths.home(),
     shell,
+    openFolderInVsCode: (folder) => openFolderInVsCode(folder),
     fs,
     watch: (path, onEvent) => fs.watch(path, { persistent: false }, (eventType) => onEvent(eventType)),
     emit: (sessionId, path, deleted) => emitEvent(() => BrowserWindow.getAllWindows(), 'files:changed', { sessionId, path, deleted })

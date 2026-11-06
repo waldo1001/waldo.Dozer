@@ -9,6 +9,7 @@ function setup() {
     read: vi.fn(async () => ({ kind: 'none' })),
     open: vi.fn(async () => undefined),
     reveal: vi.fn(async () => undefined),
+    openInVsCode: vi.fn(async () => undefined),
     watch: vi.fn(async () => undefined),
     environment: vi.fn(async () => ({ projectPath: '/p', branch: null }))
   }
@@ -31,6 +32,8 @@ describe('files IPC', () => {
     ['read', ['s1', 'a\0b']],
     ['open', ['s1', null]],
     ['reveal', ['s1', undefined]],
+    ['openInVsCode', ['']],
+    ['openInVsCode', [7]],
     ['watch', ['s1', 5]],
     ['watch', ['s1', '']]
   ] as const)('%s(%j) throws before reaching the service', async (method, args) => {
@@ -44,10 +47,12 @@ describe('files IPC', () => {
     await handlers.read('s1', '~/x')
     await handlers.open('s1', './y')
     await handlers.reveal('s1', '/p')
+    await handlers.openInVsCode('s1')
     await handlers.watch('s1', '/p/a.ts')
     await handlers.watch('s1', null)
     expect(service.list).toHaveBeenCalledWith('s1', '/p')
     expect(service.read).toHaveBeenCalledWith('s1', '~/x')
+    expect(service.openInVsCode).toHaveBeenCalledWith('s1')
     expect(service.watch).toHaveBeenNthCalledWith(2, 's1', null)
   })
   it('panel.environment validates the id', async () => {
