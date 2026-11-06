@@ -3,7 +3,7 @@ slice: 45
 title: Plain chat on any account
 parts: 45a, 45b, 45c
 depends: 14c, 17c, 19c, 21b, 22, 24b, 33, 42b
-owns.45a: src/main/sessions/chat.ts, src/shared/chat.ts, scripts/probe-chat-options.ts, tests/chatFolder.test.ts, tests/chatSetupOptions.test.ts, tests/chatManager.test.ts, tests/chatAttachments.test.ts, tests/chatGuards.test.ts
+owns.45a: src/main/sessions/chat.ts, src/shared/chat.ts, scripts/probe-chat-options.ts, tests/chatFolder.test.ts, tests/chatSetupOptions.test.ts, tests/chatManager.test.ts, tests/chatInlineAttachments.test.ts, tests/chatGuards.test.ts
 edits.45a: src/main/platform/paths.ts, src/main/setups/options.ts, src/main/sessions/manager.ts, src/main/sessions/attachments.ts, src/main/sessions/validate.ts, src/main/ipc/sessions.ts, src/main/overview/titles.ts, src/main/terminal/service.ts, src/main/terminal/instance.ts, src/main/files/service.ts, src/main/files/instance.ts, src/main/spaces/buildSpaces.ts, src/main/spaces/service.ts, src/main/spaces/instance.ts, tests/spacesBuild.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
 owns.45b: src/renderer/src/chats/**, tests/chatsModel.test.ts, tests/chatsResume.test.ts, tests/chatsShortcut.test.ts
 edits.45b: src/renderer/src/overview/OverviewProvider.tsx, src/renderer/src/overview/shortcuts.ts, src/renderer/src/overview/Slots.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/overview/NeedsMe.tsx, src/renderer/src/overview/QuickSwitcher.tsx, src/renderer/src/shell/sidebarSections.ts, src/renderer/src/spaces/SpacesSection.tsx, src/renderer/src/panel/RightPanel.tsx, src/renderer/src/panel/overview/OverviewTab.tsx, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/Composer.tsx, src/renderer/src/chat/pickers/useModels.ts, src/renderer/src/workspace/SpaceWorkspace.tsx, src/renderer/src/workspace/TabStrip.tsx, src/renderer/src/workspace/WorkspaceProvider.tsx, src/renderer/src/archive/ArchiveBrowser.tsx, src/renderer/src/archive/model.ts, tests/archiveBrowser.model.test.ts, tests/panelFrame.test.ts, README.md, docs/slices/STATUS.md, docs/slices/README.md
@@ -219,8 +219,8 @@ Followed: 5, 16, 20, 23, 25, 38, 62, 63, 65, 76, 78, 79, 80, 90, 92, 112, 134. R
 - `tests/chatManager.test.ts`: `commands(id, true)` answers `ready` with `[]` and starts no run; `setPermissionMode` rejects `A chat always asks before connector actions.`
 - `tests/chatManager.test.ts`: an auth error message: `onAuthFailure` gets the account id, the notice says `this account`.
 - `tests/chatManager.test.ts`: `TitleService` with `profileId ''` and a fake SDK: `getProfile` is not called and the title is applied.
-- `tests/chatAttachments.test.ts`: `buildUserMessage` with `inlineOnly`, a zip by path and text: no `Attached file:` line, one skipped reason with the literal text.
-- `tests/chatAttachments.test.ts`: `inlineOnly`, empty text, only a zip: rejects with `None of these files…`; a PNG with `inlineOnly` still gives an image block.
+- `tests/chatInlineAttachments.test.ts`: `buildUserMessage` with `inlineOnly`, a zip by path and text: no `Attached file:` line, one skipped reason with the literal text.
+- `tests/chatInlineAttachments.test.ts`: `inlineOnly`, empty text, only a zip: rejects with `None of these files…`; a PNG with `inlineOnly` still gives an image block.
 - `tests/chatGuards.test.ts`: terminal service with a chat summary: `attach` rejects `A chat has no terminal.`; a regular summary passes the gate.
 - `tests/chatGuards.test.ts`: files service with a chat summary: `list`, `read`, `open`, `reveal`, `watch` reject `A chat has no files.`
 - `tests/spacesBuild.test.ts`: `buildSpaces` with sessions and a projects row in the chat folder and `isChat`: no space for it; another folder is unaffected.
@@ -305,7 +305,7 @@ Record the answers in `docs/SDK-FACTS.md`.
 
 ## Files
 
-**45a owns:** `src/main/sessions/chat.ts`, `src/shared/chat.ts`, `scripts/probe-chat-options.ts`, `tests/chat{Folder,SetupOptions,Manager,Attachments,Guards}.test.ts`. **Edits, one concern each:** `paths.ts` (one line), `setups/options.ts` (`purpose`), `sessions/manager.ts` (`startChat`, `launch`, `commands`, `setPermissionMode`, `reportAuthFailure`, `chatModels`), `attachments.ts` (option), `validate.ts` (parser), `ipc/sessions.ts` (three handlers), `overview/titles.ts` (no profile), `terminal/{service,instance}.ts`, `files/{service,instance}.ts`, `spaces/{buildSpaces,service,instance}.ts`, `tests/spacesBuild.test.ts`.
+**45a owns:** `src/main/sessions/chat.ts`, `src/shared/chat.ts`, `scripts/probe-chat-options.ts`, `tests/chat{Folder,SetupOptions,Manager,InlineAttachments,Guards}.test.ts`. **Edits, one concern each:** `paths.ts` (one line), `setups/options.ts` (`purpose`), `sessions/manager.ts` (`startChat`, `launch`, `commands`, `setPermissionMode`, `reportAuthFailure`, `chatModels`), `attachments.ts` (option), `validate.ts` (parser), `ipc/sessions.ts` (three handlers), `overview/titles.ts` (no profile), `terminal/{service,instance}.ts`, `files/{service,instance}.ts`, `spaces/{buildSpaces,service,instance}.ts`, `tests/spacesBuild.test.ts`.
 
 **45b owns:** `src/renderer/src/chats/**` (`ChatsSection.tsx`, `NewChatDialog.tsx`, `model.ts`, `chats.css`), `tests/chats{Model,Resume,Shortcut}.test.ts`. **Edits:** see the frontmatter; each per the matching B rule.
 

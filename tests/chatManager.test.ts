@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { paths } from '../src/main/platform/paths'
-import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS } from '../src/main/sessions/chat'
+import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from '../src/main/sessions/chat'
 import { parseNewChatRequest } from '../src/main/sessions/validate'
 import { TitleService } from '../src/main/overview/titles'
 import { fallbackModelList } from '../src/shared/models'
@@ -85,6 +85,48 @@ describe('startChat (B3)', () => {
     const h = chatHarness()
     await expect(h.manager.start({ profileId: 'p1', projectPath: h.chat, firstMessage: 'x' })).rejects.toThrow('This folder belongs to chats. Start a chat instead.')
     expect(h.runs).toHaveLength(0)
+  })
+})
+
+describe('the chat boundary fails closed', () => {
+  const UNAVAILABLE = 'Chats are unavailable: the chat folder could not be made.'
+  /** A home whose chat-cwd is a regular file, so the folder cannot be made. */
+  const brokenFolder = (): (() => string) => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatmgr-broken-')))
+    writeFileSync(join(home, 'chat-cwd'), 'not a folder')
+    return () => chatFolder({ CLAUNES_HOME: home })
+  }
+
+  it('startChat rejects and saves nothing when the chat folder cannot be made', async () => {
+    const h = chatHarness({ chatFolder: brokenFolder() })
+    await expect(h.manager.startChat({ accountId: 'a1' })).rejects.toThrow(UNAVAILABLE)
+    await expect(h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })).rejects.toThrow(UNAVAILABLE)
+    await expect(h.manager.startChat({ accountId: 'a1', firstMessage: 'hi', resumeSessionId: '44444444-4444-4444-8444-444444444444' })).rejects.toThrow(UNAVAILABLE)
+    expect(h.repository.list()).toEqual([])
+    expect(h.runs).toHaveLength(0)
+  })
+
+  it('a stored chat can never reach the profile-gone bare setup: without its folder a send is refused and no process starts', async () => {
+    const h = chatHarness({ chatFolder: brokenFolder() })
+    h.repository.upsert(summary({ id: '55555555-5555-4555-8555-555555555555', profileId: '', accountId: 'a1', projectPath: '/somewhere/chat-cwd', status: 'idle' }))
+    await expect(h.manager.send('55555555-5555-4555-8555-555555555555', 'hello')).rejects.toThrow(UNAVAILABLE)
+    expect(h.runs).toHaveLength(0)
+  })
+
+  it('a session with no profile that is not in the chat folder is refused too', async () => {
+    const h = chatHarness()
+    h.repository.upsert(summary({ id: '66666666-6666-4666-8666-666666666666', profileId: '', accountId: 'a1', projectPath: '/work/alpha', status: 'idle' }))
+    await expect(h.manager.send('66666666-6666-4666-8666-666666666666', 'hello')).rejects.toThrow(UNAVAILABLE)
+    expect(h.runs).toHaveLength(0)
+  })
+
+  it('a symlink to the chat folder is the chat folder: a regular start is refused', async () => {
+    const h = chatHarness()
+    const link = join(mkdtempSync(join(tmpdir(), 'claunes-chatmgr-link-')), 'looks-innocent')
+    symlinkSync(h.chat, link)
+    await expect(h.manager.start({ profileId: 'p1', projectPath: link, firstMessage: 'x' })).rejects.toThrow('This folder belongs to chats. Start a chat instead.')
+    expect(h.runs).toHaveLength(0)
+    expect(h.repository.list()).toEqual([])
   })
 })
 

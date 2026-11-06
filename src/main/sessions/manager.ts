@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -261,7 +262,14 @@ export class SessionManager {
   // ---- commands ----
 
   async start(request: NewSessionRequest): Promise<SessionSummary> {
-    if (isChatPath(request.projectPath, this.chatFolderPath())) throw new Error('This folder belongs to chats. Start a chat instead.')
+    // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
+    let requested = request.projectPath
+    try {
+      requested = realpathSync(requested)
+    } catch {
+      // a folder that does not exist keeps the path as given
+    }
+    if (isChatPath(requested, this.chatFolderPath())) throw new Error('This folder belongs to chats. Start a chat instead.')
     const profile = this.deps.getProfile(request.profileId)
     // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
     // under the account that owns the transcript (the stored summary, else the request, else the profile's account).
@@ -302,8 +310,9 @@ export class SessionManager {
    * checked here, as for a session; a failing turn reports it (B8).
    */
   async startChat(request: NewChatRequest): Promise<SessionSummary> {
+    const folder = this.requireChatFolder() // fail closed: no chat is saved without its folder
     const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
-    if (stored && !this.isChat(stored)) throw new Error('That session is not a chat.')
+    if (stored && !isChatPath(stored.projectPath, folder)) throw new Error('That session is not a chat.')
     const account = this.accountForChat(stored?.accountId ?? request.accountId)
     const empty = request.firstMessage === undefined
     if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
@@ -313,7 +322,7 @@ export class SessionManager {
       id,
       profileId: '', // the in-memory form of "no profile" (stored as NULL)
       accountId: account.id,
-      projectPath: this.chatFolderPath(),
+      projectPath: folder,
       title: empty ? CHAT_TITLE : firstMessageTitle(request.firstMessage ?? '') || CHAT_TITLE,
       titleSource: 'first_message',
       origin: 'claunes',
@@ -876,7 +885,18 @@ export class SessionManager {
     return account
   }
 
-  /** B2: the real path of the chat folder; '' (nothing is a chat) when it cannot be made. */
+  /** The chat folder for starting a chat: throws when it cannot be made, so a chat is never saved with another folder. */
+  private requireChatFolder(): string {
+    try {
+      const folder = (this.deps.chatFolder ?? chatFolder)()
+      if (folder !== '') return folder
+    } catch (error) {
+      log('warn', 'sessions', 'chat folder unavailable', { error: String(error) })
+    }
+    throw new Error('Chats are unavailable: the chat folder could not be made.')
+  }
+
+  /** B2: the real path of the chat folder; '' (nothing is a chat) when it cannot be made. Only for the read-only `isChat` checks. */
   private chatFolderPath(): string {
     try {
       return (this.deps.chatFolder ?? chatFolder)()
@@ -894,6 +914,8 @@ export class SessionManager {
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
     const chat = this.isChat(summary)
+    // A session without a profile is a chat or nothing: never the profile-gone path, which would start every built-in tool.
+    if (!chat && summary.profileId === '') throw new Error('Chats are unavailable: the chat folder could not be made.')
     // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b). A chat has none.
     let profile: Profile | undefined
     let profileGone = false
