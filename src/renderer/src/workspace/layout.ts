@@ -157,6 +157,27 @@ export function visibleSessions(layout: SpaceLayout, width: number): SessionId[]
   return ids.filter((id): id is SessionId => id !== null)
 }
 
+/** Whether a session is in a pane that is rendered (the same rule as `visibleSessions`). */
+export function isOnScreen(layout: SpaceLayout, id: SessionId, width: number): boolean {
+  return visibleSessions(layout, width).includes(id)
+}
+
+/** B3: `active` is the focused pane's session; `shown` is the other pane's, only while two panes are rendered (below 720 px it is off screen). */
+export function tabMark(layout: SpaceLayout, id: SessionId, width: number): 'active' | 'shown' | 'plain' {
+  if (id === layout.panes[layout.focused]) return 'active'
+  if (splitVisible(layout, width) && id === layout.panes[layout.focused === 0 ? 1 : 0]) return 'shown'
+  return 'plain'
+}
+
+/** B3 menu: is "Show on the left/right" a no-op or impossible right now, and why (a title for the disabled right item). */
+export function showOnState(layout: SpaceLayout, id: SessionId, tabCount: number, width: number, pane: PaneIndex): { disabled: boolean; title?: string } {
+  const rendered = splitVisible(layout, width)
+  if (pane === 0) return { disabled: layout.panes[0] === id && (rendered || layout.focused === 0) }
+  if (tabCount < 2) return { disabled: true, title: 'Needs two live sessions' }
+  if (width < MIN_SPLIT_WIDTH) return { disabled: true, title: 'Window too narrow for two panes' }
+  return { disabled: rendered && layout.panes[1] === id }
+}
+
 function parseLayout(value: unknown): SpaceLayout | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
   const r = value as Record<string, unknown>

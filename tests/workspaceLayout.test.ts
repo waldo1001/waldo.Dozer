@@ -6,6 +6,7 @@ import {
   EMPTY_STATE,
   focusPane,
   focusSession,
+  isOnScreen,
   isTab,
   layoutOf,
   MAX_REMEMBERED_SPACES,
@@ -18,8 +19,10 @@ import {
   routeTarget,
   serializeWorkspaceState,
   showInPane,
+  showOnState,
   splitVisible,
   stepTab,
+  tabMark,
   tabsOf,
   toggleSplit,
   visibleSessions,
@@ -283,5 +286,49 @@ describe('routeTarget (T21)', () => {
   it('an import and an unknown id', () => {
     expect(routeTarget({ kind: 'session', sessionId: 'i1' }, list, [])).toEqual({ kind: 'single', sessionId: 'i1' })
     expect(routeTarget({ kind: 'session', sessionId: 'nope' }, list, [])).toEqual({ kind: 'missing' })
+  })
+})
+
+describe('tabMark (round 1: the strip follows what is rendered)', () => {
+  const split = layout({ panes: ['x', 'y'], split: true, focused: 0 })
+  it('the other pane session is shown only while two panes are rendered', () => {
+    expect(tabMark(split, 'x', 800)).toBe('active')
+    expect(tabMark(split, 'y', 800)).toBe('shown')
+    expect(tabMark(split, 'y', 719)).toBe('plain')
+    expect(tabMark(split, 'z', 800)).toBe('plain')
+  })
+  it('the focused pane session is active also below the split width', () => {
+    expect(tabMark(layout({ panes: ['x', 'y'], split: true, focused: 1 }), 'y', 600)).toBe('active')
+  })
+})
+
+describe('showOnState (round 1: the tab menu follows what is rendered)', () => {
+  const split = layout({ panes: ['x', 'y'], split: true, focused: 0 })
+  it('is disabled for the pane that already shows the session', () => {
+    expect(showOnState(split, 'x', 3, 800, 0).disabled).toBe(true)
+    expect(showOnState(split, 'y', 3, 800, 1).disabled).toBe(true)
+    expect(showOnState(split, 'z', 3, 800, 0).disabled).toBe(false)
+    expect(showOnState(split, 'z', 3, 800, 1).disabled).toBe(false)
+  })
+  it('the right pane needs two sessions and room for two panes', () => {
+    const one = layout({ panes: ['x', null] })
+    expect(showOnState(one, 'x', 1, 800, 1)).toEqual({ disabled: true, title: 'Needs two live sessions' })
+    expect(showOnState(one, 'y', 2, 719, 1)).toEqual({ disabled: true, title: 'Window too narrow for two panes' })
+    expect(showOnState(split, 'z', 3, 719, 1)).toEqual({ disabled: true, title: 'Window too narrow for two panes' })
+    expect(showOnState(one, 'y', 2, 800, 1).disabled).toBe(false)
+  })
+  it('below the split width the left pane is the focused one only', () => {
+    expect(showOnState(split, 'x', 3, 600, 0).disabled).toBe(true)
+    expect(showOnState(layout({ panes: ['x', 'y'], split: true, focused: 1 }), 'x', 3, 600, 0).disabled).toBe(false)
+  })
+})
+
+describe('isOnScreen (round 1: where a failed Mark done is reported)', () => {
+  it('true for a session of a rendered pane', () => {
+    const split = layout({ panes: ['x', 'y'], split: true })
+    expect(isOnScreen(split, 'y', 800)).toBe(true)
+    expect(isOnScreen(split, 'y', 600)).toBe(false)
+    expect(isOnScreen(split, 'x', 600)).toBe(true)
+    expect(isOnScreen(split, 'z', 800)).toBe(false)
   })
 })

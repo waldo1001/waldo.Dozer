@@ -66,9 +66,9 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
   const visibleIfOpened = useCallback((): boolean => panelVisible(true, latest.current.state.width, latest.current.viewWidth), [])
 
   useEffect(() => {
-    // Slice 21b: with two panes only the one that owns the shortcuts (the focused pane) listens.
-    if (!enabled || !shortcutsActive) return
+    if (!enabled) return
     const onKey = (e: KeyboardEvent): void => {
+      // Slice 21b: with two panes only the one that owns the shortcuts (the focused pane) toggles; every pane's listener asks the same gate.
       if (!panelKeyToggles(e, shortcutsActive)) return
       e.preventDefault()
       toggle()

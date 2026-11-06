@@ -236,6 +236,7 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - Tabs, split, widths and the last folder are remembered across restarts (`localStorage` key `claunes.workspaces`, nothing in
   `~/.claunes`); the app reopens the last folder on its session. Both panes count as "viewed" for notifications while the window is focused.
 - Try it: start two sessions in one folder, click the folder name, press Split, send a message in each pane, then press Ctrl+Tab.
+- Check on a Belgian or French AZERTY Mac layout: Cmd+Shift+[ / ] and Cmd+\ need Alt there, so `event.key` may not match and the shortcut may not fire. Ctrl+Tab is the fallback for tabs; Cmd+Shift+D and the Panel button still work.
 
 ## Fold the sidebar, filter Spaces by account or profile (slice 23, decision 92)
 

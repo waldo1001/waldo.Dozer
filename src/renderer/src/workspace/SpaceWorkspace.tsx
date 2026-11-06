@@ -8,6 +8,7 @@ import { preselectProfileOf } from '../spaces/model'
 import {
   clampRatio,
   focusSession,
+  isOnScreen,
   MIN_SPLIT_WIDTH,
   normalizePath,
   openInPane,
@@ -31,7 +32,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   const rootRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [dragRatio, setDragRatio] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [doneError, setDoneError] = useState<{ id: SessionId; text: string } | null>(null)
 
   useLayoutEffect(() => {
     const el = rootRef.current
@@ -106,11 +107,12 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
     (id: SessionId): void => {
       api.sessions.markDone(id).catch((e: unknown) => {
         const text = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
-        if (layout.panes.includes(id)) setError(text)
+        // B4: into the pane's own .sv-error when the session is on screen, else the log.
+        if (isOnScreen(layout, id, width)) setDoneError({ id, text })
         else console.warn('markDone failed', text)
       })
     },
-    [layout.panes]
+    [layout, width]
   )
 
   const focusPaneOf = (pane: PaneIndex): void => {
@@ -142,6 +144,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   const splitDisabledReason = layout.split ? null : tabs.length < 2 ? 'Needs two live sessions' : width < MIN_SPLIT_WIDTH ? 'Window too narrow for two panes' : null
   const ratio = dragRatio ?? layout.ratio
   const summaryOf = (id: SessionId | null) => (id === null ? undefined : tabs.find((s) => s.id === id))
+  const errorOf = (id: SessionId): string | null => (doneError !== null && doneError.id === id ? doneError.text : null)
   const left = summaryOf(layout.panes[0])
   const right = summaryOf(layout.panes[1])
   const single = summaryOf(focusedId)
@@ -178,15 +181,15 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   } else if (splitOn && left && right) {
     body = (
       <div className="ws-panes split" style={{ gridTemplateColumns: `minmax(0, ${ratio}fr) 6px minmax(0, ${1 - ratio}fr)` }}>
-        <Pane pane={0} summary={left} focused={layout.focused === 0} onFocus={() => focusPaneOf(0)} />
+        <Pane pane={0} summary={left} focused={layout.focused === 0} onFocus={() => focusPaneOf(0)} error={errorOf(left.id)} onDismissError={() => setDoneError(null)} />
         <div className="ws-divider" role="separator" aria-orientation="vertical" aria-label="Resize panes" onPointerDown={startDrag} />
-        <Pane pane={1} summary={right} focused={layout.focused === 1} onFocus={() => focusPaneOf(1)} />
+        <Pane pane={1} summary={right} focused={layout.focused === 1} onFocus={() => focusPaneOf(1)} error={errorOf(right.id)} onDismissError={() => setDoneError(null)} />
       </div>
     )
   } else if (single) {
     body = (
       <div className="ws-panes">
-        <Pane pane={layout.focused} summary={single} focused onFocus={() => undefined} />
+        <Pane pane={layout.focused} summary={single} focused onFocus={() => undefined} error={errorOf(single.id)} onDismissError={() => setDoneError(null)} />
       </div>
     )
   } else {
@@ -199,6 +202,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         tabs={tabs}
         layout={layout}
         name={name}
+        width={width}
         splitDisabledReason={splitDisabledReason}
         onSelect={(id) => update(path, (l) => showInPane(l, id, l.focused, tabIds))}
         onOpenIn={(id, pane) => update(path, (l) => openInPane(l, id, pane, tabIds))}
@@ -206,11 +210,6 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         onNew={newSession}
         onToggleSplit={() => update(path, (l) => toggleSplit(l, tabIds))}
       />
-      {error && (
-        <div className="sv-error ws-error" role="alert" onClick={() => setError(null)}>
-          {error}
-        </div>
-      )}
       {body}
     </div>
   )

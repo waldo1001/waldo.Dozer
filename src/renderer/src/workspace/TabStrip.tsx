@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SessionId, SessionSummary } from '../../../shared/contracts'
 import { statusBadge } from '../overview/sessionTree'
-import type { PaneIndex, SpaceLayout } from './layout'
+import { showOnState, tabMark, type PaneIndex, type SpaceLayout } from './layout'
 
 /** The statuses a session can be marked done from (the same rule as the Done button of `SessionView`). */
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
@@ -11,6 +11,8 @@ interface TabStripProps {
   tabs: SessionSummary[]
   layout: SpaceLayout
   name: string
+  /** The measured workspace width: the strip shows what is rendered (below 720 px the other pane is off screen). */
+  width: number
   splitDisabledReason: string | null
   onSelect(id: SessionId): void
   onOpenIn(id: SessionId, pane: PaneIndex): void
@@ -20,7 +22,7 @@ interface TabStripProps {
 }
 
 /** B2-B4, B6: the tab strip of a space, with the + and Split buttons at its end. */
-export function TabStrip({ tabs, layout, name, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, onToggleSplit }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, onToggleSplit }: TabStripProps): React.JSX.Element {
   const [menuFor, setMenuFor] = useState<SessionId | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const focusedId = layout.panes[layout.focused]
@@ -45,18 +47,17 @@ export function TabStrip({ tabs, layout, name, splitDisabledReason, onSelect, on
     }
   }, [menuFor])
 
-  const shownId = layout.split ? layout.panes[layout.focused === 0 ? 1 : 0] : null
-
   return (
     <div className="ws-strip-row">
       <div className="ws-strip" role="tablist" ref={listRef}>
         {tabs.map((s) => {
-          const active = s.id === focusedId
-          const shown = !active && s.id === shownId
+          const mark = tabMark(layout, s.id, width)
+          const active = mark === 'active'
+          const shown = mark === 'shown'
           const title = s.title || 'Untitled'
           const canDone = DONE_FROM.has(s.status)
-          const onLeft = layout.panes[0] === s.id
-          const onRight = layout.split && layout.panes[1] === s.id
+          const showLeft = showOnState(layout, s.id, tabs.length, width, 0)
+          const showRight = showOnState(layout, s.id, tabs.length, width, 1)
           return (
             <div
               key={s.id}
@@ -83,7 +84,7 @@ export function TabStrip({ tabs, layout, name, splitDisabledReason, onSelect, on
                 <div className="ws-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
                   <button
                     role="menuitem"
-                    disabled={onLeft}
+                    disabled={showLeft.disabled}
                     onClick={() => {
                       setMenuFor(null)
                       onOpenIn(s.id, 0)
@@ -93,8 +94,8 @@ export function TabStrip({ tabs, layout, name, splitDisabledReason, onSelect, on
                   </button>
                   <button
                     role="menuitem"
-                    disabled={onRight || (!layout.split && tabs.length < 2)}
-                    title={!layout.split && tabs.length < 2 ? 'Needs two live sessions' : undefined}
+                    disabled={showRight.disabled}
+                    title={showRight.title}
                     onClick={() => {
                       setMenuFor(null)
                       onOpenIn(s.id, 1)

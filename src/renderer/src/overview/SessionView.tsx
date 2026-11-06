@@ -23,12 +23,15 @@ export interface SessionViewProps {
   account: Account | undefined
   /** Slice 21b (B10): false in the unfocused pane of a split, so only one composer and one panel own Cmd+Shift+A, Cmd+\ and autofocus. */
   shortcutsActive?: boolean
+  /** Slice 21b (B4): a failure the workspace could not show itself (Mark done from the tab strip), shown in this view's `.sv-error`. */
+  externalError?: string | null
+  onDismissExternalError?: () => void
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
-export function SessionView({ summary, profile, account, shortcutsActive = true }: SessionViewProps): React.JSX.Element {
+export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
   const id = summary.id
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -166,9 +169,16 @@ export function SessionView({ summary, profile, account, shortcutsActive = true 
           </button>
         </div>
       )}
-      {error && (
-        <div className="sv-error" role="alert" onClick={() => setError(null)}>
-          {error}
+      {(error ?? externalError) && (
+        <div
+          className="sv-error"
+          role="alert"
+          onClick={() => {
+            setError(null)
+            onDismissExternalError?.()
+          }}
+        >
+          {error ?? externalError}
         </div>
       )}
       <div className="sv-body">
