@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { useAccountUsage } from '../chat/useAccountUsage'
-import { visibleUsage } from '../chat/usageBand'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
@@ -13,6 +12,9 @@ import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
+import { UsagePanelButton } from '../usage/UsagePanelButton'
+import { UsageSection } from '../usage/UsageSection'
+import { figures } from '../usage/usageModel'
 import { useOverview } from './OverviewProvider'
 import { projectName, statusBadge } from './sessionTree'
 
@@ -45,8 +47,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
   const models = useModels(summary.profileId, summary.turns)
-  // Slice 27: the account's plan limits, shown only while this session's own process runs.
-  const usage = visibleUsage(useAccountUsage(summary.accountId ?? null), id)
+  // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
+  const usage = figures(useAccountUsage(summary.accountId ?? null))
 
   useEffect(() => {
     // Events that reach the renderer before the snapshot's answer were emitted before the snapshot was taken (one ordered
@@ -156,9 +158,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           Done
         </button>
         {hasTerminal && (
-          <button className="ov-button" aria-pressed={panel.state.open} title="Show or hide the panel (⌘\)" onClick={panel.toggle}>
-            Panel
-          </button>
+          <UsagePanelButton usage={usage} pressed={panel.state.open} panelVisible={panel.visible} onToggle={panel.toggle} />
         )}
       </header>
       {summary.usageLimit && summary.status !== 'done' && (
@@ -190,7 +190,6 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
-            usage={usage}
             onSend={(text, attachments) => api.sessions.send(id, text, attachments)}
             onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
             onStop={() => void api.sessions.stop(id).catch(report)}
@@ -198,7 +197,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           />
         </div>
         {hasTerminal && panel.visible && (
-          <RightPanel controller={panel}>
+          <RightPanel controller={panel} usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}>
             <TerminalView
               key={id}
               sessionId={id}

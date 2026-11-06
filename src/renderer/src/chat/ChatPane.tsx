@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import type { AccountUsage, ChatEvent, PermissionAnswer, TerminalRunResult } from '../../../shared/contracts'
+import type { ChatEvent, PermissionAnswer, TerminalRunResult } from '../../../shared/contracts'
 import { Composer } from './Composer'
 import type { SendFn } from './drafts'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
 import { RunScriptContext } from './runScript'
-import { UsageBand } from './UsageBandView'
 import { useAttachments } from './useAttachments'
 import './highlight.css'
 import './chat.css'
@@ -23,7 +22,6 @@ export interface ChatPaneProps {
   composerPlaceholder?: string
   autoFocusComposer?: boolean
   /** Slice 27: the plan limits of this session's account; shown above the composer. */
-  usage?: AccountUsage | null
   /** Slice 24b: runs a shell block in this session's terminal. Only SessionView passes it, so replay and fixtures show no Run. */
   onRunScript?: (text: string) => Promise<TerminalRunResult>
   /** Slice 21b: false in the unfocused pane of a split; the composer then registers no Cmd+Shift+A (default true). */
@@ -43,7 +41,6 @@ export function ChatPane({
   readOnly = false,
   composerPlaceholder,
   autoFocusComposer,
-  usage,
   onRunScript,
   shortcutsActive
 }: ChatPaneProps): React.JSX.Element {
@@ -75,7 +72,6 @@ export function ChatPane({
         {!readOnly && (
           <div className="chat-footer">
             <div className="chat-column">
-              {usage && <UsageBand usage={usage} />}
               <Composer
                 draftKey={draftKey}
                 status={view.status}

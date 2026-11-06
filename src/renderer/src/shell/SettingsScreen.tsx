@@ -42,7 +42,7 @@ function UsageMeterCard(): React.JSX.Element {
       <div className="card-head">
         <div>
           <h3>Usage meter</h3>
-          <p className="muted small">Shows the 5-hour, weekly and per-model limits of the session&apos;s account above the message box. Off: no band and no usage requests.</p>
+          <p className="muted small">Shows the 5-hour, weekly and per-model limits of the session&apos;s account in the right panel. Off: no usage section and no usage requests.</p>
         </div>
       </div>
       <label>

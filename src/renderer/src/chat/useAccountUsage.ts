@@ -24,7 +24,7 @@ export function useAccountUsage(accountId: AccountId | null): AccountUsage | nul
         if (current && !eventSeen) setUsage(answer)
       })
       .catch(() => {
-        // No figures: no band.
+        // No figures: nothing to show.
       })
     return () => {
       current = false

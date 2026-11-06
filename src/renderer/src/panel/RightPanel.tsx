@@ -83,10 +83,12 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
 interface RightPanelProps {
   controller: PanelController
   children: React.ReactNode
+  /** Slice 33: the usage block, pinned under the tab body. */
+  usage?: React.ReactNode
 }
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (one tab, `Terminal`) and the body. */
-export function RightPanel({ controller, children }: RightPanelProps): React.JSX.Element {
+export function RightPanel({ controller, children, usage }: RightPanelProps): React.JSX.Element {
   const { state, setWidth } = controller
   const widthRef = useRef(state.width)
   widthRef.current = state.width
@@ -117,6 +119,7 @@ export function RightPanel({ controller, children }: RightPanelProps): React.JSX
         </button>
       </div>
       <div className="panel-body">{children}</div>
+      {usage}
     </aside>
   )
 }

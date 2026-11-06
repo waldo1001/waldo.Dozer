@@ -1,0 +1,19 @@
+.usage-section { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--bg); font-size: 12px; }
+.usage-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 0; border: 0; background: none; color: var(--text); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.usage-caret { flex: none; width: 10px; color: var(--muted); font-weight: 400; }
+.usage-title { flex: none; }
+.usage-account { margin-left: auto; min-width: 0; overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.usage-summary { display: inline-flex; align-items: center; margin-left: auto; color: var(--text); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.usage-row { --usage-fill: var(--muted); }
+.usage-row.tone-warn { --usage-fill: var(--warn); }
+.usage-row.tone-failed { --usage-fill: var(--failed); }
+.usage-row-top { display: flex; justify-content: space-between; gap: 8px; line-height: 16px; color: var(--text); }
+.usage-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-row-value { flex: none; font-variant-numeric: tabular-nums; }
+.usage-track { height: 6px; margin: 3px 0; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--usage-fill) 18%, transparent); }
+.usage-fill { height: 100%; border-radius: 3px; background: var(--usage-fill); transition: width 300ms ease; }
+.usage-reset { color: var(--muted); font-size: 11px; line-height: 14px; }
+.usage-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }
+.usage-dot.tone-warn { background: var(--warn); }
+.usage-dot.tone-failed { background: var(--failed); }
