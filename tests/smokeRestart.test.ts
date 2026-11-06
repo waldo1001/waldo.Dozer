@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -132,5 +132,18 @@ describe('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
     expect(r.stderr).toContain('Refused: x')
     expect(r.stderr).toContain('the app exited at once with code 78')
     expect(r.stderr).not.toContain('could not hide')
+  })
+
+  it('T15c a kept app does not hold the reader of the script open', () => {
+    const root = scratch()
+    const pidFile = join(root, 'app.pid')
+    const bundle = fakeBundle(root, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 25\n`)
+    const started = Date.now()
+    // spawnSync reads both pipes to the end: an app that inherited the script's stderr would keep it open until it dies.
+    const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: bundle, SMOKE_KEEP: '1' })
+    const elapsed = Date.now() - started
+    if (existsSync(pidFile)) pids.push(Number(readFileSync(pidFile, 'utf8').trim()))
+    expect(r.status).not.toBeNull()
+    expect(elapsed).toBeLessThan(20_000)
   })
 })

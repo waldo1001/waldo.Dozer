@@ -58,7 +58,8 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
     exit 3
   fi
 fi
-CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null &
+APP_ERR=$(mktemp -t claunes-smoke)
+CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>"$APP_ERR" &
 PID=$!
 
 # Hide the window (System Events, by this pid only). The window appears a moment after launch, so retry for up to 10 seconds.
@@ -72,11 +73,13 @@ for ((i = 0; i < 20; i++)); do
   fi
   sleep 0.5
 done
-# The app's stderr is not hidden: a refusal (exit code 78, slice 40) must reach the reader. An app that has already exited is
-# reported with its code, and a non-zero code is passed on before anything is read from it.
+# The app's stderr goes to a temp file (left in $TMPDIR), not to ours: a kept app would hold the reader of this script's stderr
+# open until it dies. It is printed only when the app has already exited, so a refusal (exit code 78, slice 40) reaches the
+# reader, with the code, and a non-zero code is passed on before anything is read from it.
 if ! kill -0 "$PID" 2>/dev/null; then
   code=0
   wait "$PID" || code=$?
+  cat "$APP_ERR" >&2
   echo "smoke: the app exited at once with code $code" >&2
   [ "$code" = "0" ] || exit "$code"
 elif [ "$hidden" != "1" ]; then
