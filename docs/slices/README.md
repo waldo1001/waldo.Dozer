@@ -39,6 +39,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [26 Dev loop](26-dev-loop.md) | 18a, 18b | 26a then 26b; see the spec's frontmatter |
 | done | [30 Spaces are repos](30-spaces-are-repos.md) | 20, 23, 25; released (decision 112); never in parallel with 21b | `src/main/spaces/{folderClass,buildSpaces,service,instance}.ts`, `tests/{spacesFolderClass,spacesBuild,spacesDb}.test.ts`; see the spec's frontmatter for one-concern edits |
 | now | [32 Composer drafts survive navigation](32-composer-drafts.md) | 07, 08, 21b; released (decisions 120-132) | `src/renderer/src/chat/{drafts.ts,useDraft.ts}`, `tests/{chatDrafts,chatComposerDraft}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
+| now | [33 Usage section in the right panel](33-usage-panel-section.md) | 24b, 27; released (decisions 156-170) | `src/renderer/src/usage/**`, `tests/{usageModel,usageFold,usageSectionView}.test.ts`; removes the band of slice 27; see the spec's frontmatter for one-concern edits; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
