@@ -511,3 +511,36 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 314 | Link cursor everywhere (slice 44, P2) | The `md-inert` rule is unscoped, so it holds in chat messages, plan cards and the Files preview. | The same link behaves the same wherever it appears. | waldo, 2026-11-06 |
 | 315 | Link cursor scope (slice 44, P3) | The cursor only: no hover effect or other link styling, and terminal tab links stay out. | The complaint was the cursor. | waldo, 2026-11-06 |
 | 316 | Link cursor order (slice 44, P4) | After slice 43, never beside it (`depends: 43`, `notWith: 43`). | Both edit `chat.css`. | waldo, 2026-11-06 |
+
+## Plain chat (waldo, 2026-11-06)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 317 | Plain chat (slice 45, P1) | What you pick: an account, no profile. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 318 | Plain chat (slice 45, P2) | How it starts: a small dialog with the account picker, last used preselected. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 319 | Plain chat (slice 45, P3) | Tools: WebSearch and WebFetch without prompts; no file, shell or agent tools. waldo. `ToolSearch` is added by the spec for deferred connector tools (waldo: "I follow your recommendations"). | Chosen by waldo. | waldo, 2026-11-06 |
+| 320 | Plain chat (slice 45, P4) | Connectors: claude.ai connectors and the account's MCP servers. waldo, against the recommendation. A connector tool asks permission on each use. | Chosen by waldo. | waldo, 2026-11-06 |
+| 321 | Plain chat (slice 45, P5) | Sidebar: a foldable "Chats" section above Spaces, workspace tabs and panes reused. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 322 | Plain chat (slice 45, P6) | Right panel: Context, Connectors and usage; no Files, Terminal, Environment, Tasks, Run or clickable paths. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 323 | Plain chat (slice 45, P7) | "Continue on another account" works for a chat, picking an account. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 324 | Plain chat (slice 45, P8) | A file that would go by path is refused with a notice; the message still goes. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 325 | Plain chat (slice 45, P9) | ⌘⇧N and a button; ⌘T in a chat opens the dialog with that account. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 326 | Plain chat (slice 45, P10) | Needs me and notifications as for sessions. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 327 | Plain chat (slice 45, P11) | A short fixed Claunes system prompt (B6). waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 328 | Plain chat (slice 45, P12) | No `/` menu; text goes as typed. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 329 | Plain chat (slice 45, P13) | No model passed, so the account default; the picker works; not remembered. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 330 | Plain chat (slice 45, P14) | Mode picker hidden; always `default`. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 331 | Plain chat (slice 45, P15) | Chats are searchable in the Archive, and Resume reopens one as a chat on its account. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 332 | Plain chat (slice 45, P16) | A logged-out account is listed as `(needs login)`, with Start disabled and a Log in button. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 333 | Plain chat (slice 45, P17) | One folder `<CLAUNES_HOME>/chat-cwd`; a session is a chat when its folder is that one; no migration. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 334 | Plain chat (slice 45, P18) | All live chats newest first; Done collapsed, newest 50, link to the Archive. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 335 | Plain chat (slice 45, P19) | An account filter shows that account's chats; a profile filter shows none, with a note. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 336 | Plain chat (slice 45, P20) | The strings of B13-B19 and B23-B24. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 337 | Plain chat (slice 45, P21) | Three parts in order. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 338 | Plain chat (slice 45, P22) | The real-login check M1 runs after landing and does not block. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 339 | Plain chat (slice 45, P23) | The account's plugins load in a chat. waldo, against the recommendation. | Chosen by waldo. | waldo, 2026-11-06 |
+| 340 | Plain chat (slice 45, P24) | Main refuses `terminal.*` and `files.*` for a chat too. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 341 | Plain chat (slice 45, P25) | Plugin MCP tools work; plugin skills and agents load but cannot run (no `Skill`, no `Agent`). waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 342 | Plain chat (slice 45, P26) | Hooks are off in chats through `disableAllHooks: true`; if probe C shows a plugin hook still fires, the slice stops. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+| 343 | Plain chat (slice 45, P27) | No main-process login check on start, as for a session; only the dialog disables Start. Chosen under waldo's "I follow your recommendations", 2026-11-06. | waldo: "I follow your recommendations". | waldo, 2026-11-06 |
+| 344 | Plain chat (slice 45, P28) | A Done group while a filter is on: hidden, as in Spaces (decision 92). Same instruction from waldo. | Chosen by waldo. | waldo, 2026-11-06 |

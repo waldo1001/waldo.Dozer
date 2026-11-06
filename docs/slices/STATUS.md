@@ -60,3 +60,6 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 43a Backtick formatting: parser and sent message | done | `43-backtick-formatting.md`: `backticks.ts` (all of the interface), `UserText`, CSS; mutation T7; smoke S1-S3 passed. |
 | 43b Backtick formatting: composer | todo | `43-backtick-formatting.md`, after 43a: mirror behind the textarea, Enter in a block, hint. |
 | 44 Link cursor | todo | Released spec `44-link-cursor.md` (decisions 313-316): the hand on Markdown links whose click does something, the arrow on inert ones. After 43, never beside it. Renderer only. |
+| 45a Plain chat: main process | todo | Released spec `45-plain-chat.md` (decisions 317-344): a chat on any account with no folder, profile or file tools. Probe first; stops if a plugin hook still fires with `disableAllHooks`. |
+| 45b Plain chat: the renderer | todo | `45-plain-chat.md`, after 45a: dialog, ⌘⇧N, Chats section, header, panel, Archive Resume. |
+| 45c Plain chat: continue on another account | todo | `45-plain-chat.md`, after 45b: handover to an account. Manual M1 by waldo after landing, not blocking. |
