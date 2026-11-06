@@ -9,7 +9,9 @@ edits.38: src/renderer/src/main.tsx, README.md, docs/slices/STATUS.md, docs/slic
 
 # Slice 38: Clean copy
 
-`queued`. Depends on: 07 (done). Decisions: 5, 43, 86 and P1-P10 below. Owns: `src/renderer/src/copy/cleanCopy.ts`,
+**Released by waldo 2026-11-06 (decisions 239-248, P1-P10 in order).** Before starting, re-run the "Verified against the code" list if the code moved.
+
+`now`. Depends on: 07 (done). Decisions: 5, 43, 86 and 239-248 (P1-P10 below). Owns: `src/renderer/src/copy/cleanCopy.ts`,
 `src/renderer/src/copy/installCleanCopy.ts`, `tests/copyClean.test.ts`, `tests/copyListener.test.ts`. Renderer only; no IPC, no
 new dependency, the preload stays frozen.
 

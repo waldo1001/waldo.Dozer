@@ -70,8 +70,9 @@ do not pick a number yourself. Revising an existing spec keeps its number. An ab
 
 ## 5. Finish
 
-Last round of `AskUserQuestion`, two decisions: release the spec now or leave it queued, and commit and push it or leave it in the
-working tree.
+Last round of `AskUserQuestion`, one decision: commit and push the spec (which also releases it), or leave it in the working tree
+unreleased. Committing and pushing always means releasing (waldo, 2026-11-06): never ask about the release separately, and never push
+a spec that is still `blocked (not approved yet)`.
 
 - **Release:** after `git fetch origin && git rebase origin/main`, give each `P<n>` the next free number in `DECISIONS.md`, and set
   the `STATUS.md` rows to `todo`.
