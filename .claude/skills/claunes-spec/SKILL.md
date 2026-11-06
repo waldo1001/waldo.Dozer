@@ -79,6 +79,29 @@ working tree.
   if `git status` shows changes in `STATUS.md` or the README that are not yours, work in a worktree under
   `../waldo.Claunes.Agents-wt/spec-NN`. A rebase conflict in those two tables: keep both rows. Never force-push.
 
+## 6. Prove a new session can pick it up
+
+Always, as the last step. A new session's `/dev-loop` knows only `origin/main`, so check that, never the working tree:
+
+```
+git fetch origin
+t=$(mktemp -d) && git archive origin/main docs/slices scripts | tar -x -C "$t"
+(cd "$t" && node scripts/slice-queue.mjs validate && node scripts/slice-queue.mjs next --parallel 4 --json)
+git branch -a --no-merged origin/main    # dev-loop parks a part when a name here holds its id or slice-NN
+git worktree list --porcelain            # same check, for the worktrees of those branches
+```
+
+For every part of the spec, exactly one result:
+
+- **Picked up:** the first part is in `start`, and later parts wait only on earlier parts of this spec.
+- **Waiting on a dependency:** the part is in `waiting` because of another slice. Name that slice and its state.
+- **Not picked up:** anything else, such as not on `origin/main`, still `blocked (not approved yet)`, listed in `noFrontmatter`, a
+  `validate` error, or a branch or worktree `/dev-loop` would park it for. If waldo released and committed it, this is a defect: fix
+  it, push and run this step again. If he chose to leave it queued or uncommitted, it is expected; say what he must do to change it.
+
 ## Report
 
-The spec path, the choices waldo made, the probes the slice must run before coding, and the manual steps that need waldo.
+The spec path, the choices waldo made, the probes the slice must run before coding, and the manual steps that need waldo. End with
+the result of step 6 in one plain line, with the `next` output as its evidence: "A new session's `/dev-loop` starts <id>", "... waits
+for <slice>: <state>" or "A new session's `/dev-loop` will NOT pick this up: <why and what fixes it>". Never say a spec is ready
+without that line.
