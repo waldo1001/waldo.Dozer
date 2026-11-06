@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import {
   nextParts,
   parseFrontmatter,
   parseStatus,
+  reserveNumber,
   validate,
   type Repo,
   type SliceSpec,
@@ -487,5 +488,63 @@ describe('loadRepo', () => {
     const d = mkdtempSync(join(tmpdir(), 'claunes-queue-'))
     dirs.push(d)
     expect(loadRepo(d).errors.join('\n')).toContain('STATUS.md')
+  })
+})
+
+function copyFixture(): string {
+  const d = mkdtempSync(join(tmpdir(), 'claunes-queue-'))
+  dirs.push(d)
+  cpSync(FIXTURE, d, { recursive: true })
+  return d
+}
+
+describe('duplicate ids (decision 118)', () => {
+  it('loadRepo reports two spec files with one number, frontmatter or not', () => {
+    const d = copyFixture()
+    writeFileSync(join(d, '31-other.md'), '# Slice 31\n')
+    expect(validate(loadRepo(d))).toContain('31-beta.md: slice number 31 is also used by 31-other.md')
+  })
+
+  it('validate reports a part id claimed by two specs', () => {
+    const repo: Repo = { specs: [spec('40', { file: '40-a.md' }), spec('41', { parts: ['40'], file: '41-b.md' })], status: rows('40=todo', '41=todo'), noFrontmatter: [], errors: [] }
+    expect(validate(repo)).toContain('41-b.md: part 40 is also in 40-a.md')
+  })
+
+  it('validate reports a STATUS id with two rows', () => {
+    const repo: Repo = { specs: [], status: rows('40=todo', '40=done'), noFrontmatter: [], errors: [] }
+    expect(validate(repo)).toContain('STATUS.md: id 40 has 2 rows')
+  })
+})
+
+describe('reserveNumber (decision 118)', () => {
+  const registry = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-reg-'))
+    dirs.push(d)
+    return join(d, 'numbers')
+  }
+
+  it('takes the number after the highest spec file or STATUS row and records the title', () => {
+    const reg = registry()
+    // The fixture's highest id is STATUS row 33, which has no spec file.
+    expect(reserveNumber({ slicesDir: FIXTURE, registryDir: reg, title: 'First' })).toBe('34')
+    expect(readFileSync(join(reg, '34'), 'utf8')).toBe('First\n')
+  })
+
+  it('never hands out a number twice, also when the spec was abandoned', () => {
+    const reg = registry()
+    expect(reserveNumber({ slicesDir: FIXTURE, registryDir: reg, title: 'A' })).toBe('34')
+    expect(reserveNumber({ slicesDir: FIXTURE, registryDir: reg, title: 'B' })).toBe('35')
+  })
+
+  it('counts numbers a stale checkout cannot see', () => {
+    expect(reserveNumber({ slicesDir: FIXTURE, registryDir: registry(), title: 'A', otherNames: ['50-on-main.md'] })).toBe('51')
+  })
+
+  it('ignores 99-after-mvp and refuses to reach 99', () => {
+    const d = copyFixture()
+    writeFileSync(join(d, '99-after-mvp.md'), '# later\n')
+    expect(reserveNumber({ slicesDir: d, registryDir: registry(), title: 'A' })).toBe('34')
+    writeFileSync(join(d, '98-last.md'), '# last\n')
+    expect(() => reserveNumber({ slicesDir: d, registryDir: registry(), title: 'A' })).toThrow('no free slice number below 99')
   })
 })

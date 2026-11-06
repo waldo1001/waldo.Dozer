@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -131,6 +131,58 @@ describe('slice-queue next', () => {
     const r = run('next', '--dir', d)
     expect(r.code).toBe(1)
     expect(r.out).toContain('unknown key "bogus"')
+  })
+})
+
+describe('slice-queue reserve (decision 118)', () => {
+  const registry = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-reg-'))
+    dirs.push(d)
+    return join(d, 'numbers')
+  }
+
+  it('prints the number and exits 0', () => {
+    const r = run('reserve', 'Some title', '--dir', FIXTURE, '--registry', registry())
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('34\n')
+  })
+
+  it('eight sessions at the same moment get eight different numbers', async () => {
+    const reg = registry()
+    const one = (i: number): Promise<string> =>
+      new Promise((done) => {
+        const p = spawn(process.execPath, [SCRIPT, 'reserve', `T${i}`, '--dir', FIXTURE, '--registry', reg], {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+        })
+        let out = ''
+        p.stdout.on('data', (b) => (out += String(b)))
+        p.on('close', () => done(out.trim()))
+      })
+    const got = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(one))
+    expect(new Set(got).size).toBe(8)
+    expect(readdirSync(reg).sort()).toEqual([...got].sort())
+  }, 30_000)
+
+  it('a title is required: exit 64 and nothing reserved', () => {
+    const reg = registry()
+    expect(run('reserve', '--dir', FIXTURE, '--registry', reg).code).toBe(64)
+    expect(existsSync(reg)).toBe(false)
+  })
+
+  it('out of numbers: exit 1 with the reason', () => {
+    const d = copyFixture()
+    writeFileSync(join(d, '98-last.md'), '# last\n')
+    const r = run('reserve', 'T', '--dir', d, '--registry', registry())
+    expect(r.code).toBe(1)
+    expect(r.err).toBe('no free slice number below 99\n')
+  })
+
+  it('validate catches a duplicate number and exits 1', () => {
+    const d = copyFixture()
+    writeFileSync(join(d, '31-other.md'), '# Slice 31\n')
+    const r = run('validate', '--dir', d)
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('31-beta.md: slice number 31 is also used by 31-other.md')
   })
 })
 

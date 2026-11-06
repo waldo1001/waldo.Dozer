@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-// Slice queue CLI (slice 26a). Reads docs/slices/*.md frontmatter and STATUS.md; never writes anything.
+// Slice queue CLI (slice 26a). Reads docs/slices/*.md frontmatter and STATUS.md; only `reserve` writes, and only into its registry.
 //   node scripts/slice-queue.mjs validate [--dir <slicesDir>]
 //   node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--json]
-import { dirname, resolve } from 'node:path'
+//   node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
+import { execFileSync } from 'node:child_process'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadRepo, nextParts, validate } from './lib/sliceQueue.mjs'
+import { loadRepo, nextParts, reserveNumber, validate } from './lib/sliceQueue.mjs'
 
 const USAGE = `usage: node scripts/slice-queue.mjs validate [--dir <slicesDir>]
        node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--json]
+       node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
 `
 
 function usage(message) {
@@ -16,14 +19,24 @@ function usage(message) {
   process.exit(64)
 }
 
-const [command, ...rest] = process.argv.slice(2)
-if (command !== 'validate' && command !== 'next') usage(command ? `unknown command: ${command}` : undefined)
+const [command, ...args] = process.argv.slice(2)
+if (command !== 'validate' && command !== 'next' && command !== 'reserve') usage(command ? `unknown command: ${command}` : undefined)
 
-let dir = resolve(dirname(fileURLToPath(import.meta.url)), '../docs/slices')
+let title = ''
+if (command === 'reserve') {
+  title = args[0] && !args[0].startsWith('--') ? args[0].trim() : ''
+  if (!title) usage('reserve needs a title')
+}
+const rest = command === 'reserve' ? args.slice(1) : args
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const defaultDir = join(repoRoot, 'docs/slices')
+let dir = defaultDir
+let registry = ''
 let parallel = 1
 let running = []
 let json = false
-const allowed = command === 'next' ? ['--dir', '--parallel', '--running', '--json'] : ['--dir']
+const allowed = command === 'next' ? ['--dir', '--parallel', '--running', '--json'] : command === 'reserve' ? ['--dir', '--registry'] : ['--dir']
 for (let i = 0; i < rest.length; i++) {
   const opt = rest[i]
   if (!allowed.includes(opt)) usage(`unknown option: ${opt}`)
@@ -34,10 +47,35 @@ for (let i = 0; i < rest.length; i++) {
   const value = rest[++i]
   if (value === undefined || value.startsWith('--')) usage(`missing value for ${opt}`)
   if (opt === '--dir') dir = resolve(value)
+  else if (opt === '--registry') registry = resolve(value)
   else if (opt === '--running') running = value.split(',').map((s) => s.trim()).filter(Boolean)
   else {
     if (!/^-?\d+$/.test(value)) usage(`--parallel needs a whole number, got: ${value}`)
     parallel = Number(value)
+  }
+}
+
+const git = (...gitArgs) => execFileSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+
+/** Spec file names on a ref; a ref this clone does not have counts as empty. */
+function namesOn(ref) {
+  try {
+    return git('ls-tree', '--name-only', ref, 'docs/slices/').split('\n').map((p) => basename(p))
+  } catch {
+    return []
+  }
+}
+
+if (command === 'reserve') {
+  try {
+    // The git common dir is one folder for the main checkout and all its worktrees, and git never tracks it.
+    const registryDir = registry || join(resolve(repoRoot, git('rev-parse', '--git-common-dir').trim()), 'claunes-slice-numbers')
+    const otherNames = dir === defaultDir ? ['main', 'origin/main'].flatMap(namesOn) : []
+    process.stdout.write(`${reserveNumber({ slicesDir: dir, registryDir, title, otherNames })}\n`)
+    process.exit(0)
+  } catch (e) {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`)
+    process.exit(1)
   }
 }
 

@@ -12,7 +12,6 @@ const frontmatter = (text: string): Record<string, string> => {
 
 describe('development harness roles', () => {
   it.each([
-    ['claunes-spec', 'opus'],
     ['claunes-coder', 'sonnet'],
     ['claunes-reviewer', 'opus']
   ])('agent %s runs on %s', (name, model) => {
@@ -20,6 +19,20 @@ describe('development harness roles', () => {
     expect(fm['name']).toBe(name)
     expect(fm['model']).toBe(model)
     expect(fm['description']?.length ?? 0).toBeGreaterThan(40)
+  })
+
+  it('the spec skill runs in the session on Opus and grills waldo; no subagent can write a spec (decision 119)', () => {
+    expect(existsSync(resolve(root, '.claude/agents/claunes-spec.md'))).toBe(false)
+    const text = read('.claude/skills/claunes-spec/SKILL.md')
+    const fm = frontmatter(text)
+    expect(fm['name']).toBe('claunes-spec')
+    expect(fm['model']).toBe('opus')
+    expect(fm['context']).toBeUndefined()
+    expect(fm['description']?.length ?? 0).toBeGreaterThan(40)
+    expect(text).toContain('AskUserQuestion')
+    expect(text).toContain('Never assume')
+    // A new spec takes its number from the registry (decision 118).
+    expect(text).toContain('node scripts/slice-queue.mjs reserve')
   })
 
   it('the coder stops for review and the reviewer gives one of three verdicts', () => {

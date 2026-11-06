@@ -48,6 +48,9 @@ Shared files any slice may touch, each with a one-line rule so parallel merges s
 - `DECISIONS.md`: append only, numbered, dated.
 - `docs/SDK-FACTS.md`: append a verified fact; never change an existing line without re-verifying it.
 
+A new slice takes its number from `node scripts/slice-queue.mjs reserve "<title>"` (decision 118), never from looking at this folder: sessions
+that spec at the same time would pick the same one. `validate` fails on a number, part or `STATUS.md` id used twice.
+
 ## Foundations already in place
 
 | Piece | Where | Use it for |

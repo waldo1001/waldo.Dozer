@@ -10,7 +10,7 @@ Layout: `src/main` holds all logic and process work (`db`, `profiles`, `auth`, `
 the types across processes (add-only), `tests` Vitest with the fake SDK in `tests/fakes`, `scripts` probes, smoke and release.
 
 Build and test: `npm test` (runs under Electron's Node so native modules match), `npm run typecheck`, `npm run build`,
-`npm run dev`, `npm run app`, `scripts/smoke.sh`, `scripts/bump-version.sh X.Y.Z`, `node scripts/slice-queue.mjs validate|next` (the slice queue: frontmatter, dependencies, what can start). CI packages and smoke-launches the app; a tag
+`npm run dev`, `npm run app`, `scripts/smoke.sh`, `scripts/bump-version.sh X.Y.Z`, `node scripts/slice-queue.mjs validate|next|reserve` (the slice queue: frontmatter, dependencies, what can start, the next free slice number). CI packages and smoke-launches the app; a tag
 `v$(cat VERSION)` releases. Every dependency stays pinned to an exact version. Verify SDK and CLI
 behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code.claude.com before building on it.
 
@@ -50,6 +50,6 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
 - Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`
   (`scripts/smoke.sh` does all three), hides its window, and stops only its own pid. A test copy says "TEST COPY" in its
   window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy.
-- Roles (decision 86): `claunes-spec` (Opus) writes a slice spec to `docs/slices/TEMPLATE.md`; `claunes-coder` (Sonnet)
+- Roles (decision 86): the `claunes-spec` skill (Opus, in waldo's session, decision 119) grills waldo with `AskUserQuestion` and writes a slice spec to `docs/slices/TEMPLATE.md`, its number from `slice-queue.mjs reserve` (decision 118); `claunes-coder` (Sonnet)
   codes it in a worktree under `../waldo.Claunes.Agents-wt/<name>` per the `claunes-slice` skill (Red, Green, Mutate, smoke)
   and stops for review; the session starts `claunes-reviewer` (Opus) right after the coder reports, without asking (waldo); it returns LAND, FIX or BLOCK; only then the coder lands on main. `/dev-loop [parallel N] [dry]` (skill `dev-loop`, decisions 108-111) runs that cycle over every approved slice part in the queue `node scripts/slice-queue.mjs next` computes. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.

@@ -1,6 +1,6 @@
 // The queue engine of the dev loop (slice 26a): frontmatter, STATUS rows, validation and the next parts to start.
-// Pure functions except loadRepo (reads files). Plain Node ESM, no dependency beyond node:fs and node:path.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+// Pure functions except loadRepo (reads files) and reserveNumber (claims a number). Plain Node ESM, no dependency beyond node:fs and node:path.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** @typedef {{ slice: string, title: string, parts: string[], depends: string[], notWith: string[],
@@ -170,7 +170,13 @@ export function loadRepo(slicesDir) {
   } catch {
     repo.errors.push(`${slicesDir}: cannot read the slices folder`)
   }
-  for (const name of names.filter((n) => /^\d{2}-.*\.md$/.test(n) && !n.startsWith('99-')).sort()) {
+  const specFiles = names.filter((n) => /^\d{2}-.*\.md$/.test(n) && !n.startsWith('99-')).sort()
+  // Decision 118: a number is one slice. Checked on file names, so a spec without frontmatter counts too.
+  for (const nn of new Set(specFiles.map(sliceOf))) {
+    const [first, ...others] = specFiles.filter((n) => sliceOf(n) === nn)
+    if (others.length > 0) repo.errors.push(`${first}: slice number ${nn} is also used by ${others.join(', ')}`)
+  }
+  for (const name of specFiles) {
     const { spec, errors } = parseFrontmatter(readFileSync(join(slicesDir, name), 'utf8'), name)
     repo.errors.push(...errors)
     if (spec) repo.specs.push(spec)
@@ -270,6 +276,19 @@ function findCycles(repo) {
 export function validate(repo) {
   const errors = [...repo.errors]
   const known = knownIds(repo)
+  /** @type {Map<string,string>} */
+  const partOwner = new Map()
+  for (const s of repo.specs) {
+    for (const p of s.parts) {
+      const owner = partOwner.get(p)
+      if (owner) errors.push(`${s.file}: part ${p} is also in ${owner}`)
+      else partOwner.set(p, s.file)
+    }
+  }
+  for (const id of new Set(repo.status.map((r) => r.id))) {
+    const count = repo.status.filter((r) => r.id === id).length
+    if (count > 1) errors.push(`STATUS.md: id ${id} has ${count} rows`)
+  }
   for (const s of repo.specs) {
     for (const p of s.parts) if (!rowOfPart(repo, p)) errors.push(`${s.file}: part ${p} has no STATUS row`)
     for (const d of s.depends) if (!known.has(d)) errors.push(`${s.file}: depends on unknown id ${d}`)
@@ -281,6 +300,34 @@ export function validate(repo) {
     if (rows.some((r) => RUNNABLE.has(r.state))) errors.push(`${file}: open spec without frontmatter has a runnable row`)
   }
   return errors
+}
+
+/**
+ * Claim the next free slice number (decision 118). The claim is a file created with `wx`: of two sessions that want one
+ * number the file system lets exactly one win, and the other moves on. A number is never reused, so an abandoned spec
+ * leaves a gap, which is harmless.
+ * @param {{ slicesDir: string, registryDir: string, title: string, otherNames?: string[] }} opts otherNames: spec file
+ *   names a stale checkout cannot see, e.g. those on main
+ * @returns {string} the two-digit number
+ */
+export function reserveNumber({ slicesDir, registryDir, title, otherNames = [] }) {
+  mkdirSync(registryDir, { recursive: true })
+  const statusFile = join(slicesDir, 'STATUS.md')
+  const statusIds = existsSync(statusFile) ? parseStatus(readFileSync(statusFile, 'utf8')).map((r) => r.id) : []
+  const used = [...readdirSync(slicesDir), ...otherNames, ...readdirSync(registryDir), ...statusIds]
+    .map((name) => /^(\d{2})(?:[a-z]?$|-.*\.md$)/.exec(name)?.[1])
+    .filter((nn) => nn !== undefined && nn !== '99')
+    .map(Number)
+  for (let n = Math.max(0, ...used) + 1; n < 99; n++) {
+    const nn = String(n).padStart(2, '0')
+    try {
+      writeFileSync(join(registryDir, nn), `${title}\n`, { flag: 'wx' })
+      return nn
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e
+    }
+  }
+  throw new Error('no free slice number below 99')
 }
 
 /** The literal prefix of a glob: the path up to the first * ? { or [, without a trailing slash. */

@@ -29,6 +29,7 @@ export function parseStatus(markdown: string): StatusRow[]
 export function loadRepo(slicesDir: string): Repo
 export function validate(repo: Repo): string[]
 export function globsOverlap(a: string, b: string): boolean
+export function reserveNumber(opts: { slicesDir: string; registryDir: string; title: string; otherNames?: string[] }): string
 export function nextParts(
   repo: Repo,
   opts?: { running?: string[]; limit?: number }
