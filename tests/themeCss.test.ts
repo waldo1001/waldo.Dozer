@@ -37,9 +37,9 @@ function declarations(body: string): { prop: string; value: string }[] {
 }
 
 /** Every colour in a value: its text, where it sits, and whether it is inside a `var()` fallback or a `color-mix()`. */
-function colourTokens(value: string): { text: string; inFallback: boolean; inMix: boolean }[] {
+function colourTokens(value: string): { text: string; inFallback: boolean; inMix: boolean; inGradient: boolean; alpha: number | undefined }[] {
   // For each index: the stack of open function names, and for a var(), whether its first comma was seen.
-  const info: { fallback: boolean; mix: boolean }[] = []
+  const info: { fallback: boolean; mix: boolean; gradient: boolean }[] = []
   const stack: { name: string; comma: boolean }[] = []
   for (let i = 0; i < value.length; i++) {
     const c = value[i] as string
@@ -51,17 +51,20 @@ function colourTokens(value: string): { text: string; inFallback: boolean; inMix
       const top = stack[stack.length - 1]
       if (top && top.name === 'var') top.comma = true
     }
-    info.push({ fallback: stack.some((f) => f.name === 'var' && f.comma), mix: stack.some((f) => f.name === 'color-mix') })
+    info.push({ fallback: stack.some((f) => f.name === 'var' && f.comma), mix: stack.some((f) => f.name === 'color-mix'), gradient: stack.some((f) => /linear-gradient$/.test(f.name)) })
   }
-  const found: { text: string; inFallback: boolean; inMix: boolean }[] = []
+  const found: { text: string; inFallback: boolean; inMix: boolean; inGradient: boolean; alpha: number | undefined }[] = []
   const re = /#[0-9a-f]{3,8}\b|%23[0-9a-f]{3,8}|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:white|black)(?![\w-])/gi
   for (const m of value.matchAll(re)) {
     let text = m[0]
     const open = text.endsWith('(')
     if (open) text = /^(rgba?)\(\s*0\s*,\s*0\s*,\s*0\s*,/i.exec(value.slice(m.index))?.[0] ?? text
-    const at = info[m.index] ?? { fallback: false, mix: false }
+    // The alpha of a translucent black: `rgba(0, 0, 0, a)` with a number or a percentage; undefined for anything else.
+    const a = /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*([\d.]+)(%?)\s*\)/i.exec(value.slice(m.index))
+    const alpha = a ? Number(a[1]) / (a[2] ? 100 : 1) : undefined
+    const at = info[m.index] ?? { fallback: false, mix: false, gradient: false }
     // A function's own open parenthesis is inside it; the token itself sits where its name starts.
-    found.push({ text, inFallback: at.fallback, inMix: at.mix })
+    found.push({ text, inFallback: at.fallback, inMix: at.mix, inGradient: at.gradient, alpha })
   }
   return found
 }
@@ -89,8 +92,10 @@ function checkCss(css: string): string[] {
         if (black) {
           if (prop === 'box-shadow') continue
           if (token.inMix) continue
-          // A scrim: the whole background is one translucent black.
-          if ((prop === 'background' || prop === 'background-color') && /^rgba\(/i.test(t) && /^rgba\([^)]*\)$/i.test(value.trim())) continue
+          // A scrim is translucent (alpha below 1): either the whole background, or a stop of a linear gradient (B14 scanlines).
+          const translucent = token.alpha !== undefined && token.alpha < 1
+          if (translucent && (prop === 'background' || prop === 'background-color') && /^rgba\([^)]*\)$/i.test(value.trim())) continue
+          if (translucent && (prop === 'background' || prop === 'background-image') && token.inGradient) continue
         }
         offenders.push(where)
       }
@@ -145,7 +150,13 @@ describe('the B5 checker (review round 1)', () => {
     ['hwb()', '.x { color: hwb(194 0% 0%) }'],
     ['the name black as a text colour', '.x { color: black }'],
     ['a hex fallback in a mix', '.x { color: color-mix(in srgb, var(--accent, #c96442) 70%, transparent) }'],
-    ['solid black as a background', '.x { background: #000 }']
+    ['solid black as a background', '.x { background: #000 }'],
+    ['an opaque rgba black as a whole background', '.x { background: rgba(0,0,0,1) }'],
+    ['an opaque RGBA black as a whole background', '.x { background: RGBA(0,0,0,1) }'],
+    ['an opaque black in a gradient', '.x { background: repeating-linear-gradient(0deg, rgba(0,0,0,1) 0 1px, transparent 1px 3px) }'],
+    ['an opaque black in a gradient on background-image', '.x { background-image: linear-gradient(rgba(0, 0, 0, 1.0), transparent) }'],
+    ['translucent black in a gradient on a text colour property', '.x { border-image: linear-gradient(rgba(0, 0, 0, 0.1), transparent) 1 }'],
+    ['translucent black in a plain colour property inside a gradient-free value', '.x { border-color: rgba(0, 0, 0, 0.1) }']
   ]
   for (const [name, css] of rejected) {
     it(`rejects ${name}`, () => {
@@ -163,6 +174,15 @@ describe('the B5 checker (review round 1)', () => {
     ['black in a mix as the name', '.x { background: color-mix(in srgb, var(--accent) 88%, black) }'],
     ['transparent, currentColor and inherit', '.x { background: transparent; border-color: currentColor; color: inherit }'],
     ['variables, with a fallback that is no colour', '.x { color: var(--text); width: var(--sidebar-width, 260px) }'],
+    // B14 (37b): the 80s scanlines, literally as the spec writes them.
+    ['the B14 scanlines on background', "html[data-theme='terminal-80s'] body::after { position: fixed; inset: 0; pointer-events: none; z-index: 9000; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px); }"],
+    ['the B14 scanlines on background-image', "html[data-theme='terminal-80s'] body::after { background-image: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px); }"],
+    ['a percentage alpha below 1', '.x { background: RGBA(0,0,0,50%) }'],
+    // B14, B19, B20: glow, glass, grid and sweep use only mixes and transparent.
+    ['the B14 glow', ".sidebar { text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent) }"],
+    ['the B14 glass', ".card { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: color-mix(in srgb, var(--accent) 25%, transparent) }"],
+    ['the B19 grid', ".theme-grid { background-image: linear-gradient(color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px) }"],
+    ['the B20 sweep', "body::before { background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 5%, transparent), transparent) }"],
     ['a comment that names a colour', '/* #ff0000 white */ .x { color: var(--text) }']
   ]
   for (const [name, css] of accepted) {
