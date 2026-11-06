@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PathRef } from '../../../shared/chatPaths'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
+import { reduceEvents } from '../chat/model'
+import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
@@ -113,6 +115,26 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     [openFiles, visibleIfOpened]
   )
   useEffect(() => setFilesTarget(null), [id])
+  // Slice 17c, T12: a click on a task row asks the chat of this pane to show that tool card. The path is computed from the log at click time only.
+  const [toolJump, setToolJump] = useState<ToolJump | null>(null)
+  const jumpSeq = useRef(0)
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const eventsRef = useRef(events)
+  eventsRef.current = events
+  const jumpToTool = useCallback((toolUseId: string): boolean => {
+    const path = findToolPath(reduceEvents(eventsRef.current).items, toolUseId)
+    if (path === null) return false
+    const seq = ++jumpSeq.current
+    const clear = (): void => setToolJump((current) => (current?.seq === seq ? null : current))
+    setToolJump({ path, seq, onArrived: clear })
+    clearTimeout(jumpTimer.current)
+    jumpTimer.current = setTimeout(clear, 2000) // in case the target never mounts
+    return true
+  }, [])
+  useEffect(() => {
+    setToolJump(null)
+    return () => clearTimeout(jumpTimer.current)
+  }, [id])
   const dropFilesTarget = useCallback(() => setFilesTarget(null), [])
   const canDone = DONE_FROM.has(summary.status)
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
@@ -213,13 +235,23 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             onStop={() => void api.sessions.stop(id).catch(report)}
             onRunScript={hasTerminal ? runScript : undefined}
             onOpenPath={hasTerminal ? openPath : undefined}
+            toolJump={hasTerminal ? toolJump : null}
           />
         </div>
         {hasTerminal && panel.visible && (
           <RightPanel
             controller={panel}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
-            overview={<OverviewTab sessionId={id} projectPath={summary.projectPath} profileName={profile?.name ?? 'Unknown profile'} accountLabel={account?.label ?? 'Unknown account'} />}
+            overview={
+              <OverviewTab
+                sessionId={id}
+                projectPath={summary.projectPath}
+                profileName={profile?.name ?? 'Unknown profile'}
+                accountLabel={account?.label ?? 'Unknown account'}
+                accountConfigDir={account?.configDir ?? null}
+                onJumpToTool={jumpToTool}
+              />
+            }
             files={<FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} />}
             terminal={
               <TerminalView

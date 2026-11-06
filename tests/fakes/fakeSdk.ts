@@ -4,7 +4,7 @@
  * Message builders produce the minimal shape the session manager reads; they are cast, so keep
  * the fields the manager uses in sync with docs/SDK-FACTS.md ("Message shapes").
  */
-import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerStatus, Options, PermissionResult, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from '../../src/main/sessions/sdkClient'
 
 type Resolver = (value: IteratorResult<SDKMessage>) => void
@@ -93,6 +93,30 @@ export class FakeRun implements SdkQueryHandle {
     if (this.usageGate) await this.usageGate
     if (this.usageError) throw this.usageError
     return this.usageResponse
+  }
+  /**
+   * Slice 17c: what `getContextUsage` answers (`null` rejects, like a CLI that cannot answer mid-turn), `contextGate` holds the answer, and
+   * `mcpStatuses` is what `mcpServerStatus` answers. The calls go into `calls` as `getContextUsage:<detail>`, `mcpServerStatus`,
+   * `reconnectMcpServer:<name>` and `stopTask:<id>`.
+   */
+  contextUsage: unknown = null
+  contextGate: Promise<void> | null = null
+  mcpStatuses: McpServerStatus[] = []
+  async getContextUsage(opts?: { detail?: 'summary' | 'full' }): Promise<SDKControlGetContextUsageResponse> {
+    this.calls.push(`getContextUsage:${opts?.detail ?? 'summary'}`)
+    if (this.contextGate) await this.contextGate
+    if (this.contextUsage === null) throw new Error('fake SDK: no context usage to answer')
+    return this.contextUsage as SDKControlGetContextUsageResponse
+  }
+  async mcpServerStatus(): Promise<McpServerStatus[]> {
+    this.calls.push('mcpServerStatus')
+    return this.mcpStatuses
+  }
+  async reconnectMcpServer(name: string): Promise<void> {
+    this.calls.push(`reconnectMcpServer:${name}`)
+  }
+  async stopTask(taskId: string): Promise<void> {
+    this.calls.push(`stopTask:${taskId}`)
   }
   close(): void {
     this.closed = true

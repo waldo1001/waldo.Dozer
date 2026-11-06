@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ContextView } from '../src/renderer/src/panel/overview/Context'
+import { ContextView } from '../src/renderer/src/panel/overview/ContextView'
 import { contextColor } from '../src/renderer/src/panel/overview/contextColors'
 import type { ContextUsageView } from '../src/shared/contracts'
 

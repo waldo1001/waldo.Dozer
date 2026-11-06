@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import type { PermissionAnswer } from '../../../shared/contracts'
 import { AssistantMessage } from './AssistantMessage'
 import { describeAttachment } from './attachments'
@@ -8,6 +8,7 @@ import type { ChatItem, ChatView } from './model'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './pickers/PlanCard'
 import { QuestionCard } from './QuestionCard'
+import { ToolJumpContext } from './toolJump'
 
 interface Props {
   view: ChatView
@@ -60,6 +61,8 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
     }
     case 'notice':
       return <div className={`notice ${item.level}`}>{item.text}</div>
+    case 'compacted':
+      return <div className="compacted-divider">Context compacted</div>
     case 'turn': {
       const parts = [formatDuration(item.durationMs), formatCost(item.costUsd)].filter(Boolean).join(' · ')
       return (
@@ -75,7 +78,12 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
 export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
+  const jump = useContext(ToolJumpContext)
 
+  // Slice 17c, T11: a jump leaves the bottom. Declared before the effect below, so in the same commit `stuck` is already false when that one runs.
+  useLayoutEffect(() => {
+    if (jump) stuck.current = false
+  }, [jump])
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && stuck.current) el.scrollTop = el.scrollHeight

@@ -6,6 +6,8 @@ export type ChatItem =
   | { kind: 'permission'; request: PermissionRequest; answer: PermissionAnswer | null }
   | { kind: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: string }
   | { kind: 'turn'; success: boolean; costUsd: number; durationMs: number; errors: string[]; at: string }
+  /** Slice 17c (P8): the CLI compacted the context here. Live only. */
+  | { kind: 'compacted'; at: string }
 
 export type ViewBlock =
   | { type: 'text'; text: string }
@@ -179,6 +181,9 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
         break
       case 'notice':
         items.push({ kind: 'notice', level: event.level, text: event.text, at: event.at })
+        break
+      case 'compacted':
+        items.push({ kind: 'compacted', at: event.at })
         break
       default:
         break // session_init and event types added later are not shown

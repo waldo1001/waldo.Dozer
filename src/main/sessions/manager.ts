@@ -7,6 +7,8 @@ import {
   type AccountId,
   type ChatEvent,
   type ClaunesEvents,
+  type ConnectorView,
+  type ContextUsageView,
   type HandoverPreview,
   type ModelList,
   type NewSessionRequest,
@@ -18,6 +20,7 @@ import {
   type SendAttachment,
   type SessionId,
   type SessionSummary,
+  type TaskView,
   type WaitingKind
 } from '../../shared/contracts'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
@@ -34,6 +37,8 @@ import { buildUserMessage, type BuiltMessage } from './attachments'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
+import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
+import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
 import type { SdkClient, SdkQueryHandle } from './sdkClient'
 import { isAuthErrorCode, isAuthFailureText } from './authError'
@@ -141,6 +146,34 @@ interface LiveSession {
   history?: Promise<void>
   /** Slice 29: the events that came from the transcript, so the first-turn hook never takes one of them for the new message. */
   fromHistory?: Set<ChatEvent>
+  /** Slice 17c: the tasks of this session (memory only, P7), fed from `handleMessage`. */
+  tasks: TaskTracker
+  /** Slice 17c: the open 500 ms window of `session:tasks`, and whether a change came in during it. */
+  tasksWindow?: ReturnType<typeof setTimeout>
+  tasksDirty: boolean
+  /** Slice 17c: the last context usage a process answered (P7: memory only). */
+  lastContext: ContextUsageView | null
+}
+
+/** Slice 17c: `session:tasks` goes out at most this often per session. */
+export const TASKS_EMIT_INTERVAL_MS = 500
+/** Slice 17c: how long a panel call waits for the SDK before it falls back to what it knew. */
+export const PANEL_CALL_TIMEOUT_MS = 10_000
+
+function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what} did not answer in ${ms / 1000} s`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
 }
 
 const TITLE_LENGTH = 80
@@ -258,7 +291,10 @@ export class SessionManager {
       authReported: false,
       usageNoticed: false,
       handingOver: false,
-      handoverEpoch: 0
+      handoverEpoch: 0,
+      tasks: new TaskTracker(() => this.now()),
+      tasksDirty: false,
+      lastContext: null
     }
     if (empty) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
@@ -585,7 +621,10 @@ export class SessionManager {
       authReported: false,
       usageNoticed: false,
       handingOver: false,
-      handoverEpoch: 0
+      handoverEpoch: 0,
+      tasks: new TaskTracker(() => this.now()),
+      tasksDirty: false,
+      lastContext: null
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -731,6 +770,7 @@ export class SessionManager {
     }
     if (live.run !== run) return
     live.run = null
+    this.endTasks(live)
     this.usageHook((u) => u.runEnded(live.summary.id))
     live.queue.close()
     this.runFiles.remove(live.summary.id) // decision 80: the files that held its secrets go with the process
@@ -755,6 +795,8 @@ export class SessionManager {
     }
     const raw = message as unknown as { type?: unknown; rate_limit_info?: Record<string, unknown> }
     if (raw.type === 'rate_limit_event' && raw.rate_limit_info) this.onRateLimitEvent(live, raw.rate_limit_info)
+    // Slice 17c: `translate` drops every `system` subtype but `init` and `compact_boundary`, so the task frames have their own reader.
+    if (live.tasks.apply(message)) this.scheduleTasks(live)
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
       else this.append(live, event)
@@ -879,7 +921,10 @@ export class SessionManager {
   private closeRun(live: LiveSession): void {
     const run = live.run
     live.run = null
-    if (run) this.usageHook((u) => u.runEnded(live.summary.id))
+    if (run) {
+      this.endTasks(live)
+      this.usageHook((u) => u.runEnded(live.summary.id))
+    }
     live.queue.close()
     this.runFiles.remove(live.summary.id)
     if (run) {
@@ -889,6 +934,102 @@ export class SessionManager {
         log('warn', 'sessions', 'close failed', { sessionId: live.summary.id, error: String(error) })
       }
     }
+  }
+
+  // ---- right panel (slice 17c) ----
+
+  /**
+   * The context usage of a session. With a process: asks the SDK (`summary` only) and keeps the answer. Without one, or when the SDK refuses or does not
+   * answer within 10 s (P-1: a call during a turn may reject), the last answer, marked as not live; `null` when there never was one.
+   */
+  async panelContext(id: SessionId): Promise<ContextUsageView | null> {
+    const live = this.require(id)
+    const stale = (): ContextUsageView | null => (live.lastContext ? { ...live.lastContext, live: false } : null)
+    const run = live.run
+    if (!run) return stale()
+    try {
+      const response = await withTimeout(run.getContextUsage({ detail: 'summary' }), PANEL_CALL_TIMEOUT_MS, 'getContextUsage')
+      live.lastContext = toContextUsageView(response, this.now().toISOString())
+      return { ...live.lastContext }
+    } catch (error) {
+      log('debug', 'sessions', 'context usage unavailable', { sessionId: id, error: String(error) })
+      return stale()
+    }
+  }
+
+  /** The MCP servers: the SDK's statuses with a process (no `config`), else what is configured for the profile and the account, as `not_started`. */
+  async panelConnectors(id: SessionId): Promise<ConnectorView[]> {
+    const live = this.require(id)
+    const accountNames = this.accountServerNames(live)
+    const run = live.run
+    if (!run) {
+      let profileNames: string[] = []
+      try {
+        profileNames = this.deps.getProfile(live.summary.profileId).mcpServerNames ?? []
+      } catch {
+        // a deleted profile: the account's servers only
+      }
+      const names = [...new Set([...accountNames, ...profileNames])]
+      return names.map((name) => ({ name, state: 'not_started', source: accountNames.has(name) ? ACCOUNT_SOURCE : null, tools: [], error: null }))
+    }
+    try {
+      const statuses = await withTimeout(run.mcpServerStatus(), PANEL_CALL_TIMEOUT_MS, 'mcpServerStatus')
+      return statuses.map((status) => toConnectorView(status, accountNames))
+    } catch (error) {
+      log('debug', 'sessions', 'mcp status unavailable', { sessionId: id, error: String(error) })
+      throw new Error('The MCP servers could not be read right now.')
+    }
+  }
+
+  async panelReconnect(id: SessionId, name: string): Promise<void> {
+    const run = this.require(id).run
+    if (!run) throw new Error('This session has no process yet, so there is nothing to reconnect.')
+    await run.reconnectMcpServer(name)
+  }
+
+  panelTasks(id: SessionId): Promise<TaskView[]> {
+    return Promise.resolve(this.require(id).tasks.list())
+  }
+
+  /** Stops that task only; Claunes does not cascade to its children (P12). */
+  async panelStopTask(id: SessionId, taskId: string): Promise<void> {
+    const run = this.require(id).run
+    if (!run) throw new Error('This session has no process, so no task is running.')
+    await run.stopTask(taskId)
+  }
+
+  /** The names of the servers added to the session's account (decision 113). A corrupt file is logged and reads as none. */
+  private accountServerNames(live: LiveSession): Set<string> {
+    const accountId = live.summary.accountId
+    if (!accountId || !this.deps.readAccountMcpServers) return new Set()
+    try {
+      return new Set(Object.keys(this.deps.readAccountMcpServers(accountId)))
+    } catch (error) {
+      log('warn', 'sessions', 'account MCP servers unreadable for the panel', { sessionId: live.summary.id, error: String(error) })
+      return new Set()
+    }
+  }
+
+  private endTasks(live: LiveSession): void {
+    live.tasks.endAll()
+    this.scheduleTasks(live)
+  }
+
+  /** `session:tasks` at most every 500 ms per session: the first change goes out at once, changes during the window go out once when it ends. */
+  private scheduleTasks(live: LiveSession): void {
+    if (live.tasksWindow !== undefined) {
+      live.tasksDirty = true
+      return
+    }
+    this.safeEmit('session:tasks', { sessionId: live.summary.id, tasks: live.tasks.list() })
+    const timer = setTimeout(() => {
+      live.tasksWindow = undefined
+      if (!live.tasksDirty) return
+      live.tasksDirty = false
+      this.scheduleTasks(live)
+    }, TASKS_EMIT_INTERVAL_MS)
+    timer.unref?.()
+    live.tasksWindow = timer
   }
 
   // ---- permissions ----
@@ -1019,7 +1160,10 @@ export class SessionManager {
       authReported: false,
       usageNoticed: false,
       handingOver: false,
-      handoverEpoch: 0
+      handoverEpoch: 0,
+      tasks: new TaskTracker(() => this.now()),
+      tasksDirty: false,
+      lastContext: null
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })

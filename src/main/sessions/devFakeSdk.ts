@@ -9,8 +9,13 @@
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
+ *   contains "subagent tree" -> an `Agent` card with a nested one, four task rows (one with a lost parent, one with no card), 200 lines of text, then
+ *                           waits 20 s (or an abort, or `stopTask`) and ends the tasks (slice 17c)
+ *   contains "compact"     -> a reply and a `compact_boundary`, after which the context numbers drop (slice 17c)
+ *   contains "read file"   -> a `Read` card on `package.json` of the project folder (slice 17b smoke: its path is clickable)
  *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
  *   anything else          -> a short streamed markdown reply and a success result
+ *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected
  *   usage()                -> 5h 24 % (100 % after "usage limit"), 7d 60 %, Fable 0 % (slice 27)
  *
  * Title requests (one turn, no tools, see overview/titles.ts) get a short fake title and never run the scripts.
@@ -18,8 +23,24 @@
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { assistantText, assistantToolUse, messageStart, rateLimitEvent, resultError, resultSuccess, statusMessage, systemInit, textDelta, toolResult, usageResponse } from './fakeMessages'
+import type { McpServerStatus, Options, PermissionResult, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import {
+  assistantText,
+  assistantToolUse,
+  compactBoundary,
+  messageStart,
+  rateLimitEvent,
+  resultError,
+  resultSuccess,
+  statusMessage,
+  systemInit,
+  taskNotification,
+  taskProgress,
+  taskStarted,
+  textDelta,
+  toolResult,
+  usageResponse
+} from './fakeMessages'
 import { log } from '../platform/log'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -38,6 +59,50 @@ export const FAKE_MODELS = [
 export const FAKE_USAGE = { fiveHour: 24, sevenDay: 60, fable: 0, fiveHourResetMin: 92, weekResetMin: 3900 }
 
 export const FAKE_PLAN_TEXT = '## Plan\n\n1. Look at the folder\n2. Write a `README.md` with a short description\n3. Check that the file exists\n\n_Fake plan: nothing will be written._'
+
+/** Slice 17c: the fake's context window and how it grows (tokens per turn). */
+export const FAKE_CONTEXT_START = 15_000
+export const FAKE_CONTEXT_STEP = 1200
+const FAKE_CONTEXT_MAX = 1_000_000
+
+function fakeContextUsage(total: number, cwd: string): SDKControlGetContextUsageResponse {
+  const row = (id: string, name: string, tokens: number, kind: 'used' | 'free' | 'buffer' | 'deferred') => ({ id, name, tokens, color: 'x', kind, ...(kind === 'deferred' ? { isDeferred: true } : {}) })
+  const fixed = 13_000 + 2_000
+  return {
+    categories: [
+      row('system_tools', 'System tools', 13_000, 'used'),
+      row('skills', 'Skills', 2_000, 'used'),
+      row('messages', 'Messages', Math.max(0, total - fixed), 'used'),
+      row('system_tools_deferred', 'System tools (deferred)', 19_900, 'deferred'),
+      row('autocompact_buffer', 'Autocompact buffer', 33_000, 'buffer'),
+      row('free_space', 'Free space', FAKE_CONTEXT_MAX - total - 33_000, 'free')
+    ],
+    totalTokens: total,
+    maxTokens: FAKE_CONTEXT_MAX,
+    rawMaxTokens: FAKE_CONTEXT_MAX,
+    percentage: Math.round((total / FAKE_CONTEXT_MAX) * 100),
+    gridRows: [],
+    model: 'fake-model',
+    memoryFiles: [{ path: `${cwd}/CLAUDE.md`, type: 'Project', tokens: 800 }],
+    mcpTools: [
+      { name: 'search', serverName: 'fake-docs', tokens: 400 },
+      { name: 'fetch', serverName: 'fake-docs', tokens: 350 }
+    ],
+    agents: [],
+    isAutoCompactEnabled: true,
+    autoCompactThreshold: 967_000
+  } as unknown as SDKControlGetContextUsageResponse
+}
+
+/** Two servers: one connected, one failed until it is reconnected. */
+function fakeConnectors(reconnected: ReadonlySet<string>): McpServerStatus[] {
+  return [
+    { name: 'fake-docs', status: 'connected', source: 'user', tools: [{ name: 'search' }, { name: 'fetch' }] },
+    reconnected.has('fake-broken')
+      ? { name: 'fake-broken', status: 'connected', source: 'user', tools: [{ name: 'ping' }] }
+      : { name: 'fake-broken', status: 'failed', source: 'user', error: 'Connection closed (fake)' }
+  ] as McpServerStatus[]
+}
 
 export interface DevFakeSdkOptions {
   /** Pause between streamed chunks, so statuses are visible. Default 250, or CLAUNES_FAKE_STEP_MS. */
@@ -143,24 +208,28 @@ export function describeStart(options: Options): Omit<StartedSetup, 'sessionId'>
 
 export interface DevFakeSdk extends SdkClient {
   readonly started: StartedSetup[]
+  /** Slice 17c: the panel calls the runs received (`reconnectMcpServer:<name>`, `stopTask:<id>`, `getContextUsage:<detail>`, `mcpServerStatus`), also in the debug log. */
+  readonly calls: string[]
 }
 
 export function createDevFakeSdk(options: DevFakeSdkOptions = {}): DevFakeSdk {
   const stepMs = options.stepMs ?? (Number(process.env['CLAUNES_FAKE_STEP_MS']) || 250)
   let counter = 0
   const started: StartedSetup[] = []
+  const calls: string[] = []
   return {
     started,
+    calls,
     start: (params) => {
       const entry: StartedSetup = { sessionId: params.options.sessionId ?? params.options.resume ?? '', ...describeStart(params.options) }
       started.push(entry)
       log('debug', 'fake-sdk', 'run started', { ...entry })
-      return startRun(params, stepMs, () => ++counter)
+      return startRun(params, stepMs, () => ++counter, calls)
     }
   }
 }
 
-function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: () => number): SdkQueryHandle {
+function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: () => number, calls: string[]): SdkQueryHandle {
   const sessionId = options.sessionId ?? options.resume ?? randomUUID()
   const isTitleRequest = options.maxTurns === 1 && Array.isArray(options.tools) && options.tools.length === 0
   let closed = false
@@ -170,6 +239,14 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   let model: string = options.model ?? 'claude-sonnet-5-5'
   // Slice 27: set when this run hit the (fake) usage limit; the 5-hour window then reads 100 %.
   let limited = false
+  // Slice 17c: what the panel's calls see. The context grows with each turn and falls after a scripted compaction; `fake-broken` heals when reconnected; stopTask is passed to the running tree script.
+  let contextTokens = FAKE_CONTEXT_START
+  const reconnected = new Set<string>()
+  const stopRequests: string[] = []
+  const record = (call: string): void => {
+    calls.push(call)
+    log('debug', 'fake-sdk', 'panel call', { call })
+  }
 
   async function* turns(): AsyncGenerator<SDKMessage> {
     let announced = false
@@ -181,6 +258,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       }
       const controller = new AbortController()
       turn = controller
+      contextTokens += isTitleRequest ? 0 : FAKE_CONTEXT_STEP
       try {
         const blocks = isTitleRequest ? [] : describeBlocks(user)
         if (blocks.length > 0) log('debug', 'fake-sdk', 'user message received', { sessionId, blocks })
@@ -211,6 +289,40 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
 
   async function* interrupted(): AsyncGenerator<SDKMessage> {
     yield resultError(sessionId, ['Interrupted by the user'])
+  }
+
+  /** Slice 17c smoke: a nested pair of `Agent` cards, four tasks (A, B under A, C with a lost parent, D with no card), 200 lines, a 20 s wait, then the end of all four. */
+  async function* subagentTree(signal: AbortSignal): AsyncGenerator<SDKMessage> {
+    const ids = ['task-A', 'task-B', 'task-C', 'task-D']
+    yield assistantToolUse(sessionId, 't-outer', 'Agent', { description: 'Outer agent', subagent_type: 'outer', prompt: 'outer' }, model)
+    yield taskStarted(sessionId, { task_id: 'task-A', run_id: 'run-A', description: 'Outer agent', tool_use_id: 't-outer', subagent_type: 'outer', spawn_depth: 1, is_backgrounded: true })
+    yield assistantToolUse(sessionId, 't-inner', 'Agent', { description: 'Inner agent', subagent_type: 'inner', prompt: 'inner' }, model, 't-outer')
+    yield taskStarted(sessionId, { task_id: 'task-B', run_id: 'run-B', description: 'Inner agent', parent_task_id: 'task-A', tool_use_id: 't-inner', subagent_type: 'inner', spawn_depth: 2, is_backgrounded: false })
+    yield taskProgress(sessionId, {
+      task_id: 'task-B',
+      run_id: 'run-B',
+      description: 'Inner agent',
+      tool_use_id: 't-inner',
+      usage: { total_tokens: 12600, tool_uses: 1, duration_ms: 900 },
+      last_tool_name: 'Bash',
+      summary: 'halfway'
+    })
+    yield taskStarted(sessionId, { task_id: 'task-C', run_id: 'run-C', description: 'Orphan task', parent_task_id: 'gone', task_type: 'local_bash' })
+    yield taskStarted(sessionId, { task_id: 'task-D', run_id: 'run-D', description: 'Task whose card is not in the chat', tool_use_id: 't-missing', subagent_type: 'general-purpose' })
+    yield assistantText(sessionId, Array.from({ length: 200 }, (_, i) => `Line ${i + 1} of the fake reply`).join('\n\n'), undefined, model)
+    const stopped = new Set<string>()
+    for (let waited = 0; waited < 20_000 && !signal.aborted; waited += 100) {
+      await sleep(100, signal)
+      for (const stopId of stopRequests.splice(0)) {
+        stopped.add(stopId)
+        yield taskNotification(sessionId, { task_id: stopId, run_id: `run-${stopId.slice(-1)}`, status: 'stopped' })
+      }
+    }
+    for (const taskId of ids) {
+      if (!stopped.has(taskId)) yield taskNotification(sessionId, { task_id: taskId, run_id: `run-${taskId.slice(-1)}`, status: 'completed', usage: { total_tokens: 20000, tool_uses: 2, duration_ms: 20000 } })
+    }
+    if (signal.aborted) return yield* interrupted()
+    yield resultSuccess(sessionId)
   }
 
   async function* scriptTurn(text: string, signal: AbortSignal, blocks: string[] = []): AsyncGenerator<SDKMessage> {
@@ -307,6 +419,27 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       return
     }
 
+    if (lower.includes('subagent tree')) {
+      yield* subagentTree(signal)
+      return
+    }
+    if (lower.includes('compact')) {
+      yield* streamed('Compacting the conversation (fake).', signal)
+      const before = contextTokens
+      contextTokens = Math.round(before / 8)
+      yield compactBoundary(sessionId, before, contextTokens)
+      yield resultSuccess(sessionId)
+      return
+    }
+    if (lower.includes('read file')) {
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, 'Read', { file_path: `${options.cwd ?? '.'}/package.json` }, model)
+      yield toolResult(sessionId, toolUseId, '{ "name": "fake" }')
+      yield* streamed('Read the file (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+
     if (lower.includes('script')) {
       const fence = '```'
       yield* streamed(
@@ -360,6 +493,22 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       model = next ?? 'claude-sonnet-5-5'
     },
     supportedModels: async () => FAKE_MODELS.map((m) => ({ ...m })),
+    getContextUsage: async (opts) => {
+      record(`getContextUsage:${opts?.detail ?? 'summary'}`)
+      return fakeContextUsage(contextTokens, options.cwd ?? '.')
+    },
+    mcpServerStatus: async () => {
+      record('mcpServerStatus')
+      return fakeConnectors(reconnected)
+    },
+    reconnectMcpServer: async (name) => {
+      record(`reconnectMcpServer:${name}`)
+      reconnected.add(name)
+    },
+    stopTask: async (taskId) => {
+      record(`stopTask:${taskId}`)
+      stopRequests.push(taskId)
+    },
     usage: async () => {
       const now = Date.now()
       const reset = (minutes: number) => new Date(now + minutes * 60_000).toISOString()

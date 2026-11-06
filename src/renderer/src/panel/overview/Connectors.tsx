@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ConnectorView, SessionId } from '../../../../shared/contracts'
+import { api } from '../../lib/api'
+import { canReconnect, CONNECTOR_ROWS_SHOWN, connectorHint, NEEDS_AUTH_FALLBACK, POLL_INTERVAL_MS, POLL_MAX, sortConnectors, STATE_LABEL } from './ConnectorsModel'
+import { errorText, useOverviewRefresh } from './ContextRefresh'
+import './Connectors.css'
+
+interface Props {
+  sessionId: SessionId
+  /** The config dir of the session's account, for the commands of a server added to it; `null` when the account is unknown. */
+  configDir: string | null
+}
+
+function Hint({ row, configDir }: { row: ConnectorView; configDir: string | null }): React.JSX.Element | null {
+  // Without a known account there are no commands to show, so even an account server gets the plain text.
+  const hint = configDir === null ? (row.state === 'needs-auth' ? NEEDS_AUTH_FALLBACK : null) : connectorHint(row, configDir)
+  if (hint === null) return null
+  if (typeof hint === 'string') return <p className="cn-hint">{hint}</p>
+  return (
+    <div className="cn-hint">
+      <p>{hint.text}</p>
+      <code className="cn-cmd">{hint.addCommand}</code>
+      <code className="cn-cmd">{hint.loginCommand}</code>
+      <p>{hint.jsonNote}</p>
+    </div>
+  )
+}
+
+/**
+ * The Connectors section (slice 17c): the state of the session's MCP servers, a Reconnect where it helps, a hint for a server that asks for a
+ * login. Refreshes with Context, after each action, and every 5 s (at most 12 times) while a row is connecting.
+ */
+export function Connectors({ sessionId, configDir }: Props): React.JSX.Element {
+  const [rows, setRows] = useState<ConnectorView[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [showAll, setShowAll] = useState(false)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const [rowErrors, setRowErrors] = useState<Readonly<Record<string, string>>>({})
+  const latest = useRef(0)
+
+  const load = useCallback((): void => {
+    const token = ++latest.current
+    void api.panel
+      .connectors(sessionId)
+      .then((next) => {
+        if (token !== latest.current) return
+        setRows(sortConnectors(next))
+        setError(null)
+      })
+      .catch((e) => {
+        if (token === latest.current) setError(errorText(e))
+      })
+  }, [sessionId])
+  useOverviewRefresh(sessionId, load, ['turn_result', 'compacted'])
+
+  const anyPending = rows?.some((row) => row.state === 'pending') ?? false
+  const polls = useRef(0)
+  useEffect(() => {
+    if (!anyPending) {
+      polls.current = 0
+      return
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      if (polls.current >= POLL_MAX) {
+        clearInterval(timer)
+        return
+      }
+      polls.current += 1
+      load()
+    }, POLL_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [anyPending, load])
+
+  const reconnect = (name: string): void => {
+    setBusy((current) => new Set(current).add(name))
+    setRowErrors(({ [name]: _gone, ...rest }) => rest)
+    void api.panel
+      .reconnect(sessionId, name)
+      .catch((e) => setRowErrors((current) => ({ ...current, [name]: errorText(e) })))
+      .finally(() => {
+        setBusy((current) => {
+          const next = new Set(current)
+          next.delete(name)
+          return next
+        })
+        load()
+      })
+  }
+
+  const shown = rows === null ? [] : showAll ? rows : rows.slice(0, CONNECTOR_ROWS_SHOWN)
+  return (
+    <details open className="po-section">
+      <summary>Connectors</summary>
+      {rows === null && !error && <div className="cn-empty">Loading…</div>}
+      {error && <div className="po-error">{error}</div>}
+      {rows !== null && rows.length === 0 && <div className="cn-empty">No MCP servers.</div>}
+      <ul className="cn-list">
+        {shown.map((row) => {
+          const expanded = open.has(row.name)
+          return (
+            <li key={row.name} className={`cn-row ${row.state}`} data-connector={row.name}>
+              <div className="cn-line">
+                <button
+                  type="button"
+                  className="cn-main"
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setOpen((current) => {
+                      const next = new Set(current)
+                      if (!next.delete(row.name)) next.add(row.name)
+                      return next
+                    })
+                  }
+                >
+                  <span className={`cn-dot ${row.state}`} aria-hidden="true" />
+                  <span className="cn-name" title={row.name}>
+                    {row.name}
+                  </span>
+                  <span className="cn-state">{STATE_LABEL[row.state]}</span>
+                </button>
+                {canReconnect(row) && (
+                  <button type="button" className="po-button" disabled={busy.has(row.name)} onClick={() => reconnect(row.name)}>
+                    Reconnect
+                  </button>
+                )}
+              </div>
+              {rowErrors[row.name] && <div className="po-error">{rowErrors[row.name]}</div>}
+              <Hint row={row} configDir={configDir} />
+              {expanded && (
+                <div className="cn-detail">
+                  {row.source && <div className="cn-source">Source: {row.source}</div>}
+                  {row.error && <div className="po-error">{row.error}</div>}
+                  {row.tools.length > 0 ? (
+                    <ul className="cn-tools">
+                      {row.tools.map((tool) => (
+                        <li key={tool}>{tool}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="cn-empty">No tools listed.</div>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {rows !== null && rows.length > CONNECTOR_ROWS_SHOWN && (
+        <button type="button" className="cn-more" onClick={() => setShowAll(!showAll)}>
+          {showAll ? 'Show fewer' : `Show more (${rows.length - CONNECTOR_ROWS_SHOWN})`}
+        </button>
+      )}
+    </details>
+  )
+}

@@ -316,6 +316,8 @@ export type ChatEvent =
   | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate }
   | { type: 'session_init'; claudeSessionId: SessionId; model: string; tools: string[]; claudeCodeVersion: string }
   | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
+  /** Slice 17c (P8): the CLI compacted the context (`system/compact_boundary`). Live only: a restored log does not carry it. */
+  | { type: 'compacted'; preTokens: number; postTokens: number | null; at: IsoDate }
 
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -579,9 +581,16 @@ export interface ClaunesApi {
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
   }
-  /** Slice 17b: the Environment section. Slice 17c adds the other methods of this group. */
+  /** Slice 17b: the Environment section. Slice 17c: context, connectors and tasks. Main resolves the session and validates every argument. */
   panel: {
     environment(id: SessionId): Promise<SessionEnvironment>
+    /** The last known context usage; `null` before a process ever answered. Never `detail: 'full'`. */
+    context(id: SessionId): Promise<ContextUsageView | null>
+    /** The MCP servers of the session; without a process, the configured ones as `not_started`. The `config` of a server never leaves main. */
+    connectors(id: SessionId): Promise<ConnectorView[]>
+    reconnect(id: SessionId, name: string): Promise<void>
+    tasks(id: SessionId): Promise<TaskView[]>
+    stopTask(id: SessionId, taskId: string): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -606,6 +615,8 @@ export interface ClaunesEvents {
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }
   /** Slice 17b (decision 152): the previewed file of this session changed or went away. */
   'files:changed': { sessionId: SessionId; path: string; deleted: boolean }
+  /** Slice 17c: the tasks of a session, at most every 500 ms per session. */
+  'session:tasks': { sessionId: SessionId; tasks: TaskView[] }
 }
 
 /** Slice 17b. `path` is absolute. */
@@ -660,3 +671,45 @@ export interface TerminalSnapshot {
   busyProcess: string | null
 }
 export type TerminalRunResult = { ok: true } | { ok: false; reason: 'busy'; process: string } | { ok: false; reason: 'starting' }
+
+/** Slice 17c (P7): memory only, never persisted. */
+export interface ContextUsageView {
+  percentage: number
+  totalTokens: number
+  /** The raw window (`rawMaxTokens`). */
+  maxTokens: number
+  /** Tokens left before the CLI compacts on its own; `null` when auto-compact is off or the CLI gave no threshold. */
+  untilAutoCompact: number | null
+  /** Match on `id`, classify on `kind`, never on `name`. Zero-token rows are dropped. */
+  categories: { id: string | null; name: string; tokens: number; kind: 'used' | 'free' | 'buffer' | 'deferred' }[]
+  mcpTools: { serverName: string; count: number; tokens: number }[]
+  memoryFiles: { path: string; type: string; tokens: number }[]
+  at: IsoDate
+  /** False for a snapshot kept from before (no process, or the call failed). */
+  live: boolean
+}
+/** Slice 17c. The server's `config` (env values, headers) is not carried. */
+export interface ConnectorView {
+  name: string
+  state: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'not_started'
+  /** `'this account'` for a server added to the session's account (decision 113), else the SDK's `source`. */
+  source: string | null
+  tools: string[]
+  error: string | null
+}
+/** Slice 17c. */
+export interface TaskView {
+  id: string
+  description: string
+  state: 'running' | 'completed' | 'failed' | 'stopped' | 'ended_with_session'
+  startedAt: IsoDate
+  endedAt: IsoDate | null
+  /** `parent_task_id` as sent; may name a task that is not in the list (rule T1). */
+  parentTaskId: string | null
+  /** `tool_use_id`; the join to the tool card (T7). */
+  toolUseId: string | null
+  subagentType: string | null
+  lastToolName: string | null
+  summary: string | null
+  usage: { totalTokens: number; toolUses: number; durationMs: number } | null
+}

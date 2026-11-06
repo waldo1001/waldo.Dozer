@@ -1,0 +1,91 @@
+/* Context section of the Overview tab (slice 17c) */
+.ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+.ctx-empty,
+.ctx-note,
+.ctx-foot,
+.ctx-divider {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ctx-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ctx-total {
+  color: var(--muted);
+}
+.ctx-warn {
+  color: #b3261e;
+  font-weight: 600;
+}
+.ctx-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.ctx-bar.ctx-over {
+  background: #b3261e;
+}
+.ctx-bar.ctx-over .ctx-seg {
+  background: #b3261e;
+  opacity: 0.85;
+}
+.ctx-seg {
+  flex: none;
+  min-width: 1px;
+}
+.ctx-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ctx-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ctx-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+}
+.ctx-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ctx-tokens,
+.ctx-share {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ctx-share {
+  min-width: 4.5em;
+  text-align: right;
+}
+.ctx-divider {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.ctx-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -28,6 +28,11 @@ export function translate(message: SDKMessage, ctx: TranslateContext = createTra
 
   switch (m['type']) {
     case 'system':
+      if (m['subtype'] === 'compact_boundary') {
+        // Slice 17c (P8): the CLI compacted the context. `compact_metadata.pre_tokens` is always there, `post_tokens` only sometimes.
+        const meta = isObject(m['compact_metadata']) ? m['compact_metadata'] : {}
+        return [{ type: 'compacted', preTokens: asNumber(meta['pre_tokens']), postTokens: typeof meta['post_tokens'] === 'number' ? meta['post_tokens'] : null, at: at() }]
+      }
       if (m['subtype'] !== 'init') return []
       return [
         {

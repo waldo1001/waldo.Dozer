@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const handled: string[] = []
+const handled = vi.hoisted(() => [] as string[])
 vi.mock('electron', () => ({ ipcMain: { handle: (channel: string) => handled.push(channel) } }))
 vi.mock('../src/main/sessions/singleton', () => ({ sessionManager: () => ({}) }))
 

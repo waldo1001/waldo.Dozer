@@ -1,10 +1,11 @@
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { pathFromToolInput } from '../../../shared/chatPaths'
 import type { ViewBlock } from './model'
 import { OpenPathContext } from './openPath'
 import { editPairs } from './summary'
 import { toolCardHead } from './toolCardHead'
+import { jumpRole, ToolJumpContext } from './toolJump'
 
 type ToolBlock = Extract<ViewBlock, { type: 'tool' }>
 
@@ -40,7 +41,28 @@ function EditColumns({ name, input }: { name: string; input: Record<string, unkn
  * the result, and any subagent activity, which arrives pre-rendered as `children` and stays collapsed inside.
  */
 export function ToolCard({ block, live, children }: { block: ToolBlock; live: boolean; children?: ReactNode }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  // Slice 17c, T10: a card on the path of a jump from the Tasks section starts open (a nested card is mounted by its parent opening), and the target scrolls itself into view.
+  const jump = useContext(ToolJumpContext)
+  const role = jumpRole(jump, block.id)
+  const [open, setOpen] = useState(role !== 'none')
+  const [flash, setFlash] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const seq = jump?.seq
+  useEffect(() => {
+    if (role !== 'none') setOpen(true)
+  }, [seq, role])
+  useEffect(() => {
+    if (role !== 'target') return
+    cardRef.current?.scrollIntoView({ block: 'start', inline: 'nearest' })
+    setFlash(true)
+    jump?.onArrived()
+  }, [seq, role])
+  // A separate effect: `onArrived` changes `jump`, which would cancel a timer set in the effect above.
+  useEffect(() => {
+    if (!flash) return
+    const timer = setTimeout(() => setFlash(false), 1500)
+    return () => clearTimeout(timer)
+  }, [flash])
   const openPath = useContext(OpenPathContext)
   const filePath = openPath ? pathFromToolInput(block.name, block.input) : null
   const head = toolCardHead(block.name, block.input)
@@ -48,7 +70,11 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
   const hasEdits = editPairs(block.name, block.input).length > 0
   const steps = block.children.length
   return (
-    <div className={`tool-card ${state}${head.kind === 'plain' ? '' : ` tool-${head.kind}`}`}>
+    <div
+      ref={cardRef}
+      data-tool-id={block.id}
+      className={`tool-card ${state}${head.kind === 'plain' ? '' : ` tool-${head.kind}`}${flash ? ' tool-jump' : ''}`}
+    >
       <button type="button" className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="chevron" aria-hidden="true" />
         <span className="tool-name">{head.name}</span>

@@ -37,12 +37,20 @@ export function assistantText(sessionId: string, text: string, messageId = `msg_
   } as unknown as SDKMessage
 }
 
-export function assistantToolUse(sessionId: string, toolUseId: string, name: string, input: Record<string, unknown>, model = 'claude-sonnet-5-5'): SDKMessage {
+/** `parent` (slice 17c): the `Agent` tool_use this one runs inside, as a subagent's tool use carries it; `null` for the main thread. */
+export function assistantToolUse(
+  sessionId: string,
+  toolUseId: string,
+  name: string,
+  input: Record<string, unknown>,
+  model = 'claude-sonnet-5-5',
+  parent: string | null = null
+): SDKMessage {
   return {
     type: 'assistant',
     session_id: sessionId,
     uuid: uuid(),
-    parent_tool_use_id: null,
+    parent_tool_use_id: parent,
     message: { id: `msg_${uuid()}`, role: 'assistant', model, content: [{ type: 'tool_use', id: toolUseId, name, input }] }
   } as unknown as SDKMessage
 }
@@ -148,3 +156,25 @@ export function usageResponse(rateLimits: FakeRateLimits | null): unknown {
     behaviors: null
   }
 }
+
+/** Slice 17c: `system/compact_boundary` (`sdk.d.ts` SDKCompactBoundaryMessage). `post` absent models a CLI that does not say. */
+export function compactBoundary(sessionId: string, pre: number, post?: number): SDKMessage {
+  return {
+    type: 'system',
+    subtype: 'compact_boundary',
+    session_id: sessionId,
+    uuid: uuid(),
+    compact_metadata: { trigger: 'auto', pre_tokens: pre, ...(post === undefined ? {} : { post_tokens: post }) }
+  } as unknown as SDKMessage
+}
+
+type Fields = Record<string, unknown>
+const taskFrame = (subtype: string, sessionId: string, fields: Fields): SDKMessage => ({ type: 'system', subtype, session_id: sessionId, uuid: uuid(), ...fields }) as unknown as SDKMessage
+
+/** Slice 17c: the task frames (`sdk.d.ts` 6401-6511, docs/SDK-FACTS.md "Observed in slice 17a"). `fields` are the frame's own, snake_case. */
+export const taskStarted = (sessionId: string, fields: Fields): SDKMessage => taskFrame('task_started', sessionId, { description: 'task', task_type: 'local_agent', ...fields })
+export const taskProgress = (sessionId: string, fields: Fields): SDKMessage =>
+  taskFrame('task_progress', sessionId, { description: 'task', usage: { total_tokens: 0, tool_uses: 0, duration_ms: 0 }, ...fields })
+export const taskUpdated = (sessionId: string, taskId: string, patch: Fields): SDKMessage => taskFrame('task_updated', sessionId, { task_id: taskId, patch })
+export const taskNotification = (sessionId: string, fields: Fields): SDKMessage => taskFrame('task_notification', sessionId, { status: 'completed', summary: 'done', output_file: '/dev/null', ...fields })
+export const backgroundTasksChanged = (sessionId: string, tasks: Fields[]): SDKMessage => taskFrame('background_tasks_changed', sessionId, { tasks })

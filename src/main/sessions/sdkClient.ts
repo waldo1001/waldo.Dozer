@@ -1,4 +1,13 @@
-import { query, type Options, type SDKMessage, type SDKUserMessage, type ModelInfo, type PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+import {
+  query,
+  type McpServerStatus,
+  type ModelInfo,
+  type Options,
+  type PermissionMode,
+  type SDKControlGetContextUsageResponse,
+  type SDKMessage,
+  type SDKUserMessage
+} from '@anthropic-ai/claude-agent-sdk'
 
 /**
  * The narrow part of the SDK the session manager uses. Production code gets `realSdkClient`;
@@ -11,6 +20,13 @@ export interface SdkQueryHandle {
   setModel(model?: string): Promise<void>
   supportedModels(): Promise<ModelInfo[]>
   close(): void
+  /** Slice 17c: what fills the context window. The panel asks for `summary` only (P-1: it fills the rows; `full` costs more and is never used). */
+  getContextUsage(opts?: { detail?: 'summary' | 'full' }): Promise<SDKControlGetContextUsageResponse>
+  /** Slice 17c: one status per MCP server of the run. Its `config` can hold secrets: map it through `toConnectorView`. */
+  mcpServerStatus(): Promise<McpServerStatus[]>
+  reconnectMcpServer(name: string): Promise<void>
+  /** An unknown id resolves (P-2). `toggleMcpServer` is deliberately absent: it writes the account's `.claude.json` (decision 196). */
+  stopTask(taskId: string): Promise<void>
   /** Slice 27: the plan usage of the run's login (`get_usage`, experimental). Optional: handles without it show no band. */
   usage?(): Promise<unknown>
 }
@@ -36,6 +52,10 @@ export const realSdkClient: SdkClient = {
       setModel: (model) => q.setModel(model),
       supportedModels: () => q.supportedModels(),
       close: () => q.close(),
+      getContextUsage: (opts) => q.getContextUsage(opts),
+      mcpServerStatus: () => q.mcpServerStatus(),
+      reconnectMcpServer: (name) => q.reconnectMcpServer(name),
+      stopTask: (taskId) => q.stopTask(taskId),
       usage: () => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
     }
   }
