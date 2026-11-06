@@ -471,3 +471,14 @@ Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` o
 - The Fable window is a `model_scoped` entry: "Per-model weekly windows from the server limits[] array, filtered by the overage-included-models allowlist"; `display_name` is the "Server-supplied label for the model bucket (e.g. 'Fable')" (`sdk.d.ts:4509-4519`). No key in the response is named for Fable. Live value unverified (PU-1).
 - The `limits[]` form (`scope.model`, `kind`, `percent`, `severity`) is not in the `get_usage` answer; it is `SDKUsageReport.rate_limits.limits`, carried only as `usage_report` on the synthetic assistant message of a `/usage` command (`sdk.d.ts:3799-3803`, `6580-6640`). Claunes never sends `/usage`.
 - `SDKRateLimitInfo.rateLimitType` is `'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet' | 'seven_day_overage_included' | 'overage'`; `utilization?: number` (scale not documented) (`sdk.d.ts:5959-5975`). The event is used as a refresh trigger only; its numbers are never shown.
+
+## Observed in slice 21b (Electron 45.2.3, macOS, 2026-11-06)
+
+- P-1, the default application menu (`npx electron scripts/probe-menu-accelerators.mjs --user-data-dir=<scratch>`; the app sets no menu): accelerators are Command+H (Hide), Command+Alt+H (Hide Others),
+  CommandOrControl+Q, CommandOrControl+W (Close Window), CommandOrControl+Z / Shift+Z / X / C / V / A, Cmd+Option+Shift+V (Paste and Match Style), CmdOrCtrl+R (Reload), Shift+CmdOrCtrl+R (Force Reload),
+  Alt+Command+I (Developer Tools), CommandOrControl+0 / Plus / - (zoom), Control+Command+F (full screen), CommandOrControl+M (Minimize). None of B11's keys (Ctrl+Tab, Cmd+Shift+[ / ], Cmd+T,
+  Cmd+Shift+D, Cmd+Alt+Left / Right) is taken, so no key moved. Cmd+\ is free as well.
+- P-2: Chromium delivers Ctrl+Tab, Ctrl+Shift+Tab and Cmd+Shift+] to the renderer's `keydown` (CDP `Input.dispatchKeyEvent` into a test copy: `["Tab",ctrl]`, `["Tab",ctrl,shift]`, `["}",meta,shift]`).
+  Dispatched events bypass the native menu, so a real key press is a manual step for waldo.
+- `document.hasFocus()` is false in a hidden test copy window, so main then treats nothing as viewed; to check "no banner for a visible session" hold `Emulation.setFocusEmulationEnabled` on the CDP connection while the turn runs.
+

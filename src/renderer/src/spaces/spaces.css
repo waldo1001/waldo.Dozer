@@ -256,6 +256,7 @@
 .sp-expand { flex: none; width: 16px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; -webkit-app-region: no-drag; }
 .sp-expand:hover { color: var(--text); }
 .sp-expand:disabled { visibility: hidden; }
-.sp-name { cursor: default; } /* slice 21b sets pointer when it adds the select click (decision 107) */
+.sp-name { cursor: pointer; } /* a click on the name selects the space (slice 21b, decision 107) */
+.sp-head.selected { background: var(--selected); }
 .sp-done-label { padding: 3px 6px 2px 12px; color: var(--muted); font-size: 12px; }
 .sp-head.hidden-row { padding-left: 8px; }

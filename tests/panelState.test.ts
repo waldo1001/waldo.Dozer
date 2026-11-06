@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampPanelWidth, matchPanelShortcut, PANEL_STORAGE_KEY, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
+import { clampPanelWidth, matchPanelShortcut, PANEL_STORAGE_KEY, panelKeyToggles, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
 
 const DEFAULT = { open: false, width: 340, tab: 'terminal' }
 
@@ -56,5 +56,16 @@ describe('matchPanelShortcut', () => {
     expect(matchPanelShortcut(key({ ctrlKey: true }))).toBe(false)
     expect(matchPanelShortcut(key({ metaKey: true, altKey: true }))).toBe(false)
     expect(matchPanelShortcut(key({ metaKey: true, key: 'k' }))).toBe(false)
+  })
+})
+
+describe('panelKeyToggles (slice 21b: Cmd+\\ acts on the focused pane only)', () => {
+  const cmdBackslash = { key: '\\', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }
+  it('toggles only while the pane owns the shortcuts', () => {
+    expect(panelKeyToggles(cmdBackslash, true)).toBe(true)
+    expect(panelKeyToggles(cmdBackslash, false)).toBe(false)
+  })
+  it('still needs plain Cmd+\\', () => {
+    expect(panelKeyToggles({ ...cmdBackslash, shiftKey: true }, true)).toBe(false)
   })
 })

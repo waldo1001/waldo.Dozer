@@ -21,12 +21,14 @@ export interface SessionViewProps {
   profile: Profile | undefined
   /** The account the session runs under (decision 62), shown next to the profile. */
   account: Account | undefined
+  /** Slice 21b (B10): false in the unfocused pane of a split, so only one composer and one panel own Cmd+Shift+A, Cmd+\ and autofocus. */
+  shortcutsActive?: boolean
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
-export function SessionView({ summary, profile, account }: SessionViewProps): React.JSX.Element {
+export function SessionView({ summary, profile, account, shortcutsActive = true }: SessionViewProps): React.JSX.Element {
   const id = summary.id
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -36,7 +38,7 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
   const viewRef = useRef<HTMLDivElement>(null)
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done'
-  const panel = usePanel(viewRef, hasTerminal)
+  const panel = usePanel(viewRef, hasTerminal, shortcutsActive)
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession } = useOverview()
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes.
   const models = useModels(summary.profileId, summary.turns)
@@ -58,18 +60,9 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
     return off
   }, [id])
 
-  // Behaviour 2: opening marks read and reports the session as viewed; a background window views nothing (decision 23).
+  // Behaviour 2: opening marks read. What is on screen is reported by the workspace (slice 21b, B9), not by each view.
   useEffect(() => {
-    const view = (): void => void api.sessions.setViewed(document.hasFocus() ? id : null)
     void api.sessions.markRead(id)
-    view()
-    window.addEventListener('focus', view)
-    window.addEventListener('blur', view)
-    return () => {
-      window.removeEventListener('focus', view)
-      window.removeEventListener('blur', view)
-      void api.sessions.setViewed(null)
-    }
   }, [id])
   useEffect(() => {
     if (summary.unread) void api.sessions.markRead(id)
@@ -184,7 +177,8 @@ export function SessionView({ summary, profile, account }: SessionViewProps): Re
             key={id}
             events={events}
             composerPlaceholder={emptySession ? 'What should Claude do?' : undefined}
-            autoFocusComposer={emptySession}
+            autoFocusComposer={emptySession && shortcutsActive}
+            shortcutsActive={shortcutsActive}
             usage={usage}
             onSend={(text, attachments) => void api.sessions.send(id, text, attachments).catch(report)}
             onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}

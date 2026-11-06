@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { clampPanelWidth, loadPanelState, matchPanelShortcut, panelVisible, savePanelState } from './panelState'
+import { clampPanelWidth, loadPanelState, panelKeyToggles, panelVisible, savePanelState } from './panelState'
 import type { PanelState } from './panelState'
 import './panel.css'
+
+const PANEL_EVENT = 'claunes:panel-state'
+interface PanelBroadcast {
+  from: object
+  state: PanelState
+}
 
 export interface PanelController {
   state: PanelState
@@ -19,9 +25,10 @@ export interface PanelController {
  * State and behaviour of the right panel frame (slice 24b, B9.1, P1, P2): persisted in `claunes.panel`, Cmd+\ toggles it, the narrow rule
  * hides it when the session view (`containerRef`) is too small for chat and panel. `shortcuts.ts` is not touched: the listener is here.
  */
-export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enabled: boolean): PanelController {
+export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enabled: boolean, shortcutsActive = true): PanelController {
   const [state, setState] = useState<PanelState>(() => loadPanelState())
   const [viewWidth, setViewWidth] = useState(0)
+  const [self] = useState(() => ({}))
   const latest = useRef({ state, viewWidth })
   latest.current = { state, viewWidth }
 
@@ -38,7 +45,20 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     latest.current = { ...latest.current, state: next }
     setState(next)
     if (persist) savePanelState(next)
-  }, [])
+    // Slice 21b: `claunes.panel` is one global state, so every mounted pane follows (the sender ignores its own event).
+    window.dispatchEvent(new CustomEvent<PanelBroadcast>(PANEL_EVENT, { detail: { from: self, state: next } }))
+  }, [self])
+
+  useEffect(() => {
+    const onBroadcast = (e: Event): void => {
+      const { from, state: next } = (e as CustomEvent<PanelBroadcast>).detail
+      if (from === self) return
+      latest.current = { ...latest.current, state: next }
+      setState(next)
+    }
+    window.addEventListener(PANEL_EVENT, onBroadcast)
+    return () => window.removeEventListener(PANEL_EVENT, onBroadcast)
+  }, [self])
 
   const toggle = useCallback((): void => update({ ...latest.current.state, open: !latest.current.state.open }), [update])
   const openTerminal = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'terminal' }), [update])
@@ -46,15 +66,16 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
   const visibleIfOpened = useCallback((): boolean => panelVisible(true, latest.current.state.width, latest.current.viewWidth), [])
 
   useEffect(() => {
-    if (!enabled) return
+    // Slice 21b: with two panes only the one that owns the shortcuts (the focused pane) listens.
+    if (!enabled || !shortcutsActive) return
     const onKey = (e: KeyboardEvent): void => {
-      if (!matchPanelShortcut(e)) return
+      if (!panelKeyToggles(e, shortcutsActive)) return
       e.preventDefault()
       toggle()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [enabled, toggle])
+  }, [enabled, shortcutsActive, toggle])
 
   return { state, openTerminal, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
 }

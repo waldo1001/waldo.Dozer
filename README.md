@@ -223,6 +223,20 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
+### Tabs and panes (slice 21b, decisions 99, 107)
+
+- Click a space's **name** in the sidebar (the caret still folds its Done list): the detail area shows that folder's live sessions
+  as tabs, oldest first, with **+** (new session there) and **Split** at the end. A new session appends a tab, **Mark done** (the x, or
+  the tab's ... menu) removes it; a working session cannot be closed from the strip (Cmd+. stops it).
+- **Split** (or Cmd+Shift+D) shows two sessions side by side, each with its own chat and composer; the divider moves between 30 % and
+  70 %. A tab click shows the session in the focused pane, the ... menu has "Show on the left / right". The sidebar, Needs me, Cmd+1..9
+  and Cmd+K land in the focused pane. Two panes need 720 px of detail width.
+- Shortcuts: Ctrl+Tab / Ctrl+Shift+Tab or Cmd+Shift+] / [ next and previous tab, Cmd+T new session in this folder, Cmd+Shift+D split,
+  Cmd+Alt+Left / Right focus a pane. Cmd+\ (panel) and Cmd+Shift+A (attach) act in the focused pane only; the panel state is shared.
+- Tabs, split, widths and the last folder are remembered across restarts (`localStorage` key `claunes.workspaces`, nothing in
+  `~/.claunes`); the app reopens the last folder on its session. Both panes count as "viewed" for notifications while the window is focused.
+- Try it: start two sessions in one folder, click the folder name, press Split, send a message in each pane, then press Ctrl+Tab.
+
 ## Fold the sidebar, filter Spaces by account or profile (slice 23, decision 92)
 
 - **Profiles**, **Accounts** and **Spaces** each fold away with the caret in their header. The fold is remembered across restarts

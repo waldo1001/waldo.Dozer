@@ -55,6 +55,11 @@ export function matchPanelShortcut(e: KeyLike): boolean {
   return e.metaKey && e.key === '\\' && !e.ctrlKey && !e.altKey && !e.shiftKey
 }
 
+/** Slice 21b: with two panes, Cmd+\ acts only in the pane that owns the shortcuts (`shortcutsActive`, like Cmd+Shift+A). */
+export function panelKeyToggles(e: KeyLike, shortcutsActive: boolean): boolean {
+  return shortcutsActive && matchPanelShortcut(e)
+}
+
 export function loadPanelState(storage: Pick<Storage, 'getItem'> | undefined = safeStorage()): PanelState {
   try {
     return parsePanelState(storage ? storage.getItem(PANEL_STORAGE_KEY) : null)

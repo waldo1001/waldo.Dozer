@@ -16,6 +16,8 @@ interface Props {
   placeholder?: string
   /** Focus the field when it appears (a session just created empty). */
   autoFocus?: boolean
+  /** Slice 21b (B10): false in the unfocused pane of a split: no Cmd+Shift+A listener (default true). */
+  shortcutsActive?: boolean
 }
 
 /**
@@ -23,15 +25,15 @@ interface Props {
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false }: Props): React.JSX.Element {
+export function Composer({ status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true }: Props): React.JSX.Element {
   const [text, setText] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const blocked = waitingKind === 'permission'
   const canSend = !blocked && (text.trim().length > 0 || attachments.items.length > 0)
 
   useEffect(() => {
-    if (autoFocus) area.current?.focus()
-  }, [autoFocus])
+    if (autoFocus && shortcutsActive) area.current?.focus()
+  }, [autoFocus, shortcutsActive])
 
   useLayoutEffect(() => {
     const el = area.current
@@ -42,7 +44,7 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
 
   const { pick } = attachments
   useEffect(() => {
-    if (blocked) return
+    if (blocked || !shortcutsActive) return
     const onKey = (event: KeyboardEvent): void => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.code === 'KeyA') {
         event.preventDefault()
@@ -51,7 +53,7 @@ export function Composer({ status, waitingKind, attachments, onSend, onStop, pla
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [blocked, pick])
+  }, [blocked, shortcutsActive, pick])
 
   function send(): void {
     if (!canSend) return

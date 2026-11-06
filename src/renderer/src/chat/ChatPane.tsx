@@ -23,6 +23,8 @@ export interface ChatPaneProps {
   usage?: AccountUsage | null
   /** Slice 24b: runs a shell block in this session's terminal. Only SessionView passes it, so replay and fixtures show no Run. */
   onRunScript?: (text: string) => Promise<TerminalRunResult>
+  /** Slice 21b: false in the unfocused pane of a split; the composer then registers no Cmd+Shift+A (default true). */
+  shortcutsActive?: boolean
 }
 
 /**
@@ -38,7 +40,8 @@ export function ChatPane({
   composerPlaceholder,
   autoFocusComposer,
   usage,
-  onRunScript
+  onRunScript,
+  shortcutsActive
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments()
@@ -77,6 +80,7 @@ export function ChatPane({
                 onStop={onStop}
                 placeholder={composerPlaceholder}
                 autoFocus={autoFocusComposer}
+                shortcutsActive={shortcutsActive}
               />
             </div>
           </div>

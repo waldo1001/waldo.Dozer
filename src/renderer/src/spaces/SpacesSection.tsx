@@ -33,12 +33,12 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
     if (!menuOpen) setSubmenuOpen(false)
   }, [menuOpen])
   const preselect = preselectProfileOf(space)
-  const { select } = useShell()
+  const { select, state } = useShell()
   const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
   return (
     <div className="sp-space">
       <div
-        className="sp-head"
+        className={state.route.kind === 'space' && state.route['path'] === space.path ? 'sp-head selected' : 'sp-head'}
         title={space.path}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -56,7 +56,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
             {expanded ? '▾' : '▸'}
           </span>
         </button>
-        <div className="sp-name">
+        <div className="sp-name" onClick={() => select({ kind: 'space', path: space.path })}>
           <span className="sp-title">{space.name}</span>
           {hint !== null && <span className="sp-hint">{hint}</span>}
         </div>

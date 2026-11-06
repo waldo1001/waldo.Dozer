@@ -1,7 +1,7 @@
 import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
-import { NeedsMeSlot, SessionRoute, TreeSlot } from './overview/Slots'
+import { NeedsMeSlot, TreeSlot } from './overview/Slots'
 import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
@@ -10,6 +10,8 @@ import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
 import { SettingsScreen } from './shell/SettingsScreen'
 import { ShellProvider, useShell } from './shell/ShellProvider'
+import { WorkspaceProvider } from './workspace/WorkspaceProvider'
+import { WorkspaceRoute } from './workspace/WorkspaceRoute'
 
 function Detail(): React.JSX.Element {
   const { state } = useShell()
@@ -19,7 +21,7 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'settings') return <SettingsScreen />
   if (route.kind === 'archive') return <ArchiveBrowser />
   if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
-  if (route.kind === 'session') return <SessionRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
+  if (route.kind === 'session' || route.kind === 'space') return <WorkspaceRoute route={route} />
   // The chat fixture, reached from Settings ("Chat fixture").
   if (route.kind === 'fixture') {
     return (
@@ -40,14 +42,16 @@ export function App(): React.JSX.Element {
   return (
     <ShellProvider>
       <OverviewProvider>
-        <Layout top={
-            <>
-              <ArchiveEntry />
-              <NeedsMeSlot />
-            </>
-          } tree={<TreeSlot />}>
-          <Detail />
-        </Layout>
+        <WorkspaceProvider>
+          <Layout top={
+              <>
+                <ArchiveEntry />
+                <NeedsMeSlot />
+              </>
+            } tree={<TreeSlot />}>
+            <Detail />
+          </Layout>
+        </WorkspaceProvider>
       </OverviewProvider>
       <NewProfileSheet />
       <AddAccountSheet />

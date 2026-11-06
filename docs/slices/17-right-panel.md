@@ -19,6 +19,8 @@ proposed decisions below their numbers in `DECISIONS.md`, and re-run the "Verifi
 
 **Decision 100 (P1):** slice 24b builds the panel frame (button, Cmd+\, `claunes.panel`, widths, narrow rule) with only a Terminal tab. At release, this spec drops its frame work and adds its tabs to `src/renderer/src/panel/RightPanel.tsx` and the `tab` field of `claunes.panel`.
 
+**Slice 21b landed (tabs and two panes):** see "Coordination with slices 17, 24, 25 and 29" in `21-session-tabs.md`. `SessionView` can now be mounted twice, so the narrow rule measures the pane, `shortcutsActive` gates Cmd+\ (done in `usePanel`), and `claunes.panel` is one state shared by both panes.
+
 Later wave. Three slices, in order: **17a** probes, **17b** panel, environment and files, **17c** context, connectors and tasks.
 Depends on 14c, Spaces (77, 78), attachments (79). Decisions: 5, 6, 26, 43, 44, 45, 62, 63, 65, 79, and the proposed ones below.
 
