@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AppSettings } from '../src/shared/contracts'
 import { createThemeRuntime } from '../src/renderer/src/theme/runtime'
 import type { ThemeId } from '../src/shared/themes'
@@ -79,8 +79,41 @@ describe('theme runtime (slice 37a B8)', () => {
     h.runtime.start()
     await new Promise((r) => setTimeout(r, 0))
     expect(h.root.dataset['theme']).toBe('dark')
-    const bad = harness({ dark: true })
+    // An id this version does not know, in the URL and in the stored setting, reads as system.
+    const bad = harness({ dark: true, theme: 'nope' as ThemeId, stored: 'nope' as ThemeId })
     bad.runtime.start()
     expect(bad.root.dataset['theme']).toBe('system')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(bad.root.dataset['theme']).toBe('system')
+    expect(bad.vars['--bg']).toBe('#1e2024')
+    bad.fireSettings('nope' as ThemeId)
+    expect(bad.root.dataset['theme']).toBe('system')
+  })
+
+  it('16. a bridge that throws keeps the applied palette, start() does not throw, one warning without content', () => {
+    const vars: Record<string, string> = {}
+    const root = { style: { colorScheme: '', setProperty: (k: string, v: string) => void (vars[k] = v) }, dataset: {} as Record<string, string> }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const runtime = createThemeRuntime({
+        root,
+        matchMedia: () => ({ matches: true, addEventListener: () => undefined }),
+        themeFromUrl: 'claude',
+        getSettings: () => {
+          throw new Error('window.claunes is undefined')
+        },
+        onSettingsChanged: () => {
+          throw new Error('window.claunes is undefined')
+        }
+      })
+      expect(() => runtime.start()).not.toThrow()
+      expect(vars['--bg']).toBe('#262522')
+      expect(root.style.colorScheme).toBe('dark')
+      expect(root.dataset['theme']).toBe('claude')
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain('undefined')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

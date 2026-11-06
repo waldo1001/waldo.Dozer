@@ -538,7 +538,7 @@
   color: var(--bg);
 }
 .chat .btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--c-accent) 88%, black);
+  background: color-mix(in srgb, var(--c-accent) 88%, #000);
 }
 .chat .btn.danger {
   color: var(--c-bad);

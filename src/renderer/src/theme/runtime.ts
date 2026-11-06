@@ -38,18 +38,23 @@ export function createThemeRuntime(deps: ThemeRuntimeDeps): ThemeRuntime {
     start() {
       apply()
       started = true
-      media.addEventListener('change', () => apply())
-      deps.onSettingsChanged((settings) => {
-        theme = isThemeId(settings.theme) ? settings.theme : DEFAULT_THEME
-        apply()
-      })
-      void deps
-        .getSettings()
-        .then((settings) => {
+      // Without the bridge (or when it fails) the palette applied above stays and React still mounts: one warning, no content.
+      try {
+        media.addEventListener('change', () => apply())
+        deps.onSettingsChanged((settings) => {
           theme = isThemeId(settings.theme) ? settings.theme : DEFAULT_THEME
           apply()
         })
-        .catch(() => undefined)
+        void deps
+          .getSettings()
+          .then((settings) => {
+            theme = isThemeId(settings.theme) ? settings.theme : DEFAULT_THEME
+            apply()
+          })
+          .catch(() => undefined)
+      } catch {
+        console.warn('Theme runtime: could not reach the main process; the theme from the page address stays.')
+      }
     },
     currentPalette: () => palette,
     onThemeChange(cb) {
