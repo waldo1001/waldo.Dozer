@@ -45,6 +45,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [37 Predefined themes](37-predefined-themes.md) | 33, 35; released (decisions 205-237, 250-252) | 37a, then 37b, then 37c: `src/shared/themes.ts`, `src/renderer/src/theme/**`, `tests/theme*.test.ts`; see the spec's frontmatter for one-concern edits, 37a includes the right panel's CSS |
 | now | [36 Copy button on code blocks](36-copy-code-block.md) | 07, 24b; released (decisions 197-204, 249) | `src/renderer/src/chat/{copyBlock.ts,CodeCopyButton.tsx}`, `tests/{chatCopyBlock,chatCopyButton}.test.ts`; edits `chat/Markdown.tsx`, `chat/chat.css`, `panel/files/FilesTab.tsx`; renderer only |
 | now | [38 Clean copy](38-clean-copy.md) | 07; released (decisions 239-248) | `src/renderer/src/copy/{cleanCopy,installCleanCopy}.ts`, `tests/{copyClean,copyListener}.test.ts`; edits `main.tsx` (one import, one call); renderer only |
+| now | [39 Clean copy: hidden and empty content](39-clean-copy-hidden-empty.md) | 36, 38; released (decisions 253-257) | `tests/copyHiddenEmpty.test.ts`; edits `src/renderer/src/copy/{cleanCopy,installCleanCopy}.ts`, `tests/copyListener.test.ts`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
