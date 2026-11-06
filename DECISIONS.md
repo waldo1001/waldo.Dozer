@@ -544,3 +544,23 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 342 | Plain chat (slice 45, P26) | Hooks are off in chats through `disableAllHooks: true`; if probe C shows a plugin hook still fires, the slice stops. waldo. | Chosen by waldo. | waldo, 2026-11-06 |
 | 343 | Plain chat (slice 45, P27) | No main-process login check on start, as for a session; only the dialog disables Start. Chosen under waldo's "I follow your recommendations", 2026-11-06. | waldo: "I follow your recommendations". | waldo, 2026-11-06 |
 | 344 | Plain chat (slice 45, P28) | A Done group while a filter is on: hidden, as in Spaces (decision 92). Same instruction from waldo. | Chosen by waldo. | waldo, 2026-11-06 |
+
+## Keep the Mac awake (slice 46; waldo, 2026-11-06)
+
+Spec `docs/slices/46-keep-mac-awake.md`.
+
+| # | Decision | Choice | Why | Date |
+|---|---|---|---|---|
+| 345 | The rule (slice 46, P1) | The Mac is kept awake while a session runs. When all are complete or all remaining ones wait for input, it may sleep. A `waiting` session does not hold by status. | waldo: sessions must complete, and a session waiting for him is not working. | waldo, 2026-11-06 |
+| 346 | Default (slice 46, P2) | The setting is on by default. | Long sessions finish without setup. | waldo, 2026-11-06 |
+| 347 | Screen (slice 46, P3) | `prevent-app-suspension`: the screen turns off and locks on the normal timer. | Saves power and leaves no unlocked screen. | waldo, 2026-11-06 |
+| 348 | Background work (slice 46, P4) | A running subagent holds, also in an `idle` or `waiting` session. Background shell tasks do not hold. | Subagent work finishes; a forgotten dev server cannot keep the Mac up. | waldo, 2026-11-06 |
+| 349 | Terminal tab (slice 46, P5) | Busy shells do not hold. Sessions only. | What was asked; no terminal-service changes. | waldo, 2026-11-06 |
+| 350 | Battery (slice 46, P6) | Holds on battery too; no power-source check. | Sessions complete wherever the Mac is. | waldo, 2026-11-06 |
+| 351 | Stuck work (slice 46, P7) | No limit of any kind. A hung session holds until it is stopped or its process ends. | A long quiet turn is never cut off. | waldo, 2026-11-06 |
+| 352 | Release (slice 46, P8) | 30 seconds after the last running work ends or waits; new work inside that time cancels the release. | The archive copy, title and notification finish; no stop-start. | waldo, 2026-11-06 |
+| 353 | Indicator (slice 46, P9) | None. | The sidebar and right panel already show the work. | waldo, 2026-11-06 |
+| 354 | Card (slice 46, P10) | `Keep Mac awake` card directly under the Usage meter card, with the description and checkbox of B10. | It says what the setting does not cover. | waldo, 2026-11-06 |
+| 355 | Other task types (slice 46, P11) | Workflows, MCP tasks and monitors do not hold. Only a running task with `subagentType` set. | One clear test on what the app stores today. | waldo, 2026-11-06 |
+| 356 | Test copies (slice 46, P12) | They hold like the real app, so the smoke can prove the real assertion. Automated tests use fake deps. | Otherwise nothing automated proves the Electron call. | waldo, 2026-11-06 |
+| 357 | Parts (slice 46, P13) | One part. | About 150 lines; nothing gains from parallel work. | waldo, 2026-11-06 |
