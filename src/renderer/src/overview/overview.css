@@ -3,7 +3,7 @@
   --o-fg: var(--text);
   --o-bg: var(--bg);
   --o-muted: var(--muted);
-  --o-accent: var(--accent, #c96442);
+  --o-accent: var(--accent);
   --o-line: var(--line);
   --o-surface: color-mix(in srgb, var(--text) 5%, transparent);
   --o-surface-2: color-mix(in srgb, var(--text) 10%, transparent);
@@ -16,8 +16,8 @@
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #e0a31a;
-  color: #2b2a27;
+  background: var(--warn);
+  color: var(--bg);
   -webkit-app-region: no-drag;
 }
 .needs-me {
@@ -87,7 +87,7 @@
 }
 .nm-key,
 .ov-sidebar-foot kbd {
-  font: 11px ui-monospace, Menlo, monospace;
+  font: 11px var(--font-mono);
   color: var(--o-muted);
 }
 .nm-empty {
@@ -123,8 +123,8 @@
   font-size: 11px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #b3402a;
-  color: #fff;
+  background: var(--failed);
+  color: var(--bg);
 }
 .tr-add {
   border: 0;
@@ -201,7 +201,7 @@
 }
 .sv-error {
   padding: 6px 20px;
-  background: color-mix(in srgb, #b3402a 15%, transparent);
+  background: color-mix(in srgb, var(--failed) 15%, transparent);
   font-size: 13px;
   cursor: pointer;
 }
@@ -232,12 +232,12 @@
 .ov-button.primary {
   background: var(--o-accent);
   border-color: var(--o-accent);
-  color: #fff;
+  color: var(--bg);
 }
 .ov-button.danger {
-  background: #b3402a;
-  border-color: #b3402a;
-  color: #fff;
+  background: var(--failed);
+  border-color: var(--failed);
+  color: var(--bg);
 }
 .ov-overlay {
   position: fixed;
@@ -347,7 +347,7 @@
   background: color-mix(in srgb, var(--o-accent) 22%, transparent);
 }
 .ns-error {
-  color: var(--failed, #b3402a);
+  color: var(--failed);
   font-size: 13px;
 }
 .qd-list {

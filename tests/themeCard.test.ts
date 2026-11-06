@@ -1,0 +1,37 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ThemeCardView } from '../src/renderer/src/theme/ThemeCard'
+import { THEMES } from '../src/shared/themes'
+
+const view = (props: Partial<Parameters<typeof ThemeCardView>[0]> = {}): string =>
+  renderToStaticMarkup(createElement(ThemeCardView, { theme: 'dark', systemDark: true, ready: true, error: null, onSelect: () => {}, ...props }))
+const count = (s: string, needle: string): number => s.split(needle).length - 1
+
+describe('ThemeCardView (slice 37a B11-B13)', () => {
+  it('16. tiles in THEMES order, one pressed, Follows macOS once, heading and description', () => {
+    const out = view()
+    expect(count(out, 'class="theme-tile"')).toBe(THEMES.length)
+    expect(count(out, 'aria-pressed="true"')).toBe(1)
+    expect(count(out, 'aria-pressed="false"')).toBe(THEMES.length - 1)
+    expect(count(out, 'Follows macOS')).toBe(1)
+    expect(out).toContain('Applies to the whole app, at once.')
+    const at = THEMES.map((t) => out.indexOf(`>${t.name}`))
+    expect(at.every((n) => n > 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    // The selected tile is the Dark one and carries the check.
+    expect(out).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Dark[\s\S]*?✓/)
+  })
+
+  it('17. disabled until main answered, and the failure line shows under the grid', () => {
+    expect(count(view({ ready: false }), 'disabled=""')).toBe(THEMES.length)
+    expect(count(view(), 'disabled=""')).toBe(0)
+    expect(view({ error: 'boom' })).toContain('Could not save the theme: boom')
+  })
+
+  it('18. a tile draws its own palette through inline variables', () => {
+    const out = view({ systemDark: false })
+    expect(out).toContain('--t-bg:#faf9f5') // Claude in a light macOS
+    expect(out).toContain('--t-bg:#f7f8fa') // System in a light macOS
+  })
+})

@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import type { AppSettings } from '../src/shared/contracts'
+import { createThemeRuntime } from '../src/renderer/src/theme/runtime'
+import type { ThemeId } from '../src/shared/themes'
+
+function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
+  const vars: Record<string, string> = {}
+  const root = { style: { colorScheme: '', setProperty: (k: string, v: string) => void (vars[k] = v) }, dataset: {} as Record<string, string> }
+  const listeners: ((e: { matches: boolean }) => void)[] = []
+  const media = { matches: opts.dark, addEventListener: (_t: 'change', cb: (e: { matches: boolean }) => void) => void listeners.push(cb) }
+  const settingsListeners: ((s: AppSettings) => void)[] = []
+  const runtime = createThemeRuntime({
+    root,
+    matchMedia: () => media,
+    themeFromUrl: opts.theme,
+    getSettings: async () => ({ usageMeter: true, theme: opts.stored ?? opts.theme ?? 'system' }),
+    onSettingsChanged: (cb) => {
+      settingsListeners.push(cb)
+      return () => undefined
+    }
+  })
+  return {
+    vars, root, runtime,
+    fireMedia: (matches: boolean) => {
+      media.matches = matches
+      listeners.forEach((l) => l({ matches }))
+    },
+    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme }))
+  }
+}
+
+describe('theme runtime (slice 37a B8)', () => {
+  it('12. applies claude with dark on: variables, colorScheme and data-theme', () => {
+    const h = harness({ dark: true, theme: 'claude' })
+    h.runtime.start()
+    expect(h.vars['--bg']).toBe('#262522')
+    expect(h.root.style.colorScheme).toBe('dark')
+    expect(h.root.dataset['theme']).toBe('claude')
+    expect(h.runtime.currentPalette().scheme).toBe('dark')
+  })
+
+  it('13. system follows macOS and notifies once; a fixed theme ignores the same event', () => {
+    const sys = harness({ dark: true, theme: 'system' })
+    sys.runtime.start()
+    expect(sys.vars['--bg']).toBe('#1e2024')
+    let calls = 0
+    sys.runtime.onThemeChange(() => void calls++)
+    sys.fireMedia(false)
+    expect(sys.vars['--bg']).toBe('#f7f8fa')
+    expect(calls).toBe(1)
+
+    const fixed = harness({ dark: true, theme: 'dark' })
+    fixed.runtime.start()
+    let fixedCalls = 0
+    fixed.runtime.onThemeChange(() => void fixedCalls++)
+    fixed.fireMedia(false)
+    expect(fixedCalls).toBe(0)
+    expect(fixed.vars['--bg']).toBe('#1e2024')
+  })
+
+  it('14. a setting that does not change the palette fires nothing; one that does fires once; unsubscribe works', () => {
+    const h = harness({ dark: false, theme: 'light' })
+    h.runtime.start()
+    let calls = 0
+    const off = h.runtime.onThemeChange(() => void calls++)
+    h.fireSettings('light')
+    h.fireSettings('system') // light in a light macOS: same palette values
+    expect(calls).toBe(0)
+    h.fireSettings('dark')
+    expect(calls).toBe(1)
+    expect(h.root.dataset['theme']).toBe('dark')
+    off()
+    h.fireSettings('claude')
+    expect(calls).toBe(1)
+  })
+
+  it('15. the stored setting wins over the URL once main has answered; an unknown id reads as system', async () => {
+    const h = harness({ dark: false, theme: 'claude', stored: 'dark' })
+    h.runtime.start()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.root.dataset['theme']).toBe('dark')
+    const bad = harness({ dark: true })
+    bad.runtime.start()
+    expect(bad.root.dataset['theme']).toBe('system')
+  })
+})

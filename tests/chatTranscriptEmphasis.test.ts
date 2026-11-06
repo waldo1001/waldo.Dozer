@@ -47,8 +47,8 @@ describe('chat.css emphasis', () => {
   it('.chat defines the three variables', () => {
     const chat = rule('.chat')
     expect(chat).toContain('--c-user-bubble: color-mix(in srgb, var(--c-accent) 18%, var(--c-bg));')
-    expect(chat).toContain('--c-tool-skill: color-mix(in srgb, #8b6fd6 16%, var(--c-bg));')
-    expect(chat).toContain('--c-tool-mcp: color-mix(in srgb, #2f9c95 16%, var(--c-bg));')
+    expect(chat).toContain('--c-tool-skill: color-mix(in srgb, var(--tool-skill) 16%, var(--c-bg));')
+    expect(chat).toContain('--c-tool-mcp: color-mix(in srgb, var(--tool-mcp) 16%, var(--c-bg));')
   })
 
   it('the user bubble uses its own tint and stays left-aligned', () => {

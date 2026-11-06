@@ -50,16 +50,16 @@
   background: var(--muted);
 }
 .cn-dot.connected {
-  background: #2e8b57;
+  background: var(--ok);
 }
 .cn-dot.failed {
-  background: #b3261e;
+  background: var(--failed);
 }
 .cn-dot.needs-auth {
-  background: #c98a1b;
+  background: var(--warn);
 }
 .cn-dot.pending {
-  background: #6d9eeb;
+  background: var(--accent);
 }
 .cn-hint {
   margin: 4px 0 0 16px;

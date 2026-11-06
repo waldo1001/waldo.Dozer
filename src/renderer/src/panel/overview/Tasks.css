@@ -67,7 +67,7 @@ button.task-row-main:hover {
   white-space: nowrap;
 }
 .task-row.failed .task-text {
-  color: #b3261e;
+  color: var(--failed);
 }
 .task-stop {
   flex: none;

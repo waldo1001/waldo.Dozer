@@ -1,30 +1,9 @@
 :root {
-  color-scheme: light dark;
-  --bg: #faf9f6;
-  --sidebar-bg: #f1efe9;
-  --surface: #ffffff;
-  --text: #2b2a27;
-  --muted: #6f6c64;
-  --ok: #2f7d4f;
-  --failed: #b3402a;
-  --warn: #b5651d;
-  --accent: #c96442;
+  /* Slice 37: the palette variables (--bg, --text, --accent, ...) are set on this element by theme/runtime.ts. Only mixes live here. */
   --line: color-mix(in srgb, var(--text) 12%, transparent);
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
   --selected: color-mix(in srgb, var(--text) 10%, transparent);
   --warn-bg: color-mix(in srgb, var(--warn) 12%, var(--bg));
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #262522;
-    --sidebar-bg: #1f1e1c;
-    --surface: #2d2c29;
-    --text: #ecebe6;
-    --muted: #a5a29a;
-    --ok: #6fc08f;
-    --failed: #e8816c;
-    --warn: #e0a15c;
-  }
 }
 * {
   box-sizing: border-box;
@@ -38,7 +17,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 14px/1.5 var(--font-ui);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -53,7 +32,7 @@ p {
   margin: 0;
 }
 code {
-  font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 12.5px var(--font-mono);
 }
 button,
 input,
@@ -434,7 +413,7 @@ select {
 .button.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--bg);
 }
 .button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 88%, #000);
@@ -442,7 +421,7 @@ select {
 .button.destructive {
   border-color: var(--failed);
   background: var(--failed);
-  color: #fff;
+  color: var(--bg);
 }
 .button.destructive-outline {
   color: var(--failed);
@@ -586,7 +565,7 @@ select:focus-visible,
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--hover);
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 12px/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -608,7 +587,7 @@ select:focus-visible,
   padding: 6px 9px;
   border-radius: 8px;
   background: var(--hover);
-  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 12px/1.4 var(--font-mono);
   overflow-wrap: anywhere;
   user-select: all;
 }

@@ -3,6 +3,8 @@
  * add channels); they never rename or remove what is here, because other slices depend on it.
  */
 
+import type { ThemeId } from './themes'
+
 export type ProfileId = string
 export type SessionId = string
 export type IsoDate = string
@@ -411,6 +413,8 @@ export interface ArchiveProgress {
 export interface AppSettings {
   /** Usage band above the composer and its usage requests. Default true. */
   usageMeter: boolean
+  /** Slice 37 (decision 207): the theme of the whole app. Default `system`; an unknown stored value reads as `system`. */
+  theme: ThemeId
 }
 
 /** Decision 104: one plan window of an account, as the band shows it. */

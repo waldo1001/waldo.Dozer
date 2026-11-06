@@ -21,7 +21,7 @@
   color: var(--muted);
 }
 .ctx-warn {
-  color: #b3261e;
+  color: var(--failed);
   font-weight: 600;
 }
 .ctx-bar {
@@ -32,10 +32,10 @@
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 .ctx-bar.ctx-over {
-  background: #b3261e;
+  background: var(--failed);
 }
 .ctx-bar.ctx-over .ctx-seg {
-  background: #b3261e;
+  background: var(--failed);
   opacity: 0.85;
 }
 .ctx-seg {

@@ -4,6 +4,8 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import type { ClaunesEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { terminalTheme } from '../../../shared/themes'
+import { currentPalette, onThemeChange } from '../theme/runtime'
 import { createAttachGuard, decideData, exitOfSnapshot, exitText } from './attachState'
 import './terminal.css'
 
@@ -19,11 +21,6 @@ export interface TerminalViewProps {
 
 type DataEvent = ClaunesEvents['terminal:data']
 type ExitEvent = ClaunesEvents['terminal:exit']
-
-function cssVar(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return value || fallback
-}
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
@@ -46,16 +43,11 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
     if (!host) return
     const term = new Terminal({
       scrollback: 5000,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontFamily: currentPalette().fontMono,
       fontSize: 12,
       cursorBlink: true,
       macOptionIsMeta: false,
-      theme: {
-        background: cssVar('--bg', '#faf9f6'),
-        foreground: cssVar('--text', '#2b2a27'),
-        cursor: cssVar('--accent', '#c96442'),
-        selectionBackground: 'rgba(201, 100, 66, 0.35)'
-      }
+      theme: terminalTheme(currentPalette())
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -144,9 +136,17 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
       }, 100)
     })
     observer.observe(host)
+    // Slice 37 B10: a theme change updates the colours and the font live; the font changes the cell size, so refit.
+    const offTheme = onThemeChange((palette) => {
+      term.options.theme = terminalTheme(palette)
+      term.options.fontFamily = palette.fontMono
+      doFit()
+      sendSize()
+    })
 
     return () => {
       disposed = true
+      offTheme()
       if (timer) clearTimeout(timer)
       observer.disconnect()
       offData()

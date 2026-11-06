@@ -3,7 +3,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 20px;
-  background: color-mix(in srgb, #c98a1a 16%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
   border-bottom: 1px solid var(--o-line);
   font-size: 13px;
 }
@@ -15,7 +15,7 @@
   margin: 0 0 12px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: color-mix(in srgb, #c98a1a 16%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
   font-size: 13px;
 }
 .ho-targets {

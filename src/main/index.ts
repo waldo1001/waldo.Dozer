@@ -1,8 +1,11 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
+import { appSettings } from './appSettings/instance'
+import { applyWindowBackgrounds } from './ipc/settings'
+import { windowBackground } from '../shared/themes'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
 import { endShellsOnQuit } from './terminal/quit'
@@ -31,12 +34,15 @@ export function allWindows(): BrowserWindow[] {
 const testCopy = isTestCopy(process.env)
 
 function createWindow(): BrowserWindow {
+  const theme = appSettings().theme
   const window = new BrowserWindow({
     width: 1200,
     height: 780,
     minWidth: 900,
     minHeight: 560,
     title: windowTitle(testCopy),
+    // Slice 37 B9: the first frame already has the theme's colour.
+    backgroundColor: windowBackground(theme, nativeTheme.shouldUseDarkColors),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -59,10 +65,12 @@ function createWindow(): BrowserWindow {
     event.preventDefault()
     if (decision.openExternal) void shell.openExternal(decision.openExternal)
   })
+  // The preload stays frozen: the page learns the test copy and the theme from its URL.
+  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), theme }
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + (testCopy ? '?testCopy=1' : ''))
+    void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + '?' + new URLSearchParams(query).toString())
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'), testCopy ? { query: { testCopy: '1' } } : undefined)
+    void window.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
   return window
 }
@@ -117,6 +125,7 @@ function main(): void {
       log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
     }
     void getLoginShellPath()
+    nativeTheme.on('updated', applyWindowBackgrounds)
     // Smoke tests only: CLAUNES_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
     let cli = cliRunner
     if (process.env['CLAUNES_FAKE_LOGIN'] === '1') {

@@ -321,6 +321,16 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
+## Themes (slice 37a, decisions 205-237 and 250-252)
+
+Settings → Theme (the first card) changes the whole app at once, with no restart: colours, the code highlighting, the terminal (live, also in
+an open Terminal tab) and the right panel. Four themes so far: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
+and **Claude** (the earlier warm look, with a serif for Claude's replies; follows macOS). The choice is kept in
+`<CLAUNES_HOME>/app-settings.json` as `"theme"`. After this update `System` shows the neutral grey and blue look until you pick Claude. The
+window background has the theme's colour from the first frame. Try it: Settings → Theme, click a tile; with the fake SDK open a session, the
+panel's Files tab and a code file, and switch themes. The palettes are in `src/shared/themes.ts`, and `tests/themeContrast.test.ts` keeps every
+text colour at 4.5:1 or better. More palettes and effects follow in 37b and 37c.
+
 ## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
 
 A live Claunes session has a **Panel** button in its header (also Cmd+\; remembered in `localStorage` key `claunes.panel`, closed by default, 340 px,
