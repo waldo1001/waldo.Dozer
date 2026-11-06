@@ -21,7 +21,6 @@ export interface ChatPaneProps {
   /** Decision 76 (empty session): composer placeholder and focus-on-mount. */
   composerPlaceholder?: string
   autoFocusComposer?: boolean
-  /** Slice 27: the plan limits of this session's account; shown above the composer. */
   /** Slice 24b: runs a shell block in this session's terminal. Only SessionView passes it, so replay and fixtures show no Run. */
   onRunScript?: (text: string) => Promise<TerminalRunResult>
   /** Slice 21b: false in the unfocused pane of a split; the composer then registers no Cmd+Shift+A (default true). */
