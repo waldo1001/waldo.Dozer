@@ -13,18 +13,22 @@ const { createExtensionsApi } = await import('../src/main/ipc/extensions')
 let home: string
 let accounts: Account[]
 const account = (over: Partial<Account> = {}): Account => ({ id: 'acc-1', label: 'Test-Acc', configDir: '', lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt: '2026-11-06T00:00:00.000Z', deletedAt: null, ...over })
-const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { CLAUNES_HOME: home } })
+/** Slice 19c: a stand-in for the plugin service; it records the account it was given and starts nothing. */
+let pluginCalls: { method: string; configDir: string; args: unknown[] }[]
+const pluginsStub = new Proxy({}, { get: (_t, method: string) => async (acct: Account, ...args: unknown[]) => (pluginCalls.push({ method, configDir: acct.configDir, args }), []) }) as never
+const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { CLAUNES_HOME: home }, plugins: pluginsStub })
 const server = { name: 'tool', transport: 'stdio' as const, command: 'npx', args: ['x'] }
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'claunes-ext-ipc-'))
-  accounts = [account(), account({ id: 'acc-gone', deletedAt: '2026-11-06T01:00:00.000Z' })]
+  accounts = [account({ configDir: join(home, 'accounts', 'acc-1', 'claude') }), account({ id: 'acc-gone', deletedAt: '2026-11-06T01:00:00.000Z' })]
+  pluginCalls = []
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 describe('the surface', () => {
-  it('has the three MCP methods and no login: Authenticate is a follow-up (decision 113)', () => {
-    expect(Object.keys(api()).sort()).toEqual(['addMcpServer', 'mcpServers', 'removeMcpServer'])
+  it('has the MCP methods, the plugin methods (19c) and no login: Authenticate is a follow-up (decision 113)', () => {
+    expect(Object.keys(api()).sort()).toEqual(['addMarketplace', 'addMcpServer', 'availablePlugins', 'configurePlugin', 'installPlugin', 'marketplaces', 'mcpServers', 'pluginOptions', 'plugins', 'removeMcpServer', 'uninstallPlugin'])
   })
 
   it('the group is reachable over IPC', async () => {
@@ -89,5 +93,43 @@ describe('round trip', () => {
     accounts.push(account({ id: 'acc-2' }))
     await api().addMcpServer('acc-1', server)
     expect(await api().mcpServers('acc-2')).toEqual([])
+  })
+})
+
+// Slice 19c: the plugin methods take the same untrusted ids; only a live account's own config dir reaches the service.
+describe('the plugin methods', () => {
+  /** [api method, service method it reaches, call] */
+  const calls: [string, string, (id: unknown) => Promise<unknown>][] = [
+    ['plugins', 'plugins', (id) => api().plugins(id as never)],
+    ['marketplaces', 'marketplaces', (id) => api().marketplaces(id as never)],
+    ['addMarketplace', 'addMarketplace', (id) => api().addMarketplace(id as never, 'owner/repo')],
+    ['availablePlugins', 'available', (id) => api().availablePlugins(id as never)],
+    ['installPlugin', 'install', (id) => api().installPlugin(id as never, 'p@m')],
+    ['uninstallPlugin', 'uninstall', (id) => api().uninstallPlugin(id as never, 'p@m')],
+    ['pluginOptions', 'options', (id) => api().pluginOptions(id as never, 'p@m')],
+    ['configurePlugin', 'configure', (id) => api().configurePlugin(id as never, 'p@m', { a: 'b' })]
+  ]
+
+  it.each(calls)('%s refuses a bad, unknown or deleted account id and never reaches the service', async (_name, _service, call) => {
+    for (const id of [undefined, null, 5, '', '../acc-1', '/Users/x/.claude', '~/.claude', '.claude', 'acc 1', { id: 'acc-1' }, 'nope', 'acc-gone']) await expect(call(id), JSON.stringify(id) ?? 'undefined').rejects.toThrow()
+    expect(pluginCalls).toEqual([])
+    expect(readdirSync(home)).toEqual([])
+  })
+
+  it.each(calls)('%s hands the service the config dir of the live account, never one from the renderer', async (_name, service, call) => {
+    await call('acc-1')
+    expect(pluginCalls.map((c) => [c.method, c.configDir])).toEqual([[service, join(home, 'accounts', 'acc-1', 'claude')]])
+  })
+
+  it('refuses a plugin id, a marketplace source or a sha256 of the wrong type before the service', async () => {
+    for (const id of [undefined, null, 5, {}, ['p@m']]) {
+      await expect(api().installPlugin('acc-1', id as never)).rejects.toThrow()
+      await expect(api().uninstallPlugin('acc-1', id as never)).rejects.toThrow()
+      await expect(api().pluginOptions('acc-1', id as never)).rejects.toThrow()
+      await expect(api().addMarketplace('acc-1', id as never)).rejects.toThrow()
+    }
+    await expect(api().installPlugin('acc-1', 'p@m', 5 as never)).rejects.toThrow()
+    await expect(api().configurePlugin('acc-1', 'p@m', 'x' as never)).rejects.toThrow()
+    expect(pluginCalls).toEqual([])
   })
 })

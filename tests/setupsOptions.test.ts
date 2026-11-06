@@ -293,6 +293,109 @@ describe('sessionSetupContent: servers added to the account (slice 19b, decision
     const base = input({ files })
     const o = sessionSetupContent({ ...base, readJson: (path) => (read.push(path), base.readJson(path)), accountMcpConfigs: () => ({}) })
     expect(o.mcpServers).toEqual({})
-    expect(read.filter((p) => p.startsWith(ACCOUNT.configDir))).toEqual([])
+    // Slice 19c reads two files of the account dir for plugins; `.claude.json` (where its servers would be) is never one of them.
+    const fromAccount = read.filter((p) => p.startsWith(ACCOUNT.configDir))
+    expect(fromAccount).toContain(`${ACCOUNT.configDir}/settings.json`)
+    for (const path of fromAccount) expect([`${ACCOUNT.configDir}/settings.json`, `${ACCOUNT.configDir}/plugins/installed_plugins.json`]).toContain(path)
+  })
+})
+
+// Slice 19c (decisions 63 narrowed, 115): the plugins `claude` installed in the ACCOUNT's config dir reach every profile on it.
+describe('sessionSetupContent: plugins installed on the account', () => {
+  const ACC = ACCOUNT.configDir
+  const acct = (enabled: Record<string, boolean>, installed: Record<string, unknown>, extra: Record<string, unknown> = {}): Files => ({
+    [`${ACC}/settings.json`]: { enabledPlugins: enabled, ...extra },
+    [`${ACC}/plugins/installed_plugins.json`]: { version: 2, plugins: installed }
+  })
+  const user = (path: string): unknown[] => [{ scope: 'user', installPath: path }]
+
+  it('loads them although the profile shares no plugins and no settings, after the setup folder', () => {
+    const files = acct({ 'x@m': true }, { 'x@m': user('/acct/x') })
+    const o = sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/x'] }))
+    expect(o.plugins).toEqual([{ type: 'local', path: SETUP }, { type: 'local', path: '/acct/x' }])
+  })
+
+  it('skips a disabled one, an uninstalled one and one whose folder is gone (the last with a warning)', () => {
+    const warnings: string[] = []
+    const files = acct({ 'off@m': false, 'ghost@m': true, 'gone@m': true, 'ok@m': true }, { 'off@m': user('/acct/off'), 'gone@m': user('/acct/gone'), 'ok@m': user('/acct/ok') })
+    const o = sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/off', '/acct/ok'], warnings }))
+    expect(o.plugins).toEqual([{ type: 'local', path: SETUP }, { type: 'local', path: '/acct/ok' }])
+    expect(warnings.join('\n')).toMatch(/gone@m/)
+  })
+
+  it('the account wins a clash by name with a source plugin; the source one is skipped, with a warning when it is another marketplace', () => {
+    const warnings: string[] = []
+    const files: Files = {
+      ...acct({ 'tool@acct-mkt': true }, { 'tool@acct-mkt': user('/acct/tool') }),
+      [`${SOURCE}/settings.json`]: { enabledPlugins: { 'tool@src-mkt': true, 'tool@acct-mkt': true, 'other@src-mkt': true } },
+      [`${SOURCE}/plugins/installed_plugins.json`]: { plugins: { 'tool@src-mkt': user('/src/tool'), 'tool@acct-mkt': user('/src/tool-same-id'), 'other@src-mkt': user('/src/other') } }
+    }
+    const o = sessionSetupContent(input({ files, existing: ['/acct/tool', '/src/tool', '/src/tool-same-id', '/src/other'], warnings }))
+    expect(o.plugins).toEqual([{ type: 'local', path: SETUP }, { type: 'local', path: '/acct/tool' }, { type: 'local', path: '/src/other' }])
+    expect(warnings.join('\n')).toMatch(/tool@src-mkt/)
+  })
+
+  it('keeps the source plugins when the profile shares them and the account has none', () => {
+    const files: Files = {
+      [`${SOURCE}/settings.json`]: { enabledPlugins: { 'a@m': true } },
+      [`${SOURCE}/plugins/installed_plugins.json`]: { plugins: { 'a@m': user('/p/a') } }
+    }
+    expect(sessionSetupContent(input({ files, existing: ['/p/a'] })).plugins).toEqual([{ type: 'local', path: SETUP }, { type: 'local', path: '/p/a' }])
+  })
+
+  it('two plugins of one name from different marketplaces on the account are both loaded, flagged, and neither gets pluginConfigs', () => {
+    const warnings: string[] = []
+    const files = acct({ 'dup@m1': true, 'dup@m2': true }, { 'dup@m1': user('/acct/d1'), 'dup@m2': user('/acct/d2') }, { pluginConfigs: { 'dup@m1': { options: { a: '1' } }, 'dup@m2': { options: { a: '2' } } } })
+    const o = sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/d1', '/acct/d2'], warnings }))
+    expect(o.plugins).toEqual([{ type: 'local', path: SETUP }, { type: 'local', path: '/acct/d1' }, { type: 'local', path: '/acct/d2' }])
+    expect(warnings.join('\n')).toMatch(/dup/)
+    expect(JSON.stringify(o.settings)).not.toContain('dup@inline')
+  })
+
+  it('passes the non-sensitive options saved by `claude plugin configure` as pluginConfigs["<name>@inline"] (docs/SDK-FACTS.md, P-2), over the shared settings', () => {
+    const files: Files = {
+      ...acct({ 'x@m': true, 'noconf@m': true }, { 'x@m': user('/acct/x'), 'noconf@m': user('/acct/n') }, { pluginConfigs: { 'x@m': { options: { greeting: 'hello' } }, 'unrelated@m': { options: { z: '1' } } } }),
+      [`${SOURCE}/settings.json`]: { pluginConfigs: { 'x@inline': { options: { greeting: 'from-source', keep: 'k' } } } }
+    }
+    const o = sessionSetupContent(input({ files, existing: ['/acct/x', '/acct/n'] }))
+    expect(o.settings).toEqual({ pluginConfigs: { 'x@inline': { options: { greeting: 'hello', keep: 'k' } } } })
+  })
+
+  it('reads nothing else of the account settings: no env, hooks, permissions or apiKeyHelper reach the session', () => {
+    const files = acct({ 'x@m': true }, { 'x@m': user('/acct/x') }, { env: { ANTHROPIC_API_KEY: 'sk-leak' }, apiKeyHelper: 'x', hooks: { Stop: [] }, permissions: { allow: ['Bash'] }, extraKnownMarketplaces: { m: {} } })
+    const o = sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/x'] }))
+    expect(o.settings).toEqual({})
+  })
+
+  it('a corrupt account settings.json or installed_plugins.json skips the account plugins with a warning and keeps the rest', () => {
+    for (const bad of [`${ACC}/settings.json`, `${ACC}/plugins/installed_plugins.json`]) {
+      const warnings: string[] = []
+      const files = { ...acct({ 'x@m': true }, { 'x@m': user('/acct/x') }), [bad]: new SyntaxError('Unexpected token') }
+      const o = sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/x'], warnings }))
+      expect(o.plugins).toEqual([{ type: 'local', path: SETUP }])
+      expect(warnings.join('\n')).toMatch(/account/i)
+    }
+  })
+
+  it('a corrupt account file is named, never quoted, and the text does not tell the user to turn off sharing (round 1, item 5)', () => {
+    for (const bad of [`${ACC}/settings.json`, `${ACC}/plugins/installed_plugins.json`]) {
+      const warnings: string[] = []
+      const files = { ...acct({ 'x@m': true }, { 'x@m': user('/acct/x') }), [bad]: new SyntaxError('Unexpected token g in JSON at position 0: ghp_SECRET-QUOTED') }
+      sessionSetupContent(input({ sharedItems: [], files, existing: ['/acct/x'], warnings }))
+      const text = warnings.join('\n')
+      expect(text).toMatch(/settings\.json|installed_plugins\.json/)
+      expect(text).not.toMatch(/SECRET|Unexpected token/)
+      expect(text).not.toMatch(/turn off sharing/i)
+    }
+  })
+
+  it('a title run and a bare run get none and do not read the account dir', () => {
+    for (const purpose of ['title', 'bare'] as const) {
+      const read: string[] = []
+      const base = input({ files: acct({ 'x@m': true }, { 'x@m': user('/acct/x') }), existing: ['/acct/x'] })
+      const o = sessionSetupContent({ ...base, purpose, readJson: (path) => (read.push(path), base.readJson(path)) })
+      expect(o.plugins).toBeUndefined()
+      expect(read).toEqual([])
+    }
   })
 })

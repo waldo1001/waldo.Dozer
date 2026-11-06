@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseServerInput, AccountServersError } from '../src/main/mcp/accountServers'
 import { blankMcpForm, clashNote, needsAuthHint, secretArgWarning, serverRows, shellQuote, toServerInput, validateMcpForm, type McpFormValues } from '../src/renderer/src/accounts/extensions'
+import { availableRows, configureHint, groupAvailable, pluginRows, PLUGIN_WARNING, sourceProblem, uninstallNote } from '../src/renderer/src/accounts/extensions'
+import { parseMarketplaceSource } from '../src/main/plugins/accountPlugins'
 
 // Slice 19b: the pure logic of the account's "Plugins and MCP servers" card. There are no component tests.
 const form = (over: Partial<McpFormValues> = {}): McpFormValues => ({ ...blankMcpForm(), name: 'my-tool', transport: 'stdio', command: 'npx', ...over })
@@ -118,5 +120,73 @@ describe('needsAuthHint (decision 113, for the card and for slice 17c)', () => {
     expect(needsAuthHint('/Users/my name/c', 'x').addCommand).toContain(`CLAUDE_CONFIG_DIR='/Users/my name/c' claude`)
     expect(shellQuote("/a'b")).toBe(`'/a'\\''b'`)
     expect(shellQuote('/plain/path-1_2.x')).toBe('/plain/path-1_2.x')
+  })
+})
+
+// Slice 19c: the plugin half of the card. Same rule as above: the main-process validator is the one that counts, and both run over the same cases.
+describe('sourceProblem', () => {
+  it('agrees with the main-process validator on every case', () => {
+    const cases = ['', '  ', '/Users/x/market', 'owner/repo', 'git@github.com:o/r.git', 'https://github.com/o/r.git', 'https://t@h.invalid/r', 'https://u:p@h.invalid/r', 'ssh://git:s@h.invalid/r', 'https://h.invalid/m.json?token=1', 'a\nb', '--help', '-x', 'x'.repeat(2001), 'x'.repeat(2000)]
+    for (const c of cases) {
+      let main = true
+      try {
+        parseMarketplaceSource(c)
+      } catch {
+        main = false
+      }
+      expect(sourceProblem(c) === null, JSON.stringify(c)).toBe(main)
+    }
+  })
+
+  it('says why: a secret in the address belongs elsewhere', () => {
+    expect(sourceProblem('https://token@h.invalid/r')).toMatch(/user name|password|token/i)
+  })
+})
+
+describe('pluginRows', () => {
+  const plugin = (id: string, over = {}) => ({ id, name: id.split('@')[0]!, marketplace: id.split('@')[1]!, version: '1.0.0', enabled: true, ...over })
+
+  it('sorts by name, carries marketplace and version, marks a disabled one', () => {
+    const rows = pluginRows([plugin('b@m'), plugin('a@m', { enabled: false, version: null })])
+    expect(rows.map((r) => [r.name, r.marketplace, r.version, r.enabled])).toEqual([['a', 'm', null, false], ['b', 'm', '1.0.0', true]])
+  })
+
+  it('flags two installed plugins of one name from different marketplaces (decision 115), and nothing else', () => {
+    const rows = pluginRows([plugin('dup@m1'), plugin('dup@m2'), plugin('own@m')])
+    expect(rows.find((r) => r.id === 'dup@m1')!.note).toMatch(/dup@m2/)
+    expect(rows.find((r) => r.id === 'dup@m2')!.note).toMatch(/dup@m1/)
+    expect(rows.find((r) => r.id === 'own@m')!.note).toBeNull()
+  })
+})
+
+describe('availableRows', () => {
+  const av = (id: string, installed = false) => ({ id, name: id.split('@')[0]!, marketplace: id.split('@')[1]!, description: null, installed })
+  const inst = (id: string) => ({ id, name: id.split('@')[0]!, marketplace: id.split('@')[1]!, version: null, enabled: true })
+
+  it('disables Install for an installed one and for a name taken by another marketplace, with the reason', () => {
+    const rows = availableRows([av('a@m', true), av('tool@m2'), av('fresh@m')], [inst('a@m'), inst('tool@m1')])
+    const by = (id: string) => rows.find((r) => r.id === id)!
+    expect(by('a@m')).toMatchObject({ canInstall: false, reason: expect.stringMatching(/installed/i) })
+    expect(by('tool@m2')).toMatchObject({ canInstall: false, reason: expect.stringMatching(/tool@m1/) })
+    expect(by('fresh@m')).toMatchObject({ canInstall: true, reason: null })
+  })
+
+  it('groups by marketplace, each group sorted by name', () => {
+    const groups = groupAvailable(availableRows([av('z@m2'), av('b@m1'), av('a@m1')], []))
+    expect(groups.map((g) => [g.marketplace, g.rows.map((r) => r.name)])).toEqual([['m1', ['a', 'b']], ['m2', ['z']]])
+  })
+})
+
+describe('texts', () => {
+  it('the fixed warning is the spec text', () => {
+    expect(PLUGIN_WARNING).toBe('A plugin runs code on this machine with your rights. Install only what you trust.')
+  })
+
+  it('configureHint gives the terminal command for a sensitive option, with the account dir quoted', () => {
+    expect(configureHint('/Users/x/claude dir', 'p@m')).toBe("CLAUDE_CONFIG_DIR='/Users/x/claude dir' claude plugin configure p@m")
+  })
+
+  it('uninstallNote says what stays: option values saved in the keychain', () => {
+    expect(uninstallNote()).toMatch(/new sessions/i)
   })
 })

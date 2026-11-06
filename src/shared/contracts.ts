@@ -66,6 +66,38 @@ export interface AccountMcpServerInput {
   headers?: Record<string, string>
 }
 
+/** Slice 19c: a marketplace plugin `claude` installed in an account's config dir (read from `installed_plugins.json` and `settings.json`, no CLI call). */
+export interface AccountPlugin {
+  /** `<name>@<marketplace>` */
+  id: string
+  name: string
+  marketplace: string
+  version: string | null
+  enabled: boolean
+}
+
+/** Slice 19c: one entry of `claude plugin list --available --json`. */
+export interface AvailablePlugin {
+  id: string
+  name: string
+  marketplace: string
+  description: string | null
+  installed: boolean
+}
+
+/** Slice 19c: `confirm-command` means the marketplace declares a command that installs the plugin; nothing ran, the user must see `command` first. */
+export type PluginInstallResult = { kind: 'installed'; plugin: AccountPlugin } | { kind: 'confirm-command'; command: string; sha256: string }
+
+/** Slice 19c (decision 115): one `userConfig` option of a plugin. `value` is the saved value of a non-sensitive option; a sensitive one never carries a value. */
+export interface PluginOptionField {
+  key: string
+  title: string
+  description: string
+  required: boolean
+  sensitive: boolean
+  value: string | null
+}
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -435,13 +467,26 @@ export interface ClaunesApi {
   /**
    * Slice 19b (decision 113): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Claunes' own file
    * (`accounts/<id>/mcp-servers.json`), facts only come back (`source: 'this account'`). No login method: Authenticate is a follow-up.
-   * Plugin methods are added by 19c.
+   * Slice 19c: marketplace plugins, installed by `claude plugin ...` under the account's config dir (one command at a time per account, only on a user
+   * action). `plugins` and `marketplaces` read local files and make no CLI call. A failure rejects with the CLI's own error text.
    */
   extensions: {
     mcpServers(accountId: AccountId): Promise<McpServerOption[]>
     /** Validates first; refuses a name the account has and a corrupt file; returns the account's servers. */
     addMcpServer(accountId: AccountId, server: AccountMcpServerInput): Promise<McpServerOption[]>
     removeMcpServer(accountId: AccountId, name: string): Promise<McpServerOption[]>
+    plugins(accountId: AccountId): Promise<AccountPlugin[]>
+    marketplaces(accountId: AccountId): Promise<string[]>
+    /** A path, `owner/repo` or a git or https address; refused when it holds a user name, a password or a query string. Returns the known marketplaces. */
+    addMarketplace(accountId: AccountId, source: string): Promise<string[]>
+    availablePlugins(accountId: AccountId): Promise<AvailablePlugin[]>
+    /** `acceptCommandSha256` only after the user confirmed the command shown by a `confirm-command` result. */
+    installPlugin(accountId: AccountId, id: string, acceptCommandSha256?: string): Promise<PluginInstallResult>
+    uninstallPlugin(accountId: AccountId, id: string): Promise<AccountPlugin[]>
+    /** The `userConfig` schema of an installed plugin (decision 115). */
+    pluginOptions(accountId: AccountId, id: string): Promise<PluginOptionField[]>
+    /** Saves non-sensitive options through stdin; returns the schema again. */
+    configurePlugin(accountId: AccountId, id: string, values: Record<string, string>): Promise<PluginOptionField[]>
   }
   sessions: {
     list(): Promise<SessionSummary[]>

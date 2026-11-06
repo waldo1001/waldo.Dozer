@@ -174,6 +174,31 @@ describe('an account server (slice 19b, decision 113)', () => {
   })
 })
 
+describe('a saved plugin option of an account plugin (slice 19c, decision 115)', () => {
+  const OPTION_SECRET = 'FAKE-SECRET-PLUGIN-OPTION'
+  const files: Record<string, unknown> = {
+    [`${ACCOUNT.configDir}/settings.json`]: { enabledPlugins: { 'acct@m': true }, pluginConfigs: { 'acct@m': { options: { endpoint: OPTION_SECRET } } } },
+    [`${ACCOUNT.configDir}/plugins/installed_plugins.json`]: { plugins: { 'acct@m': [{ scope: 'user', installPath: '/p/acct' }] } }
+  }
+
+  it('travels in the 0600 settings run file and in no argument', () => {
+    const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-plugin-')), 'run')
+    const base = content({ names: [] })
+    const options = sessionSetupOptions({ ...base, readJson: (path) => files[path] ?? base.readJson(path), sessionId: 'sess-3', runFiles: createRunFiles({ root }) })
+    expect(secretsInArgv(options, [OPTION_SECRET])).toEqual([])
+    expect(argvExposure(options).join(' ')).not.toContain(OPTION_SECRET)
+    expect(options.plugins?.some((p) => p.path === '/p/acct')).toBe(true)
+    const file = JSON.parse(readFileSync(join(root, 'sess-3', 'settings.json'), 'utf8')) as { pluginConfigs: Record<string, unknown> }
+    expect(file.pluginConfigs['acct@inline']).toEqual({ options: { endpoint: OPTION_SECRET } })
+  })
+
+  it('the inline form would have exposed it (the detector sees it)', () => {
+    const base = content({ names: [] })
+    const raw = sessionSetupContent({ ...base, readJson: (path) => files[path] ?? base.readJson(path) })
+    expect(secretsInArgv(raw, [OPTION_SECRET])).toContain(OPTION_SECRET)
+  })
+})
+
 describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')

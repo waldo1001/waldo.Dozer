@@ -87,41 +87,58 @@ function injectable(settings: Record<string, unknown>): Record<string, unknown> 
   return copy
 }
 
-function readObject(input: SetupContentInput, path: string): Record<string, unknown> | undefined {
+function readObject(input: SetupContentInput, path: string, account = false): Record<string, unknown> | undefined {
   let value: unknown
   try {
     value = input.readJson(path)
   } catch (error) {
+    // The account's file is written by `claude`: the message names the file only (a JSON error quotes the start of the content), and the advice is not about sharing.
+    if (account) throw new SetupSettingsError('settings.json of this account is not valid JSON. It is written by claude: fix or remove that file.')
     throw new SetupSettingsError(`${path} is not valid JSON (${error instanceof Error ? error.message : String(error)}). Fix the file, or turn off sharing settings.json for this profile.`)
   }
   if (value === undefined) return undefined
-  if (!isObject(value)) throw new SetupSettingsError(`${path} must be a JSON object. Fix the file, or turn off sharing settings.json for this profile.`)
+  if (!isObject(value)) throw new SetupSettingsError(account ? 'settings.json of this account must be a JSON object. It is written by claude: fix or remove that file.' : `${path} must be a JSON object. Fix the file, or turn off sharing settings.json for this profile.`)
   return value
 }
 
-/** Marketplace plugins enabled in the source settings and installed, as `{ type: 'local' }` entries (decision 63). */
-function installedPlugins(input: SetupContentInput, warn: (message: string) => void, exists: (path: string) => boolean): NonNullable<Options['plugins']> {
+/** `<name>@<marketplace>`, as `claude plugin` writes it. Used for what comes from an account's files (they are not ours to trust) and for ids from the UI. */
+export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
+
+interface PluginEntry {
+  id: string
+  path: string
+}
+
+const nameOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
+
+/**
+ * Marketplace plugins enabled in `<dir>/settings.json` and installed in `<dir>/plugins/installed_plugins.json` (an `enabledPlugins[id] === true`, a
+ * `user`-scope entry and an existing folder), as `{ id, path }`. `dir` is `~/.claude` (decision 63) or an account's config dir (slice 19c).
+ * Also returns the parsed settings, so the account's `pluginConfigs` need no second read.
+ */
+function installedPlugins(input: SetupContentInput, dir: string, warn: (message: string) => void, exists: (path: string) => boolean, what: string, account = false): { entries: PluginEntry[]; settings: Record<string, unknown> | undefined } {
   let enabled: Record<string, unknown> = {}
+  let settings: Record<string, unknown> | undefined
   try {
-    const settings = readObject(input, join(input.sourceDir, 'settings.json'))
+    settings = readObject(input, join(dir, 'settings.json'), account)
     const flags = settings?.['enabledPlugins']
     if (isObject(flags)) enabled = flags
   } catch (error) {
     // Invalid settings are refused where they are injected; for plugins they only mean none are found.
-    warn(`marketplace plugins skipped: ${error instanceof Error ? error.message : String(error)}`)
-    return []
+    warn(`${what} skipped: ${error instanceof Error ? error.message : String(error)}`)
+    return { entries: [], settings: undefined }
   }
   const names = Object.keys(enabled).filter((name) => enabled[name] === true)
-  if (names.length === 0) return []
+  if (names.length === 0) return { entries: [], settings }
   let installed: unknown
   try {
-    installed = input.readJson(join(input.sourceDir, 'plugins', 'installed_plugins.json'))
+    installed = input.readJson(join(dir, 'plugins', 'installed_plugins.json'))
   } catch (error) {
-    warn(`installed_plugins.json is unreadable; marketplace plugins skipped (${error instanceof Error ? error.message : String(error)})`)
-    return []
+    warn(`installed_plugins.json is unreadable; ${what} skipped${account ? '' : ` (${error instanceof Error ? error.message : String(error)})`}`)
+    return { entries: [], settings: undefined }
   }
   const table = isObject(installed) && isObject(installed['plugins']) ? installed['plugins'] : {}
-  const out: NonNullable<Options['plugins']> = []
+  const out: PluginEntry[] = []
   for (const name of names) {
     const raw = table[name]
     if (raw === undefined) continue // enabled but not installed on this machine
@@ -133,9 +150,37 @@ function installedPlugins(input: SetupContentInput, warn: (message: string) => v
       warn(`plugin ${name} is enabled but its folder is missing; skipped`)
       continue
     }
-    out.push({ type: 'local', path: installPath })
+    out.push({ id: name, path: installPath })
   }
-  return out
+  return { entries: out, settings }
+}
+
+/**
+ * Slice 19c (decision 63 narrowed, decision 115): the plugins `claude` installed in the ACCOUNT's config dir, for every profile on it, whatever the
+ * profile shares. Only `enabledPlugins`, the install table and `pluginConfigs` of that dir are read. The account wins a clash by name with a plugin
+ * of `~/.claude` (the other one is skipped, with a warning when it is another marketplace's). A path-loaded plugin is `<name>@inline` for the CLI, so
+ * two account plugins of one name cannot be told apart there: both load, the clash is flagged, and neither gets saved options.
+ */
+function accountPlugins(input: SetupContentInput, warn: (message: string) => void, exists: (path: string) => boolean): { entries: PluginEntry[]; pluginConfigs: Record<string, unknown> } {
+  const { entries: found, settings } = installedPlugins(input, input.account.configDir, warn, exists, 'plugins of the account', true)
+  const entries = found.filter((e) => {
+    if (PLUGIN_ID.test(e.id)) return true
+    warn('a plugin of the account has an id that is not <name>@<marketplace>; skipped')
+    return false
+  })
+  const byName = new Map<string, string[]>()
+  for (const e of entries) byName.set(nameOf(e.id), [...(byName.get(nameOf(e.id)) ?? []), e.id])
+  const pluginConfigs: Record<string, unknown> = {}
+  const saved = settings?.['pluginConfigs']
+  for (const [name, ids] of byName) {
+    if (ids.length > 1) {
+      warn(`the account has ${ids.join(' and ')}: plugins of one name cannot be told apart in a session, so no saved options are passed for ${name}`)
+      continue
+    }
+    const options = isObject(saved) && isObject(saved[ids[0]!]) ? (saved[ids[0]!] as Record<string, unknown>)['options'] : undefined
+    if (isObject(options) && Object.keys(options).length > 0) Object.defineProperty(pluginConfigs, `${name}@inline`, { value: { options: deepMerge({}, options) }, enumerable: true, writable: true, configurable: true })
+  }
+  return { entries, pluginConfigs }
 }
 
 /**
@@ -188,7 +233,22 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
   if (override) settings = deepMerge(settings, override)
 
   const plugins: NonNullable<Options['plugins']> = [{ type: 'local', path: input.setupDir }]
-  if (shared('plugins')) plugins.push(...installedPlugins(input, warn, exists))
+  // Slice 19c: the account's own plugins first (they win a clash), then the ones shared from ~/.claude.
+  const own = accountPlugins(input, warn, exists)
+  plugins.push(...own.entries.map((e) => ({ type: 'local' as const, path: e.path })))
+  if (shared('plugins')) {
+    const ownIds = new Set(own.entries.map((e) => e.id))
+    const ownNames = new Set(own.entries.map((e) => nameOf(e.id)))
+    for (const e of installedPlugins(input, input.sourceDir, warn, exists, 'marketplace plugins').entries) {
+      if (ownIds.has(e.id)) continue
+      if (ownNames.has(nameOf(e.id))) {
+        warn(`plugin ${e.id} of ~/.claude is skipped: this account has a plugin named ${nameOf(e.id)}, and the account's wins`)
+        continue
+      }
+      plugins.push({ type: 'local', path: e.path })
+    }
+  }
+  if (Object.keys(own.pluginConfigs).length > 0) settings = deepMerge(settings, { pluginConfigs: own.pluginConfigs })
 
   const names = profile.mcpServerNames ?? []
   const mcpServers = names.length > 0 ? input.mcpConfigs(names) : {}

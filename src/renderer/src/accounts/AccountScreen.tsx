@@ -219,7 +219,7 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
             <code>{tilde(account.configDir)}</code>
           </dd>
         </dl>
-        <p className="muted small">Holds the login and the transcripts (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile.</p>
+        <p className="muted small">Holds the login, the transcripts and the plugins you install here (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile.</p>
       </section>
       <ExtensionsCard account={account} />
       <AttachedProfiles account={account} />

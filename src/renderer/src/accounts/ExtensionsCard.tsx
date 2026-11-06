@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Account, McpServerOption } from '../../../shared/contracts'
+import type { Account, AccountPlugin, McpServerOption } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
-import { AddMcpServerSheet } from './ExtensionSheets'
-import { needsAuthHint, serverRows } from './extensions'
+import { AddMcpServerSheet, InstallPluginSheet, PluginOptionsSheet } from './ExtensionSheets'
+import { needsAuthHint, pluginRows, serverRows, uninstallNote } from './extensions'
 import './extensions.css'
 
-/** Slice 19b: the account's MCP servers (19c adds plugins to this card). Reads only local data; nothing here runs at startup or on a timer. */
+/** Slices 19b and 19c: the account's MCP servers and marketplace plugins. Reads only local files; nothing here runs `claude`, at startup or on a timer, without a click. */
 export function ExtensionsCard({ account }: { account: Account }): React.JSX.Element {
   const [servers, setServers] = useState<McpServerOption[] | null>(null)
   const [claudeServers, setClaudeServers] = useState<McpServerOption[]>([])
@@ -15,6 +15,12 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
   const [confirming, setConfirming] = useState<string | null>(null)
   const [hintFor, setHintFor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [plugins, setPlugins] = useState<AccountPlugin[] | null>(null)
+  const [pluginError, setPluginError] = useState<string | null>(null)
+  const [installing, setInstalling] = useState(false)
+  const [optionsOf, setOptionsOf] = useState<AccountPlugin | null>(null)
+  const [confirmingPlugin, setConfirmingPlugin] = useState<string | null>(null)
+  const [pluginBusy, setPluginBusy] = useState(false)
 
   const load = useCallback(async (): Promise<void> => {
     setError(null)
@@ -26,11 +32,20 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
     }
     // The ~/.claude list only feeds the "this account wins" note; without it the note is simply missing.
     setClaudeServers(await api.accounts.mcpServers().catch(() => []))
+    try {
+      setPlugins(await api.extensions.plugins(account.id))
+      setPluginError(null)
+    } catch (e) {
+      setPlugins([])
+      setPluginError(friendlyError(e))
+    }
   }, [account.id])
 
   useEffect(() => {
     setServers(null)
+    setPlugins(null)
     setConfirming(null)
+    setConfirmingPlugin(null)
     setHintFor(null)
     void load()
   }, [load])
@@ -47,15 +62,33 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
     setBusy(false)
   }
 
+  async function uninstall(id: string): Promise<void> {
+    setPluginBusy(true)
+    setPluginError(null)
+    try {
+      setPlugins(await api.extensions.uninstallPlugin(account.id, id))
+      setConfirmingPlugin(null)
+    } catch (e) {
+      setPluginError(friendlyError(e))
+    }
+    setPluginBusy(false)
+  }
+
   const rows = serverRows(servers ?? [], claudeServers)
+  const pluginList = pluginRows(plugins ?? [])
 
   return (
     <section className="card" aria-label="Plugins and MCP servers">
       <div className="card-head">
         <h3>Plugins and MCP servers</h3>
-        <button className="button" onClick={() => setAdding(true)}>
-          Add MCP server
-        </button>
+        <span className="ext-head-actions">
+          <button className="button" onClick={() => setAdding(true)}>
+            Add MCP server
+          </button>
+          <button className="button" onClick={() => setInstalling(true)}>
+            Install plugin
+          </button>
+        </span>
       </div>
       <p className="muted small ext-note">For every profile on this account, in new sessions.</p>
       {error ? (
@@ -63,6 +96,7 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
           {error}
         </p>
       ) : null}
+      <h4 className="ext-subhead">MCP servers</h4>
       {servers === null ? (
         <p className="muted">Loading…</p>
       ) : rows.length === 0 && !error ? (
@@ -116,6 +150,54 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
           })}
         </ul>
       )}
+      <h4 className="ext-subhead">Plugins</h4>
+      {pluginError ? (
+        <p className="form-error" role="alert">
+          {pluginError}
+        </p>
+      ) : null}
+      {plugins === null ? (
+        <p className="muted">Loading…</p>
+      ) : pluginList.length === 0 && !pluginError ? (
+        <p className="muted">No plugin installed on this account yet. A plugin installed here wins over one of the same name shared from ~/.claude.</p>
+      ) : (
+        <ul className="attached-list" aria-label="Plugins of this account">
+          {pluginList.map((row) => (
+            <li key={row.key} className="mcp-row ext-row">
+              <code>{row.name}</code>
+              <span className="muted small">
+                {row.marketplace}
+                {row.version ? ` · ${row.version}` : ''}
+              </span>
+              {row.enabled ? null : <span className="warn-text small">disabled</span>}
+              <span className="ext-actions">
+                <button className="button" onClick={() => setOptionsOf(plugins?.find((p) => p.id === row.id) ?? null)}>
+                  Options
+                </button>
+                {confirmingPlugin === row.id ? (
+                  <>
+                    <span className="small">Uninstall {row.name}?</span>
+                    <button className="button" onClick={() => setConfirmingPlugin(null)} disabled={pluginBusy}>
+                      Cancel
+                    </button>
+                    <button className="button destructive" onClick={() => void uninstall(row.id)} disabled={pluginBusy}>
+                      {pluginBusy ? 'Uninstalling…' : 'Uninstall'}
+                    </button>
+                  </>
+                ) : (
+                  <button className="button destructive-outline" onClick={() => setConfirmingPlugin(row.id)}>
+                    Uninstall
+                  </button>
+                )}
+              </span>
+              {row.note ? <span className="hint ext-detail">{row.note}</span> : null}
+              {confirmingPlugin === row.id ? <span className="hint ext-detail">{uninstallNote()}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {installing ? <InstallPluginSheet account={account} plugins={plugins ?? []} onClose={() => setInstalling(false)} onChanged={setPlugins} /> : null}
+      {optionsOf ? <PluginOptionsSheet account={account} plugin={optionsOf} onClose={() => setOptionsOf(null)} /> : null}
       {adding ? (
         <AddMcpServerSheet
           account={account}

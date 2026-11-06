@@ -131,7 +131,7 @@ Replaced by `window.claunes.accounts.mcpServers()` (slice 14a, decision 63): nam
 
 ### MCP servers on an account (slice 19b, decision 113)
 
-The account's screen has a card "Plugins and MCP servers" (plugins come with slice 19c). "Add MCP server" takes a name (1 to 64 of
+The account's screen has a card "Plugins and MCP servers" (MCP servers here, plugins below). "Add MCP server" takes a name (1 to 64 of
 `A-Z a-z 0-9 _ -`), a kind (a command with arguments and environment variables, or an http or sse address with headers; values in password
 fields, never shown again) and keeps it in `<CLAUNES_HOME>/accounts/<id>/mcp-servers.json` (0600, folder 0700, written atomically by
 Claunes, never in the config dir, never archived, moved to the Trash with the account). Every profile on that account gets the servers in
@@ -145,6 +145,20 @@ login?" with the two terminal commands, `CLAUDE_CONFIG_DIR=<account dir> claude 
 `... claude mcp login <name>`, which `claude` runs and writes `.claude.json` for, not Claunes. Try it in a test copy:
 `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add a Test account and profile, open the account, "Add MCP server", start a session
 and look for `"mcpServers":["<name>"]` in the `fake-sdk` "run started" line of `$CLAUNES_HOME/logs`.
+
+### Plugins on an account (slice 19c, decision 117)
+
+On the same card, "Install plugin" opens a sheet: the marketplaces of this account (read from its files), "Add marketplace" (a folder, `owner/repo` or a git or
+https address; a user name, password or query string in the address is refused, because the address would show in the process list), "Show available" (it may
+use the network: the CLI adds its own directory) and Install per plugin. The fixed text says a plugin runs code on this machine with your rights. Claunes
+does not install anything itself: it runs `claude plugin ...` with this account's folder as `CLAUDE_CONFIG_DIR`, one command at a time per account, only on a
+click, and shows the CLI's own error when one fails. A marketplace that installs a plugin through a command it declares gets a confirmation that shows the whole
+command and its sha256; only then does it run. The plugins installed on an account reach **every profile on it in new sessions**, whatever the profile shares
+from `~/.claude`; the account's plugin wins a name clash, and two plugins of one name on one account are refused (a session cannot tell them apart). "Options"
+saves a plugin's non-sensitive options through stdin and passes them to new sessions in the 0600 run file; a sensitive option shows the terminal command
+instead. Uninstall asks first. A profile's screen lists the account's plugins read-only. Try it in a test copy: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`,
+a Test account and profile, "Install plugin", add a local marketplace folder, install, start a session and look for the plugin's `installPath` in the `fake-sdk`
+"run started" line of `$CLAUNES_HOME/logs`.
 
 ## Archive browser
 

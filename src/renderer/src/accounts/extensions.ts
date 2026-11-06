@@ -1,4 +1,4 @@
-import type { AccountMcpServerInput, McpServerOption } from '../../../shared/contracts'
+import type { AccountMcpServerInput, AccountPlugin, AvailablePlugin, McpServerOption } from '../../../shared/contracts'
 
 /**
  * Slice 19b: the pure logic of the account's "Plugins and MCP servers" card (no component tests, so everything worth testing is here).
@@ -160,4 +160,99 @@ export function needsAuthHint(configDir: string, name: string): NeedsAuthHint {
     loginCommand: `${env} claude mcp login ${name}`,
     jsonNote: `<json> is {"type":"http","url":"<the server's URL>"} (no headers or environment variables, and no token in the URL: they would show in the process list). The login stays with that name and URL.`
   }
+}
+
+// ---- Slice 19c: plugins ----
+
+/** The fixed text of the plugin sheet (spec). */
+export const PLUGIN_WARNING = 'A plugin runs code on this machine with your rights. Install only what you trust.'
+
+const MAX_SOURCE = 2000
+
+/**
+ * Why a marketplace source cannot be used, or null. Mirrors `parseMarketplaceSource` in `src/main/plugins/accountPlugins.ts`, which is the rule
+ * that counts (`tests/accountExtensionsUi.test.ts` runs both over the same cases): a source is an argument of a command, so no secret may be in it.
+ */
+export function sourceProblem(input: string): string | null {
+  const source = input.trim()
+  if (source === '' || source.length > MAX_SOURCE || CONTROL.test(source)) return `A marketplace source is one line of at most ${MAX_SOURCE} characters.`
+  if (source.startsWith('-')) return 'A marketplace source cannot start with "-".'
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(source)) {
+    let url: URL
+    try {
+      url = new URL(source)
+    } catch {
+      return 'That address is not valid.'
+    }
+    if (url.username !== '' || url.password !== '') return 'The address must not hold a user name, a password or a token. Authenticate git in a terminal instead.'
+    if (url.search !== '') return 'The address must not have a query string: it could carry a token, and the address is visible in the process list.'
+  }
+  return null
+}
+
+export interface PluginRow {
+  key: string
+  id: string
+  name: string
+  marketplace: string
+  version: string | null
+  enabled: boolean
+  /** Two plugins of one name are installed (they are both `<name>@inline` in a session), or null. */
+  note: string | null
+}
+
+/** The account's plugins by name, flagging two of one name (decision 115). */
+export function pluginRows(plugins: readonly AccountPlugin[]): PluginRow[] {
+  return [...plugins]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1))
+    .map((p) => {
+      const same = plugins.filter((o) => o.name === p.name && o.id !== p.id)
+      return {
+        key: `plugin:${p.id}`,
+        id: p.id,
+        name: p.name,
+        marketplace: p.marketplace,
+        version: p.version,
+        enabled: p.enabled,
+        note: same.length > 0 ? `${same.map((o) => o.id).join(' and ')} has the same name. A session cannot tell them apart and saved options are not passed. Uninstall one.` : null
+      }
+    })
+}
+
+export interface AvailableRow extends AvailablePlugin {
+  key: string
+  canInstall: boolean
+  /** Why Install is off, or null. */
+  reason: string | null
+}
+
+/** Install is off for what is installed, and for a name that is installed from another marketplace (it would collide, decision 115). */
+export function availableRows(available: readonly AvailablePlugin[], installed: readonly AccountPlugin[]): AvailableRow[] {
+  return available.map((a) => {
+    const other = installed.find((p) => p.name === a.name && p.id !== a.id)
+    const reason = a.installed || installed.some((p) => p.id === a.id) ? 'Already installed on this account.' : other ? `A plugin named ${a.name} is already installed from ${other.marketplace} (${other.id}). Uninstall it first.` : null
+    return { ...a, key: `available:${a.id}`, canInstall: reason === null, reason }
+  })
+}
+
+export interface AvailableGroup {
+  marketplace: string
+  rows: AvailableRow[]
+}
+
+export function groupAvailable(rows: readonly AvailableRow[]): AvailableGroup[] {
+  const by = new Map<string, AvailableRow[]>()
+  for (const row of rows) by.set(row.marketplace, [...(by.get(row.marketplace) ?? []), row])
+  return [...by.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([marketplace, list]) => ({ marketplace, rows: [...list].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }))
+}
+
+/** A sensitive option is kept by the CLI in the keychain, which Claunes does not touch (decision 115): it is set in a terminal. */
+export function configureHint(configDir: string, id: string): string {
+  return `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} claude plugin configure ${id}`
+}
+
+export function uninstallNote(): string {
+  return 'Takes effect in new sessions. Sessions that are running keep the plugin until they end.'
 }

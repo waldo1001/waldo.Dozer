@@ -266,6 +266,18 @@ commands (`needsAuthHint` in `src/renderer/src/accounts/extensions.ts`, reused b
 allowed but counts as holding secrets and stays out of the hint. Observed in the 19b smoke: `claude auth status` (the account monitor) writes a `.claude.json` (no `mcpServers`) into a logged-out account dir; that is the CLI, not Claunes.
 A session whose profile is gone gets no account servers (no secrets are loaded for a session without a profile); `17-right-panel.md:169` ("profile gone → the account's servers only") must be corrected when slice 17 is released.
 
+**How slice 19c took these** (decisions 115, 116 and 117, 2026-11-06; observed in the 19c smoke on a built test copy with the bundled CLI 2.1.318, a fake `SHELL` that printed a PATH with a stub `security` (exit 44) first, a scratch HOME and a local fixture marketplace): items 1, 7 and 8 are
+implemented as written. Two things differ from the 19a text and are fixed in `src/main/plugins/accountPlugins.ts`:
+- **`--json` is not always one line.** `plugin install`, `plugin uninstall` and `plugin marketplace add` print one JSON line as the last line of stdout, but `plugin list --available --json`,
+  `plugin list --json` and `plugin configure <id> --json` print **indented JSON over many lines**. The reader takes the last single-line object, else the object that starts at a line beginning with `{`
+  and runs to the end of the output.
+- `plugin list --available --json` run by the app (network allowed) also lists the CLI's built-in `anthropic-plugin-directory` next to the local fixture (about 1.2 MB of JSON): the listing is a network
+  action of `claude` and only runs on the button "Show available" (the sheet says so).
+Also observed: `plugin install` of a marketplace-declared command plugin with `--accept-command <sha256>` from the shown `shownCommand` installs it (version `0.1.0-<hash>`); `configure <id> --values-stdin --json` wrote
+`pluginConfigs.<id>.options.greeting` to the account's `settings.json`; a session of a profile on that account got both plugins by `installPath` and `pluginConfigs` in its `settings` (the fake's "run started" line lists the paths and
+the settings key); the scratch HOME stayed empty (nothing written outside the account dir) and the hashes of `~/.claude/settings.json`, `~/.claude.json` and `~/.claude/plugins/installed_plugins.json` did not change.
+Not observed: a remote (git) marketplace, a plugin with a sensitive option set in a terminal, the real keychain (waldo's manual check).
+
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
 
 - `claude auth status --json` for a logged-out config dir prints valid JSON (`loggedIn: false`, `authMethod: "none"`,

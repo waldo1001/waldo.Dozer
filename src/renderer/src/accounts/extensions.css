@@ -37,3 +37,28 @@
   display: flex;
   gap: 14px;
 }
+
+/* Slice 19c: plugins */
+.ext-group {
+  margin: 10px 0 2px;
+  font-size: 13px;
+}
+.ext-source-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ext-inline-note {
+  margin-left: 6px;
+}
+.ext-confirm {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.ext-subhead {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.ext-head-actions {
+  display: flex;
+  gap: 8px;
+}

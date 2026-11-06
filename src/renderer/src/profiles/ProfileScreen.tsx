@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { McpServerOption, Profile } from '../../../shared/contracts'
+import type { AccountPlugin, McpServerOption, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
@@ -64,8 +64,8 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
           ) : (
             <span className="chips flush">
               {profile.sharedItems.map((item) => (
-                <span className="chip" key={item}>
-                  {ITEM_LABELS[item]}
+                <span className="chip" key={item} title={item === 'plugins' ? "The plugins installed in ~/.claude. Plugins installed on this account are listed under MCP servers below." : undefined}>
+                  {item === 'plugins' ? 'Plugins from ~/.claude' : ITEM_LABELS[item]}
                 </span>
               ))}
             </span>
@@ -103,13 +103,20 @@ function McpFacts({ profile }: { profile: Profile }): React.JSX.Element {
   // Slice 19b: what the account adds, so the profile shows everything its sessions get. Read-only; it is managed on the account's screen.
   const [fromAccount, setFromAccount] = useState<McpServerOption[]>([])
   const [accountError, setAccountError] = useState<string | null>(null)
+  // Slice 19c: the plugins installed on the account (a local read, no CLI call).
+  const [accountPlugins, setAccountPlugins] = useState<AccountPlugin[]>([])
   useEffect(() => {
     let live = true
     setFromAccount([])
+    setAccountPlugins([])
     setAccountError(null)
     if (profile.accountId) {
       api.extensions.mcpServers(profile.accountId).then(
         (list) => live && setFromAccount(list),
+        (e) => live && setAccountError(friendlyError(e))
+      )
+      api.extensions.plugins(profile.accountId).then(
+        (list) => live && setAccountPlugins(list),
         (e) => live && setAccountError(friendlyError(e))
       )
     }
@@ -142,16 +149,23 @@ function McpFacts({ profile }: { profile: Profile }): React.JSX.Element {
           ))}
         </ul>
       )}
-      {fromAccount.length > 0 || accountError ? (
+      {fromAccount.length > 0 || accountPlugins.length > 0 || accountError ? (
         <>
-          <p className="muted small">From this account, for every profile on it, in new sessions. Managed on the account's screen.</p>
+          <p className="muted small">From this account (MCP servers and plugins), for every profile on it, in new sessions. Managed on the account's screen.</p>
           {accountError ? <p className="form-error" role="alert">{accountError}</p> : null}
-          <ul className="attached-list" aria-label="MCP servers from this account">
+          <ul className="attached-list" aria-label="MCP servers and plugins from this account">
             {fromAccount.map((server) => (
               <li key={server.name} className="mcp-row">
                 <code>{server.name}</code>
                 <span className="muted small">{server.transport}</span>
                 {server.hasSecrets ? <span className="secret-flag" aria-label="Contains secrets">⚠ secrets</span> : null}
+              </li>
+            ))}
+            {accountPlugins.map((plugin) => (
+              <li key={plugin.id} className="mcp-row">
+                <code>{plugin.name}</code>
+                <span className="muted small">plugin · {plugin.marketplace}</span>
+                {plugin.enabled ? null : <span className="warn-text small">disabled</span>}
               </li>
             ))}
           </ul>

@@ -90,6 +90,10 @@ daily now, so some may have been seen working; none is recorded.
 - **MCP servers on an account** (slice 19b, decision 113): a real session with a server added to its account (the fake SDK only records the
   names), and a real OAuth server through the terminal hint (`add-json` then `mcp login`, the 19a probe's manual check M1 with the real keychain).
   Authenticate in the app waits for M1 (decision 114).
+- **Plugins on an account** (slice 19c, decision 117): a real marketplace install (GitHub or git, which needs the network and the login PATH for git), a plugin
+  with a sensitive option set in a terminal (the keychain), and a real session that uses an installed plugin (the fake SDK only records the `installPath`).
+  Known: a plugin command that is queued or running when the app quits is not stopped; `claude` keeps going until it finishes or its timeout (5 minutes for an install), and
+  only `claude` writes, inside that account's folder (decisions 62, 63, 69).
 - **Release pipeline**: the tag workflow never ran; the repo has no signing secrets and no notary profile, so nothing is notarized.
 - **Self-hosting itself**: the marker env, `build-app-copy.sh` and the banner are unit-tested and smoke-tested on a fake SDK
   copy. A real session reading `CLAUNES_AGENTS_APP` and a real switch of builds have not been done.
