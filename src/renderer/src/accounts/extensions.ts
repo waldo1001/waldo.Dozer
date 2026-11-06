@@ -158,6 +158,6 @@ export function needsAuthHint(configDir: string, name: string): NeedsAuthHint {
     text: 'This server asks for a login. Claunes cannot log in to it yet. In a terminal, register it on this account once, then log in:',
     addCommand: `${env} claude mcp add-json ${name} '<json>' --scope user`,
     loginCommand: `${env} claude mcp login ${name}`,
-    jsonNote: `<json> is {"type":"http","url":"<the server's URL>"} (no headers or environment variables: they would show in the process list). The login stays with that name and URL.`
+    jsonNote: `<json> is {"type":"http","url":"<the server's URL>"} (no headers or environment variables, and no token in the URL: they would show in the process list). The login stays with that name and URL.`
   }
 }

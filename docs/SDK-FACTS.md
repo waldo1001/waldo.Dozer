@@ -264,6 +264,7 @@ mode. Everything below is observed unless it says "read".
 button; Claunes neither runs `add-json` nor `mcp login`, so it writes no `.claude.json` and Remove has no `claude mcp remove` to run. A server that needs a login gets the terminal hint with the two
 commands (`needsAuthHint` in `src/renderer/src/accounts/extensions.ts`, reused by 17c). Item 9: Claunes puts no URL on any command line; input refuses userinfo in a server URL, and a query string is
 allowed but counts as holding secrets and stays out of the hint. Observed in the 19b smoke: `claude auth status` (the account monitor) writes a `.claude.json` (no `mcpServers`) into a logged-out account dir; that is the CLI, not Claunes.
+A session whose profile is gone gets no account servers (no secrets are loaded for a session without a profile); `17-right-panel.md:169` ("profile gone → the account's servers only") must be corrected when slice 17 is released.
 
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
 

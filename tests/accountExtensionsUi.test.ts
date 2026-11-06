@@ -109,6 +109,9 @@ describe('needsAuthHint (decision 112, for the card and for slice 17c)', () => {
     expect(hint.addCommand).toBe(`CLAUDE_CONFIG_DIR=/Users/me/.claunes/accounts/a1/claude claude mcp add-json github '<json>' --scope user`)
     expect(hint.loginCommand).toBe('CLAUDE_CONFIG_DIR=/Users/me/.claunes/accounts/a1/claude claude mcp login github')
     expect(hint.text).toMatch(/Claunes cannot log in to it yet/)
+    // add-json takes the whole config as an argument, so anything secret in it shows in the process list: headers, environment variables and a token in the URL.
+    expect(hint.jsonNote).toMatch(/no headers or environment variables/)
+    expect(hint.jsonNote).toMatch(/no token in the URL/)
   })
 
   it('quotes a config dir with a space or a quote', () => {
