@@ -5,7 +5,7 @@ import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
 import { KindIcon, PaperclipIcon } from './KindIcon'
 import { SlashMenu } from './SlashMenu'
-import { argHintLine, isMenuOpen, wrapHighlight } from './slashMenuLogic'
+import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from './slashMenuLogic'
 import { StopButton } from './StopButton'
 import { useCommands } from './useCommands'
 import { useDraft } from './useDraft'
@@ -82,6 +82,11 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     draftStore.setSelection(draftKey, text.length, text.length)
   }, [text, draftKey])
 
+  // B10: Esc closes once; the mark ends when the text stops starting with `/`, also when a send or a restored draft changed it (no onChange fires then).
+  useEffect(() => {
+    setDismissed((before) => stillDismissed(before, text))
+  }, [text])
+
   // B12: the highlight goes to the first row whenever the rows change.
   useEffect(() => {
     setHighlight(0)
@@ -156,14 +161,13 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
         onChange={(event) => {
           draftStore.setText(draftKey, event.target.value)
           setArmed(true)
-          if (!event.target.value.startsWith('/')) setDismissed(false)
           draftStore.setSelection(draftKey, event.target.selectionStart, event.target.selectionEnd)
         }}
         onSelect={(event) => draftStore.setSelection(draftKey, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
-          if (menuOpen) {
+          if (menuOpen && !event.nativeEvent.isComposing) {
             if (event.key === 'Escape') {
               event.preventDefault()
               event.stopPropagation()
@@ -176,7 +180,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
                 setHighlight((current) => wrapHighlight(current, event.key === 'ArrowDown' ? 1 : -1, menuRows.length))
                 return
               }
-              if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing)) {
+              if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
                 event.preventDefault()
                 pickRow(menuRows[Math.min(highlight, menuRows.length - 1)]!)
                 return

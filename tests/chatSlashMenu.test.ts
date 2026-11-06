@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { argHintLine, isMenuOpen, wrapHighlight } from '../src/renderer/src/chat/slashMenuLogic'
+import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from '../src/renderer/src/chat/slashMenuLogic'
 import type { CommandRow } from '../src/shared/contracts'
 
 const row = (name: string, argumentHint = ''): CommandRow => ({ name, description: '', argumentHint, builtin: false, aliases: [] })
@@ -40,5 +40,15 @@ describe('argHintLine (slice 42, B15)', () => {
 
   it('T40 an MCP prompt name with a space matches by its full name', () => {
     expect(argHintLine('/fx:hello (MCP) w', [row('fx:hello (MCP)', '<who>')])).toBe('/fx:hello (MCP) <who>')
+  })
+})
+
+describe('stillDismissed (slice 42, B10, FIX round 1)', () => {
+  it('T47 Esc stays while the text starts with /, and ends when the text no longer does (a send, delete all, a restored draft)', () => {
+    expect(stillDismissed(true, '/co')).toBe(true)
+    expect(stillDismissed(true, '/co x')).toBe(true)
+    expect(stillDismissed(true, '')).toBe(false)
+    expect(stillDismissed(true, 'hello')).toBe(false)
+    expect(stillDismissed(false, '/co')).toBe(false)
   })
 })

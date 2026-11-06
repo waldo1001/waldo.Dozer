@@ -19,7 +19,7 @@ export function SlashMenu({ list, groups, highlight, onHighlight, onPick }: Prop
 
   let index = 0
   return (
-    <div className="slash-menu" role="listbox" aria-label="Commands">
+    <div className="slash-menu">
       {groups.length === 0 && (
         <div className="slash-menu-note" role="status">
           {list.commands.length === 0 && list.state === 'loading'
@@ -29,35 +29,37 @@ export function SlashMenu({ list, groups, highlight, onHighlight, onPick }: Prop
               : 'No matching commands'}
         </div>
       )}
-      {groups.map((group) => (
-        <div key={group.title ?? ''} role="group" aria-label={group.title ?? undefined}>
-          {group.title !== null && <div className="slash-group-title">{group.title}</div>}
-          {group.rows.map((row) => {
-            const own = index++
-            return (
-              <div
-                key={row.name}
-                ref={own === highlight ? active : undefined}
-                role="option"
-                aria-selected={own === highlight}
-                className={`slash-row${own === highlight ? ' active' : ''}`}
-                title={row.description}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  onPick(row)
-                }}
-                onMouseMove={() => {
-                  if (own !== highlight) onHighlight(own)
-                }}
-              >
-                <b className="slash-name">{`/${row.name}`}</b>
-                {row.argumentHint !== '' && <span className="slash-hint">{row.argumentHint}</span>}
-                <span className="slash-desc">{row.description}</span>
-              </div>
-            )
-          })}
-        </div>
-      ))}
+      <div role="listbox" aria-label="Commands">
+        {groups.map((group) => (
+          <div key={group.title ?? ''} role="group" aria-label={group.title ?? undefined}>
+            {group.title !== null && <div className="slash-group-title">{group.title}</div>}
+            {group.rows.map((row) => {
+              const own = index++
+              return (
+                <div
+                  key={row.name}
+                  ref={own === highlight ? active : undefined}
+                  role="option"
+                  aria-selected={own === highlight}
+                  className={`slash-row${own === highlight ? ' active' : ''}`}
+                  title={row.description}
+                  onMouseDown={(event) => {
+                    event.preventDefault()
+                    onPick(row)
+                  }}
+                  onMouseMove={() => {
+                    if (own !== highlight) onHighlight(own)
+                  }}
+                >
+                  <b className="slash-name">{`/${row.name}`}</b>
+                  {row.argumentHint !== '' && <span className="slash-hint">{row.argumentHint}</span>}
+                  <span className="slash-desc">{row.description}</span>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

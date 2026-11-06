@@ -23,3 +23,8 @@ export function argHintLine(text: string, rows: readonly CommandRow[]): string |
 export function isMenuOpen(input: { armed: boolean; dismissed: boolean; blocked: boolean; focused: boolean; text: string }): boolean {
   return input.armed && !input.dismissed && !input.blocked && input.focused && slashQuery(input.text) !== null
 }
+
+/** B10: Esc closes the menu once. The mark ends as soon as the text no longer starts with `/`, however it got there (typing, a send, delete all, a restored draft). */
+export function stillDismissed(dismissed: boolean, text: string): boolean {
+  return dismissed && text.startsWith('/')
+}

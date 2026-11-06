@@ -48,7 +48,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [39 Clean copy: hidden and empty content](39-clean-copy-hidden-empty.md) | 36, 38; released (decisions 253-257) | `tests/copyHiddenEmpty.test.ts`; edits `src/renderer/src/copy/{cleanCopy,installCleanCopy}.ts`, `tests/copyListener.test.ts`; renderer only |
 | now | [40 Test copy home guard](40-test-copy-home-guard.md) | released (decisions 258-263, 291-293) | `src/main/platform/homeGuard.ts`, `tests/{homeGuard,smokeRestart}.test.ts`; edits `src/main/index.ts`, `scripts/smoke.sh`, and wording in specs 28 and 37, the template, skills, agents, `CLAUDE.md`, `README.md`; holds 37c until it lands |
 | now | [41 Clean copy keeps visible whitespace](41-clean-copy-visible-whitespace.md) | 39; released (decisions 264-267) | `tests/copyWhitespace.test.ts`; edits `src/renderer/src/copy/cleanCopy.ts`; renderer only |
-| now | [42 Slash command menu](42-slash-command-menu.md) | 07, 14c, 32; released (decisions 268-290) | 42a then 42b: `src/shared/slashCommands.ts`, `src/main/sessions/{commandCatalog,commandList}.ts`, `src/renderer/src/chat/{slashMenu.ts,SlashMenu.tsx,useCommands.ts}`, `scripts/probe-slash-commands.ts`; see the spec's frontmatter for one-concern edits |
+| now | [42 Slash command menu](42-slash-command-menu.md) | 07, 14c, 32; released (decisions 268-290) | 42a then 42b: `src/shared/slashCommands.ts`, `src/main/sessions/{commandCatalog,commandList}.ts`, `src/renderer/src/chat/{slashMenuLogic.ts,SlashMenu.tsx,useCommands.ts}`, `scripts/probe-slash-commands.ts`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

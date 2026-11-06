@@ -5,7 +5,7 @@ parts: 42a, 42b
 depends: 07, 14c, 32
 owns.42a: src/shared/slashCommands.ts, src/main/sessions/commandCatalog.ts, src/main/sessions/commandList.ts, scripts/probe-slash-commands.ts, tests/slashCommands.test.ts, tests/sessionsCommandCatalog.test.ts, tests/sessionsCommandList.test.ts, tests/sessionsCommands.test.ts, tests/archiveReplayCommands.test.ts
 edits.42a: src/main/sessions/manager.ts, src/main/sessions/sdkClient.ts, src/main/sessions/devFakeSdk.ts, tests/fakes/fakeSdk.ts, src/main/archive/replay.ts, src/main/sessions/history.ts, src/main/ipc/sessions.ts, src/shared/contracts.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, docs/slices/README.md
-owns.42b: src/renderer/src/chat/slashMenu.ts, src/renderer/src/chat/SlashMenu.tsx, src/renderer/src/chat/useCommands.ts, tests/chatSlashMenu.test.ts, tests/chatSlashMenuView.test.ts
+owns.42b: src/renderer/src/chat/slashMenuLogic.ts, src/renderer/src/chat/SlashMenu.tsx, src/renderer/src/chat/useCommands.ts, tests/chatSlashMenu.test.ts, tests/chatSlashMenuView.test.ts
 edits.42b: src/renderer/src/chat/Composer.tsx, src/renderer/src/chat/chat.css, README.md, docs/slices/STATUS.md, docs/slices/README.md
 ---
 
@@ -117,7 +117,7 @@ Text inside the tags is not unescaped. Old transcripts benefit with no migration
 
 **B14 Refetch.** `useCommands(draftKey, menuOpen)` keeps the last rows and state. While open it subscribes to `sessions:commands-changed` and calls `commands(draftKey, false)` on each, ignoring an answer older than the newest request. A rejected call reads as `failed`. It keeps the last rows after closing, for B15.
 
-**B15 Hint line.** `argHintLine(text, rows)` in `slashMenu.ts`: the longest row name with `text.startsWith(`/${name} `)` and a non-empty `argumentHint` gives `/${name} ${hint}`; else `null`. Shown as `.composer-arg-hint` right above the textarea, muted. Not shown while the menu is open.
+**B15 Hint line.** `argHintLine(text, rows)` in `slashMenuLogic.ts` (renamed from slashMenu.ts: it differs from SlashMenu.tsx only in case, which breaks a case-insensitive disk): the longest row name with `text.startsWith(`/${name} `)` and a non-empty `argumentHint` gives `/${name} ${hint}`; else `null`. Shown as `.composer-arg-hint` right above the textarea, muted. Not shown while the menu is open.
 
 **B16 Literal menu text.**
 
@@ -183,7 +183,7 @@ export function runCommandList(deps: CommandListDeps): Promise<void>
 // src/main/sessions/sdkClient.ts: SdkQueryHandle, realSdkClient
 supportedCommands(): Promise<SlashCommand[]>   // q.supportedCommands()
 
-// src/renderer/src/chat/slashMenu.ts
+// src/renderer/src/chat/slashMenuLogic.ts
 export function wrapHighlight(current: number, delta: 1 | -1, count: number): number
 export function argHintLine(text: string, rows: readonly CommandRow[]): string | null
 export function isMenuOpen(input: { armed: boolean; dismissed: boolean; blocked: boolean; focused: boolean; text: string }): boolean
@@ -326,7 +326,7 @@ kill <the pid smoke.sh printed>
 
 **42a edits:** `manager.ts` (`commands`, `startCommandList`, one line each in `send`, `handleMessage`, `quitAll`), `sdkClient.ts` (one method), `devFakeSdk.ts` and `tests/fakes/fakeSdk.ts` (list), `archive/replay.ts` (B8), `sessions/history.ts` (the filter of line 63 and 65, P23), `ipc/sessions.ts` (one line), `contracts.ts` (add only), `docs/SDK-FACTS.md` (append the table's probe facts), `STATUS.md`, `docs/slices/README.md`.
 
-**42b owns:** `src/renderer/src/chat/{slashMenu.ts,SlashMenu.tsx,useCommands.ts}`, `tests/{chatSlashMenu,chatSlashMenuView}.test.ts`.
+**42b owns:** `src/renderer/src/chat/{slashMenuLogic.ts,SlashMenu.tsx,useCommands.ts}`, `tests/{chatSlashMenu,chatSlashMenuView}.test.ts`.
 
 **42b edits:** `chat/Composer.tsx` (state, `onKeyDown`, `onChange`, focus handlers, two elements), `chat/chat.css` (append; one `position: relative`), `README.md` (B18), `STATUS.md`, `docs/slices/README.md`.
 
