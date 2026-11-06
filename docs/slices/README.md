@@ -38,6 +38,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [28 Handover follow-ups](28-handover-followups.md) | 22, decisions 90, 91; waldo's release (P1-P7); 28b after probe P-C (M1) | 28a then 28b: `tests/handover{SendRace,Retry}.test.ts`, `scripts/probe-failed-fork.ts`; edits `manager.ts` (`send`, `launch`, `onTurnResult`, `pump`, `handOver`, `handoverCheck`), `singleton.ts` (one dep); main only; never in parallel with 26 or 27 (usage meter) |
 | now | [26 Dev loop](26-dev-loop.md) | 18a, 18b | 26a then 26b; see the spec's frontmatter |
 | done | [30 Spaces are repos](30-spaces-are-repos.md) | 20, 23, 25; released (decision 112); never in parallel with 21b | `src/main/spaces/{folderClass,buildSpaces,service,instance}.ts`, `tests/{spacesFolderClass,spacesBuild,spacesDb}.test.ts`; see the spec's frontmatter for one-concern edits |
+| now | [32 Composer drafts survive navigation](32-composer-drafts.md) | 07, 08, 21b; released (decisions 120-132) | `src/renderer/src/chat/{drafts.ts,useDraft.ts}`, `tests/{chatDrafts,chatComposerDraft}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
