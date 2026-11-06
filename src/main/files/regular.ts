@@ -1,9 +1,11 @@
 import type * as NodeFs from 'node:fs'
 
 /**
- * Slice 17b, review round 2 (F3, F4): the only way the panel reads a file. One `open` with `O_NOFOLLOW | O_NONBLOCK`, then every decision
- * and every byte comes from that descriptor, so a file swapped for a link, a FIFO or a device between the check and the read cannot
- * lead anywhere (`O_NONBLOCK` makes `open` of a FIFO return at once instead of waiting for a writer; `fstat` then says it is no file).
+ * Slice 17b, review round 2 (F3, F4): the only way the panel reads a file. One `open` with `O_NOFOLLOW | O_NONBLOCK`, then kind, size, mode
+ * and bytes come from that descriptor (`O_NONBLOCK` makes `open` of a FIFO return at once instead of waiting for a writer; `fstat` then
+ * says it is no file). `O_NOFOLLOW` covers only the last path component: a folder on the way swapped for a link is caught by the caller,
+ * which compares the path with the open file (`id`) after the open and after the read. Node has no `openat`, so that comparison narrows
+ * the window and does not close it.
  */
 export interface OpenedFile {
   fd: number

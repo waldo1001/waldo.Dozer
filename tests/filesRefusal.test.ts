@@ -65,6 +65,15 @@ function service(mentions: string[] = [], homeDir = home): FilesService {
   })
 }
 
+/**
+ * A volume without the feature under test skips the test. On macOS CI every feature here exists, so a missing one means the detection
+ * is wrong or the runner changed: that must fail, not hide behind a skip.
+ */
+function missing(ctx: { skip: () => never }, what: string): never {
+  if (process.env['CI'] && process.platform === 'darwin') throw new Error(`CI on macOS must have: ${what}`)
+  return ctx.skip()
+}
+
 /** Skips the test when `variant` does not reach the same file as `original` (a case-sensitive or normalization-sensitive volume, no /.vol, no firmlink). */
 function sameFile(original: string, variant: string): boolean {
   try {
@@ -91,25 +100,25 @@ describe('F1: case variants of a refused location', () => {
     await refuses(service(), join(project, 'lit', '.CREDENTIALS.JSON'))
   })
   it('<project>/.CREDENTIALS.JSON reaching .credentials.json is refused', async (ctx) => {
-    if (!sameFile(join(project, '.credentials.json'), join(project, '.CREDENTIALS.JSON'))) return ctx.skip()
+    if (!sameFile(join(project, '.credentials.json'), join(project, '.CREDENTIALS.JSON'))) return missing(ctx, 'the same file under another spelling')
     await refuses(service(), join(project, '.CREDENTIALS.JSON'))
   })
   it('<project>/acct/CLAUDE/settings.json (the account dir spelled in upper case) is refused', async (ctx) => {
-    if (!sameFile(accountDir, join(project, 'acct', 'CLAUDE'))) return ctx.skip()
+    if (!sameFile(accountDir, join(project, 'acct', 'CLAUDE'))) return missing(ctx, 'the same file under another spelling')
     await refuses(service(), join(project, 'acct', 'CLAUDE', 'settings.json'))
   })
   it('a mentioned <home>/.SSH/id_rsa is refused', async (ctx) => {
-    if (!sameFile(join(home, '.ssh'), join(home, '.SSH'))) return ctx.skip()
+    if (!sameFile(join(home, '.ssh'), join(home, '.SSH'))) return missing(ctx, 'the same file under another spelling')
     const path = join(home, '.SSH', 'id_rsa')
     await refuses(service([path]), path)
   })
   it('a mentioned <home>/.claude/.CREDENTIALS.JSON is refused', async (ctx) => {
-    if (!sameFile(join(home, '.claude', '.credentials.json'), join(home, '.claude', '.CREDENTIALS.JSON'))) return ctx.skip()
+    if (!sameFile(join(home, '.claude', '.credentials.json'), join(home, '.claude', '.CREDENTIALS.JSON'))) return missing(ctx, 'the same file under another spelling')
     const path = join(home, '.claude', '.CREDENTIALS.JSON')
     await refuses(service([path]), path)
   })
   it('a mentioned <claunesHome>/ACCOUNTS/a1/claude/settings.json is refused', async (ctx) => {
-    if (!sameFile(join(claunesHome, 'accounts'), join(claunesHome, 'ACCOUNTS'))) return ctx.skip()
+    if (!sameFile(join(claunesHome, 'accounts'), join(claunesHome, 'ACCOUNTS'))) return missing(ctx, 'the same file under another spelling')
     const path = join(claunesHome, 'ACCOUNTS', 'a1', 'claude', 'settings.json')
     await refuses(service([path]), path)
   })
@@ -125,41 +134,50 @@ describe('F1: case variants of a refused location', () => {
 describe('F1: other spellings of the same file', () => {
   it('a mentioned /System/Volumes/Data<home>/.ssh/id_rsa (firmlink) is refused', async (ctx) => {
     const path = join('/System/Volumes/Data', home, '.ssh', 'id_rsa')
-    if (!sameFile(join(home, '.ssh', 'id_rsa'), path)) return ctx.skip()
+    if (!sameFile(join(home, '.ssh', 'id_rsa'), path)) return missing(ctx, 'the same file under another spelling')
     await refuses(service([path]), path)
   })
   it('a mentioned /.vol/<dev>/<ino> of an account file is refused', async (ctx) => {
     const file = join(claunesHome, 'accounts', 'a1', 'claude', 'settings.json')
     const st = statSync(file, { bigint: true })
     const path = `/.vol/${st.dev}/${st.ino}`
-    if (!sameFile(file, path)) return ctx.skip()
+    if (!sameFile(file, path)) return missing(ctx, 'the same file under another spelling')
     await refuses(service([path]), path)
   })
   it('an NFD spelling of a refused path under a Unicode home is refused', async (ctx) => {
     const nfc = join(root, NFC_HOME)
     const path = join(root, NFD_HOME, '.ssh', 'id_rsa')
-    if (!sameFile(join(nfc, '.ssh', 'id_rsa'), path)) return ctx.skip()
+    if (!sameFile(join(nfc, '.ssh', 'id_rsa'), path)) return missing(ctx, 'the same file under another spelling')
     await refuses(service([path], nfc), path)
   })
   it('an NFC spelling is refused when the home is spelled NFD', async (ctx) => {
     const path = join(root, NFC_HOME, '.ssh', 'id_rsa')
-    if (!sameFile(path, join(root, NFD_HOME, '.ssh', 'id_rsa'))) return ctx.skip()
+    if (!sameFile(path, join(root, NFD_HOME, '.ssh', 'id_rsa'))) return missing(ctx, 'the same file under another spelling')
     await refuses(service([path], join(root, NFD_HOME)), path)
   })
   it('.credentialſ.json (long s, folded to .credentials.json on a case-insensitive volume) is refused', async (ctx) => {
     const variant = join(project, '.credentialſ.json')
-    if (!sameFile(join(project, '.credentials.json'), variant)) return ctx.skip()
+    if (!sameFile(join(project, '.credentials.json'), variant)) return missing(ctx, 'the same file under another spelling')
     await refuses(service(), variant)
   })
 })
 
-describe('F1: identity, not spelling', () => {
-  it('a hard link in the project to a refused file is refused (only the device and inode tell), read, open, reveal and the tree', async () => {
+describe('F1: identity, not spelling (a hard link sees only a root that is itself a file)', () => {
+  it('a hard link in the project to ~/.claude/.credentials.json is refused: read, open, reveal, watch and the tree', async () => {
     const link = join(project, 'notes.txt')
     linkSync(join(home, '.claude', '.credentials.json'), link)
     await refuses(service(), link)
     const listing = await service().list('s1', project)
     expect(listing.entries.find((e) => e.name === 'notes.txt')?.locked).toBe(true)
+  })
+  it("a hard link in the project to an account's <configDir>/.credentials.json is refused: read, open, reveal, watch and the tree", async () => {
+    const token = join(claunesHome, 'accounts', 'a1', 'claude', '.credentials.json')
+    writeFileSync(token, 'ACCOUNT-TOKEN\n')
+    const link = join(project, 'acct-token.txt')
+    linkSync(token, link)
+    await refuses(service(), link)
+    const listing = await service().list('s1', project)
+    expect(listing.entries.find((e) => e.name === 'acct-token.txt')?.locked).toBe(true)
   })
 })
 

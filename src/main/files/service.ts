@@ -5,7 +5,7 @@ import { mentionedPaths, resolvePathRef } from '../../shared/chatPaths'
 import type { ChatEvent, FileEntry, FileListing, FilePreview, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
 import { classifyPath, isOpenable, isRefused, type BoundaryContext } from './boundary'
 import { readBranch } from './git'
-import { openRegular } from './regular'
+import { openRegular, type OpenedFile } from './regular'
 import { createFileWatchers, type WatchHandle } from './watcher'
 
 /**
@@ -97,10 +97,32 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     }
   }
 
+  /**
+   * `O_NOFOLLOW` covers only the last component, so a folder on the way can be swapped for a link between the gate and the open. After the
+   * open (and again after the read) the path must still be its own real path and name the very file that is open; otherwise the content is
+   * thrown away. Residual, plainly: Node has no `openat`, so a swap out and back inside the window between this check and the end of the
+   * read stays possible, and `shell.openPath` takes a path, so a swap after the last check opens whatever is there.
+   */
+  function assertSameFile(real: string, file: OpenedFile): void {
+    let now: string
+    let id: string | null
+    try {
+      now = fs.realpathSync.native(real)
+      id = idOf(real)
+    } catch {
+      throw new Error(NOT_PART)
+    }
+    if (now !== real || id !== file.id) throw new Error(NOT_PART)
+  }
+
   function refusedRoots(): string[] {
     const { home, claunesHome } = deps
+    // Identity (device and inode) sees a hard link only to a root that is itself a file, hence each account's token file is a root of its own.
+    // A hard link to any other file inside a refused folder (an `id_rsa`, a run file) is not detected: that would need every file's link
+    // count, and refusing `nlink > 1` would break pnpm's node_modules. Residual, decision 238.
     const roots = [
       ...deps.accounts().map((a) => a.configDir),
+      ...deps.accounts().map((a) => join(a.configDir, '.credentials.json')),
       join(claunesHome, 'accounts'),
       // Decision 80's run files (settings and MCP configs with secrets); added to the refused locations by decision 238.
       join(claunesHome, 'run'),
@@ -177,7 +199,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     }
   }
 
-  /** A file for `panel.environment`: through the same gate, a regular file only, at most 4 KB. `undefined` for anything else. */
+  /** A file for `panel.environment`: through the same gate, a regular file only; of a larger file only the first 4 KB are read (the first line is all that is used). `undefined` for anything else. */
   function readSmall(summary: SessionSummary): (path: string) => string | undefined {
     const ctx = context(summary, new Set())
     return (path) => {
@@ -188,7 +210,10 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
         if (!file) return undefined
         try {
           if (ctx.refusedIds.has(file.id)) return undefined
-          return file.read(Math.min(file.stat.size, ENV_READ_LIMIT)).toString('utf8')
+          assertSameFile(real, file)
+          const text = file.read(Math.min(file.stat.size, ENV_READ_LIMIT)).toString('utf8')
+          assertSameFile(real, file)
+          return text
         } finally {
           file.close()
         }
@@ -204,6 +229,31 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     if (ext === 'md' || ext === 'markdown') return 'markdown'
     if (ext) return ext
     return TEXT_NAMES.has(lower) ? lower : null
+  }
+
+  /** The preview of an open file, all from its descriptor. */
+  function readPreview(file: OpenedFile, real: string, base: { path: string; outsideProject: boolean }): FilePreview {
+    const st = file.stat
+    const name = basename(real)
+    const opening = isOpenable(st, name)
+    const common = { ...base, size: st.size, openable: opening.openable, openRefusedReason: opening.reason }
+    const head = file.read(Math.min(st.size, SNIFF_BYTES))
+    const mediaType = imageMediaType(head)
+    const svg = extname(name).toLowerCase() === '.svg' && looksLikeText(head)
+    // The bytes decide, not the extension (F6): an image by its signature, a PDF as binary, anything else that reads as text is text.
+    if (mediaType || svg) {
+      if (st.size > IMAGE_LIMIT) return { ...common, kind: 'none', reason: 'too_large' }
+      return { ...common, kind: 'image', dataUrl: `data:${mediaType ?? 'image/svg+xml'};base64,${file.read(st.size).toString('base64')}` }
+    }
+    if (isPdfBytes(head) || !looksLikeText(head)) return { ...common, kind: 'none', reason: 'binary' }
+    let buffer = file.read(Math.min(st.size, TEXT_LIMIT))
+    let truncated = false
+    if (st.size > TEXT_LIMIT) {
+      truncated = true
+      const cut = buffer.lastIndexOf(0x0a)
+      if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
+    }
+    return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name) }
   }
 
   return {
@@ -241,36 +291,20 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     async read(sessionId, path) {
       const { resolved, real, cls, ctx } = await access(sessionId, path, true)
       const base = { path: resolved, outsideProject: cls !== 'project' }
-      // One open, then everything (kind, size, mode, bytes) from that descriptor (F4): nothing can change between the check and the read.
+      // One open, then kind, size, mode and bytes from that descriptor; the path is compared with the open file after the open and after the read (assertSameFile).
       const file = openRegular(fs, real)
       if (!file) return { ...base, size: null, openable: false, openRefusedReason: null, kind: 'none', reason: 'missing' }
       try {
         if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
-        const st = file.stat
-        const name = basename(real)
-        const opening = isOpenable(st, name)
-        const common = { ...base, size: st.size, openable: opening.openable, openRefusedReason: opening.reason }
-        const head = file.read(Math.min(st.size, SNIFF_BYTES))
-        const mediaType = imageMediaType(head)
-        const svg = extname(name).toLowerCase() === '.svg' && looksLikeText(head)
-        // The bytes decide, not the extension (F6): an image by its signature, a PDF as binary, anything else that reads as text is text.
-        if (mediaType || svg) {
-          if (st.size > IMAGE_LIMIT) return { ...common, kind: 'none', reason: 'too_large' }
-          return { ...common, kind: 'image', dataUrl: `data:${mediaType ?? 'image/svg+xml'};base64,${file.read(st.size).toString('base64')}` }
-        }
-        if (isPdfBytes(head) || !looksLikeText(head)) return { ...common, kind: 'none', reason: 'binary' }
-        let buffer = file.read(Math.min(st.size, TEXT_LIMIT))
-        let truncated = false
-        if (st.size > TEXT_LIMIT) {
-          truncated = true
-          const cut = buffer.lastIndexOf(0x0a)
-          if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
-        }
-        return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name) }
+        assertSameFile(real, file)
+        const result = readPreview(file, real, base)
+        assertSameFile(real, file)
+        return result
       } finally {
         file.close()
       }
     },
+
 
     async open(sessionId, path) {
       const { real, ctx } = await access(sessionId, path, true)
@@ -280,10 +314,12 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       try {
         if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
         opening = isOpenable(file.stat, basename(real))
+        if (!opening.openable) throw new Error(opening.reason ?? 'This file cannot be opened')
+        // The last look before the path goes to the shell, which takes a path, not a descriptor: a swap after this line opens whatever is there.
+        assertSameFile(real, file)
       } finally {
         file.close()
       }
-      if (!opening.openable) throw new Error(opening.reason ?? 'This file cannot be opened')
       const failure = await deps.shell.openPath(real)
       if (failure) throw new Error(failure)
     },
