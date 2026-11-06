@@ -749,6 +749,8 @@ export class SessionManager {
     const found = { source: source?.kind ?? null, transcriptBytes: source ? source.bytes : null, blockedReason }
     // Slice 45c, B21: a chat has no profile, so it lists accounts.
     if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId), ...found }
+    // A session without a profile that is not in the chat folder: the folder is unavailable, so no profile can take it (as `continueOnAccount`).
+    if (summary.profileId === '') return { targets: [], ...found, blockedReason: found.blockedReason ?? 'Chats are unavailable: the chat folder could not be made.' }
     return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId), ...found }
   }
 
@@ -769,7 +771,8 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { live: sourceLive, summary: source } = this.handoverSubject(id)
     // Before anything is stopped or copied: a chat never continues on a profile, a session never directly on an account.
-    if (target.kind === 'profile' && this.isChat(source)) throw new Error('Pick an account: a chat has no profile.')
+    // `profileId === ''` also holds when the chat folder is unavailable and `isChat` cannot tell: fail closed.
+    if (target.kind === 'profile' && (this.isChat(source) || source.profileId === '')) throw new Error('Pick an account: a chat has no profile.')
     if (target.kind === 'account' && !this.isChat(source)) throw new Error('Only a chat continues on an account directly.')
     if (sourceLive?.handingOver) throw new Error('This session is already being continued on another account.')
     // From here to the end `send` is refused for the source, so nothing can start a process or append to the transcript.
@@ -808,7 +811,7 @@ export class SessionManager {
     clearTimeout(timer)
     if (timedOut) throw new Error('Claude Code did not stop within 5 seconds. Try again.')
     // Nothing may have revived the source meanwhile (a send that was already past its checks).
-    if (isBusy(sourceLive.summary.status) || sourceLive.launching || sourceLive.run) throw new Error('Stop the session first: it is still working.')
+    if (isBusy(sourceLive.summary.status) || sourceLive.launching || sourceLive.run) throw new Error(`Stop the ${chat ? 'chat' : 'session'} first: it is still working.`)
 
     const located = await handover.locate({ ...sourceLive.summary }, this.liveAccountOf(sourceLive.summary))
     if (!located) throw new Error(`The transcript of this ${chat ? 'chat' : 'session'} is gone from its account and the archive has no copy, so it cannot be continued elsewhere.`)

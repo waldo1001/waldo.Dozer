@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,11 +14,12 @@ import type { HandoverCopyResult } from '../src/main/handover/copy'
 import type { HandoverSource } from '../src/main/handover/source'
 import { registerSessions } from '../src/main/ipc/sessions'
 import { paths } from '../src/main/platform/paths'
-import { CHAT_SYSTEM_PROMPT, CHAT_TOOLS } from '../src/main/sessions/chat'
+import { CHAT_SYSTEM_PROMPT, CHAT_TOOLS, chatFolder } from '../src/main/sessions/chat'
 import type { HandoverDeps } from '../src/main/sessions/manager'
 import type { Account, ChatEvent, SessionSummary } from '../src/shared/contracts'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile, settingsOf } from './fakes/sessionsHarness'
+import { summary } from './overviewHelpers'
 
 /** Slice 45c, B21-B23 (decisions 317-344): a chat continues on another account, never on a profile. */
 
@@ -215,6 +216,75 @@ describe('the wording of a chat (B23)', () => {
     const text = 'The transcript of this chat is gone from its account and the archive has no copy, so it cannot be continued elsewhere.'
     await expect(h.manager.handoverPreview(s.id)).resolves.toMatchObject({ blockedReason: text })
     await expect(h.manager.continueChatOnAccount(s.id, 'b1')).rejects.toThrow(text)
+    expect(h.calls.copy).toBe(0)
+  })
+})
+
+describe('the chat folder is unavailable: a chat still never continues on a profile (fail closed)', () => {
+  const CHAT_ID = '77777777-7777-4777-8777-777777777777'
+  function brokenSetup() {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chathandover-broken-')))
+    writeFileSync(join(home, 'chat-cwd'), 'not a folder') // the chat folder cannot be made
+    const h = setup()
+    const broken = createHarness(h.profiles, h.accounts, { handover: h.handover, chatFolder: () => chatFolder({ CLAUNES_HOME: home }), repository: h.repository })
+    // A stored chat: no profile, in the folder the chat folder would be.
+    h.repository.upsert(summary({ id: CHAT_ID, profileId: '', accountId: 'a1', projectPath: join(home, 'chat-cwd'), title: 'old chat', origin: 'claunes', status: 'idle', turns: 2, started: true }))
+    return { ...broken, calls: h.calls }
+  }
+
+  it('continueOnAccount with a profile id rejects with "Pick an account", locates and copies nothing, builds no continuation', async () => {
+    const h = brokenSetup()
+    const before = h.repository.list().map((x) => x.id)
+    await expect(h.manager.continueOnAccount(CHAT_ID, 'pb')).rejects.toThrow('Pick an account: a chat has no profile.')
+    expect(h.calls.locate).toBe(0)
+    expect(h.calls.copy).toBe(0)
+    expect(h.repository.list().map((x) => x.id)).toEqual(before)
+    expect(h.runs).toHaveLength(0)
+  })
+
+  it('continueChatOnAccount is refused too (nothing is a chat without the folder)', async () => {
+    const h = brokenSetup()
+    await expect(h.manager.continueChatOnAccount(CHAT_ID, 'b1')).rejects.toThrow('Only a chat continues on an account directly.')
+    expect(h.calls.copy).toBe(0)
+  })
+
+  it('the preview offers no profile to a session without a profile, and says why', async () => {
+    const h = brokenSetup()
+    const preview = await h.manager.handoverPreview(CHAT_ID)
+    expect(preview.targets).toEqual([])
+    expect(preview.blockedReason).toBe('Chats are unavailable: the chat folder could not be made.')
+  })
+})
+
+describe('the re-check after the stop wait (B23)', () => {
+  /** The source is working again when its stream ended: the only way to reach the check "nothing may have revived the source". */
+  async function revived(h: ReturnType<typeof setup>, id: string): Promise<void> {
+    const live = (h.manager as unknown as { sessions: Map<string, { summary: SessionSummary; pumpDone?: Promise<void> }> }).sessions.get(id)!
+    // A macrotask: the first check of the handover (microtasks only) has passed by then.
+    live.pumpDone = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        live.summary.status = 'working'
+        resolve()
+      }, 0)
+    )
+  }
+
+  it('a chat says "Stop the chat first: it is still working."', async () => {
+    const h = setup()
+    const s = await ranChat(h)
+    await revived(h, s.id)
+    await expect(h.manager.continueChatOnAccount(s.id, 'b1')).rejects.toThrow('Stop the chat first: it is still working.')
+    expect(h.calls.copy).toBe(0)
+    expect(h.manager.list()).toHaveLength(1)
+  })
+
+  it('a regular session keeps "Stop the session first: it is still working."', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'x' })
+    h.runs[0]!.emit(resultSuccess(s.id))
+    await flush()
+    await revived(h, s.id)
+    await expect(h.manager.continueOnAccount(s.id, 'pb')).rejects.toThrow('Stop the session first: it is still working.')
     expect(h.calls.copy).toBe(0)
   })
 })
