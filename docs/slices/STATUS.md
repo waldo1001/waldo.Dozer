@@ -52,4 +52,4 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 37b Predefined themes: the other palettes, fonts, static effects | todo | `37-predefined-themes.md`, after 37a. |
 | 37c Predefined themes: animations and their checkbox | todo | `37-predefined-themes.md`, after 37b. Manual M1 (CPU budget) by waldo, not blocking. |
 | 38 Clean copy | done | Released spec `38-clean-copy.md` (decisions 239-248): Cmd+C writes structure-only HTML (no fonts, colours, backgrounds; tables with thin borders). Renderer only. |
-| 39 Clean copy: hidden and empty content | todo | Released spec `39-clean-copy-hidden-empty.md` (decisions 253-257): hidden panes and closed `details` stay out of the copied HTML, empty kept elements are removed. Renderer only. |
+| 39 Clean copy: hidden and empty content | review (branch feat/loop-39) | Released spec `39-clean-copy-hidden-empty.md` (decisions 253-257): hidden panes and closed `details` stay out of the copied HTML, empty kept elements are removed. Renderer only. |

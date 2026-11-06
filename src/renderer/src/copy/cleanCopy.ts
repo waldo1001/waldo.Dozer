@@ -15,6 +15,8 @@ export interface CopyRange {
 }
 
 const META = '<meta charset="utf-8">'
+/** What cleanCopyHtml returns when nothing is left to write (slice 39). */
+export const EMPTY_CLEAN_COPY = META
 
 /** Kept with no attributes. */
 const KEPT = new Set([
@@ -24,6 +26,8 @@ const KEPT = new Set([
 /** Dropped with all content. */
 const DROPPED = new Set(['button', 'svg', 'script', 'style', 'input', 'textarea', 'select', 'img', 'template', 'noscript'])
 const VOID = new Set(['br', 'hr'])
+/** Written even when empty, so an empty cell cannot shift a column (slice 39). */
+const TABLE_PARTS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'])
 /** Classes under which the app shows newlines through CSS rather than tags. */
 const CSS_NEWLINE = new Set(['user-text', 'thinking-text', 'cli-output'])
 
@@ -81,13 +85,21 @@ function writeNode(node: CopyNode, ctx: Context): string {
     const text = escape(node.text)
     return ctx.cssNewline && !ctx.inPre ? text.replace(/\r\n|\n/g, '<br>') : text
   }
+  if ('hidden' in node.attrs) return ''
   const tag = node.tag.toLowerCase()
   if (DROPPED.has(tag)) return ''
   const inner = withClasses(ctx, node.classes, tag)
+  if (tag === 'details') {
+    // A closed details shows only its summary; both stay unwrapped.
+    const shown = 'open' in node.attrs ? node.children : node.children.filter((c) => c.kind === 'element' && c.tag.toLowerCase() === 'summary')
+    return writeNodes(shown, inner)
+  }
   const open = openTag(node)
   if (open === null) return writeNodes(node.children, inner)
   if (VOID.has(open.tag)) return open.open
-  return `${open.open}${writeNodes(node.children, inner)}</${open.tag}>`
+  const content = writeNodes(node.children, inner)
+  if (content.trim() === '' && !TABLE_PARTS.has(open.tag)) return ''
+  return `${open.open}${content}</${open.tag}>`
 }
 
 /** Rules 2-7. Returns `<meta charset="utf-8">` + the cleaned ranges. */
@@ -106,8 +118,9 @@ export function cleanCopyHtml(ranges: CopyRange[]): string {
         if (open !== null && !VOID.has(open.tag)) shells.push(open)
       }
       const inner = writeNodes(range.contents, ctx)
+      if (inner.trim() === '') return ''
       return shells.reduceRight((acc, s) => `${s.open}${acc}</${s.tag}>`, inner)
     })
     .join('')
-  return `${META}${body}`
+  return body.trim() === '' ? EMPTY_CLEAN_COPY : `${META}${body}`
 }

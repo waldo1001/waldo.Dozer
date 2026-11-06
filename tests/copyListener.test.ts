@@ -140,6 +140,35 @@ describe('handleCopy', () => {
   })
 })
 
+describe('handleCopy: hidden and empty (slice 39)', () => {
+  const fragment = (...children: FakeNode[]): FakeNode => ({
+    nodeType: 11,
+    nodeName: '#document-fragment',
+    parentNode: null,
+    childNodes: children
+  })
+
+  it('T25 falls back to the default copy when nothing is left', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const s = setup({ clone: () => fragment() })
+    run(s)
+    expect(s.setData).not.toHaveBeenCalled()
+    expect(s.event.preventDefault).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('T26 leaves hidden content out of the HTML; plain text is the selection text', () => {
+    const hidden = fakeEl('div', [], null, [fakeText('SECRET')])
+    hidden.attributes = [{ name: 'hidden', value: '' }]
+    const s = setup({ clone: () => fragment(hidden, fakeEl('p', [], null, [fakeText('seen')])) })
+    run(s)
+    const html = s.setData.mock.calls.find((c) => c[0] === 'text/html')?.[1] as string
+    expect(html).toContain('seen')
+    expect(html).not.toContain('SECRET')
+    expect(s.setData).toHaveBeenCalledWith('text/plain', 'hello')
+  })
+})
+
 describe('installCleanCopy', () => {
   it('T24 adds the copy listener and removes the same function', () => {
     const doc = { addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as Document

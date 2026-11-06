@@ -2,7 +2,7 @@
  * Clean copy (slice 38), the DOM adapter: one `copy` listener on the document writes structure-only HTML next to the
  * plain text. Text fields and the terminal keep their own copy; any failure falls back to Chromium's default copy.
  */
-import { cleanCopyHtml, type CopyNode, type CopyRange } from './cleanCopy'
+import { cleanCopyHtml, EMPTY_CLEAN_COPY, type CopyNode, type CopyRange } from './cleanCopy'
 
 const ELEMENT_NODE = 1
 const TEXT_NODE = 3
@@ -64,6 +64,7 @@ export function handleCopy(event: ClipboardEvent, doc: Document): void {
       })
     }
     const html = cleanCopyHtml(ranges)
+    if (html === EMPTY_CLEAN_COPY) return
     data.setData('text/plain', selection.toString())
     data.setData('text/html', html)
     event.preventDefault()
