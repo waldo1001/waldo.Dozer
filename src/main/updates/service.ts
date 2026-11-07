@@ -105,7 +105,7 @@ export class UpdateService {
     this.timer?.clear()
     this.timer = undefined
     if (on) {
-      if (this.current.kind === 'off') this.current = { kind: 'idle', current: this.deps.current, checkedAt: null }
+      if (this.current.kind === 'off') this.set({ kind: 'idle', current: this.deps.current, checkedAt: null })
       this.schedule(this.deps.seams.firstMs ?? FIRST_CHECK_MS)
     } else if (this.current.kind === 'idle' && this.current.checkedAt === null) {
       this.set({ kind: 'off', current: this.deps.current })

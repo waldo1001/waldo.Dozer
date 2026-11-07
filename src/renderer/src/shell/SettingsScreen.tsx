@@ -3,6 +3,7 @@ import type { AppSettings } from '../../../shared/contracts'
 import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { ThemeCard } from '../theme/ThemeCard'
+import { UpdatesCard } from '../updates/UpdatesCard'
 import { useShell } from './ShellProvider'
 
 function Row({ label, result }: { label: string; result: CheckResult }): React.JSX.Element {
@@ -127,6 +128,7 @@ export function SettingsScreen(): React.JSX.Element {
       </section>
       <UsageMeterCard />
       <KeepAwakeCard />
+      <UpdatesCard />
       <section className="card" aria-label="Chat fixture">
         <div className="card-head">
           <div>

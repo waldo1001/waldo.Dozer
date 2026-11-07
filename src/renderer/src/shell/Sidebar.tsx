@@ -3,6 +3,7 @@ import { accountMeta, accountOfProfile } from '../accounts/labels'
 import { useShell } from './ShellProvider'
 import type { SidebarSectionId } from './sidebarSections'
 import { authStateOf, sortedAccounts, sortedProfiles } from './store'
+import { UpdateLine } from '../updates/UpdateLine'
 
 export function AuthBadge({ state }: { state: AuthState }): React.JSX.Element {
   if (state === 'logged_in') return <span className="badge-dot ok" title="Logged in" aria-label="Logged in" />
@@ -128,6 +129,7 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
       </div>
       {tree ? <div className="sidebar-slot slot-tree">{tree}</div> : <div className="sidebar-grow" />}
       <div className="sidebar-footer">
+        <UpdateLine />
         <button className={state.route.kind === 'settings' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'settings' })}>
           Settings
         </button>

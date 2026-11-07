@@ -148,6 +148,17 @@ describe('timers', () => {
     expect(live(r).map((t) => t.ms)).toEqual([60_000])
   })
 
+  it('setAuto(true) after setAuto(false) emits a non-off status at once', () => {
+    const r = rig()
+    r.service.start()
+    r.auto.on = false
+    r.service.setAuto(false)
+    expect(r.statuses.at(-1)).toEqual({ kind: 'off', current: '0.7.2' })
+    r.auto.on = true
+    r.service.setAuto(true)
+    expect(r.statuses.at(-1)).toEqual({ kind: 'idle', current: '0.7.2', checkedAt: null })
+  })
+
   it('with autoUpdate off at start: status off and no timer', () => {
     const r = rig({ auto: false })
     r.service.start()
