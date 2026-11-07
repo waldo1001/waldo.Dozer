@@ -58,7 +58,7 @@ figures longer (P8), polling (P4), persisting figures to disk, extra usage, Opus
 
 1. `askUsageOnce(deps, accountId)` starts one `claude` run for the account with `sessionSetupOptions({ purpose: 'title', profile: { id: '', sharedItems: [], telemetryEnabled: false }, account, sourceDir: '', setupDir: '', readJson: () => undefined, mcpConfigs: () => ({}), base: process.env, loginShellPath, sessionId, runFiles })`,
    plus `cwd: chatFolder()`, `pathToClaudeCodeExecutable: deps.claudePath`, `permissionMode: 'dontAsk'`, `tools: []`, `persistSession: false`, `sessionId`, an `AbortController`,
-   and `prompt: new PromptQueue()` that is never pushed to. `sessionId` is `usage-<randomUUID()>`.
+   and `prompt: new PromptQueue()` that is never pushed to. `options.sessionId` is a plain `randomUUID()` (the CLI rejects any other form, `docs/SDK-FACTS.md`, slice 49a); the run-folder key for `runFiles` and `sessionSetupOptions` is `usage-<that uuid>`.
 2. It calls `run.usage()` once (the handle's method, which passes `{ skipBehaviors: true }`, `sdkClient.ts:63`).
 3. The whole ask (start included) is limited to `USAGE_ONLY_TIMEOUT_MS = 20_000` (P12). Outcome: `{ kind: 'value', value }`, `{ kind: 'failed' }` (start threw, `usage` missing or rejected), or `{ kind: 'timeout' }`.
 4. Always, in a `finally`: `queue.close()`, `run.close()` (errors logged at debug), abort, `runFiles.remove(sessionId)`. Never throws.
@@ -200,7 +200,7 @@ Waldo's answers (2026-11-07), released as decisions 390-405 (P1 = 390 … P16 = 
 49a, `tests/usageRun.test.ts` (fake SDK `tests/fakes/fakeSdk.ts`, temp `CLAUNES_HOME`, fixture account):
 
 - T1: account with `usageResponse` set → `askUsageOnce` → `{ kind: 'value' }`, `usageQueries === 1`, no user message was pushed to the prompt.
-- T2: options passed to `sdk.start` → `settingSources` is `[]`, no `mcpServers`, no `plugins`, `persistSession: false`, `tools: []`, `cwd` is the injected cwd, `sessionId` starts with `usage-`.
+- T2: options passed to `sdk.start` → `settingSources` is `[]`, no `mcpServers`, no `plugins`, `persistSession: false`, `tools: []`, `cwd` is the injected cwd, `sessionId` is a UUID and the run folder (the folder of `settings`) is named `usage-<sessionId>`.
 - T3: `env` of the options passes `assertScrubbed()` (`src/main/profiles/env.ts`) and has `CLAUDE_CONFIG_DIR` = the account's config dir.
 - T4: `usageError` set → `{ kind: 'failed' }`, run closed, run folder `<CLAUNES_HOME>/run/<sessionId>/` does not exist afterwards.
 - T5: `usageGate` never resolves, `timeoutMs: 50` → `{ kind: 'timeout' }` within 200 ms, run closed, run folder gone.
