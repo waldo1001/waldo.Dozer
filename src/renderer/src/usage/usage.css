@@ -17,3 +17,7 @@
 .usage-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }
 .usage-dot.tone-warn { background: var(--warn); }
 .usage-dot.tone-failed { background: var(--failed); }
+.usage-card .usage-rows { margin-top: 4px; }
+.usage-card .usage-row-top { font-size: 13px; }
+.usage-card .usage-updated { margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.usage-card .usage-updated + .usage-updated { margin-top: 2px; }

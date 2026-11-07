@@ -10,6 +10,7 @@ import { blankProfileValues } from '../profiles/validation'
 import { AccountCard } from './AccountCard'
 import { RenameAccountSheet } from './AccountSheets'
 import { ExtensionsCard } from './ExtensionsCard'
+import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
 
 const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
@@ -209,6 +210,7 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
         onCheck={() => void check()}
         loggingOut={loggingOut}
       />
+      <UsageCard account={account} />
       <section className="card" aria-label="Where it lives">
         <div className="card-head">
           <h3>Folder</h3>

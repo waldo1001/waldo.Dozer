@@ -5,7 +5,7 @@ parts: 49a, 49b
 depends: 27, 33
 owns.49a: src/main/usage/usageRun.ts, scripts/probe-usage-noprompt.ts, tests/usageRun.test.ts, tests/usageMeterFetch.test.ts
 edits.49a: src/main/usage/meter.ts, src/main/usage/instance.ts, src/main/ipc/usage.ts, src/main/sessions/singleton.ts, tests/usageMeter.test.ts
-owns.49b: src/renderer/src/usage/{UsageCard.tsx,usageCard.ts,useUsageStatus.ts}, tests/{usageCard,usageCardView}.test.ts
+owns.49b: src/renderer/src/usage/{UsageCard.tsx,usageCardRules.ts,useUsageStatus.ts}, tests/{usageCard,usageCardView}.test.ts
 edits.49b: src/renderer/src/accounts/AccountScreen.tsx, src/renderer/src/profiles/ProfileScreen.tsx, src/renderer/src/usage/usage.css
 ---
 
@@ -158,7 +158,7 @@ class UsageMeter {
 // UsageMeterDeps gains: emitStatus(payload: ClaunesEvents['usage:status']): void; isLoggedIn?(id): boolean; askWithoutRun?(id): Promise<UsageCallOutcome>
 // The internal CallOutcome type is replaced by UsageCallOutcome.
 
-// src/renderer/src/usage/usageCard.ts
+// src/renderer/src/usage/usageCardRules.ts (not usageCard.ts: on a case-insensitive disk `./UsageCard` then resolves to the .ts file instead of UsageCard.tsx)
 export function updatedText(fetchedAt: string, nowMs: number, locale?: string, timeZone?: string): string
 export function cardBody(status: AccountUsageStatus): 'loading' | 'unavailable' | 'failed' | 'figures' | 'none'   // 'none' for off
 export function shouldFetch(authState: AuthState, status: AccountUsageStatus | null): boolean   // logged_in and not off
@@ -239,7 +239,7 @@ Waldo's answers (2026-11-07), released as decisions 390-405 (P1 = 390 … P16 = 
 - T27: `off` → renders nothing.
 
 **Mutation (49a):** in `meter.ts` `runEnded`, restore `this.forget(accountId, state)` and the null emit when no runs are left → T18 fails.
-**Mutation (49b):** in `usageCard.ts` `cardBody`, map `failed` to `loading` → T21 and T24 fail.
+**Mutation (49b):** in `usageCardRules.ts` `cardBody`, map `failed` to `loading` → T21 and T24 fail.
 
 ## Smoke
 
@@ -271,7 +271,7 @@ If the default mode hangs past 20 s or the CLI refuses control requests before a
 
 - 49a owns: `src/main/usage/usageRun.ts`, `scripts/probe-usage-noprompt.ts`, `tests/usageRun.test.ts`, `tests/usageMeterFetch.test.ts`.
 - 49a edits: `src/main/usage/meter.ts` (B2), `src/main/usage/instance.ts` (deps of B3.1), `src/main/ipc/usage.ts` (two methods), `src/main/sessions/singleton.ts` (one block, B3.2), `tests/usageMeter.test.ts` (tests 13, 14, 16), `src/shared/contracts.ts` (add only), `docs/SDK-FACTS.md` (append P-1).
-- 49b owns: `src/renderer/src/usage/{UsageCard.tsx,usageCard.ts,useUsageStatus.ts}`, `tests/{usageCard,usageCardView}.test.ts`.
+- 49b owns: `src/renderer/src/usage/{UsageCard.tsx,usageCardRules.ts,useUsageStatus.ts}`, `tests/{usageCard,usageCardView}.test.ts`.
 - 49b edits: `src/renderer/src/accounts/AccountScreen.tsx` (one import, `<UsageCard account={account} />` after `<AccountCard … />`), `src/renderer/src/profiles/ProfileScreen.tsx` (one import, the card after `<AccountSummary />` when the profile has an account), `src/renderer/src/usage/usage.css` (append `.usage-card` rules).
 
 ## Done when

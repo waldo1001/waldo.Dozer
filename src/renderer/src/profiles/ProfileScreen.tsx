@@ -7,6 +7,7 @@ import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
 import { AuthBadge, ProfileIcon } from '../shell/Sidebar'
 import { authStateOf } from '../shell/store'
+import { UsageCard } from '../usage/UsageCard'
 import { ITEM_LABELS, MODE_LABELS, ProfileForm } from './ProfileForm'
 import { SHARED_PREFIX, mcpChoices, sharedPrefixApplies } from './validation'
 
@@ -249,6 +250,7 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
         </button>
       </header>
       <AccountSummary profile={profile} />
+      {account ? <UsageCard account={account} /> : null}
       <SetupFacts profile={profile} />
       <McpFacts profile={profile} />
       <DeleteSection profile={profile} />
