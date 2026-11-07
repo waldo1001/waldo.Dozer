@@ -622,3 +622,24 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 403 | No figures (slice 49, P14) | Say why: `Loading usage…`, `This login has no plan limits.`, `Usage could not be loaded.` | On a screen opened for usage, an empty spot looks like a bug. | waldo, 2026-11-07 |
 | 404 | Profile detail (slice 49, P15) | Full rows on the profile screen too. | No extra click. | waldo, 2026-11-07 |
 | 405 | Parts (slice 49, P16) | 49a main, then 49b renderer. | Smaller reviews. | waldo, 2026-11-07 |
+
+## Auto-update (slice 50; waldo, 2026-11-07)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 406 | Update source (slice 50, P1) | The app runs the user's own `gh` against this repo's releases only; a written exception to "no network calls of the app's own". | Works on any Mac with gh logged in; Claunes never sees a token. | waldo, 2026-11-07 |
+| 407 | Install moment (slice 50, P2) | Restart now on a click, or at the next quit without one. | Never interrupts work unasked; no update sits forgotten. | waldo, 2026-11-07 |
+| 408 | Update checks (slice 50, P3) | First check 60 s after start, then every 6 h. | A release reaches the app the same day. | waldo, 2026-11-07 |
+| 409 | Update notice (slice 50, P4) | One line in the sidebar footer above Settings. | Always visible, never covers work. | waldo, 2026-11-07 |
+| 410 | Updates settings (slice 50, P5) | An Updates card: version, Check for updates automatically (default on), Check now, state line. | One place to see why no update came, and a way to turn the checks off. | waldo, 2026-11-07 |
+| 411 | After a plain quit (slice 50, P6) | The app stays closed after the swap; Restart now reopens. | A quit was meant as a quit. | waldo, 2026-11-07 |
+| 412 | Failed verification (slice 50, P7) | Refuse, download to the Trash, name the check, skip that version for automatic checks until a newer one or Check now. | No loop of bad downloads. | waldo, 2026-11-07 |
+| 413 | Which copy updates (slice 50, P8) | Only the packaged copy in /Applications; test copies, builds/ copies and dev never run gh. | A smoke can never replace the real app. | waldo, 2026-11-07 |
+| 414 | Version rule (slice 50, P9) | Only a newer X.Y.Z from GitHub's latest release; no downgrade, no prerelease. | Predictable; rollback stays deliberate. | waldo, 2026-11-07 |
+| 415 | Rollback (slice 50, P10) | The Trash and scripts/deploy.sh --version; no in-app rollback. | No second install path. | waldo, 2026-11-07 |
+| 416 | Real gh check (slice 50, P11) | waldo checks the real gh login from the app after landing, not blocking; coders use a fake gh. | Agents never touch the real keychain (114). | waldo, 2026-11-07 |
+| 417 | Parts (slice 50, P12) | 50a main, then 50b renderer. | The install path is fully tested before any UI. | waldo, 2026-11-07 |
+| 418 | Update wording (slice 50, P13) | The strings of B16 and B17 of the spec, word for word. | Each failure says what to do or which check failed. | waldo, 2026-11-07 |
+| 419 | Update numbers (slice 50, P14) | 60 s first check, 6 h interval, 30 s lookup, 15 min download, 120 s helper wait, one staged version. | Fast start, fair network chance, no half install. | waldo, 2026-11-07 |
+| 420 | Update details (slice 50, P15) | The updater's own download folder and last-result.json are hard-deleted under the rule of 87; CLAUNES_UPDATE_* test switches only in a test copy and never for /Applications; gh gets a minimal environment with no token variable; its error is cut to 200 characters. | Proposed by the spec session, accepted with the release. | waldo, 2026-11-07 |
+| 421 | Updates card place (slice 50, P16) | After the Keep Mac awake card in Settings. | Proposed by the spec session, accepted with the release. | waldo, 2026-11-07 |
