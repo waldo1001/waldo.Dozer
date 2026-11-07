@@ -105,7 +105,7 @@ figures longer (P8), polling (P4), persisting figures to disk, extra usage, Opus
    | `failed` (no figures) | muted `Usage could not be loaded.` |
    | `figures` | every row of `usageRows(usage, now)` in the markup of `UsageSection.tsx:39-54`, then muted small `Updated <time>` (P6), then, if `lastRefreshFailed`, muted small `Refresh failed.` (P9) |
 
-7. **Updated time (P6)** — `updatedText(fetchedAt, nowMs)` in `usageCard.ts`: same local day `Updated 14:32` (`toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })`); another day `Updated 6 Nov 14:32` (`toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })`).
+7. **Updated time (P6)** — `updatedText(fetchedAt, nowMs)` in `usageCardRules.ts`: same local day `Updated 14:32` (`toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })`); another day `Updated 6 Nov 14:32`. The date (`toLocaleDateString(undefined, { day: 'numeric', month: 'short' })`) and the time (as above) are formatted with separate calls and joined with a space (P2), so the text has no comma: a combined `toLocaleString` puts a locale-dependent separator (`6 Nov, 14:32`) between them.
 8. The countdown ticks every `USAGE_TICK_MS` (30 s, `usageModel.ts:6`) in the card; a tick never calls IPC.
 9. The card has no fold (decision 162 is the panel's); the right panel and its dot are unchanged except that figures now stay (B2.1, decision 160).
 10. CSS: append `.usage-card` rules to `src/renderer/src/usage/usage.css` only (spacing of the rows inside a card, the `Updated` line); themed variables only, no literal colours.
