@@ -634,3 +634,11 @@ Run on a scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd with an empty account (no l
 - **D, instruction text.** The text itself is not reported. `getContextUsage({ detail: 'summary' }).mcpInstructions` is `[{ serverName: 'claunes-links', tokens: 60 }]` (the category row `mcp_instructions` also 60 tokens): the 60 tokens of the one-sentence instruction are paid on every turn even though the tools are deferred.
 - **E, argv.** The command line of the probe's own child (`ps -ww -o args= -p <pid>`, searched, never printed) has no `"claunes-links"` JSON key and no inline `--mcp-config` JSON at all; the tool names appear only in `--allowedTools` (names, no secret). `sdk` servers do not reach argv (decision 80 holds).
 - **F, resume.** A `resume: <id>` on the same fixture with a new `linkServer` instance: `claunes-links=connected`, the same session id and the same 26 tools as the first run.
+
+## Usage on a process with no prompt (slice 49a, probe P-1; `scripts/probe-usage-noprompt.ts`, SDK 0.3.318, `claude` 2.1.318, macOS arm64, 2026-11-07)
+
+Run in default mode on a scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd with an empty account (no login) and the stub `security` first on PATH (decision 114: 2 `find-generic-password` calls per run, all stubbed). Options as the runless ask builds them: `purpose: 'title'` setup options, `permissionMode: 'dontAsk'`, `tools: []`, `persistSession: false`, a `PromptQueue` that is never pushed to. Live values are still unprobed (M1, waldo, not blocking, P13).
+
+- **`get_usage` answers on a process that never got a prompt.** `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` resolved in 323 ms and 490 ms (two runs after the first); with no login the answer has `rate_limits_available: false`. The process needs no `messages` consumer. P2 holds.
+- **No transcript.** Nothing appeared under `<configDir>/projects` (0 files before and after).
+- **Observed: the `sessionId` option must be a UUID.** A first run with `sessionId: 'usage-probe'` ended with the process exit code 1 and stderr `Error: Invalid session ID. Must be a valid UUID.` after 3,067 ms, so the usage call rejected. The runless ask therefore passes a plain `randomUUID()` as `options.sessionId`; the run folder (`<CLAUNES_HOME>/run/usage-<uuid>/`) keeps the `usage-` prefix because that name is only the key of `runFiles`.

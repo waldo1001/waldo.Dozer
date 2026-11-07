@@ -18,7 +18,7 @@ const okRun = (response: unknown = usageResponse(limits())) => ({ usage: vi.fn(a
 type Payload = ClaunesEvents['usage:changed']
 function setup(deps: { enabled?: boolean } = {}) {
   const emits: Payload[] = []
-  const meter = new UsageMeter({ enabled: deps.enabled ?? true, emit: (p) => emits.push(p), now: () => Date.now() })
+  const meter = new UsageMeter({ enabled: deps.enabled ?? true, emit: (p) => emits.push(p), emitStatus: () => undefined, now: () => Date.now() })
   return { meter, emits }
 }
 const flush = () => vi.advanceTimersByTimeAsync(0)
@@ -103,7 +103,7 @@ describe('UsageMeter', () => {
     meter.dispose()
   })
 
-  it('13. an unavailable account is not asked again until its last run ends', async () => {
+  it('13. an unavailable account is not asked again by session triggers until a fetch asks (slice 49)', async () => {
     const { meter, emits } = setup()
     const run = okRun(usageResponse(null))
     meter.runStarted('s1', 'a1', run)
@@ -116,21 +116,26 @@ describe('UsageMeter', () => {
     expect(run.usage).toHaveBeenCalledTimes(1)
     meter.runEnded('s1')
     meter.runStarted('s1', 'a1', run)
+    expect(run.usage).toHaveBeenCalledTimes(1) // ending the last run no longer clears "unavailable"
+    meter.fetch('a1', 'refresh') // an explicit ask tries again
     expect(run.usage).toHaveBeenCalledTimes(2)
     meter.dispose()
   })
 
-  it('14. a failing call clears the figures without throwing', async () => {
+  it('14. a failing call keeps the figures, flags the failure and does not throw (slice 49, P9)', async () => {
     const { meter, emits } = setup()
     const run = { usage: vi.fn().mockResolvedValueOnce(usageResponse(limits())).mockRejectedValue(new Error('boom')) }
     meter.runStarted('s1', 'a1', run)
     await flush()
-    expect(meter.get('a1')).not.toBeNull()
+    const before = meter.get('a1')
+    expect(before).not.toBeNull()
     await vi.advanceTimersByTimeAsync(USAGE_MIN_INTERVAL_MS)
     meter.refresh('a1', 'turn_end')
     await flush()
-    expect(emits.at(-1)).toEqual({ accountId: 'a1', usage: null })
-    expect(meter.get('a1')).toBeNull()
+    expect(emits.some((e) => e.usage === null)).toBe(false)
+    expect(meter.get('a1')).toEqual(before)
+    const status = meter.status('a1')
+    expect(status.kind === 'figures' && status.lastRefreshFailed).toBe(true)
     meter.dispose()
   })
 
@@ -144,22 +149,25 @@ describe('UsageMeter', () => {
     expect(run.usage).toHaveBeenCalledTimes(2)
     expect(meter.get('a1')).not.toBeNull()
     await vi.advanceTimersByTimeAsync(USAGE_CALL_TIMEOUT_MS)
-    expect(meter.get('a1')).toBeNull()
-    expect(emits.at(-1)).toEqual({ accountId: 'a1', usage: null })
+    expect(meter.get('a1')).not.toBeNull() // slice 49, P9: the figures stay, flagged
+    expect(emits.some((e) => e.usage === null)).toBe(false)
+    const status = meter.status('a1')
+    expect(status.kind === 'figures' && status.lastRefreshFailed).toBe(true)
     await vi.advanceTimersByTimeAsync(USAGE_MIN_INTERVAL_MS - USAGE_CALL_TIMEOUT_MS)
     meter.refresh('a1', 'turn_end')
     expect(run.usage).toHaveBeenCalledTimes(3)
     meter.dispose()
   })
 
-  it('16. the last run ending clears the figures and every timer', async () => {
+  it('16. the last run ending keeps the figures and clears every timer (slice 49, P8)', async () => {
     const { meter, emits } = setup()
     meter.runStarted('s1', 'a1', okRun())
     await flush()
     expect(vi.getTimerCount()).toBeGreaterThan(0) // the reset timer
     meter.runEnded('s1')
-    expect(emits.at(-1)).toEqual({ accountId: 'a1', usage: null })
-    expect(meter.get('a1')).toBeNull()
+    expect(emits.some((e) => e.usage === null)).toBe(false)
+    expect(emits.at(-1)!.usage!.sessionIds).toEqual([])
+    expect(meter.get('a1')!.windows).toHaveLength(3)
     expect(vi.getTimerCount()).toBe(0)
   })
 

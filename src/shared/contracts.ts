@@ -454,6 +454,14 @@ export interface AccountUsage {
   sessionIds: SessionId[]
 }
 
+/** Slice 49: what the account and profile screens show for an account. */
+export type AccountUsageStatus =
+  | { kind: 'off' }
+  | { kind: 'loading' }
+  | { kind: 'unavailable' }
+  | { kind: 'failed' }
+  | { kind: 'figures'; usage: AccountUsage; refreshing: boolean; lastRefreshFailed: boolean }
+
 /**
  * The preload surface. Every method is `invoke` over one IPC channel named "<group>:<method>",
  * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
@@ -593,6 +601,10 @@ export interface ClaunesApi {
   usage: {
     /** The account's current figures; null when the meter is off, nothing is known, or no process of the account runs. Never calls the SDK. */
     get(accountId: AccountId): Promise<AccountUsage | null>
+    /** Slice 49: the account's status for the account and profile screens. Never calls the SDK. */
+    status(accountId: AccountId): Promise<AccountUsageStatus>
+    /** Slice 49: `open` skips figures younger than 60 s; `refresh` always asks (60 s limit, trailing call). Resolves at once. */
+    fetch(accountId: AccountId, reason: 'open' | 'refresh'): Promise<void>
   }
   /** Decisions 93-96: one interactive shell per live Claunes session, in its folder, on its account. */
   terminal: {
@@ -643,6 +655,8 @@ export interface ClaunesEvents {
   'settings:changed': AppSettings
   /** Decision 104: new figures for an account, or null when they went away. */
   'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
+  /** Slice 49: the status of an account changed. */
+  'usage:status': { accountId: AccountId; status: AccountUsageStatus }
   /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
   'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }

@@ -1,0 +1,106 @@
+import { randomUUID } from 'node:crypto'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import type { Account, AccountId } from '../../shared/contracts'
+import { log } from '../platform/log'
+import { chatFolder } from '../sessions/chat'
+import { PromptQueue } from '../sessions/input'
+import type { SdkClient, SdkQueryHandle } from '../sessions/sdkClient'
+import { sessionSetupOptions } from '../setups/options'
+import type { RunFiles } from '../setups/runFiles'
+
+/** Slice 49, P12: the whole runless ask, start included, may take this long. */
+export const USAGE_ONLY_TIMEOUT_MS = 20_000
+
+export type UsageCallOutcome = { kind: 'value'; value: unknown } | { kind: 'failed' } | { kind: 'timeout' }
+
+export interface UsageRunDeps {
+  sdk: SdkClient
+  claudePath: string
+  getAccount(id: AccountId): Account | undefined
+  loginShellPath?(): Promise<string | undefined>
+  runFiles: RunFiles
+  timeoutMs?: number
+  /** Default: `chatFolder()`, a folder of Claunes' own. */
+  cwd?: () => string
+}
+
+/**
+ * Slice 49, B1: the plan usage of an account that has no live run. One short `claude` process under the account's login, bare like a
+ * title run (the account env and the telemetry override; no setup, plugin or server) and given NO prompt: it answers the usage control
+ * request (`docs/SDK-FACTS.md`, slice 49a probe), writes no transcript, and is closed at once. Never throws; never logs the answer.
+ */
+export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Promise<UsageCallOutcome> {
+  const startedAt = Date.now()
+  const account = deps.getAccount(accountId)
+  if (!account || account.deletedAt) {
+    log('debug', 'usage', 'runless usage ask', { accountId, outcome: 'failed', ms: 0 })
+    return { kind: 'failed' }
+  }
+  const queue = new PromptQueue() // never pushed to
+  const abort = new AbortController()
+  const sessionId = randomUUID() // the CLI refuses an id that is not a UUID (docs/SDK-FACTS.md, slice 49a)
+  const runId = `usage-${sessionId}` // the key of the run folder (decision 80)
+  let run: SdkQueryHandle | undefined
+  let timer: NodeJS.Timeout | undefined
+  let finished = false
+
+  const ask = async (): Promise<UsageCallOutcome> => {
+    let loginShellPath: string | undefined
+    try {
+      loginShellPath = await deps.loginShellPath?.()
+    } catch {
+      loginShellPath = undefined
+    }
+    if (finished) return { kind: 'failed' }
+    const options: Options = {
+      cwd: deps.cwd?.() ?? chatFolder(),
+      // Decision 63: the account's env and the telemetry override only; no setup, plugin or server starts for a usage ask.
+      ...sessionSetupOptions({
+        purpose: 'title',
+        profile: { id: '', sharedItems: [], telemetryEnabled: false },
+        account,
+        sourceDir: '',
+        setupDir: '',
+        readJson: () => undefined,
+        mcpConfigs: () => ({}),
+        base: process.env,
+        loginShellPath,
+        sessionId: runId,
+        runFiles: deps.runFiles
+      }),
+      pathToClaudeCodeExecutable: deps.claudePath,
+      permissionMode: 'dontAsk',
+      tools: [],
+      persistSession: false,
+      sessionId,
+      abortController: abort
+    }
+    run = deps.sdk.start({ prompt: queue, options })
+    if (finished) return { kind: 'failed' }
+    if (!run.usage) return { kind: 'failed' }
+    return { kind: 'value', value: await run.usage() }
+  }
+
+  let outcome: UsageCallOutcome
+  try {
+    const timeout = new Promise<UsageCallOutcome>((resolve) => {
+      timer = setTimeout(() => resolve({ kind: 'timeout' }), deps.timeoutMs ?? USAGE_ONLY_TIMEOUT_MS)
+    })
+    outcome = await Promise.race([ask().catch((): UsageCallOutcome => ({ kind: 'failed' })), timeout])
+  } catch {
+    outcome = { kind: 'failed' }
+  } finally {
+    finished = true
+    if (timer) clearTimeout(timer)
+    queue.close()
+    try {
+      run?.close()
+    } catch (error) {
+      log('debug', 'usage', 'runless usage run close failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+    abort.abort()
+    deps.runFiles.remove(runId) // decision 80: the settings file of the run goes with the process
+  }
+  log('debug', 'usage', 'runless usage ask', { accountId, outcome: outcome.kind, ms: Date.now() - startedAt })
+  return outcome
+}

@@ -22,6 +22,8 @@ import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
 import { getUsageMeter } from '../usage/instance'
+import { askUsageOnce } from '../usage/usageRun'
+import { defaultRunFiles } from '../setups/runFiles'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
 import type { Account, AccountId, ClaunesEvents, SessionSummary } from '../../shared/contracts'
 
@@ -128,6 +130,10 @@ export function sessionManager(): SessionManager {
       loadHistory: (subject, account) =>
         loadSessionHistory({ subject, account, archiveFiles: (id, accountId) => archiveFilesForSession(getDb(), id, accountId) })
     })
+    // Slice 49: an account with no live run is asked by a short process that gets no prompt.
+    getUsageMeter().setAskWithoutRun((accountId) =>
+      askUsageOnce({ sdk: currentSdk(), claudePath: bundledClaudePath(), getAccount, loginShellPath: getLoginShellPath, runFiles: defaultRunFiles() }, accountId)
+    )
   }
   return manager
 }
