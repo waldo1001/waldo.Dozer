@@ -3,8 +3,8 @@ import type { SessionId } from '../../../shared/contracts'
 import { sessionLinkOf } from '../../../shared/sessionLinks'
 
 /**
- * Slice 48b (B25, B26): set by `SessionLinkProvider` so a session link in a reply opens that session. Default `null`: inert, as in the Files tab
- * preview and in fixtures. This file imports nothing from main or the bridge, so `Markdown.tsx` and the tests can use it without a window.
+ * Slice 48b (B25, B26): set by `SessionLinkProvider` so a session link in a reply opens that session. The provider wraps the whole app, so links are clickable
+ * everywhere Markdown renders inside it (the Files tab preview and plan cards too). Default `null` (no provider, as in tests): inert. This file imports nothing from main or the bridge, so `Markdown.tsx` and the tests can use it without a window.
  */
 export const OpenSessionLinkContext = createContext<((id: string) => void) | null>(null)
 
