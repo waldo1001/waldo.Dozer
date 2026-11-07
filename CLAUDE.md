@@ -27,7 +27,7 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
   process ends and at app start.
 - No secret in process arguments (decision 80): the SDK turns `mcpServers` and a `settings` object into `claude` command-line
   arguments. Pass them only through `sessionSetupOptions` (files, 0600), never inline; `argvExposure()` models the mapping.
-- No telemetry or network calls of the app's own.
+- No telemetry or network calls of the app's own. The one exception (slice 50, decision 406): the update check and download run the user's own `gh` against this repo's releases, only in the packaged copy in `/Applications`; tests, probes and smokes use a fake `gh` (`CLAUNES_UPDATE_*`), never the real one.
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.
 - Parallel sessions: stay inside your slice's files; shared files only as the slices README allows.

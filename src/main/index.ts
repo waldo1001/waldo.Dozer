@@ -24,6 +24,8 @@ import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
+import { startUpdates, updateService } from './updates/instance'
+import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
@@ -99,6 +101,8 @@ function focusOrCreateWindow(): void {
 
 function main(): void {
   registerAllIpc()
+  // Slice 50: look for a newer release with the user's gh (only the packaged copy in /Applications, B1).
+  startUpdates()
   // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
   getDb()
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
@@ -108,6 +112,8 @@ function main(): void {
     closeDb()
     sweepRunFiles('quit')
   })
+  // Slice 50: with an update ready, a quit that really goes ahead starts the detached helper that swaps the bundle.
+  installUpdateOnQuit(app, process.pid, updateService)
   // A running `claude auth login` never outlives the app (auth/quit.ts).
   killLoginsOnQuit(app, process, getAuthService)
   // Slice 24a, decision 94: the shells of the Terminal tab are children of the app; quitting ends them.

@@ -4,6 +4,7 @@ import { emitEvent } from '../ipc/registry'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
+import { updateService } from '../updates/instance'
 import { join } from 'node:path'
 import { dockBadgeText } from './dockBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
@@ -74,7 +75,9 @@ export function startOverview(deps: OverviewDeps): void {
         opened.webContents.once('did-finish-load', () => setTimeout(() => send(opened), 300))
       }
     },
-    quit: () => app.quit()
+    quit: () => app.quit(),
+    // Slice 50: a cancelled quit dialog also cancels a pending Restart now.
+    onCancel: () => updateService()?.clearReopen()
   }
   guard = new QuitGuard(quitDeps)
   app.on('before-quit', (event) => guard?.onBeforeQuit(event))

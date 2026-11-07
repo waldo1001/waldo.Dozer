@@ -1,0 +1,223 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { HELPER_SCRIPT, HELPER_WAIT_S } from '../src/main/updates/helper'
+import { writeFakeApp } from './fakes/fakeAppBundle'
+import { useScratch, writeFakeOsascript } from './updatesHelpers'
+
+const scratch = useScratch()
+const children: ChildProcess[] = []
+
+afterEach(() => {
+  for (const c of children.splice(0)) c.kill()
+})
+
+interface Setup {
+  root: string
+  home: string
+  bin: string
+  trash: string
+  script: string
+  staged: string
+  target: string
+}
+
+/** A scratch home with a staged 9.9.9 and an installed 0.0.1 target; the fake osascript only moves things under root. */
+function setup(opts: { stagedVersion?: string; script?: string } = {}): Setup {
+  const root = scratch()
+  const home = join(root, 'home')
+  const bin = join(root, 'bin')
+  const trash = join(root, 'trash')
+  mkdirSync(join(home, 'updates', '9.9.9'), { recursive: true })
+  writeFakeOsascript(bin, root, trash)
+  const staged = writeFakeApp(join(home, 'updates', '9.9.9'), opts.stagedVersion ?? '9.9.9')
+  mkdirSync(join(root, 'target'))
+  const target = writeFakeApp(join(root, 'target'), '0.0.1')
+  const script = join(home, 'updates', 'install.zsh')
+  writeFileSync(script, opts.script ?? HELPER_SCRIPT, { mode: 0o700 })
+  return { root, home, bin, trash, script, staged, target }
+}
+
+function deadPid(): number {
+  const r = spawnSync('/bin/sh', ['-c', 'echo $$'], { encoding: 'utf8' })
+  return Number(r.stdout.trim())
+}
+
+function run(s: Setup, args: { pid?: number; staged?: string; target?: string; version?: string; reopen?: 0 | 1 }, env: Record<string, string> = {}) {
+  return spawnSync('/bin/zsh', [s.script, String(args.pid ?? deadPid()), args.staged ?? s.staged, args.target ?? s.target, args.version ?? '9.9.9', String(args.reopen ?? 0)], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+      HOME: process.env['HOME'] ?? '',
+      CLAUNES_UPDATE_TEAM: 'not set',
+      CLAUNES_UPDATE_SKIP_GATEKEEPER: '1',
+      CLAUNES_UPDATE_NO_OPEN: '1',
+      ...env
+    }
+  })
+}
+
+const plist = (app: string) => spawnSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', join(app, 'Contents/Info.plist')], { encoding: 'utf8' }).stdout.trim()
+const result = (s: Setup) => JSON.parse(readFileSync(join(s.home, 'updates', 'last-result.json'), 'utf8')) as { version: string; outcome: string; step: string; at: string }
+const log = (s: Setup) => readFileSync(join(s.home, 'logs', 'update-helper.log'), 'utf8')
+
+describe('HELPER_SCRIPT', () => {
+  it('waits up to 120 s and starts with a zsh shebang', () => {
+    expect(HELPER_WAIT_S).toBe(120)
+    expect(HELPER_SCRIPT.startsWith('#!/bin/zsh\n')).toBe(true)
+    expect(HELPER_SCRIPT).toContain('WAIT_S=120')
+  })
+
+  it('with a dead pid: swaps the bundle, trashes the old target and the stage, outcome installed, would open only with reopen 1', () => {
+    const s = setup()
+    const r = run(s, { reopen: 1 })
+    expect(r.status).toBe(0)
+    expect(plist(s.target)).toBe('9.9.9')
+    expect(existsSync(join(s.trash, 'Claunes Agents.app'))).toBe(true)
+    expect(plist(join(s.trash, 'Claunes Agents.app'))).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toContain('9.9.9')
+    expect(existsSync(join(s.home, 'updates', '9.9.9'))).toBe(false)
+    expect(result(s)).toMatchObject({ version: '9.9.9', outcome: 'installed' })
+    expect(log(s)).toContain('would open')
+
+    const t = setup()
+    expect(run(t, { reopen: 0 }).status).toBe(0)
+    expect(result(t).outcome).toBe('installed')
+    expect(log(t)).not.toContain('would open')
+  })
+
+  it('installs into an empty place too (no old target)', () => {
+    const s = setup()
+    mkdirSync(join(s.root, 'fresh'))
+    const fresh = join(s.root, 'fresh', 'Claunes Agents.app')
+    expect(run(s, { target: fresh }).status).toBe(0)
+    expect(plist(fresh)).toBe('9.9.9')
+    expect(result(s).outcome).toBe('installed')
+  })
+
+  it('with a live pid and the wait cut to 1 s: waited, exit 3, target unchanged', () => {
+    const cut = HELPER_SCRIPT.replace('WAIT_S=120', 'WAIT_S=1')
+    expect(cut).not.toBe(HELPER_SCRIPT)
+    const s = setup({ script: cut })
+    const sleeper = spawn('sleep', ['300'], { stdio: 'ignore' })
+    children.push(sleeper)
+    const r = run(s, { pid: sleeper.pid! })
+    expect(r.status).toBe(3)
+    expect(result(s)).toMatchObject({ outcome: 'waited' })
+    expect(plist(s.target)).toBe('0.0.1')
+    expect(existsSync(join(s.home, 'updates', '9.9.9'))).toBe(true)
+  })
+
+  it('a staged bundle with the wrong version: unverified at version, target unchanged', () => {
+    const s = setup({ stagedVersion: '9.9.8' })
+    const r = run(s, {})
+    expect(r.status).toBe(1)
+    expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'version' })
+    expect(plist(s.target)).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
+  })
+
+  it('a wrong team: unverified at team', () => {
+    const s = setup()
+    const r = run(s, {}, { CLAUNES_UPDATE_TEAM: '92A2K3Q7NH' })
+    expect(r.status).toBe(1)
+    expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'team' })
+    expect(plist(s.target)).toBe('0.0.1')
+  })
+
+  it('a target that is a symlink is refused, target unchanged', () => {
+    const s = setup()
+    const link = join(s.root, 'target', 'link', 'Claunes Agents.app')
+    mkdirSync(join(s.root, 'target', 'link'))
+    symlinkSync(s.target, link)
+    const r = run(s, { target: link })
+    expect(r.status).not.toBe(0)
+    expect(result(s).outcome).toBe('refused')
+    expect(plist(s.target)).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
+  })
+
+  it('a target not named Claunes Agents.app is refused, target unchanged', () => {
+    const s = setup()
+    const other = join(s.root, 'target', 'Other.app')
+    spawnSync('ditto', [s.target, other])
+    const r = run(s, { target: other })
+    expect(r.status).not.toBe(0)
+    expect(result(s).outcome).toBe('refused')
+    expect(plist(other)).toBe('0.0.1')
+  })
+
+  it('the test seams with the target in /Applications: exit 2 before any step, nothing moved', () => {
+    // The staged version is wrong on purpose: even if the guard failed, the verify step would stop before the real /Applications is touched.
+    const s = setup({ stagedVersion: '9.9.8' })
+    const r = run(s, { target: '/Applications/Claunes Agents.app' })
+    expect(r.status).toBe(2)
+    expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
+    expect(readdirSync(s.trash)).toEqual([])
+    expect(existsSync(s.staged)).toBe(true)
+    const home = run(s, { target: join(process.env['HOME'] ?? '', 'Applications/Claunes Agents.app') })
+    expect(home.status).toBe(2)
+    for (const seam of ['CLAUNES_UPDATE_TEAM', 'CLAUNES_UPDATE_SKIP_GATEKEEPER', 'CLAUNES_UPDATE_NO_OPEN']) {
+      const env = { CLAUNES_UPDATE_TEAM: '', CLAUNES_UPDATE_SKIP_GATEKEEPER: '', CLAUNES_UPDATE_NO_OPEN: '', [seam]: seam === 'CLAUNES_UPDATE_TEAM' ? 'not set' : '1' }
+      expect(run(s, { target: '/Applications/Claunes Agents.app' }, env).status).toBe(2)
+    }
+  })
+
+  it('the test seams with a folder that is /Applications under another name: exit 2 before any step', () => {
+    // Wrong stage version again: should the guard fail, verify stops before anything real is touched. Nothing here writes outside the scratch folder.
+    const s = setup({ stagedVersion: '9.9.8' })
+    for (const target of ['/applications/Claunes Agents.app', '/System/Volumes/Data/Applications/Claunes Agents.app']) {
+      expect(run(s, { target }).status).toBe(2)
+    }
+    expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
+    expect(readdirSync(s.trash)).toEqual([])
+  })
+
+  it('the test seams with a target folder that is missing or spelled with "..": exit 2 (only stats; a wrong stage version guards the rest)', () => {
+    const s = setup({ stagedVersion: '9.9.8' })
+    // <root>/missing/../../..(to the top)/Applications resolves to the real /Applications, but its parent folder does not exist yet.
+    const depth = s.root.split('/').filter(Boolean).length
+    const sneaky = `${s.root}/missing/${'../'.repeat(depth + 1)}Applications/Claunes Agents.app`
+    expect(run(s, { target: sneaky }).status).toBe(2)
+    expect(run(s, { target: join(s.root, 'missing', 'Claunes Agents.app') }).status).toBe(2)
+    mkdirSync(join(s.root, 'real'))
+    expect(run(s, { target: `${s.root}/real/../real/Claunes Agents.app` }).status).toBe(2)
+    expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
+    expect(readdirSync(s.trash)).toEqual([])
+    expect(existsSync(s.staged)).toBe(true)
+  })
+
+  it('the test seams with the folder a scratch ~/Applications points to: exit 2, through the link and by its own name', () => {
+    const s = setup({ stagedVersion: '9.9.8' })
+    const stand = join(s.root, 'stand-in')
+    const fakeHome = join(s.root, 'fake-home')
+    mkdirSync(stand)
+    mkdirSync(fakeHome)
+    symlinkSync(stand, join(fakeHome, 'Applications'))
+    expect(run(s, { target: join(fakeHome, 'Applications', 'Claunes Agents.app') }, { HOME: fakeHome }).status).toBe(2)
+    expect(run(s, { target: join(stand, 'Claunes Agents.app') }, { HOME: fakeHome }).status).toBe(2)
+    expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
+    // Another folder is fine (the stage then fails its version check, which proves the guard let it pass).
+    expect(run(s, { target: s.target }, { HOME: fakeHome }).status).toBe(1)
+  })
+
+  it.each(['"', '\\'])('an argument holding %s is refused with exit 2 (it would break out of the Finder script)', (bad) => {
+    const s = setup()
+    const odd = join(s.root, `odd${bad}dir`, 'Claunes Agents.app')
+    mkdirSync(join(s.root, `odd${bad}dir`))
+    spawnSync('ditto', [s.target, odd])
+    expect(run(s, { target: odd }).status).toBe(2)
+    const stagedOdd = join(s.home, 'updates', '9.9.9', 'Claunes Agents.app')
+    expect(existsSync(stagedOdd)).toBe(true)
+    expect(plist(odd)).toBe('0.0.1')
+    expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
+    expect(readdirSync(s.trash)).toEqual([])
+  })
+
+  it('bad arguments exit 2', () => {
+    const s = setup()
+    expect(run(s, { version: 'nine' }).status).toBe(2)
+    expect(plist(s.target)).toBe('0.0.1')
+  })
+})

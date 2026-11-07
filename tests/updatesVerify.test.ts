@@ -1,0 +1,72 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { verifyRelease } from '../src/main/updates/verify'
+import { writeFakeRelease } from './fakes/fakeAppBundle'
+import { useScratch } from './updatesHelpers'
+
+const scratch = useScratch()
+const OPTS = { team: 'not set', skipGatekeeper: true }
+
+describe('verifyRelease', () => {
+  it('a good release gives ok with the unpacked app', async () => {
+    const dir = scratch()
+    writeFakeRelease(dir, '9.9.9')
+    const r = await verifyRelease(dir, '9.9.9', OPTS)
+    expect(r).toEqual({ ok: true, app: join(dir, 'x', 'Claunes Agents.app') })
+  })
+  it('a changed .sha256 gives SHA-256', async () => {
+    const dir = scratch()
+    const { sha } = writeFakeRelease(dir, '9.9.9')
+    writeFileSync(sha, `${'0'.repeat(64)}  waldo.Claunes.Agents-9.9.9.zip\n`)
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'SHA-256' })
+  })
+  it('a missing .sha256 or zip gives SHA-256', async () => {
+    const dir = scratch()
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'SHA-256' })
+    const { sha } = writeFakeRelease(dir, '9.9.9')
+    spawnSync('rm', [sha])
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'SHA-256' })
+  })
+  it('a zip without the app gives unpack', async () => {
+    const dir = scratch()
+    const src = join(dir, 'empty')
+    mkdirSync(src)
+    writeFileSync(join(src, 'readme.txt'), 'nothing')
+    const zip = join(dir, 'waldo.Claunes.Agents-9.9.9.zip')
+    expect(spawnSync('ditto', ['-c', '-k', '--keepParent', src, zip]).status).toBe(0)
+    const sum = spawnSync('shasum', ['-a', '256', zip], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
+    writeFileSync(`${zip}.sha256`, `${sum}  waldo.Claunes.Agents-9.9.9.zip\n`)
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'unpack' })
+  })
+  it('a wrong team gives team', async () => {
+    const dir = scratch()
+    writeFakeRelease(dir, '9.9.9')
+    expect(await verifyRelease(dir, '9.9.9', { team: '92A2K3Q7NH', skipGatekeeper: true })).toEqual({ ok: false, check: 'team' })
+  })
+  it('a plist version 9.9.8 for the asked 9.9.9 gives version', async () => {
+    const dir = scratch()
+    const { zip } = writeFakeRelease(dir, '9.9.8')
+    // The release named 9.9.9 holds an app that says 9.9.8.
+    const asked = join(dir, 'waldo.Claunes.Agents-9.9.9.zip')
+    spawnSync('cp', [zip, asked])
+    const sum = spawnSync('shasum', ['-a', '256', asked], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
+    writeFileSync(`${asked}.sha256`, `${sum}  waldo.Claunes.Agents-9.9.9.zip\n`)
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'version' })
+  })
+  it('a broken signature gives signature', async () => {
+    const dir = scratch()
+    writeFakeRelease(dir, '9.9.9')
+    // Unpack, damage a sealed file, zip again with a matching hash.
+    const x = join(dir, 'tamper')
+    spawnSync('ditto', ['-x', '-k', join(dir, 'waldo.Claunes.Agents-9.9.9.zip'), x])
+    writeFileSync(join(x, 'Claunes Agents.app/Contents/Info.plist'), readFileSync(join(x, 'Claunes Agents.app/Contents/Info.plist'), 'utf8') + '<!-- changed -->\n')
+    const zip = join(dir, 'waldo.Claunes.Agents-9.9.9.zip')
+    spawnSync('rm', [zip])
+    spawnSync('ditto', ['-c', '-k', '--keepParent', join(x, 'Claunes Agents.app'), zip])
+    const sum = spawnSync('shasum', ['-a', '256', zip], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
+    writeFileSync(`${zip}.sha256`, `${sum}  waldo.Claunes.Agents-9.9.9.zip\n`)
+    expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'signature' })
+  })
+})

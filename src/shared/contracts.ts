@@ -432,7 +432,21 @@ export interface AppSettings {
   themeAnimations: boolean
   /** Slice 46: keep the Mac from idle sleep while a session or subagent works. Default true. */
   keepAwake: boolean
+  /** Slice 50: look for a newer release every 6 h and stage it. Default true. */
+  autoUpdate: boolean
 }
+
+/** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
+export type UpdateStatus =
+  | { kind: 'unsupported' }
+  | { kind: 'off'; current: string }
+  | { kind: 'idle'; current: string; checkedAt: IsoDate | null }
+  | { kind: 'checking'; current: string }
+  | { kind: 'downloading'; current: string; version: string }
+  | { kind: 'ready'; current: string; version: string }
+  | { kind: 'unverified'; current: string; version: string; check: string }
+  | { kind: 'failed'; current: string; reason: string; checkedAt: IsoDate }
+  | { kind: 'no-gh'; current: string }
 
 /** Decision 104: one plan window of an account, as the band shows it. */
 export interface UsageWindow {
@@ -606,6 +620,14 @@ export interface ClaunesApi {
     /** Slice 49: `open` skips figures younger than 60 s; `refresh` always asks (60 s limit, trailing call). Resolves at once. */
     fetch(accountId: AccountId, reason: 'open' | 'refresh'): Promise<void>
   }
+  /** Slice 50: the update from the signed GitHub release, found and staged with the user's own `gh`. */
+  updates: {
+    status(): Promise<UpdateStatus>
+    /** Resolves when the check (and any download) ends; never rejects, the outcome is in the status. Runs also when the switch is off. */
+    check(): Promise<void>
+    /** Rejects `No update is ready.` unless the status is `ready`. Quits the app; the update installs and the app reopens. */
+    restart(): Promise<void>
+  }
   /** Decisions 93-96: one interactive shell per live Claunes session, in its folder, on its account. */
   terminal: {
     attach(sessionId: SessionId): Promise<TerminalSnapshot>
@@ -657,6 +679,8 @@ export interface ClaunesEvents {
   'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
   /** Slice 49: the status of an account changed. */
   'usage:status': { accountId: AccountId; status: AccountUsageStatus }
+  /** Slice 50: the update status changed. */
+  'updates:status': UpdateStatus
   /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
   'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }

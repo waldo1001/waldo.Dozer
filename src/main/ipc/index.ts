@@ -12,6 +12,7 @@ import { registerProfiles } from './profiles'
 import { registerSessions } from './sessions'
 import { registerSettings } from './settings'
 import { registerTerminal } from './terminal'
+import { registerUpdates } from './updates'
 import { registerUsage } from './usage'
 
 export function registerAllIpc(): void {
@@ -22,6 +23,7 @@ export function registerAllIpc(): void {
   registerArchive()
   registerSettings()
   registerUsage()
+  registerUpdates()
   registerTerminal()
   registerExtensions()
   registerFiles()

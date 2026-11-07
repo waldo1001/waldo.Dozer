@@ -642,3 +642,12 @@ Run in default mode on a scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd with an emp
 - **`get_usage` answers on a process that never got a prompt.** `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` resolved in 323 ms and 490 ms (two runs after the first); with no login the answer has `rate_limits_available: false`. The process needs no `messages` consumer. P2 holds.
 - **No transcript.** Nothing appeared under `<configDir>/projects` (0 files before and after).
 - **Observed: the `sessionId` option must be a UUID.** A first run with `sessionId: 'usage-probe'` ended with the process exit code 1 and stderr `Error: Invalid session ID. Must be a valid UUID.` after 3,067 ms, so the usage call rejected. The runless ask therefore passes a plain `randomUUID()` as `options.sessionId`; the run folder (`<CLAUNES_HOME>/run/usage-<uuid>/`) keeps the `usage-` prefix because that name is only the key of `runFiles`.
+
+## A detached helper outlives the app (slice 50a, probe; `scripts/probe-detached-helper.mjs`, Electron from `node_modules`, macOS arm64, 2026-11-07)
+
+Run as `npx electron scripts/probe-detached-helper.mjs --user-data-dir=<scratch>`, scratch folder only.
+
+- **A, the helper outlives the app.** At `will-quit` the probe spawns `/bin/zsh -c 'while kill -0 <app pid> 2>/dev/null; do sleep 0.2; done; echo done > <scratch>/marker'` with `detached: true`, `stdio: 'ignore'` and `unref()`, then `app.quit()` runs. The app exited and the marker `done` appeared about 0.4 s later: the child survived the exit of Electron and saw the app pid die. The shell pipe of the caller was not held open (`stdio: 'ignore'`).
+- **B, unpackaged values.** `app.isPackaged` is `false` and `app.getPath('exe')` is `<repo>/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`. The packaged values come from the 50a smoke (the test copy logs both once at start).
+- **B, packaged values (50a smoke, a built test copy from `scripts/build-app-copy.sh --adhoc`).** `app.isPackaged` is `true` and `app.getPath('exe')` is `<bundle>/Contents/MacOS/Claunes Agents`, so `updatesAllowed` (B1) holds for the copy in `/Applications` and fails for a copy under `builds/` (the path prefix) as well as for a test copy (`isTestCopy`).
+- **A, again in the packaged app.** After `updates.restart()` the packaged copy exited within 1 s and the detached zsh helper it started at `will-quit` finished the swap (outcome `installed`, old bundle in the scratch trash, `would open` in `update-helper.log`).

@@ -1,6 +1,7 @@
 import { appSettings, setAppSettings } from '../appSettings/instance'
 import { parseSettingsChanges } from '../appSettings/validate'
 import { setKeepAwakeEnabled } from '../keepAwake/instance'
+import { setUpdateAuto } from '../updates/instance'
 import { getUsageMeter } from '../usage/instance'
 import { BrowserWindow, nativeTheme } from 'electron'
 import { windowBackground } from '../../shared/themes'
@@ -16,10 +17,12 @@ export function registerSettings(): void {
   registerGroup('settings', {
     get: async () => appSettings(),
     update: async (changes) => {
-      const next = { ...appSettings(), ...parseSettingsChanges(changes) }
+      const before = appSettings()
+      const next = { ...before, ...parseSettingsChanges(changes) }
       setAppSettings(next)
       getUsageMeter().setEnabled(next.usageMeter)
       setKeepAwakeEnabled(next.keepAwake)
+      if (next.autoUpdate !== before.autoUpdate) setUpdateAuto(next.autoUpdate)
       applyWindowBackgrounds()
       emitEvent(() => BrowserWindow.getAllWindows(), 'settings:changed', next)
       return next

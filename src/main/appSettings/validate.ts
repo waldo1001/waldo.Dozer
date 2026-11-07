@@ -17,6 +17,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'keepAwake') {
       if (typeof value !== 'boolean') throw new Error('keepAwake must be true or false')
       changes.keepAwake = value
+    } else if (key === 'autoUpdate') {
+      if (typeof value !== 'boolean') throw new Error('autoUpdate must be true or false')
+      changes.autoUpdate = value
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }

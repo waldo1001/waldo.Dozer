@@ -16,6 +16,8 @@ export interface QuitGuardDeps {
   /** Emits `app:quit-requested` to the renderer (creating a window first when none is open). */
   showDialog(busy: SessionSummary[]): void
   quit(): void
+  /** Slice 50: the quit dialog was cancelled (a pending Restart now must not reopen at a later quit). */
+  onCancel?(): void
 }
 
 /**
@@ -54,5 +56,6 @@ export class QuitGuard {
 
   cancel(): void {
     this.dialogOpen = false
+    this.deps.onCancel?.()
   }
 }
