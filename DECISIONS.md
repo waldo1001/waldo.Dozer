@@ -601,3 +601,24 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 387 | Tool loading (slice 48, P22) | Deferred, with a one-sentence server instruction; not always loaded. | A few dozen tokens per session. M1 checks that the model finds them. | waldo, 2026-11-07 |
 | 388 | Linked errors (slice 48, P23) | Failed turns and warning or error notices show; info notices, costs and setup lines do not. | Explains why a session stopped. | waldo, 2026-11-07 |
 | 389 | Link numbers (slice 48, P24) | 300 characters of tool input, a 1-second wait poll, a 660,000 ms server timeout. | Proposed by the spec session and accepted with the release. | waldo, 2026-11-07 |
+
+## Usage on the account and profile screens (slice 49; waldo, 2026-11-07)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 390 | Where (slice 49, P1) | Account screen and profile screen. Not the sidebar rows, not an all-accounts screen. | Clicking through the accounts gives the overview; no extra view. | waldo, 2026-11-07 |
+| 391 | Source (slice 49, P2) | Fetch on open: a short process with no prompt asks `get_usage` and closes; bare login only (`purpose: 'title'`: account env, no profile setup, MCP servers or plugins, `persistSession: false`). | Figures exist for an idle account; nothing of the user starts. | waldo, 2026-11-07 |
+| 392 | Place and words (slice 49, P3) | A card `Usage` with a `Refresh` button (`Refreshing…`), directly under Login (account) and under the Account card (profile); rows as in the right panel. | Next to the login it belongs to. | waldo, 2026-11-07 |
+| 393 | Refresh (slice 49, P4) | On open, the `Refresh` button, and the reset-time refresh while a session runs. No polling. | Current enough without a timer. | waldo, 2026-11-07 |
+| 394 | Signed out (slice 49, P5) | No fetch and no card unless the account is logged in. | No process that can only fail. | waldo, 2026-11-07 |
+| 395 | Updated time (slice 49, P6) | `Updated 14:32` under the rows, on these screens only; the panel keeps decision 166. | Kept figures can be minutes old. | waldo, 2026-11-07 |
+| 396 | Meter off (slice 49, P7) | No card and no call. | One switch for all usage (decision 104). | waldo, 2026-11-07 |
+| 397 | Keep figures (slice 49, P8) | Main keeps the last figures per account in memory until quit, also after the last session ends; the right panel keeps showing them. | The card does not flip to loading when a session ends. | waldo, 2026-11-07 |
+| 398 | Failed refresh (slice 49, P9) | Old rows stay with their time, plus `Refresh failed.`; the panel keeps them too. | The last good numbers stay useful. | waldo, 2026-11-07 |
+| 399 | Recent figures (slice 49, P10) | Opening with figures younger than 60 s shows them without a call; older ones show at once and refresh in the background. | Clicking between accounts is instant and free. | waldo, 2026-11-07 |
+| 400 | Live run (slice 49, P11) | Use the running session process of the account when there is one; the short process only when none runs. | No extra process while working. | waldo, 2026-11-07 |
+| 401 | Timeout (slice 49, P12) | The short process may take 20 s in total. | Cold start plus the 15 s call limit. | waldo, 2026-11-07 |
+| 402 | Probe (slice 49, P13) | Probe P-1 on a logged-out scratch dir is step 1 of 49a; the real-login run is M1 by waldo after landing, not blocking. | The loop does not stall on a manual step. | waldo, 2026-11-07 |
+| 403 | No figures (slice 49, P14) | Say why: `Loading usage…`, `This login has no plan limits.`, `Usage could not be loaded.` | On a screen opened for usage, an empty spot looks like a bug. | waldo, 2026-11-07 |
+| 404 | Profile detail (slice 49, P15) | Full rows on the profile screen too. | No extra click. | waldo, 2026-11-07 |
+| 405 | Parts (slice 49, P16) | 49a main, then 49b renderer. | Smaller reviews. | waldo, 2026-11-07 |
