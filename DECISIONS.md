@@ -572,3 +572,32 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 363 | VS Code on a missing folder (slice 47, P6) | Main checks for a directory first and shows `That folder no longer exists`. Reveal keeps its own text. | Accurate for a folder, for example a deleted worktree. | waldo, 2026-11-06 |
 | 364 | Other VS Code launch failures (slice 47, P7) | 10 s timeout; shows `VS Code could not be opened.`; stderr goes to the log with the path replaced. | Readable in the UI; the raw reason is in the log. | waldo, 2026-11-06 |
 | 365 | Parts (slice 47, P8) | One part. | About 60 lines; nothing gains from a split. | waldo, 2026-11-06 |
+
+## Session links (slice 48; waldo, 2026-11-07)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 366 | Reading (slice 48, P1) | A built-in in-process tool that reads a linked session on demand, in every session. | B can look again and see the current state; a snapshot or a raw file path cannot. | waldo, 2026-11-07 |
+| 367 | Watching (slice 48, P2) | A read tool and a wait tool. Nothing wakes a session unasked. | waldo: "if the session is actively running, it should be able to watch what it's doing, wait for whatever it's waiting for. Or simply get the necessary context for what I asked for." | waldo, 2026-11-07 |
+| 368 | Access (slice 48, P3) | The link is the grant, enforced in main: only links in the text a user typed or pasted into that session. One notice when the target is on another account. | Crossing accounts stays an explicit act (34, 90); a link in a tool result or file grants nothing, which blocks prompt injection. | waldo, 2026-11-07 |
+| 369 | Direction (slice 48, P4) | Read only: the reader cannot send, answer or stop. | What was asked; no risk to the linked session. | waldo, 2026-11-07 |
+| 370 | Secrets (slice 48, P5) | Known secret patterns are masked with `redact()` before anything reaches the reader. | Tokens must not cross to another subscription. Unusual ones still slip through (33). | waldo, 2026-11-07 |
+| 371 | Linkable sessions (slice 48, P6) | Live and Done Claunes sessions, chats included; imported and outside rows get no link. | A link must keep working after its session ends. | waldo, 2026-11-07 |
+| 372 | Menu place (slice 48, P7) | `Copy link to session` on sidebar rows and in the tab menu. | Reachable from where the session is on screen. | waldo, 2026-11-07 |
+| 373 | Read content (slice 48, P8) | Compact: status, your messages, replies, tool calls with short input, results cut to 2,000 characters; no thinking; one entry in full on request. | Cheap to re-read and usually enough. | waldo, 2026-11-07 |
+| 374 | Wait limit (slice 48, P9) | 10 minutes per call, the reader may call again. Returns early when the turn ends, input is needed or the session fails; stopping the reader ends it. | A hang or two sessions waiting on each other ends by itself. | waldo, 2026-11-07 |
+| 375 | Link form (slice 48, P10) | The clipboard holds a bare `claunes://session/<id>`, clickable in replies, plain in your own messages, no OS-level handler. | Simple, and a click grants nothing. | waldo, 2026-11-07 |
+| 376 | Grant life (slice 48, P11) | As long as the reader exists: in the database, through restart and resume, passed to its continuation. No revoke. | A reader must not lose access to a link in its own history. | waldo, 2026-11-07 |
+| 377 | Plain chats and links (slice 48, P12) | Both directions: a chat can be linked and can read a linked session. A small exception to the chat tool list of slice 45, limited to pasted links. | "Explain what that session did" is a cheap use on any account. | waldo, 2026-11-07 |
+| 378 | Background subagents (slice 48, P13) | A running subagent keeps the wait going. | Same rule as 348; the reader must not report done too early. | waldo, 2026-11-07 |
+| 379 | Handover of a linked session (slice 48, P14) | A read says `Continued as`, the reader may read the continuation with no new paste, a wait ends there. | Watching survives a handover; it is the same work continued. | waldo, 2026-11-07 |
+| 380 | Read size (slice 48, P15) | At most 20,000 characters per read with cursors; one full result is capped at 20,000 too. | About 5,000 tokens: repeatable, nothing unreachable. | waldo, 2026-11-07 |
+| 381 | Linked session waiting (slice 48, P16) | The reader sees the tool and short input, or the question text, masked. | It can tell you what to approve; it cannot answer. | waldo, 2026-11-07 |
+| 382 | Copy cue (slice 48, P17) | The item says `Copied` for 800 ms, then the menu closes; `Could not copy` on failure. | Feedback where you clicked, no toast. | waldo, 2026-11-07 |
+| 383 | Cross-account notice (slice 48, P18) | `This session can now read "<title>" on <account label>. What it reads goes to this session's subscription.` Info level, local log only. | Makes a slip with customer work visible. | waldo, 2026-11-07 |
+| 384 | Real check (slice 48, P19) | The fixture probe blocks 48a; the real-login check M1 runs after landing and does not block. | A tool call needs a model; the rest is proven without a login. | waldo, 2026-11-07 |
+| 385 | Parts (slice 48, P20) | Two parts in order: 48a main, 48b renderer. | Main can be tested fully on the fake SDK before any UI exists. | waldo, 2026-11-07 |
+| 386 | Linked subagents (slice 48, P21) | Only the Agent call and its result, plus the running count. | Keeps reads small. | waldo, 2026-11-07 |
+| 387 | Tool loading (slice 48, P22) | Deferred, with a one-sentence server instruction; not always loaded. | A few dozen tokens per session. M1 checks that the model finds them. | waldo, 2026-11-07 |
+| 388 | Linked errors (slice 48, P23) | Failed turns and warning or error notices show; info notices, costs and setup lines do not. | Explains why a session stopped. | waldo, 2026-11-07 |
+| 389 | Link numbers (slice 48, P24) | 300 characters of tool input, a 1-second wait poll, a 660,000 ms server timeout. | Proposed by the spec session and accepted with the release. | waldo, 2026-11-07 |
