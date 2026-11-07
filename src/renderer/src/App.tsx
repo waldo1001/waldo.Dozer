@@ -6,6 +6,7 @@ import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
+import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
 import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
 import { SettingsScreen } from './shell/SettingsScreen'
@@ -42,16 +43,18 @@ export function App(): React.JSX.Element {
   return (
     <ShellProvider>
       <OverviewProvider>
-        <WorkspaceProvider>
-          <Layout top={
-              <>
-                <ArchiveEntry />
-                <NeedsMeSlot />
-              </>
-            } tree={<TreeSlot />}>
-            <Detail />
-          </Layout>
-        </WorkspaceProvider>
+        <SessionLinkProvider>
+          <WorkspaceProvider>
+            <Layout top={
+                <>
+                  <ArchiveEntry />
+                  <NeedsMeSlot />
+                </>
+              } tree={<TreeSlot />}>
+              <Detail />
+            </Layout>
+          </WorkspaceProvider>
+        </SessionLinkProvider>
       </OverviewProvider>
       <NewProfileSheet />
       <AddAccountSheet />

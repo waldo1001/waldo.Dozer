@@ -4,6 +4,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
 import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
+import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
@@ -34,6 +35,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
   }, [menuOpen])
   const preselect = preselectProfileOf(space)
   const { select, state } = useShell()
+  const rowMenu = useSessionRowMenu()
   const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
   return (
     <div className="sp-space">
@@ -104,7 +106,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         )}
       </div>
       {space.active.map((s) => (
-        <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} title={`${s.status}${s.unread ? ' (unread)' : ''}`}>
+        <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={`${s.status}${s.unread ? ' (unread)' : ''}`}>
           <span className="tr-badge">{statusBadge(s.status)}</span>
           <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
         </button>
@@ -113,7 +115,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         <>
           <div className="sp-done-label">Done ({space.historyCount})</div>
           {space.done.map((s: SessionSummary) => (
-            <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} title={`${s.title || 'Untitled'}`}>
+            <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} onContextMenu={(e) => rowMenu.open(e, s)} title={`${s.title || 'Untitled'}`}>
               <span className="sp-session-title">{s.title || 'Untitled'}</span>
               {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
               <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
@@ -126,6 +128,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
           )}
         </>
       )}
+      {rowMenu.element}
     </div>
   )
 }

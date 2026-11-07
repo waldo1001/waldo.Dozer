@@ -3,6 +3,7 @@ import type { SessionSummary } from '../../../shared/contracts'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
+import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { archiveRouteOf, historyMarker } from '../spaces/model'
 import { chatAccountLabel, CHAT_DONE_LIMIT, chatsNote, chatsOf } from './model'
@@ -20,6 +21,7 @@ function shortDate(iso: string): string {
 export function ChatsSection(): React.JSX.Element {
   const { summaries, selectedId, selectSession, openNewChat, chatFolder, accounts, profiles } = useOverview()
   const { state, select, collapsedSections } = useShell()
+  const rowMenu = useSessionRowMenu()
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
   const filter = state.sessionFilter
@@ -47,7 +49,7 @@ export function ChatsSection(): React.JSX.Element {
       {collapsedSections.has('chats') ? null : (
         <div id="section-chats">
           {live.map((s) => (
-            <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} title={tooltip(s)}>
+            <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
               <span className="tr-badge">{statusBadge(s.status)}</span>
               <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             </button>
@@ -63,7 +65,7 @@ export function ChatsSection(): React.JSX.Element {
               </button>
               {doneOpen &&
                 done.map((s) => (
-                  <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} title={tooltip(s)}>
+                  <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
                     <span className="sp-session-title">{s.title || 'Untitled'}</span>
                     {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
                     <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
@@ -78,6 +80,7 @@ export function ChatsSection(): React.JSX.Element {
           )}
         </div>
       )}
+      {rowMenu.element}
     </nav>
   )
 }

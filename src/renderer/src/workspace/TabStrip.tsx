@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SessionId, SessionSummary } from '../../../shared/contracts'
 import { statusBadge } from '../overview/sessionTree'
+import { CopyLinkItem } from '../sessionLinks/CopyLinkItem'
 import { showOnState, tabMark, type PaneIndex, type SpaceLayout } from './layout'
 
 /** The statuses a session can be marked done from (the same rule as the Done button of `SessionView`). */
@@ -116,6 +117,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
                   >
                     Mark done
                   </button>
+                  {s.origin === 'claunes' && <CopyLinkItem sessionId={s.id} onDone={() => setMenuFor(null)} />}
                 </div>
               )}
             </div>

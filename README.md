@@ -139,6 +139,8 @@ Plain chats in the window (slice 45b): ⌘⇧N or the `New chat` button (foot of
 
 Continue a chat on another account (slice 45c): a chat's header has `Continue on another account…` like a session. The dialog lists the other logged-in accounts (not profiles; a chat has none), copies the chat's transcript to the one you pick and opens it there as a new chat in the Chats section; the first message re-reads the conversation without the prompt cache. The old chat is marked Done and says `Continued on <account> as a new chat.` Try it in a test copy with two logged-in accounts; with one, the dialog says `No other account is logged in. Log in to another account first.` Behind it: `sessions.continueChatOnAccount(id, accountId)`; `continueOnAccount` on a chat answers `Pick an account: a chat has no profile.`
 
+Session links (slice 48): right-click a session row in the sidebar (or open a tab's `...` menu) and choose `Copy link to session`; the item reads `Copied` and the menu closes. Paste the link into another session, on any account, and that session can read the first one's status and conversation or wait for it (read-only, 48a); a link in Claude's reply is clickable and selects that session, or opens it in history when it is Done. Try it in a test copy: right-click a row, then send `say link claunes://session/<id>` to a session on the fake SDK.
+
 What you type in a chat's composer, and the files you attached, stay with that chat while the app runs, also when you move to another session or screen; they clear on send, come back when a send is refused, and are gone after quitting or closing the window.
 
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the
