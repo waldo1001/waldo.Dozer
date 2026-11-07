@@ -3,6 +3,7 @@
  * reads no config dir and writes nothing: it answers from a script chosen by the text of the prompt.
  *
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
+ *   contains "read link <link>", "read id <uuid>", "wait link <link>" -> calls the link tool of this run and shows its result; "say link <link>" -> a reply with the link (slice 48)
  *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
  *   contains "fail"        -> an error result
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
@@ -43,6 +44,8 @@ import {
   usageResponse
 } from './fakeMessages'
 import { log } from '../platform/log'
+import { sessionLinkOf } from '../../shared/sessionLinks'
+import { LINK_SERVER, LINK_TOOLS, linkHandlersOf } from '../sessionLinks/server'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
 /** The text observed in docs/SDK-FACTS.md ("Observed in slice 06"). */
@@ -388,6 +391,33 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    // Slice 48: the link tools. `read id <uuid>` builds the link from a bare id, so the text carries no link and gives no grant.
+    const linkCall = /\b(read link|read id|wait link|say link) (\S+)/i.exec(text)
+    if (linkCall) {
+      const verb = (linkCall[1] as string).toLowerCase()
+      const arg = linkCall[2] as string
+      const link = verb === 'read id' ? sessionLinkOf(arg) : arg
+      if (verb === 'say link') {
+        yield* streamed(`Have a look at ${link} when you can.`, signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      if (!handlers) {
+        yield* streamed('This run has no link tools (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      const reading = verb !== 'wait link'
+      yield assistantToolUse(sessionId, toolUseId, LINK_TOOLS[reading ? 0 : 1], { link }, model)
+      const out = await (reading ? handlers.read({ link }) : handlers.wait({ link }, signal))
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed('Done with the link (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     if (lower.includes('usage limit')) {
       limited = true
       yield rateLimitEvent(sessionId, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.floor(Date.now() / 1000) + 2 * 3600 })

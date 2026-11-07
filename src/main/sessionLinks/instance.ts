@@ -1,0 +1,66 @@
+import type { SessionSummary } from '../../shared/contracts'
+import { findSessionLinks } from '../../shared/sessionLinks'
+import type { SessionLinksPort, SessionManager } from '../sessions/manager'
+import type { LinkGrants } from './grants'
+import { linkServer } from './server'
+import { LinkService, WAIT_POLL_MS } from './service'
+
+/** Slice 48 (B2-B4, B12, B13, B15): the port the session manager uses, built from the grants table and a lazy view of the manager. */
+
+export interface SessionLinksDeps {
+  grants: LinkGrants
+  /** The stored summary of a session. */
+  getSummary(id: string): SessionSummary | undefined
+  /** Lazy: the manager is built with this port, so it is reached later. */
+  manager(): Pick<SessionManager, 'linkSubject' | 'loadEvents'>
+  now?(): number
+  sleep?(ms: number): Promise<void>
+}
+
+export type SessionLinks = SessionLinksPort & { service: LinkService }
+
+/** B12: a session and the sessions it continues, at most 21 ids; a loop in the data ends the walk. */
+export function chainOf(id: string, getSummary: (id: string) => SessionSummary | undefined): string[] {
+  const out = [id]
+  let current = getSummary(id)
+  while (current?.continuedFromId && out.length < 21 && !out.includes(current.continuedFromId)) {
+    out.push(current.continuedFromId)
+    current = getSummary(current.continuedFromId)
+  }
+  return out
+}
+
+export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
+  const now = deps.now ?? (() => Date.now())
+  const service = new LinkService({
+    grants: deps.grants,
+    subject: (id) => deps.manager().linkSubject(id),
+    chain: (id) => chainOf(id, deps.getSummary),
+    loadEvents: (id) => deps.manager().loadEvents(id),
+    readerBusy: (readerId) => {
+      const status = deps.getSummary(readerId)?.status
+      return status === 'working' || status === 'waiting'
+    },
+    now,
+    sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms ?? WAIT_POLL_MS)))
+  })
+  return {
+    service,
+    recordLinks(reader, text) {
+      const out: Array<{ target: SessionSummary; isNew: boolean }> = []
+      for (const id of findSessionLinks(text)) {
+        if (id === reader.id) continue
+        const target = deps.getSummary(id)
+        if (!target || target.origin !== 'claunes') continue
+        out.push({ target, isNew: deps.grants.add(reader.id, id, new Date(now()).toISOString()) })
+      }
+      return out
+    },
+    copyGrants(fromId, toId) {
+      deps.grants.copy(fromId, toId, new Date(now()).toISOString())
+    },
+    serverFor(readerId) {
+      return linkServer(service, readerId)
+    }
+  }
+}

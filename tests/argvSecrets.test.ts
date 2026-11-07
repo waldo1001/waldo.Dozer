@@ -6,6 +6,8 @@ import { argvExposure, secretsInArgv } from '../src/main/setups/argv'
 import { sessionSetupContent, sessionSetupOptions, type SetupContentInput } from '../src/main/setups/options'
 import { createRunFiles } from '../src/main/setups/runFiles'
 import type { SharedItem } from '../src/shared/contracts'
+import { LINK_SERVER, LINK_TOOLS, linkServer } from '../src/main/sessionLinks/server'
+import type { LinkService } from '../src/main/sessionLinks/service'
 
 // Decision 80: no secret of a session's setup may become a command-line argument of the claude process.
 const SOURCE = '/fixture/source'
@@ -196,6 +198,19 @@ describe('a saved plugin option of an account plugin (slice 19c, decision 115)',
     const base = content({ names: [] })
     const raw = sessionSetupContent({ ...base, readJson: (path) => files[path] ?? base.readJson(path) })
     expect(secretsInArgv(raw, [OPTION_SECRET])).toContain(OPTION_SECRET)
+  })
+})
+
+describe('the session link server (slice 48, decision 80)', () => {
+  it('adds no secret, no unclassified option and no server to the command line', () => {
+    const { options } = deliver()
+    const withLinks = { ...options, mcpServers: { ...(options.mcpServers ?? {}), [LINK_SERVER]: linkServer({} as LinkService, 'reader-1') }, allowedTools: [...LINK_TOOLS] }
+    expect(secretsInArgv(withLinks, SECRETS)).toEqual([])
+    const args = argvExposure(withLinks)
+    expect(args).toContain(`--allowedTools=${LINK_TOOLS.join(',')}`)
+    const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
+    expect(mcp ?? '').not.toContain(LINK_SERVER)
+    expect(args.join(' ')).not.toContain('reader-1')
   })
 })
 

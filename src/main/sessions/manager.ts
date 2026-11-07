@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
-import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import type { McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk'
 import {
   PERMISSION_MODES,
   type Account,
@@ -46,6 +46,8 @@ import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
+import { LINK_SERVER, LINK_TOOLS } from '../sessionLinks/server'
+import type { LinkSubject } from '../sessionLinks/view'
 import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
 import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
@@ -93,6 +95,16 @@ export interface UsageHooks {
 /** Slice 45c (B22): where a handover goes: a profile (a session) or an account (a chat has no profile). */
 type HandoverTarget = { kind: 'profile'; id: ProfileId } | { kind: 'account'; id: AccountId }
 
+/** Slice 48 (decisions 366-389): what the manager needs from session links. Real implementation: `src/main/sessionLinks/instance.ts`. */
+export interface SessionLinksPort {
+  /** The links in text the user typed: a grant for each session that may be read; `isNew` when the grant did not exist yet. */
+  recordLinks(reader: SessionSummary, text: string): Array<{ target: SessionSummary; isNew: boolean }>
+  /** A handover of the reader: the continuation keeps its access. */
+  copyGrants(fromId: string, toId: string): void
+  /** A new in-process MCP server for one launch of `readerId`. */
+  serverFor(readerId: string): McpSdkServerConfigWithInstance
+}
+
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
 export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
@@ -129,6 +141,8 @@ export interface SessionManagerDeps {
   loadHistory?: (subject: HistorySubject, account: Account | undefined) => Promise<HistoryLoad>
   /** Slice 45 (B2): the real path of the chat folder. Default: `chatFolder()`, i.e. `<CLAUNES_HOME>/chat-cwd`. Tests inject a temp folder. */
   chatFolder?: () => string
+  /** Slice 48: read-only links between sessions. Without it a launch is unchanged. */
+  sessionLinks?: SessionLinksPort
 }
 
 interface LiveSession {
@@ -858,6 +872,11 @@ export class SessionManager {
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
+    try {
+      this.deps.sessionLinks?.copyGrants(source.id, continuation.summary.id) // slice 48 (B13): what this session may read, its continuation may read
+    } catch (error) {
+      log('warn', 'sessions', 'copying session link grants failed', { sessionId: source.id, error: String(error) })
+    }
     this.notice(
       continuation,
       'info',
@@ -968,6 +987,7 @@ export class SessionManager {
     if (profileGone) this.notice(live, 'info', 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.')
     const queue = new PromptQueue()
     const abort = new AbortController()
+    const links = this.deps.sessionLinks
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -978,7 +998,10 @@ export class SessionManager {
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
-      canUseTool: (toolName, input, canUseOptions) => this.broker.ask(summary.id, toolName, input, canUseOptions),
+      // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
+      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS] } : {}),
+      canUseTool: (toolName, input, canUseOptions) =>
+        links && (LINK_TOOLS as readonly string[]).includes(toolName) ? Promise.resolve({ behavior: 'allow', updatedInput: input }) : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
@@ -1195,9 +1218,46 @@ export class SessionManager {
     live.summary.endedAt = null
     const at = this.now().toISOString()
     this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built.legacy, ...(built.files.length > 0 ? { files: built.files } : {}), at })
+    this.recordLinks(live, text)
     for (const reason of built.skipped) this.notice(live, 'warning', `Not attached: ${reason}`)
     live.queue.push(built.message)
     this.publish(live)
+  }
+
+  /**
+   * Slice 48 (B2-B4): the links in the text the user typed give this session access to those sessions. Only typed text reaches here
+   * (never a tool result, a file or anything of the model). A failure never breaks the turn.
+   */
+  private recordLinks(live: LiveSession, text: string): void {
+    const links = this.deps.sessionLinks
+    if (!links) return
+    try {
+      for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
+        if (!isNew || target.accountId === live.summary.accountId) continue
+        const label = (target.accountId ? this.deps.getAccount(target.accountId)?.label : undefined) ?? 'another account'
+        this.notice(live, 'info', `This session can now read "${target.title}" on ${label}. What it reads goes to this session's subscription.`)
+      }
+    } catch (error) {
+      log('warn', 'sessions', 'recording session links failed', { sessionId: live.summary.id, error: String(error) })
+    }
+  }
+
+  /**
+   * Slice 48 (B14): what a linked session looks like to its reader. Loads a stored session into memory like opening it does: no
+   * process, and nothing of its summary changes. Undefined for an unknown session and for one that is not a Claunes session.
+   */
+  linkSubject(id: SessionId): LinkSubject | undefined {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    if (!live) return undefined
+    const summary = { ...live.summary }
+    const label = (summary.accountId ? this.deps.getAccount(summary.accountId)?.label : undefined) ?? 'another account'
+    return {
+      summary,
+      accountLabel: label,
+      pending: this.broker.pending(id),
+      runningSubagents: live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
+      continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null
+    }
   }
 
   /** Slice 27: a usage hook can never break a session. */

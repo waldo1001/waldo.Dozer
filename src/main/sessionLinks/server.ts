@@ -1,0 +1,59 @@
+import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
+import type { LinkResult, LinkService } from './service'
+
+/** Slice 48 (B15-B18, decisions 366, 367, 387): the in-process MCP server with the two tools. One per launch, bound to one reader. */
+
+export const LINK_SERVER = 'claunes-links'
+export const LINK_TOOLS = ['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'] as const
+
+/** Holds a 10 minute wait (WAIT_MAX_MS) with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
+const SERVER_TIMEOUT_MS = 660_000
+
+const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only."
+const READ_DESCRIPTION =
+  "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
+const WAIT_DESCRIPTION =
+  'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
+
+export interface LinkHandlers {
+  read(input: unknown): Promise<LinkResult>
+  wait(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+}
+
+const handlersByConfig = new WeakMap<object, LinkHandlers>()
+
+const cursor = z.number().int().nonnegative().optional()
+
+const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, text: result.text }], ...(result.isError ? { isError: true } : {}) })
+
+/** The reader id is fixed here, when the server is built; no tool input can change it. */
+export function linkServer(service: LinkService, readerId: string): McpSdkServerConfigWithInstance {
+  const read = (input: unknown): Promise<LinkResult> => {
+    const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
+    return service.read(readerId, { link, before, after, entry })
+  }
+  const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => service.wait(readerId, { link: (input as { link: string }).link }, signal)
+  const config = createSdkMcpServer({
+    name: LINK_SERVER,
+    timeout: SERVER_TIMEOUT_MS,
+    instructions: INSTRUCTIONS,
+    tools: [
+      tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args) => asContent(await read(args)), {
+        annotations: { readOnlyHint: true },
+        searchHint: 'claunes session link read another session'
+      }),
+      tool('wait_for_session', WAIT_DESCRIPTION, { link: z.string() }, async (args, extra) => asContent(await wait(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
+        annotations: { readOnlyHint: true },
+        searchHint: 'claunes session link read another session'
+      })
+    ]
+  })
+  handlersByConfig.set(config, { read, wait })
+  return config
+}
+
+/** The handlers of a server built by `linkServer`, for the dev fake SDK and tests. */
+export function linkHandlersOf(config: unknown): LinkHandlers | undefined {
+  return typeof config === 'object' && config !== null ? handlersByConfig.get(config) : undefined
+}

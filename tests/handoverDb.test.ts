@@ -21,7 +21,7 @@ const columns = (): string[] => (cdb.db.prepare('PRAGMA table_info(sessions)').a
 
 describe('migration 8 (B13)', () => {
   it('is registered as version 8, adds both columns, keeps rows and is idempotent', () => {
-    expect(ALL_MIGRATIONS.at(-1)).toMatchObject({ version: 8, name: 'session_handover' })
+    expect(ALL_MIGRATIONS.find((m) => m.version === 8)).toMatchObject({ version: 8, name: 'session_handover' })
     const file = join(dir, 'claunes.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 8))
     expect(columns()).not.toContain('usage_limit')

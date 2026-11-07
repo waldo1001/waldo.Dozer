@@ -16,6 +16,8 @@ import { readJsonFile } from '../setups/options'
 import { copyHandoverFiles } from '../handover/copy'
 import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
 import { loadSessionHistory } from './history'
+import { makeLinkGrants } from '../sessionLinks/grants'
+import { createSessionLinks } from '../sessionLinks/instance'
 import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
@@ -107,6 +109,8 @@ export function sessionManager(): SessionManager {
       onTurnFinished: (info) => titles.onTurnFinished(info),
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
       usage: getUsageMeter(),
+      // Slice 48: read-only links between sessions; the manager is reached lazily, as `titles` does.
+      sessionLinks: createSessionLinks({ grants: makeLinkGrants(getDb()), getSummary: (id) => sessionsRepo.get(id), manager: () => sessionManager() }),
       // Decision 90: continue a session on another account.
       handover: {
         listProfiles: () => getProfileStore().list(),
