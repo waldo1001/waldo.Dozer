@@ -4,7 +4,7 @@ title: Intel build
 parts: 53a, 53b
 depends: 18, 50
 owns.53a: src/main/updates/asset.ts, tests/updatesAsset.test.ts
-edits.53a: src/main/platform/bundledBinary.ts, src/main/updates/service.ts, src/main/updates/verify.ts, src/main/updates/instance.ts, tests/bundledBinary.test.ts, tests/updatesService.test.ts, tests/updatesVerify.test.ts
+edits.53a: src/main/platform/bundledBinary.ts, src/main/updates/service.ts, src/main/updates/verify.ts, src/main/updates/instance.ts, tests/bundledBinary.test.ts, tests/updatesService.test.ts, tests/updatesVerify.test.ts, tests/updatesIpc.test.ts
 owns.53b: scripts/check-bundle-arch.sh, tests/checkBundleArchScript.test.ts
 edits.53b: electron-builder.yml, .github/workflows/ci.yml, .github/workflows/release.yml, scripts/release.sh, scripts/deploy.sh, scripts/smoke.sh, scripts/build-app-copy.sh, .claude/skills/claunes-release/SKILL.md, .claude/skills/claunes-deploy/SKILL.md, tests/ciWorkflow.test.ts, tests/deployScript.test.ts, tests/fakes/fakeAppBundle.ts
 ---
@@ -277,7 +277,7 @@ Window text has `Test copy — not your real app`; Settings → Updates shows th
 
 | Part | Owns | Edits |
 |---|---|---|
-| 53a | `src/main/updates/asset.ts`, `tests/updatesAsset.test.ts` | `src/main/platform/bundledBinary.ts` (B1), `src/main/updates/service.ts` (`UpdateDeps.arch`, constructor B5, `download` B3), `src/main/updates/verify.ts` (B4), `src/main/updates/instance.ts` (pass `process.arch`, two lines), `tests/bundledBinary.test.ts`, `tests/updatesService.test.ts`, `tests/updatesVerify.test.ts` |
+| 53a | `src/main/updates/asset.ts`, `tests/updatesAsset.test.ts` | `tests/updatesIpc.test.ts` (`arch: 'arm64'` in its rig), `src/main/platform/bundledBinary.ts` (B1), `src/main/updates/service.ts` (`UpdateDeps.arch`, constructor B5, `download` B3), `src/main/updates/verify.ts` (B4), `src/main/updates/instance.ts` (pass `process.arch`, two lines), `tests/bundledBinary.test.ts`, `tests/updatesService.test.ts`, `tests/updatesVerify.test.ts` |
 | 53b | `scripts/check-bundle-arch.sh`, `tests/checkBundleArchScript.test.ts` | `electron-builder.yml` (one line), `.github/workflows/{ci,release}.yml`, `scripts/{release,deploy,smoke,build-app-copy}.sh`, `.claude/skills/claunes-{release,deploy}/SKILL.md` (one line each), `tests/ciWorkflow.test.ts`, `tests/deployScript.test.ts`, `tests/fakes/fakeAppBundle.ts` (only if the x64 fake release needs the `-intel` name) |
 
 Shared: `docs/SDK-FACTS.md` (53b appends P-1), `README.md` (53b, B15), `docs/slices/STATUS.md` (own row). Nothing in `src/shared` or the renderer.
