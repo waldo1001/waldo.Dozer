@@ -1,10 +1,8 @@
 import type { Account, AccountStatus, Profile, Space, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
+import type { Route } from '../shell/store'
 
 /** Pure helpers of the Spaces section (decisions 77, 78); the component only wires them to the API. */
-
-/** With no filter the sidebar lists this many spaces (open spaces first, then newest activity) and offers "Show all". */
-export const SPACES_SHOWN = 15
 
 /** Spaces whose folder name contains the query, case-insensitively. An empty query keeps everything. */
 export function filterSpaces(spaces: readonly Space[], query: string): Space[] {
@@ -16,12 +14,26 @@ export function splitSpaces(spaces: readonly Space[]): { visible: Space[]; hidde
   return { visible: spaces.filter((s) => !s.hidden), hidden: spaces.filter((s) => s.hidden) }
 }
 
-/** Visible spaces for the section: filtered by name (a filter searches all of them), else the newest 15 unless `showAll`. */
-export function visibleSpaces(spaces: readonly Space[], options: { query: string; showAll: boolean; limit?: number }): { shown: Space[]; more: number } {
+/**
+ * Visible spaces for the section (slice 51, P5): a name query or `showAll` lists every match; otherwise only spaces with an
+ * open session plus `keepPath` (the space being looked at, P6) are listed and the rest is counted in `more`.
+ * `collapsible` is true while "Show fewer" would hide something.
+ */
+export function visibleSpaces(spaces: readonly Space[], options: { query: string; showAll: boolean; keepPath?: string | null }): { shown: Space[]; more: number; collapsible: boolean } {
   const matching = filterSpaces(splitSpaces(spaces).visible, options.query)
-  if (options.query.trim() !== '' || options.showAll) return { shown: matching, more: 0 }
-  const limit = options.limit ?? SPACES_SHOWN
-  return { shown: matching.slice(0, limit), more: Math.max(0, matching.length - limit) }
+  const inView = (s: Space): boolean => s.active.length > 0 || s.path === options.keepPath
+  if (options.query.trim() !== '' || options.showAll) return { shown: matching, more: 0, collapsible: matching.some((s) => !inView(s)) }
+  const shown = matching.filter(inView)
+  const more = matching.length - shown.length
+  return { shown, more, collapsible: more > 0 }
+}
+
+/** Slice 51 (P6): the path of the space the route or the selected session belongs to, so it stays listed while the list is collapsed. */
+export function selectedSpacePath(spaces: readonly Pick<Space, 'path' | 'active' | 'done'>[], route: Route, activeId: string | null): string | null {
+  if (route.kind === 'space') return String(route['path'])
+  if (activeId === null) return null
+  const owner = spaces.find((s) => s.active.some((x) => x.id === activeId) || s.done.some((x) => x.id === activeId))
+  return owner ? owner.path : null
 }
 
 /** The folder a space lives in, as a hint under its name: the parent path with the home directory shortened to `~`. */

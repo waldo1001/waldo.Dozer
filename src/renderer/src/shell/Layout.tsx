@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
+import type { Profile } from '../../../shared/contracts'
 import { Sidebar } from './Sidebar'
 import { SIDEBAR_STORAGE_KEY, clampSidebarWidth, parseSidebarWidth } from './sidebarWidth'
 
@@ -17,6 +18,8 @@ export interface LayoutProps {
   top?: React.ReactNode
   /** Slice 08: the session tree, below the profiles. */
   tree?: React.ReactNode
+  /** Slice 51: controls beside each Profiles row. */
+  profileActions?: (profile: Profile) => React.ReactNode
   children: React.ReactNode
 }
 
@@ -24,7 +27,7 @@ export interface LayoutProps {
  * Sidebar (260 px, 200..400, remembered), a draggable edge, and the detail area. `titleBarStyle: 'hiddenInset'` puts the
  * traffic lights over the top-left, so both columns start with a 38 px drag strip.
  */
-export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element {
+export function Layout({ top, tree, profileActions, children }: LayoutProps): React.JSX.Element {
   const [width, setWidth] = useState(storedWidth)
   const latest = useRef(width)
   latest.current = width
@@ -59,7 +62,7 @@ export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element 
             {TEST_COPY_BANNER}
           </div>
         ) : null}
-        <Sidebar top={top} tree={tree} />
+        <Sidebar top={top} tree={tree} profileActions={profileActions} />
       </aside>
       <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />
       <section className="detail">

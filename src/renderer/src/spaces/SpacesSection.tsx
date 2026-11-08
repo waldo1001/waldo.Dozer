@@ -6,8 +6,9 @@ import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
+import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
-import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
+import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
 function shortDate(iso: string): string {
@@ -63,7 +64,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
           {hint !== null && <span className="sp-hint">{hint}</span>}
         </div>
         <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(preselect ?? undefined, space.path)}>
-          +
+          <ActionIcon kind="session" />
         </button>
         <button className="sp-act" aria-label={`More for ${space.name}`} title="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onOpenMenu(!menuOpen)}>
           …
@@ -135,7 +136,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, selectedId, openNewSession, openNewChat, unhideSpace, profiles, accounts } = useOverview()
+  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, profiles, accounts } = useOverview()
   const { state, filterSessions, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -147,8 +148,9 @@ export function SpacesSection(): React.JSX.Element {
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
   const filter = state.sessionFilter
   const filtered = useMemo(() => filterSpacesBySession(spaces, filter, state.profiles), [spaces, filter, state.profiles])
-  // While filtered every match is shown (no 15 cut) and the name filter still narrows it (B8).
-  const { shown, more } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll }), [filtered, query, showAll, filter])
+  // While filtered every match is shown and the name filter still narrows it (B8). Otherwise only open spaces and the one being looked at (slice 51).
+  const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll, keepPath }), [filtered, query, showAll, filter, keepPath])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -174,6 +176,9 @@ export function SpacesSection(): React.JSX.Element {
     <nav className="sp-section" aria-label="Spaces">
       <div className="section-head">
         <SectionToggle id="spaces" label="Spaces" />
+        <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
+          <ActionIcon kind="session" />
+        </button>
       </div>
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
@@ -204,13 +209,13 @@ export function SpacesSection(): React.JSX.Element {
               Show all ({more} more)
             </button>
           )}
-          {filter === null && showAll && query.trim() === '' && more === 0 && shown.length > 15 && (
+          {filter === null && showAll && query.trim() === '' && collapsible && (
             <button className="sp-link" onClick={() => setShowAll(false)}>
               Show fewer
             </button>
           )}
           {spacesLoaded && shown.length === 0 && (
-            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : 'Every space is hidden.'}</p>
+            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}
           {filter === null && hidden.length > 0 && (
             <div className="sp-hidden">
@@ -236,14 +241,6 @@ export function SpacesSection(): React.JSX.Element {
           )}
         </div>
       )}
-      <div className="ov-sidebar-foot">
-        <button className="ov-button" onClick={() => openNewSession()}>
-          New session <kbd>⌘N</kbd>
-        </button>
-        <button className="ov-button" onClick={() => openNewChat()}>
-          New chat <kbd>⌘⇧N</kbd>
-        </button>
-      </div>
     </nav>
   )
 }

@@ -85,8 +85,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nm-key,
-.ov-sidebar-foot kbd {
+.nm-key {
   font: 11px var(--font-mono);
   color: var(--o-muted);
 }
@@ -155,9 +154,6 @@
 .tr-badge {
   flex: none;
   font-size: 11px;
-}
-.ov-sidebar-foot {
-  padding: 8px 0;
 }
 .ov-empty {
   margin: 20vh auto 0;

@@ -6,6 +6,7 @@ import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
+import { ProfileRowActions } from './sidebarActions/ProfileRowActions'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
 import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
@@ -50,7 +51,7 @@ export function App(): React.JSX.Element {
                   <ArchiveEntry />
                   <NeedsMeSlot />
                 </>
-              } tree={<TreeSlot />}>
+              } tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

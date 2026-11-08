@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
-import { SPACES_SHOWN, archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
+import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
 import { filterSpacesBySession } from '../src/renderer/src/spaces/sessionFilter'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
@@ -10,26 +10,47 @@ function space(name: string, over: Partial<Space> = {}): Space {
   return { path: `/w/${name}`, name, lastActivityAt: '2026-11-01T00:00:00.000Z', lastProfileId: null, defaultProfileId: null, active: [], done: [], historyCount: 0, hidden: false, ...over }
 }
 
-const many = Array.from({ length: 40 }, (_, i) => space(`proj-${String(i).padStart(2, '0')}`))
+const many = Array.from({ length: 40 }, (_, i) => space(`proj-${String(i).padStart(2, '0')}`, i < 5 ? { active: [summary({ id: `s${i}` })] } : {}))
 
-describe('visibleSpaces', () => {
-  it('shows the 15 most recent (the list is already ordered) and counts the rest', () => {
+describe('visibleSpaces (slice 51: open spaces only)', () => {
+  it('shows only spaces with an open session, in input order, and counts the rest', () => {
     const result = visibleSpaces(many, { query: '', showAll: false })
-    expect(SPACES_SHOWN).toBe(15)
-    expect(result.shown.map((s) => s.name)).toEqual(many.slice(0, 15).map((s) => s.name))
-    expect(result.more).toBe(25)
+    expect(result.shown.map((s) => s.name)).toEqual(many.slice(0, 5).map((s) => s.name))
+    expect(result.more).toBe(35)
+    expect(result.collapsible).toBe(true)
   })
 
-  it('Show all lifts the limit', () => {
+  it('keepPath keeps the space being looked at, after the open ones', () => {
+    const result = visibleSpaces(many, { query: '', showAll: false, keepPath: many[20]!.path })
+    expect(result.shown.map((s) => s.name)).toEqual([...many.slice(0, 5), many[20]!].map((s) => s.name))
+    expect(result.more).toBe(34)
+  })
+
+  it('Show all lists everything; collapsible only when an inactive space exists', () => {
     const result = visibleSpaces(many, { query: '', showAll: true })
     expect(result.shown).toHaveLength(40)
     expect(result.more).toBe(0)
+    expect(result.collapsible).toBe(true)
+    const allActive = many.slice(0, 5)
+    expect(visibleSpaces(allActive, { query: '', showAll: true }).collapsible).toBe(false)
+  })
+
+  it('no open space and no keepPath: nothing shown, everything under more', () => {
+    const idle = many.slice(5)
+    const result = visibleSpaces(idle, { query: '', showAll: false })
+    expect(result.shown).toEqual([])
+    expect(result.more).toBe(35)
   })
 
   it('a filter searches every space by name, case-insensitively, without the limit', () => {
     const result = visibleSpaces(many, { query: 'PROJ-3', showAll: false })
     expect(result.shown.map((s) => s.name)).toEqual(['proj-30', 'proj-31', 'proj-32', 'proj-33', 'proj-34', 'proj-35', 'proj-36', 'proj-37', 'proj-38', 'proj-39'])
     expect(result.more).toBe(0)
+  })
+
+  it('a hidden space with an open session is not listed', () => {
+    const list = [space('a', { hidden: true, active: [summary()] }), space('b', { active: [summary({ id: 's2' })] })]
+    expect(visibleSpaces(list, { query: '', showAll: false }).shown.map((s) => s.name)).toEqual(['b'])
   })
 
   it('never lists hidden spaces', () => {
@@ -118,13 +139,6 @@ describe('collapsible spaces (decision 103)', () => {
     expect(visible.map((s) => s.name)).toEqual(['b'])
   })
 
-  it('visibleSpaces keeps the server order so open spaces fit the 15', () => {
-    const list = Array.from({ length: 40 }, (_, i) => space(`proj-${String(i).padStart(2, '0')}`, i < 5 ? { active: [summary()] } : {}))
-    const { shown, more } = visibleSpaces(list, { query: '', showAll: false })
-    expect(shown.slice(0, 5).every((s) => s.active.length === 1)).toBe(true)
-    expect(more).toBe(25)
-  })
-
   it('duplicateNames', () => {
     expect(duplicateNames([space('App', { path: '/x/App' }), space('App', { path: '/y/App' }), space('b')])).toEqual(new Set(['App']))
     expect(duplicateNames([space('a'), space('b')])).toEqual(new Set())
@@ -186,5 +200,23 @@ describe('archiveRouteOf (slice 30)', () => {
     expect(filtered?.worktreePaths).toEqual(['/w/a/.claude/worktrees/x'])
     expect(filtered?.historyCount).toBe(0)
     expect(shouldOfferArchiveLink(filtered!)).toBe(false)
+  })
+})
+
+describe('selectedSpacePath (slice 51)', () => {
+  const list = [space('y', { path: '/y', done: [summary({ id: 'd1', status: 'done' })] }), space('z', { path: '/z', active: [summary({ id: 'a1' })] })]
+
+  it('a space route names its path', () => {
+    expect(selectedSpacePath(list, { kind: 'space', path: '/x' }, null)).toBe('/x')
+  })
+
+  it('a Done session or an open session names its owner space', () => {
+    expect(selectedSpacePath(list, { kind: 'history', sessionId: 'd1' }, 'd1')).toBe('/y')
+    expect(selectedSpacePath(list, { kind: 'session' }, 'a1')).toBe('/z')
+  })
+
+  it('nothing selected or an unknown id is null', () => {
+    expect(selectedSpacePath(list, { kind: 'home' }, null)).toBeNull()
+    expect(selectedSpacePath(list, { kind: 'home' }, 'nope')).toBeNull()
   })
 })

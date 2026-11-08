@@ -37,10 +37,12 @@ export function SectionToggle({ id, label }: { id: SidebarSectionId; label: stri
 export interface SidebarProps {
   top?: React.ReactNode
   tree?: React.ReactNode
+  /** Slice 51: extra controls beside a Profiles row button (a sibling, never inside it). */
+  profileActions?: (profile: Profile) => React.ReactNode
 }
 
 /** Profiles (named setups, each on one account) and Accounts (the logins), then the session tree (decision 62). */
-export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
+export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.Element {
   const { state, select, openCreate, openAddAccount, filterSessions, expandSection, collapsedSections } = useShell()
   const profileId = state.route.kind === 'profile' ? String(state.route['profileId']) : null
   const accountId = state.route.kind === 'account' ? String(state.route['accountId']) : null
@@ -63,7 +65,7 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
               {sortedProfiles(state.profiles).map((profile) => {
                 const account = accountOfProfile(profile, state.accounts)
                 return (
-                  <li key={profile.id}>
+                  <li key={profile.id} className="profile-li">
                     <button
                       className={`profile-row${profile.id === profileId ? ' selected' : ''}${profile.id === filterProfileId ? ' filtering' : ''}`}
                       onClick={() => {
@@ -80,6 +82,7 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
                       </span>
                       {account ? <AuthBadge state={authStateOf(account, state.authByAccount)} /> : <span className="badge-pill warn">no account</span>}
                     </button>
+                    {profileActions?.(profile)}
                   </li>
                 )
               })}

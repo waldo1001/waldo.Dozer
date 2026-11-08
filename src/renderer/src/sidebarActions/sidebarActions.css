@@ -1,0 +1,28 @@
+.action-icon {
+  display: block;
+}
+.icon-button:has(> .action-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.profile-li {
+  display: flex;
+  align-items: center;
+}
+.profile-li > .profile-row {
+  flex: 1;
+  min-width: 0;
+}
+.profile-row-actions {
+  display: none;
+  flex: none;
+  gap: 2px;
+  padding-right: 4px;
+}
+.profile-li:hover .profile-row-actions,
+.profile-li:focus-within .profile-row-actions,
+.profile-li:has(> .profile-row.selected) .profile-row-actions {
+  display: flex;
+}

@@ -20,7 +20,7 @@ export function NeedsMeSlot(): React.JSX.Element {
   )
 }
 
-/** Layout slot `tree`: the Chats section (slice 45b), then the Spaces section (decisions 77, 78) with the New session and New chat buttons. */
+/** Layout slot `tree`: the Chats section (slice 45b), then the Spaces section (decisions 77, 78). */
 export function TreeSlot(): React.JSX.Element {
   return (
     <>

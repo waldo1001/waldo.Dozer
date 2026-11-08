@@ -5,6 +5,7 @@ import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
+import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { archiveRouteOf, historyMarker } from '../spaces/model'
 import { chatAccountLabel, CHAT_DONE_LIMIT, chatsNote, chatsOf } from './model'
 import './chats.css'
@@ -42,8 +43,8 @@ export function ChatsSection(): React.JSX.Element {
     <nav className="sp-section chats-section" aria-label="Chats">
       <div className="section-head">
         <SectionToggle id="chats" label="Chats" />
-        <button className="icon-button" onClick={() => openNewChat()} title="New chat" aria-label="New chat">
-          +
+        <button className="icon-button" onClick={() => openNewChat()} title="New chat (⌘⇧N)" aria-label="New chat">
+          <ActionIcon kind="chat" />
         </button>
       </div>
       {collapsedSections.has('chats') ? null : (
