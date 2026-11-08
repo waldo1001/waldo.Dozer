@@ -53,6 +53,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scroll-padding-top: 80px;
 }
 .chat .chat-column {
   max-width: 760px;
@@ -65,6 +66,7 @@
   gap: 18px;
   padding-top: 28px;
   padding-bottom: 28px;
+  isolation: isolate;
 }
 .chat .chat-empty {
   color: var(--c-muted);
@@ -934,3 +936,47 @@ a.md-inert {
 .chat .cm-open::before, .chat .cm-body::before, .chat .cm-close::before { content: ''; position: absolute; inset: 0 -6px; z-index: -1; background: var(--c-surface); border-left: 1px solid var(--c-line); border-right: 1px solid var(--c-line); }
 .chat .cm-open::before { border-top: 1px solid var(--c-line); border-top-left-radius: 10px; border-top-right-radius: 10px; }
 .chat .cm-last::before { border-bottom: 1px solid var(--c-line); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+
+/* Slice 52: pinned prompt */
+.chat .turn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.chat .pinned-prompt {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 2;
+  margin-bottom: -18px;
+}
+.chat .pinned-prompt-strip {
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-line);
+  margin: 0 -24px;
+  padding: 8px 24px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.chat .pinned-prompt[data-shown='true'] .pinned-prompt-strip {
+  visibility: visible;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.chat .pinned-prompt-bubble {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--c-user-bubble);
+  border-radius: 14px;
+  padding: 6px 14px;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.chat .pinned-prompt-bubble.files {
+  color: var(--c-muted);
+}

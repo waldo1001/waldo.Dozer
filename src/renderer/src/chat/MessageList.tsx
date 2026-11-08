@@ -6,6 +6,8 @@ import { formatBytes, formatCost, formatDuration } from './format'
 import { KindIcon } from './KindIcon'
 import type { ChatItem, ChatView } from './model'
 import { PermissionCard } from './PermissionCard'
+import { TurnGroupView } from './PinnedPrompt'
+import { groupTurns } from './pinnedTurns'
 import { PlanCard } from './pickers/PlanCard'
 import { QuestionCard } from './QuestionCard'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
@@ -81,6 +83,7 @@ export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Elem
   const scroller = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
   const jump = useContext(ToolJumpContext)
+  const indexOf = new Map(view.items.map((item, index) => [item, index]))
 
   // Slice 17c, T11: a jump leaves the bottom. Declared before the effect below, so in the same commit `stuck` is already false when that one runs.
   useLayoutEffect(() => {
@@ -103,9 +106,17 @@ export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Elem
       {view.items.length === 0 && <ThemeBackdrop place="empty" />}
       <div className="chat-column">
         {view.items.length === 0 && <div className="chat-empty">Nothing here yet.</div>}
-        {view.items.map((item, index) => (
-          <ItemView key={itemKey(item, index)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
-        ))}
+        {groupTurns(view.items).map((group) => {
+          // Keys stay those of the flat list: the index is the item's index in view.items (slice 52).
+          const render = (item: ChatItem): React.ReactNode => (
+            <ItemView key={itemKey(item, indexOf.get(item) ?? 0)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
+          )
+          return group.user ? (
+            <TurnGroupView key={group.key} group={{ ...group, user: group.user }} scroller={scroller} renderItem={render} />
+          ) : (
+            group.items.map(render)
+          )
+        })}
       </div>
     </div>
   )
