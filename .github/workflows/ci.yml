@@ -20,7 +20,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: [self-hosted, claunes]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: [self-hosted, claunes], lipo: arm64 }
+          - { arch: x64, runner: [self-hosted, claunes-x64], lipo: x86_64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +42,7 @@ jobs:
       - name: Package (ad-hoc signed)
         run: |
           scripts/build-app-copy.sh --adhoc
-          APP=$(ls -d builds/*/mac-arm64/Claunes\ Agents.app)
+          APP=$(ls -d builds/*/mac*/Claunes\ Agents.app)
           echo "APP=$APP" >> "$GITHUB_ENV"
 
       - name: Bundle check
@@ -45,7 +51,7 @@ jobs:
           test -x "$APP/Contents/MacOS/Claunes Agents"
           codesign --verify --deep --strict "$APP"
           # The bundled CLI (unpacked from the asar) must be the one the SDK was built for.
-          CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
+          CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${{ matrix.arch }}/claude"
           test -x "$CLI"
           WANT=$(node -p "require('./node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion")
           GOT=$("$CLI" --version)
@@ -55,6 +61,9 @@ jobs:
           PLIST=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
           [ "$PLIST" = "$VERSION" ] || { echo "::error::Info.plist version $PLIST does not match VERSION $VERSION"; exit 1; }
 
+      - name: Arch check
+        run: scripts/check-bundle-arch.sh "$APP" ${{ matrix.lipo }}
+
       - name: Smoke (launch on the fake SDK)
         run: |
           set -o pipefail
@@ -63,10 +72,10 @@ jobs:
           grep -q 'Fake SDK' smoke.txt
 
       - name: Zip
-        run: ditto -c -k --keepParent "$APP" "builds/waldo.Claunes.Agents-$(cat VERSION)-${GITHUB_SHA::7}-unsigned.zip"
+        run: ditto -c -k --keepParent "$APP" "builds/waldo.Claunes.Agents-$(cat VERSION)-${GITHUB_SHA::7}-unsigned-${{ matrix.arch }}.zip"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: waldo.Claunes.Agents-unsigned
+          name: waldo.Claunes.Agents-unsigned-${{ matrix.arch }}
           path: builds/*.zip
           retention-days: 14

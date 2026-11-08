@@ -37,7 +37,7 @@ function setup(version = '1.2.3'): Setup {
   return { root, dest, builds, zip, sha }
 }
 
-const BASE_ENV = { DEPLOY_NO_NETWORK: '1', DEPLOY_SKIP_GATEKEEPER: '1', DEPLOY_TEAM_ID: 'not set' }
+const BASE_ENV = { DEPLOY_NO_NETWORK: '1', DEPLOY_SKIP_GATEKEEPER: '1', DEPLOY_TEAM_ID: 'not set', DEPLOY_ARCH: 'arm64' }
 
 function run(args: string[], env: Record<string, string> = {}) {
   return spawnSync('zsh', [SCRIPT, ...args], {
@@ -190,6 +190,42 @@ describe('scripts/deploy.sh', () => {
     const r = run(['--zip', setup().zip, '--dest', join(home, 'Applications'), '--builds-dir', join(home, 'builds'), '--no-launch'], { HOME: home })
     expect(r.status).toBe(2)
     expect(out(r)).toContain('test switches are not allowed for a real install')
+    expect(existsSync(join(home, 'Applications'))).toBe(false)
+    expect(existsSync(join(home, 'builds'))).toBe(false)
+  })
+
+  it('9: DEPLOY_ARCH=x86_64 stages under mac/ and not mac-arm64', () => {
+    const s = setup('1.2.3')
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { DEPLOY_ARCH: 'x86_64' })
+    expect(r.status).toBe(0)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac/Claunes Agents.app/Contents/Info.plist'))).toBe(true)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64'))).toBe(false)
+  })
+
+  it('9b: DEPLOY_ARCH=x86_64 names the -intel zip it would download', () => {
+    const root = scratch()
+    const r = run(['--dry-run', '--version', '1.2.3', '--dest', join(root, 'dest'), '--builds-dir', join(root, 'builds')], { DEPLOY_ARCH: 'x86_64' })
+    expect(r.status).toBe(1)
+    expect(out(r)).toContain('waldo.Claunes.Agents-1.2.3-intel.zip')
+  })
+
+  it('9c: an unknown DEPLOY_ARCH exits 2', () => {
+    const s = setup()
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { DEPLOY_ARCH: 'ppc' })
+    expect(r.status).toBe(2)
+    expect(out(r)).toContain('unsupported arch: ppc (want arm64 or x86_64)')
+  })
+
+  it('9d: DEPLOY_ARCH is refused for a real install location, and nothing is created', () => {
+    const home = scratch()
+    const r = run(['--zip', setup().zip, '--dest', join(home, 'Applications'), '--builds-dir', join(home, 'builds'), '--no-launch'], {
+      HOME: home,
+      DEPLOY_SKIP_GATEKEEPER: '',
+      DEPLOY_TEAM_ID: '',
+      DEPLOY_ARCH: 'x86_64'
+    })
+    expect(r.status).toBe(2)
+    expect(out(r)).toContain('test switches are not allowed for a real install (DEPLOY_TEAM_ID / DEPLOY_SKIP_GATEKEEPER / DEPLOY_ARCH with --dest')
     expect(existsSync(join(home, 'Applications'))).toBe(false)
     expect(existsSync(join(home, 'builds'))).toBe(false)
   })

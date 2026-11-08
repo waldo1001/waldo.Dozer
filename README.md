@@ -385,7 +385,7 @@ ran next to it), so a test copy never collides with the real app and no `app.set
 
 ## Requirements
 
-Apple Silicon Mac and Node 24.
+a Mac (Apple Silicon or Intel) and Node 24; the scripts build the Mac's own arch, never the other one.
 
 ## Run
 
@@ -394,13 +394,13 @@ npm install
 npm run dev        # development window
 npm test           # unit tests
 npm run typecheck
-npm run app        # unsigned dist/mac-arm64/Claunes Agents.app
+npm run app        # unsigned dist/mac-arm64/Claunes Agents.app (dist/mac/ on an Intel Mac)
 ```
 
 Build a copy beside a running app (self-hosting, never touches `dist/` or `dist-next/`):
 
 ```sh
-scripts/build-app-copy.sh            # Developer ID signed, into builds/<YYYYMMDD-HHMMSS>/mac-arm64/
+scripts/build-app-copy.sh            # Developer ID signed, into builds/<YYYYMMDD-HHMMSS>/mac-arm64/ (mac/ on an Intel Mac)
 scripts/build-app-copy.sh --adhoc    # ad-hoc signed, no keychain needed
 ```
 

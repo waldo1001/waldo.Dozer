@@ -23,12 +23,20 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+# One build job per arch (a tag publishes both zips or none), then one publish job.
 jobs:
-  release:
-    runs-on: [self-hosted, claunes]
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: [self-hosted, claunes], lipo: arm64 }
+          - { arch: x64, runner: [self-hosted, claunes-x64], lipo: x86_64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,24 +108,63 @@ jobs:
 
       - name: Verify
         run: |
-          APP="dist/mac-arm64/Claunes Agents.app"
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            APP="dist/mac-arm64/Claunes Agents.app"
+            ZIP="waldo.Claunes.Agents-$VERSION.zip"
+          else
+            APP="dist/mac/Claunes Agents.app"
+            ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          fi
           xcrun stapler validate "$APP"
           spctl -a -vv -t exec "$APP"
-          cd dist && shasum -a 256 "waldo.Claunes.Agents-$VERSION.zip" > "waldo.Claunes.Agents-$VERSION.zip.sha256"
+          scripts/check-bundle-arch.sh "$APP" ${{ matrix.lipo }}
+          cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          FILES=("dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256")
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${FILES[@]}" --clobber
-          else
-            gh release create "$TAG" "${FILES[@]}" --title "Claunes Agents $VERSION" --generate-notes --verify-tag
-          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.arch }}
+          path: |
+            dist/${{ env.ZIP }}
+            dist/${{ env.ZIP }}.sha256
+          retention-days: 1
 
       - name: Clean up keychain
         if: always()
         run: |
           [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  publish:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Set VERSION from the tag
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILES=(
+            "dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256"
+            "dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256"
+          )
+          for f in "${FILES[@]}"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --title "Claunes Agents $VERSION" --generate-notes --verify-tag
+          fi

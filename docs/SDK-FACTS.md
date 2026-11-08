@@ -651,3 +651,22 @@ Run as `npx electron scripts/probe-detached-helper.mjs --user-data-dir=<scratch>
 - **B, unpackaged values.** `app.isPackaged` is `false` and `app.getPath('exe')` is `<repo>/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron`. The packaged values come from the 50a smoke (the test copy logs both once at start).
 - **B, packaged values (50a smoke, a built test copy from `scripts/build-app-copy.sh --adhoc`).** `app.isPackaged` is `true` and `app.getPath('exe')` is `<bundle>/Contents/MacOS/Claunes Agents`, so `updatesAllowed` (B1) holds for the copy in `/Applications` and fails for a copy under `builds/` (the path prefix) as well as for a test copy (`isTestCopy`).
 - **A, again in the packaged app.** After `updates.restart()` the packaged copy exited within 1 s and the detached zsh helper it started at `will-quit` finished the swap (outcome `installed`, old bundle in the scratch trash, `would open` in `update-helper.log`).
+
+## Intel build (slice 53b, P-1, local)
+
+Observed 2026-11-08 on an Intel Mac (`uname -m` = `x86_64`, i9-9900K), `scripts/build-app-copy.sh --adhoc` with electron-builder 26.18.0, Electron 45.2.3.
+CI was NOT run (the developer's GitHub account has no access to origin), so these are NOT verified: the runner label `macos-15-intel`
+(P-1) and the CI x64 smoke (P-2). Nothing below says anything about a GitHub runner.
+
+- Output folder for x64: `<output>/mac/Claunes Agents.app` (here `builds/<stamp>/mac/`; `npm run app` gives `dist/mac/`). electron-builder logs
+  `packaging platform=darwin arch=x64`.
+- `lipo -archs` in the built bundle:
+  - `Contents/MacOS/Claunes Agents`: `x86_64`
+  - `app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-x64/claude`: `x86_64` (the arm64 SDK package is absent)
+  - `node-pty/build/Release/pty.node`: `x86_64` (rebuilt by `install-app-deps`); `node-pty/prebuilds/darwin-x64/pty.node`: `x86_64`, `darwin-arm64/pty.node`: `arm64`
+- **`better-sqlite3` 13.0.3 has no `build/Release/` at all.** Its unpacked folder holds `deps lib prebuilds src package.json`; the loadable files
+  are `prebuilds/darwin-x64.node` (`x86_64`) and `prebuilds/darwin-arm64.node` (`arm64`), plus win32/linux ones. `find node_modules/better-sqlite3 -name '*.node'`
+  in the source tree shows the same (prebuilds only). Spec B14 and the tests assume `better-sqlite3/build/Release/*.node`, so B14 reports
+  `missing: .../better-sqlite3/build/Release/*.node` on a real bundle (exit 1). Not loosened; waiting for a decision.
+- smartUnpack: the SDK package `claude-agent-sdk-darwin-x64` is unpacked from the asar both with and without the B8 `asarUnpack` line
+  (checked with a scratch build whose config lacked that line). B8 is explicit but not load-bearing.

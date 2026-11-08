@@ -36,7 +36,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status` (a few minutes; notarization dominates).
 
 ## 4. Verify
-- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists `waldo.Claunes.Agents-X.Y.Z.zip` and `.zip.sha256`.
+- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists four assets: `waldo.Claunes.Agents-X.Y.Z.zip`, `.zip.sha256`, `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `-intel.zip.sha256`.
 - Notarization accepted:
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log | grep -E "status: Accepted|source=Notarized"`.
 

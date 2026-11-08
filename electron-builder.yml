@@ -13,6 +13,7 @@ asarUnpack:
   - node_modules/better-sqlite3/**
   - node_modules/node-pty/**
   - node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/**
+  - node_modules/@anthropic-ai/claude-agent-sdk-darwin-x64/**
 mac:
   target: dir
   icon: resources/icon.icns

@@ -11,8 +11,16 @@ IDENTITY=${1:?signing identity required}
 PROFILE=${2:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(cat "$ROOT/VERSION")
-APP="$ROOT/dist/mac-arm64/Claunes Agents.app"
-ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION.zip"
+ARCH=$(node -p process.arch)
+case "$ARCH" in
+  arm64)
+    APP="$ROOT/dist/mac-arm64/Claunes Agents.app"
+    ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION.zip" ;;
+  x64)
+    APP="$ROOT/dist/mac/Claunes Agents.app"
+    ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION-intel.zip" ;;
+  *) echo "unsupported arch: $ARCH"; exit 1 ;;
+esac
 cd "$ROOT"
 
 [ "$(node -p "require('./package.json').version")" = "$VERSION" ] || { echo "package.json version differs from VERSION"; exit 1; }

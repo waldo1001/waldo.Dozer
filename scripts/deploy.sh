@@ -9,7 +9,7 @@
 #                 --zip <file> uses a local release zip (and its sibling .sha256 when present), no network.
 #                 --local builds with scripts/build-app-copy.sh (Developer ID, not notarized) and installs that.
 #   verify        SHA-256, team id, codesign, Gatekeeper (release and --zip), the version when one was named.
-#   stage         the verified bundle goes to <builds>/release-<version>/mac-arm64/Claunes Agents.app first.
+#   stage         the verified bundle goes to <builds>/release-<version>/<mac-arm64 or mac>/Claunes Agents.app first.
 #   install       <dest>/Claunes Agents.app (default /Applications). The previous install goes to the Trash (Finder).
 #                 When a copy runs from the target: exit 3 with the quit-and-rerun instruction. --quit asks the app
 #                 politely once (AppleScript) and waits up to 60 s; it is refused inside a Claunes session
@@ -19,13 +19,19 @@
 #   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
 #   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
 #
-# Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>; the last two
+# Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>, DEPLOY_ARCH=<arm64|x86_64>; the last three
 # are refused (exit 2) when --dest is /Applications or ~/Applications.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REPO=waldo1001/waldo.Claunes.Agents
 APP_NAME="Claunes Agents.app"
 TEAM_ID=92A2K3Q7NH
+ARCH=${DEPLOY_ARCH:-$(uname -m)}
+case "$ARCH" in
+  arm64) ZIP_SUFFIX="" BUNDLE_DIR=mac-arm64 ;;
+  x86_64) ZIP_SUFFIX="-intel" BUNDLE_DIR=mac ;;
+  *) echo "unsupported arch: $ARCH (want arm64 or x86_64)" >&2; exit 2 ;;
+esac
 DEST=/Applications BUILDS="$ROOT/builds"
 VERSION="" ZIPFILE="" LOCAL=0 QUIT=0 LAUNCH=1 PRUNE_ONLY=0 DRY_RUN=0
 
@@ -57,8 +63,8 @@ IN_SESSION=0
 
 # The test switches weaken the checks: never for a real install location.
 if [ "$DEST" = "/Applications" ] || [ "$DEST" = "${HOME:a}/Applications" ]; then
-  if [ -n "${DEPLOY_TEAM_ID:-}" ] || [ "${DEPLOY_SKIP_GATEKEEPER:-}" = "1" ]; then
-    echo "test switches are not allowed for a real install (DEPLOY_TEAM_ID / DEPLOY_SKIP_GATEKEEPER with --dest $DEST)" >&2
+  if [ -n "${DEPLOY_TEAM_ID:-}" ] || [ "${DEPLOY_SKIP_GATEKEEPER:-}" = "1" ] || [ -n "${DEPLOY_ARCH:-}" ]; then
+    echo "test switches are not allowed for a real install (DEPLOY_TEAM_ID / DEPLOY_SKIP_GATEKEEPER / DEPLOY_ARCH with --dest $DEST)" >&2
     exit 2
   fi
 fi
@@ -168,14 +174,14 @@ else
       VERSION=${tag#v}
       [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "the latest release of $REPO has an unusable tag: '$tag' (want vX.Y.Z)"; exit 1; }
     fi
-    STAGED="$BUILDS/release-$VERSION/mac-arm64/$APP_NAME"
+    STAGED="$BUILDS/release-$VERSION/$BUNDLE_DIR/$APP_NAME"
     if [ -d "$STAGED" ]; then
       echo "==> using the staged bundle $STAGED"
       echo "==> verify signature"
       verify_app "$STAGED" 1
       APP=$STAGED STAGED_ALREADY=1
     else
-      ZIPNAME="waldo.Claunes.Agents-$VERSION.zip"
+      ZIPNAME="waldo.Claunes.Agents-$VERSION$ZIP_SUFFIX.zip"
       echo "==> download $ZIPNAME from $REPO"
       gh release download "v$VERSION" -R "$REPO" -p "$ZIPNAME" -p "$ZIPNAME.sha256" -D "$WORK" \
         || { echo "could not download $ZIPNAME (and its .sha256) for v$VERSION from $REPO"; exit 1; }
@@ -200,12 +206,12 @@ else
     echo "    $VERSION, team $TEAM_ID"
   fi
   STAGE_NAME="release-$VERSION"
-  STAGED="$BUILDS/$STAGE_NAME/mac-arm64/$APP_NAME"
+  STAGED="$BUILDS/$STAGE_NAME/$BUNDLE_DIR/$APP_NAME"
   if [ "$STAGED_ALREADY" = "0" ] && [ "$DRY_RUN" = "0" ]; then
     echo "==> stage $STAGED"
     [ ! -d "$BUILDS/$STAGE_NAME" ] || trash_release "$BUILDS/$STAGE_NAME"
     [ ! -d "$BUILDS/$STAGE_NAME" ] || { echo "the staged folder $BUILDS/$STAGE_NAME is in use; quit that copy first"; exit 1; }
-    mkdir -p "$BUILDS/$STAGE_NAME/mac-arm64"
+    mkdir -p "$BUILDS/$STAGE_NAME/$BUNDLE_DIR"
     ditto "$APP" "$STAGED"
     APP=$STAGED
   fi

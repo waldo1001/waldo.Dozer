@@ -28,6 +28,10 @@ describe('ci.yml', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
   })
 
+  it('builds a matrix over arm64 and the Intel runner, checks the arch and names artifacts by arch', () => {
+    for (const s of ['macos-15-intel', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh', 'unsigned-${{ matrix.arch }}']) expect(ci).toContain(s)
+  })
+
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {
     expect(ci).toContain('workflow_dispatch')
     expect(ci).toMatch(/concurrency:\s*\n\s+group: ci-\$\{\{ github\.ref \}\}\s*\n\s+cancel-in-progress: true/)
@@ -62,11 +66,24 @@ describe('release.yml', () => {
     expect(release).toContain('delete-keychain')
   })
 
+  it('builds both arches, then publishes four files from one publish job', () => {
+    for (const s of ['macos-15-intel', 'needs: build', 'scripts/check-bundle-arch.sh', '-intel.zip', 'download-artifact']) expect(release).toContain(s)
+    const publish = release.slice(release.indexOf('\n  publish:'))
+    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"', '-intel.zip"', '-intel.zip.sha256"']) expect(publish).toContain(s)
+  })
+
   it('never echoes a secret', () => {
     const echoes = release.split('\n').filter((l) => /\becho\b/.test(l) && /secrets\./.test(l))
     expect(echoes).toEqual([])
     // A secret reaches a step only through env:, never inline in a run: script.
     const inline = release.split('\n').filter((l) => /^\s+(run:|-\s+run:)/.test(l) && /secrets\./.test(l))
     expect(inline).toEqual([])
+  })
+})
+
+describe('release.sh', () => {
+  it('picks the bundle folder and zip name by arch', () => {
+    const text = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
+    for (const s of ['node -p process.arch', 'dist/mac/', '-intel.zip', 'unsupported arch']) expect(text).toContain(s)
   })
 })

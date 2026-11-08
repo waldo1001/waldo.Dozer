@@ -14,8 +14,13 @@ cd "$ROOT"
 if [ -n "${SMOKE_APP:-}" ]; then
   BUNDLE=$SMOKE_APP
 else
+  case "$(node -p process.arch)" in
+    arm64) BUNDLE_DIR=mac-arm64 ;;
+    x64) BUNDLE_DIR=mac ;;
+    *) echo "unsupported arch: $(node -p process.arch)" >&2; exit 1 ;;
+  esac
   npm run app >/dev/null 2>&1
-  BUNDLE="$ROOT/dist/mac-arm64/Claunes Agents.app"
+  BUNDLE="$ROOT/dist/$BUNDLE_DIR/Claunes Agents.app"
 fi
 APP="$BUNDLE/Contents/MacOS/Claunes Agents"
 # Own Chromium data folder: never share it with a real copy of the app that may be running.
