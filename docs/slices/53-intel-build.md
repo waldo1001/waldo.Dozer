@@ -1,20 +1,24 @@
 ---
 slice: 53
 title: Intel build
-parts: 53a, 53b
+parts: 53a, 53b, 53c
 depends: 18, 50
 owns.53a: src/main/updates/asset.ts, tests/updatesAsset.test.ts
 edits.53a: src/main/platform/bundledBinary.ts, src/main/updates/service.ts, src/main/updates/verify.ts, src/main/updates/instance.ts, tests/bundledBinary.test.ts, tests/updatesService.test.ts, tests/updatesVerify.test.ts, tests/updatesIpc.test.ts
 owns.53b: scripts/check-bundle-arch.sh, tests/checkBundleArchScript.test.ts
 edits.53b: electron-builder.yml, .github/workflows/ci.yml, .github/workflows/release.yml, scripts/release.sh, scripts/deploy.sh, scripts/smoke.sh, scripts/build-app-copy.sh, .claude/skills/claunes-release/SKILL.md, .claude/skills/claunes-deploy/SKILL.md, tests/ciWorkflow.test.ts, tests/deployScript.test.ts, tests/fakes/fakeAppBundle.ts
+owns.53c: scripts/sign-app.mjs, tests/signApp.test.ts, tests/releaseScript.test.ts
+edits.53c: .github/workflows/ci.yml, .github/workflows/release.yml, scripts/release.sh, package.json, package-lock.json, docs/ci-runner.md, tests/ciWorkflow.test.ts, .claude/skills/claunes-release/SKILL.md
 ---
 
 # Slice 53: Intel build
 
-Queued. Depends on: 18 (harness), 50 (auto-update). Decisions: 81, 82, 83, 406, 412, 413, 414; P1-P13 below. Owns:
+Queued. Depends on: 18 (harness), 50 (auto-update). Decisions: 81, 82, 83, 406, 412, 413, 414, 444-447; P1-P19 below. Owns:
 `src/main/updates/asset.ts`, `scripts/check-bundle-arch.sh` and their tests; edits listed per part.
 
-53a and 53b own disjoint files and may run in parallel (P4). The release of a version with both zips needs both landed.
+53a and 53b own disjoint files and may run in parallel (P4). The release of a version with both zips needs all three parts landed.
+53c (added 2026-11-08 after decisions 444-447 moved CI and Release to waldo's self-hosted Mac Mini) runs after 53b: it replaces P5's
+GitHub-hosted Intel runner by Gunter's Intel Mac as a self-hosted runner that never sees a secret, and has the Mac Mini sign the x64 app.
 
 ## Goal
 
@@ -54,6 +58,13 @@ on an Apple Silicon Mac, x64 on an Intel Mac, P7), moving a Rosetta-translated x
 | The Mac this spec was written on is Intel | `uname -m` → `x86_64`, `sysctl -n machdep.cpu.brand_string` → `Intel(R) Core(TM) i9-9900K` | Local builds and smokes here are x64; M1 runs here (P2). |
 | better-sqlite3 13.0.3 loads prebuilds/darwin-<arch>.node, has no build/Release *.node | node_modules/better-sqlite3/lib/darwin-x64.js:2, lib/binding.js:44 | B14 checks the prebuild (P14) |
 | The GitHub Intel runner label and the x64 output folder name are not recorded anywhere | `grep -n "intel\|mac/" docs/SDK-FACTS.md` → no match | Probe P-1 before 53b relies on them. |
+| (53c, 2026-11-08, 4f591a6) CI and Release run on `[self-hosted, claunes]`, waldo's arm64 Mac Mini, no `cache: npm` | decisions 444-446, `.github/workflows/ci.yml:23`, `release.yml:28` on origin/main | The x64 legs move to a self-hosted Intel runner (P15); the publish job may not stay on billed `macos-15`. |
+| (53c) Packaging uses the npm-installed Electron: `electronDist: node_modules/electron/dist` | decision 447, `electron-builder.yml:5` | Electron is the build host's arch: x64 must be packaged on an Intel Mac (P7 holds). |
+| (53c) `electron-builder --prepackaged <app>` only zips: it never signs or notarizes a mac app | `node_modules/app-builder-lib/out/macPackager.js:291-304` (signing lives in `doPack`, skipped when `prepackaged` is set); local run 2026-11-08: zip made, `codesign -dv` → "code object is not signed at all" | The Mac Mini signs the x64 app with `@electron/osx-sign` itself (B18). |
+| (53c) electron-builder 26.18.0 signs with `@electron/osx-sign` 1.3.3, pinned exactly; options built by its helper `buildSignOptions` | `node_modules/app-builder-lib/package.json:54`, `macPackager.js:323-364` | `scripts/sign-app.mjs` calls the same version with the same options; probe P-3 proves parity. |
+| (53c) `release.sh` signs through electron-builder, then notarizes, staples and zips with `ditto`, `xcrun notarytool`, `xcrun stapler` | `scripts/release.sh:28-54` | The x64 path reuses everything after the electron-builder line. |
+| (53c) The repo is private; a runner can only be registered with an admin token; Gunter (PunkyGP) has `WRITE` | `gh repo view --json visibility,viewerPermission` → `PRIVATE`, `WRITE`; `gh api .../actions/runners` → 404 | No fork-PR code reaches a self-hosted runner; waldo creates the registration token (M3). |
+| (53c) `actions/upload-artifact` does not keep symlinks or modes; an Electron `.app` has framework symlinks | upload-artifact README "Permission Loss" | The unsigned x64 app travels as one `ditto -c -k --keepParent` zip (B17). |
 
 ## Behaviour
 
@@ -152,6 +163,62 @@ B15. `README.md`: "Apple Silicon Mac and Node 24" becomes "a Mac (Apple Silicon 
 `.claude/skills/claunes-release/SKILL.md:39` lists all four assets. `.claude/skills/claunes-deploy/SKILL.md`: one line that `deploy.sh` picks
 the `-intel` zip on an Intel Mac (`uname -m` = `x86_64`).
 
+### 53c: self-hosted Intel runner, the Mac Mini signs x64
+
+53c supersedes the runner labels of B12 and the job layout of B13; everything else in B12-B13 (steps, arch check, artifact names, four
+assets, both or none) stays.
+
+B16. `.github/workflows/ci.yml` matrix: `{ arch: arm64, runner: [self-hosted, claunes], lipo: arm64 }` and
+`{ arch: x64, runner: [self-hosted, claunes-x64], lipo: x86_64 }` (P15, P18). The header comment gets one line under decision 444's:
+`# Slice 53c: the x64 leg runs on Gunter's Intel Mac (self-hosted runner gunter-intel-claunes, label claunes-x64; docs/ci-runner.md).`
+No step changes. Neither workflow file contains `macos-15` any more.
+
+B17. `.github/workflows/release.yml`, four jobs (workflow-level `TAG`, `concurrency`, `workflow_dispatch` unchanged):
+- `build-arm64`: `runs-on: [self-hosted, claunes]`. Today's single-arch steps for arm64: checkout the tag, setup-node (no cache), tag check,
+  `npm ci`, typecheck, test, "Import signing certificate", "Build, sign and notarize" (`scripts/release.sh "$IDENTITY"`), "Verify"
+  (`dist/mac-arm64/`, stapler, spctl, `check-bundle-arch.sh ... arm64`, `.sha256`), upload `release-arm64`, "Clean up keychain" (`if: always()`).
+- `build-x64`: `runs-on: [self-hosted, claunes-x64]`, `timeout-minutes: 60`. No secret: the job's text contains no `secrets.` and no
+  keychain step (P16). Steps: checkout the tag, setup-node, tag check, `npm ci`, typecheck, test, `scripts/build-app-copy.sh --adhoc`,
+  `APP=$(ls -d builds/*/mac/Claunes\ Agents.app)`, `scripts/check-bundle-arch.sh "$APP" x86_64`, then
+  `ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/unsigned-x64.zip"` and upload that one file as artifact `unsigned-x64`, `retention-days: 1`.
+- `sign-x64`: `needs: build-x64`, `runs-on: [self-hosted, claunes]`. Steps: checkout the tag, setup-node, tag check, `npm ci` (for
+  `@electron/osx-sign`), download artifact `unsigned-x64` to `$RUNNER_TEMP/in`, `ditto -x -k "$RUNNER_TEMP/in/unsigned-x64.zip" "$RUNNER_TEMP/in"`,
+  the same "Import signing certificate" step as `build-arm64`, then "Sign and notarize":
+  `scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Claunes Agents.app"` with the notary env exactly as `build-arm64`,
+  "Verify" for `dist/mac/` and `x86_64` (stapler, spctl, `check-bundle-arch.sh`, `.sha256` of `waldo.Claunes.Agents-$VERSION-intel.zip`),
+  upload `release-x64`, "Clean up keychain" (`if: always()`).
+- `publish`: `needs: [build-arm64, sign-x64]`, `runs-on: [self-hosted, claunes]`, otherwise unchanged from B13 (four files, both or none, P3).
+
+B18. `scripts/release.sh` gains one optional flag after the identity and optional profile:
+`scripts/release.sh "<identity>" [profile] [--prepackaged <app>]`.
+- Without `--prepackaged`: exactly today's behaviour (B9).
+- With it: `<app>` must be a folder ending in `.app`, else `no app at <path>`, exit 2. `ARCH` comes from
+  `lipo -archs "<app>/Contents/MacOS/Claunes Agents"`: `x86_64` → `x64`, `arm64` → `arm64`, anything else `unsupported arch: <lipo output>`, exit 1.
+  APP and ZIP follow B9 for that arch. It skips `npm run build` and electron-builder; `rm -rf` is not used: the target `dist/<folder>/Claunes Agents.app`
+  must not exist (`refusing: <path> exists`, exit 1); it copies with `ditto "<app>" "$APP"`, then runs
+  `node scripts/sign-app.mjs "$APP" "$IDENTITY"`, then continues at today's `codesign --verify --deep --strict` line unchanged.
+- Test switch `RELEASE_STOP_AFTER=stage` (only with `--prepackaged`): after the copy prints `staged: <APP> zip: <basename of ZIP>` and exits 0
+  before signing. The version check against `package.json` runs first in both modes.
+
+B19. New `scripts/sign-app.mjs <app> <identity>` (ESM, Node 24), exports `signOptions(app, identity)` and runs `signAsync(signOptions(...))` from
+`@electron/osx-sign` when called as a script. `signOptions` returns what electron-builder 26.18.0 passes for this repo's `mac` config
+(`hardenedRuntime: true`, `entitlements` and `entitlementsInherit` = `resources/entitlements.mac.plist`, no provisioning profile, `type: distribution`,
+`platform: darwin`), read off `app-builder-lib/out/macPackager.js` `buildSignOptions` and recorded in probe P-3: at least `app`, `identity`,
+`platform: 'darwin'`, `type: 'distribution'`, `preAutoEntitlements: false`, `identityValidation: false`, and `optionsForFile` returning
+`{ hardenedRuntime: true, entitlements: <abs path of resources/entitlements.mac.plist>, timestamp }` matching electron-builder's per-file
+result. Exit 1 with the library's message on failure. `package.json` `devDependencies` gains `"@electron/osx-sign": "1.3.3"` (the version
+electron-builder already locks; `npm install` must change no other lockfile entry than the root's devDependencies list).
+
+B20. `docs/ci-runner.md` gets a section `## Intel runner: Gunter's Mac (slice 53c)`: runner name `gunter-intel-claunes`, labels
+`self-hosted,macOS,X64,claunes-x64` (it must not carry `claunes`), directory `~/actions-runner-claunes-x64`, runs as `gunterpeeters` in his GUI
+session through the runner's own `./svc.sh install && ./svc.sh start` (a LaunchAgent, P15), registered with a token only waldo can create (step 2
+of "Register again", `--name gunter-intel-claunes --labels claunes-x64`), download `actions-runner-osx-x64-<V>.tar.gz`. Offline: jobs queue, as
+decision 446 (P17); a release then waits, and a run queued 24 hours is cancelled by GitHub, re-run with `gh workflow run release.yml -f tag=vX.Y.Z`.
+Safety line: the x64 jobs get no secret (P16); the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
+
+B21. `.claude/skills/claunes-release/SKILL.md`: one line that a release needs both runners online (`gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners`
+needs admin; otherwise look at the queued `build-x64` job) and that the x64 app is signed on the Mac Mini.
+
 ## Interfaces
 
 ```ts
@@ -175,6 +242,8 @@ export async function verifyRelease(
 ```
 scripts/check-bundle-arch.sh <app> <arm64|x86_64>      # 53b, exit 0 ok / 1 wrong or missing / 2 usage
 DEPLOY_ARCH=<arm64|x86_64> scripts/deploy.sh ...        # 53b, test switch, refused for a real --dest
+scripts/release.sh "<identity>" [profile] [--prepackaged <app>]   # 53c; RELEASE_STOP_AFTER=stage test switch
+node scripts/sign-app.mjs <app> <identity>                        # 53c; export signOptions(app, identity)
 ```
 
 ## Probes (53b, step 1, before Green)
@@ -189,6 +258,17 @@ DEPLOY_ARCH=<arm64|x86_64> scripts/deploy.sh ...        # 53b, test switch, refu
 - **P-2 x64 smoke.** The same dispatched run must pass `Smoke (launch on the fake SDK)` on the x64 job; quote its `Test copy — not your
   real app` and `Fake SDK` lines in the commit body.
 
+53c changes where P-1 and P-2 run: on the branch's PR once Gunter's runner is registered (M3), on `[self-hosted, claunes-x64]` instead of
+`macos-15-intel`. Until then the x64 job stays queued; that is expected and does not block landing 53c on the slice branch.
+
+- **P-3 (53c, step 1, on an Intel Mac, no secret) signature parity.** Download the latest arm64 release, which electron-builder signed:
+  `gh release download v0.7.4 -R waldo1001/waldo.Claunes.Agents -p 'waldo.Claunes.Agents-0.7.4.zip' -D <scratch>`, unpack with `ditto -x -k`.
+  Build an x64 copy with `scripts/build-app-copy.sh --adhoc`, sign it with `node scripts/sign-app.mjs <app> -` (ad hoc). For every Mach-O
+  file and every nested bundle in both apps, by path relative to the `.app`: `codesign -d --entitlements - --xml <f>` and the `flags=` field of
+  `codesign -dv <f>` must be equal (the identity, team and timestamp differ by design: ad hoc). Record in `docs/SDK-FACTS.md` under
+  "Intel build (slice 53c, P-3)": the `signOptions` keys electron-builder uses (from `buildSignOptions`), the compare command and its result.
+  Any difference: stop and report it with the diff; do not tune options until it matches without saying so.
+
 ## Decisions
 
 Follows 81 and 83 (release and CI shape), 82 (deploy never quits or kills), 406 and 413-414 (updates from `gh`, packaged copy only,
@@ -200,7 +280,7 @@ newer only), 412 (verification order).
 | P2 | Who checks on Intel | Gunter runs the manual check (M1) on his own Intel Mac (i9-9900K, `x86_64`, checked 2026-11-08). |
 | P3 | x64 fails during a release | The whole release fails; a tag publishes both zips or none. |
 | P4 | Parts | Two parts, in parallel: 53a app code, 53b packaging. |
-| P5 | Where CI proves x64 | A job on GitHub's Intel macOS runner in ci.yml and release.yml: tests, build, package, smoke. |
+| P5 | Where CI proves x64 | A job on GitHub's Intel macOS runner in ci.yml and release.yml: tests, build, package, smoke. **Superseded by P15** (decisions 444-446 left no billed minutes). |
 | P6 | Rosetta | The updater follows `process.arch`; a translated x64 copy stays x64. |
 | P7 | Local x64 builds | No cross-build: local scripts build the host's own arch, so an Intel Mac builds x64 natively and an Apple Silicon Mac arm64. |
 | P8 | Intel asset name | `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `.zip.sha256`. |
@@ -210,6 +290,11 @@ newer only), 412 (verification order).
 | P12 | Arch check | Yes, in CI and release, on both arches: main executable, bundled `claude`, better-sqlite3 and node-pty `.node` files. |
 | P13 | `DEPLOY_ARCH` | A test switch like `DEPLOY_TEAM_ID`, refused for a real install location (follows the rule at `deploy.sh:58-64`). |
 | P14 | better-sqlite3 in the arch check | The exact prebuild the app loads, prebuilds/darwin-<arch>.node, exactly that arch; node-pty stays on build/Release. (Gunter, 2026-11-08) |
+| P15 | Where the x64 jobs run (53c, after decision 444) | Gunter's Intel Mac as a second self-hosted runner, as user `gunterpeeters` in his GUI session, started by the runner's `svc.sh` (LaunchAgent). Accepted: jobs can read his home folder. (Gunter, 2026-11-08) |
+| P16 | Signing secrets | Never on Gunter's Mac: the x64 job builds unsigned and uploads; the Mac Mini signs, notarizes and zips the x64 app. (Gunter, 2026-11-08) Mechanism: `@electron/osx-sign` 1.3.3 with electron-builder's options, because `--prepackaged` does not sign (verified). |
+| P17 | x64 runner offline | Queue and wait, as decision 446: a PR's x64 check stays pending, a release publishes nothing until the job runs. (Gunter, 2026-11-08) |
+| P18 | Runner label | `claunes-x64`, runner name `gunter-intel-claunes`; it never carries `claunes`. (Gunter, 2026-11-08) |
+| P19 | Publish job | On `[self-hosted, claunes]` like the rest (follows decision 444; billed `macos-15` stays unused). |
 
 ## Tests (Red first)
 
@@ -253,6 +338,22 @@ in `tests/updatesService.test.ts` must fail.
 **Mutation 53b:** in `check-bundle-arch.sh` drop `node-pty` from the modules it checks. The test "fake app without node-pty's
 `build/Release/*.node` → exit 1, `missing: `" must fail (it exits 0), on either runner.
 
+### 53c
+
+- `tests/ciWorkflow.test.ts`: the 53b assertions on `macos-15-intel` become: ci.yml contains `[self-hosted, claunes]` and `[self-hosted, claunes-x64]`; neither ci.yml nor release.yml contains `macos-15`.
+- `tests/ciWorkflow.test.ts`: release.yml has jobs `build-arm64`, `build-x64`, `sign-x64`, `publish`; `build-x64` runs on `[self-hosted, claunes-x64]`, `sign-x64` and `publish` on `[self-hosted, claunes]`.
+- `tests/ciWorkflow.test.ts`: the text of job `build-x64` (from its key to the next job key) contains no `secrets.` and no `security `; it contains `build-app-copy.sh --adhoc`, `check-bundle-arch.sh`, `x86_64`, `ditto -c -k --keepParent`, `unsigned-x64`.
+- `tests/ciWorkflow.test.ts`: `sign-x64` has `needs: build-x64` and contains `ditto -x -k`, `--prepackaged`, `-intel.zip`, `Clean up keychain`; `publish` has `needs: [build-arm64, sign-x64]` and still lists all four files.
+- `tests/ciWorkflow.test.ts`: release.sh contains `--prepackaged`, `lipo -archs`, `scripts/sign-app.mjs`; the SHA-pin test covers every `uses:` line in all jobs.
+- `tests/releaseScript.test.ts`: temp copy of the repo's `scripts/release.sh`, `VERSION` and a `package.json` with the same version; a fake app whose `Contents/MacOS/Claunes Agents` is a copy of `process.execPath`; `RELEASE_STOP_AFTER=stage release.sh - --prepackaged <app>` → exit 0, stdout `staged: <root>/dist/<mac or mac-arm64 for the host>/Claunes Agents.app zip: waldo.Claunes.Agents-<v><-intel when x64>.zip`, and the staged app's executable exists.
+- `tests/releaseScript.test.ts`: `--prepackaged <missing>` → exit 2, `no app at <missing>`.
+- `tests/releaseScript.test.ts`: the staged target already exists → exit 1, `refusing: <path> exists`, the existing folder unchanged.
+- `tests/releaseScript.test.ts`: `package.json` version differs from `VERSION` → exit 1 before anything is staged.
+- `tests/signApp.test.ts`: `signOptions('/x/A.app', 'Developer ID Application: T (ABC)')` → `app`, `identity`, `platform: 'darwin'`, `type: 'distribution'`; `optionsForFile('/x/A.app/Contents/MacOS/A')` has `hardenedRuntime: true` and `entitlements` ending in `resources/entitlements.mac.plist`; the remaining keys equal the ones recorded in P-3.
+- `tests/signApp.test.ts`: importing the module does not call `signAsync` (no side effect on import).
+
+**Mutation 53c:** in `sign-app.mjs` set `hardenedRuntime: false` in `optionsForFile`. The `tests/signApp.test.ts` hardened-runtime test must fail.
+
 ## Smoke
 
 53a (on the coder's Mac, its own arch; on Gunter's Intel Mac that is x64 and also exercises B1):
@@ -269,6 +370,11 @@ Window text has `Test copy — not your real app`; Settings → Updates shows th
 - CI: probes P-1 and P-2 on the dispatched branch run; both matrix jobs green. Quote the run URL in the commit body.
 - Release is not run by the coder. `tests/deployScript.test.ts` covers deploy on both arches with `--dest` in a temp dir.
 
+53c (Intel Mac, no secret, no push of a tag): probe P-3 is the smoke for `sign-app.mjs`; then
+`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_APP="<the ad-hoc re-signed x64 app from P-3>" scripts/smoke.sh 9333` shows the banner and
+`Fake SDK`, and `scripts/check-bundle-arch.sh <that app> x86_64` passes. `npm test`, typecheck, build green. The coder never runs `release.sh`
+without `RELEASE_STOP_AFTER=stage` and never tags.
+
 ## Manual steps for waldo
 
 - **M1 (P2, after the first release with both zips).** Gunter on his Intel Mac: download `waldo.Claunes.Agents-X.Y.Z-intel.zip`
@@ -277,6 +383,9 @@ Window text has `Test copy — not your real app`; Settings → Updates shows th
   telling other Intel users about it. This replaces nothing in his own setup: a test install uses `scripts/deploy.sh --dest <scratch dir>`
   or a scratch `CLAUNES_HOME` until he decides to install into `/Applications`.
 - **M2.** After the next release, Gunter's copy in `/Applications` updates itself (the `-intel` zip) with nothing but Restart now.
+- **M3 (53c, before P-1/P-2 can run).** waldo creates a registration token
+  (`gh api -X POST repos/waldo1001/waldo.Claunes.Agents/actions/runners/registration-token --jq .token`, valid one hour) and gives it to Gunter;
+  Gunter follows `docs/ci-runner.md` "Intel runner" (B20) on his Mac. Then the PR's CI runs both legs; P-1 and P-2 are recorded from that run.
 
 ## Files
 
@@ -284,12 +393,14 @@ Window text has `Test copy — not your real app`; Settings → Updates shows th
 |---|---|---|
 | 53a | `src/main/updates/asset.ts`, `tests/updatesAsset.test.ts` | `tests/updatesIpc.test.ts` (`arch: 'arm64'` in its rig), `src/main/platform/bundledBinary.ts` (B1), `src/main/updates/service.ts` (`UpdateDeps.arch`, constructor B5, `download` B3), `src/main/updates/verify.ts` (B4), `src/main/updates/instance.ts` (pass `process.arch`, two lines), `tests/bundledBinary.test.ts`, `tests/updatesService.test.ts`, `tests/updatesVerify.test.ts` |
 | 53b | `scripts/check-bundle-arch.sh`, `tests/checkBundleArchScript.test.ts` | `electron-builder.yml` (one line), `.github/workflows/{ci,release}.yml`, `scripts/{release,deploy,smoke,build-app-copy}.sh`, `.claude/skills/claunes-{release,deploy}/SKILL.md` (one line each), `tests/ciWorkflow.test.ts`, `tests/deployScript.test.ts`, `tests/fakes/fakeAppBundle.ts` (only if the x64 fake release needs the `-intel` name) |
+| 53c | `scripts/sign-app.mjs`, `tests/signApp.test.ts`, `tests/releaseScript.test.ts` | `.github/workflows/{ci,release}.yml`, `scripts/release.sh` (B18), `package.json` + `package-lock.json` (one devDependency), `docs/ci-runner.md` (B20), `tests/ciWorkflow.test.ts`, `.claude/skills/claunes-release/SKILL.md` (B21) |
 
 Shared: `docs/SDK-FACTS.md` (53b appends P-1), `README.md` (53b, B15), `docs/slices/STATUS.md` (own row). Nothing in `src/shared` or the renderer.
 
 ## Done when
 
-Both parts: `npm test`, `npm run typecheck`, `npm run build` green; 53b also both CI matrix jobs green on the branch (P-1, P-2). README updated
+All parts: `npm test`, `npm run typecheck`, `npm run build` green; 53c also probe P-3 recorded. Both CI matrix jobs green on the PR
+(P-1, P-2) once M3 is done; that gates the merge to main, not landing 53c on the slice branch. README updated
 (B15). `STATUS.md` rows `done`. `claunes-reviewer` returned LAND for each part, then the coder lands. The first release after both parts landed
 publishes four assets (`claunes-release` checks it); M1 follows.
 
