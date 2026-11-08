@@ -60,6 +60,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [51 Sidebar action icons and active spaces](51-sidebar-action-icons.md) | 25, 30, 45; released (decisions 422-432) | `src/renderer/src/sidebarActions/**`, `tests/{sidebarActions,sidebarActionsView}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [52 Pinned prompt](52-pinned-prompt.md) | 07, 17c, 43; released (decisions 433-443) | `src/renderer/src/chat/{pinnedTurns.ts,PinnedPrompt.tsx}`, `tests/{chatPinnedPrompt,chatPinnedPromptView}.test.ts`; edits `chat/MessageList.tsx`, `chat/chat.css`; renderer only |
 | now | [54 Copy path of a space](54-copy-space-path.md) | 48, 51; released (decisions 467-472) | `src/renderer/src/spaces/CopyPathItem.tsx`, `tests/spacesCopyPath.test.ts`; edits `spaces/SpacesSection.tsx` |
+| now | [55 iFacto theme](55-ifacto-theme.md) | 37; released (decisions 473-484) | `src/renderer/src/theme/ifacto/**`, `tests/themeIfacto.test.ts`; edits `shared/themes.ts`, `theme/{runtime.ts,ThemeCard.tsx}`, `shell/Layout.tsx`, `env.d.ts`, three theme tests; renderer and shared only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
