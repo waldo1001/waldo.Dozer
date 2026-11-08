@@ -1,0 +1,15 @@
+/* Slice 55 (decisions 473-484): the iFacto theme. No colour literal here: tests/themeCss.test.ts. Poppins is bundled (decision 473). */
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 400; font-display: block; src: url('./fonts/Poppins-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Poppins'; font-style: italic; font-weight: 400; font-display: block; src: url('./fonts/Poppins-Italic.ttf') format('truetype'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 500; font-display: block; src: url('./fonts/Poppins-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 600; font-display: block; src: url('./fonts/Poppins-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 700; font-display: block; src: url('./fonts/Poppins-Bold.ttf') format('truetype'); }
+
+html[data-theme='ifacto'] .button { border-radius: 999px; font-weight: 500; }
+html[data-theme='ifacto'] .button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); }
+
+.sidebar-logo { display: none; }
+html[data-theme='ifacto'] .sidebar > .drag-strip { display: flex; align-items: center; justify-content: flex-end; padding-right: 12px; }
+html[data-theme='ifacto'] .sidebar-logo { display: block; height: 18px; width: auto; pointer-events: none; }
+
+.theme-logo { display: block; height: 18px; width: auto; }

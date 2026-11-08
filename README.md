@@ -342,11 +342,11 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
-## Themes (slices 37a, 37b and 37c, decisions 205-237 and 250-252)
+## Themes (slices 37a, 37b, 37c and 55, decisions 205-237, 250-252 and 473-484)
 
 Settings → Theme (the first card) changes the whole app at once, with no restart: colours, the code highlighting, the terminal (live, also in
-an open Terminal tab) and the right panel. Thirteen themes: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
-and **Claude** (the earlier warm look, with a serif for Claude's replies; follows macOS), then (37b) **High contrast** (7:1, follows macOS),
+an open Terminal tab) and the right panel. Fourteen themes: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
+and **Claude** (the earlier warm look, with a serif for Claude's replies; follows macOS), then (slice 55) **iFacto** (the look of ifacto.be, with Poppins and the iFacto logo: near-black, green `#3baf5a`, pill buttons, the wordmark in the sidebar's top strip and on its tile; dark only), then (37b) **High contrast** (7:1, follows macOS),
 **Night shift**, **Solarized Light** and **Dark**, **Nord**, **Dracula**, and three character themes with a monospace interface:
 **The Matrix** (green on black), **Terminal from the 80's** (amber on black, faint scanlines over the whole window) and **Terminal from
 tomorrow** (cyan glass on navy). The character themes add a soft glow on headings, the sidebar and primary buttons, never on chat text
@@ -359,6 +359,10 @@ Settings → Theme → "Theme animations" is off, when macOS Reduce motion is on
 window background has the theme's colour from the first frame. Try it: Settings → Theme, click a tile; with the fake SDK open a session, the
 panel's Files tab and a code file, and switch themes. The palettes are in `src/shared/themes.ts`, and `tests/themeContrast.test.ts` keeps every
 text colour at 4.5:1 or better (7:1 for High contrast).
+
+iFacto: the look of ifacto.be, with Poppins and the iFacto logo (`src/renderer/src/theme/ifacto/`; Poppins and the logo are files inside the app, nothing is loaded from the web).
+The iFacto name and logo are trademarks of iFacto, not covered by the MIT licence.
+Poppins: SIL Open Font License 1.1, see fonts/OFL.txt.
 
 ## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
 

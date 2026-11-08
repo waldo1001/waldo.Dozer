@@ -1,5 +1,6 @@
 import './effects.css'
 import './motion.css'
+import './ifacto/ifacto.css'
 import type { AppSettings } from '../../../shared/contracts'
 import { startMotionGate } from './motion'
 import { DEFAULT_THEME, PALETTES, isThemeId, paletteVars, resolvePalette, themeFromSearch, type Palette, type ThemeId } from '../../../shared/themes'

@@ -49,9 +49,9 @@ describe('theme contrast (slice 37a/37b B4)', () => {
     expect(contrast('#ad4b29', '#faf9f5')).toBeGreaterThan(5.2)
   })
 
-  it('37b: all 14 palettes are covered, 7:1 for both high-contrast ones and 4.5:1 for the rest', () => {
+  it('37b: all 15 palettes are covered, 7:1 for both high-contrast ones and 4.5:1 for the rest', () => {
     expect(Object.keys(PALETTES).sort()).toEqual(
-      ['light', 'dark', 'claudeLight', 'claudeDark', 'highContrastLight', 'highContrastDark', 'nightShift', 'solarizedLight', 'solarizedDark', 'nord', 'dracula', 'matrix', 'eighties', 'tomorrow'].sort()
+      ['light', 'dark', 'claudeLight', 'claudeDark', 'highContrastLight', 'highContrastDark', 'nightShift', 'solarizedLight', 'solarizedDark', 'nord', 'dracula', 'matrix', 'eighties', 'tomorrow', 'ifacto'].sort()
     )
     expect(floorOf('highContrastLight')).toBe(7)
     expect(floorOf('highContrastDark')).toBe(7)

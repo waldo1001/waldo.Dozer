@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { IfactoLogo } from './ifacto/IfactoLogo'
 import { THEMES, resolvePalette, type ThemeId } from '../../../shared/themes'
 
 export interface ThemeCardViewProps {
@@ -37,11 +38,11 @@ export function ThemeCardView({ theme, systemDark, ready, error, animations, ani
             '--t-font': p.fontUi
           } as React.CSSProperties
           return (
-            <button key={t.id} className="theme-tile" type="button" aria-pressed={theme === t.id} disabled={!ready} style={style} onClick={() => onSelect(t.id)}>
+            <button key={t.id} className="theme-tile" type="button" aria-pressed={theme === t.id} aria-label={t.id === 'ifacto' ? t.name : undefined} disabled={!ready} style={style} onClick={() => onSelect(t.id)}>
               <span className="theme-strip" aria-hidden />
               <span className="theme-body">
                 <span className="theme-name">
-                  {t.name}
+                  {t.id === 'ifacto' ? <IfactoLogo className="theme-logo" alt="" /> : t.name}
                   {theme === t.id && <span aria-hidden> ✓</span>}
                 </span>
                 {t.id === 'system' && <span className="theme-sub">Follows macOS</span>}
