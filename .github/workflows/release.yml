@@ -4,6 +4,8 @@ name: Release
 # Re-run for an existing tag: gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=v0.1.0 (assets are replaced).
 # Secrets: MACOS_CERT_P12, MACOS_CERT_PASSWORD, and NOTARY_KEY_P8 + NOTARY_KEY_ID + NOTARY_ISSUER
 # or NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD.
+# Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The signing
+# keychain is a temporary one in RUNNER_TEMP, deleted by the last step even when a step fails.
 
 on:
   push:
@@ -23,7 +25,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: [self-hosted, claunes]
     timeout-minutes: 60
     env:
       TAG: ${{ inputs.tag || github.ref_name }}

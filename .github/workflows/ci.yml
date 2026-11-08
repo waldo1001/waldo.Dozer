@@ -1,7 +1,9 @@
 name: CI
 
 # Decision 83: typecheck, test, build, then package an ad-hoc bundle, check it, launch it once on the fake SDK and keep it
-# as an unsigned artifact. Nothing here signs with a real identity or touches a secret; a runner has no running app to protect.
+# as an unsigned artifact. Nothing here signs with a real identity or touches a secret.
+# Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
+# launches the test copy in waldo's GUI session there, on a scratch CLAUNES_HOME, and stops only its own pid.
 
 on:
   push:
@@ -18,7 +20,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: [self-hosted, claunes]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
