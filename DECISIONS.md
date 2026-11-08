@@ -643,3 +643,19 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 419 | Update numbers (slice 50, P14) | 60 s first check, 6 h interval, 30 s lookup, 15 min download, 120 s helper wait, one staged version. | Fast start, fair network chance, no half install. | waldo, 2026-11-07 |
 | 420 | Update details (slice 50, P15) | The updater's own download folder and last-result.json are hard-deleted under the rule of 87; CLAUNES_UPDATE_* test switches only in a test copy and never for /Applications; gh gets a minimal environment with no token variable; its error is cut to 200 characters. | Proposed by the spec session, accepted with the release. | waldo, 2026-11-07 |
 | 421 | Updates card place (slice 50, P16) | After the Keep Mac awake card in Settings. | Proposed by the spec session, accepted with the release. | waldo, 2026-11-07 |
+
+## Sidebar action icons and active spaces (slice 51; waldo, 2026-11-08)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 422 | Action icons (slice 51, P1) | New session = a terminal window with `>_` and a plus badge; New chat = a speech bubble with a plus. Inline SVG (`sidebarActions/ActionIcon.tsx`), no icon library. | Code versus talk: the two cannot be confused; no new dependency. | waldo, 2026-11-08 |
+| 423 | Icon placement (slice 51, P2) | The bottom bar ("New session ⌘N", "New chat ⌘⇧N") is removed. The session icon goes in the Spaces header, the Chats header's "+" becomes the chat icon. Tooltips "New session (⌘N)", "New chat (⌘⇧N)". Shortcuts unchanged. | Each action sits next to the list it adds to; no new row. | waldo, 2026-11-08 |
+| 424 | Profiles row actions (slice 51, P3) | Both icons on a Profiles row, shown on hover, keyboard focus or when the row is selected: session preselects the profile, chat preselects the profile's account. The auth badge stays visible. | Start from a profile in one click without cluttering the list. | waldo, 2026-11-08 |
+| 425 | Unstartable profiles (slice 51, P4) | A profile without a live account, or whose account is `needs_login` or `error`, shows no row icons. | The badge already says why. | waldo, 2026-11-08 |
+| 426 | Active spaces only (slice 51, P5; refines 77) | The Spaces list shows only spaces with an open session; every other visible space under "Show all (n more)". Replaces decision 77's "15 most recent". The name filter and the account/profile filter still search every space. | waldo: only the active spaces, the rest under "Show all". | waldo, 2026-11-08 |
+| 427 | Selected space stays listed (slice 51, P6) | The space being looked at (its workspace, or one of its sessions open) stays in the collapsed list, after the active ones. | The sidebar highlight never points at nothing. | waldo, 2026-11-08 |
+| 428 | Show all state (slice 51, P7) | "Show all" holds until "Show fewer" or a restart; component state, not stored. | As decision 103 P5. | waldo, 2026-11-08 |
+| 429 | Per-space button (slice 51, P8) | The "+" on each space header becomes the session icon; the Accounts rows get no icons. | One action, one look. | waldo, 2026-11-08 |
+| 430 | Empty Spaces list (slice 51, P9) | With no active and no selected space the collapsed list shows "No open sessions." above the "Show all" link. | Says why the list is empty. | waldo, 2026-11-08 |
+| 431 | Row labels (slice 51, P10) | "New session with <profile name>", "New chat on <account label>". | A chat runs on the account, not the profile's setup. | waldo, 2026-11-08 |
+| 432 | One part (slice 51, P11) | Slice 51 is one part. | Small renderer-only change, one review, one land. | waldo, 2026-11-08 |

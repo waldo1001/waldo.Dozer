@@ -57,6 +57,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [48 Session links](48-session-links.md) | 22, 45; released (decisions 366-389) | 48a then 48b: `src/shared/sessionLinks.ts`, `src/main/sessionLinks/**`, migration 9, `src/renderer/src/sessionLinks/**`, `scripts/probe-session-links.ts`; see the spec's frontmatter for one-concern edits |
 | now | [50 Auto-update](50-auto-update.md) | 18b, 46; released (decisions 406-421) | 50a then 50b: `src/main/updates/**`, `src/main/ipc/updates.ts`, `src/renderer/src/updates/**`, `scripts/probe-detached-helper.mjs`; see the spec's frontmatter for one-concern edits |
 | now | [49 Usage on the account and profile screens](49-account-usage.md) | 27, 33; released (decisions 390-405); M1 probe not blocking | 49a then 49b: `src/main/usage/usageRun.ts`, `scripts/probe-usage-noprompt.ts`, `src/renderer/src/usage/{UsageCard.tsx,usageCard.ts,useUsageStatus.ts}`; see the spec's frontmatter for one-concern edits |
+| now | [51 Sidebar action icons and active spaces](51-sidebar-action-icons.md) | 25, 30, 45; released (decisions 422-432) | `src/renderer/src/sidebarActions/**`, `tests/{sidebarActions,sidebarActionsView}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
