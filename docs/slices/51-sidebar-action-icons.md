@@ -207,8 +207,8 @@ S2=$(E "window.claunes.sessions.start({profileId: '$P', projectPath: '$CLAUNES_H
 E "window.claunes.sessions.markDone('$S2').then(() => new Promise(r => setTimeout(r, 1500))).then(() => [...document.querySelectorAll('.sp-title')].map(e => e.textContent))"   # ["a"]: b has no open session
 E "[...document.querySelectorAll('.sp-link')].map(b => b.textContent)"                                       # ["Show all (1 more)"]
 E "[...document.querySelectorAll('.sp-link')][0].click(); $W.then(() => [[...document.querySelectorAll('.sp-title')].map(e => e.textContent), [...document.querySelectorAll('.sp-link')].map(b => b.textContent)])"   # [["a","b"],["Show fewer"]]
-E "[...document.querySelectorAll('.sp-name')].find(n => n.textContent === 'b').click(); $W.then(() => { [...document.querySelectorAll('.sp-link')].find(b => b.textContent === 'Show fewer').click(); return $W }).then(() => [...document.querySelectorAll('.sp-title')].map(e => e.textContent))"   # ["a","b"]: b is selected, so it stays
-E "window.claunes.sessions.markDone('$S1').then(() => { document.querySelector('.footer-row').click(); return new Promise(r => setTimeout(r, 1500)) }).then(() => [document.body.innerText.includes('No open sessions.'), [...document.querySelectorAll('.sp-link')].map(b => b.textContent)])"
+E "[...document.querySelectorAll('.sp-name')].find(n => n.textContent === 'b').click(); $W.then(() => [[...document.querySelectorAll('.sp-title')].map(e => e.textContent), [...document.querySelectorAll('.sp-link')].map(b => b.textContent)])"   # [["a","b"],[]]: b is selected and a is open, so nothing is out of view and "Show fewer" is correctly absent
+E "window.claunes.sessions.markDone('$S1').then(() => { document.querySelector('.footer-row').click(); return new Promise(r => setTimeout(r, 1500)) }).then(() => { [...document.querySelectorAll('.sp-link')].find(b => b.textContent === 'Show fewer').click(); return $W }).then(() => [document.body.innerText.includes('No open sessions.'), [...document.querySelectorAll('.sp-link')].map(b => b.textContent)])"
 #   [true,["Show all (2 more)"]]: Settings is selected (no space kept), nothing is open
 ```
 
