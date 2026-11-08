@@ -28,8 +28,13 @@ describe('ci.yml', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
   })
 
-  it('builds a matrix over arm64 and the Intel runner, checks the arch and names artifacts by arch', () => {
-    for (const s of ['macos-15-intel', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh', 'unsigned-${{ matrix.arch }}']) expect(ci).toContain(s)
+  it('builds a matrix over the self-hosted arm64 and Intel runners, checks the arch and names artifacts by arch', () => {
+    for (const s of ['[self-hosted, claunes]', '[self-hosted, claunes-x64]', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh', 'unsigned-${{ matrix.arch }}']) expect(ci).toContain(s)
+  })
+
+  it('uses no GitHub-hosted macOS runner in either workflow', () => {
+    expect(code(ci)).not.toContain('macos-15')
+    expect(code(release)).not.toContain('macos-15')
   })
 
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {
@@ -66,10 +71,37 @@ describe('release.yml', () => {
     expect(release).toContain('delete-keychain')
   })
 
-  it('builds both arches, then publishes four files from one publish job', () => {
-    for (const s of ['macos-15-intel', 'needs: build', 'scripts/check-bundle-arch.sh', '-intel.zip', 'download-artifact']) expect(release).toContain(s)
-    const publish = release.slice(release.indexOf('\n  publish:'))
-    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"', '-intel.zip"', '-intel.zip.sha256"']) expect(publish).toContain(s)
+  /** The text of one job: from its key to the next job key (or the end). */
+  const job = (name: string): string => {
+    const start = release.indexOf(`\n  ${name}:`)
+    expect(start, name).toBeGreaterThan(-1)
+    const rest = release.slice(start + 1)
+    const next = rest.slice(1).search(/\n  [a-z0-9-]+:\n/)
+    return next < 0 ? rest : rest.slice(0, next + 1)
+  }
+
+  it('has the four jobs on the right runners', () => {
+    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish']) expect(release).toContain(`\n  ${n}:`)
+    expect(job('build-arm64')).toContain('runs-on: [self-hosted, claunes]')
+    expect(job('build-x64')).toContain('runs-on: [self-hosted, claunes-x64]')
+    expect(job('sign-x64')).toContain('runs-on: [self-hosted, claunes]')
+    expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
+  })
+
+  it('build-x64 gets no secret and no keychain, builds ad hoc and uploads one unsigned zip', () => {
+    const t = job('build-x64')
+    expect(t).not.toContain('secrets.')
+    expect(t).not.toContain('security ')
+    for (const s of ['build-app-copy.sh --adhoc', 'check-bundle-arch.sh', 'x86_64', 'ditto -c -k --keepParent', 'unsigned-x64']) expect(t).toContain(s)
+  })
+
+  it('sign-x64 signs the downloaded app on the signing runner; publish waits for both and lists four files', () => {
+    const t = job('sign-x64')
+    expect(t).toContain('needs: build-x64')
+    for (const s of ['ditto -x -k', '--prepackaged', '-intel.zip', 'Clean up keychain', 'download-artifact']) expect(t).toContain(s)
+    const p = job('publish')
+    expect(p).toContain('needs: [build-arm64, sign-x64]')
+    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"', '-intel.zip"', '-intel.zip.sha256"']) expect(p).toContain(s)
   })
 
   it('never echoes a secret', () => {
@@ -85,5 +117,10 @@ describe('release.sh', () => {
   it('picks the bundle folder and zip name by arch', () => {
     const text = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
     for (const s of ['node -p process.arch', 'dist/mac/', '-intel.zip', 'unsupported arch']) expect(text).toContain(s)
+  })
+
+  it('can sign a prepackaged app', () => {
+    const text = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
+    for (const s of ['--prepackaged', 'lipo -archs', 'scripts/sign-app.mjs']) expect(text).toContain(s)
   })
 })

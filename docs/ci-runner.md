@@ -32,6 +32,27 @@ From anywhere: `gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners --jq
 
 Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner && pm2 save`.
 
+## Intel runner: Gunter's Mac (slice 53c)
+
+The x64 legs of `ci.yml` and `release.yml` run on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
+build host's arch, so x64 needs an Intel Mac).
+
+| What | Value |
+|---|---|
+| Runner name / labels | `gunter-intel-claunes` / `self-hosted,macOS,X64,claunes-x64`; it must not carry `claunes` |
+| Directory | `~/actions-runner-claunes-x64` |
+| Process | as `gunterpeeters` in his GUI session through the runner's own `./svc.sh install && ./svc.sh start` (a LaunchAgent) |
+| Download | `actions-runner-osx-x64-<V>.tar.gz` from github.com/actions/runner releases |
+
+Register with a token only waldo can create (step 2 of "Register again"), with `--name gunter-intel-claunes --labels claunes-x64`.
+Jobs there can read Gunter's home folder (accepted). The x64 jobs get no secret: `build-x64` builds an unsigned app and uploads it,
+the Mac Mini signs, notarizes and publishes it.
+
+Offline: jobs queue, as decision 446 says. A PR's x64 check stays pending and a release waits; GitHub cancels a run queued 24 hours,
+re-run it with `gh workflow run release.yml -f tag=vX.Y.Z`.
+
+Safety: the x64 jobs get no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
+
 ## Mac Mini down for long
 
 Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in both workflows.

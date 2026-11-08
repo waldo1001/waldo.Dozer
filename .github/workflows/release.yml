@@ -6,6 +6,8 @@ name: Release
 # or NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The signing
 # keychain is a temporary one in RUNNER_TEMP, deleted by the last step even when a step fails.
+# Slice 53c: the x64 app is built unsigned on Gunter's Intel Mac (self-hosted, label claunes-x64, no secret; docs/ci-runner.md) and
+# signed, notarized and published on the Mac Mini. A tag publishes both zips or none; an offline runner means the job waits.
 
 on:
   push:
@@ -26,16 +28,9 @@ permissions:
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
-# One build job per arch (a tag publishes both zips or none), then one publish job.
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: [self-hosted, claunes], lipo: arm64 }
-          - { arch: x64, runner: [self-hosted, claunes-x64], lipo: x86_64 }
-    runs-on: ${{ matrix.runner }}
+  build-arm64:
+    runs-on: [self-hosted, claunes]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,22 +103,157 @@ jobs:
 
       - name: Verify
         run: |
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            APP="dist/mac-arm64/Claunes Agents.app"
-            ZIP="waldo.Claunes.Agents-$VERSION.zip"
-          else
-            APP="dist/mac/Claunes Agents.app"
-            ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
-          fi
+          APP="dist/mac-arm64/Claunes Agents.app"
+          ZIP="waldo.Claunes.Agents-$VERSION.zip"
           xcrun stapler validate "$APP"
           spctl -a -vv -t exec "$APP"
-          scripts/check-bundle-arch.sh "$APP" ${{ matrix.lipo }}
+          scripts/check-bundle-arch.sh "$APP" arm64
           cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ matrix.arch }}
+          name: release-arm64
+          path: |
+            dist/${{ env.ZIP }}
+            dist/${{ env.ZIP }}.sha256
+          retention-days: 1
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  build-x64:
+    # Gunter's Intel Mac. No secret and no keychain here (slice 53c, P16): it builds, checks and uploads an unsigned app.
+    runs-on: [self-hosted, claunes-x64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          # No cache: npm. The self-hosted runner keeps ~/.npm on its own disk; uploading it to the Actions cache hung a job.
+
+      - name: Check tag matches VERSION
+        run: |
+          VERSION=$(cat VERSION)
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match VERSION $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build the unsigned x64 app
+        run: |
+          scripts/build-app-copy.sh --adhoc
+          APP=$(ls -d builds/*/mac/Claunes\ Agents.app)
+          scripts/check-bundle-arch.sh "$APP" x86_64
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/unsigned-x64.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-x64
+          path: ${{ runner.temp }}/unsigned-x64.zip
+          retention-days: 1
+
+  sign-x64:
+    # The Mac Mini signs, notarizes and zips the x64 app (electron-builder --prepackaged never signs; scripts/sign-app.mjs does).
+    needs: build-x64
+    runs-on: [self-hosted, claunes]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          # No cache: npm. The self-hosted runner keeps ~/.npm on its own disk; uploading it to the Actions cache hung a job.
+
+      - name: Check tag matches VERSION
+        run: |
+          VERSION=$(cat VERSION)
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match VERSION $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-x64
+          path: ${{ runner.temp }}/in
+
+      - name: Unpack the unsigned app
+        run: ditto -x -k "$RUNNER_TEMP/in/unsigned-x64.zip" "$RUNNER_TEMP/in"
+
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          [ -n "$MACOS_CERT_P12" ] || { echo "::error::MACOS_CERT_P12 is not set; refusing to publish unsigned"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          # The Mac Mini has no Xcode, so Apple's Developer ID intermediates are not installed and find-identity -v finds no
+          # valid identity. Import them, pinned by hash, into this temporary keychain only.
+          for CA in DeveloperIDG2CA.cer:f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a \
+                    DeveloperIDCA.cer:7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f; do
+            F="${CA%%:*}"; H="${CA##*:}"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
+            echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
+            security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert
+            rm "$RUNNER_TEMP/$F"
+          done
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Sign and notarize
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          if [ -n "$NOTARY_KEY_P8" ]; then
+            export NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
+            echo "$NOTARY_KEY_P8" | base64 --decode > "$NOTARY_KEY_PATH"
+          elif [ -z "$NOTARY_APPLE_ID" ]; then
+            echo "::error::no notarization secrets set"
+            exit 1
+          fi
+          scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Claunes Agents.app"
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Verify
+        run: |
+          APP="dist/mac/Claunes Agents.app"
+          ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          xcrun stapler validate "$APP"
+          spctl -a -vv -t exec "$APP"
+          scripts/check-bundle-arch.sh "$APP" x86_64
+          cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-x64
           path: |
             dist/${{ env.ZIP }}
             dist/${{ env.ZIP }}.sha256
@@ -136,8 +266,8 @@ jobs:
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
 
   publish:
-    needs: build
-    runs-on: macos-15
+    needs: [build-arm64, sign-x64]
+    runs-on: [self-hosted, claunes]
     timeout-minutes: 15
     permissions:
       contents: write

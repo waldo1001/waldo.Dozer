@@ -1,17 +1,44 @@
 #!/bin/zsh
 # Signs Claunes Agents with a Developer ID, notarizes it and produces a zip.
 #
-#   scripts/release.sh "Developer ID Application: Name (TEAMID)" [notarytool-keychain-profile]
+#   scripts/release.sh "Developer ID Application: Name (TEAMID)" [notarytool-keychain-profile] [--prepackaged <app>]
+#
+# --prepackaged <app> (slice 53c): sign an already packaged, unsigned app (the x64 app built on another Mac) instead of
+# building here; the arch comes from the app's executable. RELEASE_STOP_AFTER=stage (test switch, only with --prepackaged)
+# stops after copying the app into dist/.
 #
 # Without a keychain profile, notarization credentials can come from the environment (used by CI):
 #   NOTARY_KEY_PATH + NOTARY_KEY_ID + NOTARY_ISSUER        App Store Connect API key (.p8)
 #   NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD     Apple ID with an app-specific password
 set -euo pipefail
 IDENTITY=${1:?signing identity required}
-PROFILE=${2:-}
+shift
+PROFILE=""
+PREPACKAGED=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prepackaged) PREPACKAGED=${2:?--prepackaged needs an app}; shift 2 ;;
+    *) PROFILE=$1; shift ;;
+  esac
+done
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(cat "$ROOT/VERSION")
-ARCH=$(node -p process.arch)
+cd "$ROOT"
+
+[ "$(node -p "require('./package.json').version")" = "$VERSION" ] || { echo "package.json version differs from VERSION"; exit 1; }
+
+if [ -n "$PREPACKAGED" ]; then
+  case "$PREPACKAGED" in *.app) ;; *) echo "no app at $PREPACKAGED"; exit 2 ;; esac
+  [ -d "$PREPACKAGED" ] || { echo "no app at $PREPACKAGED"; exit 2; }
+  LIPO=$(lipo -archs "$PREPACKAGED/Contents/MacOS/Claunes Agents")
+  case "$LIPO" in
+    x86_64) ARCH=x64 ;;
+    arm64) ARCH=arm64 ;;
+    *) echo "unsupported arch: $LIPO"; exit 1 ;;
+  esac
+else
+  ARCH=$(node -p process.arch)
+fi
 case "$ARCH" in
   arm64)
     APP="$ROOT/dist/mac-arm64/Claunes Agents.app"
@@ -21,12 +48,20 @@ case "$ARCH" in
     ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION-intel.zip" ;;
   *) echo "unsupported arch: $ARCH"; exit 1 ;;
 esac
-cd "$ROOT"
 
-[ "$(node -p "require('./package.json').version")" = "$VERSION" ] || { echo "package.json version differs from VERSION"; exit 1; }
-
-npm run build
-CSC_NAME="${IDENTITY#Developer ID Application: }" npx electron-builder --mac dir --publish never
+if [ -n "$PREPACKAGED" ]; then
+  [ ! -e "$APP" ] || { echo "refusing: $APP exists"; exit 1; }
+  mkdir -p "$(dirname "$APP")"
+  ditto "$PREPACKAGED" "$APP"
+  if [ "${RELEASE_STOP_AFTER:-}" = "stage" ]; then
+    echo "staged: $APP zip: $(basename "$ZIP")"
+    exit 0
+  fi
+  node scripts/sign-app.mjs "$APP" "$IDENTITY"
+else
+  npm run build
+  CSC_NAME="${IDENTITY#Developer ID Application: }" npx electron-builder --mac dir --publish never
+fi
 
 codesign --verify --deep --strict --verbose=2 "$APP"
 rm -f "$ZIP"

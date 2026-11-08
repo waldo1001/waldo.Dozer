@@ -34,6 +34,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 - `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + VERSION; the workflow checks).
 - Find the run: `gh run list -R waldo1001/waldo.Claunes.Agents -w Release -L 1`, then
   `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status` (a few minutes; notarization dominates).
+- A release needs both runners online (`gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners` needs admin; otherwise look at the queued `build-x64` job); the x64 app is built unsigned on Gunter's Intel Mac and signed on the Mac Mini.
 
 ## 4. Verify
 - `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists four assets: `waldo.Claunes.Agents-X.Y.Z.zip`, `.zip.sha256`, `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `-intel.zip.sha256`.
