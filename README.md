@@ -260,6 +260,7 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
   alone. Useful in a folder where you alternate between accounts.
 - **...** (or right-click) hides a space; **Hidden spaces** at the bottom brings it back. Hiding deletes nothing, and starting a
   session in a hidden folder shows it again.
+- **...** (or right-click) > **Copy path** puts the space's full folder path on the clipboard; the item reads `Copied` and the menu closes (slice 54).
 - Only spaces with an open session show (plus the one you are looking at), the rest sits under **Show all (n more)** until **Show fewer** or a restart; the filter field at the top searches all folders by name. New session and New chat are small icons in the Spaces and Chats headers (the bottom buttons are gone; ⌘N and ⌘⇧N are unchanged) and appear on hover of a Profiles row that can start (slice 51).
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
