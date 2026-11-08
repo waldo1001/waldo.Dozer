@@ -52,6 +52,7 @@ on an Apple Silicon Mac, x64 on an Intel Mac, P7), moving a Rosetta-translated x
 | Coders push their branch before review | `.claude/agents/claunes-coder.md:20-21` | 53b can dispatch CI on its branch: `gh workflow run ci.yml --ref <branch>` (probe P-1). |
 | The release skill lists the expected assets | `.claude/skills/claunes-release/SKILL.md:39` | 53b adds the `-intel` pair. |
 | The Mac this spec was written on is Intel | `uname -m` → `x86_64`, `sysctl -n machdep.cpu.brand_string` → `Intel(R) Core(TM) i9-9900K` | Local builds and smokes here are x64; M1 runs here (P2). |
+| better-sqlite3 13.0.3 loads prebuilds/darwin-<arch>.node, has no build/Release *.node | node_modules/better-sqlite3/lib/darwin-x64.js:2, lib/binding.js:44 | B14 checks the prebuild (P14) |
 | The GitHub Intel runner label and the x64 output folder name are not recorded anywhere | `grep -n "intel\|mac/" docs/SDK-FACTS.md` → no match | Probe P-1 before 53b relies on them. |
 
 ## Behaviour
@@ -138,9 +139,11 @@ B14. New `scripts/check-bundle-arch.sh <app> <arm64|x86_64>` (zsh, `set -euo pip
 - Usage error (missing args or second arg not `arm64`/`x86_64`): `usage: scripts/check-bundle-arch.sh <app> <arm64|x86_64>`, exit 2.
 - Package name for the CLI: `arm64` → `claude-agent-sdk-darwin-arm64`, `x86_64` → `claude-agent-sdk-darwin-x64`.
 - Exactly-one-arch files: `<app>/Contents/MacOS/Claunes Agents` and
-  `<app>/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/<package>/claude`. `lipo -archs` must print exactly the wanted arch.
-- Includes-the-arch files: every `*.node` under `<app>/Contents/Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/` and
-  `.../node-pty/build/Release/`; at least one per module. `lipo -archs` output must contain the wanted arch as a word.
+  `<app>/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/<package>/claude`, and
+  `<app>/Contents/Resources/app.asar.unpacked/node_modules/better-sqlite3/prebuilds/darwin-arm64.node` (arm64) or `.../prebuilds/darwin-x64.node`
+  (x86_64), the file `lib/darwin-<arch>.js:2` loads (P14). `lipo -archs` must print exactly the wanted arch.
+- Includes-the-arch files: every `*.node` under `<app>/Contents/Resources/app.asar.unpacked/node_modules/node-pty/build/Release/`;
+  at least one. `lipo -archs` output must contain the wanted arch as a word.
 - A missing file or a module folder with no `*.node`: `missing: <path>`, exit 1. A wrong arch: `wrong arch: <path> has '<lipo output>', want <arch>`, exit 1.
   It checks every file and reports every failure before exiting 1.
 - All good: `arch ok: <arch> (<n> files)`, exit 0.
@@ -179,7 +182,7 @@ DEPLOY_ARCH=<arm64|x86_64> scripts/deploy.sh ...        # 53b, test switch, refu
 - **P-1 Intel runner and x64 folder.** Push the branch with only the B12 matrix plus a temporary step `uname -m; ls dist builds/*` and
   dispatch it: `gh workflow run ci.yml --ref <branch>`, then `gh run watch` and `gh run view --log`. Record in `docs/SDK-FACTS.md` under
   "Intel build (slice 53b, P-1)": the runner label that started (`macos-15-intel`), `uname -m` = `x86_64`, the electron-builder output folder
-  for x64 (`mac`), and whether `node-pty/build/Release/pty.node` and `better-sqlite3/build/Release/better_sqlite3.node` exist in the x64
+  for x64 (`mac`), and whether `node-pty/build/Release/pty.node` and `better-sqlite3/prebuilds/darwin-x64.node` exist in the x64
   bundle. Remove the temporary step. If the label is refused, or the folder is not `mac`, or a `build/Release` folder is missing: stop and
   report it to waldo with the evidence; do not pick another label or folder yourself. On an Intel Mac the coder may record the folder name
   and the `build/Release` facts from a local `scripts/build-app-copy.sh --adhoc` as well; the runner label still needs the CI run.
@@ -206,6 +209,7 @@ newer only), 412 (verification order).
 | P11 | Install path on Intel | First install from the release zip or `scripts/deploy.sh`; then the in-app updater, by arch. |
 | P12 | Arch check | Yes, in CI and release, on both arches: main executable, bundled `claude`, better-sqlite3 and node-pty `.node` files. |
 | P13 | `DEPLOY_ARCH` | A test switch like `DEPLOY_TEAM_ID`, refused for a real install location (follows the rule at `deploy.sh:58-64`). |
+| P14 | better-sqlite3 in the arch check | The exact prebuild the app loads, prebuilds/darwin-<arch>.node, exactly that arch; node-pty stays on build/Release. (Gunter, 2026-11-08) |
 
 ## Tests (Red first)
 
@@ -231,7 +235,7 @@ in `tests/updatesService.test.ts` must fail.
 
 ### 53b
 
-- `tests/checkBundleArchScript.test.ts`: helper builds a fake app in a temp dir: `Contents/MacOS/Claunes Agents`, the CLI at the package path for the host, and one `*.node` in each `build/Release/`, all copies of `process.execPath` (single-arch, the host's). Run with the host's lipo arch (`process.arch === 'arm64' ? 'arm64' : 'x86_64'`) → exit 0, stdout `arch ok: <arch> (4 files)`.
+- `tests/checkBundleArchScript.test.ts`: helper builds a fake app in a temp dir: `Contents/MacOS/Claunes Agents`, the CLI at the package path for the host, `better-sqlite3/prebuilds/darwin-<arch>.node` and one `*.node` in node-pty `build/Release/`, all copies of `process.execPath` (single-arch, the host's). Run with the host's lipo arch (`process.arch === 'arm64' ? 'arm64' : 'x86_64'`) → exit 0, stdout `arch ok: <arch> (4 files)`.
 - same fake app, the other arch → exit 1, stdout has a `wrong arch: ` line for each of the 4 files.
 - fake app without node-pty's `build/Release/*.node` → exit 1, a `missing: ` line naming `node-pty/build/Release`.
 - fake app with the CLI at the other arch's package path only → exit 1, `missing: ` naming the wanted package's `claude`.

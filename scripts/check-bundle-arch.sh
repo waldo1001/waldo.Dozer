@@ -4,14 +4,15 @@
 #   scripts/check-bundle-arch.sh <app> <arm64|x86_64>      exit 0 ok, 1 wrong or missing, 2 usage
 #
 # Exactly the wanted arch: the main executable and the bundled claude CLI of the matching SDK package.
-# Includes the wanted arch: every *.node of better-sqlite3 and node-pty (at least one each).
+# better-sqlite3: exactly the prebuild the app loads, prebuilds/darwin-<arm64|x64>.node.
+# Includes the wanted arch: every *.node of node-pty under build/Release (at least one).
 set -euo pipefail
 USAGE="usage: scripts/check-bundle-arch.sh <app> <arm64|x86_64>"
 [ $# -eq 2 ] || { echo "$USAGE" >&2; exit 2; }
 APP=$1 WANT=$2
 case "$WANT" in
-  arm64) PKG=claude-agent-sdk-darwin-arm64 ;;
-  x86_64) PKG=claude-agent-sdk-darwin-x64 ;;
+  arm64) PKG=claude-agent-sdk-darwin-arm64 PREBUILD=darwin-arm64.node ;;
+  x86_64) PKG=claude-agent-sdk-darwin-x64 PREBUILD=darwin-x64.node ;;
   *) echo "$USAGE" >&2; exit 2 ;;
 esac
 
@@ -35,8 +36,10 @@ check_includes() {
 
 check_exact "$APP/Contents/MacOS/Claunes Agents"
 check_exact "$UNPACKED/@anthropic-ai/$PKG/claude"
+# better-sqlite3 13 loads prebuilds/darwin-<arch>.node (lib/darwin-<arch>.js:2); it has no build/Release.
+check_exact "$UNPACKED/better-sqlite3/prebuilds/$PREBUILD"
 
-for mod in better-sqlite3 node-pty; do
+for mod in node-pty; do
   dir="$UNPACKED/$mod/build/Release"
   files=("$dir"/*.node(N))
   if [ ${#files[@]} -eq 0 ]; then

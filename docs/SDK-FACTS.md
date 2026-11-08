@@ -667,6 +667,8 @@ CI was NOT run (the developer's GitHub account has no access to origin), so thes
 - **`better-sqlite3` 13.0.3 has no `build/Release/` at all.** Its unpacked folder holds `deps lib prebuilds src package.json`; the loadable files
   are `prebuilds/darwin-x64.node` (`x86_64`) and `prebuilds/darwin-arm64.node` (`arm64`), plus win32/linux ones. `find node_modules/better-sqlite3 -name '*.node'`
   in the source tree shows the same (prebuilds only). Spec B14 and the tests assume `better-sqlite3/build/Release/*.node`, so B14 reports
-  `missing: .../better-sqlite3/build/Release/*.node` on a real bundle (exit 1). Not loosened; waiting for a decision.
+  `missing: .../better-sqlite3/build/Release/*.node` on a real bundle (exit 1) as first written. Decision P14 (Gunter, 2026-11-08): B14 checks the exact prebuild
+  the app loads (`lib/darwin-x64.js:2` requires `../prebuilds/darwin-x64.node`), exactly that arch. It is in `app.asar.unpacked` (path above), and with that
+  check `scripts/check-bundle-arch.sh <x64 app> x86_64` prints `arch ok: x86_64 (4 files)`; with `arm64` it exits 1.
 - smartUnpack: the SDK package `claude-agent-sdk-darwin-x64` is unpacked from the asar both with and without the B8 `asarUnpack` line
   (checked with a scratch build whose config lacked that line). B8 is explicit but not load-bearing.

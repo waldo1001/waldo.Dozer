@@ -16,6 +16,7 @@ const pkg = (arch: string): string => (arch === 'arm64' ? 'claude-agent-sdk-darw
 
 interface Opts {
   noPty?: boolean
+  /** names the CLI package and the better-sqlite3 prebuild for this arch (default: the host's) */
   cliArch?: string
 }
 
@@ -30,11 +31,11 @@ function fakeApp(o: Opts = {}): string {
   const cliDir = join(unpacked, '@anthropic-ai', pkg(o.cliArch ?? HOST))
   mkdirSync(cliDir, { recursive: true })
   copyFileSync(process.execPath, join(cliDir, 'claude'))
-  const mods = [['better-sqlite3', 'better_sqlite3.node']]
-  if (!o.noPty) mods.push(['node-pty', 'pty.node'])
-  for (const [m, f] of mods) {
-    mkdirSync(join(unpacked, m!, 'build/Release'), { recursive: true })
-    copyFileSync(process.execPath, join(unpacked, m!, 'build/Release', f!))
+  mkdirSync(join(unpacked, 'better-sqlite3/prebuilds'), { recursive: true })
+  copyFileSync(process.execPath, join(unpacked, 'better-sqlite3/prebuilds', `darwin-${(o.cliArch ?? HOST) === 'arm64' ? 'arm64' : 'x64'}.node`))
+  if (!o.noPty) {
+    mkdirSync(join(unpacked, 'node-pty/build/Release'), { recursive: true })
+    copyFileSync(process.execPath, join(unpacked, 'node-pty/build/Release/pty.node'))
   }
   return app
 }
@@ -59,7 +60,7 @@ describe('scripts/check-bundle-arch.sh', () => {
   })
 
   it('reports 4 wrong arch lines when the CLI sits at the wanted package path with the other arch', () => {
-    // CLI package named for OTHER (the wanted arch) holding a host-arch binary
+    // CLI package and better-sqlite3 prebuild named for OTHER (the wanted arch) holding host-arch binaries
     const r = run([fakeApp({ cliArch: OTHER }), OTHER])
     expect(r.status).toBe(1)
     expect(r.out.split('\n').filter((l) => l.startsWith('wrong arch: ')).length).toBe(4)
