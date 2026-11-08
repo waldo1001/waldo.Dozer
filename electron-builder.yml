@@ -1,5 +1,8 @@
 appId: be.waldo.claunes.agents
 productName: Claunes Agents
+# Package the Electron that npm installed (pinned, checksum-checked at install) instead of downloading it again from
+# GitHub releases, which answers 504 at times and broke CI and releases (decision 447).
+electronDist: node_modules/electron/dist
 directories:
   output: dist
   buildResources: resources
