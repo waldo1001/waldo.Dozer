@@ -64,6 +64,16 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/cert.p12"
+          # The Mac Mini has no Xcode, so Apple's Developer ID intermediates are not installed and find-identity -v finds no
+          # valid identity. Import them, pinned by hash, into this temporary keychain only.
+          for CA in DeveloperIDG2CA.cer:f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a \
+                    DeveloperIDCA.cer:7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f; do
+            F="${CA%%:*}"; H="${CA##*:}"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
+            echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
+            security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert
+            rm "$RUNNER_TEMP/$F"
+          done
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
           [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
           echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
