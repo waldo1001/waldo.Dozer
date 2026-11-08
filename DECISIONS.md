@@ -659,3 +659,19 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 430 | Empty Spaces list (slice 51, P9) | With no active and no selected space the collapsed list shows "No open sessions." above the "Show all" link. | Says why the list is empty. | waldo, 2026-11-08 |
 | 431 | Row labels (slice 51, P10) | "New session with <profile name>", "New chat on <account label>". | A chat runs on the account, not the profile's setup. | waldo, 2026-11-08 |
 | 432 | One part (slice 51, P11) | Slice 51 is one part. | Small renderer-only change, one review, one land. | waldo, 2026-11-08 |
+
+## Pinned prompt (slice 52; waldo, 2026-11-08)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 433 | Which message pins (slice 52, P1) | Per turn, as Claude Desktop: each prompt sticks while you scroll through its own reply; an older turn shows its own prompt; at the bottom it is the last message. | You always see what the part you are reading answers. | waldo, 2026-11-08 |
+| 434 | Pin height (slice 52, P2) | 2 lines with an ellipsis; no attachment chips in the pin. | Little room taken from the reply. | waldo, 2026-11-08 |
+| 435 | Pin click (slice 52, P3) | Scrolls to the full original message (smooth; `auto` under reduced motion). | As Desktop. | waldo, 2026-11-08 |
+| 436 | Where it pins (slice 52, P4) | Everywhere `MessageList` renders: live sessions, plain chats, Archive replay, fixtures. No prop. | One behaviour. | waldo, 2026-11-08 |
+| 437 | When the pin shows (slice 52, P5) | Only once the original bubble is entirely above the visible top (IntersectionObserver). | No duplicate while the bubble is on screen. | waldo, 2026-11-08 |
+| 438 | Pin look (slice 52, P6) | User-bubble colour and radius on an opaque strip in the chat background with a thin bottom line. | Reads as the message; text scrolls under it cleanly in every theme. | waldo, 2026-11-08 |
+| 439 | Pin without text (slice 52, P7) | Attachment names joined by `, `, muted. | Always something recognisable. | waldo, 2026-11-08 |
+| 440 | Pin text rendering (slice 52, P8) | Plain: whitespace and newlines collapsed to single spaces, backticks as typed; no code styling, no Copy. | The 2-line clamp always works. | waldo, 2026-11-08 |
+| 441 | Pin accessibility (slice 52, P9) | Mouse-only: `aria-hidden`, not focusable, `user-select: none`. | Screen readers and Cmd+C get the prompt once. | waldo, 2026-11-08 |
+| 442 | Hand-off between turns (slice 52, P10) | Plain sticky: the strip is pushed off by the end of its turn; a brief overlap with the next bubble is accepted. | Pure CSS, no second observer. | waldo, 2026-11-08 |
+| 443 | Pin tooltip (slice 52, P11) | None. | Click shows the full message; a long tooltip is noise. | waldo, 2026-11-08 |
