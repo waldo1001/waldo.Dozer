@@ -679,3 +679,29 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 445 | Runner user | `waldo`, under the existing pm2, in his logged-in GUI session. | The CI smoke launches Electron and needs a GUI session; simplest. Accepted cost: CI jobs can read `/Users/waldo` on the Mac Mini. | waldo, 2026-11-08 |
 | 446 | Runner offline | Jobs queue until the Mac Mini is back; no automatic fallback. Back to GitHub-hosted is the one-line revert `runs-on: macos-15` in both workflows. | No billed minutes by surprise. | waldo, 2026-11-08 |
 | 447 | Electron for packaging | `electronDist: node_modules/electron/dist` in `electron-builder.yml`: package the Electron npm installed; no second download. | GitHub's release downloads answered 504 for hours on 2026-11-08 and failed packaging on every runner; the npm copy is the same pinned version, checksum-checked at install. | waldo, 2026-11-08 |
+
+## Intel build (slice 53; Gunter, 2026-11-08)
+
+Spec `docs/slices/53-intel-build.md`. Answered by Gunter (PunkyGP); waldo reviews them in the slice 53 pull request.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 448 | Build shape (slice 53, P1) | Two zips: arm64 keeps `waldo.Claunes.Agents-X.Y.Z.zip`, Intel gets its own. Not universal. | Installed arm64 copies keep updating unchanged; half the download each. | Gunter, 2026-11-08 |
+| 449 | Who checks on Intel (slice 53, P2) | Gunter runs the manual check M1 on his Intel Mac (i9-9900K, `x86_64`). | The first Intel user. | Gunter, 2026-11-08 |
+| 450 | x64 fails during a release (slice 53, P3) | The whole release fails: a tag publishes both zips or none. | No version that exists for one arch only. | Gunter, 2026-11-08 |
+| 451 | Parts (slice 53, P4) | 53a app code and 53b packaging in parallel; 53c after 53b. | Disjoint files. | Gunter, 2026-11-08 |
+| 452 | Where CI proves x64 (slice 53, P5) | GitHub's Intel runner. **Superseded by 466** after decision 444. | Billed minutes ran out. | Gunter, 2026-11-08 |
+| 453 | Rosetta (slice 53, P6) | The updater follows `process.arch`; a translated x64 copy stays x64. | Simple; no arch switch in place. | Gunter, 2026-11-08 |
+| 454 | Local x64 builds (slice 53, P7) | No cross-build: local scripts build the host's own arch. | Native modules and Electron (decision 447) are the host's. | Gunter, 2026-11-08 |
+| 455 | Intel asset name (slice 53, P8) | `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `.zip.sha256`. | Readable; arm64 name unchanged. | Gunter, 2026-11-08 |
+| 456 | Unsupported-platform text (slice 53, P9) | `Unsupported platform: <platform>-<arch>. Claunes Agents runs on Macs (Apple Silicon or Intel) only.` | Names what does run. | Gunter, 2026-11-08 |
+| 457 | x64 bundle folder (slice 53, P10) | electron-builder's `mac/` (arm64 stays `mac-arm64/`), also under `builds/`. | electron-builder's own default. | Gunter, 2026-11-08 |
+| 458 | Install path on Intel (slice 53, P11) | First install from the release zip or `scripts/deploy.sh`, then the in-app updater by arch. | Same as arm64. | Gunter, 2026-11-08 |
+| 459 | Arch check (slice 53, P12) | `scripts/check-bundle-arch.sh` in CI and release on both arches: main executable, bundled `claude`, better-sqlite3, node-pty. | A wrong-arch native module only fails at run time. | Gunter, 2026-11-08 |
+| 460 | `DEPLOY_ARCH` (slice 53, P13) | A test switch, refused for a real install location. | Follows the rule at `deploy.sh:58-64`. | Gunter, 2026-11-08 |
+| 461 | better-sqlite3 in the arch check (slice 53, P14) | The exact prebuild the app loads, `prebuilds/darwin-<arch>.node`; node-pty stays on `build/Release`. | better-sqlite3 13 has no `build/Release`. | Gunter, 2026-11-08 |
+| 462 | Where the x64 jobs run (slice 53, P15) | Gunter's Intel Mac as a second self-hosted runner, as `gunterpeeters` in his GUI session via the runner's `svc.sh` (LaunchAgent). Accepted: jobs can read his home folder. | No billed minutes (decision 444); x64 must be packaged on Intel (447). | Gunter, 2026-11-08 |
+| 463 | Signing secrets (slice 53, P16) | Never on Gunter's Mac: `build-x64` builds unsigned with a read-only token; the Mac Mini signs (`scripts/sign-app.mjs`, `@electron/osx-sign` 1.3.3 with electron-builder's options), notarizes and zips. | waldo's Developer ID stays on waldo's machine; `--prepackaged` does not sign. | Gunter, 2026-11-08 |
+| 464 | x64 runner offline (slice 53, P17) | Queue and wait, as decision 446. | No billed fallback. | Gunter, 2026-11-08 |
+| 465 | Runner label (slice 53, P18) | `claunes-x64`, runner `gunter-intel-claunes`; never `claunes`. | The Mac Mini's label would hand it the signing job. | Gunter, 2026-11-08 |
+| 466 | Publish job and x64 CI (slice 53, P19) | Publish on `[self-hosted, claunes]`; the x64 CI and release legs on `[self-hosted, claunes-x64]`. | Follows 444; nothing left on billed `macos-15`. | Gunter, 2026-11-08 |

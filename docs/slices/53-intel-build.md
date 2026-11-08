@@ -13,7 +13,7 @@ edits.53c: .github/workflows/ci.yml, .github/workflows/release.yml, scripts/rele
 
 # Slice 53: Intel build
 
-Queued. Depends on: 18 (harness), 50 (auto-update). Decisions: 81, 82, 83, 406, 412, 413, 414, 444-447; P1-P19 below. Owns:
+Queued. Depends on: 18 (harness), 50 (auto-update). Decisions: 81, 82, 83, 406, 412, 413, 414, 444-447; P1-P19 below are decisions 448-466. Owns:
 `src/main/updates/asset.ts`, `scripts/check-bundle-arch.sh` and their tests; edits listed per part.
 
 53a and 53b own disjoint files and may run in parallel (P4). The release of a version with both zips needs all three parts landed.
