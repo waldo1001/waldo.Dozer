@@ -236,7 +236,8 @@ in `tests/updatesService.test.ts` must fail.
 ### 53b
 
 - `tests/checkBundleArchScript.test.ts`: helper builds a fake app in a temp dir: `Contents/MacOS/Claunes Agents`, the CLI at the package path for the host, `better-sqlite3/prebuilds/darwin-<arch>.node` and one `*.node` in node-pty `build/Release/`, all copies of `process.execPath` (single-arch, the host's). Run with the host's lipo arch (`process.arch === 'arm64' ? 'arm64' : 'x86_64'`) → exit 0, stdout `arch ok: <arch> (4 files)`.
-- same fake app, the other arch → exit 1, stdout has a `wrong arch: ` line for each of the 4 files.
+- same fake app, the other arch → exit 1, 4 failure lines: `wrong arch: ` for the main executable and `pty.node`, `missing: ` for the CLI and the better-sqlite3 prebuild (named for the host, P14).
+- fake app whose CLI and better-sqlite3 prebuild sit at the other arch's names but hold host binaries, run with the other arch → exit 1, 4 `wrong arch: ` lines.
 - fake app without node-pty's `build/Release/*.node` → exit 1, a `missing: ` line naming `node-pty/build/Release`.
 - fake app with the CLI at the other arch's package path only → exit 1, `missing: ` naming the wanted package's `claude`.
 - no args, and `<app> ppc` → exit 2, stdout or stderr has `usage: scripts/check-bundle-arch.sh <app> <arm64|x86_64>`.

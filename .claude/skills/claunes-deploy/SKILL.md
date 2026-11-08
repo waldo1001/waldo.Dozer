@@ -21,7 +21,7 @@ with exit 3 and the instruction to quit and rerun.
 Add `--no-launch` to skip opening the app, `--dry-run` to see the plan (`would trash`, `would quit`, `would install`, `would launch`),
 `--prune-only` to trim old `builds/release-*` folders.
 
-On an Intel Mac (`uname -m` = `x86_64`) `deploy.sh` downloads the `-intel` zip and stages under `mac/`; it never builds or installs the other arch.
+On an Intel Mac (`uname -m` = `x86_64`) `deploy.sh` downloads the `-intel` zip and stages under `mac/`. `--zip` installs whatever zip it is given, and a Rosetta shell on Apple Silicon also reports `x86_64`.
 
 The release path refuses to install unless the SHA-256 matches, the signature is from team 92A2K3Q7NH, Gatekeeper accepts it as
 notarized and (when `--version` was given) the bundle's version matches. Never bypass a failed check; report it.

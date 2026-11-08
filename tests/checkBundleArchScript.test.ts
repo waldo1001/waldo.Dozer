@@ -52,9 +52,10 @@ describe('scripts/check-bundle-arch.sh', () => {
     expect(r.status).toBe(0)
   })
 
-  it('reports a wrong arch line for each of the 4 files', () => {
+  it('reports one failure line for each of the 4 files with the other arch', () => {
     const r = run([fakeApp(), OTHER])
-    // the CLI of the other arch is missing too, so only the three present files can be wrong; the CLI is a missing line
+    // the CLI package and the better-sqlite3 prebuild are named for the host, so for the other arch those two are missing lines
+    // and the main executable and pty.node are wrong arch lines
     expect(r.status).toBe(1)
     expect(r.out.split('\n').filter((l) => l.startsWith('wrong arch: ')).length + r.out.split('\n').filter((l) => l.startsWith('missing: ')).length).toBe(4)
   })
