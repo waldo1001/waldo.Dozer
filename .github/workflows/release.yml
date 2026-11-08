@@ -129,6 +129,9 @@ jobs:
     # Gunter's Intel Mac. No secret and no keychain here (slice 53c, P16): it builds, checks and uploads an unsigned app.
     runs-on: [self-hosted, claunes-x64]
     timeout-minutes: 60
+    # Read-only token on Gunter's Mac: this job writes nothing to the repo (review 53c).
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -282,6 +285,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
+          pattern: release-*
           merge-multiple: true
 
       - name: Publish GitHub Release

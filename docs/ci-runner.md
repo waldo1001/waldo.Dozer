@@ -44,7 +44,16 @@ build host's arch, so x64 needs an Intel Mac).
 | Process | as `gunterpeeters` in his GUI session through the runner's own `./svc.sh install && ./svc.sh start` (a LaunchAgent) |
 | Download | `actions-runner-osx-x64-<V>.tar.gz` from github.com/actions/runner releases |
 
-Register with a token only waldo can create (step 2 of "Register again"), with `--name gunter-intel-claunes --labels claunes-x64`.
+Register (on Gunter's Mac):
+
+1. Download `actions-runner-osx-x64-<V>.tar.gz` from github.com/actions/runner releases, check its SHA-256 against the release notes
+   (`shasum -a 256 <file>`), unpack it into `~/actions-runner-claunes-x64`.
+2. waldo creates the token (valid one hour; needs repo admin):
+   `gh api -X POST repos/waldo1001/waldo.Claunes.Agents/actions/runners/registration-token --jq .token`.
+3. `./config.sh --url https://github.com/waldo1001/waldo.Claunes.Agents --token <token> --name gunter-intel-claunes --labels claunes-x64 --work _work --unattended`
+   Never `--labels claunes` (the Mac Mini's command above): that label would let this Mac take `sign-x64`, the job with the signing secrets.
+4. `./svc.sh install && ./svc.sh start` (LaunchAgent as `gunterpeeters`; runs while he is logged in).
+
 Jobs there can read Gunter's home folder (accepted). The x64 jobs get no secret: `build-x64` builds an unsigned app and uploads it,
 the Mac Mini signs, notarizes and publishes it.
 

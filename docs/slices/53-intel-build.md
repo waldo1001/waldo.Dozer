@@ -371,8 +371,9 @@ Window text has `Test copy — not your real app`; Settings → Updates shows th
 - Release is not run by the coder. `tests/deployScript.test.ts` covers deploy on both arches with `--dest` in a temp dir.
 
 53c (Intel Mac, no secret, no push of a tag): probe P-3 is the smoke for `sign-app.mjs`; then
-`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_APP="<the ad-hoc re-signed x64 app from P-3>" scripts/smoke.sh 9333` shows the banner and
-`Fake SDK`, and `scripts/check-bundle-arch.sh <that app> x86_64` passes. `npm test`, typecheck, build green. The coder never runs `release.sh`
+`CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_APP="<the P-3 copy re-signed through signOptions with only hardenedRuntime: false, or the build-app-copy.sh --adhoc output>" scripts/smoke.sh 9333`
+shows the banner and `Fake SDK`. The hardened ad hoc copy is expected to abort (dyld "different Team IDs": library validation needs one Team ID,
+an ad hoc signature has none; recorded in `docs/SDK-FACTS.md`); only a Developer ID release proves the hardened x64 app launches (M1), and `scripts/check-bundle-arch.sh <that app> x86_64` passes. `npm test`, typecheck, build green. The coder never runs `release.sh`
 without `RELEASE_STOP_AFTER=stage` and never tags.
 
 ## Manual steps for waldo
