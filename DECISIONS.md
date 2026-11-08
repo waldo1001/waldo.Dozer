@@ -679,3 +679,14 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 445 | Runner user | `waldo`, under the existing pm2, in his logged-in GUI session. | The CI smoke launches Electron and needs a GUI session; simplest. Accepted cost: CI jobs can read `/Users/waldo` on the Mac Mini. | waldo, 2026-11-08 |
 | 446 | Runner offline | Jobs queue until the Mac Mini is back; no automatic fallback. Back to GitHub-hosted is the one-line revert `runs-on: macos-15` in both workflows. | No billed minutes by surprise. | waldo, 2026-11-08 |
 | 447 | Electron for packaging | `electronDist: node_modules/electron/dist` in `electron-builder.yml`: package the Electron npm installed; no second download. | GitHub's release downloads answered 504 for hours on 2026-11-08 and failed packaging on every runner; the npm copy is the same pinned version, checksum-checked at install. | waldo, 2026-11-08 |
+
+## Copy path of a space (slice 54; waldo, 2026-11-08)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 467 | Label (slice 54, P1) | `Copy path`, sentence case. | Matches `Hide space` and `Copy link to session`. | waldo, 2026-11-08 |
+| 468 | Clipboard content (slice 54, P2) | The full absolute path, raw: no quotes, no tilde, no trailing newline. | Pastes cleanly into Finder Go to, VS Code and prompts. | waldo, 2026-11-08 |
+| 469 | Feedback (slice 54, P3) | As 382: `Copied` for 800 ms then the menu closes; `Could not copy` and the menu stays. | One cue for every copy item. | waldo, 2026-11-08 |
+| 470 | Position (slice 54, P4) | First item of the space menu, before `Default profile`. | The everyday action on top, Hide last. | waldo, 2026-11-08 |
+| 471 | Scope (slice 54, P5) | The space menu only; no Copy path on session rows, tabs, Chats or the Overview tab, no Reveal or VS Code in the space menu. | What was asked. | waldo, 2026-11-08 |
+| 472 | Parts (slice 54, P6) | One part. | One small renderer change, one review, one land. | waldo, 2026-11-08 |

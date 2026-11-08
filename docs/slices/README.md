@@ -59,6 +59,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [49 Usage on the account and profile screens](49-account-usage.md) | 27, 33; released (decisions 390-405); M1 probe not blocking | 49a then 49b: `src/main/usage/usageRun.ts`, `scripts/probe-usage-noprompt.ts`, `src/renderer/src/usage/{UsageCard.tsx,usageCard.ts,useUsageStatus.ts}`; see the spec's frontmatter for one-concern edits |
 | now | [51 Sidebar action icons and active spaces](51-sidebar-action-icons.md) | 25, 30, 45; released (decisions 422-432) | `src/renderer/src/sidebarActions/**`, `tests/{sidebarActions,sidebarActionsView}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [52 Pinned prompt](52-pinned-prompt.md) | 07, 17c, 43; released (decisions 433-443) | `src/renderer/src/chat/{pinnedTurns.ts,PinnedPrompt.tsx}`, `tests/{chatPinnedPrompt,chatPinnedPromptView}.test.ts`; edits `chat/MessageList.tsx`, `chat/chat.css`; renderer only |
+| now | [54 Copy path of a space](54-copy-space-path.md) | 48, 51; released (decisions 467-472) | `src/renderer/src/spaces/CopyPathItem.tsx`, `tests/spacesCopyPath.test.ts`; edits `spaces/SpacesSection.tsx` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
