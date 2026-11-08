@@ -57,6 +57,7 @@ export function startUpdates(): void {
     home,
     current: seams.version ?? app.getVersion(),
     allowed,
+    arch: process.arch,
     target: seams.target ?? APP_TARGET,
     seams,
     autoUpdate: () => appSettings().autoUpdate,
@@ -65,7 +66,7 @@ export function startUpdates(): void {
       mkdirSync(updatesDir, { recursive: true })
       return runGh(args, { gh, env: updateGhEnv(loginShellPathNow()), timeoutMs, cwd: updatesDir })
     },
-    verify: (dir, version) => verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper }),
+    verify: (dir, version) => verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch }),
     trash: (path) => trashInUpdates(updatesDir, path),
     emit: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'updates:status', status),
     now: () => new Date(),

@@ -25,6 +25,7 @@ function service(allowed = true): UpdateService {
     home: scratch(),
     current: '0.7.2',
     allowed,
+    arch: 'arm64',
     target: '/tmp/scratch/Claunes Agents.app',
     seams: { skipGatekeeper: false, noOpen: false },
     autoUpdate: () => true,

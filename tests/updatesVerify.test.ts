@@ -7,7 +7,7 @@ import { writeFakeRelease } from './fakes/fakeAppBundle'
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
-const OPTS = { team: 'not set', skipGatekeeper: true }
+const OPTS = { team: 'not set', skipGatekeeper: true, arch: 'arm64' }
 
 describe('verifyRelease', () => {
   it('a good release gives ok with the unpacked app', async () => {
@@ -43,7 +43,7 @@ describe('verifyRelease', () => {
   it('a wrong team gives team', async () => {
     const dir = scratch()
     writeFakeRelease(dir, '9.9.9')
-    expect(await verifyRelease(dir, '9.9.9', { team: '92A2K3Q7NH', skipGatekeeper: true })).toEqual({ ok: false, check: 'team' })
+    expect(await verifyRelease(dir, '9.9.9', { ...OPTS, team: '92A2K3Q7NH' })).toEqual({ ok: false, check: 'team' })
   })
   it('a plist version 9.9.8 for the asked 9.9.9 gives version', async () => {
     const dir = scratch()
@@ -68,5 +68,25 @@ describe('verifyRelease', () => {
     const sum = spawnSync('shasum', ['-a', '256', zip], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
     writeFileSync(`${zip}.sha256`, `${sum}  waldo.Claunes.Agents-9.9.9.zip\n`)
     expect(await verifyRelease(dir, '9.9.9', OPTS)).toEqual({ ok: false, check: 'signature' })
+  })
+  it('an x64 release is read from the -intel zip', async () => {
+    const dir = scratch()
+    const { zip } = writeFakeRelease(dir, '9.9.9')
+    const intel = join(dir, 'waldo.Claunes.Agents-9.9.9-intel.zip')
+    spawnSync('cp', [zip, intel])
+    const sum = spawnSync('shasum', ['-a', '256', intel], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
+    writeFileSync(`${intel}.sha256`, `${sum}  waldo.Claunes.Agents-9.9.9-intel.zip\n`)
+    const r = await verifyRelease(dir, '9.9.9', { ...OPTS, arch: 'x64' })
+    expect(r).toEqual({ ok: true, app: join(dir, 'x', 'Claunes Agents.app') })
+  })
+  it('only the arm64 zip in dir and arch x64 gives SHA-256', async () => {
+    const dir = scratch()
+    writeFakeRelease(dir, '9.9.9')
+    expect(await verifyRelease(dir, '9.9.9', { ...OPTS, arch: 'x64' })).toEqual({ ok: false, check: 'SHA-256' })
+  })
+  it('an arch with no zip name gives unpack', async () => {
+    const dir = scratch()
+    writeFakeRelease(dir, '9.9.9')
+    expect(await verifyRelease(dir, '9.9.9', { ...OPTS, arch: 'ia32' })).toEqual({ ok: false, check: 'unpack' })
   })
 })

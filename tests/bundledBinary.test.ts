@@ -28,11 +28,17 @@ describe('bundledBinaryPackage', () => {
     expect(bundledBinaryPackage('darwin', 'arm64')).toBe('@anthropic-ai/claude-agent-sdk-darwin-arm64')
   })
 
+  it('uses the Intel package', () => {
+    expect(bundledBinaryPackage('darwin', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-darwin-x64')
+  })
+
   it.each([
-    ['darwin', 'x64'],
-    ['linux', 'arm64']
-  ])('refuses %s-%s', (platform, arch) => {
-    expect(() => bundledBinaryPackage(platform, arch)).toThrow(/Unsupported platform/)
+    ['linux', 'arm64'],
+    ['darwin', 'ia32']
+  ])('refuses %s-%s with the Mac-only text', (platform, arch) => {
+    expect(() => bundledBinaryPackage(platform, arch)).toThrow(
+      new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) only.`)
+    )
   })
 })
 
@@ -49,5 +55,18 @@ describe('resolveBundledBinary', () => {
     )
     expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-darwin-arm64/claude'])
     expect(result).toBe('/A.app/Contents/Resources/app.asar.unpacked/node_modules/pkg/claude')
+  })
+
+  it('requests the x64 package for darwin-x64', () => {
+    const requests: string[] = []
+    resolveBundledBinary(
+      (request) => {
+        requests.push(request)
+        return '/A.app/Contents/Resources/app.asar/node_modules/pkg/claude'
+      },
+      'darwin',
+      'x64'
+    )
+    expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-darwin-x64/claude'])
   })
 })
