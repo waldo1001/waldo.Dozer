@@ -3,6 +3,7 @@ import { projectsRepo, sessionsRepo } from '../db'
 import { isChatPath } from '../../shared/chat'
 import { getProfileStore } from '../profiles/instance'
 import { chatFolder } from '../sessions/chat'
+import { spaceBranch } from './branch'
 import { classifyFolder, defaultTempRoots, hasGitDirectory } from './folderClass'
 import { createSpacesService, type SpacesService } from './service'
 
@@ -15,6 +16,7 @@ export function spacesService(): SpacesService {
     sessions: sessionsRepo,
     projects: projectsRepo,
     profiles: () => getProfileStore().list(),
+    readBranch: spaceBranch,
     isChat: (path) => isChatPath(path, chatFolder()),
     classifyFolder: (path) => classifyFolder(path, { hasGitDir: hasGitDirectory, tempRoots })
   })

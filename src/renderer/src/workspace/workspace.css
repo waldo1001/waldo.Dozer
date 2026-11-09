@@ -134,6 +134,16 @@
   opacity: 0.6;
   cursor: default;
 }
+.ws-branch {
+  flex: none;
+  max-width: 160px;
+  margin: 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ws-act {
   flex: none;
   height: 24px;

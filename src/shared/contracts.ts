@@ -364,6 +364,8 @@ export interface Space {
   hidden: boolean
   /** Claude worktree folders (`<path>/.claude/worktrees/<name>`) whose sessions are in this space's Done group; `buildSpaces` always sets it. Optional for fixtures. */
   worktreePaths?: string[]
+  /** Slice 56: the folder's current git branch from `.git/HEAD` (`<7 hex> (detached)` when detached); null when not a repo or unreadable. Set by `list()`; optional for fixtures. */
+  branch?: string | null
 }
 
 export interface ArchiveSearchQuery {

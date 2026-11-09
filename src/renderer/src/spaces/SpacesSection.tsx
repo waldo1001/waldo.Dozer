@@ -7,6 +7,7 @@ import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
+import { SpaceSubline } from './BranchLabel'
 import { CopyPathItem } from './CopyPathItem'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
@@ -62,7 +63,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         </button>
         <div className="sp-name" onClick={() => select({ kind: 'space', path: space.path })}>
           <span className="sp-title">{space.name}</span>
-          {hint !== null && <span className="sp-hint">{hint}</span>}
+          <SpaceSubline branch={space.branch ?? null} hint={hint} />
         </div>
         <button className="sp-act" aria-label={`New session in ${space.name}`} title={profileHint ?? `New session in ${space.name}`} onClick={() => openNewSession(preselect ?? undefined, space.path)}>
           <ActionIcon kind="session" />
@@ -232,7 +233,7 @@ export function SpacesSection(): React.JSX.Element {
                   <div key={space.path} className="sp-head hidden-row" title={space.path}>
                     <div className="sp-name">
                       <span className="sp-title">{space.name}</span>
-                      {dupes.has(space.name) && <span className="sp-hint">{pathHint(space.path)}</span>}
+                      <SpaceSubline branch={space.branch ?? null} hint={dupes.has(space.name) ? pathHint(space.path) : null} />
                     </div>
                     <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
                       Show

@@ -49,7 +49,11 @@ export function useSpaces(): {
     load()
     const offSummary = api.on('session:summary', () => schedule(400, true))
     const offProgress = api.on('archive:progress', () => schedule(4000, false))
+    // Slice 56: a checkout made outside the app shows when the window gets focus again.
+    const onFocus = (): void => schedule(400, true)
+    window.addEventListener('focus', onFocus)
     return () => {
+      window.removeEventListener('focus', onFocus)
       offSummary()
       offProgress()
       if (timer.current !== null) clearTimeout(timer.current)
