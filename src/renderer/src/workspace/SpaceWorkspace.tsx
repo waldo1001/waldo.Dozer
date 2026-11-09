@@ -6,6 +6,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { projectName } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { preselectProfileOf } from '../spaces/model'
+import { useSpaceChanges } from '../spaces/useSpaceChanges'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import {
   clampRatio,
@@ -64,6 +65,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
   // Slice 45b (B18): the chat folder is a workspace named Chats; its New opens the chat dialog.
   const isChat = isChatPath(path, chatFolder)
   const name = isChat ? 'Chats' : projectName(path)
+  const changes = useSpaceChanges(isChat ? null : path)
   const { update } = workspace
 
   // B9: what is on screen. Both panes of a rendered split, else the focused one; a background window views nothing (decision 23).
@@ -222,6 +224,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         onNew={newSession}
         newLabel={isChat ? 'New chat' : undefined}
         branch={isChat ? null : (space?.branch ?? null)}
+        changes={changes}
         onToggleSplit={() => update(path, (l) => toggleSplit(l, tabIds))}
       />
       {body}

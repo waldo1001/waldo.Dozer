@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SessionId, SessionSummary } from '../../../shared/contracts'
+import type { SessionId, SessionSummary, SpaceChanges } from '../../../shared/contracts'
 import { statusBadge } from '../overview/sessionTree'
-import { branchText, branchTitle } from '../spaces/BranchLabel'
+import { branchText, changesTitle, stateSuffix } from '../spaces/BranchLabel'
 import { CopyLinkItem } from '../sessionLinks/CopyLinkItem'
 import { showOnState, tabMark, type PaneIndex, type SpaceLayout } from './layout'
 
@@ -25,10 +25,12 @@ interface TabStripProps {
   onToggleSplit(): void
   /** Slice 56: the space's branch, shown before +; null or absent shows nothing. */
   branch?: string | null
+  /** Slice 57: uncommitted files and unpushed commits of the branch; null, absent or zero shows nothing extra. */
+  changes?: SpaceChanges | null
 }
 
 /** B2-B4, B6: the tab strip of a space, with the + and Split buttons at its end. */
-export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, newLabel, onToggleSplit, branch }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, newLabel, onToggleSplit, branch, changes }: TabStripProps): React.JSX.Element {
   const [menuFor, setMenuFor] = useState<SessionId | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const focusedId = layout.panes[layout.focused]
@@ -128,8 +130,13 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
         })}
       </div>
       {typeof branch === 'string' && branch !== '' && (
-        <span className="ws-branch" title={branchTitle(branch)} aria-label={branchTitle(branch)}>
-          {branchText(branch)}
+        <span className="ws-branch" title={changesTitle(branch, changes ?? null)} aria-label={changesTitle(branch, changes ?? null)}>
+          <span className="ws-branch-name">
+            {branchText(branch)}
+            {stateSuffix(changes)}
+          </span>
+          {changes && changes.changed > 0 && <span className="ws-dirty">● {changes.changed}</span>}
+          {changes && changes.ahead > 0 && <span className="ws-ahead">↑{changes.ahead}</span>}
         </span>
       )}
       <button className="ws-act" aria-label={newLabel ?? `New session in ${name}`} title={`${newLabel ?? `New session in ${name}`} (⌘T)`} onClick={onNew}>

@@ -343,6 +343,15 @@ export type ContentBlock =
  * Decision 77 (add-only): a space is a project folder. Built from the distinct project paths of ALL sessions in the
  * database (Claunes sessions, archive imports, sessions from outside) plus the projects table.
  */
+/** Slice 57: what a space's git has to show in its tab strip. */
+export interface SpaceChanges {
+  /** Entries of `git status --porcelain=v2 --untracked-files=all` (tracked, conflicted, untracked); ignored files never. */
+  changed: number
+  /** Commits on HEAD that no remote-tracking branch contains; 0 without any `refs/remotes` ref or on an unborn branch. */
+  ahead: number
+  state: 'merging' | 'rebasing' | null
+}
+
 export interface Space {
   /** Absolute folder path; the identity of the space. */
   path: string
@@ -649,6 +658,10 @@ export interface ClaunesApi {
     openInVsCode(sessionId: SessionId): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
+  }
+  /** Slice 57: read-only git of a space (hardened git, decision 496 and following). The path must be a listed space. */
+  git: {
+    changes(path: string): Promise<SpaceChanges | null>
   }
   /** Slice 17b: the Environment section. Slice 17c: context, connectors and tasks. Main resolves the session and validates every argument. */
   panel: {

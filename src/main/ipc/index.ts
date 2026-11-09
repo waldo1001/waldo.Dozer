@@ -7,6 +7,7 @@ import { registerArchive } from './archive'
 import { registerDiagnostics } from './diagnostics'
 import { registerExtensions } from './extensions'
 import { registerFiles } from './files'
+import { registerGit } from './git'
 import { registerPanel } from './panel'
 import { registerProfiles } from './profiles'
 import { registerSessions } from './sessions'
@@ -28,4 +29,5 @@ export function registerAllIpc(): void {
   registerExtensions()
   registerFiles()
   registerPanel()
+  registerGit()
 }
