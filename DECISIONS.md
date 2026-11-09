@@ -735,3 +735,29 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 510 | Changes wording (slice 57, P15) | Wording: title `Changes — <name> (⎇ <branch>)`; sections `Uncommitted (n)`, `Not pushed (n)`; `No changes`; tooltip `Branch: main · 3 changed · 2 not pushed` (zero parts left out). Unpushed commits: the 50 newest, then `and N older commits not shown`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
 | 511 | Merge and rebase state (slice 57, P16) | Merge state: `⎇ main (merging)` / `(rebasing)` from `MERGE_HEAD`, `rebase-merge`, `rebase-apply` in the gitdir; conflicts as `U`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
 | 512 | Slice 57 parts (slice 57, P17) | Parts: two, 57a (runner, changes, indicator) then 57b (diff, window, view). | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 513 | Custom theme colours (slice 58, P1) | A custom theme takes one built-in palette as its base and may override only the accent. | Smallest build that can never be unreadable. | waldo, 2026-11-09 |
+| 514 | Custom theme count (slice 58, P2) | Several, named, each a tile on the theme card. | Switch between own looks without re-editing. | waldo, 2026-11-09 |
+| 515 | Custom theme fonts (slice 58, P3) | macOS fonts only; decision 216 holds (Poppins of 55 is already in the app). | Nothing added to the app. | waldo, 2026-11-09 |
+| 516 | Where to compose (slice 58, P4) | Inside the Settings theme card; the whole window previews while editing; no new screen. | No new route; what you see is what you save. | waldo, 2026-11-09 |
+| 517 | Custom theme day and night (slice 58, P5) | A base that follows macOS (System, Claude, High contrast) keeps following it; an accent must pass on both palettes. | Keeps automatic switching. | waldo, 2026-11-09 |
+| 518 | Accent source (slice 58, P6) | Swatches of the built-in accents plus a native colour picker, checked live against decision 226; a failing colour disables Save. | Freedom without unreadable themes. | waldo, 2026-11-09 |
+| 519 | Deleting a custom theme (slice 58, P7) | Inline confirmation, then truly removed from `app-settings.json`; a selected theme falls back to System. A stated exception to "no hard deletes". | A theme is a few lines of settings, not data. | waldo, 2026-11-09 |
+| 520 | Theme engine (slice 58, P8) | Built-in themes become recipes of the same parts (`data-fx-*` attributes) and must look exactly as today. | One engine; Customise of a built-in is a copy of its recipe. | waldo, 2026-11-09 |
+| 521 | Font slots (slice 58, P9) | Three: interface, Claude's replies (`Same as interface` default), code and terminal; the list of spec 58 B6. | Keeps the Claude serif trick composable; code stays aligned. | waldo, 2026-11-09 |
+| 522 | iFacto parts in custom themes (slice 58, P10) | Poppins and pill buttons may be reused; the logo stays with the iFacto theme (480). | Trademark stays on its own theme. | waldo, 2026-11-09 |
+| 523 | Effect strength (slice 58, P11) | Fixed: each effect on or off; glow Off, Soft, Wide. | Easy to test against contrast and CPU rules. | waldo, 2026-11-09 |
+| 524 | Saving a custom theme (slice 58, P12) | Saving makes it the app theme. | Matches what the preview just showed. | waldo, 2026-11-09 |
+| 525 | Unsaved custom theme (slice 58, P13) | Leaving Settings or closing the window discards the draft without asking; only the editing window previews. | No dialog for a look. | waldo, 2026-11-09 |
+| 526 | Custom theme limit (slice 58, P14) | 20. | The grid stays short. | waldo, 2026-11-09 |
+| 527 | Custom tile order (slice 58, P15) | After the built-in tiles, oldest first, then the `New theme` tile. | A tile never jumps on rename; 229 holds. | waldo, 2026-11-09 |
+| 528 | Theme export and import (slice 58, P16) | Out of scope. | Can be a later slice. | waldo, 2026-11-09 |
+| 529 | New animations (slice 58, P17) | Aurora, Starfield, Constellation, Game of Life. | waldo's pick. | waldo, 2026-11-09 |
+| 530 | New static effects (slice 58, P18) | Film grain, vignette, corner style, neon outlines. | waldo's pick. | waldo, 2026-11-09 |
+| 531 | Animations per theme (slice 58, P19) | One background animation, plus the sweep as its own switch. | Keeps decision 233's budget reachable. | waldo, 2026-11-09 |
+| 532 | Starting a custom theme (slice 58, P20) | A pencil on every tile (Customise) and a `New theme` tile; a built-in pencil makes a copy named `<name> (custom)`. | Every theme is a starting point. | waldo, 2026-11-09 |
+| 533 | Custom theme names (slice 58, P21) | Trimmed, 1-40 characters, unique against built-in and custom names, case-insensitive. | No two tiles look alike. | waldo, 2026-11-09 |
+| 534 | New animation rules (slice 58, P22) | As 221, 228, 214 and 233: sidebar 18 %, empty areas 35 %, at most 15 fps, a still frame when motion is off, at most 5 % of a core measured by waldo. | One set of rules for every backdrop. | waldo, 2026-11-09 |
+| 535 | Customise control (slice 58, P23) | A pencil icon on the tile, shown on hover and keyboard focus. | Discoverable; clicking the tile still selects. | waldo, 2026-11-09 |
+| 536 | Slice 58 parts (slice 58, P24) | Four: 58a engine, 58b storage and editor, 58c static effects, 58d animations. | Each fits one session and one review. | waldo, 2026-11-09 |
+| 537 | Corner styles (slice 58, P25) | Sharp, Default, Pill buttons (iFacto exactly), Round (pill buttons plus 16px cards and inputs). | Built-in iFacto stays reproducible. | waldo, 2026-11-09 |
+| 538 | Slice 58 details (slice 58, P26) | As written in the spec: wording, ids, font stacks incl. the `sf-mono` interface entry, effect values, animation numbers, the URL recipe (also for diff windows), the add-only settings fields, the inline delete confirmation, the Theme animations text. | Accepted by waldo at release. | waldo, 2026-11-09 |
