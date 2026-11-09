@@ -46,6 +46,40 @@ function lineCount(text: string): number {
   return text.endsWith('\n') ? n - 1 : n
 }
 
+const ESCAPES: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '\\': 92, '"': 34 }
+
+/** git C-quotes a name holding `"`, `\`, a control character (or a non-ASCII byte unless core.quotePath=false): `"q\"x.ts"`. Returns the real name. */
+function unquote(text: string): string {
+  if (!(text.length >= 2 && text.startsWith('"') && text.endsWith('"'))) return text
+  const bytes: number[] = []
+  const body = text.slice(1, -1)
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i] as string
+    if (ch !== '\\') {
+      bytes.push(...Buffer.from(ch, 'utf8'))
+      continue
+    }
+    const octal = /^[0-7]{1,3}/.exec(body.slice(i + 1, i + 4))?.[0]
+    if (octal !== undefined) {
+      bytes.push(Number.parseInt(octal, 8) & 0xff)
+      i += octal.length
+    } else {
+      const next = body[++i] ?? ''
+      bytes.push(ESCAPES[next] ?? next.charCodeAt(0))
+    }
+  }
+  return Buffer.from(bytes).toString('utf8')
+}
+
+/** The end index (exclusive) of the C-quoted token that starts at `start` (a `"`), or -1. */
+function quotedEnd(text: string, start: number): number {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === '\\') i++
+    else if (text[i] === '"') return i + 1
+  }
+  return -1
+}
+
 /** The file of one `diff --git` chunk: status letter, paths, binary flag and the patch from its first `@@` line (or tooLarge). */
 function fileOfChunk(chunk: string): DiffFile {
   const at = chunk.search(/^@@ /m)
@@ -60,14 +94,19 @@ function fileOfChunk(chunk: string): DiffFile {
   const to = /^rename to (.*)$/m.exec(header)?.[1]
   if (from !== undefined && to !== undefined) {
     status = 'R'
-    oldPath = from
-    path = to
+    oldPath = unquote(from)
+    path = unquote(to)
   } else {
     if (/^new file mode /m.test(header)) status = 'A'
     else if (/^deleted file mode /m.test(header)) status = 'D'
     // A non-rename header holds the same name twice: `a/<p> b/<p>`.
     const half = Math.floor((rest.length - 5) / 2)
-    path = rest.startsWith('a/') && half > 0 ? rest.slice(2, 2 + half) : rest
+    if (rest.startsWith('"')) {
+      // Quoted: `"a/<p>" "b/<p>"`; the second token is the new name.
+      const end = quotedEnd(rest, 0)
+      const second = end === -1 ? rest : unquote(rest.slice(end + 1))
+      path = second.startsWith('b/') ? second.slice(2) : second
+    } else path = rest.startsWith('a/') && half > 0 ? rest.slice(2, 2 + half) : rest
   }
   const binary = /^Binary files .* differ$/m.test(header) || /^GIT binary patch$/m.test(header)
   const base: DiffFile = { path, status, binary, tooLarge: null, patch: '' }
@@ -173,7 +212,7 @@ export async function spaceDiff(path: string, deps: Deps = {}): Promise<SpaceDif
     ahead = Number.isFinite(n) && n > 0 ? n : 0
     olderNotShown = Math.max(0, ahead - MAX_COMMITS)
     if (ahead > 0) {
-      const log = await run(path, ['log', ...DIFF_FLAGS, '-M', '--patch', `--max-count=${MAX_COMMITS}`, '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f', 'HEAD', '--not', '--remotes'], BIG)
+      const log = await run(path, ['log', ...DIFF_FLAGS, '--no-show-signature', '-M', '--patch', `--max-count=${MAX_COMMITS}`, '--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f', 'HEAD', '--not', '--remotes'], BIG)
       if (log.kind !== 'ok') return errorOf(log)
       if (log.truncated) truncated = true
       for (const record of log.stdout.toString('utf8').split('\x1e')) {

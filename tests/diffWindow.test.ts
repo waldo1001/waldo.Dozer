@@ -157,6 +157,35 @@ describe('git.openFile', () => {
     expect(open).toHaveBeenCalledWith(join(d, 'a.ts'))
   })
 
+  it('W5c opens the checked real path, also when the space path is a link', async () => {
+    const real = space()
+    const holder = space()
+    const link = join(holder, 'lnk')
+    symlinkSync(real, link)
+    writeFileSync(join(real, 'a.ts'), 'a')
+    const diff: SpaceDiff = { uncommitted: [file('a.ts')], notPushed: [], ahead: 0, olderNotShown: 0, truncated: false }
+    const open = vi.fn(async () => undefined)
+    const handlers = gitHandlers({ spaces: () => [{ path: link }], changes: async () => null, diff: async () => diff, open })
+    await handlers.diff(link)
+    await handlers.openFile(link, 'a.ts')
+    expect(open).toHaveBeenCalledWith(join(real, 'a.ts'))
+  })
+
+  it('W5d a file whose name starts with two dots is inside the space; a parent path is not', async () => {
+    const d = space()
+    writeFileSync(join(d, '..env'), 'e')
+    writeFileSync(join(d, '..foo'), 'f')
+    const diff: SpaceDiff = { uncommitted: [file('..env'), file('..foo'), file('..'), file('../' + 'x')], notPushed: [], ahead: 0, olderNotShown: 0, truncated: false }
+    const open = vi.fn(async () => undefined)
+    const handlers = gitHandlers({ spaces: () => [{ path: d }], changes: async () => null, diff: async () => diff, open })
+    await handlers.diff(d)
+    await handlers.openFile(d, '..env')
+    await handlers.openFile(d, '..foo')
+    expect(open).toHaveBeenCalledWith(join(d, '..env'))
+    await expect(handlers.openFile(d, '..')).rejects.toThrow('Not a changed file')
+    await expect(handlers.openFile(d, '../x')).rejects.toThrow('Not a changed file')
+  })
+
   it('W5b the git handlers keep the space guard; openDiffWindow takes name and branch from the list', async () => {
     const openWindow = vi.fn()
     const handlers = gitHandlers({ spaces: () => [{ path: '/a', name: 'A', branch: 'dev' }], changes: async () => null, openWindow })

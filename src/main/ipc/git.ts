@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import type { ClaunesApi, SpaceDiff } from '../../shared/contracts'
 import { spaceChanges } from '../git/changes'
 import { spaceDiff } from '../git/diff'
@@ -25,12 +25,13 @@ function pathsOf(diff: SpaceDiff): Set<string> {
   return paths
 }
 
-/** B12: `join(path, file)` when its real path exists and stays inside the real path of the space, else null. */
+/** B12: the real path of `file` when it exists and stays inside the real path of the space, else null. That checked path is what gets opened. */
 function insideSpace(path: string, file: string): string | null {
   try {
     const root = realpathSync(path)
-    const rel = relative(root, realpathSync(join(path, file)))
-    return rel === '' || rel.startsWith('..') || isAbsolute(rel) ? null : join(path, file)
+    const real = realpathSync(join(path, file))
+    const rel = relative(root, real)
+    return rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) ? null : real
   } catch {
     return null
   }
