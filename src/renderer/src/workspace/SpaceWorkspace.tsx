@@ -221,6 +221,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         onDone={markDone}
         onNew={newSession}
         newLabel={isChat ? 'New chat' : undefined}
+        branch={isChat ? null : (space?.branch ?? null)}
         onToggleSplit={() => update(path, (l) => toggleSplit(l, tabIds))}
       />
       {body}

@@ -15,8 +15,12 @@ describe('ci.yml', () => {
     expect(code(ci)).not.toContain('scripts/release.sh')
   })
 
-  it('packages ad hoc, smoke-launches the fake SDK on that bundle and keeps an artifact', () => {
-    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'CLAUNES_FAKE_SDK=1', 'upload-artifact', 'retention-days: 14']) expect(ci).toContain(s)
+  it('packages ad hoc and smoke-launches the fake SDK on that bundle', () => {
+    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'CLAUNES_FAKE_SDK=1']) expect(ci).toContain(s)
+  })
+
+  it('keeps no artifact (decision 494)', () => {
+    expect(code(ci)).not.toContain('upload-artifact')
   })
 
   it('asserts the test-copy banner and the fake SDK badge', () => {
@@ -28,8 +32,8 @@ describe('ci.yml', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
   })
 
-  it('builds a matrix over the self-hosted arm64 and Intel runners, checks the arch and names artifacts by arch', () => {
-    for (const s of ['[self-hosted, claunes]', '[self-hosted, claunes-x64]', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh', 'unsigned-${{ matrix.arch }}']) expect(ci).toContain(s)
+  it('builds a matrix over the self-hosted arm64 and Intel runners, and checks the arch', () => {
+    for (const s of ['[self-hosted, claunes]', '[self-hosted, claunes-x64]', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh']) expect(ci).toContain(s)
   })
 
   it('uses no GitHub-hosted macOS runner in either workflow', () => {

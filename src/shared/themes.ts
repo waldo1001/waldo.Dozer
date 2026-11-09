@@ -8,6 +8,7 @@ export type ThemeId =
   | 'light'
   | 'dark'
   | 'claude'
+  | 'ifacto'
   | 'high-contrast'
   | 'night-shift'
   | 'solarized-light'
@@ -41,6 +42,7 @@ export interface Palette {
 
 const FONT_UI = '-apple-system, BlinkMacSystemFont, sans-serif'
 const FONT_MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
+const FONT_POPPINS = '"Poppins", -apple-system, BlinkMacSystemFont, sans-serif'
 const FONT_SERIF = 'Georgia, "Times New Roman", serif'
 const FONT_MENLO = 'Menlo, monospace'
 const FONT_ANDALE = '"Andale Mono", Menlo, monospace'
@@ -88,6 +90,14 @@ const claudeDark = palette(
   ['#e8987a', '#c3b0ee', '#8fc4e8', '#a3d4a8', '#e8bf7a', '#a9a69e', '#d9b48a'],
   '#3a3934 #ee8a75 #6fc08f #e0a15c #8fc4e8 #c3b0ee #7fd0c8 #ecebe6 #7a776f #f4a594 #8fd4a8 #ecbc85 #aed6f0 #d6c8f4 #a0e0da #ffffff',
   { fontAssistant: FONT_SERIF }
+)
+
+const ifacto = palette(
+  'dark',
+  ['#040404', '#101213', '#212427', '#fbfbfc', '#969696', '#3baf5a', '#f0837a', '#ffc107', '#3baf5a', '#ffac2e', '#0dcaf0'],
+  ['#3baf5a', '#7fd497', '#ffac2e', '#a8e0b5', '#0dcaf0', '#969696', '#ffd166'],
+  '#212427 #f0837a #3baf5a #ffc107 #4ea8de #c792ea #0dcaf0 #e6e6e6 #6c757d #f4a59c #58bb73 #ffd54f #7cc4f0 #ddb3f5 #5cdcf5 #fbfbfc',
+  { fontUi: FONT_POPPINS }
 )
 
 const highContrastLight = palette(
@@ -159,6 +169,7 @@ export const PALETTES = {
   dark,
   claudeLight,
   claudeDark,
+  ifacto,
   highContrastLight,
   highContrastDark,
   nightShift,
@@ -176,6 +187,7 @@ export const THEMES: readonly { id: ThemeId; name: string }[] = [
   { id: 'light', name: 'Light' },
   { id: 'dark', name: 'Dark' },
   { id: 'claude', name: 'Claude' },
+  { id: 'ifacto', name: 'iFacto' },
   { id: 'high-contrast', name: 'High contrast' },
   { id: 'night-shift', name: 'Night shift' },
   { id: 'solarized-light', name: 'Solarized Light' },
@@ -202,6 +214,8 @@ export function resolvePalette(id: string, dark: boolean): Palette {
       return PALETTES.dark
     case 'claude':
       return dark ? PALETTES.claudeDark : PALETTES.claudeLight
+    case 'ifacto':
+      return PALETTES.ifacto
     case 'high-contrast':
       return dark ? PALETTES.highContrastDark : PALETTES.highContrastLight
     case 'night-shift':

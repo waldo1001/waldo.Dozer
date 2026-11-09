@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { PALETTES, THEMES, isThemeId, paletteVars, resolvePalette, terminalTheme, windowBackground } from '../src/shared/themes'
 
 describe('theme registry (slice 37a/37b B1, B2, B6, B7, B10, B9)', () => {
-  it('1. THEMES: the ids and names of B1 (all 13), in order', () => {
+  it('1. THEMES: the ids and names of B1 (all 14), in order', () => {
     expect(THEMES.map((t) => [t.id, t.name])).toEqual([
       ['system', 'System'],
       ['light', 'Light'],
       ['dark', 'Dark'],
       ['claude', 'Claude'],
+      ['ifacto', 'iFacto'],
       ['high-contrast', 'High contrast'],
       ['night-shift', 'Night shift'],
       ['solarized-light', 'Solarized Light'],
@@ -68,7 +69,7 @@ describe('theme registry (slice 37a/37b B1, B2, B6, B7, B10, B9)', () => {
     expect(PALETTES.light.fontAssistant).toBe('inherit')
   })
 
-  it('7. 37b: high-contrast follows the flag, every fixed theme resolves to its own palette, there are 14 palettes', () => {
+  it('7. 37b: high-contrast follows the flag, every fixed theme resolves to its own palette, there are 15 palettes', () => {
     expect(resolvePalette('high-contrast', true)).toBe(PALETTES.highContrastDark)
     expect(resolvePalette('high-contrast', false)).toBe(PALETTES.highContrastLight)
     const fixed: [string, keyof typeof PALETTES][] = [
@@ -85,7 +86,7 @@ describe('theme registry (slice 37a/37b B1, B2, B6, B7, B10, B9)', () => {
       expect(resolvePalette(id, true), id).toBe(PALETTES[key])
       expect(resolvePalette(id, false), id).toBe(PALETTES[key])
     }
-    expect(Object.keys(PALETTES)).toHaveLength(14)
+    expect(Object.keys(PALETTES)).toHaveLength(15)
     expect(THEMES.map((t) => t.id).every((id) => isThemeId(id))).toBe(true)
     expect(isThemeId('matrix')).toBe(true)
   })

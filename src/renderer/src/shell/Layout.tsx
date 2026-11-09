@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
+import { IfactoLogo } from '../theme/ifacto/IfactoLogo'
 import type { Profile } from '../../../shared/contracts'
 import { Sidebar } from './Sidebar'
 import { SIDEBAR_STORAGE_KEY, clampSidebarWidth, parseSidebarWidth } from './sidebarWidth'
@@ -56,7 +57,9 @@ export function Layout({ top, tree, profileActions, children }: LayoutProps): Re
     <div className="shell" style={{ ['--sidebar-width' as string]: `${width}px` }}>
       <aside className="sidebar">
         <ThemeBackdrop place="sidebar" />
-        <div className="drag-strip" />
+        <div className="drag-strip">
+          <IfactoLogo className="sidebar-logo" alt="" />
+        </div>
         {testCopyFromSearch(window.location.search) ? (
           <div className="test-copy-banner" role="status">
             {TEST_COPY_BANNER}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SessionId, SessionSummary } from '../../../shared/contracts'
 import { statusBadge } from '../overview/sessionTree'
+import { branchText, branchTitle } from '../spaces/BranchLabel'
 import { CopyLinkItem } from '../sessionLinks/CopyLinkItem'
 import { showOnState, tabMark, type PaneIndex, type SpaceLayout } from './layout'
 
@@ -22,10 +23,12 @@ interface TabStripProps {
   /** Slice 45b (B18): `New chat` for the chat folder; default is the session wording (`New session in <name>`). */
   newLabel?: string
   onToggleSplit(): void
+  /** Slice 56: the space's branch, shown before +; null or absent shows nothing. */
+  branch?: string | null
 }
 
 /** B2-B4, B6: the tab strip of a space, with the + and Split buttons at its end. */
-export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, newLabel, onToggleSplit }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSelect, onOpenIn, onDone, onNew, newLabel, onToggleSplit, branch }: TabStripProps): React.JSX.Element {
   const [menuFor, setMenuFor] = useState<SessionId | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const focusedId = layout.panes[layout.focused]
@@ -124,6 +127,11 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
           )
         })}
       </div>
+      {typeof branch === 'string' && branch !== '' && (
+        <span className="ws-branch" title={branchTitle(branch)} aria-label={branchTitle(branch)}>
+          {branchText(branch)}
+        </span>
+      )}
       <button className="ws-act" aria-label={newLabel ?? `New session in ${name}`} title={`${newLabel ?? `New session in ${name}`} (⌘T)`} onClick={onNew}>
         +
       </button>

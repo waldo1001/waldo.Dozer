@@ -17,6 +17,8 @@ export interface SpacesDeps {
   classifyFolder(path: string): FolderClass
   /** Slice 45, B9: whether a folder is the chat folder, which is never a space. */
   isChat?: (path: string) => boolean
+  /** Slice 56: the branch of a space folder; omitted in tests that do not care (branch is then null). */
+  readBranch?: (path: string) => string | null
   now?: () => Date
 }
 
@@ -30,7 +32,8 @@ export function createSpacesService(deps: SpacesDeps) {
   const now = (): Date => (deps.now ?? (() => new Date()))()
   return {
     list(): Space[] {
-      return buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder, isChat: deps.isChat })
+      const spaces = buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder, isChat: deps.isChat })
+      return spaces.map((space) => ({ ...space, branch: deps.readBranch?.(space.path) ?? null }))
     },
     hide(path: string): void {
       deps.projects.setHidden(assertFolder(path), now().toISOString())

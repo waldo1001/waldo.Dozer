@@ -260,7 +260,9 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
   alone. Useful in a folder where you alternate between accounts.
 - **...** (or right-click) hides a space; **Hidden spaces** at the bottom brings it back. Hiding deletes nothing, and starting a
   session in a hidden folder shows it again.
+- **...** (or right-click) > **Copy path** puts the space's full folder path on the clipboard; the item reads `Copied` and the menu closes (slice 54).
 - Only spaces with an open session show (plus the one you are looking at), the rest sits under **Show all (n more)** until **Show fewer** or a restart; the filter field at the top searches all folders by name. New session and New chat are small icons in the Spaces and Chats headers (the bottom buttons are gone; ⌘N and ⌘⇧N are unchanged) and appear on hover of a Profiles row that can start (slice 51).
+- Every space shows its git branch (slice 56): `⎇ main` at the right of its tab strip, before `+` (not in the sidebar, decision 495). It is read from `.git/HEAD` (never by running `git`), again on every spaces refresh and when the window gets focus; a detached HEAD shows `⎇ abc1234 (detached)`, a folder that is not a repo shows nothing.
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
@@ -341,11 +343,11 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `CLAUNES_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
 
-## Themes (slices 37a, 37b and 37c, decisions 205-237 and 250-252)
+## Themes (slices 37a, 37b, 37c and 55, decisions 205-237, 250-252 and 473-484)
 
 Settings → Theme (the first card) changes the whole app at once, with no restart: colours, the code highlighting, the terminal (live, also in
-an open Terminal tab) and the right panel. Thirteen themes: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
-and **Claude** (the earlier warm look, with a serif for Claude's replies; follows macOS), then (37b) **High contrast** (7:1, follows macOS),
+an open Terminal tab) and the right panel. Fourteen themes: **System** (the default; neutral Light or Dark, follows macOS), **Light**, **Dark**
+and **Claude** (the earlier warm look, with a serif for Claude's replies; follows macOS), then (slice 55) **iFacto** (the look of ifacto.be, with Poppins and the iFacto logo: near-black, green `#3baf5a`, pill buttons, the wordmark in the sidebar's top strip and on its tile; dark only), then (37b) **High contrast** (7:1, follows macOS),
 **Night shift**, **Solarized Light** and **Dark**, **Nord**, **Dracula**, and three character themes with a monospace interface:
 **The Matrix** (green on black), **Terminal from the 80's** (amber on black, faint scanlines over the whole window) and **Terminal from
 tomorrow** (cyan glass on navy). The character themes add a soft glow on headings, the sidebar and primary buttons, never on chat text
@@ -358,6 +360,10 @@ Settings → Theme → "Theme animations" is off, when macOS Reduce motion is on
 window background has the theme's colour from the first frame. Try it: Settings → Theme, click a tile; with the fake SDK open a session, the
 panel's Files tab and a code file, and switch themes. The palettes are in `src/shared/themes.ts`, and `tests/themeContrast.test.ts` keeps every
 text colour at 4.5:1 or better (7:1 for High contrast).
+
+iFacto: the look of ifacto.be, with Poppins and the iFacto logo (`src/renderer/src/theme/ifacto/`; Poppins and the logo are files inside the app, nothing is loaded from the web).
+The iFacto name and logo are trademarks of iFacto, not covered by the MIT licence.
+Poppins: SIL Open Font License 1.1, see fonts/OFL.txt.
 
 ## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
 
@@ -424,7 +430,7 @@ is never mistaken for the real app. `scripts/smoke.sh` also hides the window and
 `npm ci`, typecheck, tests, build; then `scripts/build-app-copy.sh --adhoc` (an ad-hoc bundle under `builds/`), a bundle check (plist,
 executable, `codesign --verify`, the bundled `claude --version` against the SDK's `claudeCodeVersion`, `CFBundleShortVersionString`
 equals `VERSION`), a launch on the fake SDK through `scripts/smoke.sh` that must show the "Test copy — not your real app" banner and the
-Fake SDK badge, and an unsigned zip as an artifact for 14 days. Nothing there signs with a real identity or reads a secret.
+Fake SDK badge. It keeps no artifact (decision 494). Nothing there signs with a real identity or reads a secret.
 
 **Release** (`.github/workflows/release.yml`): pushing the tag `v$(cat VERSION)` runs typecheck and tests, imports the Developer ID
 certificate into a throwaway keychain, runs `scripts/release.sh` (sign, notarize, staple), verifies it and publishes a GitHub Release

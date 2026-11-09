@@ -705,3 +705,58 @@ Spec `docs/slices/53-intel-build.md`. Answered by Gunter (PunkyGP); waldo review
 | 464 | x64 runner offline (slice 53, P17) | Queue and wait, as decision 446. | No billed fallback. | Gunter, 2026-11-08 |
 | 465 | Runner label (slice 53, P18) | `claunes-x64`, runner `gunter-intel-claunes`; never `claunes`. | The Mac Mini's label would hand it the signing job. | Gunter, 2026-11-08 |
 | 466 | Publish job and x64 CI (slice 53, P19) | Publish on `[self-hosted, claunes]`; the x64 CI and release legs on `[self-hosted, claunes-x64]`. | Follows 444; nothing left on billed `macos-15`. | Gunter, 2026-11-08 |
+## Copy path of a space (slice 54; waldo, 2026-11-08)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 467 | Label (slice 54, P1) | `Copy path`, sentence case. | Matches `Hide space` and `Copy link to session`. | waldo, 2026-11-08 |
+| 468 | Clipboard content (slice 54, P2) | The full absolute path, raw: no quotes, no tilde, no trailing newline. | Pastes cleanly into Finder Go to, VS Code and prompts. | waldo, 2026-11-08 |
+| 469 | Feedback (slice 54, P3) | As 382: `Copied` for 800 ms then the menu closes; `Could not copy` and the menu stays. | One cue for every copy item. | waldo, 2026-11-08 |
+| 470 | Position (slice 54, P4) | First item of the space menu, before `Default profile`. | The everyday action on top, Hide last. | waldo, 2026-11-08 |
+| 471 | Scope (slice 54, P5) | The space menu only; no Copy path on session rows, tabs, Chats or the Overview tab, no Reveal or VS Code in the space menu. | What was asked. | waldo, 2026-11-08 |
+| 472 | Parts (slice 54, P6) | One part. | One small renderer change, one review, one land. | waldo, 2026-11-08 |
+| 473 | iFacto theme font (slice 55, P1) | Poppins (Regular, Italic, Medium, SemiBold, Bold, TTF, with `OFL.txt`) is bundled in the app and loaded locally by `@font-face`; never fetched from Google. Amends 216 for the iFacto theme only. | The theme must look like ifacto.be; still no network call. | waldo, 2026-11-08 |
+| 474 | iFacto light/dark (slice 55, P2) | Dark only, one fixed palette; no light iFacto palette. | The site is dark only, and its green passes the floor on black. | waldo, 2026-11-08 |
+| 475 | iFacto logo places (slice 55, P3) | Top of the sidebar and the theme tile; not on Home. | Visible all day, recognisable in Settings. | waldo, 2026-11-08 |
+| 476 | iFacto styling (slice 55, P4) | Pill buttons only; no 16px cards, green shadow, corner glow or green focus ring. | Smallest change with the clearest brand cue. | waldo, 2026-11-08 |
+| 477 | iFacto palette (slice 55, P5) | As spec 55 B2: bg `#040404`, sidebar `#101213`, surface `#212427`, text `#fbfbfc`, muted `#969696`, ok and accent `#3baf5a`, failed `#f0837a`, warn `#ffc107`, skill `#ffac2e`, MCP `#0dcaf0`, code tokens as listed. | All from the site's CSS; lowest contrast pair 5.27:1. | waldo, 2026-11-08 |
+| 478 | iFacto name and place (slice 55, P6) | Id `ifacto`, name `iFacto`, 5th in the list right after Claude. | A daily company theme belongs with the everyday ones (229). | waldo, 2026-11-08 |
+| 479 | iFacto tile (slice 55, P7) | The logo replaces the name; `aria-label="iFacto"`; ` ✓` after the logo when selected. | The wordmark already reads iFacto. | waldo, 2026-11-08 |
+| 480 | iFacto trademark (slice 55, P8) | The logo SVG is committed, with a README and `NOTICE.md` note that it is iFacto's trademark and not under the MIT licence. | Clear if the repo goes public. | waldo, 2026-11-08 |
+| 481 | iFacto sidebar logo spot (slice 55, P9) | Inside the 38px drag strip, right-aligned, 12px margin, 18px high; no click; the strip stays draggable. | No vertical space lost; clear of the traffic lights at 200px. | waldo, 2026-11-08 |
+| 482 | Poppins reach (slice 55, P10) | The whole UI including Claude's replies; code, terminal and monospace text stay `ui-monospace`. | One font like the site; code stays aligned. | waldo, 2026-11-08 |
+| 483 | Slice 55 parts (slice 55, P11) | One part. | Small enough for one session and one review. | waldo, 2026-11-08 |
+| 484 | iFacto details (slice 55, P12) | ANSI set as spec 55 B2; under the theme `.button` gets radius 999px and weight 500, primary hover `color-mix(in srgb, var(--accent) 85%, var(--text))`; padding unchanged; README text as B7. | The site's lighter hover; the site's 17x34px padding is too big for an app. | waldo, 2026-11-08 |
+
+## Branch of a space (slice 56; waldo, 2026-11-09)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 485 | Freshness (slice 56, P1) | Re-read on every spaces refresh (each `session:summary`, 400 ms debounce) and on window focus; no watcher, no timer. | A checkout mid-turn shows at the next status change; no watchers per space. | waldo, 2026-11-09 |
+| 486 | Branch content (slice 56, P2) | The branch name only, from `.git/HEAD` as 17b; detached as `abc1234 (detached)`. No dirty marker; never runs `git`. | A repo's own config can make git run programs. | waldo, 2026-11-09 |
+| 487 | Branch read gate (slice 56, P3) | `<space>/.git/HEAD`, or the `.git` pointer then its gitdir's `HEAD`, only as a regular file via `openRegular` (no symlink as last component), at most 4096 bytes. No session boundary. | A space has no session; same limits as 17b. | waldo, 2026-11-09 |
+| 488 | Branch data path (slice 56, P4) | Optional `Space.branch`, filled in by `spacesService().list()`; no new IPC. | One call; sidebar and tab strip read the same list. | waldo, 2026-11-09 |
+| 489 | Branch in the sidebar (slice 56, P5) | One muted second line `⎇ <branch> · <hint>`, the hint only when it exists today (103 P2); cut with …. | Rows stay at most two lines. | waldo, 2026-11-09 |
+| 490 | Which spaces show a branch (slice 56, P6) | Every listed space: active, under Show all, and in Hidden spaces. | The same row looks the same wherever it is listed. | waldo, 2026-11-09 |
+| 491 | Branch in the tab strip (slice 56, P7) | Also in the workspace tab strip, right of the tabs and before `+`, at most 160 px, cut with …. | Visible while working without looking at the sidebar. | waldo, 2026-11-09 |
+| 492 | Branch tooltip (slice 56, P8) | `Branch: <name>` as `title` and `aria-label`, in both places. | Explains the glyph; shows a cut name in full. | waldo, 2026-11-09 |
+| 493 | Slice 56 parts (slice 56, P9) | One part. | Main and renderer are sequential and small. | waldo, 2026-11-09 |
+| 494 | CI keeps no artifact (amends 83) | CI no longer zips and uploads the unsigned bundle; it still packages, checks and smoke-launches it. Releases build their own signed copy (`release.yml`). | waldo: nothing downloaded the artifact, and about 285 MB per push to main (28.6 GB in 4 days) hit the account's Actions storage quota and turned CI red. | waldo, 2026-11-09 |
+| 495 | Branch only in the tab strip (amends 485-493, slice 56) | The Spaces sidebar shows no branch: the `⎇ main` second line under a space's name is gone, and the rows are as before slice 56. The `⎇ main` label before `+` in the space's tab strip stays, read as before. | waldo after using 0.7.6: the line under the name read as part of the session row below it and was confusing. | waldo, 2026-11-09 |
+| 496 | Git access (slice 57, P1; amends 486) | Git access: run the user's git, hardened (B1: fsmonitor, untracked cache, hooks off, no optional locks, `--no-ext-diff --no-textconv`, minimal env, timeout, output cap). Amends 486. Accepted residual risk: a repo-local clean filter can run during `status`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 497 | Changes indicator (slice 57, P2) | Indicator: changed files (`● n`, staged + unstaged + untracked) and ahead (`↑n`); each hidden at 0; no behind count. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 498 | Changes freshness (slice 57, P3) | Freshness: only the space whose workspace is open, on `session:summary` (400 ms debounce) and window focus; no timer, no watcher. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 499 | Diff scope (slice 57, P4) | Diff scope: two sections, uncommitted (working tree vs HEAD) and each unpushed commit with its own diff. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 500 | Diff window actions (slice 57, P5) | Actions: read-only, plus Open in VS Code per file and Refresh. Claunes never changes the repo. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 501 | Diff window form (slice 57, P6) | Form: a separate window, one per space; clicking again focuses it; all close when the app quits. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 502 | Diff window refresh (slice 57, P7) | Window refresh: on its focus and its Refresh button; it never reloads by itself otherwise. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 503 | Diff layout (slice 57, P8) | Layout: unified by default, a Side by side toggle, remembered in app settings (`diffLayout`); highlight.js. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 504 | Ahead without upstream (slice 57, P9) | No upstream: ahead = commits on HEAD not on any remote-tracking branch; no `refs/remotes` at all → no ↑ and no Not pushed section. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 505 | Diff limits (slice 57, P10) | Limits: binary → `Binary file changed`; over 3,000 lines or 1 MB per file → `Diff too large (<n> lines)`; at most 500 files; git output capped at 20 MB; then `Some changes are not shown`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 506 | Git errors (slice 57, P11) | Errors: the strip shows only `⎇ <branch>`, one warn log line; the window shows `git not found` or `git failed: <reason>`; 10 s timeout for status, 30 s for the diff. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 507 | Uncommitted list (slice 57, P12) | Uncommitted: one list vs HEAD, status letters M A D R U ?, staged and unstaged together. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 508 | Untracked files in the diff (slice 57, P13) | Untracked files: full content as added lines, same caps; ignored files never. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 509 | Indicator click target (slice 57, P14) | Click target: branch and counts are one button, also on a clean branch. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 510 | Changes wording (slice 57, P15) | Wording: title `Changes — <name> (⎇ <branch>)`; sections `Uncommitted (n)`, `Not pushed (n)`; `No changes`; tooltip `Branch: main · 3 changed · 2 not pushed` (zero parts left out). Unpushed commits: the 50 newest, then `and N older commits not shown`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 511 | Merge and rebase state (slice 57, P16) | Merge state: `⎇ main (merging)` / `(rebasing)` from `MERGE_HEAD`, `rebase-merge`, `rebase-apply` in the gitdir; conflicts as `U`. | waldo's answer in the spec session. | waldo, 2026-11-09 |
+| 512 | Slice 57 parts (slice 57, P17) | Parts: two, 57a (runner, changes, indicator) then 57b (diff, window, view). | waldo's answer in the spec session. | waldo, 2026-11-09 |

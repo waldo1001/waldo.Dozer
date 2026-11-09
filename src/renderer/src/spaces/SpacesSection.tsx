@@ -7,6 +7,7 @@ import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
+import { CopyPathItem } from './CopyPathItem'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
@@ -71,6 +72,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         </button>
         {menuOpen && (
           <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+            <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
             <button role="menuitem" aria-haspopup="menu" aria-expanded={submenuOpen} onClick={() => setSubmenuOpen((open) => !open)}>
               Default profile{' '}
               <span className="sp-caret" aria-hidden>
