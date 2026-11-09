@@ -702,3 +702,17 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 482 | Poppins reach (slice 55, P10) | The whole UI including Claude's replies; code, terminal and monospace text stay `ui-monospace`. | One font like the site; code stays aligned. | waldo, 2026-11-08 |
 | 483 | Slice 55 parts (slice 55, P11) | One part. | Small enough for one session and one review. | waldo, 2026-11-08 |
 | 484 | iFacto details (slice 55, P12) | ANSI set as spec 55 B2; under the theme `.button` gets radius 999px and weight 500, primary hover `color-mix(in srgb, var(--accent) 85%, var(--text))`; padding unchanged; README text as B7. | The site's lighter hover; the site's 17x34px padding is too big for an app. | waldo, 2026-11-08 |
+
+## Branch of a space (slice 56; waldo, 2026-11-09)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 485 | Freshness (slice 56, P1) | Re-read on every spaces refresh (each `session:summary`, 400 ms debounce) and on window focus; no watcher, no timer. | A checkout mid-turn shows at the next status change; no watchers per space. | waldo, 2026-11-09 |
+| 486 | Branch content (slice 56, P2) | The branch name only, from `.git/HEAD` as 17b; detached as `abc1234 (detached)`. No dirty marker; never runs `git`. | A repo's own config can make git run programs. | waldo, 2026-11-09 |
+| 487 | Branch read gate (slice 56, P3) | `<space>/.git/HEAD`, or the `.git` pointer then its gitdir's `HEAD`, only as a regular file via `openRegular` (no symlink as last component), at most 4096 bytes. No session boundary. | A space has no session; same limits as 17b. | waldo, 2026-11-09 |
+| 488 | Branch data path (slice 56, P4) | Optional `Space.branch`, filled in by `spacesService().list()`; no new IPC. | One call; sidebar and tab strip read the same list. | waldo, 2026-11-09 |
+| 489 | Branch in the sidebar (slice 56, P5) | One muted second line `⎇ <branch> · <hint>`, the hint only when it exists today (103 P2); cut with …. | Rows stay at most two lines. | waldo, 2026-11-09 |
+| 490 | Which spaces show a branch (slice 56, P6) | Every listed space: active, under Show all, and in Hidden spaces. | The same row looks the same wherever it is listed. | waldo, 2026-11-09 |
+| 491 | Branch in the tab strip (slice 56, P7) | Also in the workspace tab strip, right of the tabs and before `+`, at most 160 px, cut with …. | Visible while working without looking at the sidebar. | waldo, 2026-11-09 |
+| 492 | Branch tooltip (slice 56, P8) | `Branch: <name>` as `title` and `aria-label`, in both places. | Explains the glyph; shows a cut name in full. | waldo, 2026-11-09 |
+| 493 | Slice 56 parts (slice 56, P9) | One part. | Main and renderer are sequential and small. | waldo, 2026-11-09 |
