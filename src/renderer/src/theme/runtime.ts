@@ -1,6 +1,7 @@
 import './effects.css'
 import './motion.css'
 import './ifacto/ifacto.css'
+import { BUILTIN_RECIPES, applyRecipe, fxAttributes, type ThemeRecipe } from '../../../shared/themeRecipe'
 import type { AppSettings } from '../../../shared/contracts'
 import { startMotionGate } from './motion'
 import { DEFAULT_THEME, PALETTES, isThemeId, paletteVars, resolvePalette, themeFromSearch, type Palette, type ThemeId } from '../../../shared/themes'
@@ -18,26 +19,35 @@ export interface ThemeRuntimeDeps {
 export interface ThemeRuntime {
   start(): void
   currentPalette(): Palette
-  /** The theme id now in force (37c: the backdrop needs the id, not only the palette). */
-  currentTheme(): ThemeId
+  /** The theme id now in force; `'custom'` once 58b selects a custom theme (58a: always a built-in id). */
+  currentTheme(): ThemeId | 'custom'
+  /** Slice 58a B7: the recipe now in force (colours, fonts, effects, backdrop). */
+  currentRecipe(): ThemeRecipe
   onThemeChange(cb: (palette: Palette) => void): () => void
 }
 
 export function createThemeRuntime(deps: ThemeRuntimeDeps): ThemeRuntime {
   const media = deps.matchMedia('(prefers-color-scheme: dark)')
   let theme: ThemeId = isThemeId(deps.themeFromUrl) ? deps.themeFromUrl : DEFAULT_THEME
-  let palette: Palette = resolvePalette(theme, media.matches)
+  let recipe: ThemeRecipe = BUILTIN_RECIPES[theme]
+  let palette: Palette = applyRecipe(resolvePalette(recipe.base, media.matches), recipe)
   let started = false
   const listeners = new Set<(palette: Palette) => void>()
 
   function apply(): void {
-    const next = resolvePalette(theme, media.matches)
+    const nextRecipe = BUILTIN_RECIPES[theme]
+    const next = applyRecipe(resolvePalette(nextRecipe.base, media.matches), nextRecipe)
     for (const [name, value] of Object.entries(paletteVars(next))) deps.root.style.setProperty(name, value)
     deps.root.style.colorScheme = next.scheme
     deps.root.dataset['theme'] = theme
-    if (next === palette) return
-    palette = next
-    if (started) for (const cb of [...listeners]) cb(next)
+    for (const [name, value] of Object.entries(fxAttributes(nextRecipe))) deps.root.dataset[name] = value
+    // Compare by value (B7): the base only picks the palette, which is compared itself.
+    const samePalette = JSON.stringify(next) === JSON.stringify(palette)
+    const sameRecipe = JSON.stringify({ ...nextRecipe, base: '' }) === JSON.stringify({ ...recipe, base: '' })
+    recipe = nextRecipe
+    if (samePalette && sameRecipe) return
+    if (!samePalette) palette = next
+    if (started) for (const cb of [...listeners]) cb(palette)
   }
 
   return {
@@ -64,6 +74,7 @@ export function createThemeRuntime(deps: ThemeRuntimeDeps): ThemeRuntime {
     },
     currentPalette: () => palette,
     currentTheme: () => theme,
+    currentRecipe: () => recipe,
     onThemeChange(cb) {
       listeners.add(cb)
       return () => void listeners.delete(cb)
@@ -90,8 +101,12 @@ export function currentPalette(): Palette {
   return instance?.currentPalette() ?? PALETTES.light
 }
 
-export function currentTheme(): ThemeId {
+export function currentTheme(): ThemeId | 'custom' {
   return instance?.currentTheme() ?? DEFAULT_THEME
+}
+
+export function currentRecipe(): ThemeRecipe {
+  return instance?.currentRecipe() ?? BUILTIN_RECIPES[DEFAULT_THEME]
 }
 
 export function onThemeChange(cb: (palette: Palette) => void): () => void {

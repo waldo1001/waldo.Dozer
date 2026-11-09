@@ -90,6 +90,33 @@ describe('theme runtime (slice 37a B8)', () => {
     expect(bad.root.dataset['theme']).toBe('system')
   })
 
+  it('17. terminal-tomorrow sets the effect attributes and the recipe backdrop', () => {
+    const h = harness({ dark: true, theme: 'terminal-tomorrow' })
+    h.runtime.start()
+    expect(h.root.dataset['fxGlow']).toBe('wide')
+    expect(h.root.dataset['fxGlass']).toBe('on')
+    expect(h.root.dataset['fxCorners']).toBe('default')
+    expect(h.root.dataset['fxSweep']).toBe('off')
+    expect(h.runtime.currentRecipe().backdrop).toBe('grid')
+    h.fireSettings('terminal-80s')
+    expect(h.root.dataset['fxGlow']).toBe('soft')
+    expect(h.root.dataset['fxScanlines']).toBe('on')
+    expect(h.root.dataset['fxSweep']).toBe('on')
+    expect(h.runtime.currentRecipe().backdrop).toBe('none')
+  })
+
+  it('18. a recipe change alone notifies listeners (matrix to dark: palette and recipe both change; dark to dark nothing)', () => {
+    const h = harness({ dark: true, theme: 'dark' })
+    h.runtime.start()
+    let calls = 0
+    h.runtime.onThemeChange(() => void calls++)
+    h.fireSettings('dark')
+    expect(calls).toBe(0)
+    h.fireSettings('matrix')
+    expect(calls).toBe(1)
+    expect(h.vars['--font-ui']).toBe('Menlo, monospace')
+  })
+
   it('16. a bridge that throws keeps the applied palette, start() does not throw, one warning without content', () => {
     const vars: Record<string, string> = {}
     const root = { style: { colorScheme: '', setProperty: (k: string, v: string) => void (vars[k] = v) }, dataset: {} as Record<string, string> }

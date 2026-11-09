@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startThemeRuntime } from '../src/renderer/src/theme/runtime'
-import { ThemeBackdrop } from '../src/renderer/src/theme/ThemeBackdrop'
+import { ThemeBackdrop, ThemeBackdropFor } from '../src/renderer/src/theme/ThemeBackdrop'
 
 const SRC = join(__dirname, '..', 'src', 'renderer', 'src')
 
@@ -41,6 +41,16 @@ describe('ThemeBackdrop (slice 37c B17)', () => {
     expect(out).not.toContain('<canvas')
   })
 
+  it('10b. ThemeBackdropFor takes a backdrop id: rain is a canvas, grid the grid, none nothing', () => {
+    const rain = renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop: 'rain', place: 'empty' }))
+    expect(rain).toContain('<canvas')
+    expect(rain).toContain('data-place="empty"')
+    const grid = renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop: 'grid', place: 'sidebar' }))
+    expect(grid).toContain('theme-grid')
+    expect(grid).not.toContain('<canvas')
+    expect(renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop: 'none', place: 'empty' }))).toBe('')
+  })
+
   it('10. dark, claude and the 80s: nothing at all', () => {
     for (const theme of ['dark', 'system', 'claude', 'terminal-80s']) {
       runtimeOn(theme)
@@ -72,6 +82,12 @@ describe('motion.css (slice 37c B19, B20)', () => {
     expect(sweep).toContain('height: 120px')
     expect(sweep).toMatch(/14s linear infinite/)
     expect(sweep).toContain('z-index: 9001')
+  })
+
+  it('12b. the sweep rule is keyed on the effect attribute, not on a theme id', () => {
+    const sweep = blocks.find((b) => b.selector.includes('body::before'))
+    expect(sweep?.selector).toBe("html[data-fx-sweep='on'][data-motion='on'] body::before")
+    expect(css).not.toContain('data-theme')
   })
 
   it('13. the backdrop clips itself, never the sidebar', () => {

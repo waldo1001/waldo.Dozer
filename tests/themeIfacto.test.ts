@@ -68,9 +68,13 @@ describe('iFacto theme (slice 55)', () => {
     const text = css()
     for (const b of blocks(text)) {
       if (b.selector === '@font-face' || b.selector === '.sidebar-logo' || b.selector === '.theme-logo') continue
-      expect(b.selector.startsWith("html[data-theme='ifacto']"), b.selector).toBe(true)
+      const pills = b.selector.startsWith("html[data-fx-corners='pills']") && /\.button/.test(b.selector)
+      expect(pills || b.selector.startsWith("html[data-theme='ifacto']"), b.selector).toBe(true)
     }
-    const button = blocks(text).find((b) => b.selector === "html[data-theme='ifacto'] .button")
+    // The button rules follow the corner effect (58a); the logo rules stay on the iFacto theme.
+    expect(blocks(text).filter((b) => /\.button/.test(b.selector)).every((b) => b.selector.startsWith("html[data-fx-corners='pills']"))).toBe(true)
+    expect(blocks(text).filter((b) => /logo/.test(b.selector) && b.selector.startsWith('html')).every((b) => b.selector.startsWith("html[data-theme='ifacto']"))).toBe(true)
+    const button = blocks(text).find((b) => b.selector === "html[data-fx-corners='pills'] .button")
     expect(button?.body).toContain('border-radius: 999px')
     expect(button?.body).toContain('font-weight: 500')
     expect(text).not.toMatch(/shadow|animation|@keyframes/)

@@ -367,6 +367,10 @@ iFacto: the look of ifacto.be, with Poppins and the iFacto logo (`src/renderer/s
 The iFacto name and logo are trademarks of iFacto, not covered by the MIT licence.
 Poppins: SIL Open Font License 1.1, see fonts/OFL.txt.
 
+Every theme is a recipe (slice 58a, decisions 513-538; `src/shared/themeRecipe.ts`): a base palette, an optional accent, three fonts and effect switches. The runtime writes
+the switches as `data-fx-*` attributes next to `data-theme` (glow, glass, scanlines, grain, vignette, neon, sweep, corners) and the CSS (`effects.css`, `motion.css`,
+`ifacto.css`) keys on them instead of on theme ids; the backdrop (rain, grid) comes from the recipe too. Nothing looks different yet: this is the base for custom themes (58b and after).
+
 ## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
 
 A live Claunes session has a **Panel** button in its header (also Cmd+\; remembered in `localStorage` key `claunes.panel`, closed by default, 340 px,
