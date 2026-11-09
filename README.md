@@ -430,7 +430,7 @@ is never mistaken for the real app. `scripts/smoke.sh` also hides the window and
 `npm ci`, typecheck, tests, build; then `scripts/build-app-copy.sh --adhoc` (an ad-hoc bundle under `builds/`), a bundle check (plist,
 executable, `codesign --verify`, the bundled `claude --version` against the SDK's `claudeCodeVersion`, `CFBundleShortVersionString`
 equals `VERSION`), a launch on the fake SDK through `scripts/smoke.sh` that must show the "Test copy — not your real app" banner and the
-Fake SDK badge, and an unsigned zip as an artifact for 14 days. Nothing there signs with a real identity or reads a secret.
+Fake SDK badge. It keeps no artifact (decision 494). Nothing there signs with a real identity or reads a secret.
 
 **Release** (`.github/workflows/release.yml`): pushing the tag `v$(cat VERSION)` runs typecheck and tests, imports the Developer ID
 certificate into a throwaway keychain, runs `scripts/release.sh` (sign, notarize, staple), verifies it and publishes a GitHub Release

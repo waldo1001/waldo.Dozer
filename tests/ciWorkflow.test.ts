@@ -15,8 +15,12 @@ describe('ci.yml', () => {
     expect(code(ci)).not.toContain('scripts/release.sh')
   })
 
-  it('packages ad hoc, smoke-launches the fake SDK on that bundle and keeps an artifact', () => {
-    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'CLAUNES_FAKE_SDK=1', 'upload-artifact', 'retention-days: 14']) expect(ci).toContain(s)
+  it('packages ad hoc and smoke-launches the fake SDK on that bundle', () => {
+    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'CLAUNES_FAKE_SDK=1']) expect(ci).toContain(s)
+  })
+
+  it('keeps no artifact (decision 494)', () => {
+    expect(code(ci)).not.toContain('upload-artifact')
   })
 
   it('asserts the test-copy banner and the fake SDK badge', () => {

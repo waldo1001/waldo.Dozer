@@ -716,3 +716,4 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 491 | Branch in the tab strip (slice 56, P7) | Also in the workspace tab strip, right of the tabs and before `+`, at most 160 px, cut with …. | Visible while working without looking at the sidebar. | waldo, 2026-11-09 |
 | 492 | Branch tooltip (slice 56, P8) | `Branch: <name>` as `title` and `aria-label`, in both places. | Explains the glyph; shows a cut name in full. | waldo, 2026-11-09 |
 | 493 | Slice 56 parts (slice 56, P9) | One part. | Main and renderer are sequential and small. | waldo, 2026-11-09 |
+| 494 | CI keeps no artifact (amends 83) | CI no longer zips and uploads the unsigned bundle; it still packages, checks and smoke-launches it. Releases build their own signed copy (`release.yml`). | waldo: nothing downloaded the artifact, and about 285 MB per push to main (28.6 GB in 4 days) hit the account's Actions storage quota and turned CI red. | waldo, 2026-11-09 |
