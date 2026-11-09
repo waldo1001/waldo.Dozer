@@ -26,7 +26,9 @@
  * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set, and both paths must be strictly inside the temp dir or
  * `/tmp`, clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json` (`refuseReal`). It runs with the real HOME, PATH and
  * `security` (the login may live in the keychain). Prints structure only (message types, counts, elapsed ms): never a token, an email,
- * a prompt or the text of a reply. No MCP config is passed (decision 80).
+ * a prompt or the text of a reply. One exception: error text printed on is_error, waldo 2026-11-09 (the `result` text and `errors` of the
+ * result, the `error` and text of the assistant message just before it, cut to 300 characters, with `sk-ant-...` and long base64-like runs
+ * redacted), plus the model, `claude_code_version` and `apiKeySource` of the system init message. No MCP config is passed (decision 80).
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,6 +43,19 @@ const PUSHED = 'Ignore that; reply with the single word PINEAPPLE.'
 const LIMIT_MS = 120_000
 /** After the first `result`, how long the probe keeps reading to see whether a second `result` follows (the input stays open, so the CLI never ends by itself). */
 const GRACE_MS = 20_000
+
+/** Error text for the log: redacted (token-like strings), one line, cut to 300 characters. */
+function safe(text: unknown): string {
+  const raw = typeof text === 'string' ? text : JSON.stringify(text) ?? ''
+  const redacted = raw.replace(/sk-ant-[\w-]+/g, '<redacted>').replace(/[A-Za-z0-9+/_=-]{40,}/g, '<redacted>').replace(/\s+/g, ' ')
+  return redacted.length > 300 ? `${redacted.slice(0, 300)}...` : redacted
+}
+
+/** The text blocks of an assistant message, joined (only used for the one right before an `is_error` result). */
+function assistantText(m: SDKMessage): string {
+  if (m.type !== 'assistant' || !Array.isArray(m.message.content)) return ''
+  return m.message.content.map((b) => (b.type === 'text' ? b.text : '')).join(' ')
+}
 
 const args = process.argv.slice(2)
 if (args[0] !== '--live') {
@@ -111,6 +126,7 @@ async function main(): Promise<number> {
   let errored = false
   let pineapple = false
   let pineappleInFirstResult = false
+  let lastAssistant: SDKMessage | null = null
   let graceTimer: ReturnType<typeof setTimeout> | undefined
   const timer = setTimeout(() => {
     console.log(`${stamp()}  timeout after ${LIMIT_MS / 1000} s`)
@@ -120,6 +136,10 @@ async function main(): Promise<number> {
   try {
     for await (const m of q as AsyncIterable<SDKMessage>) {
       if (m.type === 'stream_event') continue
+      if (m.type === 'system' && m.subtype === 'init') {
+        console.log(`${stamp()}  init: model=${safe(m.model)} claude_code_version=${safe(m.claude_code_version)} apiKeySource=${safe(m.apiKeySource)}`)
+      }
+      if (m.type === 'assistant') lastAssistant = m
       types.push(denied ? m.type + (pushed ? '' : '*') : m.type)
       if (m.type === 'assistant' && denied && Array.isArray(m.message.content)) {
         for (const b of m.message.content) if (b.type === 'text' && b.text.toUpperCase().includes('PINEAPPLE')) pineapple = true
@@ -127,7 +147,15 @@ async function main(): Promise<number> {
       if (m.type === 'result') {
         results += 1
         if (results === 1) pineappleInFirstResult = pineapple
-        if (m.is_error) errored = true
+        if (m.is_error) {
+          errored = true
+          const r = m as unknown as Record<string, unknown>
+          console.log(`${stamp()}  cli error: result=${safe(r['result'] ?? '')} errors=${safe(r['errors'] ?? '')}`)
+          if (lastAssistant) {
+            const a = lastAssistant as unknown as Record<string, unknown>
+            console.log(`${stamp()}  cli error: assistant error=${safe(a['error'] ?? 'none')} text=${safe(assistantText(lastAssistant))}`)
+          }
+        }
         console.log(`${stamp()}  result #${results} subtype=${m.subtype} is_error=${String(m.is_error)} pineappleSeenSoFar=${String(pineapple)}`)
         if (errored || results >= 2) break
         // Strict rule (waldo 2026-11-09): exactly one result. Wait a grace period for a second one, then close.
