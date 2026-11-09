@@ -64,6 +64,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [56 Branch of a space](56-space-branch.md) | 17b, 21b, 30, 51; released (decisions 485-493) | `src/main/spaces/branch.ts`, `src/renderer/src/spaces/BranchLabel.tsx`, `tests/{spacesBranch,spacesBranchView}.test.ts`; edits `Space` in contracts, `spaces/{service,instance}.ts`, `spaces/{useSpaces.ts,SpacesSection.tsx,spaces.css}`, `workspace/{TabStrip.tsx,SpaceWorkspace.tsx,workspace.css}` |
 | now | [57 Changes and diff of a space](57-space-changes.md) | 56; released (decisions 496-512) | 57a: `src/main/git/{run,changes}.ts`, `ipc/git.ts`, `spaces/useSpaceChanges.ts`; 57b: `src/main/git/{diff,diffWindow}.ts`, `platform/mainWindow.ts`, `src/renderer/src/diff/**`; see the spec's frontmatter for edits |
 | now | [58 Custom themes](58-custom-themes.md) | 55; released (decisions 513-538) | 58a, then 58b, 58c, 58d: `src/shared/{themeRecipe,customThemes,themeContrast}.ts`, `src/renderer/src/theme/{ThemeEditor.tsx,editor.css,fx.css,backdrops/**}`; see the spec's frontmatter for one-concern edits |
+| now | [59 Skip a question by writing](59-skip-question-by-writing.md) | 07, 32; released (decisions 540-548); probe P-A by waldo before landing | `scripts/probe-skip-question.ts`, `tests/{sessionsSkipQuestion,chatSkipQuestion}.test.ts`; edits `sessions/manager.ts`, `chat/{Composer.tsx,QuestionCard.tsx,answers.ts}`, `shared/contracts.ts` (add-only) |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
