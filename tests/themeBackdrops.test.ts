@@ -56,12 +56,11 @@ describe('stepPoints (slice 58d B27)', () => {
     expect(points[0]?.vx).toBe(0.3)
   })
 
-  it('seedPoints: velocity components of at most 0.3, positions inside the canvas', () => {
+  it('seedPoints: a speed of at most 0.3 px per frame (both axes together), positions inside the canvas', () => {
     const points = seedPoints(20, 200, 100, () => 0.99)
     expect(points).toHaveLength(20)
     for (const p of points) {
-      expect(Math.abs(p.vx)).toBeLessThanOrEqual(0.3)
-      expect(Math.abs(p.vy)).toBeLessThanOrEqual(0.3)
+      expect(Math.hypot(p.vx, p.vy)).toBeLessThanOrEqual(0.3)
       expect(p.x).toBeLessThanOrEqual(200)
       expect(p.y).toBeLessThanOrEqual(100)
     }
