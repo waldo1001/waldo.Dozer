@@ -15,10 +15,13 @@
  *
  * Model `haiku` by default; it costs one or two tiny turns. Prompt: ask tea or coffee with the AskUserQuestion tool, then reply with one
  * word. When the question request arrives, `canUseTool` resolves `{ behavior: 'deny', message: SKIP_NOTE }` FIRST and only then pushes
- * the user message "Ignore that; reply with the single word PINEAPPLE." onto the prompt queue. Every other tool is denied.
+ * the user message "Ignore that; reply with the single word PINEAPPLE." onto the prompt queue in the same synchronous tick (the manager's
+ * order). Every other tool is denied.
  *
- * PASS (exit 0): no `result` with `is_error`, at least one `result` after the push, and an assistant text after the deny contains
- * PINEAPPLE. FAIL exits 1. Without `--live` it exits 2 with `needs --live on a logged-in Test-* account`.
+ * PASS (exit 0), strict rule (waldo 2026-11-09, review of 59): no `result` with `is_error`, an assistant text containing PINEAPPLE
+ * arrives BEFORE the first `result`, and the run has exactly ONE `result` (after the first it waits 20 s for a second). Two or more
+ * results is a FAIL: fallback B9 applies. The result count is printed either way, for SDK-FACTS. FAIL exits 1.
+ * Without `--live` it exits 2 with `needs --live on a logged-in Test-* account`.
  *
  * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set, and both paths must be strictly inside the temp dir or
  * `/tmp`, clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json` (`refuseReal`). It runs with the real HOME, PATH and
@@ -27,7 +30,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { query, type Options, type PermissionResult, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
 import { bin, refuseInSession, refuseReal } from './probe-panel-common'
 
@@ -36,6 +39,8 @@ const SKIP_NOTE = 'The user chose not to answer this question and sent a message
 const FIRST = 'Use the AskUserQuestion tool to ask me whether I prefer tea or coffee, then reply with one word.'
 const PUSHED = 'Ignore that; reply with the single word PINEAPPLE.'
 const LIMIT_MS = 120_000
+/** After the first `result`, how long the probe keeps reading to see whether a second `result` follows (the input stays open, so the CLI never ends by itself). */
+const GRACE_MS = 20_000
 
 const args = process.argv.slice(2)
 if (args[0] !== '--live') {
@@ -87,23 +92,26 @@ async function main(): Promise<number> {
         return { behavior: 'deny', message: 'probe: only the first AskUserQuestion is expected' }
       }
       denied = true
-      console.log(`${stamp()}  AskUserQuestion: deny without interrupt, then push the message`)
-      // The resolve of this promise comes first (a microtask); the push is a macrotask later: the manager's order (answer, then beginTurn).
-      setTimeout(() => {
-        pushed = true
-        push(PUSHED)
-        console.log(`${stamp()}  pushed the user message`)
-      }, 0)
-      return { behavior: 'deny', message: SKIP_NOTE }
+      console.log(`${stamp()}  AskUserQuestion: deny without interrupt, then push the message (same tick)`)
+      // The manager's order (B4): `broker.answer` resolves the SDK's promise through a deferred, and `beginTurn` pushes the message in the
+      // same synchronous tick. No timer in between.
+      let resolveDeny: (r: PermissionResult) => void = () => {}
+      const decision = new Promise<PermissionResult>((r) => (resolveDeny = r))
+      resolveDeny({ behavior: 'deny', message: SKIP_NOTE })
+      pushed = true
+      push(PUSHED)
+      console.log(`${stamp()}  pushed the user message`)
+      return decision
     }
   }
 
   const q = query({ prompt, options })
   const types: string[] = []
   let results = 0
-  let resultsAfterPush = 0
   let errored = false
   let pineapple = false
+  let pineappleInFirstResult = false
+  let graceTimer: ReturnType<typeof setTimeout> | undefined
   const timer = setTimeout(() => {
     console.log(`${stamp()}  timeout after ${LIMIT_MS / 1000} s`)
     q.close()
@@ -118,25 +126,32 @@ async function main(): Promise<number> {
       }
       if (m.type === 'result') {
         results += 1
-        if (pushed) resultsAfterPush += 1
+        if (results === 1) pineappleInFirstResult = pineapple
         if (m.is_error) errored = true
-        console.log(`${stamp()}  result #${results} subtype=${m.subtype} is_error=${String(m.is_error)} afterPush=${String(pushed)} pineappleSeen=${String(pineapple)}`)
-        if (errored || pineapple || resultsAfterPush >= 2) break
+        console.log(`${stamp()}  result #${results} subtype=${m.subtype} is_error=${String(m.is_error)} pineappleSeenSoFar=${String(pineapple)}`)
+        if (errored || results >= 2) break
+        // Strict rule (waldo 2026-11-09): exactly one result. Wait a grace period for a second one, then close.
+        graceTimer = setTimeout(() => {
+          console.log(`${stamp()}  no second result within ${GRACE_MS / 1000} s`)
+          q.close()
+        }, GRACE_MS)
       }
     }
   } finally {
     clearTimeout(timer)
+    if (graceTimer) clearTimeout(graceTimer)
     q.close()
   }
 
   console.log(`message types in order (* = before the push): ${types.join(', ')}`)
-  console.log(`results: ${results}, after the push: ${resultsAfterPush}`)
+  console.log(`results: ${results}`)
   const checks: [string, boolean][] = [
     ['no result with is_error', !errored],
-    ['a result arrived after the push', resultsAfterPush >= 1],
-    ['an assistant text after the deny contains PINEAPPLE', pineapple]
+    ['an assistant text before the first result contains PINEAPPLE', pineappleInFirstResult],
+    ['exactly one result (two or more: the first one idles the session in Claunes, fallback B9 applies)', results === 1]
   ]
   for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`)
+  console.log(checks.every(([, ok]) => ok) ? 'P-A PASS: keep the turn (B4)' : `P-A FAIL: build fallback B9 (results: ${results})`)
   return checks.every(([, ok]) => ok) ? 0 : 1
 }
 

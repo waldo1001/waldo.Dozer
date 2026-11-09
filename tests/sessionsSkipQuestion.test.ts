@@ -5,12 +5,16 @@ import { SKIP_NOTE } from '../src/main/sessions/manager'
 import { createHarness, flush } from './fakes/sessionsHarness'
 
 // T6 needs `buildUserMessage` to reject: the real one skips unreadable files with a notice, it does not throw for a plain session.
-const failBuild = vi.hoisted(() => ({ on: false }))
+const failBuild = vi.hoisted(() => ({ on: false, gate: null as Promise<void> | null }))
 vi.mock('../src/main/sessions/attachments', async (importOriginal) => {
   const original = await importOriginal<typeof import('../src/main/sessions/attachments')>()
   return {
     ...original,
-    buildUserMessage: (...args: Parameters<typeof original.buildUserMessage>) => (failBuild.on ? Promise.reject(new Error('cannot read the picked file')) : original.buildUserMessage(...args))
+    buildUserMessage: async (...args: Parameters<typeof original.buildUserMessage>) => {
+      if (failBuild.gate) await failBuild.gate // the test holds the build open (T6b)
+      if (failBuild.on) throw new Error('cannot read the picked file')
+      return original.buildUserMessage(...args)
+    }
   }
 })
 
@@ -109,6 +113,37 @@ describe('send while a question waits', () => {
     expect(h.current()).toMatchObject({ status: 'waiting', waitingKind: 'question' })
     expect(h.log().filter((e) => e.type === 'permission_resolved')).toHaveLength(0)
     void pending
+  })
+
+  it('T6b re-checks after the message is built: a permission that arrived meanwhile refuses, nothing is declined', async () => {
+    const h = await started()
+    let settled = false
+    void h.run.requestPermission('AskUserQuestion', QUESTION).then(() => {
+      settled = true
+    })
+    await flush()
+    let release: () => void = () => {}
+    failBuild.gate = new Promise<void>((r) => (release = r))
+    const sending = h.manager.send(h.id, 'other topic')
+    const outcome = sending.then(
+      () => 'sent',
+      (e: Error) => e.message
+    )
+    await flush()
+    const bash = h.run.requestPermission('Bash', { command: 'ls' }).then(() => {
+      settled = true
+    })
+    await flush()
+    failBuild.gate = null
+    release()
+    expect(await outcome).toBe(PERMISSION_FIRST)
+    await flush()
+    expect(settled).toBe(false)
+    expect(h.requests(h.id)).toHaveLength(2)
+    expect(h.current()).toMatchObject({ status: 'waiting', waitingKind: 'question' })
+    expect(h.log().filter((e) => e.type === 'permission_resolved')).toHaveLength(0)
+    expect(h.userMessages().filter((e) => e.type === 'user_message' && e.text === 'other topic')).toHaveLength(0)
+    void bash
   })
 
   it('T7 refuses /clear and keeps the question pending', async () => {
