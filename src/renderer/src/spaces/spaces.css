@@ -52,9 +52,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sp-branch {
-  color: inherit;
-}
 .sp-act {
   flex: none;
   min-width: 22px;

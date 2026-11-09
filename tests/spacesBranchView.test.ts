@@ -1,7 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { SpaceSubline, branchText, branchTitle } from '../src/renderer/src/spaces/BranchLabel'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as BranchLabel from '../src/renderer/src/spaces/BranchLabel'
+import { branchText, branchTitle } from '../src/renderer/src/spaces/BranchLabel'
 import { EMPTY_LAYOUT } from '../src/renderer/src/workspace/layout'
 import { TabStrip } from '../src/renderer/src/workspace/TabStrip'
 
@@ -11,7 +14,6 @@ function strip(extra: { branch?: string | null }): string {
     createElement(TabStrip, { tabs: [], layout: EMPTY_LAYOUT, name: 'r', width: 1000, splitDisabledReason: null, onSelect: noop, onOpenIn: noop, onDone: noop, onNew: noop, onToggleSplit: noop, ...extra })
   )
 }
-const subline = (branch: string | null, hint: string | null): string => renderToStaticMarkup(createElement(SpaceSubline, { branch, hint }))
 
 describe('branch text', () => {
   it('V1 text and title', () => {
@@ -20,26 +22,11 @@ describe('branch text', () => {
   })
 })
 
-describe('SpaceSubline', () => {
-  it('V2 branch and hint in one line', () => {
-    const html = subline('main', '~/Src')
-    expect(html.match(/class="sp-hint"/g)).toHaveLength(1)
-    expect(html).toContain('class="sp-branch"')
-    expect(html).toContain('title="Branch: main"')
-    expect(html).toContain('aria-label="Branch: main"')
-    expect(html.replace(/<[^>]+>/g, '')).toBe('⎇ main · ~/Src')
-  })
-  it('V3 hint only', () => {
-    const html = subline(null, '~/Src')
-    expect(html).toBe('<span class="sp-hint">~/Src</span>')
-  })
-  it('V4 branch only', () => {
-    const html = subline('main', null)
-    expect(html).toContain('⎇ main')
-    expect(html).not.toContain('·')
-  })
-  it('V5 nothing', () => {
-    expect(subline(null, null)).toBe('')
+describe('sidebar (decision 495)', () => {
+  it('V8 the Spaces sidebar shows no branch; only the tab strip does', () => {
+    const section = readFileSync(join(__dirname, '../src/renderer/src/spaces/SpacesSection.tsx'), 'utf8')
+    expect(section).not.toMatch(/branch|BranchLabel|SpaceSubline/i)
+    expect(Object.keys(BranchLabel)).not.toContain('SpaceSubline')
   })
 })
 
