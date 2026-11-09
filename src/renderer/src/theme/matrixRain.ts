@@ -1,5 +1,4 @@
-import { isMotionOn, onMotionChange } from './motion'
-import { currentPalette } from './runtime'
+import { startCanvasBackdrop, type CanvasBackdropSpec } from './backdrops/canvasLoop'
 
 /** Slice 37c B18, P31: half-width katakana U+FF66 to U+FF9D, then the digits. */
 export const RAIN_GLYPHS: string = (() => {
@@ -23,25 +22,21 @@ export function stepRain(columns: number[], rows: number, random: () => number):
   return columns.map((row) => (row >= rows && random() < RESTART_CHANCE ? 0 : row + 1))
 }
 
-/**
- * Draws the rain on `canvas`, sized to `host`. 15 frames a second through `requestAnimationFrame` while moving effects are on;
- * with them off no frame is scheduled: a canvas that mounts off draws 40 steps once, one that was running keeps its last frame.
- * Returns the teardown.
- */
-export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => void {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return () => undefined
-  let columns: number[] = []
-  let rows = 0
-  let width = 0
-  let height = 0
-  let ratio = 0
-  let frame = 0
-  let last = 0
+interface RainState {
+  columns: number[]
+  rows: number
+}
 
-  function drawStep(): void {
-    if (!ctx || width === 0) return
-    const palette = currentPalette()
+/** The rain as a canvas backdrop (slice 58d B26): same cell, frame time, fade, glyphs and still frame as before the loop was extracted. */
+const rainSpec: CanvasBackdropSpec<RainState> = {
+  frameMs: FRAME_MS,
+  stillSteps: STILL_STEPS,
+  init(width, height, random) {
+    const rows = Math.ceil(height / CELL)
+    return { rows, columns: Array.from({ length: Math.ceil(width / CELL) }, () => Math.floor(random() * rows)) }
+  },
+  step: (state, _width, _height, random) => ({ rows: state.rows, columns: stepRain(state.columns, state.rows, random) }),
+  draw(ctx, state, width, height, palette) {
     ctx.globalAlpha = FADE_ALPHA
     ctx.fillStyle = palette.bg
     ctx.fillRect(0, 0, width, height)
@@ -49,58 +44,17 @@ export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => v
     ctx.fillStyle = palette.accent
     ctx.font = FONT
     ctx.textBaseline = 'top'
-    columns = stepRain(columns, rows, Math.random)
-    columns.forEach((row, index) => {
-      if (row < rows) ctx.fillText(RAIN_GLYPHS.charAt(Math.floor(Math.random() * RAIN_GLYPHS.length)), index * CELL, row * CELL)
+    state.columns.forEach((row, index) => {
+      if (row < state.rows) ctx.fillText(RAIN_GLYPHS.charAt(Math.floor(Math.random() * RAIN_GLYPHS.length)), index * CELL, row * CELL)
     })
   }
+}
 
-  function drawStill(): void {
-    for (let i = 0; i < STILL_STEPS; i++) drawStep()
-  }
-
-  function tick(time: number): void {
-    frame = requestAnimationFrame(tick)
-    if (time - last < FRAME_MS) return
-    last = time
-    drawStep()
-  }
-
-  function sync(): void {
-    if (isMotionOn()) {
-      if (frame === 0) frame = requestAnimationFrame(tick)
-    } else if (frame !== 0) {
-      cancelAnimationFrame(frame)
-      frame = 0
-    }
-  }
-
-  function resize(): void {
-    const w = host.clientWidth
-    const h = host.clientHeight
-    const dpr = window.devicePixelRatio || 1
-    if (w === 0 || h === 0 || (w === width && h === height && dpr === ratio)) return
-    width = w
-    height = h
-    ratio = dpr
-    canvas.width = Math.ceil(w * dpr)
-    canvas.height = Math.ceil(h * dpr)
-    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
-    rows = Math.ceil(h / CELL)
-    columns = Array.from({ length: Math.ceil(w / CELL) }, () => Math.floor(Math.random() * rows))
-    if (!isMotionOn()) drawStill()
-  }
-
-  const observer = new ResizeObserver(resize)
-  observer.observe(host)
-  // A hidden window delivers no ResizeObserver callback (it renders no frames): size and draw the first time at mount as well.
-  resize()
-  const off = onMotionChange(sync)
-  sync()
-  return () => {
-    observer.disconnect()
-    off()
-    if (frame !== 0) cancelAnimationFrame(frame)
-    frame = 0
-  }
+/**
+ * Draws the rain on `canvas`, sized to `host`. 15 frames a second through `requestAnimationFrame` while moving effects are on;
+ * with them off no frame is scheduled: a canvas that mounts off draws 40 steps once, one that was running keeps its last frame.
+ * Returns the teardown.
+ */
+export function startRain(canvas: HTMLCanvasElement, host: HTMLElement): () => void {
+  return startCanvasBackdrop(canvas, host, rainSpec)
 }

@@ -369,12 +369,13 @@ Poppins: SIL Open Font License 1.1, see fonts/OFL.txt.
 
 Every theme is a recipe (slice 58a, decisions 513-538; `src/shared/themeRecipe.ts`): a base palette, an optional accent, three fonts and effect switches. The runtime writes
 the switches as `data-fx-*` attributes next to `data-theme` (glow, glass, scanlines, grain, vignette, neon, sweep, corners) and the CSS (`effects.css`, `motion.css`,
-`ifacto.css`) keys on them instead of on theme ids; the backdrop (rain, grid) comes from the recipe too.
+`ifacto.css`) keys on them instead of on theme ids; the backdrop (rain, grid, aurora, starfield, constellation, life) comes from the recipe too.
 
 Custom themes (slice 58b, decisions 513-538): Settings → Theme shows your own themes after the built-in tiles (oldest first) and a **New theme** tile; a pencil (✎, on hover or
 keyboard focus) on every tile opens the editor below the tiles: name, colours (the palette of any built-in theme), an accent (that theme's own, a swatch of the built-in
-accents, or any colour), the interface, reply and code fonts (macOS fonts only), glow, glass cards, scanlines, film grain, a vignette, neon outlines (slice 58c, `src/renderer/src/theme/fx.css`: fixed strengths, never on chat text), corners (sharp, default, pill buttons or round), a background (none, Matrix
-rain, drifting grid) and the 80s sweep. The whole window previews every change; Cancel, leaving Settings or closing the window drops the draft. Save needs a name
+accents, or any colour), the interface, reply and code fonts (macOS fonts only), glow, glass cards, scanlines, film grain, a vignette, neon outlines (slice 58c, `src/renderer/src/theme/fx.css`: fixed strengths, never on chat text), corners (sharp, default, pill buttons or round), a background animation (none, Matrix
+rain, drifting grid, and from slice 58d Aurora, Starfield, Constellation and Game of Life: `src/renderer/src/theme/backdrops/`, one shared canvas loop, 15 frames a second at most, 4 for
+the Game of Life, a still frame when moving effects are off) and the 80s sweep. The whole window previews every change; Cancel, leaving Settings or closing the window drops the draft. Save needs a name
 that no built-in or custom theme has and an accent that keeps the contrast of decision 226 (4.5:1, 7:1 on High contrast, on both macOS palettes for a base that follows
 macOS); saving makes it the app theme. At most 20 custom themes; Delete asks inline and really removes the entry. They are kept in `<CLAUNES_HOME>/app-settings.json`
 (`customThemes`, `customTheme`; `theme` then holds the base so the first frame and older versions fall back to it) and the page address carries the recipe so fonts and

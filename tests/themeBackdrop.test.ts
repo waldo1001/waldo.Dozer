@@ -51,6 +51,19 @@ describe('ThemeBackdrop (slice 37c B17)', () => {
     expect(renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop: 'none', place: 'empty' }))).toBe('')
   })
 
+  it('10c. 58d: aurora is a .theme-aurora div, starfield, constellation and life are canvases', () => {
+    const aurora = renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop: 'aurora', place: 'sidebar' }))
+    expect(aurora).toContain('class="theme-aurora"')
+    expect(aurora).toContain('aria-hidden="true"')
+    expect(aurora).not.toContain('<canvas')
+    for (const backdrop of ['starfield', 'constellation', 'life'] as const) {
+      const out = renderToStaticMarkup(createElement(ThemeBackdropFor, { backdrop, place: 'empty' }))
+      expect(out, backdrop).toContain('<canvas')
+      expect(out, backdrop).toContain('data-place="empty"')
+      expect(out, backdrop).not.toContain('theme-aurora')
+    }
+  })
+
   it('10. dark, claude and the 80s: nothing at all', () => {
     for (const theme of ['dark', 'system', 'claude', 'terminal-80s']) {
       runtimeOn(theme)

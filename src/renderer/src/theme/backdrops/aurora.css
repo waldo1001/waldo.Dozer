@@ -1,0 +1,30 @@
+/*
+ * Slice 58d (B27, B28): the aurora backdrop. CSS only, colours only through the palette variables (accent and the two tool colours).
+ * The drift sits under html[data-motion='on'] (motion gate, decisions 221 and 233); with motion off the gradients rest at 50% 50%.
+ */
+.theme-aurora {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(ellipse at 20% 30%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--tool-skill) 30%, transparent), transparent 60%),
+    radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--tool-mcp) 30%, transparent), transparent 60%);
+  background-size: 200% 200%;
+  background-position: 50% 50%;
+}
+.theme-backdrop[data-place='sidebar'] .theme-aurora {
+  opacity: 0.18;
+}
+.theme-backdrop[data-place='empty'] .theme-aurora {
+  opacity: 0.35;
+}
+html[data-motion='on'] .theme-aurora {
+  animation: theme-aurora-drift 60s ease-in-out infinite alternate;
+}
+@keyframes theme-aurora-drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
+  }
+}

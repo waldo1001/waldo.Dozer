@@ -11,7 +11,7 @@ export type UiFontId =
 export type MonoFontId = 'sf-mono' | 'menlo' | 'monaco' | 'andale' | 'courier-new'
 export type GlowFx = 'off' | 'soft' | 'wide'
 export type CornerFx = 'sharp' | 'default' | 'pills' | 'round'
-export type BackdropId = 'none' | 'rain' | 'grid'
+export type BackdropId = 'none' | 'rain' | 'grid' | 'aurora' | 'starfield' | 'constellation' | 'life'
 
 export interface ThemeRecipe {
   base: ThemeId
@@ -137,7 +137,7 @@ export function fxAttributes(
 const KEYS = ['base', 'accent', 'fontUi', 'fontAssistant', 'fontMono', 'glow', 'glass', 'scanlines', 'grain', 'vignette', 'neon', 'corners', 'backdrop', 'sweep'] as const
 const GLOWS: readonly string[] = ['off', 'soft', 'wide']
 const CORNERS: readonly string[] = ['sharp', 'default', 'pills', 'round']
-const BACKDROPS: readonly string[] = ['none', 'rain', 'grid']
+const BACKDROPS: readonly string[] = ['none', 'rain', 'grid', 'aurora', 'starfield', 'constellation', 'life']
 
 /** B10: every key of `ThemeRecipe`, each with a value of its union, and no other key; anything else gives null. */
 export function parseRecipe(raw: unknown): ThemeRecipe | null {

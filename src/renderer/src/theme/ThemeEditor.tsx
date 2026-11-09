@@ -69,8 +69,16 @@ export function buildDelete(id: string, customs: readonly CustomTheme[], selecte
 const GLOWS: readonly { id: GlowFx; name: string }[] = [{ id: 'off', name: 'Off' }, { id: 'soft', name: 'Soft' }, { id: 'wide', name: 'Wide' }]
 /** B22.7: Sharp, Default, Pill buttons (iFacto exactly), Round (pill buttons plus 16px cards and inputs). */
 const CORNERS: readonly { id: CornerFx; name: string }[] = [{ id: 'sharp', name: 'Sharp' }, { id: 'default', name: 'Default' }, { id: 'pills', name: 'Pill buttons' }, { id: 'round', name: 'Round' }]
-/** 58b: None, Matrix rain, Drifting grid; 58d adds the four new ones. */
-const BACKDROPS: readonly { id: BackdropId; name: string }[] = [{ id: 'none', name: 'None' }, { id: 'rain', name: 'Matrix rain' }, { id: 'grid', name: 'Drifting grid' }]
+/** 58b: None, Matrix rain, Drifting grid; 58d adds Aurora, Starfield, Constellation and Game of Life, in that order. */
+const BACKDROPS: readonly { id: BackdropId; name: string }[] = [
+  { id: 'none', name: 'None' },
+  { id: 'rain', name: 'Matrix rain' },
+  { id: 'grid', name: 'Drifting grid' },
+  { id: 'aurora', name: 'Aurora' },
+  { id: 'starfield', name: 'Starfield' },
+  { id: 'constellation', name: 'Constellation' },
+  { id: 'life', name: 'Game of Life' }
+]
 /** B22.3: the distinct accents of every palette, in declaration order. */
 const SWATCHES: readonly string[] = [...new Set(Object.values(PALETTES).map((p) => p.accent))]
 

@@ -157,6 +157,10 @@ describe('ThemeEditorView (slice 58b B22, B23, B24)', () => {
     expect(back.indexOf('>None<')).toBeGreaterThan(0)
     expect(back.indexOf('>Matrix rain<')).toBeGreaterThan(back.indexOf('>None<'))
     expect(back.indexOf('>Drifting grid<')).toBeGreaterThan(back.indexOf('>Matrix rain<'))
+    const names = ['>None<', '>Matrix rain<', '>Drifting grid<', '>Aurora<', '>Starfield<', '>Constellation<', '>Game of Life<']
+    const order = names.map((l) => back.indexOf(l))
+    expect(order.every((n) => n > 0), JSON.stringify(order)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
     const glow = out.slice(out.indexOf('>Glow'), out.indexOf('>Glass cards'))
     expect(glow.indexOf('>Off<')).toBeLessThan(glow.indexOf('>Soft<'))
     expect(glow.indexOf('>Soft<')).toBeLessThan(glow.indexOf('>Wide<'))
