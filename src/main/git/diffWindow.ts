@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, nativeTheme, type BrowserWindowConstructorOptions } from 'electron'
+import { themeQuery } from '../../shared/customThemes'
 import { windowBackground } from '../../shared/themes'
 import { isTestCopy, windowTitle } from '../../shared/testCopy'
 import { appSettings } from '../appSettings/instance'
@@ -20,7 +21,8 @@ export interface DiffWindowDeps {
   load(window: DiffWindowLike, query: Record<string, string>): void
   guard(window: DiffWindowLike): void
   testCopy: boolean
-  theme(): string
+  /** B19: `{ theme }`, plus `recipe` when a custom theme is selected; `theme` colours the first frame. */
+  themeQuery(): Record<string, string>
   dark(): boolean
 }
 
@@ -34,7 +36,7 @@ function defaultDeps(): DiffWindowDeps {
     },
     guard: (window) => guardWebContents(window as unknown as BrowserWindow),
     testCopy: isTestCopy(process.env),
-    theme: () => appSettings().theme,
+    themeQuery: () => themeQuery(appSettings()),
     dark: () => nativeTheme.shouldUseDarkColors
   }
 }
@@ -55,14 +57,14 @@ export function openDiffWindow(path: string, name: string, branch: string | null
     existing.focus()
     return
   }
-  const theme = deps.theme()
+  const query = deps.themeQuery()
   const window = deps.create({
     width: 1100,
     height: 760,
     minWidth: 700,
     minHeight: 400,
     title: diffWindowTitle(name, branch, deps.testCopy),
-    backgroundColor: windowBackground(theme, deps.dark()),
+    backgroundColor: windowBackground(query['theme'] ?? 'system', deps.dark()),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -77,5 +79,5 @@ export function openDiffWindow(path: string, name: string, branch: string | null
     if (windows.get(path) === window) windows.delete(path)
   })
   deps.guard(window)
-  deps.load(window, { ...(deps.testCopy ? { testCopy: '1' } : {}), theme, view: 'diff', space: path })
+  deps.load(window, { ...(deps.testCopy ? { testCopy: '1' } : {}), ...query, view: 'diff', space: path })
 }

@@ -59,3 +59,41 @@
   border-radius: 50%;
   background: var(--t-accent);
 }
+
+/* Slice 58b: custom tiles, the New theme tile and the pencil on a tile. */
+.theme-tile-wrap {
+  position: relative;
+  display: flex;
+}
+.theme-tile-wrap > .theme-tile {
+  flex: 1;
+}
+.theme-edit {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  opacity: 0;
+}
+.theme-tile-wrap:hover .theme-edit,
+.theme-tile-wrap:focus-within .theme-edit {
+  opacity: 1;
+}
+.theme-edit:disabled {
+  cursor: default;
+}
+.theme-new {
+  --t-bg: var(--bg);
+  --t-text: var(--text);
+  --t-font: var(--font-ui);
+  border-style: dashed;
+  align-items: center;
+  justify-content: center;
+}

@@ -4,6 +4,7 @@ import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { appSettings } from './appSettings/instance'
 import { applyWindowBackgrounds } from './ipc/settings'
+import { themeQuery } from '../shared/customThemes'
 import { windowBackground } from '../shared/themes'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
@@ -42,7 +43,7 @@ export function allWindows(): BrowserWindow[] {
 const testCopy = isTestCopy(process.env)
 
 function createWindow(): BrowserWindow {
-  const theme = appSettings().theme
+  const settings = appSettings()
   const window = new BrowserWindow({
     width: 1200,
     height: 780,
@@ -50,7 +51,7 @@ function createWindow(): BrowserWindow {
     minHeight: 560,
     title: windowTitle(testCopy),
     // Slice 37 B9: the first frame already has the theme's colour.
-    backgroundColor: windowBackground(theme, nativeTheme.shouldUseDarkColors),
+    backgroundColor: windowBackground(settings.theme, nativeTheme.shouldUseDarkColors),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -65,7 +66,7 @@ function createWindow(): BrowserWindow {
   guardWebContents(window)
   setMainWindow(window)
   // The preload stays frozen: the page learns the test copy and the theme from its URL.
-  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), theme }
+  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...themeQuery(settings) }
   if (process.env['ELECTRON_RENDERER_URL']) {
     void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + '?' + new URLSearchParams(query).toString())
   } else {

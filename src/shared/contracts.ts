@@ -3,6 +3,7 @@
  * add channels); they never rename or remove what is here, because other slices depend on it.
  */
 
+import type { CustomTheme } from './customThemes'
 import type { ThemeId } from './themes'
 
 export type ProfileId = string
@@ -470,6 +471,10 @@ export interface AppSettings {
   autoUpdate: boolean
   /** Slice 57: the diff window's layout. Default 'unified'. */
   diffLayout: 'unified' | 'split'
+  /** Slice 58: the user's own themes, oldest first, at most 20. Default []. */
+  customThemes: CustomTheme[]
+  /** Slice 58: the id of the selected custom theme, or null when a built-in theme is selected. Default null. When set, `theme` holds its base. */
+  customTheme: string | null
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */

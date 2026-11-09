@@ -1,7 +1,26 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_RECIPES } from '../src/shared/themeRecipe'
+import type { CustomTheme } from '../src/shared/customThemes'
+
+const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
+const home = vi.hoisted(() => {
+  const fs = process.getBuiltinModule('node:fs')
+  const dir = fs.mkdtempSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), 'claunes-settings-ipc-'))
+  process.env['CLAUNES_HOME'] = dir
+  return dir as string
+})
+vi.mock('electron', () => ({
+  ipcMain: { handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => handlers.set(channel, (...args) => fn({}, ...args)) },
+  BrowserWindow: { getAllWindows: () => [] },
+  nativeTheme: { shouldUseDarkColors: false }
+}))
+vi.mock('../src/main/usage/instance', () => ({ getUsageMeter: () => ({ setEnabled: () => undefined }) }))
+vi.mock('../src/main/keepAwake/instance', () => ({ setKeepAwakeEnabled: () => undefined }))
+vi.mock('../src/main/updates/instance', () => ({ setUpdateAuto: () => undefined }))
+import { registerSettings } from '../src/main/ipc/settings'
 import { DEFAULT_APP_SETTINGS, appSettingsFile, loadAppSettings, saveAppSettings } from '../src/main/appSettings/store'
 import { parseSettingsChanges } from '../src/main/appSettings/validate'
 
@@ -11,16 +30,16 @@ describe('loadAppSettings', () => {
   it('30. defaults for a missing, broken or wrongly typed file', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
-    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
+    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     writeFileSync(file, 'not json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     writeFileSync(file, '{"usageMeter":"no"}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     writeFileSync(file, '[]')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     writeFileSync(file, '{"usageMeter":false}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
   })
 
   it('the file lives in CLAUNES_HOME', () => {
@@ -33,16 +52,16 @@ describe('saveAppSettings', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
     writeFileSync(file, '{"other":1}')
-    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified"\n}\n')
+    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
+    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified",\n  "customThemes": [],\n  "customTheme": null\n}\n')
     expect(readdirSync(dir)).toEqual(['app-settings.json'])
     expect(existsSync(`${file}.tmp`)).toBe(false)
   })
 
   it('creates the folder', () => {
     const file = join(scratch(), 'nested', 'app-settings.json')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
   })
 })
 
@@ -73,9 +92,9 @@ describe('theme setting (slice 37a B3)', () => {
   it('34. saveAppSettings keeps an unknown key and writes theme', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":{"a":1}}')
-    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified' })
+    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
   })
 
   it('35. parseSettingsChanges accepts a known theme and throws Unknown theme: <value> otherwise', () => {
@@ -119,7 +138,7 @@ describe('keepAwake setting (slice 46)', () => {
   it('T21: saveAppSettings writes keepAwake and keeps an unknown key', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":1}')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified' })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     expect(saved['keepAwake']).toBe(false)
     expect(saved['future']).toBe(1)
@@ -148,5 +167,88 @@ describe('autoUpdate setting (slice 50)', () => {
   it('parseSettingsChanges accepts a boolean and throws autoUpdate must be true or false otherwise', () => {
     expect(parseSettingsChanges({ autoUpdate: false })).toEqual({ autoUpdate: false })
     expect(() => parseSettingsChanges({ autoUpdate: 'x' })).toThrow('autoUpdate must be true or false')
+  })
+})
+
+const theme = (n: number, name = `Theme ${n}`): CustomTheme => ({
+  id: `theme${String(n).padStart(8, '0')}`,
+  name,
+  created: '2026-11-09T10:00:00.000Z',
+  recipe: { ...BUILTIN_RECIPES.nord, accent: '#ff79c6' }
+})
+
+describe('custom themes (slice 58b B9-B12, B18)', () => {
+  it('load: the first 20 valid, unique themes in order; a customTheme naming a dropped one gives null', () => {
+    const file = join(scratch(), 'app-settings.json')
+    const list: unknown[] = []
+    for (let i = 1; i <= 8; i++) list.push(theme(i))
+    list.push({ ...theme(9), recipe: { nope: true } }) // invalid
+    list.push(theme(10, ' theme 1 ')) // same name as the first, case-insensitive and trimmed
+    for (let i = 11; i <= 24; i++) list.push(theme(i)) // 14 more valid: 8 + 14 = 22 valid in total
+    writeFileSync(file, JSON.stringify({ customThemes: list, customTheme: theme(9).id }))
+    const loaded = loadAppSettings(file)
+    expect(loaded.customThemes).toHaveLength(20)
+    expect(loaded.customThemes.map((t) => t.id)).toEqual([...list.slice(0, 8), ...list.slice(10, 22)].map((t) => (t as CustomTheme).id))
+    expect(loaded.customTheme).toBeNull()
+  })
+
+  it('load: a customTheme that names a kept theme stays; a wrongly typed list gives []', () => {
+    const file = join(scratch(), 'app-settings.json')
+    writeFileSync(file, JSON.stringify({ customThemes: [theme(1), theme(1, 'Other')], customTheme: theme(1).id }))
+    const loaded = loadAppSettings(file)
+    expect(loaded.customThemes).toEqual([theme(1)]) // the second has a duplicate id
+    expect(loaded.customTheme).toBe(theme(1).id)
+    writeFileSync(file, '{"customThemes":"x","customTheme":5}')
+    expect(loadAppSettings(file)).toMatchObject({ customThemes: [], customTheme: null })
+  })
+
+  it('save then load keeps an unknown top-level key and both new keys', () => {
+    const file = join(scratch(), 'app-settings.json')
+    writeFileSync(file, '{"future":{"a":1}}')
+    saveAppSettings(file, { ...DEFAULT_APP_SETTINGS, customThemes: [theme(1)], customTheme: theme(1).id })
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+    expect(saved['future']).toEqual({ a: 1 })
+    expect(saved['customThemes']).toEqual([theme(1)])
+    expect(saved['customTheme']).toBe(theme(1).id)
+    expect(loadAppSettings(file)).toMatchObject({ customThemes: [theme(1)], customTheme: theme(1).id })
+  })
+
+  it('validate: more than 20, a bad entry, two names, a built-in name, a bad customTheme', () => {
+    const many = Array.from({ length: 21 }, (_, i) => theme(i + 1))
+    expect(() => parseSettingsChanges({ customThemes: many })).toThrow('customThemes must be a list of at most 20 themes')
+    expect(() => parseSettingsChanges({ customThemes: 'x' })).toThrow('customThemes must be a list of at most 20 themes')
+    expect(() => parseSettingsChanges({ customThemes: [theme(1), { id: 'x' }] })).toThrow('Invalid custom theme at position 2')
+    expect(() => parseSettingsChanges({ customThemes: [theme(1), theme(1)] })).toThrow('Invalid custom theme at position 2')
+    expect(() => parseSettingsChanges({ customThemes: [theme(1, 'A'), theme(2, 'a')] })).toThrow('Two custom themes share the name "a"')
+    expect(() => parseSettingsChanges({ customThemes: [theme(1, 'Dracula')] })).toThrow('The name "Dracula" belongs to a built-in theme')
+    expect(parseSettingsChanges({ customThemes: [theme(1), theme(2)], customTheme: theme(2).id })).toEqual({ customThemes: [theme(1), theme(2)], customTheme: theme(2).id })
+    expect(parseSettingsChanges({ customTheme: null })).toEqual({ customTheme: null })
+    expect(() => parseSettingsChanges({ customTheme: 5 })).toThrow('customTheme must be a theme id or null')
+  })
+
+  describe('settings.update', () => {
+    beforeAll(() => registerSettings())
+    const update = (changes: unknown) => Promise.resolve(handlers.get('settings:update')!(changes))
+    const onDisk = () => readFileSync(join(home, 'app-settings.json'), 'utf8')
+
+    it('refuses an unknown custom theme and saves nothing', async () => {
+      await expect(update({ customTheme: 'missing' })).rejects.toThrow('Unknown custom theme: missing')
+      expect(existsSync(join(home, 'app-settings.json'))).toBe(false)
+    })
+
+    it('a selected custom theme sets theme to its base, whatever the caller sent', async () => {
+      const t = theme(1)
+      const saved = (await update({ customThemes: [t], customTheme: t.id, theme: 'light' })) as { theme: string; customTheme: string }
+      expect(saved.theme).toBe('nord')
+      expect(saved.customTheme).toBe(t.id)
+      expect(JSON.parse(onDisk())).toMatchObject({ theme: 'nord', customTheme: t.id })
+      // removing the selected theme without clearing the selection is refused, the file stays
+      const before = onDisk()
+      await expect(update({ customThemes: [] })).rejects.toThrow(`Unknown custom theme: ${t.id}`)
+      expect(onDisk()).toBe(before)
+      // the delete of the selected theme as the editor sends it
+      const after = (await update({ customThemes: [], customTheme: null, theme: 'system' })) as { theme: string; customTheme: null }
+      expect(after).toMatchObject({ theme: 'system', customTheme: null, customThemes: [] })
+    })
   })
 })

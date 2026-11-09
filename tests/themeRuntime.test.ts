@@ -2,18 +2,26 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AppSettings } from '../src/shared/contracts'
 import { createThemeRuntime } from '../src/renderer/src/theme/runtime'
 import type { ThemeId } from '../src/shared/themes'
+import { BUILTIN_RECIPES, recipeFromSearch, type ThemeRecipe } from '../src/shared/themeRecipe'
+import type { CustomTheme } from '../src/shared/customThemes'
 
-function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
+type Selection = Pick<AppSettings, 'theme' | 'customTheme' | 'customThemes'>
+const custom = (recipe: ThemeRecipe, id = 'custom000001'): CustomTheme => ({ id, name: 'Mine', created: '2026-11-09T10:00:00.000Z', recipe })
+
+function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId; recipe?: ThemeRecipe | null; storedCustom?: CustomTheme; hold?: boolean }) {
   const vars: Record<string, string> = {}
   const root = { style: { colorScheme: '', setProperty: (k: string, v: string) => void (vars[k] = v) }, dataset: {} as Record<string, string> }
   const listeners: ((e: { matches: boolean }) => void)[] = []
   const media = { matches: opts.dark, addEventListener: (_t: 'change', cb: (e: { matches: boolean }) => void) => void listeners.push(cb) }
-  const settingsListeners: ((s: AppSettings) => void)[] = []
+  const settingsListeners: ((s: Selection) => void)[] = []
+  let answer: (s: Selection) => void = () => undefined
+  const selection = (): Selection => ({ theme: opts.stored ?? opts.theme ?? 'system', customTheme: opts.storedCustom?.id ?? null, customThemes: opts.storedCustom ? [opts.storedCustom] : [] })
   const runtime = createThemeRuntime({
     root,
     matchMedia: () => media,
     themeFromUrl: opts.theme,
-    getSettings: async () => ({ usageMeter: true, theme: opts.stored ?? opts.theme ?? 'system', keepAwake: true }),
+    recipeFromUrl: opts.recipe ?? null,
+    getSettings: () => (opts.hold ? new Promise<Selection>((resolve) => (answer = resolve)) : Promise.resolve(selection())),
     onSettingsChanged: (cb) => {
       settingsListeners.push(cb)
       return () => undefined
@@ -25,7 +33,9 @@ function harness(opts: { dark: boolean; theme?: ThemeId; stored?: ThemeId }) {
       media.matches = matches
       listeners.forEach((l) => l({ matches }))
     },
-    fireSettings: (theme: ThemeId) => settingsListeners.forEach((l) => l({ usageMeter: true, theme, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified' }))
+    fireSettings: (theme: ThemeId, picked?: CustomTheme) =>
+      settingsListeners.forEach((l) => l({ theme: picked ? picked.recipe.base : theme, customTheme: picked?.id ?? null, customThemes: picked ? [picked] : [] })),
+    answerMain: () => answer(selection())
   }
 }
 
@@ -105,7 +115,7 @@ describe('theme runtime (slice 37a B8)', () => {
     expect(h.runtime.currentRecipe().backdrop).toBe('none')
   })
 
-  it('18. a recipe change alone notifies listeners (matrix to dark: palette and recipe both change; dark to dark nothing)', () => {
+  it('18. dark to dark notifies nothing; dark to matrix changes palette and recipe and notifies once', () => {
     const h = harness({ dark: true, theme: 'dark' })
     h.runtime.start()
     let calls = 0
@@ -126,6 +136,7 @@ describe('theme runtime (slice 37a B8)', () => {
         root,
         matchMedia: () => ({ matches: true, addEventListener: () => undefined }),
         themeFromUrl: 'claude',
+        recipeFromUrl: null,
         getSettings: () => {
           throw new Error('window.claunes is undefined')
         },
@@ -142,5 +153,87 @@ describe('theme runtime (slice 37a B8)', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('custom themes in the runtime (slice 58b B19, B20)', () => {
+  const mine: ThemeRecipe = { ...BUILTIN_RECIPES.nord, accent: '#ff79c6', fontUi: 'avenir-next', glow: 'soft' }
+
+  it('19. a selected custom theme: data-theme custom, currentTheme custom, its accent, fonts and attributes', () => {
+    const h = harness({ dark: true, theme: 'dark' })
+    h.runtime.start()
+    h.fireSettings('nord', custom(mine))
+    expect(h.root.dataset['theme']).toBe('custom')
+    expect(h.runtime.currentTheme()).toBe('custom')
+    expect(h.vars['--accent']).toBe('#ff79c6')
+    expect(h.vars['--bg']).toBe('#2e3440')
+    expect(h.vars['--font-ui']).toMatch(/^"Avenir Next"/)
+    expect(h.root.dataset['fxGlow']).toBe('soft')
+    expect(h.runtime.currentRecipe()).toEqual(mine)
+    // back to a built-in
+    h.fireSettings('light')
+    expect(h.root.dataset['theme']).toBe('light')
+    expect(h.runtime.currentTheme()).toBe('light')
+  })
+
+  it('20. the recipe of the page address is applied before main answers; main\'s answer then wins', async () => {
+    const recipe = recipeFromSearch('?theme=nord&recipe=' + encodeURIComponent(JSON.stringify(mine)))
+    const h = harness({ dark: false, theme: 'nord', recipe, hold: true })
+    h.runtime.start()
+    expect(h.root.dataset['theme']).toBe('custom')
+    expect(h.vars['--font-ui']).toMatch(/^"Avenir Next"/)
+    expect(h.vars['--accent']).toBe('#ff79c6')
+    expect(h.root.dataset['fxGlow']).toBe('soft')
+    expect(h.runtime.currentTheme()).toBe('custom')
+    h.answerMain() // no custom theme stored: the built-in nord
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.root.dataset['theme']).toBe('nord')
+    expect(h.vars['--font-ui']).not.toMatch(/Avenir/)
+  })
+
+  it('21. preview(recipe) applies it in this window only, preview(null) restores the selection', () => {
+    const h = harness({ dark: true, theme: 'dark' })
+    h.runtime.start()
+    const r2: ThemeRecipe = { ...BUILTIN_RECIPES.dracula, accent: '#123456', fontUi: 'futura' }
+    h.runtime.preview(r2)
+    expect(h.root.dataset['theme']).toBe('custom')
+    expect(h.runtime.currentTheme()).toBe('custom')
+    expect(h.vars['--accent']).toBe('#123456')
+    expect(h.vars['--font-ui']).toMatch(/^Futura/)
+    // a selection arriving during the preview does not end it
+    h.fireSettings('light')
+    expect(h.root.dataset['theme']).toBe('custom')
+    h.runtime.preview(null)
+    expect(h.root.dataset['theme']).toBe('light')
+    expect(h.runtime.currentTheme()).toBe('light')
+    expect(h.vars['--accent']).not.toBe('#123456')
+  })
+
+  it('22. a recipe-only change (same palette) notifies listeners; a base-only change does not', () => {
+    const h = harness({ dark: true, theme: 'dark' })
+    h.runtime.start()
+    let calls = 0
+    h.runtime.onThemeChange(() => void calls++)
+    const palettesBefore = h.runtime.currentPalette()
+    h.runtime.preview({ ...BUILTIN_RECIPES.dark, glow: 'soft' }) // same colours and fonts, one effect more
+    expect(h.runtime.currentPalette()).toEqual(palettesBefore)
+    expect(calls).toBe(1)
+    expect(h.runtime.currentRecipe().glow).toBe('soft')
+    h.runtime.preview({ ...BUILTIN_RECIPES.dark, glow: 'soft', base: 'system' }) // system in a dark macOS is the same palette: base only
+    expect(calls).toBe(1)
+    h.runtime.preview({ ...BUILTIN_RECIPES.dark, glow: 'soft' })
+    expect(calls).toBe(1)
+    h.runtime.preview(null)
+    expect(calls).toBe(2)
+    expect(h.runtime.currentRecipe().glow).toBe('off')
+  })
+
+  it('23. the recipe object stays the same while its value does (useSyncExternalStore needs a stable snapshot)', () => {
+    const h = harness({ dark: true, theme: 'dark' })
+    h.runtime.start()
+    h.runtime.preview({ ...mine })
+    const first = h.runtime.currentRecipe()
+    h.runtime.preview({ ...mine })
+    expect(h.runtime.currentRecipe()).toBe(first)
   })
 })

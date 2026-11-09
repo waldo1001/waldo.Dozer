@@ -54,6 +54,16 @@ export const UI_FONTS: readonly { id: UiFontId; name: string; stack: string }[] 
   { id: 'andale', name: 'Andale Mono', stack: FONT_ANDALE }
 ]
 
+/**
+ * B8 (probe of 2026-11-09, `scripts/probe-theme-fonts.mjs`, docs/SDK-FACTS.md "macOS fonts in Chromium"): Chromium of Electron 45 resolves neither `ui-rounded` nor
+ * `ui-serif` nor "SF Pro Rounded" nor "New York", so these two would show the fallback under the name of another font. They stay in `UI_FONTS` (a stored
+ * recipe, the type and the 58a tests still know them) but the editor does not offer them.
+ */
+export const MISSING_UI_FONTS: readonly UiFontId[] = ['sf-rounded', 'new-york']
+
+/** What the editor offers for the interface and reply fonts: `UI_FONTS` without the MISSING ones, in B6 order. */
+export const EDITOR_UI_FONTS: readonly { id: UiFontId; name: string; stack: string }[] = UI_FONTS.filter((f) => !MISSING_UI_FONTS.includes(f.id))
+
 /** B6: code and terminal fonts. */
 export const MONO_FONTS: readonly { id: MonoFontId; name: string; stack: string }[] = [
   { id: 'sf-mono', name: 'SF Mono', stack: FONT_MONO },
@@ -162,5 +172,15 @@ export function parseRecipe(raw: unknown): ThemeRecipe | null {
     corners: r['corners'] as CornerFx,
     backdrop: r['backdrop'] as BackdropId,
     sweep: r['sweep'] as boolean
+  }
+}
+
+/** B19: the recipe main put on the page address for a custom theme (`recipe=<json>`), or null when it is missing or invalid. */
+export function recipeFromSearch(search: string): ThemeRecipe | null {
+  try {
+    const value = new URLSearchParams(search).get('recipe')
+    return value === null ? null : parseRecipe(JSON.parse(value))
+  } catch {
+    return null
   }
 }

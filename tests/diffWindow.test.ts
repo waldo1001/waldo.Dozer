@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { DiffFile, SpaceDiff } from '../src/shared/contracts'
 import { windowTitle } from '../src/shared/testCopy'
+import { PALETTES } from '../src/shared/themes'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined }, BrowserWindow: { getAllWindows: () => [] }, shell: {}, nativeTheme: {} }))
 vi.mock('../src/main/spaces/instance', () => ({ spacesService: () => ({ list: () => [] }) }))
@@ -28,7 +29,7 @@ function fakeWindow(): DiffWindowLike & { handlers: Record<string, Array<(...a: 
   }
   return w as never
 }
-function harness(testCopy = false) {
+function harness(testCopy = false, themeQ: Record<string, string> = { theme: 'system' }) {
   const created: Array<{ window: ReturnType<typeof fakeWindow>; options: Record<string, unknown>; query?: Record<string, string> }> = []
   const deps: DiffWindowDeps = {
     create: (options) => {
@@ -42,7 +43,7 @@ function harness(testCopy = false) {
     },
     guard: () => undefined,
     testCopy,
-    theme: () => 'system',
+    themeQuery: () => themeQ,
     dark: () => false
   }
   return { created, deps }
@@ -98,6 +99,14 @@ describe('openDiffWindow', () => {
     created[0]?.window.handlers['closed']?.[0]?.()
     openDiffWindow('/w3', 'A', 'main', deps)
     expect(created).toHaveLength(2)
+  })
+
+  it('W3c a custom theme: the recipe reaches the query next to view and space, and the background is the base theme\'s', () => {
+    const recipe = JSON.stringify({ base: 'nord', accent: '#ff79c6' })
+    const { created, deps } = harness(false, { theme: 'nord', recipe })
+    openDiffWindow('/w3c', 'A', 'main', deps)
+    expect(created[0]?.query).toEqual({ theme: 'nord', recipe, view: 'diff', space: '/w3c' })
+    expect(created[0]?.options['backgroundColor']).toBe(PALETTES.nord.bg)
   })
 
   it('W3b a destroyed window is replaced', () => {
