@@ -225,6 +225,7 @@ export function SpaceWorkspace({ path, focusSessionId }: { path: string; focusSe
         newLabel={isChat ? 'New chat' : undefined}
         branch={isChat ? null : (space?.branch ?? null)}
         changes={changes}
+        onOpenChanges={isChat ? undefined : () => void api.git.openDiffWindow(path).catch(() => undefined)}
         onToggleSplit={() => update(path, (l) => toggleSplit(l, tabIds))}
       />
       {body}

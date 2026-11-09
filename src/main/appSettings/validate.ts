@@ -20,6 +20,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'autoUpdate') {
       if (typeof value !== 'boolean') throw new Error('autoUpdate must be true or false')
       changes.autoUpdate = value
+    } else if (key === 'diffLayout') {
+      if (value !== 'unified' && value !== 'split') throw new Error('diffLayout must be unified or split')
+      changes.diffLayout = value
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }

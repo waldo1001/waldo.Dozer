@@ -144,6 +144,17 @@
   color: var(--muted);
   white-space: nowrap;
 }
+button.ws-branch {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+button.ws-branch:hover {
+  color: var(--text);
+}
 .ws-branch-name {
   max-width: 160px;
   overflow: hidden;

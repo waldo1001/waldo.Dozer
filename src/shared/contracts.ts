@@ -352,6 +352,29 @@ export interface SpaceChanges {
   state: 'merging' | 'rebasing' | null
 }
 
+/** Slice 57b: the status letter of a changed file: modified, added, deleted, renamed, unmerged (conflict), untracked. */
+export type DiffStatus = 'M' | 'A' | 'D' | 'R' | 'U' | '?'
+export interface DiffFile {
+  path: string
+  oldPath?: string
+  status: DiffStatus
+  binary: boolean
+  /** Patch line count when over the cap; the patch is then omitted. */
+  tooLarge: number | null
+  /** The file's patch from its first `@@` line; '' when binary or tooLarge. */
+  patch: string
+}
+export interface DiffCommit {
+  hash: string
+  short: string
+  author: string
+  /** Author date, ISO 8601. */
+  date: string
+  subject: string
+  files: DiffFile[]
+}
+export type SpaceDiff = { error: string } | { uncommitted: DiffFile[]; notPushed: DiffCommit[]; ahead: number; olderNotShown: number; truncated: boolean }
+
 export interface Space {
   /** Absolute folder path; the identity of the space. */
   path: string
@@ -445,6 +468,8 @@ export interface AppSettings {
   keepAwake: boolean
   /** Slice 50: look for a newer release every 6 h and stage it. Default true. */
   autoUpdate: boolean
+  /** Slice 57: the diff window's layout. Default 'unified'. */
+  diffLayout: 'unified' | 'split'
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
@@ -662,6 +687,12 @@ export interface ClaunesApi {
   /** Slice 57: read-only git of a space (hardened git, decision 496 and following). The path must be a listed space. */
   git: {
     changes(path: string): Promise<SpaceChanges | null>
+    /** 57b: every uncommitted change and up to 50 unpushed commits, as patches. */
+    diff(path: string): Promise<SpaceDiff>
+    /** 57b: opens (or focuses) the Changes window of the space. */
+    openDiffWindow(path: string): Promise<void>
+    /** 57b: opens a file of the last diff in VS Code; rejects `Not a changed file` for any other. */
+    openFile(path: string, file: string): Promise<void>
   }
   /** Slice 17b: the Environment section. Slice 17c: context, connectors and tasks. Main resolves the session and validates every argument. */
   panel: {
