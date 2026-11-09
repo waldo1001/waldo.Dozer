@@ -62,7 +62,7 @@ describe('editorStatus (slice 58b B23)', () => {
 describe('ThemeEditorView (slice 58b B22, B23, B24)', () => {
   it('the controls appear in the order of B22', () => {
     const out = view({ existing: true, exceptId: 'x' })
-    const labels = ['Name', 'Colours', 'Accent', 'Interface font', 'Reply font', 'Code and terminal font', 'Glow', 'Glass cards', 'Scanlines', 'Corners', 'Background animation', 'Sweep']
+    const labels = ['Name', 'Colours', 'Accent', 'Interface font', 'Reply font', 'Code and terminal font', 'Glow', 'Glass cards', 'Scanlines', 'Film grain', 'Vignette', 'Neon outlines', 'Corners', 'Background animation', 'Sweep']
     const at = labels.map((l) => out.indexOf(`>${l}<`) >= 0 ? out.indexOf(`>${l}<`) : out.indexOf(`>${l} <`))
     expect(at.every((n) => n > 0), JSON.stringify(at)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
@@ -147,12 +147,12 @@ describe('ThemeEditorView (slice 58b B22, B23, B24)', () => {
     for (const p of Object.values(PALETTES)) expect(p.accent).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it('58b offers Default and Pill buttons for Corners and None, Matrix rain, Drifting grid for the animation', () => {
+  it('58c offers Sharp, Default, Pill buttons, Round for Corners and None, Matrix rain, Drifting grid for the animation', () => {
     const out = view()
     const corners = out.slice(out.indexOf('>Corners'), out.indexOf('>Background animation'))
-    expect(corners.indexOf('>Default<')).toBeGreaterThan(0)
-    expect(corners.indexOf('>Pill buttons<')).toBeGreaterThan(corners.indexOf('>Default<'))
-    expect(corners).not.toContain('Sharp')
+    const at = ['>Sharp<', '>Default<', '>Pill buttons<', '>Round<'].map((l) => corners.indexOf(l))
+    expect(at.every((n) => n > 0), JSON.stringify(at)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
     const back = out.slice(out.indexOf('>Background animation'), out.indexOf('>Sweep'))
     expect(back.indexOf('>None<')).toBeGreaterThan(0)
     expect(back.indexOf('>Matrix rain<')).toBeGreaterThan(back.indexOf('>None<'))
@@ -160,6 +160,19 @@ describe('ThemeEditorView (slice 58b B22, B23, B24)', () => {
     const glow = out.slice(out.indexOf('>Glow'), out.indexOf('>Glass cards'))
     expect(glow.indexOf('>Off<')).toBeLessThan(glow.indexOf('>Soft<'))
     expect(glow.indexOf('>Soft<')).toBeLessThan(glow.indexOf('>Wide<'))
+  })
+
+  it('58c: Film grain, Vignette and Neon outlines are checkboxes right after Scanlines', () => {
+    const out = view({ recipe: { ...BUILTIN_RECIPES.nord, grain: true, vignette: false, neon: true } })
+    const after = out.slice(out.indexOf('>Scanlines<'), out.indexOf('>Corners'))
+    const order = ['>Film grain<', '>Vignette<', '>Neon outlines<'].map((l) => after.indexOf(l))
+    expect(order.every((n) => n > 0), JSON.stringify(order)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(after.match(/type="checkbox"/g)).toHaveLength(3)
+    const box = (label: string): string => after.slice(after.lastIndexOf('<label', after.indexOf(label)), after.indexOf(label))
+    expect(box('>Film grain<')).toContain('checked=""')
+    expect(box('>Vignette<')).not.toContain('checked=""')
+    expect(box('>Neon outlines<')).toContain('checked=""')
   })
 
   it('B24: the delete confirmation is an inline alertdialog with Delete and Keep', () => {

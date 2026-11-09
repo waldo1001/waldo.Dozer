@@ -80,5 +80,5 @@ Update your own row only. States: `todo`, `in progress (session name)`, `done (c
 | 57b Changes of a space: diff window | done | `57-space-changes.md`, after 57a: click the label for a Changes window per space (uncommitted + up to 50 unpushed commits, unified or side by side, highlight.js, Open in VS Code, read-only); `mainWindow()` replaces `getAllWindows()[0]`. |
 | 58a Custom themes: engine, every theme a recipe | done | Released spec `58-custom-themes.md` (decisions 513-538): built-in themes become recipes on `data-fx-*` attributes, pixel-neutral. |
 | 58b Custom themes: storage, editor, custom tiles | done | `58-custom-themes.md`, after 58a. Font probe first (B8). Up to 20 named themes: base palette + accent, three fonts, live preview; diff windows get the recipe too. |
-| 58c Custom themes: grain, vignette, corners, neon | todo | `58-custom-themes.md`, after 58b. `fx.css`. |
+| 58c Custom themes: grain, vignette, corners, neon | review (branch feat/loop-58c) | `58-custom-themes.md`, after 58b. `fx.css`. |
 | 58d Custom themes: aurora, starfield, constellation, Game of Life | todo | `58-custom-themes.md`, after 58c. Manual CPU check by waldo (decision 233), not blocking. |

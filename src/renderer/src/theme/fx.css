@@ -1,0 +1,48 @@
+/*
+ * Slice 58c (decisions 513-538, P11: fixed strengths): the new static effects of a custom theme, keyed on the data-fx-* attributes of the recipe.
+ * Colours only through the palette variables. No text-shadow, no animation, no @keyframes; no selector reaches chat text (decision 231): the only
+ * .chat selectors are the composer box (corners, focus ring).
+ */
+
+/* Film grain: a faint noise over the whole window, above the vignette, below the scanlines (9000). */
+html[data-fx-grain='on'] #root::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8999;
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* Vignette: the edges of the window fall off to a translucent black. */
+html[data-fx-vignette='on'] #root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8998;
+  background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, black 30%, transparent) 100%);
+}
+
+/* Corners. Pill buttons (iFacto) are in ifacto/ifacto.css, which Round shares. */
+html[data-fx-corners='sharp'] :is(.button, .card, .chip, .theme-tile, .chat .composer, input:not([type='checkbox']):not([type='color']), select) {
+  border-radius: 0;
+}
+
+html[data-fx-corners='round'] :is(.card, .theme-tile, input:not([type='checkbox']):not([type='color']), select) {
+  border-radius: 16px;
+}
+
+/* Neon outlines: an accent border and glow on cards, a stronger one on the focused composer. */
+html[data-fx-neon='on'] .card {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+html[data-fx-neon='on'] .chat .composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+}

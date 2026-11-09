@@ -1,4 +1,5 @@
 import './effects.css'
+import './fx.css'
 import './motion.css'
 import './ifacto/ifacto.css'
 import { BUILTIN_RECIPES, applyRecipe, fxAttributes, recipeFromSearch, type ThemeRecipe } from '../../../shared/themeRecipe'

@@ -5,8 +5,10 @@
 @font-face { font-family: 'Poppins'; font-style: normal; font-weight: 600; font-display: block; src: url('./fonts/Poppins-SemiBold.ttf') format('truetype'); }
 @font-face { font-family: 'Poppins'; font-style: normal; font-weight: 700; font-display: block; src: url('./fonts/Poppins-Bold.ttf') format('truetype'); }
 
-html[data-fx-corners='pills'] .button { border-radius: 999px; font-weight: 500; }
-html[data-fx-corners='pills'] .button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); }
+html[data-fx-corners='pills'] .button,
+html[data-fx-corners='round'] .button { border-radius: 999px; font-weight: 500; }
+html[data-fx-corners='pills'] .button.primary:hover:not(:disabled),
+html[data-fx-corners='round'] .button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); }
 
 .sidebar-logo { display: none; }
 html[data-theme='ifacto'] .sidebar > .drag-strip { display: flex; align-items: center; justify-content: flex-end; padding-right: 12px; }

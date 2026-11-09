@@ -67,8 +67,8 @@ export function buildDelete(id: string, customs: readonly CustomTheme[], selecte
 }
 
 const GLOWS: readonly { id: GlowFx; name: string }[] = [{ id: 'off', name: 'Off' }, { id: 'soft', name: 'Soft' }, { id: 'wide', name: 'Wide' }]
-/** 58b offers Default and Pill buttons; 58c adds Sharp and Round (order: Sharp, Default, Pill buttons, Round). */
-const CORNERS: readonly { id: CornerFx; name: string }[] = [{ id: 'default', name: 'Default' }, { id: 'pills', name: 'Pill buttons' }]
+/** B22.7: Sharp, Default, Pill buttons (iFacto exactly), Round (pill buttons plus 16px cards and inputs). */
+const CORNERS: readonly { id: CornerFx; name: string }[] = [{ id: 'sharp', name: 'Sharp' }, { id: 'default', name: 'Default' }, { id: 'pills', name: 'Pill buttons' }, { id: 'round', name: 'Round' }]
 /** 58b: None, Matrix rain, Drifting grid; 58d adds the four new ones. */
 const BACKDROPS: readonly { id: BackdropId; name: string }[] = [{ id: 'none', name: 'None' }, { id: 'rain', name: 'Matrix rain' }, { id: 'grid', name: 'Drifting grid' }]
 /** B22.3: the distinct accents of every palette, in declaration order. */
@@ -183,6 +183,18 @@ export function ThemeEditorView(p: ThemeEditorViewProps): React.JSX.Element {
       <label className="theme-editor-check">
         <input type="checkbox" checked={recipe.scanlines} onChange={(e) => p.onRecipe({ scanlines: e.target.checked })} />
         <span>Scanlines</span>
+      </label>
+      <label className="theme-editor-check">
+        <input type="checkbox" checked={recipe.grain} onChange={(e) => p.onRecipe({ grain: e.target.checked })} />
+        <span>Film grain</span>
+      </label>
+      <label className="theme-editor-check">
+        <input type="checkbox" checked={recipe.vignette} onChange={(e) => p.onRecipe({ vignette: e.target.checked })} />
+        <span>Vignette</span>
+      </label>
+      <label className="theme-editor-check">
+        <input type="checkbox" checked={recipe.neon} onChange={(e) => p.onRecipe({ neon: e.target.checked })} />
+        <span>Neon outlines</span>
       </label>
       <label className="theme-editor-field">
         <span>Corners</span>
