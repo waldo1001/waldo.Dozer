@@ -313,7 +313,8 @@ export type PermissionAnswer =
   | { kind: 'allow_once' }
   /** Decision 21: applies the SDK's suggested rules with destination "session" only. */
   | { kind: 'allow_session' }
-  | { kind: 'deny'; note?: string }
+  /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
+  | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
   | { kind: 'answer'; updatedInput: Record<string, unknown> }
 

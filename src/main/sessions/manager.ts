@@ -205,6 +205,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 }
 
 const TITLE_LENGTH = 80
+/** Slice 59 (B1, P7): what Claude is told when a question is declined because the user wrote a message instead. */
+export const SKIP_NOTE = 'The user chose not to answer this question and sent a message instead; read it next.'
+const SKIP_ANSWER: PermissionAnswer = { kind: 'deny', note: SKIP_NOTE, skipped: true }
+/** Slice 59 (B3): the refusal when a permission request waits (alone or behind a question). */
+const PERMISSION_FIRST = 'Answer the permission request above first.'
 /** Decision 76: the title of a session created without a first message, until its first message names it. */
 const EMPTY_TITLE = 'New session'
 const INTERRUPT_TIMEOUT_MS = 3000
@@ -417,12 +422,31 @@ export class SessionManager {
     const refused = refusedCommand(text)
     if (refused) throw new Error(`${refused} does not work here yet. Start a new session with ⌘T.`)
     this.assertNotHandingOver(live)
-    transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
+    // Slice 59 (B2): a message sent while only questions wait declines them (below, once the message is built); a permission blocks.
+    let skip = false
+    const waiting = live.summary.status === 'waiting' ? this.broker.pending(id) : []
+    if (waiting.length > 0) {
+      if (waiting.some((r) => r.toolName !== 'AskUserQuestion')) throw new Error(PERMISSION_FIRST)
+      skip = true
+    } else {
+      transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
+    }
     const epoch = live.handoverEpoch
     await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
     const chat = this.isChat(live.summary)
     const built = await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
+    if (skip) {
+      // Slice 59 (B4): decline the questions (deny without interrupt, the turn keeps running), then send as from `working`.
+      const pending = this.broker.pending(id)
+      if (pending.some((r) => r.toolName !== 'AskUserQuestion')) throw new Error(PERMISSION_FIRST)
+      for (const r of pending) {
+        this.broker.answer(r.id, SKIP_ANSWER)
+        this.append(live, { type: 'permission_resolved', requestId: r.id, answer: SKIP_ANSWER })
+      }
+      if (pending.length > 0) this.afterRequestsChanged(live)
+      transition(live.summary.status, 'send')
+    }
     const wasEmpty = live.summary.started === false
     // Belt and braces: a launch in progress is joined even in the tick between `live.run` being set and `launching` being cleared.
     // (The one process and the message order of a Resume come from `start` setting `launching` and awaiting it first.)

@@ -1,3 +1,5 @@
+import type { PermissionAnswer } from '../../../shared/contracts'
+
 export interface QuestionOption {
   label: string
   description: string
@@ -71,4 +73,16 @@ export function buildAnswerInput(input: Record<string, unknown>, selections: Sel
     if (answer !== null) answers[question.question] = answer
   }
   return { ...input, answers }
+}
+
+/** Slice 59 (B7): the label of a resolved question card. A skipped question (a message was sent instead) reads Skipped. */
+export function questionOutcome(answer: PermissionAnswer | null, question: string): string {
+  if (answer === null) return 'Not answered'
+  if (answer.kind === 'answer') {
+    const answers = answer.updatedInput['answers'] as Record<string, unknown> | undefined
+    const picked = answers?.[question]
+    if (typeof picked === 'string') return picked
+  }
+  if (answer.kind === 'deny' && answer.skipped === true) return 'Skipped'
+  return 'Dismissed'
 }

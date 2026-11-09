@@ -241,11 +241,11 @@ describe('permissions and questions', () => {
     expect(current(h, h.id).status).toBe('working')
   })
 
-  it('send while waiting throws InvalidTransition and sends nothing', async () => {
+  it('send while a permission waits is refused (slice 59: with its own text) and sends nothing', async () => {
     const h = await started()
     void h.run.requestPermission('Bash', {})
     await flush()
-    await expect(h.manager.send(h.id, 'hello?')).rejects.toBeInstanceOf(InvalidTransition)
+    await expect(h.manager.send(h.id, 'hello?')).rejects.toThrow('Answer the permission request above first.')
     expect(h.run.sentPrompts).toHaveLength(1)
   })
 })

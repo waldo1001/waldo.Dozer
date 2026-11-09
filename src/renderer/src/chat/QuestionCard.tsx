@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
-import { buildAnswerInput, isQuestionAnswerable, parseQuestions } from './answers'
+import { buildAnswerInput, isQuestionAnswerable, parseQuestions, questionOutcome } from './answers'
 import type { QuestionDef, QuestionSelection, Selections } from './answers'
 
 interface Props {
@@ -88,14 +88,13 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
   const [selections, setSelections] = useState<Selections>({})
 
   if (answer !== null || !active || readOnly) {
-    const answers = answer?.kind === 'answer' ? (answer.updatedInput['answers'] as Record<string, string> | undefined) : undefined
     return (
       <div className="question-card resolved">
         {questions.map((q) => (
           <div key={q.question} className="question-summary">
             <span className="question-chip">{q.header || 'Question'}</span>
             <span>{q.question}</span>
-            <strong>{answers?.[q.question] ?? (answer === null ? 'Not answered' : 'Dismissed')}</strong>
+            <strong>{questionOutcome(answer, q.question)}</strong>
           </div>
         ))}
       </div>
