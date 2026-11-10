@@ -1,0 +1,232 @@
+/* Slice 57b: the Changes window. Colours come from the theme variables. */
+.df {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+.df-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px 80px;
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+.df-toolbar button,
+.df-toolbar .df-toggle {
+  -webkit-app-region: no-drag;
+}
+.df-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.df-spacer {
+  flex: 1;
+}
+.df button {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.df button:hover {
+  background: var(--hover);
+}
+.df-toggle {
+  display: inline-flex;
+}
+.df-toggle button {
+  border-radius: 0;
+}
+.df-toggle button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.df-toggle button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left: 0;
+}
+.df-toggle button[aria-pressed='true'] {
+  background: var(--selected);
+}
+.df-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.df-list {
+  flex: none;
+  width: 320px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding: 8px 0;
+}
+.df-message {
+  padding: 16px;
+  color: var(--muted);
+}
+.df-label {
+  margin: 8px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.df-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.df-file {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 12px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  text-align: left;
+}
+.df-file[aria-selected='true'] {
+  background: var(--selected) !important;
+}
+.df-status {
+  flex: none;
+  width: 14px;
+  font-family: var(--font-mono, monospace);
+  font-weight: 600;
+}
+.df-st-A,
+.df-st-new {
+  color: var(--ok);
+}
+.df-st-D,
+.df-st-U {
+  color: var(--failed);
+}
+.df-st-M,
+.df-st-R {
+  color: var(--warn);
+}
+.df-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.df-commit {
+  padding: 6px 0 2px;
+}
+.df-commit-head {
+  padding: 0 12px;
+  font-size: 12px;
+}
+.df-hash {
+  font-family: var(--font-mono, monospace);
+  color: var(--muted);
+}
+.df-commit-meta {
+  padding: 0 12px 2px;
+  font-size: 11px;
+}
+.df-note {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.df-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.df-file-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.df-file-path {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.df-error {
+  color: var(--failed);
+}
+.df-scroll {
+  flex: 1;
+  overflow: auto;
+}
+.df-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.df-table td {
+  padding: 0 8px;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.df-no {
+  width: 1%;
+  min-width: 36px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+.df-hunk td {
+  padding: 2px 8px;
+  background: var(--hover);
+  color: var(--muted);
+}
+.df-add {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+.df-del {
+  background: color-mix(in srgb, var(--failed) 16%, transparent);
+}
+.df-empty {
+  background: var(--hover);
+}
+.df-split td.df-text {
+  width: 50%;
+}
+.df-text .hljs-comment,
+.df-text .hljs-quote {
+  color: var(--code-comment);
+}
+.df-text .hljs-keyword,
+.df-text .hljs-doctag,
+.df-text .hljs-type,
+.df-text .hljs-selector-tag {
+  color: var(--code-keyword);
+}
+.df-text .hljs-string,
+.df-text .hljs-regexp,
+.df-text .hljs-attr,
+.df-text .hljs-attribute {
+  color: var(--code-string);
+}
+.df-text .hljs-number,
+.df-text .hljs-literal {
+  color: var(--code-literal);
+}
+.df-text .hljs-built_in {
+  color: var(--code-builtin);
+}
+.df-text .hljs-title,
+.df-text .hljs-section,
+.df-text .hljs-name {
+  color: var(--code-title);
+}

@@ -3,6 +3,7 @@
  * add channels); they never rename or remove what is here, because other slices depend on it.
  */
 
+import type { CustomTheme } from './customThemes'
 import type { ThemeId } from './themes'
 
 export type ProfileId = string
@@ -343,6 +344,38 @@ export type ContentBlock =
  * Decision 77 (add-only): a space is a project folder. Built from the distinct project paths of ALL sessions in the
  * database (Claunes sessions, archive imports, sessions from outside) plus the projects table.
  */
+/** Slice 57: what a space's git has to show in its tab strip. */
+export interface SpaceChanges {
+  /** Entries of `git status --porcelain=v2 --untracked-files=all` (tracked, conflicted, untracked); ignored files never. */
+  changed: number
+  /** Commits on HEAD that no remote-tracking branch contains; 0 without any `refs/remotes` ref or on an unborn branch. */
+  ahead: number
+  state: 'merging' | 'rebasing' | null
+}
+
+/** Slice 57b: the status letter of a changed file: modified, added, deleted, renamed, unmerged (conflict), untracked. */
+export type DiffStatus = 'M' | 'A' | 'D' | 'R' | 'U' | '?'
+export interface DiffFile {
+  path: string
+  oldPath?: string
+  status: DiffStatus
+  binary: boolean
+  /** Patch line count when over the cap; the patch is then omitted. */
+  tooLarge: number | null
+  /** The file's patch from its first `@@` line; '' when binary or tooLarge. */
+  patch: string
+}
+export interface DiffCommit {
+  hash: string
+  short: string
+  author: string
+  /** Author date, ISO 8601. */
+  date: string
+  subject: string
+  files: DiffFile[]
+}
+export type SpaceDiff = { error: string } | { uncommitted: DiffFile[]; notPushed: DiffCommit[]; ahead: number; olderNotShown: number; truncated: boolean }
+
 export interface Space {
   /** Absolute folder path; the identity of the space. */
   path: string
@@ -436,6 +469,12 @@ export interface AppSettings {
   keepAwake: boolean
   /** Slice 50: look for a newer release every 6 h and stage it. Default true. */
   autoUpdate: boolean
+  /** Slice 57: the diff window's layout. Default 'unified'. */
+  diffLayout: 'unified' | 'split'
+  /** Slice 58: the user's own themes, oldest first, at most 20. Default []. */
+  customThemes: CustomTheme[]
+  /** Slice 58: the id of the selected custom theme, or null when a built-in theme is selected. Default null. When set, `theme` holds its base. */
+  customTheme: string | null
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
@@ -649,6 +688,16 @@ export interface ClaunesApi {
     openInVsCode(sessionId: SessionId): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
+  }
+  /** Slice 57: read-only git of a space (hardened git, decision 496 and following). The path must be a listed space. */
+  git: {
+    changes(path: string): Promise<SpaceChanges | null>
+    /** 57b: every uncommitted change and up to 50 unpushed commits, as patches. */
+    diff(path: string): Promise<SpaceDiff>
+    /** 57b: opens (or focuses) the Changes window of the space. */
+    openDiffWindow(path: string): Promise<void>
+    /** 57b: opens a file of the last diff in VS Code; rejects `Not a changed file` for any other. */
+    openFile(path: string, file: string): Promise<void>
   }
   /** Slice 17b: the Environment section. Slice 17c: context, connectors and tasks. Main resolves the session and validates every argument. */
   panel: {

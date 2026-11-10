@@ -136,13 +136,34 @@
 }
 .ws-branch {
   flex: none;
-  max-width: 160px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
   margin: 0 6px;
   font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
+}
+button.ws-branch {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+button.ws-branch:hover {
+  color: var(--text);
+}
+.ws-branch-name {
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ws-dirty,
+.ws-ahead {
+  flex: none;
 }
 .ws-act {
   flex: none;

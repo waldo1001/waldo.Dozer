@@ -40,12 +40,12 @@ export interface Palette {
   fontAssistant: string
 }
 
-const FONT_UI = '-apple-system, BlinkMacSystemFont, sans-serif'
-const FONT_MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
-const FONT_POPPINS = '"Poppins", -apple-system, BlinkMacSystemFont, sans-serif'
-const FONT_SERIF = 'Georgia, "Times New Roman", serif'
-const FONT_MENLO = 'Menlo, monospace'
-const FONT_ANDALE = '"Andale Mono", Menlo, monospace'
+export const FONT_UI = '-apple-system, BlinkMacSystemFont, sans-serif'
+export const FONT_MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
+export const FONT_POPPINS = '"Poppins", -apple-system, BlinkMacSystemFont, sans-serif'
+export const FONT_SERIF = 'Georgia, "Times New Roman", serif'
+export const FONT_MENLO = 'Menlo, monospace'
+export const FONT_ANDALE = '"Andale Mono", Menlo, monospace'
 
 type Core = [bg: string, sidebarBg: string, surface: string, text: string, muted: string, ok: string, failed: string, warn: string, accent: string, toolSkill: string, toolMcp: string]
 type Code = [keyword: string, title: string, literal: string, string: string, builtin: string, comment: string, name: string]

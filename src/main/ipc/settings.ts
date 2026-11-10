@@ -19,6 +19,12 @@ export function registerSettings(): void {
     update: async (changes) => {
       const before = appSettings()
       const next = { ...before, ...parseSettingsChanges(changes) }
+      // B18: a selected custom theme must exist; `theme` then holds its base (first frame colour, and an older version falls back to it).
+      if (next.customTheme !== null) {
+        const selected = next.customThemes.find((t) => t.id === next.customTheme)
+        if (selected === undefined) throw new Error(`Unknown custom theme: ${next.customTheme}`)
+        next.theme = selected.recipe.base
+      }
       setAppSettings(next)
       getUsageMeter().setEnabled(next.usageMeter)
       setKeepAwakeEnabled(next.keepAwake)

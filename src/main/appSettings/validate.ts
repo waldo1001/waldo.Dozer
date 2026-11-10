@@ -1,5 +1,25 @@
 import type { AppSettings } from '../../shared/contracts'
-import { isThemeId } from '../../shared/themes'
+import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
+import { THEMES, isThemeId } from '../../shared/themes'
+
+/** B12: at most 20 valid entries with unique ids and names; a name may not be a built-in theme's. */
+function parseCustomThemes(value: unknown): CustomTheme[] {
+  if (!Array.isArray(value) || value.length > MAX_CUSTOM_THEMES) throw new Error('customThemes must be a list of at most 20 themes')
+  const out: CustomTheme[] = []
+  const ids = new Set<string>()
+  const names = new Set<string>()
+  value.forEach((item, i) => {
+    const theme = parseCustomTheme(item)
+    if (theme === null || ids.has(theme.id)) throw new Error(`Invalid custom theme at position ${i + 1}`)
+    const name = theme.name.toLowerCase()
+    if (THEMES.some((t) => t.name.toLowerCase() === name)) throw new Error(`The name "${theme.name}" belongs to a built-in theme`)
+    if (names.has(name)) throw new Error(`Two custom themes share the name "${theme.name}"`)
+    ids.add(theme.id)
+    names.add(name)
+    out.push(theme)
+  })
+  return out
+}
 
 export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('Settings changes must be an object')
@@ -20,6 +40,14 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'autoUpdate') {
       if (typeof value !== 'boolean') throw new Error('autoUpdate must be true or false')
       changes.autoUpdate = value
+    } else if (key === 'diffLayout') {
+      if (value !== 'unified' && value !== 'split') throw new Error('diffLayout must be unified or split')
+      changes.diffLayout = value
+    } else if (key === 'customThemes') {
+      changes.customThemes = parseCustomThemes(value)
+    } else if (key === 'customTheme') {
+      if (value !== null && typeof value !== 'string') throw new Error('customTheme must be a theme id or null')
+      changes.customTheme = value
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }

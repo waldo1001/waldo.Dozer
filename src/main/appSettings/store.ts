@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { AppSettings } from '../../shared/contracts'
+import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
 import { DEFAULT_THEME, isThemeId } from '../../shared/themes'
 import { paths } from '../platform/paths'
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -21,21 +22,43 @@ function readObject(file: string): Record<string, unknown> | undefined {
   }
 }
 
+/** B11: the valid entries in stored order, a duplicate id or name (case-insensitive, trimmed) after the first dropped, at most the first 20. */
+function loadCustomThemes(raw: unknown): CustomTheme[] {
+  if (!Array.isArray(raw)) return []
+  const out: CustomTheme[] = []
+  const ids = new Set<string>()
+  const names = new Set<string>()
+  for (const item of raw) {
+    const theme = parseCustomTheme(item)
+    if (theme === null || ids.has(theme.id) || names.has(theme.name.toLowerCase())) continue
+    ids.add(theme.id)
+    names.add(theme.name.toLowerCase())
+    out.push(theme)
+    if (out.length === MAX_CUSTOM_THEMES) break
+  }
+  return out
+}
+
 /** Missing, unreadable or wrongly typed content gives the default for that key. Never throws. */
 export function loadAppSettings(file: string): AppSettings {
   const raw = readObject(file)
+  const customThemes = loadCustomThemes(raw?.['customThemes'])
+  const selected = raw?.['customTheme']
   return {
     usageMeter: typeof raw?.['usageMeter'] === 'boolean' ? raw['usageMeter'] : DEFAULT_APP_SETTINGS.usageMeter,
     theme: isThemeId(raw?.['theme']) ? raw['theme'] : DEFAULT_APP_SETTINGS.theme,
     themeAnimations: typeof raw?.['themeAnimations'] === 'boolean' ? raw['themeAnimations'] : DEFAULT_APP_SETTINGS.themeAnimations,
     keepAwake: typeof raw?.['keepAwake'] === 'boolean' ? raw['keepAwake'] : DEFAULT_APP_SETTINGS.keepAwake,
-    autoUpdate: typeof raw?.['autoUpdate'] === 'boolean' ? raw['autoUpdate'] : DEFAULT_APP_SETTINGS.autoUpdate
+    autoUpdate: typeof raw?.['autoUpdate'] === 'boolean' ? raw['autoUpdate'] : DEFAULT_APP_SETTINGS.autoUpdate,
+    diffLayout: raw?.['diffLayout'] === 'split' || raw?.['diffLayout'] === 'unified' ? raw['diffLayout'] : DEFAULT_APP_SETTINGS.diffLayout,
+    customThemes,
+    customTheme: typeof selected === 'string' && customThemes.some((t) => t.id === selected) ? selected : null
   }
 }
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')

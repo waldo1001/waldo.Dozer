@@ -263,6 +263,8 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - **...** (or right-click) > **Copy path** puts the space's full folder path on the clipboard; the item reads `Copied` and the menu closes (slice 54).
 - Only spaces with an open session show (plus the one you are looking at), the rest sits under **Show all (n more)** until **Show fewer** or a restart; the filter field at the top searches all folders by name. New session and New chat are small icons in the Spaces and Chats headers (the bottom buttons are gone; ⌘N and ⌘⇧N are unchanged) and appear on hover of a Profiles row that can start (slice 51).
 - Every space shows its git branch (slice 56): `⎇ main` at the right of its tab strip, before `+` (not in the sidebar, decision 495). It is read from `.git/HEAD` (never by running `git`), again on every spaces refresh and when the window gets focus; a detached HEAD shows `⎇ abc1234 (detached)`, a folder that is not a repo shows nothing.
+- Changes of a space (slice 57a, decisions 496-512): next to the branch the tab strip shows `● 3` (files with uncommitted changes, staged, unstaged and untracked) and `↑2` (local commits no remote branch contains), each hidden at 0, and `(merging)` / `(rebasing)` during one. Claunes now runs the user's `git` for the open space only (hardened: no fsmonitor, hooks, pager or external diff; minimal environment; 10 s timeout; read-only), refreshed on session status changes and window focus. To try it: start a session in a git folder with a change and open its space.
+- The Changes window (slice 57b): click the `⎇ main  ● 3  ↑2` label (also on a clean branch) to open a separate window per space (clicking again focuses it) with every uncommitted change (`Uncommitted (n)`, status M A D R U ?, untracked files as added lines) and the 50 newest unpushed commits (`Not pushed (n)`) as highlighted diffs, unified or `Side by side` (remembered in the app settings as `diffLayout`), and `Open in VS Code` per file. It is read-only; it reloads on window focus and `Refresh`, never by itself. Binary files, files over 3,000 lines or 1 MB and more than 500 files are cut with a note. To try it: click the branch label of a space with changes.
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
@@ -364,6 +366,21 @@ text colour at 4.5:1 or better (7:1 for High contrast).
 iFacto: the look of ifacto.be, with Poppins and the iFacto logo (`src/renderer/src/theme/ifacto/`; Poppins and the logo are files inside the app, nothing is loaded from the web).
 The iFacto name and logo are trademarks of iFacto, not covered by the MIT licence.
 Poppins: SIL Open Font License 1.1, see fonts/OFL.txt.
+
+Every theme is a recipe (slice 58a, decisions 513-538; `src/shared/themeRecipe.ts`): a base palette, an optional accent, three fonts and effect switches. The runtime writes
+the switches as `data-fx-*` attributes next to `data-theme` (glow, glass, scanlines, grain, vignette, neon, sweep, corners) and the CSS (`effects.css`, `motion.css`,
+`ifacto.css`) keys on them instead of on theme ids; the backdrop (rain, grid, aurora, starfield, constellation, life) comes from the recipe too.
+
+Custom themes (slice 58b, decisions 513-538): Settings → Theme shows your own themes after the built-in tiles (oldest first) and a **New theme** tile; a pencil (✎, on hover or
+keyboard focus) on every tile opens the editor below the tiles: name, colours (the palette of any built-in theme), an accent (that theme's own, a swatch of the built-in
+accents, or any colour), the interface, reply and code fonts (macOS fonts only), glow, glass cards, scanlines, film grain, a vignette, neon outlines (slice 58c, `src/renderer/src/theme/fx.css`: fixed strengths, never on chat text), corners (sharp, default, pill buttons or round), a background animation (none, Matrix
+rain, drifting grid, and from slice 58d Aurora, Starfield, Constellation and Game of Life: `src/renderer/src/theme/backdrops/`, one shared canvas loop, 15 frames a second at most, 4 for
+the Game of Life, a still frame when moving effects are off) and the 80s sweep. The whole window previews every change; Cancel, leaving Settings or closing the window drops the draft. Save needs a name
+that no built-in or custom theme has and an accent that keeps the contrast of decision 226 (4.5:1, 7:1 on High contrast, on both macOS palettes for a base that follows
+macOS); saving makes it the app theme. At most 20 custom themes; Delete asks inline and really removes the entry. They are kept in `<CLAUNES_HOME>/app-settings.json`
+(`customThemes`, `customTheme`; `theme` then holds the base so the first frame and older versions fall back to it) and the page address carries the recipe so fonts and
+effects are right from the first frame, in the Changes windows too (`src/shared/customThemes.ts`, `themeContrast.ts`, `src/renderer/src/theme/ThemeEditor.tsx`). SF Rounded and
+New York are not offered: this Chromium cannot resolve them (`docs/SDK-FACTS.md`, "macOS fonts in Chromium"). Try it: Settings → Theme → New theme.
 
 ## Terminal tab and Run on shell blocks (slice 24, decisions 93 to 96)
 

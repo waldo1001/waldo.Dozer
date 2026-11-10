@@ -1,0 +1,91 @@
+/* Slice 58b: the theme editor inside the Settings theme card. Colours come from the current theme's variables. */
+.theme-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.theme-editor h4 {
+  margin: 0;
+}
+.theme-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.theme-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-editor-accent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.theme-editor-accent legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.theme-editor-own {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.theme-swatch {
+  display: inline-flex;
+  cursor: pointer;
+}
+.theme-swatch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.theme-swatch-dot {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.theme-swatch input:checked + .theme-swatch-dot {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.theme-swatch input:focus-visible + .theme-swatch-dot {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.theme-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-pick-on input {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.theme-editor-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.theme-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.theme-editor-confirm {
+  padding: 10px;
+  border: 1px solid var(--failed);
+  border-radius: 8px;
+}
+.theme-editor-confirm p {
+  margin: 0 0 8px;
+}

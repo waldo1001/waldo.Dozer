@@ -1,33 +1,43 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import type { ThemeId } from '../../../shared/themes'
+import type { BackdropId } from '../../../shared/themeRecipe'
+import './backdrops/aurora.css'
+import { startCanvasBackdrop } from './backdrops/canvasLoop'
+import { constellationSpec } from './backdrops/constellation'
+import { lifeSpec } from './backdrops/life'
+import { starfieldSpec } from './backdrops/starfield'
 import { startRain } from './matrixRain'
-import { currentTheme, onThemeChange } from './runtime'
+import { currentRecipe, onThemeChange } from './runtime'
 
 export type BackdropPlace = 'sidebar' | 'empty'
 
-function RainCanvas(): React.JSX.Element {
+type CanvasBackdrop = Exclude<BackdropId, 'none' | 'grid' | 'aurora'>
+
+function BackdropCanvas({ backdrop }: { backdrop: CanvasBackdrop }): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
     const host = canvas?.parentElement
     if (!canvas || !host) return undefined
-    return startRain(canvas, host)
-  }, [])
+    if (backdrop === 'rain') return startRain(canvas, host)
+    if (backdrop === 'starfield') return startCanvasBackdrop(canvas, host, starfieldSpec)
+    if (backdrop === 'constellation') return startCanvasBackdrop(canvas, host, constellationSpec)
+    return startCanvasBackdrop(canvas, host, lifeSpec)
+  }, [backdrop])
   return <canvas ref={ref} />
 }
 
-/** B17: what a theme puts behind an empty place. The Matrix draws rain, Terminal from tomorrow a drifting grid, the rest nothing. */
-export function ThemeBackdropFor({ theme, place }: { theme: ThemeId; place: BackdropPlace }): React.JSX.Element | null {
-  if (theme !== 'matrix' && theme !== 'terminal-tomorrow') return null
+/** B17 (58a, 58d): what a recipe puts behind an empty place: a canvas (rain, starfield, constellation, life), the drifting grid, the aurora, or nothing. */
+export function ThemeBackdropFor({ backdrop, place }: { backdrop: BackdropId; place: BackdropPlace }): React.JSX.Element | null {
+  if (backdrop === 'none') return null
   return (
     <div className="theme-backdrop" data-place={place} aria-hidden="true">
-      {theme === 'matrix' ? <RainCanvas /> : <div className="theme-grid" />}
+      {backdrop === 'grid' ? <div className="theme-grid" /> : backdrop === 'aurora' ? <div className="theme-aurora" /> : <BackdropCanvas backdrop={backdrop} />}
     </div>
   )
 }
 
 /** First child of the sidebar, Home, the no-session body and an empty chat. Never under chat text. */
 export function ThemeBackdrop({ place }: { place: BackdropPlace }): React.JSX.Element | null {
-  const theme = useSyncExternalStore(onThemeChange, currentTheme, currentTheme)
-  return <ThemeBackdropFor theme={theme} place={place} />
+  const recipe = useSyncExternalStore(onThemeChange, currentRecipe, currentRecipe)
+  return <ThemeBackdropFor backdrop={recipe.backdrop} place={place} />
 }

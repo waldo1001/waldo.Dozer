@@ -33,13 +33,13 @@ describe('ci.yml', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
   })
 
-  it('runs on the arm64 runner only, and checks the arch (decision 513: x64 lives in ci-x64.yml)', () => {
+  it('runs on the arm64 runner only, and checks the arch (decision 549: x64 lives in ci-x64.yml)', () => {
     for (const s of ['runs-on: [self-hosted, claunes]', 'claude-agent-sdk-darwin-arm64', 'scripts/check-bundle-arch.sh "$APP" arm64']) expect(ci).toContain(s)
     expect(code(ci)).not.toContain('claunes-x64')
     expect(code(ci)).not.toContain('matrix')
   })
 
-  it('has the optional x64 CI as its own workflow on the Intel runner (decision 513)', () => {
+  it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
     expect(ciX64).toContain('name: CI x64 (optional)')
     for (const s of ['runs-on: [self-hosted, claunes-x64]', 'claude-agent-sdk-darwin-x64', 'scripts/check-bundle-arch.sh "$APP" x86_64', 'group: ci-x64-']) expect(ciX64).toContain(s)
     expect(code(ciX64)).not.toContain('secrets.')
@@ -109,7 +109,7 @@ describe('release.yml', () => {
     for (const s of ['build-app-copy.sh --adhoc', 'check-bundle-arch.sh', 'x86_64', 'ditto -c -k --keepParent', 'unsigned-x64']) expect(t).toContain(s)
   })
 
-  it('sign-x64 signs the downloaded app on the signing runner; publish needs only arm64, publish-x64 adds the intel files (decision 513)', () => {
+  it('sign-x64 signs the downloaded app on the signing runner; publish needs only arm64, publish-x64 adds the intel files (decision 549)', () => {
     const t = job('sign-x64')
     expect(t).toContain('needs: build-x64')
     for (const s of ['ditto -x -k', '--prepackaged', '-intel.zip', 'Clean up keychain', 'download-artifact']) expect(t).toContain(s)

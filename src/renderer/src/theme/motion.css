@@ -70,7 +70,7 @@ html[data-motion='on'] .theme-grid {
 }
 
 /* Terminal from the 80's: a slow sweep over the whole window. No flicker. */
-html[data-theme='terminal-80s'][data-motion='on'] body::before {
+html[data-fx-sweep='on'][data-motion='on'] body::before {
   content: '';
   position: fixed;
   left: 0;

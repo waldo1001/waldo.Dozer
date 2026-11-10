@@ -1,41 +1,33 @@
 /*
- * Slice 37b (B14): the static effects of the three character themes. Colours only through the palette variables.
+ * Slice 37b (B14): the static effects, keyed on the data-fx-* attributes of the recipe (slice 58a). Colours only through the palette variables.
  * No glow on anything inside .chat (no selector below names it), no animation and no @keyframes: motion is slice 37c.
  */
 
-/* The Matrix and Terminal from the 80's: a faint green or amber glow on headings, the sidebar and primary buttons. */
-html[data-theme='matrix'] .screen h1,
-html[data-theme='matrix'] .home h1,
-html[data-theme='matrix'] .card h3,
-html[data-theme='matrix'] .sidebar,
-html[data-theme='matrix'] .button.primary {
+/* Soft glow (The Matrix and Terminal from the 80's today): a faint green or amber glow on headings, the sidebar and primary buttons. */
+html[data-fx-glow='soft'] .screen h1,
+html[data-fx-glow='soft'] .home h1,
+html[data-fx-glow='soft'] .card h3,
+html[data-fx-glow='soft'] .sidebar,
+html[data-fx-glow='soft'] .button.primary {
   text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
-html[data-theme='terminal-80s'] .screen h1,
-html[data-theme='terminal-80s'] .home h1,
-html[data-theme='terminal-80s'] .card h3,
-html[data-theme='terminal-80s'] .sidebar,
-html[data-theme='terminal-80s'] .button.primary {
-  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
-}
-
-/* Terminal from tomorrow: a wider glow, and cyan "glass" cards. No backdrop-filter. */
-html[data-theme='terminal-tomorrow'] .screen h1,
-html[data-theme='terminal-tomorrow'] .home h1,
-html[data-theme='terminal-tomorrow'] .card h3,
-html[data-theme='terminal-tomorrow'] .sidebar,
-html[data-theme='terminal-tomorrow'] .button.primary {
+/* Wide glow (Terminal from tomorrow today): a wider glow. Glass: cyan "glass" cards, no backdrop-filter. */
+html[data-fx-glow='wide'] .screen h1,
+html[data-fx-glow='wide'] .home h1,
+html[data-fx-glow='wide'] .card h3,
+html[data-fx-glow='wide'] .sidebar,
+html[data-fx-glow='wide'] .button.primary {
   text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
-html[data-theme='terminal-tomorrow'] .card {
+html[data-fx-glass='on'] .card {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
-/* Terminal from the 80's: faint scanlines over the whole window, chat included. */
-html[data-theme='terminal-80s'] body::after {
+/* Scanlines (Terminal from the 80's today): faint lines over the whole window, chat included. */
+html[data-fx-scanlines='on'] body::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -45,12 +37,7 @@ html[data-theme='terminal-80s'] body::after {
 }
 
 /* The yellow test-copy banner sits inside the sidebar and would inherit its glow; theming it is out of scope, so it stays plain. */
-html[data-theme='matrix'] .test-copy-banner {
-  text-shadow: none;
-}
-html[data-theme='terminal-80s'] .test-copy-banner {
-  text-shadow: none;
-}
-html[data-theme='terminal-tomorrow'] .test-copy-banner {
+html[data-fx-glow='soft'] .test-copy-banner,
+html[data-fx-glow='wide'] .test-copy-banner {
   text-shadow: none;
 }

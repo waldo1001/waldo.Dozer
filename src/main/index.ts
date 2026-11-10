@@ -1,10 +1,10 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
-import { decideNavigation, decideWindowOpen } from '../shared/externalUrl'
+import { app, BrowserWindow, nativeTheme } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { appSettings } from './appSettings/instance'
 import { applyWindowBackgrounds } from './ipc/settings'
+import { themeQuery } from '../shared/customThemes'
 import { windowBackground } from '../shared/themes'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
@@ -12,6 +12,7 @@ import { endShellsOnQuit } from './terminal/quit'
 import { runningTerminalService } from './terminal/instance'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
+import { guardWebContents, mainWindow, setMainWindow } from './platform/mainWindow'
 import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
@@ -42,7 +43,7 @@ export function allWindows(): BrowserWindow[] {
 const testCopy = isTestCopy(process.env)
 
 function createWindow(): BrowserWindow {
-  const theme = appSettings().theme
+  const settings = appSettings()
   const window = new BrowserWindow({
     width: 1200,
     height: 780,
@@ -50,7 +51,7 @@ function createWindow(): BrowserWindow {
     minHeight: 560,
     title: windowTitle(testCopy),
     // Slice 37 B9: the first frame already has the theme's colour.
-    backgroundColor: windowBackground(theme, nativeTheme.shouldUseDarkColors),
+    backgroundColor: windowBackground(settings.theme, nativeTheme.shouldUseDarkColors),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -61,20 +62,11 @@ function createWindow(): BrowserWindow {
   })
   // The page's own <title> would replace the window title once loaded.
   if (testCopy) window.on('page-title-updated', (event) => event.preventDefault())
-  // Links never navigate or open app windows: only http(s) leaves, through the system browser (src/shared/externalUrl.ts).
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    const { openExternal } = decideWindowOpen(url)
-    if (openExternal) void shell.openExternal(openExternal)
-    return { action: 'deny' }
-  })
-  window.webContents.on('will-navigate', (event, url) => {
-    const decision = decideNavigation(url, window.webContents.getURL())
-    if (decision.allow) return
-    event.preventDefault()
-    if (decision.openExternal) void shell.openExternal(decision.openExternal)
-  })
+  // Slice 57b: links never navigate or open app windows (guards shared with the Changes windows); this is "the" main window.
+  guardWebContents(window)
+  setMainWindow(window)
   // The preload stays frozen: the page learns the test copy and the theme from its URL.
-  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), theme }
+  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...themeQuery(settings) }
   if (process.env['ELECTRON_RENDERER_URL']) {
     void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + '?' + new URLSearchParams(query).toString())
   } else {
@@ -89,7 +81,7 @@ function createWindow(): BrowserWindow {
 const primary = refusal === null && app.requestSingleInstanceLock()
 
 function focusOrCreateWindow(): void {
-  const w = allWindows()[0]
+  const w = mainWindow()
   if (w) {
     if (w.isMinimized()) w.restore()
     w.show()
@@ -200,7 +192,7 @@ function main(): void {
       (error) => log('error', 'archive', 'archive copy did not start', { error: String(error) })
     )
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (mainWindow() === undefined) createWindow()
     })
   })
 

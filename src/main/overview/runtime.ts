@@ -2,6 +2,7 @@ import { app, BrowserWindow, Notification } from 'electron'
 import type { SessionId, SessionSummary } from '../../shared/contracts'
 import { emitEvent } from '../ipc/registry'
 import { log } from '../platform/log'
+import { mainWindow } from '../platform/mainWindow'
 import { paths } from '../platform/paths'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { updateService } from '../updates/instance'
@@ -24,7 +25,7 @@ export interface OverviewDeps {
 }
 
 function focusWindow(deps: OverviewDeps): BrowserWindow {
-  const existing = BrowserWindow.getAllWindows()[0]
+  const existing = mainWindow()
   const window = existing ?? deps.openWindow()
   if (window.isMinimized()) window.restore()
   window.show()
@@ -66,7 +67,7 @@ export function startOverview(deps: OverviewDeps): void {
     quitAll: () => manager.quitAll(),
     showDialog: (busy) => {
       const send = (window: BrowserWindow): void => emitEvent(() => [window], 'app:quit-requested', { workingSessions: busy })
-      const window = BrowserWindow.getAllWindows()[0]
+      const window = mainWindow()
       if (window) {
         focusWindow(deps)
         send(window)

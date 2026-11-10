@@ -652,6 +652,15 @@ Run as `npx electron scripts/probe-detached-helper.mjs --user-data-dir=<scratch>
 - **B, packaged values (50a smoke, a built test copy from `scripts/build-app-copy.sh --adhoc`).** `app.isPackaged` is `true` and `app.getPath('exe')` is `<bundle>/Contents/MacOS/Claunes Agents`, so `updatesAllowed` (B1) holds for the copy in `/Applications` and fails for a copy under `builds/` (the path prefix) as well as for a test copy (`isTestCopy`).
 - **A, again in the packaged app.** After `updates.restart()` the packaged copy exited within 1 s and the detached zsh helper it started at `will-quit` finished the swap (outcome `installed`, old bundle in the scratch trash, `would open` in `update-helper.log`).
 
+## macOS fonts in Chromium (slice 58b, B8; `scripts/probe-theme-fonts.mjs` on a test copy, Electron 45.2.3, macOS 26 arm64, 2026-11-09)
+
+The probe measures `ctx.measureText('mmmmmmmmmmlli')` (canvas, 12px) of the families a font's stack names itself, followed by `monospace` and then by `serif`; a width equal to both bare fallbacks means the font is not resolved. `document.fonts.load` runs first (Poppins is bundled and lazy). Result per id of `UI_FONTS` and `MONO_FONTS`:
+
+- ok: `system` (via `BlinkMacSystemFont`; `-apple-system` alone is NOT resolved by this Chromium, both in canvas and DOM), `avenir-next`, `helvetica-neue`, `gill-sans`, `futura`, `optima`, `poppins`, `georgia`, `iowan`, `baskerville`, `palatino`, `didot`, `american-typewriter`, `chalkboard`, `copperplate`, `menlo`, `andale`, `monaco`, `courier-new`.
+- MISSING: `sf-rounded` (`ui-rounded` and "SF Pro Rounded" are not resolved; the stack falls through to `sans-serif`), `new-york` (`ui-serif` and "New York" are not resolved; the stack falls through to Georgia), `sf-mono` (`ui-monospace`, `SFMono-Regular` are not resolved; the stack falls through to Menlo, which is what the default theme has shown since slice 37).
+- `ui-sans-serif`, `ui-monospace`, `ui-serif`, `ui-rounded`, "SF Mono", "SF Pro Rounded" and "New York" all measure like the fallback after them. Only `system-ui` and `BlinkMacSystemFont` reach the system font (SF Pro).
+- Consequence in the app: the editor offers neither `sf-rounded` nor `new-york` (`MISSING_UI_FONTS` in `themeRecipe.ts`). `sf-mono` stays: the built-in recipes (`terminal-tomorrow` interface font, every default code font) use it and the pixel-neutral rule of 58a requires it; it renders Menlo, as it always did.
+
 ## Intel build (slice 53b, P-1, local)
 
 Observed 2026-11-08 on an Intel Mac (`uname -m` = `x86_64`, i9-9900K), `scripts/build-app-copy.sh --adhoc` with electron-builder 26.18.0, Electron 45.2.3.
