@@ -95,28 +95,30 @@ export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Elem
   })
 
   return (
-    <div
-      className="chat-scroll"
-      ref={scroller}
-      onScroll={(event) => {
-        const el = event.currentTarget
-        stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
-      }}
-    >
-      {view.items.length === 0 && <ThemeBackdrop place="empty" />}
-      <div className="chat-column">
-        {view.items.length === 0 && <div className="chat-empty">Nothing here yet.</div>}
-        {groupTurns(view.items).map((group) => {
-          // Keys stay those of the flat list: the index is the item's index in view.items (slice 52).
-          const render = (item: ChatItem): React.ReactNode => (
-            <ItemView key={itemKey(item, indexOf.get(item) ?? 0)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
-          )
-          return group.user ? (
-            <TurnGroupView key={group.key} group={{ ...group, user: group.user }} scroller={scroller} renderItem={render} />
-          ) : (
-            group.items.map(render)
-          )
-        })}
+    <div className="chat-scroll-host">
+      <ThemeBackdrop place={view.items.length === 0 ? 'empty' : 'chat'} />
+      <div
+        className="chat-scroll"
+        ref={scroller}
+        onScroll={(event) => {
+          const el = event.currentTarget
+          stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
+        }}
+      >
+        <div className="chat-column">
+          {view.items.length === 0 && <div className="chat-empty">Nothing here yet.</div>}
+          {groupTurns(view.items).map((group) => {
+            // Keys stay those of the flat list: the index is the item's index in view.items (slice 52).
+            const render = (item: ChatItem): React.ReactNode => (
+              <ItemView key={itemKey(item, indexOf.get(item) ?? 0)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
+            )
+            return group.user ? (
+              <TurnGroupView key={group.key} group={{ ...group, user: group.user }} scroller={scroller} renderItem={render} />
+            ) : (
+              group.items.map(render)
+            )
+          })}
+        </div>
       </div>
     </div>
   )

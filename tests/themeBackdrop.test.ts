@@ -132,10 +132,16 @@ describe('motion.css stacking (slice 37c FIX 1)', () => {
 describe('where the backdrop mounts (slice 37c B17)', () => {
   const read = (...parts: string[]): string => readFileSync(join(SRC, ...parts), 'utf8')
 
-  it('14. MessageList mounts it inside the view.items.length === 0 condition, and not otherwise', () => {
+  it('14. MessageList mounts it once, beside the scroller (not in it): empty strength without messages, chat strength with them (212 revised)', () => {
     const src = read('chat', 'MessageList.tsx')
-    expect(src).toMatch(/view\.items\.length === 0 &&[^\n]*<ThemeBackdrop place="empty" \/>/)
+    expect(src).toMatch(/<div className="chat-scroll-host">\s*<ThemeBackdrop place=\{view\.items\.length === 0 \? 'empty' : 'chat'\} \/>\s*<div\s+className="chat-scroll"/)
     expect(src.match(/<ThemeBackdrop/g)).toHaveLength(1)
+  })
+
+  it('14b. behind chat text the rain and the aurora run at the sidebar strength', () => {
+    const motion = read('theme', 'motion.css')
+    expect(motion).toMatch(/\.theme-backdrop\[data-place='sidebar'\] canvas,\s*\.theme-backdrop\[data-place='chat'\] canvas\s*\{\s*opacity:\s*0\.18;/)
+    expect(read('theme', 'backdrops', 'aurora.css')).toMatch(/\[data-place='chat'\] \.theme-aurora\s*\{\s*opacity:\s*0\.18;/)
   })
 
   it('15. Layout, Home and SpaceWorkspace mount it with their places', () => {

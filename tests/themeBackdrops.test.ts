@@ -152,7 +152,7 @@ describe('aurora.css (slice 58d B27, B28)', () => {
   })
 
   it('opacity 0.18 in the sidebar and 0.35 in empty places', () => {
-    expect(css).toMatch(/\.theme-backdrop\[data-place='sidebar'\] \.theme-aurora\s*\{\s*opacity:\s*0\.18;/)
+    expect(css).toMatch(/\.theme-backdrop\[data-place='sidebar'\] \.theme-aurora,\s*\.theme-backdrop\[data-place='chat'\] \.theme-aurora\s*\{\s*opacity:\s*0\.18;/)
     expect(css).toMatch(/\.theme-backdrop\[data-place='empty'\] \.theme-aurora\s*\{\s*opacity:\s*0\.35;/)
   })
 })

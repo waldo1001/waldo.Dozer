@@ -8,7 +8,8 @@ import { starfieldSpec } from './backdrops/starfield'
 import { startRain } from './matrixRain'
 import { currentRecipe, onThemeChange } from './runtime'
 
-export type BackdropPlace = 'sidebar' | 'empty'
+/** `chat`: behind a running chat's messages, at the sidebar's strength (decision 212 as revised by waldo, 2026-11-10). */
+export type BackdropPlace = 'sidebar' | 'empty' | 'chat'
 
 type CanvasBackdrop = Exclude<BackdropId, 'none' | 'grid' | 'aurora'>
 
@@ -36,7 +37,7 @@ export function ThemeBackdropFor({ backdrop, place }: { backdrop: BackdropId; pl
   )
 }
 
-/** First child of the sidebar, Home, the no-session body and an empty chat. Never under chat text. */
+/** First child of the sidebar, Home, the no-session body and the chat (behind the scroller, so it stays put while messages scroll). */
 export function ThemeBackdrop({ place }: { place: BackdropPlace }): React.JSX.Element | null {
   const recipe = useSyncExternalStore(onThemeChange, currentRecipe, currentRecipe)
   return <ThemeBackdropFor backdrop={recipe.backdrop} place={place} />

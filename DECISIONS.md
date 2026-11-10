@@ -406,7 +406,7 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 | 209 | 80s terminal colour (slice 37, P5) | Amber on black. | Green would look like The Matrix. | waldo, 2026-11-06 |
 | 210 | Light, Dark and Claude (slice 37, P6) | Light and Dark neutral with a blue accent; Claude takes today's warm palette plus a serif. | Today's look was already Claude-like, so all three need to differ. | waldo, 2026-11-06 |
 | 211 | Claude theme mode (slice 37, P7) | Follows macOS, two palettes behind one entry. | Ivory by day, warm dark by night. | waldo, 2026-11-06 |
-| 212 | Where the Matrix rain runs (slice 37, P8) | Sidebar and empty areas, never under chat text. | Keeps text readable and costs less to draw. | waldo, 2026-11-06 |
+| 212 | Where the Matrix rain runs (slice 37, P8) | Sidebar and empty areas, never under chat text. Revised by 549: also behind a running chat. | Keeps text readable and costs less to draw. | waldo, 2026-11-06 |
 | 213 | What System shows (slice 37, P9) | Neutral Light or Dark; the app turns neutral and blue on update until Claude is picked. | One clear meaning for System, at the cost of one visible change. | waldo, 2026-11-06 |
 | 214 | Turning motion off (slice 37, P10) | A `Theme animations` checkbox, on by default; motion also stops with macOS Reduce motion or an unfocused window. Static effects stay. | An app open all day must not animate for nothing. | waldo, 2026-11-06 |
 | 215 | 80s motion (slice 37, P11) | A slow sweep; no flicker. | Flicker is tiring and harder to read through. | waldo, 2026-11-06 |
@@ -771,3 +771,4 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 546 | Skip note to Claude (slice 59, P7) | `The user chose not to answer this question and sent a message instead; read it next.` | Claude should not ask again right away and should read the message. | waldo, 2026-11-09 |
 | 547 | Probe P-A runner (slice 59, P8) | The coder writes the probe; waldo runs it live on a Test-* account; the part parks before landing. The PASS rule was tightened to exactly one `result` (waldo 2026-11-09, review of 59); it passed on 2026-11-10, recorded in `docs/SDK-FACTS.md`. | A coder has no login. | waldo, 2026-11-09 |
 | 548 | Slice 59 parts (slice 59, P9) | One part. | Small; the renderer depends on the new field. | waldo, 2026-11-09 |
+| 549 | Rain behind a running chat (revises 212, 228, 534) | Every backdrop also runs behind a chat that has messages, at the sidebar strength (18 %), in a host beside the scroller so it stays put while messages scroll. An empty chat keeps the empty strength (35 %). | waldo asked for it: the theme should not vanish once a chat starts. | waldo, 2026-11-10 |
