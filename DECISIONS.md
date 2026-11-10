@@ -772,3 +772,24 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 547 | Probe P-A runner (slice 59, P8) | The coder writes the probe; waldo runs it live on a Test-* account; the part parks before landing. The PASS rule was tightened to exactly one `result` (waldo 2026-11-09, review of 59); it passed on 2026-11-10, recorded in `docs/SDK-FACTS.md`. | A coder has no login. | waldo, 2026-11-09 |
 | 548 | Slice 59 parts (slice 59, P9) | One part. | Small; the renderer depends on the new field. | waldo, 2026-11-09 |
 | 549 | Rain behind a running chat (revises 212, 228, 534) | Every backdrop also runs behind a chat that has messages, at the sidebar strength (18 %), in a host beside the scroller so it stays put while messages scroll. An empty chat keeps the empty strength (35 %). | waldo asked for it: the theme should not vanish once a chat starts. | waldo, 2026-11-10 |
+| 550 | Tasks placement (slice 60, P1) | Placement: a block pinned above Usage, visible on every tab, removed from the Overview tab. Not a tab. | Chosen by waldo. | waldo, 2026-11-10 |
+| 551 | Tasks collapsed by default (replaces 143) (slice 60, P2) | Collapsed by default means both: the block starts folded, and every task with children starts collapsed behind a caret. Replaces decision 143. | Chosen by waldo. | waldo, 2026-11-10 |
+| 552 | Tasks fold remembered (slice 60, P3) | The block's fold is remembered (own localStorage key, across panes and restarts, like Usage); first use is folded. Per-task carets are in memory only and start collapsed. | Chosen by waldo. | waldo, 2026-11-10 |
+| 553 | No tasks, no block (slice 60, P4) | No tasks: the block is not drawn. | Chosen by waldo. | waldo, 2026-11-10 |
+| 554 | Tasks block height (slice 60, P5) | Height: grows up to 3 visible rows (any depth, as drawn; the `N finished` line counts as a row), then scrolls vertically inside the block. (waldo's message; replaces the 40 % cap first chosen.) | Chosen by waldo. | waldo, 2026-11-10 |
+| 555 | Tasks never auto-open (slice 60, P6) | Never opens by itself; only a click. | Chosen by waldo. | waldo, 2026-11-10 |
+| 556 | Finished fold kept (slice 60, P7) | The finished trees keep their nested `N finished` fold, closed, not remembered. | Chosen by waldo. | waldo, 2026-11-10 |
+| 557 | Tasks head counts (slice 60, P8) | The head shows `Tasks` and the counts `2 running · 5 finished` both folded and open; a 0 part is left out; tasks, not trees. | Chosen by waldo. | waldo, 2026-11-10 |
+| 558 | Carets on every parent (slice 60, P9) | Every row with children gets a caret, at any depth. | Chosen by waldo. | waldo, 2026-11-10 |
+| 559 | Collapsed row counts (slice 60, P10) | A collapsed row's meta line adds `N subtasks` (all descendants) and `M running` (running descendants, when > 0). | Chosen by waldo. | waldo, 2026-11-10 |
+| 560 | Caret button (slice 60, P11) | The caret is its own button left of the row; childless rows get a spacer; row click still jumps. | Chosen by waldo. | waldo, 2026-11-10 |
+| 561 | Carets in finished (slice 60, P12) | Carets also apply inside the `N finished` fold. | Chosen by waldo. | waldo, 2026-11-10 |
+| 562 | Slice 60 parts (slice 60, P13) | Two parts, 60a (Tasks) then 60b (Usage); one spec, so they run in order (waldo first chose one part, then two in parallel; parallel needs two specs, and he kept one spec). | Chosen by waldo. | waldo, 2026-11-10 |
+| 563 | Usage ring text (slice 60, P14) | Usage rings: the short label (`5h`, `7d`, the model name) in the ring; the percent and the reset under it. | Chosen by waldo. | waldo, 2026-11-10 |
+| 564 | Short reset text (slice 60, P15) | The reset under a ring drops `Resets in `: `4h 48m`, `5d 0h`, `12m`; the full date stays in the tooltip. | Chosen by waldo. | waldo, 2026-11-10 |
+| 565 | 4+ usage windows (slice 60, P16) | 4+ windows: rings keep their size and wrap to a next line. | Chosen by waldo. | waldo, 2026-11-10 |
+| 566 | Calm ring colour (slice 60, P17) | The calm arc uses the theme's `--accent`; warn and failed unchanged. | Chosen by waldo. | waldo, 2026-11-10 |
+| 567 | Usage status words (slice 60, P18) | `Almost out` / `Limit reached` only in the tooltip; the colour shows the state. | Chosen by waldo. | waldo, 2026-11-10 |
+| 568 | Usage card unchanged (slice 60, P19) | Only the right panel changes; the Usage card on the account and profile screens keeps its bars. | Chosen by waldo. | waldo, 2026-11-10 |
+| 569 | Usage fold kept (slice 60, P20) | The Usage head, folded summary and stored fold stay as they are. | Chosen by waldo. | waldo, 2026-11-10 |
+| 570 | Ring size (slice 60, P21) | 44 px ring, 4 px stroke, label cut with `…`, full label in the tooltip. | Chosen by waldo. | waldo, 2026-11-10 |
