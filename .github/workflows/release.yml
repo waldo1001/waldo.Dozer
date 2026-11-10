@@ -7,7 +7,8 @@ name: Release
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The signing
 # keychain is a temporary one in RUNNER_TEMP, deleted by the last step even when a step fails.
 # Slice 53c: the x64 app is built unsigned on Gunter's Intel Mac (self-hosted, label claunes-x64, no secret; docs/ci-runner.md) and
-# signed, notarized and published on the Mac Mini. A tag publishes both zips or none; an offline runner means the job waits.
+# signed, notarized and uploaded on the Mac Mini. The x64 zip is OPTIONAL: the release is published with the arm64 assets as soon as
+# they are built; the intel assets are added to it afterwards, only when the Intel runner picks the build up (publish-x64).
 
 on:
   push:
@@ -269,7 +270,7 @@ jobs:
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
 
   publish:
-    needs: [build-arm64, sign-x64]
+    needs: build-arm64
     runs-on: [self-hosted, claunes]
     timeout-minutes: 15
     permissions:
@@ -285,7 +286,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
-          pattern: release-*
+          pattern: release-arm64
           merge-multiple: true
 
       - name: Publish GitHub Release
@@ -294,7 +295,6 @@ jobs:
         run: |
           FILES=(
             "dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256"
-            "dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256"
           )
           for f in "${FILES[@]}"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -302,3 +302,30 @@ jobs:
           else
             gh release create "$TAG" "${FILES[@]}" --title "Claunes Agents $VERSION" --generate-notes --verify-tag
           fi
+
+  publish-x64:
+    # Optional: adds the intel assets to the release once the Intel runner has built and the Mac Mini has signed. While that runner
+    # is offline this job waits (GitHub drops a run queued 24 hours); the release itself is already out with the arm64 assets.
+    needs: [publish, sign-x64]
+    runs-on: [self-hosted, claunes]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Set VERSION from the tag
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: release-x64
+          merge-multiple: true
+
+      - name: Add the intel assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          FILES=("dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256")
+          for f in "${FILES[@]}"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
+          gh release upload "$TAG" "${FILES[@]}" --clobber

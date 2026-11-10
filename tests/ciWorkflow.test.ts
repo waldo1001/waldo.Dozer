@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 // (the `yaml` package is not a dependency).
 const root = resolve(__dirname, '..')
 const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
+const ciX64 = readFileSync(resolve(root, '.github/workflows/ci-x64.yml'), 'utf8')
 const release = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
 
@@ -32,8 +33,16 @@ describe('ci.yml', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
   })
 
-  it('builds a matrix over the self-hosted arm64 and Intel runners, and checks the arch', () => {
-    for (const s of ['[self-hosted, claunes]', '[self-hosted, claunes-x64]', 'matrix.runner', 'claude-agent-sdk-darwin-${{ matrix.arch }}', 'scripts/check-bundle-arch.sh']) expect(ci).toContain(s)
+  it('runs on the arm64 runner only, and checks the arch (decision 513: x64 lives in ci-x64.yml)', () => {
+    for (const s of ['runs-on: [self-hosted, claunes]', 'claude-agent-sdk-darwin-arm64', 'scripts/check-bundle-arch.sh "$APP" arm64']) expect(ci).toContain(s)
+    expect(code(ci)).not.toContain('claunes-x64')
+    expect(code(ci)).not.toContain('matrix')
+  })
+
+  it('has the optional x64 CI as its own workflow on the Intel runner (decision 513)', () => {
+    expect(ciX64).toContain('name: CI x64 (optional)')
+    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'claude-agent-sdk-darwin-x64', 'scripts/check-bundle-arch.sh "$APP" x86_64', 'group: ci-x64-']) expect(ciX64).toContain(s)
+    expect(code(ciX64)).not.toContain('secrets.')
   })
 
   it('uses no GitHub-hosted macOS runner in either workflow', () => {
@@ -50,7 +59,7 @@ describe('ci.yml', () => {
 
 describe('workflow and script hygiene', () => {
   it('pins every action to a commit SHA with the version in a comment', () => {
-    for (const [name, text] of [['ci.yml', ci], ['release.yml', release]] as const) {
+    for (const [name, text] of [['ci.yml', ci], ['ci-x64.yml', ciX64], ['release.yml', release]] as const) {
       const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l))
       expect(uses.length, name).toBeGreaterThan(0)
       for (const l of uses) expect(l, `${name}: ${l}`).toMatch(/@[0-9a-f]{40} # v/)
@@ -84,12 +93,13 @@ describe('release.yml', () => {
     return next < 0 ? rest : rest.slice(0, next + 1)
   }
 
-  it('has the four jobs on the right runners', () => {
-    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish']) expect(release).toContain(`\n  ${n}:`)
+  it('has the five jobs on the right runners', () => {
+    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish', 'publish-x64']) expect(release).toContain(`\n  ${n}:`)
     expect(job('build-arm64')).toContain('runs-on: [self-hosted, claunes]')
     expect(job('build-x64')).toContain('runs-on: [self-hosted, claunes-x64]')
     expect(job('sign-x64')).toContain('runs-on: [self-hosted, claunes]')
     expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
+    expect(job('publish-x64')).toContain('runs-on: [self-hosted, claunes]')
   })
 
   it('build-x64 gets no secret and no keychain, builds ad hoc and uploads one unsigned zip', () => {
@@ -99,13 +109,19 @@ describe('release.yml', () => {
     for (const s of ['build-app-copy.sh --adhoc', 'check-bundle-arch.sh', 'x86_64', 'ditto -c -k --keepParent', 'unsigned-x64']) expect(t).toContain(s)
   })
 
-  it('sign-x64 signs the downloaded app on the signing runner; publish waits for both and lists four files', () => {
+  it('sign-x64 signs the downloaded app on the signing runner; publish needs only arm64, publish-x64 adds the intel files (decision 513)', () => {
     const t = job('sign-x64')
     expect(t).toContain('needs: build-x64')
     for (const s of ['ditto -x -k', '--prepackaged', '-intel.zip', 'Clean up keychain', 'download-artifact']) expect(t).toContain(s)
     const p = job('publish')
-    expect(p).toContain('needs: [build-arm64, sign-x64]')
-    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"', '-intel.zip"', '-intel.zip.sha256"']) expect(p).toContain(s)
+    expect(p).toContain('needs: build-arm64')
+    expect(p).not.toContain('sign-x64')
+    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"']) expect(p).toContain(s)
+    expect(p).not.toContain('-intel')
+    const x = job('publish-x64')
+    expect(x).toContain('needs: [publish, sign-x64]')
+    expect(x).toContain('gh release upload "$TAG"')
+    for (const s of ['-intel.zip"', '-intel.zip.sha256"']) expect(x).toContain(s)
   })
 
   it('never echoes a secret', () => {

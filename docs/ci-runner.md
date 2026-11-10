@@ -34,7 +34,7 @@ Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner
 
 ## Intel runner: Gunter's Mac (slice 53c)
 
-The x64 legs of `ci.yml` and `release.yml` run on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
+The x64 legs (`ci-x64.yml`, and `build-x64`/`sign-x64`/`publish-x64` in `release.yml`) run on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
 build host's arch, so x64 needs an Intel Mac).
 
 | What | Value |
@@ -55,10 +55,11 @@ Register (on Gunter's Mac):
 4. `./svc.sh install && ./svc.sh start` (LaunchAgent as `gunterpeeters`; runs while he is logged in).
 
 Jobs there can read Gunter's home folder (accepted). The x64 jobs get no secret: `build-x64` builds an unsigned app and uploads it,
-the Mac Mini signs, notarizes and publishes it.
+the Mac Mini signs, notarizes and adds it to the release.
 
-Offline: jobs queue, as decision 446 says. A PR's x64 check stays pending and a release waits; GitHub cancels a run queued 24 hours,
-re-run it with `gh workflow run release.yml -f tag=vX.Y.Z`.
+Offline (decision 513, amends 464): x64 is optional. `CI x64 (optional)` is its own workflow: its check stays pending and blocks nothing
+(never make it a required check). A release is published with the arm64 assets; `publish-x64` adds the intel zip once this runner has
+built it. GitHub cancels a run queued 24 hours; then re-run `gh workflow run release.yml -f tag=vX.Y.Z` (assets are replaced) when the runner is back.
 
 Safety: the x64 jobs get no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
 

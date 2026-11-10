@@ -5,7 +5,7 @@ name: CI
 # Nothing here signs with a real identity or touches a secret.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
 # launches the test copy in waldo's GUI session there, on a scratch CLAUNES_HOME, and stops only its own pid.
-# Slice 53c: the x64 leg runs on Gunter's Intel Mac (self-hosted runner gunter-intel-claunes, label claunes-x64; docs/ci-runner.md).
+# The x64 leg lives in ci-x64.yml: optional, so an offline Intel runner never holds up this workflow or a PR.
 
 on:
   push:
@@ -22,13 +22,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: [self-hosted, claunes], lipo: arm64 }
-          - { arch: x64, runner: [self-hosted, claunes-x64], lipo: x86_64 }
-    runs-on: ${{ matrix.runner }}
+    runs-on: [self-hosted, claunes]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,7 +47,7 @@ jobs:
           test -x "$APP/Contents/MacOS/Claunes Agents"
           codesign --verify --deep --strict "$APP"
           # The bundled CLI (unpacked from the asar) must be the one the SDK was built for.
-          CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${{ matrix.arch }}/claude"
+          CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
           test -x "$CLI"
           WANT=$(node -p "require('./node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion")
           GOT=$("$CLI" --version)
@@ -64,7 +58,7 @@ jobs:
           [ "$PLIST" = "$VERSION" ] || { echo "::error::Info.plist version $PLIST does not match VERSION $VERSION"; exit 1; }
 
       - name: Arch check
-        run: scripts/check-bundle-arch.sh "$APP" ${{ matrix.lipo }}
+        run: scripts/check-bundle-arch.sh "$APP" arm64
 
       - name: Smoke (launch on the fake SDK)
         run: |
