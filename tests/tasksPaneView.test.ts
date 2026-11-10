@@ -108,9 +108,9 @@ describe('placement (60a B1)', () => {
     const out = renderToStaticMarkup(
       createElement(RightPanel, { controller, tasks: createElement('i', { id: 't' }), usage: createElement('i', { id: 'u' }), overview: null, files: null, terminal: createElement('b', { id: 'body' }) })
     )
-    const bodyEnd = out.indexOf('</div>', out.indexOf('id="body"'))
-    expect(out.indexOf('id="t"')).toBeGreaterThan(bodyEnd)
-    expect(out.indexOf('id="u"')).toBeGreaterThan(out.indexOf('id="t"'))
+    expect(out.endsWith('<i id="t"></i><i id="u"></i></aside>')).toBe(true)
+    // the panel body (with the terminal pane) closes before the tasks block
+    expect(out.indexOf('id="body"')).toBeLessThan(out.indexOf('id="t"'))
   })
   it('the Overview tab no longer holds Tasks', () => {
     const html = renderToStaticMarkup(
