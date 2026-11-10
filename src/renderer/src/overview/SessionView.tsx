@@ -14,6 +14,7 @@ import { bannerText, handoverButtonState, successorOf } from '../handover/model'
 import { api } from '../lib/api'
 import { FilesTab } from '../panel/files/FilesTab'
 import { OverviewTab } from '../panel/overview/OverviewTab'
+import { TasksSection } from '../panel/overview/Tasks'
 import type { PanelTab } from '../panel/panelState'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
@@ -258,6 +259,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           <RightPanel
             controller={panel}
             tabs={isChat ? CHAT_PANEL_TABS : undefined}
+            tasks={isChat ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={
               <OverviewTab
@@ -266,7 +268,6 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 profileName={profile?.name ?? 'Unknown profile'}
                 accountLabel={account?.label ?? 'Unknown account'}
                 accountConfigDir={account?.configDir ?? null}
-                onJumpToTool={jumpToTool}
                 chat={isChat}
               />
             }

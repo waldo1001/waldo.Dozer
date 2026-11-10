@@ -89,9 +89,16 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   usage: null,
   ...over
 })
-const row = (t: TaskView, note: string | null = null): string => renderToStaticMarkup(createElement(TaskRow, { task: t, depth: 1, note, onJump: () => undefined, onStop: () => undefined }))
+const row = (t: TaskView, note: string | null = null): string => renderToStaticMarkup(createElement(TaskRow, { task: t, depth: 1, note, onJump: () => undefined, onStop: () => undefined, caret: 'none', onToggle: () => undefined, extraMeta: [] }))
 
 describe('TaskRow', () => {
+  it('a caret button sits before the main part, not inside it; clicking is separate', () => {
+    const html = renderToStaticMarkup(createElement(TaskRow, { task: task({ toolUseId: 't1' }), depth: 0, note: null, onJump: () => undefined, onStop: () => undefined, caret: 'collapsed', onToggle: () => undefined, extraMeta: ['2 subtasks'] }))
+    expect(html).toContain('<button type="button" class="task-caret"')
+    expect(html.indexOf('task-caret')).toBeLessThan(html.indexOf('task-row-main'))
+    expect(html.indexOf('</button>')).toBeLessThan(html.indexOf('task-row-main'))
+    expect(html).toContain('2 subtasks')
+  })
   it('row button: with a toolUseId the main part is a button; without it, it is not', () => {
     expect(row(task({ toolUseId: 't1' }))).toContain('<button class="task-row-main"')
     expect(row(task({ toolUseId: null }))).not.toContain('<button class="task-row-main"')
@@ -117,7 +124,7 @@ describe('TaskRow', () => {
     expect(html).toContain('task-note')
   })
   it('indents by depth, at most 6 levels', () => {
-    expect(renderToStaticMarkup(createElement(TaskRow, { task: task(), depth: 2, note: null, onJump: () => undefined, onStop: () => undefined }))).toContain('28px')
-    expect(renderToStaticMarkup(createElement(TaskRow, { task: task(), depth: 9, note: null, onJump: () => undefined, onStop: () => undefined }))).toContain('84px')
+    expect(renderToStaticMarkup(createElement(TaskRow, { task: task(), depth: 2, note: null, onJump: () => undefined, onStop: () => undefined, caret: 'none', onToggle: () => undefined, extraMeta: [] }))).toContain('28px')
+    expect(renderToStaticMarkup(createElement(TaskRow, { task: task(), depth: 9, note: null, onJump: () => undefined, onStop: () => undefined, caret: 'none', onToggle: () => undefined, extraMeta: [] }))).toContain('84px')
   })
 })

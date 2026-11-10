@@ -1,8 +1,60 @@
-/* Tasks section of the Overview tab (slice 17c) */
-.task-empty {
-  color: var(--muted);
+/* Tasks block pinned above Usage (slice 17c rows, slice 60a block) */
+.tasks-section {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
   font-size: 12px;
-  margin: 6px 0;
+}
+.tasks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.tasks-caret {
+  flex: none;
+  width: 10px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.tasks-title {
+  flex: none;
+}
+.tasks-summary {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tasks-scroll {
+  position: relative;
+  overflow-y: auto;
+}
+.task-caret,
+.task-caret-spacer {
+  flex: none;
+  width: 14px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: center;
+}
+button.task-caret {
+  cursor: pointer;
 }
 .task-list {
   display: flex;

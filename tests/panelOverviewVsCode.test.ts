@@ -21,7 +21,6 @@ function overview(chat?: boolean): string {
       profileName: 'Test-VsCode',
       accountLabel: 'Test-VsCode-Acc',
       accountConfigDir: null,
-      onJumpToTool: () => false,
       chat
     })
   )
