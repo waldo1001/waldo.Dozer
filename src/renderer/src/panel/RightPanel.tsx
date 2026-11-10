@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clampPanelWidth, loadPanelState, mergeBroadcast, PANEL_TABS, panelKeyToggles, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
+import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
 
 const PANEL_EVENT = 'claunes:panel-state'
@@ -131,6 +132,7 @@ export function RightPanel({ controller, overview, files, terminal, tasks, usage
 
   return (
     <aside className="panel" style={{ width: state.width }} aria-label="Panel">
+      <ThemeBackdrop place="panel" />
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
       {tabs.length > 1 && (
         <div className="panel-tabs" role="tablist">

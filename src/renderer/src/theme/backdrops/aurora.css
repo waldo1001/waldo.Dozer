@@ -11,12 +11,12 @@
   background-size: 200% 200%;
   background-position: 50% 50%;
 }
-.theme-backdrop[data-place='sidebar'] .theme-aurora,
-.theme-backdrop[data-place='chat'] .theme-aurora {
-  opacity: 0.18;
+/* Decision 580: 30 %, the sidebar 25 %. */
+.theme-backdrop .theme-aurora {
+  opacity: 0.3;
 }
-.theme-backdrop[data-place='empty'] .theme-aurora {
-  opacity: 0.35;
+.theme-backdrop[data-place='sidebar'] .theme-aurora {
+  opacity: 0.25;
 }
 html[data-motion='on'] .theme-aurora {
   animation: theme-aurora-drift 60s ease-in-out infinite alternate;

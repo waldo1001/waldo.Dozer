@@ -151,9 +151,10 @@ describe('aurora.css (slice 58d B27, B28)', () => {
     expect(css).toMatch(/background-position:\s*50% 50%/)
   })
 
-  it('opacity 0.18 in the sidebar and 0.35 in empty places', () => {
-    expect(css).toMatch(/\.theme-backdrop\[data-place='sidebar'\] \.theme-aurora,\s*\.theme-backdrop\[data-place='chat'\] \.theme-aurora\s*\{\s*opacity:\s*0\.18;/)
-    expect(css).toMatch(/\.theme-backdrop\[data-place='empty'\] \.theme-aurora\s*\{\s*opacity:\s*0\.35;/)
+  it('opacity 0.3, the sidebar 0.25 (decision 580)', () => {
+    expect(css).toMatch(/\.theme-backdrop \.theme-aurora\s*\{\s*opacity:\s*0\.3;/)
+    expect(css).toMatch(/\.theme-backdrop\[data-place='sidebar'\] \.theme-aurora\s*\{\s*opacity:\s*0\.25;/)
+    expect(css).not.toMatch(/data-place='(empty|chat|panel)'\] \.theme-aurora/)
   })
 })
 

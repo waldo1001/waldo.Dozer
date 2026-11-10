@@ -8,8 +8,8 @@ import { starfieldSpec } from './backdrops/starfield'
 import { startRain } from './matrixRain'
 import { currentRecipe, onThemeChange } from './runtime'
 
-/** `chat`: behind a running chat's messages, at the sidebar's strength (decision 212 as revised by waldo, 2026-11-10). */
-export type BackdropPlace = 'sidebar' | 'empty' | 'chat'
+/** `chat`: behind a running chat's messages; `panel`: behind the right panel. 30 %, as empty places; the sidebar 25 % (decision 580). */
+export type BackdropPlace = 'sidebar' | 'empty' | 'chat' | 'panel'
 
 type CanvasBackdrop = Exclude<BackdropId, 'none' | 'grid' | 'aurora'>
 
