@@ -23,6 +23,9 @@
  * results is a FAIL: fallback B9 applies. The result count is printed either way, for SDK-FACTS. FAIL exits 1.
  * Without `--live` it exits 2 with `needs --live on a logged-in Test-* account`.
  *
+ * Setup note: `refuseReal` resolves paths, so `/tmp/...` becomes `/private/tmp/...` and the login of an account is stored per path: log the
+ * `Test-*` account in with `CLAUDE_CONFIG_DIR=/private/tmp/...` (the "Not logged in" of the first live attempts).
+ *
  * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set, and both paths must be strictly inside the temp dir or
  * `/tmp`, clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json` (`refuseReal`). It runs with the real HOME, PATH and
  * `security` (the login may live in the keychain). Prints structure only (message types, counts, elapsed ms): never a token, an email,

@@ -109,6 +109,8 @@ highlighted code (no raw HTML, no remote images), collapsed tool cards (Edit/Wri
 steps nest inside their parent), collapsed thinking, permission and question cards, a composer (Enter sends, Shift+Enter
 newline) and a Stop button while the session works. Props: `events`, `onSend`, `onAnswer`, `onStop`, `readOnly`.
 
+When Claude asks a question (an `AskUserQuestion` card) you can type a message and send it instead of answering: the card reads Skipped and your message goes into the same turn (slice 59). A permission or plan card still blocks the composer.
+
 Type / at the start of a message for the commands, skills and MCP prompts of this session; ↑↓ move, Enter or Tab inserts, Esc closes. /clear is not available yet: start a new session with ⌘T.
 
 The right panel ends in a usage section with the plan limits of the session's account (5-hour, weekly, per model, with the time to reset), foldable with a click on its heading; with the panel out of sight, a dot on the Panel button warns from 70 %. Settings → Usage meter turns it off. (Slices 27 and 33, decisions 104 and 106 and the decisions of slice 33: built from the SDK's experimental usage call, at most one call per account per minute, hidden for API-key accounts and when no process of the account runs. Try it with the fake SDK: `CLAUNES_FAKE_SDK=1` shows 5-hour 24 %, Weekly 60 %, Fable 0 %, and `please hit the usage limit` turns the 5-hour bar red with "Limit reached".)

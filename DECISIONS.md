@@ -769,5 +769,5 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 544 | Question plus permission (slice 59, P5) | Refused with `Answer the permission request above first.`; nothing is declined. | Never deny a permission implicitly. | waldo, 2026-11-09 |
 | 545 | Probe fallback (slice 59, P6) | If probe P-A fails, the coder builds deny with interrupt and then a new turn, without another round. | You still get write-to-skip; only the turn boundary differs. | waldo, 2026-11-09 |
 | 546 | Skip note to Claude (slice 59, P7) | `The user chose not to answer this question and sent a message instead; read it next.` | Claude should not ask again right away and should read the message. | waldo, 2026-11-09 |
-| 547 | Probe P-A runner (slice 59, P8) | The coder writes the probe; waldo runs it live on a Test-* account; the part parks before landing. | A coder has no login. | waldo, 2026-11-09 |
+| 547 | Probe P-A runner (slice 59, P8) | The coder writes the probe; waldo runs it live on a Test-* account; the part parks before landing. The PASS rule was tightened to exactly one `result` (waldo 2026-11-09, review of 59); it passed on 2026-11-10, recorded in `docs/SDK-FACTS.md`. | A coder has no login. | waldo, 2026-11-09 |
 | 548 | Slice 59 parts (slice 59, P9) | One part. | Small; the renderer depends on the new field. | waldo, 2026-11-09 |
