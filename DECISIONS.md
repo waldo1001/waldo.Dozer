@@ -794,3 +794,10 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 569 | Usage fold kept (slice 60, P20) | The Usage head, folded summary and stored fold stay as they are. | Chosen by waldo. | waldo, 2026-11-10 |
 | 570 | Ring size (slice 60, P21) | 44 px ring, 4 px stroke, label cut with `…`, full label in the tooltip. | Chosen by waldo. | waldo, 2026-11-10 |
 | 571 | Decision 143 replaced by 551 (slice 60 release) | Decision 143 (the task tree is always expanded) is replaced by decision 551 (the Tasks block starts folded and every task with children starts collapsed behind a caret). Row 143 stays as written; this row is the record. | Append-only: history is not edited. | waldo, 2026-11-10 |
+| 572 | Spaces toggle look (slice 61, P1) | A small accent-coloured text link in the Spaces header, between the SPACES caret and the session icon: `Show all (12)` collapsed, `Show fewer` expanded, normal case. | waldo no longer scrolls to the bottom to collapse the list. | waldo, 2026-11-10 |
+| 573 | Spaces bottom links (slice 61, P2; amends 430) | The "Show all (n more)" and "Show fewer" links under the Spaces list are removed; the header is the only place. "No open sessions." stays. | One place for one action. | waldo, 2026-11-10 |
+| 574 | Sticky Spaces header (slice 61, P3) | The Spaces header stays pinned to the top of the sidebar's scroll area while scrolling the spaces. The Chats header is unchanged. | The header scrolled away with the list, so moving the toggle alone would not help. | waldo, 2026-11-10 |
+| 575 | Folded Spaces (slice 61, P4) | The toggle is hidden while the Spaces section is folded. | Nothing to show or hide. | waldo, 2026-11-10 |
+| 576 | Sticky header background (slice 61, P5) | Solid `var(--sidebar-bg)`; a theme backdrop does not show in that strip. | Rows slide cleanly under it. | waldo, 2026-11-10 |
+| 577 | Pinned part (slice 61, P6) | Only the header row is pinned; the filter chip and the Filter spaces field scroll with the list. | Most room for the list. | waldo, 2026-11-10 |
+| 578 | One part (slice 61, P7) | Slice 61 is one part. | Small renderer-only change, one review, one land. | waldo, 2026-11-10 |
