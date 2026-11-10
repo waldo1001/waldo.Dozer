@@ -793,3 +793,4 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 568 | Usage card unchanged (slice 60, P19) | Only the right panel changes; the Usage card on the account and profile screens keeps its bars. | Chosen by waldo. | waldo, 2026-11-10 |
 | 569 | Usage fold kept (slice 60, P20) | The Usage head, folded summary and stored fold stay as they are. | Chosen by waldo. | waldo, 2026-11-10 |
 | 570 | Ring size (slice 60, P21) | 44 px ring, 4 px stroke, label cut with `…`, full label in the tooltip. | Chosen by waldo. | waldo, 2026-11-10 |
+| 571 | Decision 143 replaced by 551 (slice 60 release) | Decision 143 (the task tree is always expanded) is replaced by decision 551 (the Tasks block starts folded and every task with children starts collapsed behind a caret). Row 143 stays as written; this row is the record. | Append-only: history is not edited. | waldo, 2026-11-10 |

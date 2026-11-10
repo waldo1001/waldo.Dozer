@@ -28,17 +28,19 @@ const count = (s: string, needle: string): number => s.split(needle).length - 1
 describe('UsageSectionView (slice 33 B4)', () => {
   it('13. open', () => {
     const out = view(make(), false)
-    for (const t of ['5-hour', 'Weekly', 'Fable', '14%', 'Resets in', 'Test-Acc', 'aria-expanded="true"', 'width:78%']) expect(out).toContain(t)
+    for (const t of ['usage-rings', '5h', '7d', 'Fable', '14%', 'Test-Acc', 'aria-expanded="true"']) expect(out).toContain(t)
     expect(count(out, 'role="meter"')).toBe(3)
+    expect(out).not.toContain('usage-row')
+    expect(out).not.toContain('Resets in')
     expect(out).not.toMatch(/[█░]/)
   })
   it('14. tones', () => {
     const out = view(make(), false)
-    expect(out).toContain('class="usage-row tone-warn"')
-    expect(out).toContain('class="usage-row tone-calm"')
+    expect(out).toContain('usage-ring-item tone-warn')
+    expect(out).toContain('usage-ring-item tone-calm')
     const red = view(make(93), false)
-    expect(red).toContain('class="usage-row tone-failed"')
-    expect(red).toContain('Almost out · 93%')
+    expect(red).toContain('usage-ring-item tone-failed')
+    expect(red).toMatch(/title="[^"]*Almost out · 93%/)
   })
   it('15. folded', () => {
     const out = view(make(), true)
