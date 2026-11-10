@@ -8,6 +8,8 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
+import { headToggle } from './headToggle'
+import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
@@ -174,13 +176,18 @@ export function SpacesSection(): React.JSX.Element {
     }
   }, [menuFor])
 
+  const toggle = headToggle({ folded: collapsedSections.has('spaces'), filtered: filter !== null, query, showAll, more, collapsible })
+
   return (
     <nav className="sp-section" aria-label="Spaces">
-      <div className="section-head">
+      <div className="section-head sp-sticky-head">
         <SectionToggle id="spaces" label="Spaces" />
-        <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
-          <ActionIcon kind="session" />
-        </button>
+        <span className="sp-head-actions">
+          <SpacesHeadToggle toggle={toggle} onToggle={setShowAll} />
+          <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
+            <ActionIcon kind="session" />
+          </button>
+        </span>
       </div>
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
@@ -206,16 +213,6 @@ export function SpacesSection(): React.JSX.Element {
               onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
             />
           ))}
-          {more > 0 && (
-            <button className="sp-link" onClick={() => setShowAll(true)}>
-              Show all ({more} more)
-            </button>
-          )}
-          {filter === null && showAll && query.trim() === '' && collapsible && (
-            <button className="sp-link" onClick={() => setShowAll(false)}>
-              Show fewer
-            </button>
-          )}
           {spacesLoaded && shown.length === 0 && (
             <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}

@@ -260,3 +260,31 @@
 .sp-head.selected { background: var(--selected); }
 .sp-done-label { padding: 3px 6px 2px 12px; color: var(--muted); font-size: 12px; }
 .sp-head.hidden-row { padding-left: 8px; }
+
+/* Slice 61: the Spaces header stays at the top of the sidebar's scroll area, with the toggle beside the session icon. */
+.sp-sticky-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--sidebar-bg);
+}
+.sp-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp-head-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+.sp-head-link:hover {
+  text-decoration: underline;
+}
