@@ -738,3 +738,7 @@ in the bullets below and in the last one.
   first fixture run above; the count differs between runs, the rule does not), no `mcp__claude-in-chrome__*` tool and `init.mcp_servers` `[]`; both
   turns ended without a login; no wrapper or manifest was written under the scratch HOME or account. This agrees with the scope gate above.
   The live checks P-A to P-D are recorded in the bullets above (waldo, 2026-11-12, manual step M1).
+- **The model sees the `instructions` of an in-process MCP server (observed, session ef66ae60, Claunes 0.7.15, bundled CLI 2.1.318, 2026-11-12).** The
+  system prompt of a session has a section "MCP Server Instructions" with "## claunes-links" and the `INSTRUCTIONS` text of `src/main/sessionLinks/server.ts` word
+  for word. Slice 64 uses that channel, per launch, to tell a session without Chrome tools that Chrome is off and where to turn it on; `systemPrompt` stays unset. The CLI records the
+  system prompt per conversation (`snapshot`, `sdk.d.ts:2468-2489`), so a resumed conversation keeps the note it started with until it is compacted.

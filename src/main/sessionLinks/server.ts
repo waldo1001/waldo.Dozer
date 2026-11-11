@@ -1,5 +1,6 @@
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { CHROME_OFF_NOTE, CHROME_SKIPPED_NOTE, type ChromeNote } from '../sessions/chrome'
 import type { LinkResult, LinkService } from './service'
 
 /** Slice 48 (B15-B18, decisions 366, 367, 387): the in-process MCP server with the two tools. One per launch, bound to one reader. */
@@ -13,6 +14,13 @@ export const NEST_TOOL = 'mcp__claunes-links__start_session'
 const SERVER_TIMEOUT_MS = 660_000
 
 const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
+
+/** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
+export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote }): string {
+  if (opts.chrome === undefined) return INSTRUCTIONS
+  return `${INSTRUCTIONS} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+}
+
 const READ_DESCRIPTION =
   "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
 const WAIT_DESCRIPTION =
@@ -34,7 +42,7 @@ const cursor = z.number().int().nonnegative().optional()
 const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, text: result.text }], ...(result.isError ? { isError: true } : {}) })
 
 /** The reader id is fixed here, when the server is built; no tool input can change it. */
-export function linkServer(service: LinkService, readerId: string, opts: { nest: boolean } = { nest: false }): McpSdkServerConfigWithInstance {
+export function linkServer(service: LinkService, readerId: string, opts: { nest: boolean; chrome?: ChromeNote } = { nest: false }): McpSdkServerConfigWithInstance {
   const read = (input: unknown): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
     return service.read(readerId, { link, before, after, entry })
@@ -47,7 +55,7 @@ export function linkServer(service: LinkService, readerId: string, opts: { nest:
   const config = createSdkMcpServer({
     name: LINK_SERVER,
     timeout: SERVER_TIMEOUT_MS,
-    instructions: INSTRUCTIONS,
+    instructions: linkInstructions(opts),
     tools: [
       tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args) => asContent(await read(args)), {
         annotations: { readOnlyHint: true },
