@@ -153,6 +153,8 @@ Continue a chat on another account (slice 45c): a chat's header has `Continue on
 
 Session links (slice 48): right-click a session row in the sidebar (or open a tab's `...` menu) and choose `Copy link to session`; the item reads `Copied` and the menu closes. Paste the link into another session, on any account, and that session can read the first one's status and conversation or wait for it (read-only, 48a); a link in Claude's reply is clickable and selects that session, or opens it in history when it is Done. Try it in a test copy: right-click a row, then send `say link claunes://session/<id>` to a session on the fake SDK.
 
+Nested sessions (slice 62): ask a session to do something in a nested session; a card asks you to allow the start, and the child opens under its parent in the sidebar, indented with a `↳`, in start order. A Done parent with an open child stays in the open list, dimmed, and opens read-only. The parent's prompt in the child and the done notice in the parent show as their own block with a left border, `From parent session` or `From nested session`, the title being a link that opens that session. Try it in a test copy (`CLAUNES_FAKE_SDK=1`): send `nest Fix tests|run the tests` to a session, allow the card, and look under the parent.
+
 What you type in a chat's composer, and the files you attached, stay with that chat while the app runs, also when you move to another session or screen; they clear on send, come back when a send is refused, and are gone after quitting or closing the window.
 
 To try it without a session: open Settings and press "Chat fixture" for a canned 30-event log; the permission card at the

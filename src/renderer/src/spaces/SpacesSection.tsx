@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Profile, SessionSummary, Space } from '../../../shared/contracts'
+import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
-import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
@@ -110,12 +110,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
           </div>
         )}
       </div>
-      {space.active.map((s) => (
-        <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={`${s.status}${s.unread ? ' (unread)' : ''}`}>
-          <span className="tr-badge">{statusBadge(s.status)}</span>
-          <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-        </button>
-      ))}
+      <NestedRows active={space.active} activeId={activeId} onSelectSession={selectSession} onSelectHistory={(sessionId) => select({ kind: 'history', sessionId })} onContextMenu={rowMenu.open} />
       {expanded && space.historyCount > 0 && (
         <>
           <div className="sp-done-label">Done ({space.historyCount})</div>

@@ -1,7 +1,8 @@
+import type { NestedFrom } from '../../../shared/nestedSessions'
 import type { AttachmentNote, ChatEvent, PermissionAnswer, PermissionRequest, SessionStatus, WaitingKind } from '../../../shared/contracts'
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; attachments: string[]; files?: AttachmentNote[]; at: string }
+  | { kind: 'user'; id: string; text: string; attachments: string[]; files?: AttachmentNote[]; from?: NestedFrom; at: string }
   | { kind: 'assistant'; messageId: string; blocks: ViewBlock[]; streaming: boolean; at: string | null }
   | { kind: 'permission'; request: PermissionRequest; answer: PermissionAnswer | null }
   | { kind: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: string }
@@ -138,7 +139,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
   for (const event of events) {
     switch (event.type) {
       case 'user_message':
-        items.push({ kind: 'user', id: event.id, text: event.text, attachments: [...event.attachments], ...(event.files ? { files: event.files } : {}), at: event.at })
+        items.push({ kind: 'user', id: event.id, text: event.text, attachments: [...event.attachments], ...(event.files ? { files: event.files } : {}), ...(event.from ? { from: event.from } : {}), at: event.at })
         break
       case 'text_delta':
       case 'thinking_delta':

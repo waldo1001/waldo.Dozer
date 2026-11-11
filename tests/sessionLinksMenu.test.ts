@@ -91,7 +91,10 @@ describe('Which rows get a menu (T20)', () => {
     const spaces = src('spaces/SpacesSection.tsx')
     const chats = src('chats/ChatsSection.tsx')
     const tabs = src('workspace/TabStrip.tsx')
-    expect(spaces.split('onContextMenu={(e) => rowMenu.open(e, s)}').length - 1).toBe(2)
+    // Slice 62b: the live rows moved into NestedRows, which gets the menu opener as a prop; the Done rows stay here.
+    expect(spaces.split('onContextMenu={(e) => rowMenu.open(e, s)}').length - 1).toBe(1)
+    expect(spaces).toContain('onContextMenu={rowMenu.open}')
+    expect(src('nested/NestedRows.tsx')).toContain('onContextMenu={(e) => onContextMenu(e, s)}')
     expect(chats.split('onContextMenu={(e) => rowMenu.open(e, s)}').length - 1).toBe(2)
     expect(tabs).toContain('<CopyLinkItem sessionId={s.id}')
     expect(tabs.indexOf('Mark done')).toBeLessThan(tabs.indexOf('<CopyLinkItem'))

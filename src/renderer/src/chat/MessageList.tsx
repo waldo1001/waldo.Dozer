@@ -13,6 +13,7 @@ import { QuestionCard } from './QuestionCard'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { ToolJumpContext } from './toolJump'
 import { UserText } from './UserText'
+import { NestedMessage } from '../nested/NestedMessage'
 
 interface Props {
   view: ChatView
@@ -26,6 +27,7 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
   const live = view.status === 'working' || view.status === 'waiting'
   switch (item.kind) {
     case 'user':
+      if (item.from) return <NestedMessage from={item.from} text={item.text} />
       return (
         <div className="user-message">
           {(item.files?.length ?? 0) + item.attachments.length > 0 && (
