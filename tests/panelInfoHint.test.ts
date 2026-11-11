@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { needsAuthHint } from '../src/renderer/src/accounts/extensions'
-import { connectorHint } from '../src/renderer/src/panel/overview/ConnectorsModel'
+import { CLAUDE_AI_CONNECTORS_URL, claudeAiHint, connectorHint, isClaudeAiLogin } from '../src/renderer/src/panel/overview/ConnectorsModel'
 import type { ConnectorView } from '../src/shared/contracts'
 
 const row = (over: Partial<ConnectorView>): ConnectorView => ({ name: 'srv', state: 'needs-auth', source: null, tools: [], error: null, ...over })
@@ -18,5 +18,28 @@ describe('connectorHint (P24)', () => {
     expect(connectorHint(row({ state: 'failed', source: 'this account' }), '/cfg/dir')).toBeNull()
     expect(connectorHint(row({ state: 'connected' }), '/cfg/dir')).toBeNull()
     expect(connectorHint(row({ state: 'pending' }), '/cfg/dir')).toBeNull()
+  })
+})
+
+describe('claude.ai connector login', () => {
+  it('a needs-auth row with source claudeai is a claude.ai login; any other source or state is not', () => {
+    expect(isClaudeAiLogin(row({ source: 'claudeai' }))).toBe(true)
+    expect(isClaudeAiLogin(row({ source: 'user' }))).toBe(false)
+    expect(isClaudeAiLogin(row({ source: 'this account' }))).toBe(false)
+    expect(isClaudeAiLogin(row({ source: null }))).toBe(false)
+    expect(isClaudeAiLogin(row({ source: 'claudeai', state: 'failed' }))).toBe(false)
+    expect(isClaudeAiLogin(row({ source: 'claudeai', state: 'connected' }))).toBe(false)
+  })
+  it('opens the connector settings on claude.ai over https, with nothing of the row in the URL', () => {
+    expect(CLAUDE_AI_CONNECTORS_URL).toBe('https://claude.ai/settings/connectors')
+  })
+  it('a claudeai row gets the claude.ai hint, naming the account the browser must be signed in as', () => {
+    expect(connectorHint(row({ source: 'claudeai' }), '/cfg/dir', 'waldo@example.com')).toBe(claudeAiHint('waldo@example.com'))
+    expect(claudeAiHint('waldo@example.com')).toContain('waldo@example.com')
+    expect(claudeAiHint(null)).toContain("this profile's account")
+    expect(claudeAiHint('x')).not.toContain('~/.claude')
+  })
+  it('the claude.ai hint does not need a config dir', () => {
+    expect(connectorHint(row({ source: 'claudeai' }), null, null)).toBe(claudeAiHint(null))
   })
 })

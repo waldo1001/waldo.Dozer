@@ -267,6 +267,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 projectPath={summary.projectPath}
                 profileName={profile?.name ?? 'Unknown profile'}
                 accountLabel={account?.label ?? 'Unknown account'}
+                accountEmail={account?.lastAccountEmail ?? null}
                 accountConfigDir={account?.configDir ?? null}
                 chat={isChat}
               />
