@@ -42,8 +42,7 @@ runs, installing or repairing the extension or the native host (that stays `clau
 | A profile setting is a field of `StoredProfile` (`profiles.json`), defaulted in `create`, copied in `update` and `hydrate`, checked in `parseNewProfile` | `src/main/profiles/migrateV1.ts:11-25`; `src/main/profiles/store.ts:155`, `:178`, `:227`; `src/main/ipc/profiles.ts:48-51` | `chromeEnabled` follows `telemetryEnabled` exactly; no DB migration |
 | `Profile` and `NewProfile` live in the add-only contracts; `ProfileChanges = Partial<NewProfile> & ...` | `src/shared/contracts.ts:105-142`; `store.ts:32` | Add `chromeEnabled?: boolean` to `Profile` and `'chromeEnabled'` to the `NewProfile` Pick |
 | The telemetry switch and its screen row | `src/renderer/src/profiles/ProfileForm.tsx:42`, `:151`, `:269-275`; `ProfileScreen.tsx:84-85`; `validation.ts:13`, `:28`; `onboarding.ts:25` | 63b copies these four places |
-| `Account.lastAccountEmail: string \| null` | `src/shared/contracts.ts:44` | B5's `<email>` |
-| CLI facts: flag, scope gate, manifest rewrite, per-user bridge, account pairing, permissions | `docs/SDK-FACTS.md`, "Claude in Chrome (slice 63 ...)" | The live points marked **open** there are the probe of step 1 |
+| CLI facts: flag, scope gate, manifest rewrite, per-user bridge, permissions; the M1 probe of 2026-11-12: a second account with another email also got `connected` and working tools (no pairing refusal), and `canUseTool` was called in 1 of 2 runs | `docs/SDK-FACTS.md`, "Claude in Chrome (slice 63 ...)" | No text of this slice names an account (decision 616); the approval card is checked in the installed app (M2, decision 617) |
 | `~/.local/bin/claude --version` = 2.1.322; bundled `claude --version` = 2.1.318; the global manifest points at `~/.claunes/accounts/2b519acc-.../claude/chrome/chrome-native-host`, which runs `~/.local/bin/claude --chrome-native-host`; the other two accounts have no `chrome/` folder | commands of 2026-11-11 | P-B and P-C of the probe; why P5 restricts the flag to the installed app |
 
 ## Behaviour
@@ -97,18 +96,19 @@ once per launch, `notice(live, 'info', CHROME_SKIPPED_TEXT)`:
 `LiveSession` gets `chromeCheck: boolean`; `launch()` sets it to `chrome === 'on'`. In `onTurnResult`, after the existing first three
 lines, when `live.chromeCheck` is true: set it to false, then (not awaited, errors caught) read
 `withTimeout(run.mcpServerStatus(), PANEL_CALL_TIMEOUT_MS, 'mcpServerStatus')` on the current `live.run`. When
-`chromeNotConnected(statuses)` is true, `notice(live, 'info', chromeNotConnectedText(account.lastAccountEmail))`. A timeout or error is
+`chromeNotConnected(statuses)` is true, `notice(live, 'info', chromeNotConnectedText())`. A timeout or error is
 logged (`log('warn', 'sessions', 'chrome status unavailable', { sessionId, error })`) and shows nothing. So at most one check and one
 notice per launch, success or failed turn alike.
 
 `chromeNotConnected(statuses)`: true when no entry has `name === CHROME_SERVER` (`'claude-in-chrome'`, the name P-A confirms), or that
 entry's `status !== 'connected'` (`failed`, `needs-auth`, `pending`, `disabled`).
 
-`chromeNotConnectedText(email)` (email null gives `this account`):
+`chromeNotConnectedText()` (no parameter, decision 616: no account is named):
 
-`Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension signed in to <email>. Connectors in the right panel shows its state.`
+`Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension. Connectors in the right panel shows its state.`
 
-The account is the session's account at launch (`account` in `launch()`); keep it on `live` or pass the email into the closure.
+The check sits after the `staleResults` early return (not after the first three lines): the leftover result of an interrupted turn is not the
+first real turn of the launch, so the check waits for the next `result` and then runs once.
 
 ### B6. The profile field (63a)
 
@@ -121,7 +121,7 @@ must be a boolean, else `ProfileError('"chromeEnabled" must be true or false.')`
 `ProfileForm.tsx`: a switch right after the "Export telemetry" label, same markup (`label.field.row`, `input type="checkbox" role="switch"`):
 label `Claude in Chrome`, hint:
 
-`Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Chrome pairs only with the account the extension is signed in to. Takes effect when a session starts, and only in the app in /Applications.`
+`Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Takes effect when a session starts, and only in the app in /Applications.`
 
 `ProfileFormValues.chromeEnabled: boolean`; `blankProfileValues` sets `false`; the form starts from `profile.chromeEnabled ?? false` and
 submits it with the other values. `ProfileScreen.tsx`: after the Telemetry row, `<dt>Claude in Chrome</dt>` and
@@ -150,7 +150,7 @@ export type ChromeLaunch = 'off' | 'on' | 'skipped'
 export function chromeLaunch(input: { chat: boolean; chromeEnabled: boolean; allowed: boolean }): ChromeLaunch
 export function withChrome(extraArgs: Record<string, string | null> | undefined): Record<string, string | null>
 export function chromeNotConnected(statuses: readonly McpServerStatus[]): boolean
-export function chromeNotConnectedText(email: string | null): string
+export function chromeNotConnectedText(): string
 
 // src/main/sessions/manager.ts
 export interface SessionManagerDeps { /* ... */ /** Slice 63 (P5): true only for the packaged copy in /Applications that is not a test copy. */ chromeAllowed?: boolean }
@@ -162,7 +162,7 @@ Numbered decisions followed: 13 (profile defaults passed per session), 39 (the t
 nothing into a config dir: the wrapper and manifest are `claude`'s own writes), 65 (never `~/.claude`), 80 (`--chrome` has no secret;
 `mcp-config` stays a path), 406 (only the packaged copy in /Applications, via `updatesAllowed`), 581 (a child on its parent's profile).
 
-Choices of waldo (2026-11-11), released as decisions 606-615 (P1 = 606 ... P10 = 615):
+Choices of waldo (2026-11-11), released as decisions 606-615 (P1 = 606 ... P10 = 615); 616 and 617 (2026-11-12) follow the M1 probe:
 
 - **P1 Default.** Off, for new and existing profiles.
 - **P2 Scope.** Per profile: one switch in the profile form, applied at every launch of every session of that profile. No per-session override, no per-account switch.
@@ -173,7 +173,9 @@ Choices of waldo (2026-11-11), released as decisions 606-615 (P1 = 606 ... P10 =
 - **P7 Parts.** 63a main (probe, field, flag, notices, tests), then 63b renderer.
 - **P8 When the notice decides.** After the first `result` of each launch, one `mcpServerStatus()` read; no timer.
 - **P9 Which statuses.** Anything but `connected`, or the server missing, shows the notice (also `pending` and `disabled`).
-- **P10 Wording.** The strings of B4, B5 and B7 as drafted; both notices level `info`, at most once per launch.
+- **P10 Wording.** The strings of B4, B5 and B7 as drafted; both notices level `info`, at most once per launch. Amended by decision 616 (waldo, 2026-11-12): B5 and B7 name no account (the M1 probe showed a second account worked too).
+- **P11 (decision 616).** The account claim is dropped everywhere: no email in the notice, no "pairs only with the account" in the hint.
+- **P12 (decision 617).** Chrome tool calls did not always reach `canUseTool` in M1 (1 of 2 runs). 63a lands anyway, the finding is in `docs/SDK-FACTS.md`, M2 checks the approval card in the installed app, and a missing card there becomes a follow-up slice.
 
 ## Tests (Red first)
 
@@ -184,14 +186,14 @@ Choices of waldo (2026-11-11), released as decisions 606-615 (P1 = 606 ... P10 =
 - `tests/argvChrome.test.ts`: `secretsInArgv({ extraArgs: withChrome({ 'mcp-config': '/p' }) }, ['FAKE'])` is empty.
 - `tests/sessionsChrome.test.ts`: `chromeLaunch` table: chat true gives `off` whatever else; enabled false gives `off`; enabled and allowed gives `on`; enabled and not allowed gives `skipped`.
 - `tests/sessionsChrome.test.ts`: `chromeNotConnected([])` true; `[{ name: 'claude-in-chrome', status: 'connected' }]` false; each of `failed`, `needs-auth`, `pending`, `disabled` true; only another server `connected` true.
-- `tests/sessionsChrome.test.ts`: `chromeNotConnectedText('a@b.c')` and `chromeNotConnectedText(null)` equal the literal strings of B5; `CHROME_SKIPPED_TEXT` equals B4.
+- `tests/sessionsChrome.test.ts`: `chromeNotConnectedText()` equals the literal string of B5 (no email); `CHROME_SKIPPED_TEXT` equals B4.
 - `tests/sessionsChromeManager.test.ts` (temp `CLAUNES_HOME`, fake SDK, `chromeAllowed: true`, profile with `chromeEnabled: true` and one MCP server name): `start` gives fake options with `extraArgs.chrome === null` and `mcpServersOf(options)` still the server.
 - same file: profile `chromeEnabled: false`: no `chrome` key in `extraArgs` (or no `extraArgs`).
 - same file: a chat on the same account: no `chrome` key.
 - same file: `chromeAllowed` absent: no `chrome` key, and the events hold one notice with `CHROME_SKIPPED_TEXT`.
 - same file: a nested child started through the link server's `start_session` (as `tests/nestedManager.test.ts` does) on a `chromeEnabled` profile: the child's fake options have `chrome: null`.
 - same file: the command-list run of that profile (triggered as `tests/sessionsCommandList.test.ts` does): its options have no `chrome` key.
-- same file: `mcpStatuses = []`, first turn ends: one notice with `chromeNotConnectedText(<account email>)`; a second turn: no second `mcpServerStatus` call in `calls`, no second notice.
+- same file: `mcpStatuses = []`, first turn ends: one notice with `chromeNotConnectedText()` (and no account email in it); a second turn: no second `mcpServerStatus` call in `calls`, no second notice.
 - same file: `mcpStatuses = [{ name: 'claude-in-chrome', status: 'connected', ... }]`: no notice.
 - same file: `mcpServerStatus` that never resolves (fake gate) with fake timers past 10,000 ms: no notice, the turn still ends.
 - `tests/profilesChrome.test.ts` (temp dir store): `create` without the field gives `chromeEnabled: false`; a `profiles.json` fixture without the field reads `false`; `update(id, { chromeEnabled: true })` persists and reloads `true`; `parseNewProfile({ chromeEnabled: 'yes' }, true)` throws `"chromeEnabled" must be true or false.`
@@ -221,8 +223,9 @@ Choices of waldo (2026-11-11), released as decisions 606-615 (P1 = 606 ... P10 =
   `--second-config-dir <another account>/claude` for P-D. Chrome open with the extension. Paste the output. This run does rewrite the
   global manifest (SDK-FACTS); the probe prints the manifest `path` before and after so it can be compared.
 - M2 (after release and deploy): in the installed app, switch on Claude in Chrome on the profile of the extension's account, start a
-  session, ask "list my open Chrome tabs": an approval card for the Chrome tool, then the tab list. A session on another account's
-  profile with the switch on shows the not-connected notice after its first turn.
+  session, ask "list my open Chrome tabs": an approval card for the Chrome tool, then the tab list. M1 saw `canUseTool` called in only 1 of
+  2 runs (decision 617): if the tool runs with no card in `default` mode, tell the coordinator; that becomes a follow-up slice. With Chrome closed
+  (or the extension off), the first turn ends with the not-connected notice of B5 (decision 616).
 
 ## Files
 

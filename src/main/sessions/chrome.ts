@@ -31,7 +31,7 @@ export function chromeNotConnected(statuses: readonly McpServerStatus[]): boolea
   return entry === undefined || entry.status !== 'connected'
 }
 
-/** B5 (P10): the chat notice; `email` is the account's last known email, `this account` when none is known. */
-export function chromeNotConnectedText(email: string | null): string {
-  return `Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension signed in to ${email ?? 'this account'}. Connectors in the right panel shows its state.`
+/** B5 (P10, decision 616): the chat notice. No account is named: the M1 probe showed a second account also got working Chrome tools. */
+export function chromeNotConnectedText(): string {
+  return 'Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension. Connectors in the right panel shows its state.'
 }

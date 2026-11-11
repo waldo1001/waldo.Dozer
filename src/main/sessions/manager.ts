@@ -199,8 +199,6 @@ interface LiveSession {
   pendingNotices: string[]
   /** Slice 63 (B5): this launch passed `--chrome` and the first `result` still has to check that the bridge connected. */
   chromeCheck: boolean
-  /** Slice 63 (B5): the email of the account this launch runs on, for the not-connected notice. */
-  chromeEmail: string | null
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -416,8 +414,7 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
-      chromeCheck: false,
-      chromeEmail: null
+      chromeCheck: false
     }
   }
 
@@ -940,8 +937,7 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
-      chromeCheck: false,
-      chromeEmail: null
+      chromeCheck: false
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -1227,7 +1223,6 @@ export class SessionManager {
     // the command-list run uses it too (P6).
     const chrome = chromeLaunch({ chat, chromeEnabled: profile?.chromeEnabled === true, allowed: this.deps.chromeAllowed === true })
     live.chromeCheck = chrome === 'on'
-    live.chromeEmail = account.lastAccountEmail
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
@@ -1439,11 +1434,10 @@ export class SessionManager {
     live.chromeCheck = false
     const run = live.run
     if (!run) return
-    const email = live.chromeEmail
     void (async () => {
       try {
         const statuses = await withTimeout(run.mcpServerStatus(), PANEL_CALL_TIMEOUT_MS, 'mcpServerStatus')
-        if (chromeNotConnected(statuses)) this.notice(live, 'info', chromeNotConnectedText(email))
+        if (chromeNotConnected(statuses)) this.notice(live, 'info', chromeNotConnectedText())
       } catch (error) {
         log('warn', 'sessions', 'chrome status unavailable', { sessionId: live.summary.id, error: String(error) })
       }
@@ -1804,8 +1798,7 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
-      chromeCheck: false,
-      chromeEmail: null
+      chromeCheck: false
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })

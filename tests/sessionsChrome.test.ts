@@ -38,12 +38,9 @@ describe('chromeNotConnected (B5, P9)', () => {
 })
 
 describe('the texts (P10)', () => {
-  it('not connected, with an email and without', () => {
-    expect(chromeNotConnectedText('a@b.c')).toBe(
-      'Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension signed in to a@b.c. Connectors in the right panel shows its state.'
-    )
-    expect(chromeNotConnectedText(null)).toBe(
-      'Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension signed in to this account. Connectors in the right panel shows its state.'
+  it('not connected names no account (decision 616)', () => {
+    expect(chromeNotConnectedText()).toBe(
+      'Claude in Chrome is on for this profile, but Chrome is not connected to this session. Open Chrome with the Claude extension. Connectors in the right panel shows its state.'
     )
   })
   it('skipped', () => {

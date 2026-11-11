@@ -43,7 +43,7 @@ const endTurn = async (h: H, id: string, run: FakeRun): Promise<void> => {
   run.emit(resultSuccess(id))
   await settle()
 }
-const NOT_CONNECTED = chromeNotConnectedText(EMAIL)
+const NOT_CONNECTED = chromeNotConnectedText()
 
 describe('the flag at launch (B1, B2, B4)', () => {
   it('a real session of an enabled profile gets extraArgs.chrome === null and keeps its MCP servers', async () => {
@@ -108,7 +108,7 @@ describe('the flag at launch (B1, B2, B4)', () => {
 })
 
 describe('the not connected notice (B5)', () => {
-  it('no chrome server after the first turn: one notice with the account email; a second turn asks nothing and says nothing', async () => {
+  it('no chrome server after the first turn: one notice; a second turn asks nothing and says nothing', async () => {
     const h = setup()
     const s = await start(h)
     const run = h.runs[0]!
@@ -116,6 +116,7 @@ describe('the not connected notice (B5)', () => {
     await endTurn(h, s.id, run)
     expect(chromeNotices(h, s.id, NOT_CONNECTED)).toHaveLength(1)
     expect(chromeNotices(h, s.id, NOT_CONNECTED)[0]!.level).toBe('info')
+    expect(chromeNotices(h, s.id, NOT_CONNECTED)[0]!.text).not.toContain(EMAIL) // decision 616: no account is named
     expect(run.calls.filter((c) => c === 'mcpServerStatus')).toHaveLength(1)
 
     await h.manager.send(s.id, 'again')
