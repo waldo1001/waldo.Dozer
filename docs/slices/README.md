@@ -69,6 +69,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [61 Show all and Show fewer in the Spaces header](61-spaces-head-toggle.md) | 51; released (decisions 572-578) | `src/renderer/src/spaces/{headToggle.ts,SpacesHeadToggle.tsx}`, `tests/spacesHeadToggle.test.ts`; edits `SpacesSection.tsx` (header, bottom links) and appends to `spaces.css`; renderer only |
 | now | [62 Nested sessions](62-nested-sessions.md) | 48; released (decisions 581-604) | 62a then 62b: `src/shared/nestedSessions.ts`, `src/main/nested/**`, migration 10, `scripts/probe-nested-sessions.ts`, `src/renderer/src/nested/**`; see the spec's frontmatter for one-concern edits |
 | now | [63 Claude in Chrome for sessions](63-claude-in-chrome.md) | 62; released (decisions 606-615); M1 probe by waldo before 63a lands | 63a then 63b: `src/main/sessions/chrome.ts`, `scripts/probe-chrome.ts`, `tests/{argvChrome,sessionsChrome,sessionsChromeManager,profilesChrome,profilesChromeSwitch}.test.ts`; see the spec's frontmatter for one-concern edits |
+| now | [64 Tell sessions when Claude in Chrome is off](64-chrome-off-note.md) | 63; released (decisions 618-622) | `tests/sessionLinksChromeNote.test.ts`; edits `sessions/chrome.ts`, `sessionLinks/{server,instance}.ts`, `manager.ts`, SDK-FACTS; main only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
