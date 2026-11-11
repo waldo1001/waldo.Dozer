@@ -1,6 +1,6 @@
 {
   "name": "waldo-claunes-agents",
-  "version": "0.7.12",
+  "version": "0.7.11",
   "private": true,
   "description": "One window for several Claude accounts: chat-first Claude Code sessions, a Needs me queue and a permanent archive.",
   "author": "waldo",
