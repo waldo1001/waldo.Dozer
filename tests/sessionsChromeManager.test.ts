@@ -3,11 +3,14 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { log } from '../src/main/platform/log'
 import { CHROME_SKIPPED_TEXT, chromeNotConnectedText } from '../src/main/sessions/chrome'
 import type { SessionManagerDeps } from '../src/main/sessions/manager'
 import type { ChatEvent } from '../src/shared/contracts'
 import { resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile, mcpServersOf, type FakeRun } from './fakes/sessionsHarness'
+
+vi.mock('../src/main/platform/log', () => ({ log: vi.fn() }))
 
 // Slice 63a, B1-B5: the manager passes --chrome to real sessions of an enabled profile in the installed app, and says so once when it is not there.
 const EMAIL = 'chrome@example.com'
@@ -16,6 +19,7 @@ const CONNECTED = { name: 'claude-in-chrome', status: 'connected' } as unknown a
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.mocked(log).mockClear()
 })
 
 function setup(opts: { chromeEnabled?: boolean; extra?: Partial<SessionManagerDeps> } = {}) {
@@ -159,7 +163,11 @@ describe('the not connected notice (B5)', () => {
     run.mcpServerStatus = () => new Promise<McpServerStatus[]>(() => {})
     vi.useFakeTimers()
     run.emit(resultSuccess(s.id))
-    await vi.advanceTimersByTimeAsync(10_001)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(vi.mocked(log).mock.calls.some((c) => c[2] === 'chrome status unavailable')).toBe(false)
+    await vi.advanceTimersByTimeAsync(2)
+    // the timeout (10,000 ms) ended the wait: the warn line is written, and nothing is shown to the user
+    expect(vi.mocked(log).mock.calls.filter((c) => c[0] === 'warn' && c[2] === 'chrome status unavailable')).toHaveLength(1)
     expect(chromeNotices(h, s.id, NOT_CONNECTED)).toHaveLength(0)
     expect(h.manager.list().find((x) => x.id === s.id)!.status).toBe('idle')
     expect(h.events(s.id).some((e) => e.type === 'turn_result')).toBe(true)

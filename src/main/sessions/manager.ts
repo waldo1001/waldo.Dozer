@@ -1413,6 +1413,8 @@ export class SessionManager {
       live.summary.usageLimit = null // decision 90: a successful turn means the window is open again (or paid extra usage covered it)
     }
     if (!event.success && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
+    // After the `staleResults` return above on purpose (spec B5 says after the first three lines): the leftover result of an interrupted turn is not
+    // this launch's first real turn, so the check waits for the next `result` and then runs once.
     if (live.chromeCheck) this.checkChrome(live)
     const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
     if (!canTransition(live.summary.status, kind)) return

@@ -20,7 +20,7 @@
  * LIVE MODE (MANUAL, WALDO ONLY, from a normal Terminal window, Chrome open with the Claude extension signed in to the account of
  * `--config-dir`; it costs two or three tiny turns on `haiku`):
  *
- *   node out/probe/chrome.mjs --live --config-dir <account dir> [--second-config-dir <another account dir>] [--model haiku]
+ *   node out/probe/chrome.mjs [--live] --config-dir <account dir> [--second-config-dir <another account dir>] [--model haiku]
  *
  * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set. Both dirs must exist and must not be, or lie inside,
  * `~/.claude`, `~/.clauth` or `~/.claude.json` (an account dir of the real `~/.claunes/accounts/<id>/claude` is what this mode is for).
@@ -41,7 +41,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { query, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
 import { userMessage } from '../src/main/sessions/input'
@@ -191,6 +191,16 @@ async function fixtureMode(rootArg: string): Promise<number> {
   walk(fx.home)
   walk(join(fx.account, 'chrome'))
   check('fixture: no native host wrapper or manifest was written under the scratch HOME or account', found.length === 0, found.join(', '))
+  // The live mode's guard, in both directions: the home dir (which contains ~/.claude and ~/.claude.json) and / are refused, and so is ~/.claude itself.
+  for (const dir of [realHome, '/', join(realHome, '.claude')]) {
+    let refused = false
+    try {
+      liveDir(dir, '--config-dir')
+    } catch {
+      refused = true
+    }
+    check(`fixture: the live mode refuses --config-dir ${dir === realHome ? '~' : dir.replace(realHome, '~')}`, refused)
+  }
   printStub(fx, 'fixture')
   return exitCode()
 }
@@ -198,16 +208,19 @@ async function fixtureMode(rootArg: string): Promise<number> {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Live mode
 // ---------------------------------------------------------------------------------------------------------------------------------
-/** The real account dirs are allowed here (that is the point of the live mode); `~/.claude`, `~/.clauth` and `~/.claude.json` never. */
+/**
+ * The real account dirs are allowed here (that is the point of the live mode). `~/.claude`, `~/.clauth` and `~/.claude.json` never, in both
+ * directions: the dir may not be one of them, inside one, or CONTAIN one (so `~` and `/` are refused too: the CLI would read `~/.claude.json` from it).
+ */
 function liveDir(p: string, what: string): string {
   const home = userInfo().homedir
-  const real = realResolve(p)
-  if (!existsSync(real) || !statSync(real).isDirectory()) throw new Error(`refusing ${what}: ${p} is not a directory`)
+  const real = realResolve(p).toLowerCase()
+  if (!existsSync(realResolve(p)) || !statSync(realResolve(p)).isDirectory()) throw new Error(`refusing ${what}: ${p} is not a directory`)
   for (const n of ['.claude', '.clauth', '.claude.json']) {
-    const guarded = realResolve(join(home, n))
-    if (real.toLowerCase() === guarded.toLowerCase() || real.toLowerCase().startsWith(guarded.toLowerCase() + '/')) throw new Error(`refusing ${what}: ${p} is, or is inside, ~/${n}`)
+    const guarded = realResolve(join(home, n)).toLowerCase()
+    if (real === guarded || real.startsWith(guarded + sep) || guarded.startsWith(real.endsWith(sep) ? real : real + sep)) throw new Error(`refusing ${what}: ${p} overlaps ~/${n}`)
   }
-  return real
+  return realResolve(p)
 }
 
 /** Every known browser's NativeMessagingHosts manifest of the extension: browser folder -> `path` (read only). */
@@ -364,8 +377,9 @@ async function main(): Promise<number> {
     if (!args[1]) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node chrome.mjs --fixture <scratch>')
     return fixtureMode(args[1])
   }
-  if (mode === '--live') return liveMode()
-  console.error('usage: chrome.mjs --fixture <scratch>   |   chrome.mjs --live --config-dir <account dir> [--second-config-dir <dir>] [--model haiku]')
+  // The spec's M1 command has no `--live`: `--config-dir` alone is the live mode.
+  if (mode === '--live' || args.includes('--config-dir')) return liveMode()
+  console.error('usage: chrome.mjs --fixture <scratch>   |   chrome.mjs [--live] --config-dir <account dir> [--second-config-dir <dir>] [--model haiku]')
   return 2
 }
 
