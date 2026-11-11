@@ -67,6 +67,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [59 Skip a question by writing](59-skip-question-by-writing.md) | 07, 32; released (decisions 540-548); probe P-A by waldo before landing | `scripts/probe-skip-question.ts`, `tests/{sessionsSkipQuestion,chatSkipQuestion}.test.ts`; edits `sessions/manager.ts`, `chat/{Composer.tsx,QuestionCard.tsx,answers.ts}`, `shared/contracts.ts` (add-only) |
 | now | [60 Tasks pane and compact usage](60-tasks-pane.md) | 17c, 24b, 33; released (decisions 550-570) | 60a then 60b: `src/renderer/src/panel/overview/{Tasks.tsx,TasksRow.tsx,TasksModel.ts,Tasks.css,tasksFold.ts}`, `src/renderer/src/usage/UsageRing.tsx`, `tests/{tasksPane,tasksPaneView,usageRings}.test.ts`; see the spec's frontmatter for one-concern edits; renderer only |
 | now | [61 Show all and Show fewer in the Spaces header](61-spaces-head-toggle.md) | 51; released (decisions 572-578) | `src/renderer/src/spaces/{headToggle.ts,SpacesHeadToggle.tsx}`, `tests/spacesHeadToggle.test.ts`; edits `SpacesSection.tsx` (header, bottom links) and appends to `spaces.css`; renderer only |
+| now | [62 Nested sessions](62-nested-sessions.md) | 48; released (decisions 581-604) | 62a then 62b: `src/shared/nestedSessions.ts`, `src/main/nested/**`, migration 10, `scripts/probe-nested-sessions.ts`, `src/renderer/src/nested/**`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
