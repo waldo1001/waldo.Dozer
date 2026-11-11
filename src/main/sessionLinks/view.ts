@@ -1,5 +1,6 @@
 import type { ChatEvent, PermissionRequest, SessionSummary } from '../../shared/contracts'
 import { sessionLinkOf } from '../../shared/sessionLinks'
+import { parseNestedHeader } from '../../shared/nestedSessions'
 import { redact } from '../archive/index/redact'
 
 /**
@@ -62,6 +63,12 @@ function buildEntries(events: readonly ChatEvent[], full: boolean): Entry[] {
     switch (event.type) {
       case 'user_message': {
         const files = event.files && event.files.length > 0 ? ` [attached: ${event.files.map((f) => f.name).join(', ')}]` : ''
+        if (event.from) {
+          // Slice 62 (B23): a nested message names its sender and drops the fixed header line.
+          const who = event.from.direction === 'parent' ? 'parent' : 'nested'
+          add(i, [`From ${who} session "${redact(event.from.title)}": ${redact(parseNestedHeader(event.text)?.body ?? event.text)}${redact(files)}`])
+          break
+        }
         add(i, [`You: ${redact(event.text)}${redact(files)}`])
         break
       }

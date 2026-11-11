@@ -635,6 +635,16 @@ Run on a scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd with an empty account (no l
 - **E, argv.** The command line of the probe's own child (`ps -ww -o args= -p <pid>`, searched, never printed) has no `"claunes-links"` JSON key and no inline `--mcp-config` JSON at all; the tool names appear only in `--allowedTools` (names, no secret). `sdk` servers do not reach argv (decision 80 holds).
 - **F, resume.** A `resume: <id>` on the same fixture with a new `linkServer` instance: `claunes-links=connected`, the same session id and the same 26 tools as the first run.
 
+## Nested sessions: the third tool of the link server (slice 62a; fixture probe `scripts/probe-nested-sessions.ts`, SDK 0.3.318, `claunes` 2.1.318, macOS arm64, 2026-11-11)
+
+Same form as the slice 48 probe: scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd, empty account (no login, no model call), stub `security` first on PATH (4 `find-generic-password` calls, all stubbed; decision 114), the real `linkServer(service, 'r', { nest })` with an unused service. All checks passed; the probe exits 0.
+
+- **A, `{ nest: true }`.** After one prompt `system/init.tools` (27 tools) holds `mcp__claunes-links__read_session`, `mcp__claunes-links__start_session` and `mcp__claunes-links__wait_for_session`. `getContextUsage().mcpTools`: `start_session` 225 tokens, `isLoaded: false` (read_session 307, wait_for_session 184, also `isLoaded: false`), i.e. deferred behind `ToolSearch` like the link tools (decision 601).
+- **B, `{ nest: false }`.** `init.tools` (26 tools) holds the two link tools and no `start_session`.
+- **C, the instruction.** `mcpInstructions` for `claunes-links` is 84 tokens with the new sentence (it was 60); the same 84 for both launches, since the text is the same for every launch (decision 387 stays: the tools are deferred, the instruction is paid every turn).
+- **D, argv.** The command line of the probe's child has the `start_session` name in `--allowedTools` (a name, no secret), no `"claunes-links"` JSON key and no inline `--mcp-config` JSON: decision 80 holds.
+- **Observed: Stop leaves a session `idle`.** `transition(working, 'interrupt')` is `idle` (`src/shared/sessionState.ts`, `interrupt: { working: 'idle', waiting: 'idle' }`), not `interrupted`; only `app_quit` gives `interrupted`. The spec of slice 62 assumed `interrupted`; the app tells "stopped" from "finished" with a flag on the live session (cleared by the next send).
+
 ## Usage on a process with no prompt (slice 49a, probe P-1; `scripts/probe-usage-noprompt.ts`, SDK 0.3.318, `claude` 2.1.318, macOS arm64, 2026-11-07)
 
 Run in default mode on a scratch `HOME`, `CLAUDE_CONFIG_DIR` and cwd with an empty account (no login) and the stub `security` first on PATH (decision 114: 2 `find-generic-password` calls per run, all stubbed). Options as the runless ask builds them: `purpose: 'title'` setup options, `permissionMode: 'dontAsk'`, `tools: []`, `persistSession: false`, a `PromptQueue` that is never pushed to. Live values are still unprobed (M1, waldo, not blocking, P13).

@@ -4,6 +4,7 @@
  *
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
  *   contains "read link <link>", "read id <uuid>", "wait link <link>" -> calls the link tool of this run and shows its result; "say link <link>" -> a reply with the link (slice 48)
+ *   contains "nest <title>|<prompt>" -> calls the start_session tool of this run (the card, then the child) and shows its result (slice 62)
  *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
  *   contains "fail"        -> an error result
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
@@ -45,7 +46,7 @@ import {
 } from './fakeMessages'
 import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
-import { LINK_SERVER, LINK_TOOLS, linkHandlersOf } from '../sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
 /** The text observed in docs/SDK-FACTS.md ("Observed in slice 06"). */
@@ -415,6 +416,25 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed('Done with the link (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 62: `nest <title>|<prompt>` calls the start tool of this run, which raises the card and starts the child.
+    const nestCall = /\bnest ([^|\n]{1,80})\|([^\n]+)/i.exec(text)
+    if (nestCall) {
+      const input = { title: (nestCall[1] as string).trim(), prompt: (nestCall[2] as string).trim() }
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      if (!handlers?.start) {
+        yield* streamed('This run cannot start nested sessions (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, NEST_TOOL, input, model)
+      const out = await handlers.start(input, signal)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed('Done with the nested session (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }

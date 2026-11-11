@@ -28,6 +28,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
+import { NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedFrom } from '../../shared/nestedSessions'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
@@ -46,7 +47,8 @@ import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
-import { LINK_SERVER, LINK_TOOLS } from '../sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
+import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
 import type { LinkSubject } from '../sessionLinks/view'
 import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
 import { TaskTracker } from './tasks'
@@ -102,7 +104,9 @@ export interface SessionLinksPort {
   /** A handover of the reader: the continuation keeps its access. */
   copyGrants(fromId: string, toId: string): void
   /** A new in-process MCP server for one launch of `readerId`. */
-  serverFor(readerId: string): McpSdkServerConfigWithInstance
+  serverFor(readerId: string, opts?: { nest: boolean }): McpSdkServerConfigWithInstance
+  /** Slice 62 (B9, P9): the parent may read the nested session it started. */
+  grantChild(parentId: string, childId: string): void
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -181,6 +185,23 @@ interface LiveSession {
   tasksDirty: boolean
   /** Slice 17c: the last context usage a process answered (P7: memory only). */
   lastContext: ContextUsageView | null
+  /** Slice 62 (B11, B12): the turn the parent started is still to be reported to the parent. */
+  notifyParent: boolean
+  /**
+   * Slice 62 (B13, B15): the user pressed Stop and has not sent since. Stop leaves the session `idle` (state table, `interrupt`), so this is how
+   * "stopped" is told from "finished": a stopped child's task `was stopped`, a stopped parent is not woken (decision 588).
+   */
+  stopped: boolean
+  /** Slice 62 (B15, B18): done notices for a busy parent, sent one by one when its turn ends. Memory only. */
+  pendingNotices: string[]
+}
+
+/** Slice 62: how a nested session is made (`startNested` only). */
+interface NestedStart {
+  title: string
+  parentSessionId: SessionId
+  model: string | null
+  from: NestedFrom
 }
 
 /** Slice 17c: `session:tasks` goes out at most this often per session. */
@@ -284,6 +305,11 @@ export class SessionManager {
   // ---- commands ----
 
   async start(request: NewSessionRequest): Promise<SessionSummary> {
+    return this.startSession(request)
+  }
+
+  /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
+  private async startSession(request: NewSessionRequest, nested?: NestedStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
     let requested = request.projectPath
     try {
@@ -310,21 +336,22 @@ export class SessionManager {
       profileId: profile.id,
       accountId: account.id,
       projectPath: request.projectPath,
-      title: empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
-      titleSource: 'first_message',
+      title: nested ? nested.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
+      titleSource: nested ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used
       origin: 'claunes',
       status: 'idle',
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: request.model ?? profile.defaultModel ?? null,
+      model: nested ? nested.model : (request.model ?? profile.defaultModel ?? null),
       permissionMode,
       startedAt: this.now().toISOString(),
       endedAt: null,
       turns: 0,
-      ...(empty ? { started: false } : {})
+      ...(empty ? { started: false } : {}),
+      ...(nested ? { parentSessionId: nested.parentSessionId } : {})
     })
-    return this.openLive(live, request, false)
+    return this.openLive(live, request, false, nested?.from)
   }
 
   /**
@@ -378,12 +405,15 @@ export class SessionManager {
       handoverEpoch: 0,
       tasks: new TaskTracker(() => this.now()),
       tasksDirty: false,
-      lastContext: null
+      lastContext: null,
+      notifyParent: false,
+      stopped: false,
+      pendingNotices: []
     }
   }
 
   /** The part of `start` and `startChat` after the summary exists: an empty record, or the first message and the process. */
-  private async openLive(live: LiveSession, request: { firstMessage?: string; attachments?: SendAttachment[]; resumeSessionId?: SessionId }, chat: boolean): Promise<SessionSummary> {
+  private async openLive(live: LiveSession, request: { firstMessage?: string; attachments?: SendAttachment[]; resumeSessionId?: SessionId }, chat: boolean, from?: NestedFrom): Promise<SessionSummary> {
     const id = live.summary.id
     if (request.firstMessage === undefined) {
       // No process, no turn: the record only. The first `send` launches the query (`launch` with `resume` false).
@@ -412,7 +442,7 @@ export class SessionManager {
       this.sessions.delete(id)
       throw error
     }
-    this.beginTurn(live, firstMessage, first)
+    this.beginTurn(live, firstMessage, first, from)
     return { ...live.summary }
   }
 
@@ -479,8 +509,10 @@ export class SessionManager {
     if (canTransition(live.summary.status, 'interrupt')) {
       this.apply(live, 'interrupt')
       live.summary.needsMeSince = null
+      live.stopped = true
     }
     this.publish(live)
+    this.settleNotices(live)
   }
 
   async markDone(id: SessionId): Promise<void> {
@@ -492,6 +524,7 @@ export class SessionManager {
     live.summary.unread = false
     live.summary.needsMeSince = null
     this.publish(live)
+    this.settleNotices(live)
   }
 
   async markRead(id: SessionId): Promise<void> {
@@ -877,7 +910,9 @@ export class SessionManager {
         turns: 0,
         started: false,
         continuedFromId: source.id,
-        usageLimit: null
+        usageLimit: null,
+        // Slice 62 (B20): the continuation of a nested session stays nested; its own turns notify nobody.
+        ...(source.parentSessionId ? { parentSessionId: source.parentSessionId } : {})
       },
       events: [],
       run: null,
@@ -892,7 +927,10 @@ export class SessionManager {
       handoverEpoch: 0,
       tasks: new TaskTracker(() => this.now()),
       tasksDirty: false,
-      lastContext: null
+      lastContext: null,
+      notifyParent: false,
+      stopped: false,
+      pendingNotices: []
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -901,6 +939,7 @@ export class SessionManager {
     } catch (error) {
       log('warn', 'sessions', 'copying session link grants failed', { sessionId: source.id, error: String(error) })
     }
+    this.reparentChildren(source.id, continuation.summary.id)
     this.notice(
       continuation,
       'info',
@@ -917,7 +956,166 @@ export class SessionManager {
     }
     this.notice(sourceLive, 'info', `Continued on ${account.label} as a new ${chat ? 'chat' : 'session'}.`)
     this.publish(sourceLive)
+    this.settleNotices(sourceLive) // slice 62 (B19): what it still held for its nested sessions becomes log lines
     return { ...continuation.summary }
+  }
+
+  // ---- nested sessions (slice 62, decisions 581-604) ----
+
+  /** B6: the nested sessions of `parentId` that are not Done, in memory first and then in the repository. */
+  private openChildren(parentId: SessionId): SessionSummary[] {
+    const byId = new Map<SessionId, SessionSummary>()
+    for (const s of this.deps.repository.list()) if (s.parentSessionId === parentId) byId.set(s.id, s)
+    for (const live of this.sessions.values()) if (live.summary.parentSessionId === parentId) byId.set(live.summary.id, live.summary)
+    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+  }
+
+  /**
+   * B6-B10: the `start_session` tool of `parentId`. Every refusal is a result Claude can read, never a throw. The card (B7) is raised here,
+   * in every permission mode (P5); `signal` is the tool call's, so Stop on the parent and the 660 s timeout cancel it.
+   */
+  async startNested(parentId: SessionId, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const capText = `This session already has ${NESTED_MAX_OPEN} open nested sessions. Ask the user to mark one Done first.`
+    const parent = this.sessions.get(parentId) ?? this.rehydrate(parentId)
+    if (!parent) return refuse(`Could not start the nested session: Unknown session ${parentId}`)
+    if (this.isChat(parent.summary) || parent.summary.parentSessionId) return refuse('Nested sessions cannot start nested sessions.')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+    if (prompt === '') return refuse('Give the task as a non-empty prompt.')
+    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+
+    const answer = await this.broker.ask(
+      parentId,
+      NEST_TOOL,
+      { title: input.title, prompt: input.prompt },
+      {
+        signal: signal ?? new AbortController().signal,
+        decisionReason: `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+      }
+    )
+    if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
+    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+
+    const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
+    try {
+      const { summary: p } = parent
+      const child = await this.startSession(
+        { profileId: p.profileId, projectPath: p.projectPath, accountId: p.accountId ?? undefined, permissionMode: p.permissionMode, firstMessage: `${nestedHeader(from)}\n${prompt}` },
+        { title, parentSessionId: parentId, model: p.model, from }
+      )
+      try {
+        this.deps.sessionLinks?.grantChild(parentId, child.id) // P9: the parent reads what it started
+      } catch (error) {
+        log('warn', 'sessions', 'granting the parent access to its nested session failed', { sessionId: parentId, error: String(error) })
+      }
+      return {
+        text: `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+        isError: false
+      }
+    } catch (error) {
+      return refuse(`Could not start the nested session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** `idle` after a Stop reads `interrupted` for the nested-session rules (see `LiveSession.stopped`). */
+  private statusForNesting(live: LiveSession): SessionSummary['status'] {
+    return live.stopped && live.summary.status === 'idle' ? 'interrupted' : live.summary.status
+  }
+
+  /** The session that continues `id`, if any. */
+  private continuationOf(id: SessionId): SessionId | null {
+    return this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null
+  }
+
+  /** B12, B15: the turn the parent started ended; tell the parent (or its newest continuation). Never throws. */
+  private deliverToParent(child: LiveSession): void {
+    try {
+      const parentId = child.summary.parentSessionId
+      if (!parentId) return
+      let targetId: SessionId = parentId
+      for (let step = 0; step < 20; step++) {
+        const next = this.continuationOf(targetId)
+        if (next === null) break
+        targetId = next
+      }
+      const parent = this.sessions.get(targetId) ?? this.rehydrate(targetId)
+      if (!parent) {
+        log('warn', 'sessions', 'the parent of a nested session is gone', { sessionId: child.summary.id, parentId: targetId })
+        return
+      }
+      const outcome = outcomeOf({ ...child.summary, status: this.statusForNesting(child) }, child.events, this.continuationOf(child.summary.id))
+      const text = renderNotice(child.summary, outcome, child.events)
+      const status = this.statusForNesting(parent)
+      const { started } = parent.summary
+      if (status === 'working' || status === 'waiting' || (status === 'idle' && parent.handingOver)) parent.pendingNotices.push(text)
+      else if (status === 'idle' && started !== false) void this.sendNotice(parent, text)
+      else this.notice(parent, 'info', renderNotSent(child.summary.title, outcome, status, started !== false))
+    } catch (error) {
+      log('warn', 'sessions', 'telling the parent about a nested session failed', { sessionId: child.summary.id, error: String(error) })
+    }
+  }
+
+  /** B16: a notice as a new turn of an idle parent: the `send` path without attachments or the slash-command check. Falls back to the queue. */
+  private async sendNotice(parent: LiveSession, text: string): Promise<void> {
+    try {
+      const from = this.noticeFrom(text)
+      const epoch = parent.handoverEpoch
+      const built = await buildUserMessage(parent.summary.id, text, [])
+      const stillIdle = (): boolean => this.statusForNesting(parent) === 'idle' && !parent.handingOver && parent.handoverEpoch === epoch
+      if (!stillIdle()) return void parent.pendingNotices.unshift(text)
+      if (parent.launching || !parent.run) await this.ensureRun(parent)
+      if (!stillIdle()) return void parent.pendingNotices.unshift(text)
+      this.beginTurn(parent, text, built, from)
+    } catch (error) {
+      log('warn', 'sessions', 'sending a nested session notice failed', { sessionId: parent.summary.id, error: String(error) })
+      this.notice(parent, 'warning', `A nested session notice could not be delivered: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  private noticeFrom(text: string): NestedFrom | undefined {
+    const header = parseNestedHeader(text)
+    return header?.from
+  }
+
+  /** B15 (info row): what a notice would have said, in the log only. */
+  private noticeNotSent(parent: LiveSession, text: string): void {
+    const parts = splitNotice(text)
+    if (!parts) return
+    this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false))
+  }
+
+  /** B17: after a transition of `live`: an idle parent sends the first pending notice; one that is done, stopped or failed turns them all into log lines. */
+  private settleNotices(live: LiveSession): void {
+    if (live.pendingNotices.length === 0) return
+    const status = this.statusForNesting(live)
+    if (status === 'idle' && !live.handingOver) {
+      const next = live.pendingNotices.shift() as string
+      void this.sendNotice(live, next)
+    } else if (status === 'error' || status === 'interrupted' || status === 'done') {
+      for (const text of live.pendingNotices.splice(0)) this.noticeNotSent(live, text)
+    }
+  }
+
+  /** Slice 62 (B19, P19): the nested sessions of a parent that was handed over now belong to its continuation; the notices it still held become log lines. */
+  private reparentChildren(fromId: SessionId, toId: SessionId): void {
+    try {
+      const moved = new Map<SessionId, SessionSummary>()
+      for (const s of this.deps.repository.list()) if (s.parentSessionId === fromId) moved.set(s.id, { ...s, parentSessionId: toId })
+      for (const live of this.sessions.values()) {
+        if (live.summary.parentSessionId !== fromId) continue
+        live.summary.parentSessionId = toId
+        moved.delete(live.summary.id)
+        this.publish(live)
+      }
+      for (const s of moved.values()) {
+        this.deps.repository.upsert(s)
+        this.safeEmit('session:summary', s)
+      }
+    } catch (error) {
+      log('warn', 'sessions', 'moving nested sessions to the continuation failed', { sessionId: fromId, error: String(error) })
+    }
   }
 
   // ---- running a query ----
@@ -1012,6 +1210,8 @@ export class SessionManager {
     const queue = new PromptQueue()
     const abort = new AbortController()
     const links = this.deps.sessionLinks
+    // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
+    const nest = links !== undefined && !chat && !summary.parentSessionId
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -1023,9 +1223,11 @@ export class SessionManager {
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
-      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS] } : {}),
+      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : [])] } : {}),
       canUseTool: (toolName, input, canUseOptions) =>
-        links && (LINK_TOOLS as readonly string[]).includes(toolName) ? Promise.resolve({ behavior: 'allow', updatedInput: input }) : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode
+        links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL))
+          ? Promise.resolve({ behavior: 'allow', updatedInput: input })
+          : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7)
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
@@ -1120,6 +1322,7 @@ export class SessionManager {
       this.notice(live, 'error', 'The Claude Code process ended before the turn finished.')
     }
     this.publish(live)
+    this.settleNotices(live)
   }
 
   private handleMessage(live: LiveSession, message: Parameters<typeof translate>[0]): void {
@@ -1200,6 +1403,7 @@ export class SessionManager {
       live.summary.needsMeSince = null
     }
     this.publish(live)
+    this.settleNotices(live)
     if (event.success && live.summary.turns === 1 && live.summary.titleSource === 'first_message') this.notifyFirstTurn(live)
   }
 
@@ -1232,8 +1436,10 @@ export class SessionManager {
     }
   }
 
-  private beginTurn(live: LiveSession, text: string, built: BuiltMessage): void {
+  /** `from` (slice 62): a nested message. It is marked, grants no link access (P10) and, when it is the parent's prompt, makes this turn the one reported back. */
+  private beginTurn(live: LiveSession, text: string, built: BuiltMessage, from?: NestedFrom): void {
     this.apply(live, 'send')
+    live.stopped = false
     live.authReported = false
     live.usageNoticed = false
     live.summary.usageLimit = null // decision 90: a new send tries again
@@ -1241,8 +1447,9 @@ export class SessionManager {
     live.summary.needsMeSince = null
     live.summary.endedAt = null
     const at = this.now().toISOString()
-    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built.legacy, ...(built.files.length > 0 ? { files: built.files } : {}), at })
-    this.recordLinks(live, text)
+    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built.legacy, ...(built.files.length > 0 ? { files: built.files } : {}), at, ...(from ? { from } : {}) })
+    if (from?.direction === 'parent') live.notifyParent = true
+    if (!from) this.recordLinks(live, text)
     for (const reason of built.skipped) this.notice(live, 'warning', `Not attached: ${reason}`)
     live.queue.push(built.message)
     this.publish(live)
@@ -1507,6 +1714,11 @@ export class SessionManager {
     const summary = { ...live.summary }
     this.deps.repository.upsert(summary)
     this.safeEmit('session:summary', summary)
+    // Slice 62 (B12): the turn the parent started is over, however it ended (turn end, failure, Stop, Done, handover).
+    if (live.notifyParent && !isBusy(live.summary.status)) {
+      live.notifyParent = false
+      this.deliverToParent(live)
+    }
   }
 
   private safeEmit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void {
@@ -1545,7 +1757,10 @@ export class SessionManager {
       handoverEpoch: 0,
       tasks: new TaskTracker(() => this.now()),
       tasksDirty: false,
-      lastContext: null
+      lastContext: null,
+      notifyParent: false,
+      stopped: false,
+      pendingNotices: []
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
