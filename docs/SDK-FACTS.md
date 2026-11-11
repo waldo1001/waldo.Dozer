@@ -718,3 +718,9 @@ proven by a run yet; slice 63 probe steps P-A to P-D settle them before coding b
   server with `CLAUDE_CHROME_PERMISSION_MODE=skip_all_permission_checks` (the extension's own per-site prompts are skipped). The CLI marks
   them with an internal tool category `browser` for hosts; SDK 0.3.318 does not type it. **live: open** (P-D): that a Chrome tool call in
   `default` mode reaches `canUseTool`.
+- **Fixture probe of slice 63a (`scripts/probe-chrome.ts --fixture`, scratch HOME and CLAUDE_CONFIG_DIR, stub `security`, bundled CLI 2.1.318, 2026-11-11).**
+  Two `query()` runs with `extraArgs: { 'mcp-config': <file> }`, the second with `chrome: null` too: both `init.tools` had 23 tools (26 in the
+  first fixture run above; the count differs between runs, the rule does not), no `mcp__claude-in-chrome__*` tool and `init.mcp_servers` `[]`; both
+  turns ended without a login; no wrapper or manifest was written under the scratch HOME or account. This agrees with the scope gate above.
+  The live checks P-A to P-D are still **live: open**: they need waldo's login (manual step M1: `node out/probe/chrome.mjs --live --config-dir <account dir>`),
+  and are recorded here when he has run them.

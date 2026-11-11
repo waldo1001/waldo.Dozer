@@ -19,6 +19,8 @@ export interface StoredProfile {
   defaultModel: string | null
   defaultPermissionMode: Profile['defaultPermissionMode']
   telemetryEnabled: boolean
+  /** Slice 63: absent in a file written before it; reads as off. */
+  chromeEnabled?: boolean
   cleanupOfferedAt?: string | null
   createdAt: string
   deletedAt: string | null

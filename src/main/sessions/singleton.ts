@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
 import { emitEvent } from '../ipc/registry'
@@ -7,6 +7,7 @@ import { TitleService } from '../overview/titles'
 import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { updatesAllowed } from '../updates/version'
 import { getProfileStore } from '../profiles/instance'
 import { readAccountServerConfigs } from '../mcp/accountServers'
 import { readMcpServerConfigs } from '../mcp/servers'
@@ -108,6 +109,8 @@ export function sessionManager(): SessionManager {
       },
       claudePath: bundledClaudePath(),
       loginShellPath: getLoginShellPath,
+      // Slice 63 (P5): only the packaged copy in /Applications passes --chrome, the one rule of the auto-update (slice 50).
+      chromeAllowed: updatesAllowed({ isPackaged: app.isPackaged, exePath: process.execPath, env: process.env }),
       onTurnFinished: (info) => titles.onTurnFinished(info),
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
       usage: getUsageMeter(),

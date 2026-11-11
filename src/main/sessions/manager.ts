@@ -42,6 +42,7 @@ import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, type BuiltMessage } from './attachments'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNotConnected, chromeNotConnectedText, withChrome } from './chrome'
 import { createCommandCatalog } from './commandCatalog'
 import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
@@ -147,6 +148,8 @@ export interface SessionManagerDeps {
   chatFolder?: () => string
   /** Slice 48: read-only links between sessions. Without it a launch is unchanged. */
   sessionLinks?: SessionLinksPort
+  /** Slice 63 (P5): true only for the packaged copy in /Applications that is not a test copy; only then does a real session get `--chrome`. */
+  chromeAllowed?: boolean
 }
 
 interface LiveSession {
@@ -194,6 +197,10 @@ interface LiveSession {
   stopped: boolean
   /** Slice 62 (B15, B18): done notices for a busy parent, sent one by one when its turn ends. Memory only. */
   pendingNotices: string[]
+  /** Slice 63 (B5): this launch passed `--chrome` and the first `result` still has to check that the bridge connected. */
+  chromeCheck: boolean
+  /** Slice 63 (B5): the email of the account this launch runs on, for the not-connected notice. */
+  chromeEmail: string | null
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -408,7 +415,9 @@ export class SessionManager {
       lastContext: null,
       notifyParent: false,
       stopped: false,
-      pendingNotices: []
+      pendingNotices: [],
+      chromeCheck: false,
+      chromeEmail: null
     }
   }
 
@@ -930,7 +939,9 @@ export class SessionManager {
       lastContext: null,
       notifyParent: false,
       stopped: false,
-      pendingNotices: []
+      pendingNotices: [],
+      chromeCheck: false,
+      chromeEmail: null
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -1212,9 +1223,19 @@ export class SessionManager {
     const links = this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
     const nest = links !== undefined && !chat && !summary.parentSessionId
+    // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
+    // the command-list run uses it too (P6).
+    const chrome = chromeLaunch({ chat, chromeEnabled: profile?.chromeEnabled === true, allowed: this.deps.chromeAllowed === true })
+    live.chromeCheck = chrome === 'on'
+    live.chromeEmail = account.lastAccountEmail
+    if (chrome === 'skipped') {
+      log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
+      this.notice(live, 'info', CHROME_SKIPPED_TEXT)
+    }
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
+      ...(chrome === 'on' ? { extraArgs: withChrome(setup.extraArgs) } : {}),
       pathToClaudeCodeExecutable: this.deps.claudePath,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
@@ -1392,6 +1413,7 @@ export class SessionManager {
       live.summary.usageLimit = null // decision 90: a successful turn means the window is open again (or paid extra usage covered it)
     }
     if (!event.success && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
+    if (live.chromeCheck) this.checkChrome(live)
     const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
     if (!canTransition(live.summary.status, kind)) return
     this.apply(live, kind)
@@ -1405,6 +1427,25 @@ export class SessionManager {
     this.publish(live)
     this.settleNotices(live)
     if (event.success && live.summary.turns === 1 && live.summary.titleSource === 'first_message') this.notifyFirstTurn(live)
+  }
+
+  /**
+   * Slice 63 (B5, P8, P9): after the first `result` of a launch, one read of the MCP statuses decides whether Chrome is connected. Not awaited;
+   * a timeout or an error is logged and shows nothing. At most one check and one notice per launch, success or failed turn alike.
+   */
+  private checkChrome(live: LiveSession): void {
+    live.chromeCheck = false
+    const run = live.run
+    if (!run) return
+    const email = live.chromeEmail
+    void (async () => {
+      try {
+        const statuses = await withTimeout(run.mcpServerStatus(), PANEL_CALL_TIMEOUT_MS, 'mcpServerStatus')
+        if (chromeNotConnected(statuses)) this.notice(live, 'info', chromeNotConnectedText(email))
+      } catch (error) {
+        log('warn', 'sessions', 'chrome status unavailable', { sessionId: live.summary.id, error: String(error) })
+      }
+    })()
   }
 
   /** Slice 08 (decision 25): hands the first exchange to the title generator. */
@@ -1760,7 +1801,9 @@ export class SessionManager {
       lastContext: null,
       notifyParent: false,
       stopped: false,
-      pendingNotices: []
+      pendingNotices: [],
+      chromeCheck: false,
+      chromeEmail: null
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
