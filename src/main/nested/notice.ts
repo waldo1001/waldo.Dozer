@@ -15,7 +15,8 @@ export function outcomeOf(child: SessionSummary, events: readonly ChatEvent[], c
   if (child.usageLimit) return 'ran out of usage'
   if (child.status === 'error') {
     const last = [...events].reverse().find((e): e is Extract<ChatEvent, { type: 'turn_result' }> => e.type === 'turn_result' && !e.success)
-    const errors = last ? last.errors.join('; ').slice(0, NOTICE_ERRORS_MAX) : ''
+    // One line: `splitNotice` reads the outcome back from the second line of the notice.
+    const errors = last ? last.errors.join('; ').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, NOTICE_ERRORS_MAX) : ''
     return errors === '' ? 'failed' : `failed: ${errors}`
   }
   if (child.status === 'interrupted') return 'was stopped'

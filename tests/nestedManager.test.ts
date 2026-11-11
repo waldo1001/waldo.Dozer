@@ -339,6 +339,20 @@ describe('the done notice (B11-B18)', () => {
     expect(notices(h.events(parent.id)).find((n) => n.text.startsWith('Nested session'))?.level).toBe('info')
   })
 
+  it('parent working, child fails with a multi-line error, parent stopped: the pending notice still becomes the info notice (B17)', async () => {
+    const h = setup()
+    const parent = await workingParent(h)
+    const child = await startChild(h, parent.id, 'Fix tests')
+    const sent = runOf(h, parent.id).sentPrompts.length
+    runOf(h, child.id).emit(resultError(child.id, ['boom\nstack line']))
+    await settle()
+    expect(fromChild(h, parent.id)).toHaveLength(0) // queued: the parent is working
+    await h.manager.stop(parent.id)
+    await settle()
+    expect(runOf(h, parent.id).sentPrompts).toHaveLength(sent)
+    expect(notices(h.events(parent.id)).map((n) => n.text)).toContain('Nested session "Fix tests" failed: boom stack line. Not sent to Claude: this session is stopped.')
+  })
+
   it('parent Done when the child ends: one info notice with "done" and no process start for the parent', async () => {
     const h = setup()
     const parent = await workingParent(h)

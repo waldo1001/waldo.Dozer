@@ -35,6 +35,10 @@ describe('outcomeOf (B13)', () => {
     expect(long).toBe(`failed: ${'e'.repeat(NOTICE_ERRORS_MAX)}`)
   })
 
+  it('line breaks in the errors become spaces, so the outcome stays one line', () => {
+    expect(outcomeOf(summary({ status: 'error' }), [failed(['boom\nstack', 'two\r\nlines'])], null)).toBe('failed: boom stack; two lines')
+  })
+
   it('failed with no errors is just "failed"', () => {
     expect(outcomeOf(summary({ status: 'error' }), [], null)).toBe('failed')
     expect(outcomeOf(summary({ status: 'error' }), [failed([])], null)).toBe('failed')
