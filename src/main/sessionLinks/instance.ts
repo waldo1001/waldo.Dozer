@@ -12,7 +12,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'loadEvents'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'loadEvents' | 'startNested'>
   now?(): number
   sleep?(ms: number): Promise<void>
 }
@@ -41,6 +41,7 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       const status = deps.getSummary(readerId)?.status
       return status === 'working' || status === 'waiting'
     },
+    startNested: (parentId, input, signal) => deps.manager().startNested(parentId, input, signal),
     now,
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms ?? WAIT_POLL_MS)))
   })
@@ -59,8 +60,11 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
     copyGrants(fromId, toId) {
       deps.grants.copy(fromId, toId, new Date(now()).toISOString())
     },
-    serverFor(readerId) {
-      return linkServer(service, readerId)
+    grantChild(parentId, childId) {
+      deps.grants.add(parentId, childId, new Date(now()).toISOString())
+    },
+    serverFor(readerId, opts) {
+      return linkServer(service, readerId, opts)
     }
   }
 }

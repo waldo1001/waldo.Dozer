@@ -33,10 +33,11 @@ interface SessionRow {
   started: number
   continued_from_id: string | null
   usage_limit: string | null
+  parent_session_id: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id'
 
 /** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
 function parseUsageLimit(json: string | null): UsageLimit | undefined {
@@ -80,7 +81,9 @@ function toSummary(r: SessionRow): SessionSummary {
     // Decision 76: only an empty, never-run session carries the flag; every other summary stays without it.
     ...(r.started === 0 ? { started: false } : {}),
     ...(r.continued_from_id === null ? {} : { continuedFromId: r.continued_from_id }),
-    ...(usageLimit ? { usageLimit } : {})
+    ...(usageLimit ? { usageLimit } : {}),
+    // Slice 62: only a nested session carries the parent.
+    ...(r.parent_session_id === null ? {} : { parentSessionId: r.parent_session_id })
   }
 }
 
@@ -91,14 +94,15 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
            waiting_kind = excluded.waiting_kind, unread = excluded.unread, needs_me_since = excluded.needs_me_since,
            model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
            ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
-           continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit`
+           continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit,
+           parent_session_id = excluded.parent_session_id`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -118,7 +122,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         turns: s.turns,
         started: s.started === false ? 0 : 1,
         continued_from_id: s.continuedFromId ?? null,
-        usage_limit: s.usageLimit ? JSON.stringify(s.usageLimit) : null
+        usage_limit: s.usageLimit ? JSON.stringify(s.usageLimit) : null,
+        parent_session_id: s.parentSessionId ?? null
       })
     },
 
@@ -140,6 +145,11 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       }
       const sql = `SELECT ${SESSION_COLUMNS} FROM sessions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id`
       return (db.prepare(sql).all(...params) as SessionRow[]).map(toSummary)
+    },
+
+    /** Slice 62 (B19): the sessions that were started by `fromParentId` now belong to `toParentId`. */
+    reparent(fromParentId: string, toParentId: string): void {
+      db.prepare('UPDATE sessions SET parent_session_id = ? WHERE parent_session_id = ?').run(toParentId, fromParentId)
     },
 
     setStatus(id: string, status: SessionStatus, waitingKind: WaitingKind | null, needsMeSince: IsoDate | null): void {
@@ -321,6 +331,7 @@ export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
   upsert: (...a) => makeSessionsRepo(getDb()).upsert(...a),
   get: (...a) => makeSessionsRepo(getDb()).get(...a),
   list: (...a) => makeSessionsRepo(getDb()).list(...a),
+  reparent: (...a) => makeSessionsRepo(getDb()).reparent(...a),
   setStatus: (...a) => makeSessionsRepo(getDb()).setStatus(...a),
   setTitle: (...a) => makeSessionsRepo(getDb()).setTitle(...a),
   markRead: (...a) => makeSessionsRepo(getDb()).markRead(...a)

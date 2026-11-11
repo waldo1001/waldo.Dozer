@@ -3,6 +3,7 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
 import type { ChatEvent, SessionId } from '../../shared/contracts'
+import { parseNestedHeader } from '../../shared/nestedSessions'
 import type { ClaunesDb } from '../db/database'
 import { createTranslateContext, translate } from '../sessions/translate'
 
@@ -119,7 +120,9 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     const content = message['content']
     // A subagent's prompt is the card's Input already: its user text is not a message of the chat.
     const text = subagentOf !== undefined ? '' : commandText(content) ?? humanText(Array.isArray(content) ? content.filter((b) => isObject(b) && b['type'] !== 'tool_result') : content)
-    if (text !== '') add({ type: 'user_message', id: str(line['uuid']) || `line-${events.length}`, text, attachments: [], at })
+    // Slice 62 (B22, P20): a nested message is marked again after a restart; `text` stays whole.
+    const nested = text === '' ? null : parseNestedHeader(text)
+    if (text !== '') add({ type: 'user_message', id: str(line['uuid']) || `line-${events.length}`, text, attachments: [], at, ...(nested ? { from: nested.from } : {}) })
     for (const event of translate(line as unknown as SDKMessage, ctx, () => new Date(at))) {
       if (event.type === 'tool_result') add({ ...event, content: cut(event.content, maxTool), ...(subagentOf !== undefined ? { parentToolUseId: subagentOf } : {}) })
     }

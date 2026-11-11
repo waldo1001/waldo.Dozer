@@ -31,6 +31,13 @@ interface Props {
   slashMenu?: boolean
 }
 
+/** Slice 59 (B6): the placeholder of the message field. A waiting question says that writing skips it. */
+export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder?: string): string {
+  if (waitingKind === 'permission') return 'Answer the permission card first'
+  if (waitingKind === 'question') return 'Answer above, or write to skip the question'
+  return placeholder ?? 'Reply to Claude, or drop files here'
+}
+
 /**
  * Enter sends, Shift+Enter inserts a newline, Cmd+Enter also sends. In a fenced code block (slice 43b) Enter adds a line and Cmd+Enter sends. Disabled, with the reason as placeholder,
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
@@ -167,7 +174,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           rows={1}
           value={text}
           disabled={blocked}
-          placeholder={blocked ? 'Answer the permission card first' : (placeholder ?? 'Reply to Claude, or drop files here')}
+          placeholder={composerPlaceholder(waitingKind, placeholder)}
           aria-label="Message"
           onChange={(event) => {
             draftStore.setText(draftKey, event.target.value)

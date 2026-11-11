@@ -98,3 +98,31 @@ export const indentPx = (depth: number): number => Math.min(depth, 6) * 14
 export function flattenNode(node: TaskNode): TaskNode[] {
   return [node, ...node.children.flatMap(flattenNode)]
 }
+
+/** Slice 60a B4: the head's summary. Counts tasks, not trees; a 0 part is left out. */
+export function taskCountsText(tasks: TaskView[]): string {
+  const running = tasks.filter((task) => task.state === 'running').length
+  const finished = tasks.length - running
+  return [running > 0 ? `${running} running` : null, finished > 0 ? `${finished} finished` : null].filter((part) => part !== null).join(' · ')
+}
+
+/** Slice 60a B8: depth-first like `flattenNode`, but the children of a node only when its task id is in `expanded`. */
+export function visibleRows(nodes: TaskNode[], expanded: ReadonlySet<string>): TaskNode[] {
+  return nodes.flatMap((node) => [node, ...(expanded.has(node.task.id) ? visibleRows(node.children, expanded) : [])])
+}
+
+/** Slice 60a B9: extra meta parts of a collapsed node: all its descendants, and the running ones among them. `[]` for a leaf. */
+export function collapsedParts(node: TaskNode): string[] {
+  if (node.children.length === 0) return []
+  const all = node.children.flatMap(flattenNode)
+  const running = all.filter((child) => child.task.state === 'running').length
+  return [all.length === 1 ? '1 subtask' : `${all.length} subtasks`, ...(running > 0 ? [`${running} running`] : [])]
+}
+
+/** Slice 60a B10: how many rows show before the block scrolls. */
+export const TASKS_MAX_ROWS = 3
+
+/** The scroller's max height: the bottom of the third row, rounded up; `null` (no cap) up to three rows. */
+export function scrollCapPx(rowBottoms: number[]): number | null {
+  return rowBottoms.length <= TASKS_MAX_ROWS ? null : Math.ceil(rowBottoms[TASKS_MAX_ROWS - 1]!)
+}

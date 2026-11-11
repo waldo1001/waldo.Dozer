@@ -1,0 +1,23 @@
+/* Slice 62b: nested sessions. */
+.sp-session.child {
+  padding-left: 30px; /* 14px + the 16px indent of P17 */
+}
+.sp-child-mark {
+  flex: none;
+  color: var(--muted);
+}
+.sp-session.done-parent {
+  opacity: 0.6;
+}
+.nested-message {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+}
+.nested-head {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.nested-from {
+  font-weight: 600;
+}

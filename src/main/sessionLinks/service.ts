@@ -19,6 +19,8 @@ export interface LinkServiceDeps {
   readerBusy(readerId: string): boolean
   now(): number
   sleep(ms: number): Promise<void>
+  /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
+  startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
 }
 
 export type LinkResult = { text: string; isError: boolean }
@@ -70,6 +72,12 @@ export class LinkService {
       if (reason !== null) return { text: renderWait(subject, await this.deps.loadEvents(checked.id), reason), isError: false }
       await this.deps.sleep(WAIT_POLL_MS)
     }
+  }
+
+  /** Slice 62 (B6): the parent is the reader of the server this tool was built on; the manager does the checks, the card and the start. */
+  async start(readerId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult> {
+    if (!this.deps.startNested) return refuse('Nested sessions are not available.')
+    return this.deps.startNested(readerId, input, signal)
   }
 
   /** B9: the first row that matches, else null (keep waiting). */

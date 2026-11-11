@@ -21,3 +21,15 @@
 .usage-card .usage-row-top { font-size: 13px; }
 .usage-card .usage-updated { margin: 10px 0 0; font-variant-numeric: tabular-nums; }
 .usage-card .usage-updated + .usage-updated { margin-top: 2px; }
+.usage-rings { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 8px; }
+.usage-ring-item { --usage-fill: var(--accent); display: flex; flex-direction: column; align-items: center; width: 64px; }
+.usage-ring-item.tone-warn { --usage-fill: var(--warn); }
+.usage-ring-item.tone-failed { --usage-fill: var(--failed); }
+.usage-ring-box { position: relative; width: 44px; height: 44px; }
+.usage-ring { display: block; }
+.usage-ring-track { stroke: color-mix(in srgb, var(--usage-fill) 18%, transparent); }
+.usage-ring-arc { stroke: var(--usage-fill); transition: stroke-dasharray 300ms ease; }
+.usage-ring-label { position: absolute; top: 50%; left: 50%; max-width: 34px; overflow: hidden; transform: translate(-50%, -50%); color: var(--text); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.usage-ring-pct { margin-top: 2px; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 16px; }
+.usage-ring-item.tone-warn .usage-ring-pct, .usage-ring-item.tone-failed .usage-ring-pct { color: var(--usage-fill); }
+.usage-ring-reset { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { AccountUsage } from '../../../shared/contracts'
 import { useUsageFold } from './usageFold'
-import { USAGE_TICK_MS, displayPercent, figures, highestWindow, usageLabel, usageRows, usageTone } from './usageModel'
+import { UsageRing } from './UsageRing'
+import { USAGE_TICK_MS, displayPercent, figures, highestWindow, usageLabel, usageTone } from './usageModel'
 import './usage.css'
 
 interface ViewProps {
@@ -35,22 +36,9 @@ export function UsageSectionView({ usage, accountLabel, folded, onToggle, nowMs 
         )}
       </button>
       {!folded && (
-        <div className="usage-rows">
-          {usageRows(usage, nowMs).map((row) => (
-            <div className={`usage-row tone-${row.tone}`} key={row.key}>
-              <div className="usage-row-top">
-                <span className="usage-row-label">{row.label}</span>
-                <span className="usage-row-value">{row.valueText}</span>
-              </div>
-              <div className="usage-track" role="meter" aria-label={row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.fill}>
-                <div className="usage-fill" style={{ width: `${row.fill}%` }} />
-              </div>
-              {row.resetText && (
-                <div className="usage-reset" title={row.resetTitle}>
-                  {row.resetText}
-                </div>
-              )}
-            </div>
+        <div className="usage-rings">
+          {usage.windows.map((w) => (
+            <UsageRing key={w.key} window={w} nowMs={nowMs} />
           ))}
         </div>
       )}

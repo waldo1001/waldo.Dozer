@@ -4,6 +4,7 @@
  */
 
 import type { CustomTheme } from './customThemes'
+import type { NestedFrom } from './nestedSessions'
 import type { ThemeId } from './themes'
 
 export type ProfileId = string
@@ -199,6 +200,8 @@ export interface SessionSummary {
   usageLimit?: UsageLimit | null
   /** Decision 90 (add-only): the session this one continues on another account (its first launch forks that transcript). */
   continuedFromId?: SessionId | null
+  /** Slice 62 (add-only): the session that started this one as a nested session; absent for every other session. */
+  parentSessionId?: SessionId | null
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */
@@ -313,14 +316,15 @@ export type PermissionAnswer =
   | { kind: 'allow_once' }
   /** Decision 21: applies the SDK's suggested rules with destination "session" only. */
   | { kind: 'allow_session' }
-  | { kind: 'deny'; note?: string }
+  /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
+  | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
   | { kind: 'answer'; updatedInput: Record<string, unknown> }
 
 /** Content shown in the chat, normalized from SDK messages. Extend with new `type`s; keep existing ones. */
 export type ChatEvent =
   /** `attachments`: old data URLs. `files` (decision 79, add-only): names and delivery of picked or dropped files; absent when there are none. */
-  | { type: 'user_message'; id: string; text: string; attachments: string[]; files?: AttachmentNote[]; at: IsoDate }
+  | { type: 'user_message'; id: string; text: string; attachments: string[]; files?: AttachmentNote[]; at: IsoDate; /** Slice 62 (add-only): set on a nested message (the parent's prompt in a child, the done notice in a parent). */ from?: NestedFrom }
   /** `parentToolUseId` (slice 06, add-only): set on events from a subagent; render them inside that tool card, collapsed. */
   | { type: 'text_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }
   | { type: 'thinking_delta'; messageId: string; blockIndex: number; text: string; parentToolUseId?: string | null }

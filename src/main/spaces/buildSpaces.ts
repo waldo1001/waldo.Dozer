@@ -118,8 +118,11 @@ export function buildSpaces(
     const worktreePaths = (rolled.get(path) ?? []).sort((a, b) => a.localeCompare(b))
     const own = byPath.get(path) ?? []
     const ordered = [...own, ...worktreePaths.flatMap((w) => byPath.get(w) ?? [])].sort(newestFirst)
-    const active = ordered.filter((s) => s.origin === 'claunes' && s.status !== 'done')
-    const finished = ordered.filter((s) => !(s.origin === 'claunes' && s.status !== 'done'))
+    // Slice 62 (B21, P15): a Done session with an open nested session stays in the open list until its last child is Done.
+    const withOpenChild = new Set(ordered.flatMap((s) => (s.origin === 'claunes' && s.status !== 'done' && s.parentSessionId ? [s.parentSessionId] : [])))
+    const isOpen = (s: SessionSummary): boolean => s.origin === 'claunes' && (s.status !== 'done' || withOpenChild.has(s.id))
+    const active = ordered.filter(isOpen)
+    const finished = ordered.filter((s) => !isOpen(s))
     const stored = project?.lastProfileId ?? null
     const candidate = stored ?? ordered.find((s) => s.origin === 'claunes' && s.profileId !== '')?.profileId ?? null
     const pin = project?.defaultProfileId ?? null

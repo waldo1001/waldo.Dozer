@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Profile, SessionSummary, Space } from '../../../shared/contracts'
+import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
-import { statusBadge } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
+import { headToggle } from './headToggle'
+import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
@@ -108,12 +110,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
           </div>
         )}
       </div>
-      {space.active.map((s) => (
-        <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={`${s.status}${s.unread ? ' (unread)' : ''}`}>
-          <span className="tr-badge">{statusBadge(s.status)}</span>
-          <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-        </button>
-      ))}
+      <NestedRows active={space.active} activeId={activeId} onSelectSession={selectSession} onSelectHistory={(sessionId) => select({ kind: 'history', sessionId })} onContextMenu={rowMenu.open} />
       {expanded && space.historyCount > 0 && (
         <>
           <div className="sp-done-label">Done ({space.historyCount})</div>
@@ -174,13 +171,18 @@ export function SpacesSection(): React.JSX.Element {
     }
   }, [menuFor])
 
+  const toggle = headToggle({ folded: collapsedSections.has('spaces'), filtered: filter !== null, query, showAll, more, collapsible })
+
   return (
     <nav className="sp-section" aria-label="Spaces">
-      <div className="section-head">
+      <div className="section-head sp-sticky-head">
         <SectionToggle id="spaces" label="Spaces" />
-        <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
-          <ActionIcon kind="session" />
-        </button>
+        <span className="sp-head-actions">
+          <SpacesHeadToggle toggle={toggle} onToggle={setShowAll} />
+          <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
+            <ActionIcon kind="session" />
+          </button>
+        </span>
       </div>
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
@@ -206,16 +208,6 @@ export function SpacesSection(): React.JSX.Element {
               onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
             />
           ))}
-          {more > 0 && (
-            <button className="sp-link" onClick={() => setShowAll(true)}>
-              Show all ({more} more)
-            </button>
-          )}
-          {filter === null && showAll && query.trim() === '' && collapsible && (
-            <button className="sp-link" onClick={() => setShowAll(false)}>
-              Show fewer
-            </button>
-          )}
           {spacesLoaded && shown.length === 0 && (
             <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}

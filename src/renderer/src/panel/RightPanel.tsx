@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clampPanelWidth, loadPanelState, mergeBroadcast, PANEL_TABS, panelKeyToggles, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
+import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
 
 const PANEL_EVENT = 'claunes:panel-state'
@@ -99,12 +100,14 @@ interface RightPanelProps {
   terminal?: React.ReactNode
   /** Slice 45b (B16, P6): the tabs on offer, default all. One tab draws no tab row; the shown tab is `state.tab` if listed, else the first, and the saved tab is never written. */
   tabs?: readonly PanelTab[]
+  /** Slice 60a: the Tasks block, pinned between the tab body and the usage block; absent in a chat. */
+  tasks?: React.ReactNode
   /** Slice 33: the usage block, pinned under the tab body. */
   usage?: React.ReactNode
 }
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
-export function RightPanel({ controller, overview, files, terminal, usage, tabs = PANEL_TABS }: RightPanelProps): React.JSX.Element {
+export function RightPanel({ controller, overview, files, terminal, tasks, usage, tabs = PANEL_TABS }: RightPanelProps): React.JSX.Element {
   const { state, setWidth, setTab } = controller
   const widthRef = useRef(state.width)
   widthRef.current = state.width
@@ -129,6 +132,7 @@ export function RightPanel({ controller, overview, files, terminal, usage, tabs 
 
   return (
     <aside className="panel" style={{ width: state.width }} aria-label="Panel">
+      <ThemeBackdrop place="panel" />
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
       {tabs.length > 1 && (
         <div className="panel-tabs" role="tablist">
@@ -148,6 +152,7 @@ export function RightPanel({ controller, overview, files, terminal, usage, tabs 
         )}
         {shown === 'terminal' && <div className="panel-pane">{terminal}</div>}
       </div>
+      {tasks}
       {usage}
     </aside>
   )

@@ -132,10 +132,25 @@ describe('motion.css stacking (slice 37c FIX 1)', () => {
 describe('where the backdrop mounts (slice 37c B17)', () => {
   const read = (...parts: string[]): string => readFileSync(join(SRC, ...parts), 'utf8')
 
-  it('14. MessageList mounts it inside the view.items.length === 0 condition, and not otherwise', () => {
+  it('14. MessageList mounts it once, beside the scroller (not in it): empty strength without messages, chat strength with them (212 revised)', () => {
     const src = read('chat', 'MessageList.tsx')
-    expect(src).toMatch(/view\.items\.length === 0 &&[^\n]*<ThemeBackdrop place="empty" \/>/)
+    expect(src).toMatch(/<div className="chat-scroll-host">\s*<ThemeBackdrop place=\{view\.items\.length === 0 \? 'empty' : 'chat'\} \/>\s*<div\s+className="chat-scroll"/)
     expect(src.match(/<ThemeBackdrop/g)).toHaveLength(1)
+  })
+
+  it('14b. the rain and the aurora run at 30 % everywhere except the sidebar, which runs at 25 % (decision 580)', () => {
+    const motion = read('theme', 'motion.css')
+    expect(motion).toMatch(/\.theme-backdrop canvas\s*\{\s*opacity:\s*0\.3;\s*\}/)
+    expect(motion).toMatch(/\.theme-backdrop\[data-place='sidebar'\] canvas\s*\{\s*opacity:\s*0\.25;\s*\}/)
+    expect(motion).not.toMatch(/data-place='(empty|chat|panel)'\] canvas/)
+    const aurora = read('theme', 'backdrops', 'aurora.css')
+    expect(aurora).toMatch(/\.theme-backdrop \.theme-aurora\s*\{\s*opacity:\s*0\.3;/)
+    expect(aurora).toMatch(/\.theme-backdrop\[data-place='sidebar'\] \.theme-aurora\s*\{\s*opacity:\s*0\.25;/)
+  })
+
+  it('14c. the right panel mounts it as its first child; its other children except the resize edge sit above it (decision 579)', () => {
+    expect(read('panel', 'RightPanel.tsx')).toMatch(/<aside className="panel"[^>]*>\s*<ThemeBackdrop place="panel" \/>/)
+    expect(read('theme', 'motion.css')).toMatch(/\.panel > :not\(\.theme-backdrop\):not\(\.panel-edge\)\s*\{\s*position:\s*relative;\s*\}/)
   })
 
   it('15. Layout, Home and SpaceWorkspace mount it with their places', () => {

@@ -56,6 +56,12 @@ export function resetText(resetsAt: string | null, nowMs: number): string | null
   return `Resets in ${m}m`
 }
 
+/** Slice 60 B16: the reset line under a ring, without "Resets in ". */
+export function shortResetText(resetsAt: string | null, nowMs: number): string | null {
+  const text = resetText(resetsAt, nowMs)
+  return text === null ? null : text.replace(/^Resets in /, '')
+}
+
 export function resetTitle(resetsAt: string | null, locale?: string, timeZone?: string): string | undefined {
   if (resetsAt === null) return undefined
   return new Date(resetsAt).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone })
@@ -75,6 +81,23 @@ export function usageRows(usage: AccountUsage, nowMs: number): UsageRow[] {
       tone: usageTone(w.percent)
     }
   })
+}
+
+/** Slice 60 B17: the ring tooltip. The status words live only here (P18). */
+export function ringTitle(window: UsageWindow, locale?: string, timeZone?: string): string {
+  const word = statusWord(window.percent)
+  const pct = `${displayPercent(window.percent)}%`
+  const base = `${usageLabel(window)}: ${word === null ? pct : `${word} · ${pct}`}`
+  return window.resetsAt === null ? base : `${base}, resets ${resetTitle(window.resetsAt, locale, timeZone)}`
+}
+
+/** Slice 60 B18: ring geometry. */
+export const RING_RADIUS = 20
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
+export function ringDash(fill: number): string {
+  const round = (n: number): number => Math.round(n * 100) / 100
+  return `${round((fill / 100) * RING_CIRCUMFERENCE)} ${round(RING_CIRCUMFERENCE)}`
 }
 
 export function highestWindow(usage: AccountUsage): UsageWindow | null {

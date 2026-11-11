@@ -15,8 +15,28 @@ function timeOf(task: TaskView): string {
  * Slice 17c, T6. No `api` import, so a test can render it. The main part is a button only when the task has a `toolUseId` (T9: otherwise there is
  * no card to go to); Stop is a sibling of it, never inside.
  */
-export function TaskRow({ task, depth, note, onJump, onStop }: { task: TaskView; depth: number; note: string | null; onJump: () => void; onStop: () => void }): React.JSX.Element {
-  const meta = taskMetaParts(task)
+export function TaskRow({
+  task,
+  depth,
+  note,
+  onJump,
+  onStop,
+  caret,
+  onToggle,
+  extraMeta
+}: {
+  task: TaskView
+  depth: number
+  note: string | null
+  onJump: () => void
+  onStop: () => void
+  /** Slice 60a B11: a task with subtasks gets a caret button of its own; the others a spacer of the same width. */
+  caret: 'none' | 'collapsed' | 'expanded'
+  onToggle: () => void
+  /** Parts appended to the meta line (the counts of a collapsed row). */
+  extraMeta: string[]
+}): React.JSX.Element {
+  const meta = [...taskMetaParts(task), ...extraMeta]
   const body = (
     <>
       <span className="task-desc">
@@ -36,6 +56,13 @@ export function TaskRow({ task, depth, note, onJump, onStop }: { task: TaskView;
   return (
     <div className={`task-row ${task.state}`} data-task-id={task.id} style={{ paddingLeft: `${indentPx(depth)}px` }}>
       <div className="task-line">
+        {caret === 'none' ? (
+          <span className="task-caret-spacer" aria-hidden />
+        ) : (
+          <button type="button" className="task-caret" aria-expanded={caret === 'expanded'} aria-label="Toggle subtasks" onClick={onToggle}>
+            {caret === 'expanded' ? '▾' : '▸'}
+          </button>
+        )}
         {task.toolUseId !== null ? (
           <button className="task-row-main" type="button" data-tool-use-id={task.toolUseId} onClick={onJump}>
             {body}

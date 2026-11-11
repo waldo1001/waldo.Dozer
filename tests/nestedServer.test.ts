@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { LINK_SERVER, NEST_TOOL, linkHandlersOf, linkServer } from '../src/main/sessionLinks/server'
+import type { LinkResult, LinkService } from '../src/main/sessionLinks/service'
+
+function fakeService() {
+  const calls: Array<{ reader: string; input: unknown; signal?: AbortSignal }> = []
+  const service = {
+    start: async (reader: string, input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
+      calls.push({ reader, input, signal })
+      return { text: 'started', isError: false }
+    }
+  } as unknown as LinkService
+  return { service, calls }
+}
+
+describe('start_session on the link server (slice 62, B2-B4)', () => {
+  it('names the tool', () => {
+    expect(NEST_TOOL).toBe('mcp__claunes-links__start_session')
+    expect(NEST_TOOL).toBe(`mcp__${LINK_SERVER}__start_session`)
+  })
+
+  it('with nest: true the start handler calls service.start with the reader of the build, whatever the input holds', async () => {
+    const { service, calls } = fakeService()
+    const handlers = linkHandlersOf(linkServer(service, 'p', { nest: true }))!
+    expect(handlers.start).toBeTypeOf('function')
+    const signal = new AbortController().signal
+    const out = await handlers.start!({ title: 'T', prompt: 'P', readerId: 'other', reader: 'other', parentId: 'other' }, signal)
+    expect(out).toEqual({ text: 'started', isError: false })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.reader).toBe('p')
+    expect(calls[0]!.input).toMatchObject({ title: 'T', prompt: 'P' })
+    expect(calls[0]!.signal).toBe(signal)
+  })
+
+  it('with nest: false and with no options there is no start handler', () => {
+    const { service } = fakeService()
+    expect(linkHandlersOf(linkServer(service, 'p', { nest: false }))!.start).toBeUndefined()
+    expect(linkHandlersOf(linkServer(service, 'p'))!.start).toBeUndefined()
+  })
+
+  it('the server instruction and the tool list carry the new sentence only with nest', () => {
+    const { service } = fakeService()
+    const instance = (opts?: { nest: boolean }) => (linkServer(service, 'p', opts) as unknown as { instance: { _registeredTools: Record<string, { description?: string }> } }).instance
+    const withNest = instance({ nest: true })._registeredTools
+    expect(Object.keys(withNest).sort()).toEqual(['read_session', 'start_session', 'wait_for_session'])
+    expect(withNest['start_session']!.description).toBe(
+      'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user approves it first. Returns its link at once; you get a message when that task ends.'
+    )
+    expect(Object.keys(instance({ nest: false })._registeredTools).sort()).toEqual(['read_session', 'wait_for_session'])
+  })
+
+  it('the instruction is the same exact text for every launch', () => {
+    const { service } = fakeService()
+    const text = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
+    for (const opts of [{ nest: true }, { nest: false }, undefined]) {
+      const server = (linkServer(service, 'p', opts) as unknown as { instance: { server: { _instructions?: string } } }).instance.server
+      expect(server._instructions).toBe(text)
+    }
+  })
+})

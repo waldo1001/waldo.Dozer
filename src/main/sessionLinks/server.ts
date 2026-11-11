@@ -6,19 +6,25 @@ import type { LinkResult, LinkService } from './service'
 
 export const LINK_SERVER = 'claunes-links'
 export const LINK_TOOLS = ['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'] as const
+/** Slice 62 (B2): the third tool, only on the server of a session that may start nested sessions. */
+export const NEST_TOOL = 'mcp__claunes-links__start_session'
 
 /** Holds a 10 minute wait (WAIT_MAX_MS) with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
 const SERVER_TIMEOUT_MS = 660_000
 
-const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only."
+const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
 const READ_DESCRIPTION =
   "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
 const WAIT_DESCRIPTION =
   'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
+const START_DESCRIPTION =
+  'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user approves it first. Returns its link at once; you get a message when that task ends.'
 
 export interface LinkHandlers {
   read(input: unknown): Promise<LinkResult>
   wait(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 62: only on a server built with `nest: true`. */
+  start?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
 }
 
 const handlersByConfig = new WeakMap<object, LinkHandlers>()
@@ -28,12 +34,16 @@ const cursor = z.number().int().nonnegative().optional()
 const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, text: result.text }], ...(result.isError ? { isError: true } : {}) })
 
 /** The reader id is fixed here, when the server is built; no tool input can change it. */
-export function linkServer(service: LinkService, readerId: string): McpSdkServerConfigWithInstance {
+export function linkServer(service: LinkService, readerId: string, opts: { nest: boolean } = { nest: false }): McpSdkServerConfigWithInstance {
   const read = (input: unknown): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
     return service.read(readerId, { link, before, after, entry })
   }
   const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => service.wait(readerId, { link: (input as { link: string }).link }, signal)
+  const start = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
+    const { title, prompt } = input as { title: string; prompt: string }
+    return service.start(readerId, { title, prompt }, signal)
+  }
   const config = createSdkMcpServer({
     name: LINK_SERVER,
     timeout: SERVER_TIMEOUT_MS,
@@ -46,10 +56,17 @@ export function linkServer(service: LinkService, readerId: string): McpSdkServer
       tool('wait_for_session', WAIT_DESCRIPTION, { link: z.string() }, async (args, extra) => asContent(await wait(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
         annotations: { readOnlyHint: true },
         searchHint: 'claunes session link read another session'
-      })
+      }),
+      ...(opts.nest
+        ? [
+            tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
+              searchHint: 'claunes nested session start child session'
+            })
+          ]
+        : [])
     ]
   })
-  handlersByConfig.set(config, { read, wait })
+  handlersByConfig.set(config, { read, wait, ...(opts.nest ? { start } : {}) })
   return config
 }
 

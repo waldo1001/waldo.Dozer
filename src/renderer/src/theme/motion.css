@@ -7,8 +7,20 @@
 /* The hosts of a backdrop. The clip goes on the backdrop, never on .sidebar: its menus reach outside it. */
 .sidebar,
 .home,
-.chat-scroll {
+.chat-scroll,
+.panel {
   position: relative;
+}
+/* The chat's host: the backdrop sits beside the scroller, not in it, so the rain stays put while messages scroll. */
+.chat-scroll-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-scroll-host > .chat-scroll {
+  flex: 1;
 }
 .theme-backdrop-host {
   position: relative;
@@ -30,6 +42,10 @@
 .chat-scroll > :not(.theme-backdrop) {
   position: relative;
 }
+/* The right panel (decision 579): the same, except its resize edge, which stays absolute. */
+.panel > :not(.theme-backdrop):not(.panel-edge) {
+  position: relative;
+}
 
 .theme-backdrop {
   position: absolute;
@@ -42,11 +58,12 @@
   width: 100%;
   height: 100%;
 }
-.theme-backdrop[data-place='sidebar'] canvas {
-  opacity: 0.18;
+/* Decision 580: 30 % in empty places, a running chat and the right panel; 25 % in the sidebar. */
+.theme-backdrop canvas {
+  opacity: 0.3;
 }
-.theme-backdrop[data-place='empty'] canvas {
-  opacity: 0.35;
+.theme-backdrop[data-place='sidebar'] canvas {
+  opacity: 0.25;
 }
 
 /* Terminal from tomorrow: a faint grid, 48 px, drifting one cell in 40 s. */

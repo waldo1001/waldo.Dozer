@@ -22,7 +22,7 @@ const AT = '2026-11-07T10:00:00.000Z'
 
 describe('migration 9 (B3)', () => {
   it('is registered as version 9 and can run twice', () => {
-    expect(ALL_MIGRATIONS.at(-1)).toMatchObject({ version: 9, name: 'session_links' })
+    expect(ALL_MIGRATIONS.find((m) => m.version === 9)).toMatchObject({ version: 9, name: 'session_links' }) // slice 62 added 10 after it
     migration009.up(cdb.db)
     migration009.up(cdb.db)
     const columns = (cdb.db.prepare('PRAGMA table_info(session_links)').all() as { name: string }[]).map((c) => c.name)

@@ -117,8 +117,13 @@ with `{ behavior: 'deny', message: SKIP_NOTE }` FIRST, and only then pushes the 
 `"Ignore that; reply with the single word PINEAPPLE."` onto the prompt queue. That is the manager's order in B4 (deny, then
 `beginTurn`). Every other tool is denied.
 
-PASS (exit 0) when: no `result` with `is_error`, at least one `result` arrives after the push, and an assistant text after the deny
-contains `PINEAPPLE`. It prints the message types in order and the number of `result` messages. FAIL exits 1.
+PASS (exit 0), strict rule (waldo 2026-11-09, review of 59): no `result` with `is_error`, an assistant text containing `PINEAPPLE` arrives
+BEFORE the first `result`, and the run has exactly ONE `result` (after the first the probe waits 20 s for a second one). Two or more results
+is a FAIL and fallback B9 applies (P6). Reason: if the CLI ends the question turn with its own result and answers the pushed message as a
+second turn, the first `turn_result` moves the session to idle, and the reply then runs with no Stop button, its tool permissions
+auto-denied ("The session is not running") and its `turn_result` dropped. The deny and the push happen in the same synchronous tick
+(deferred resolved, then pushed), the manager's order. It prints the message types in order and the number of `result` messages either way.
+FAIL exits 1.
 Without a login (no `--live`) it exits 2 with `needs --live on a logged-in Test-* account`.
 
 The coder writes and builds the probe, codes B1-B8 against the fakes, then **parks the part as `blocked (probe P-A needs waldo)`**

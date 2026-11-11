@@ -6,7 +6,7 @@ import { argvExposure, secretsInArgv } from '../src/main/setups/argv'
 import { sessionSetupContent, sessionSetupOptions, type SetupContentInput } from '../src/main/setups/options'
 import { createRunFiles } from '../src/main/setups/runFiles'
 import type { SharedItem } from '../src/shared/contracts'
-import { LINK_SERVER, LINK_TOOLS, linkServer } from '../src/main/sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkServer } from '../src/main/sessionLinks/server'
 import type { LinkService } from '../src/main/sessionLinks/service'
 
 // Decision 80: no secret of a session's setup may become a command-line argument of the claude process.
@@ -208,6 +208,19 @@ describe('the session link server (slice 48, decision 80)', () => {
     expect(secretsInArgv(withLinks, SECRETS)).toEqual([])
     const args = argvExposure(withLinks)
     expect(args).toContain(`--allowedTools=${LINK_TOOLS.join(',')}`)
+    const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
+    expect(mcp ?? '').not.toContain(LINK_SERVER)
+    expect(args.join(' ')).not.toContain('reader-1')
+  })
+})
+
+describe('the nesting server (slice 62, decision 80)', () => {
+  it('start_session adds no secret, no unclassified option and no server to the command line', () => {
+    const { options } = deliver()
+    const withNest = { ...options, mcpServers: { ...(options.mcpServers ?? {}), [LINK_SERVER]: linkServer({} as LinkService, 'reader-1', { nest: true }) }, allowedTools: [...LINK_TOOLS, NEST_TOOL] }
+    expect(secretsInArgv(withNest, SECRETS)).toEqual([])
+    const args = argvExposure(withNest)
+    expect(args).toContain(`--allowedTools=${[...LINK_TOOLS, NEST_TOOL].join(',')}`)
     const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
     expect(mcp ?? '').not.toContain(LINK_SERVER)
     expect(args.join(' ')).not.toContain('reader-1')
