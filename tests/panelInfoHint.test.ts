@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { needsAuthHint } from '../src/renderer/src/accounts/extensions'
-import { CLAUDE_AI_CONNECTORS_URL, claudeAiHint, connectorHint, isClaudeAiLogin } from '../src/renderer/src/panel/overview/ConnectorsModel'
+import { CLAUDE_AI_CONNECTORS_URL, claudeAiHint, connectorHint, isClaudeAiLogin, NEEDS_AUTH_FALLBACK } from '../src/renderer/src/panel/overview/ConnectorsModel'
 import type { ConnectorView } from '../src/shared/contracts'
 
 const row = (over: Partial<ConnectorView>): ConnectorView => ({ name: 'srv', state: 'needs-auth', source: null, tools: [], error: null, ...over })
@@ -39,7 +39,9 @@ describe('claude.ai connector login', () => {
     expect(claudeAiHint(null)).toContain("this profile's account")
     expect(claudeAiHint('x')).not.toContain('~/.claude')
   })
-  it('the claude.ai hint does not need a config dir', () => {
+  it('the claude.ai hint does not need a config dir; any other source without one gets the fixed text, never commands', () => {
     expect(connectorHint(row({ source: 'claudeai' }), null, null)).toBe(claudeAiHint(null))
+    expect(connectorHint(row({ source: 'this account' }), null)).toBe(NEEDS_AUTH_FALLBACK)
+    expect(connectorHint(row({ source: 'user' }), null)).toBe(NEEDS_AUTH_FALLBACK)
   })
 })
