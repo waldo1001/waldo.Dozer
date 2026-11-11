@@ -83,6 +83,8 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
         <dd>{MODE_LABELS[profile.defaultPermissionMode]}</dd>
         <dt>Telemetry</dt>
         <dd>{profile.telemetryEnabled ? 'As configured in settings' : 'Off for sessions of this profile'}</dd>
+        <dt>Claude in Chrome</dt>
+        <dd>{profile.chromeEnabled ? 'On for sessions of this profile' : 'Off'}</dd>
       </dl>
     </section>
   )
