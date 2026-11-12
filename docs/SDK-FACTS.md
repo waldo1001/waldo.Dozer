@@ -742,3 +742,9 @@ in the bullets below and in the last one.
   system prompt of a session has a section "MCP Server Instructions" with "## claunes-links" and the `INSTRUCTIONS` text of `src/main/sessionLinks/server.ts` word
   for word. Slice 64 uses that channel, per launch, to tell a session without Chrome tools that Chrome is off and where to turn it on; `systemPrompt` stays unset. The CLI records the
   system prompt per conversation (`snapshot`, `sdk.d.ts:2468-2489`), so a resumed conversation keeps the note it started with until it is compacted.
+- **M2 in the installed app (0.7.16, 2026-11-12, waldo).** Approval cards for Chrome tools, by permission mode: in **Ask** (`default`)
+  `mcp__claude-in-chrome__tabs_context_mcp`, the first call of a navigate task, raised a Claunes card ("Claude in Chrome action",
+  Allow once / Allow for this session / Deny), so it reaches `canUseTool`. `mcp__claude-in-chrome__list_connected_browsers` ran without a
+  card in Ask, Accept edits and Auto (three sessions, no saved allow rule in any settings file or the account's `.claude.json`): the CLI
+  lets that call through without asking. In **Auto** the CLI's classifier also let `tabs_context_mcp` through without a card. This settles
+  the open point of decision 617: no follow-up slice is needed; the 1-of-2 result of M1 matches a call the CLI does not ask about.
