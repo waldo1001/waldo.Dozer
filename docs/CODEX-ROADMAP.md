@@ -15,7 +15,7 @@ sessions do, and pictures. Plan today: ChatGPT Go; Plus if Go turns out not to b
 |---|---|---|---|
 | 1 | Foundation: pinned binary and probe | **slice 65**, written | nothing |
 | 2 | Codex accounts and login | **slice 66**, written | 65, M1 |
-| 3 | Codex sessions | not written | 2 |
+| 3 | Codex sessions | not written; waits for the session probe (**slice 67**) and its live run by waldo | 2, 67 |
 | 4 | Codex setup: MCP servers, instructions, skills, slash menu | not written | 3 |
 | 5 | Codex pictures and plain chat | not written | 3 |
 | 6 | Codex usage and right panel | not written | 3 |
