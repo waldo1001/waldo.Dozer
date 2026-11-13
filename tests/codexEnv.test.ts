@@ -86,6 +86,10 @@ describe('assertCodexHome', () => {
     expect(() => assertCodexHome(join(home, sub), [home])).toThrow(/is not a Claunes Codex home/)
   })
 
+  it('refuses the filesystem root, which contains every home', () => {
+    expect(() => assertCodexHome('/', [home])).toThrow(/is not a Claunes Codex home/)
+  })
+
   it('accepts a Claunes account folder and a sibling with a similar name', () => {
     expect(() => assertCodexHome(join(home, '.claunes', 'accounts', 'a', 'codex'), [home])).not.toThrow()
     expect(() => assertCodexHome(join(home, '.codex2'), [home])).not.toThrow()

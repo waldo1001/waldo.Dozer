@@ -25,7 +25,7 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
 test -x "$CODEX"
 WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-package.json').version")
-GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version)
+GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version) || GOT_CODEX=""
 echo "bundled Codex: $GOT_CODEX (pinned $WANT_CODEX)"
 case "$GOT_CODEX" in *"$WANT_CODEX"*) ;; *) echo "signed Codex binary does not run or is not $WANT_CODEX"; exit 1 ;; esac
 rm -f "$ZIP"

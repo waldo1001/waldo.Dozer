@@ -68,7 +68,8 @@ export function assertCodexHome(codexHome: string, homes: string[], realpath: (p
     for (const name of PROTECTED) {
       const realFolder = resolveDeep(join(home, name), realpath)
       const real = realFolder.toLowerCase()
-      const overlaps = candidate === real || candidate.startsWith(real + sep) || real.startsWith(candidate + sep)
+      const overlaps =
+        candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
       if (overlaps) throw new Error(`Refusing to run Codex on ${codexHome}: ${realFolder} is not a Claunes Codex home`)
     }
   }
