@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { SESSION_CHECK_IDS, describeItem, describeTurn, parseOnly, redPng } from '../scripts/probe-codex-sessions'
+import { SESSION_CHECK_IDS, describeItem, describeTurn, parseOnly, redPng, turnNotes, turnRequests } from '../scripts/probe-codex-sessions'
 
 const USAGE = 'usage: --only takes ids S-1 to S-15, comma separated'
 
@@ -79,5 +79,40 @@ describe('probe-codex-sessions: redPng', () => {
     const raw = inflateSync((chunks[1] as { data: Buffer }).data)
     const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: 16 }, () => Buffer.from([0xff, 0x00, 0x00])))])
     expect(raw.equals(Buffer.concat(Array.from({ length: 16 }, () => row)))).toBe(true)
+  })
+})
+
+describe('probe-codex-sessions: a turn sees only its own notes and requests', () => {
+  const note = (method: string, threadId: string, turnId: string, extra: Record<string, unknown> = {}): { method: string; params: unknown } => ({ method, params: { threadId, turnId, turn: { id: turnId, status: 'completed' }, ...extra } })
+  const all = [
+    note('turn/started', 'T', 'U1'),
+    note('item/completed', 'T', 'U1', { item: { type: 'agentMessage', text: 'one' } }),
+    note('turn/completed', 'T', 'U1'),
+    note('turn/started', 'T', 'U2'),
+    note('item/completed', 'T', 'U2', { item: { type: 'agentMessage', text: 'two' } }),
+    note('turn/completed', 'T', 'U2'),
+    note('turn/started', 'OTHER', 'X1')
+  ]
+
+  it('turnNotes stops after the turn/completed of its own turn, so a later turn on the same server is not counted', () => {
+    const first = turnNotes(all, 0, 'T', 'U1')
+    expect(first.map((n) => n.method)).toEqual(['turn/started', 'item/completed', 'turn/completed'])
+    expect(turnNotes(all, 3, 'T', 'U2')).toHaveLength(3)
+  })
+
+  it('turnNotes drops notes of another thread and, without a turn/completed, stops at the end mark', () => {
+    const noisy = [all[0], note('item/completed', 'OTHER', 'X1'), all[1], all[3]] as typeof all
+    expect(turnNotes(noisy, 0, 'T', 'U1', 3).map((n) => n.method)).toEqual(['turn/started', 'item/completed'])
+  })
+
+  it('turnRequests keeps the requests of its own thread and turn only', () => {
+    const requests = [
+      { method: 'item/fileChange/requestApproval', params: { threadId: 'T', turnId: 'U1' } },
+      { method: 'item/fileChange/requestApproval', params: { threadId: 'T', turnId: 'U2' } },
+      { method: 'item/commandExecution/requestApproval', params: { threadId: 'OTHER', turnId: 'U1' } }
+    ]
+    expect(turnRequests(requests, 0, 'T', 'U1')).toHaveLength(1)
+    expect(turnRequests(requests, 1, 'T', 'U2')).toHaveLength(1)
+    expect(turnRequests(requests, 0, 'T', 'U1', 0)).toHaveLength(0)
   })
 })

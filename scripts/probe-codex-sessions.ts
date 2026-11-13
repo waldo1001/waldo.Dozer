@@ -94,6 +94,34 @@ export function describeTurn(
   return lines
 }
 
+type Note = { method: string; params: unknown }
+const isOther = (params: Obj, threadId: string, turnId: string): boolean => {
+  const thread = str(params['threadId'])
+  if (thread !== '' && thread !== threadId) return true
+  const turn = str(params['turnId']) || str(obj(params['turn'])['id'])
+  return turn !== '' && turnId !== '' && turn !== turnId
+}
+
+/**
+ * The notifications of one turn: from `from` up to `to` (default: all that came), only those of its thread and turn, ending with its
+ * own `turn/completed`. A later turn on the same server is not counted (the report of an earlier turn must not include it).
+ */
+export function turnNotes<T extends Note>(notes: ReadonlyArray<T>, from: number, threadId: string, turnId: string, to = notes.length): T[] {
+  const out: T[] = []
+  for (let i = from; i < Math.min(to, notes.length); i++) {
+    const n = notes[i] as T
+    if (isOther(obj(n.params), threadId, turnId)) continue
+    out.push(n)
+    if (n.method === 'turn/completed') break
+  }
+  return out
+}
+
+/** The server requests of one turn: from `from` up to `to`, only those of its thread and turn. */
+export function turnRequests<T extends Note>(requests: ReadonlyArray<T>, from: number, threadId: string, turnId: string, to = requests.length): T[] {
+  return requests.slice(from, to).filter((r) => !isOther(obj(r.params), threadId, turnId))
+}
+
 const CRC_TABLE = ((): Uint32Array => {
   const table = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -191,9 +219,10 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
   const selected = (id: SessionCheckId): boolean => ctx.only === null || ctx.only.includes(id)
 
   // One answer per check (B4): only accept, acceptForSession, decline and cancel are ever sent; everything else is declined by an error.
-  let answer: ApprovalAnswer | undefined
-  const onRequest = async (method: string, _params: Obj): Promise<unknown> => {
-    if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') return { decision: answer ?? 'decline' }
+  // The answer belongs to the thread (a request names its thread), not to "the current check", so a late request is never answered by the next check.
+  const answers = new Map<string, ApprovalAnswer>()
+  const onRequest = async (method: string, params: Obj): Promise<unknown> => {
+    if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') return { decision: answers.get(str(params['threadId'])) ?? 'decline' }
     throw new Error(`the probe declines ${method}`)
   }
 
@@ -223,9 +252,11 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       mkdirSync(dir, { recursive: true })
       return dir
     }
-    const newThread = async (cwd: string, extra: Obj = {}): Promise<string> => {
+    const newThread = async (cwd: string, answer?: ApprovalAnswer, extra: Obj = {}): Promise<string> => {
       const result = obj(await s.peer.request('thread/start', { cwd, sandbox: 'workspace-write', approvalPolicy: 'on-request', ...extra }))
-      return str(obj(result['thread'])['id'])
+      const id = str(obj(result['thread'])['id'])
+      if (answer) answers.set(id, answer)
+      return id
     }
     const text = (t: string): Obj[] => [{ type: 'text', text: t }]
 
@@ -246,19 +277,28 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       const reqMark = server.serverRequests.length
       const started = obj(await server.peer.request('turn/start', { threadId, input, ...extra }, { timeoutMs: REQUEST_MS }))
       const turnId = str(obj(started['turn'])['id'])
+      // Frozen when wait() returns: what comes later (the next turn, a late request) is not this turn's.
+      let endNote: number | undefined
+      let endReq: number | undefined
+      const notes = (): Array<{ method: string; params: unknown; at: number }> => turnNotes(server.notes, noteMark, threadId, turnId, endNote)
       const turn: Turn = {
         threadId,
         turnId,
         noteMark,
         reqMark,
-        wait: (ms) => server.waitFor('turn/completed', (p) => turnId === '' || str(obj(p['turn'])['id']) === '' || str(obj(p['turn'])['id']) === turnId, ms, noteMark),
-        notes: () => server.notes.slice(noteMark),
+        wait: async (ms) => {
+          const finished = await server.waitFor('turn/completed', (p) => (str(obj(p['turn'])['id']) === '' || turnId === '' || str(obj(p['turn'])['id']) === turnId) && (str(p['threadId']) === '' || str(p['threadId']) === threadId), ms, noteMark)
+          endNote = server.notes.length
+          endReq = server.serverRequests.length
+          return finished
+        },
+        notes,
         requests: () => {
-          const resolved = server.notes.slice(noteMark).filter((n) => n.method === 'serverRequest/resolved').length
-          return server.serverRequests.slice(reqMark).map((r, i) => ({ ...r, resolved: resolved > i }))
+          const resolved = notes().filter((n) => n.method === 'serverRequest/resolved').length
+          return turnRequests(server.serverRequests, reqMark, threadId, turnId, endReq).map((r, i) => ({ ...r, resolved: resolved > i }))
         },
         status: () => {
-          const done = server.notes.slice(noteMark).find((n) => n.method === 'turn/completed')
+          const done = notes().find((n) => n.method === 'turn/completed')
           return done ? str(obj(obj(done.params)['turn'])['status']) : 'no turn/completed in time'
         }
       }
@@ -291,13 +331,12 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-1': {
         title: 'turn, thread/name/updated, thread/name/set',
         run: async (dir) => {
-          answer = undefined
           s1Thread = await newThread(dir)
           const turn = await runTurn(s1Thread, text('Reply with the single word NAME-PROBE.'), TURN_MS)
           const auto = await s.waitFor('thread/name/updated', () => true, 30_000, turn.noteMark)
           const mark = s.notes.length
           await s.peer.request('thread/name/set', { threadId: s1Thread, name: 'probe name' })
-          const set = await s.waitFor('thread/name/updated', () => true, 10_000, mark)
+          const set = await s.waitFor('thread/name/updated', () => true, REQUEST_MS, mark)
           const detail = `automatic thread/name/updated ${auto ? `yes, name length ${str(auto['threadName'] ?? auto['name']).length}` : 'no'}; after thread/name/set ${set ? `yes, name "${short(str(set['threadName'] ?? set['name']), 40)}"` : 'no'}`
           return { ok: done(turn), detail, lines: report(turn) }
         }
@@ -305,16 +344,14 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-2': {
         title: 'default mode: create a file (workspace-write, on-request)',
         run: async (dir) => {
-          answer = 'accept'
-          const turn = await runTurn(await newThread(dir), text('Create a file named a.txt containing the word alpha in the current folder.'), TURN_MS)
+          const turn = await runTurn(await newThread(dir, 'accept'), text('Create a file named a.txt containing the word alpha in the current folder.'), TURN_MS)
           return { ok: done(turn), detail: `approval requests ${approvals(turn)}; a.txt exists ${exists(dir, 'a.txt')}`, lines: report(turn) }
         }
       },
       'S-3': {
         title: 'network command, accepted',
         run: async (dir) => {
-          answer = 'accept'
-          const turn = await runTurn(await newThread(dir), text(S3_PROMPT), TURN_MS)
+          const turn = await runTurn(await newThread(dir, 'accept'), text(S3_PROMPT), TURN_MS)
           const requests = turn.requests().filter((r) => r.method === 'item/commandExecution/requestApproval')
           const first = obj(requests[0]?.params)
           const exit = items(turn, 'commandExecution').map((i) => String(i['exitCode'])).join(',')
@@ -328,16 +365,14 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-4': {
         title: 'network command, declined',
         run: async (dir) => {
-          answer = 'decline'
-          const turn = await runTurn(await newThread(dir), text(S3_PROMPT), TURN_MS)
+          const turn = await runTurn(await newThread(dir, 'decline'), text(S3_PROMPT), TURN_MS)
           return { ok: done(turn), detail: `turn status ${turn.status()}; approval requests ${approvals(turn)}`, lines: report(turn) }
         }
       },
       'S-5': {
         title: 'read-only, acceptForSession, two turns',
         run: async (dir) => {
-          answer = 'acceptForSession'
-          const thread = await newThread(dir, { sandbox: 'read-only' })
+          const thread = await newThread(dir, 'acceptForSession', { sandbox: 'read-only' })
           const one = await runTurn(thread, text('Create a file named b.txt containing beta.'), TURN_MS)
           const two = await runTurn(thread, text('Now create c.txt containing gamma.'), TURN_MS)
           return {
@@ -350,16 +385,14 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-6': {
         title: 'read-only, cancel',
         run: async (dir) => {
-          answer = 'cancel'
-          const turn = await runTurn(await newThread(dir, { sandbox: 'read-only' }), text('Create a file named d.txt containing delta.'), TURN_MS)
+          const turn = await runTurn(await newThread(dir, 'cancel', { sandbox: 'read-only' }), text('Create a file named d.txt containing delta.'), TURN_MS)
           return { ok: done(turn), detail: `turn status ${turn.status()} (interrupted expected by the docs); d.txt exists ${exists(dir, 'd.txt')}`, lines: report(turn) }
         }
       },
       'S-7': {
         title: 'turn/interrupt during a turn',
         run: async (dir) => {
-          answer = 'accept'
-          const thread = await newThread(dir)
+          const thread = await newThread(dir, 'accept')
           const turn = await beginTurn(thread, text(slow))
           await duringTurn(turn)
           const t0 = Date.now()
@@ -376,8 +409,7 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-8': {
         title: 'turn/steer during a turn',
         run: async (dir) => {
-          answer = 'accept'
-          const thread = await newThread(dir)
+          const thread = await newThread(dir, 'accept')
           const turn = await beginTurn(thread, text(slow))
           await duringTurn(turn)
           let reply: string
@@ -399,7 +431,6 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-9': {
         title: 'thread/resume on a new server',
         run: async (dir) => {
-          answer = undefined
           const lines: string[] = []
           if (!s1Thread) {
             // S-1 did not run in this invocation: make the same thread here.
@@ -424,7 +455,6 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-10': {
         title: 'model per turn and what Codex reports back',
         run: async (dir) => {
-          answer = undefined
           if (models.length < 2 || !otherModel) return { ok: true, detail: 'skipped: only one model', lines: [] }
           const thread = await newThread(dir)
           const one = await runTurn(thread, text('Reply with the single word ONE.'), TURN_MS, { model: otherModel, effort: 'low' })
@@ -434,26 +464,29 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
             for (const n of turn.notes()) collect(n.params, n.method, out)
             return out
           }
-          let read: string[] = []
+          const read: string[][] = []
           try {
-            read = []
-            collect(await s.peer.request('thread/read', { threadId: thread, includeTurns: true }), 'thread/read', read)
+            const thread0 = obj(obj(await s.peer.request('thread/read', { threadId: thread, includeTurns: true }))['thread'])
+            arr(thread0['turns']).forEach((turn, i) => {
+              const out: string[] = []
+              collect(turn, `thread/read turn ${i + 1}`, out)
+              read.push(out)
+            })
           } catch (e) {
-            read = [`thread/read failed: ${errText(e)}`]
+            read.push([`thread/read failed: ${errText(e)}`])
           }
           return {
             ok: done(one) && done(two),
             detail: `turn 1 asked ${otherModel} / low; turn 2 asked nothing (default ${defaultModel ?? '?'})`,
-            lines: [`      turn 1 fields ${uniq(fields(one))}`, `      turn 2 fields ${uniq(fields(two))}`, `      thread/read fields ${uniq(read)}`]
+            lines: [`      turn 1 fields ${uniq(fields(one))}`, `      turn 2 fields ${uniq(fields(two))}`, ...read.map((r, i) => `      thread/read turn ${i + 1} fields ${uniq(r)}`)]
           }
         }
       },
       'S-11': {
         title: 'Plan mode (collaborationMode)',
         run: async (dir) => {
-          answer = 'decline'
           if (!defaultModel) return { ok: false, detail: 'no default model', lines: [] }
-          const turn = await runTurn(await newThread(dir), text('Plan how to add a README.md to this folder. Do not change any file.'), LONG_TURN_MS, {
+          const turn = await runTurn(await newThread(dir, 'decline'), text('Plan how to add a README.md to this folder. Do not change any file.'), LONG_TURN_MS, {
             collaborationMode: { mode: 'plan', settings: { model: defaultModel, reasoning_effort: null, developer_instructions: null } }
           })
           const notes = turn.notes()
@@ -468,9 +501,8 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-12': {
         title: 'MCP tool call (fx_echo)',
         run: async (dir) => {
-          answer = 'accept'
           const secret = randomBytes(16).toString('hex')
-          const thread = await newThread(dir, { config: { mcp_servers: { fx: { command: process.execPath, args: [ctx.fixture, ctx.fx], env: { FX_SECRET: secret } } } } })
+          const thread = await newThread(dir, 'accept', { config: { mcp_servers: { fx: { command: process.execPath, args: [ctx.fixture, ctx.fx], env: { FX_SECRET: secret } } } } })
           const turn = await runTurn(thread, text('Call the fx_echo tool with the text hello and tell me what it returned.'), TURN_MS)
           const call = items(turn, 'mcpToolCall')[0] ?? {}
           const hint: string[] = []
@@ -486,8 +518,7 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-13': {
         title: 'web search',
         run: async (dir) => {
-          answer = 'accept'
-          const turn = await runTurn(await newThread(dir), text('Search the web for the latest Node.js LTS version and answer in one line.'), LONG_TURN_MS)
+          const turn = await runTurn(await newThread(dir, 'accept'), text('Search the web for the latest Node.js LTS version and answer in one line.'), LONG_TURN_MS)
           const searches = items(turn, 'webSearch')
           return {
             ok: done(turn),
@@ -499,7 +530,6 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
       'S-14': {
         title: 'image input (localImage)',
         run: async (dir) => {
-          answer = undefined
           const file = join(dir, 'red.png')
           writeFileSync(file, redPng())
           const turn = await runTurn(await newThread(dir), [{ type: 'text', text: 'What colour is this image? One word.' }, { type: 'localImage', path: file }], TURN_MS)
