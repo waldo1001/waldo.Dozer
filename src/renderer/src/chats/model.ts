@@ -1,5 +1,6 @@
 import { isChatPath } from '../../../shared/chat'
 import type { Account, AccountId, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
+import { CODEX_TAG, isCodexAccount } from '../../../shared/provider'
 import { authStateOf, type SessionFilter } from '../shell/store'
 import { sessionAccountId } from '../spaces/sessionFilter'
 
@@ -49,7 +50,8 @@ const liveAccounts = (accounts: readonly Account[]): Account[] => accounts.filte
 
 /** B13: the requested account when live, else the account of the newest chat (by `startedAt`) when live, else the first by label; null with no account. */
 export function preselectAccount(accounts: readonly Account[], summaries: readonly SessionSummary[], chatFolder: string, requested?: AccountId): AccountId | null {
-  const live = liveAccounts(accounts)
+  // Slice 66 (B12.4): a Codex account cannot run a chat yet, so it is never preselected, requested or remembered.
+  const live = liveAccounts(accounts).filter((a) => !isCodexAccount(a))
   if (requested !== undefined && live.some((a) => a.id === requested)) return requested
   const newest = summaries
     .filter((s) => isChatPath(s.projectPath, chatFolder))
@@ -63,13 +65,16 @@ export interface DialogAccount {
   id: AccountId
   text: string
   needsLogin: boolean
+  /** Slice 66 (P11): a Codex account is listed and cannot be chosen. */
+  disabled: boolean
 }
 
 /** B13, P16: the options of the account select; the login state is the live status, else the stored one (`NewSessionDialog` rule). */
 export function dialogAccounts(accounts: readonly Account[], authByAccount: Record<AccountId, AccountStatus>): DialogAccount[] {
   return liveAccounts(accounts).map((a) => {
+    if (isCodexAccount(a)) return { id: a.id, text: `${a.label} · ${CODEX_TAG}`, needsLogin: false, disabled: true }
     const needsLogin = authStateOf(a, authByAccount) === 'needs_login'
-    return { id: a.id, text: needsLogin ? `${a.label} (needs login)` : a.label, needsLogin }
+    return { id: a.id, text: needsLogin ? `${a.label} (needs login)` : a.label, needsLogin, disabled: false }
   })
 }
 

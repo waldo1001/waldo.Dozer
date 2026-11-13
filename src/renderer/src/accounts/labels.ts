@@ -1,4 +1,5 @@
 import type { Account, AccountId, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
+import { CODEX_TAG, isCodexAccount } from '../../../shared/provider'
 import { busyForAccount } from '../../../main/profiles/busy'
 import { subscriptionLabel } from './summary'
 import { authStateOf } from '../shell/store'
@@ -14,10 +15,10 @@ export function accountOfProfile(profile: Pick<Profile, 'accountId'>, accounts: 
   return profile.accountId ? accounts.find((a) => a.id === profile.accountId && a.deletedAt === null) : undefined
 }
 
-/** The row text of the new-session dialog and Cmd+K (decision 62): "Profile · account label · plan". */
-export function profileRowLabel(profile: Pick<Profile, 'name'>, account: Pick<Account, 'label'> | undefined, status: AccountStatus | null | undefined): string {
+/** The row text of the new-session dialog and Cmd+K (decision 62): "Profile · account label · plan"; a Codex account adds `Codex` after the label (decision 645). */
+export function profileRowLabel(profile: Pick<Profile, 'name'>, account: Pick<Account, 'label' | 'provider'> | undefined, status: AccountStatus | null | undefined): string {
   if (!account) return `${profile.name} · no account`
-  return [profile.name, account.label, planOf(status)].filter((part): part is string => part !== null).join(' · ')
+  return [profile.name, account.label, isCodexAccount(account) ? CODEX_TAG : null, planOf(status)].filter((part): part is string => part !== null).join(' · ')
 }
 
 /** Second line of an account in the sidebar: the email (live, else the stored one) and the plan, when reported. */

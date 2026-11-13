@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PERMISSION_MODES, SHARED_ITEMS, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
+import { PROVIDER_CHOICES, accountOptionText, hiddenProfileFields, profileSaveBody, providerMoveNote } from '../accounts/provider'
+import { providerOf } from '../../../shared/provider'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { useModels } from '../chat/pickers/useModels'
 import { api } from '../lib/api'
@@ -108,9 +110,15 @@ export function ProfileForm({
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [newLabel, setNewLabel] = useState<string | null>(null)
+  const [newProvider, setNewProvider] = useState<AccountProvider>('claude')
   const [newLabelBusy, setNewLabelBusy] = useState(false)
   const [newLabelError, setNewLabelError] = useState<string | null>(null)
   const editingId = profile?.id ?? null
+  // Slice 66 (B13): the provider of the form is the provider of the account selected in the dropdown.
+  const providerOfForm = providerOf(accounts.find((a) => a.id === values.accountId))
+  const providerSaved = providerOf(accounts.find((a) => a.id === profile?.accountId))
+  const hidden = hiddenProfileFields(providerOfForm)
+  const moveNote = providerMoveNote(providerSaved, providerOfForm, profile !== undefined)
   const models = useModels(editingId)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, state.accounts, editingId), [values, state.profiles, state.accounts, editingId])
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]): void => setValues((v) => ({ ...v, [key]: value }))
@@ -126,10 +134,11 @@ export function ProfileForm({
     setNewLabelBusy(true)
     setNewLabelError(null)
     try {
-      const created = await api.accounts.create({ label: newLabel.trim() })
+      const created = await api.accounts.create({ label: newLabel.trim(), provider: newProvider })
       await refresh()
       set('accountId', created.id)
       setNewLabel(null)
+      setNewProvider('claude')
     } catch (error) {
       setNewLabelError(friendlyError(error))
     }
@@ -142,18 +151,7 @@ export function ProfileForm({
     if (Object.keys(errors).length > 0 || saving) return
     setSaving(true)
     setFailure(null)
-    const body = {
-      name: values.name.trim(),
-      color: values.color,
-      icon: values.icon,
-      accountId: values.accountId,
-      sharedItems: values.sharedItems,
-      mcpServerNames: values.mcpServerNames,
-      telemetryEnabled: values.telemetryEnabled,
-      chromeEnabled: values.chromeEnabled,
-      defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
-      defaultPermissionMode: values.defaultPermissionMode
-    }
+    const body = profileSaveBody(values)
     try {
       const saved = profile ? await api.profiles.update(profile.id, body) : await api.profiles.create(body)
       await refresh()
@@ -208,6 +206,7 @@ export function ProfileForm({
           onChange={(e) => {
             if (e.target.value === ADD_ACCOUNT) {
               setNewLabel('')
+              setNewProvider('claude')
               setNewLabelError(null)
             } else {
               setNewLabel(null)
@@ -220,7 +219,7 @@ export function ProfileForm({
           </option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.label}
+              {accountOptionText(a)}
             </option>
           ))}
           <option value={ADD_ACCOUNT}>Add account…</option>
@@ -242,6 +241,13 @@ export function ProfileForm({
               maxLength={ACCOUNT_LABEL_MAX + 20}
               aria-label="Label of the new account"
             />
+            <select value={newProvider} onChange={(e) => setNewProvider(e.target.value as AccountProvider)} aria-label="Type of the new account" disabled={newLabelBusy}>
+              {PROVIDER_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.text}
+                </option>
+              ))}
+            </select>
             <button type="button" className="button" onClick={() => void addAccount()} disabled={newLabelBusy}>
               {newLabelBusy ? 'Adding…' : 'Add'}
             </button>
@@ -252,6 +258,7 @@ export function ProfileForm({
         ) : null}
         {newLabelError ? <span className="field-error">{newLabelError}</span> : null}
         {newLabel !== null && !newLabelError ? <span className="hint">You log in to it from its own screen afterwards.</span> : null}
+        {moveNote ? <span className="hint">{moveNote}</span> : null}
         {show('accountId') ? <span className="field-error">{show('accountId')}</span> : null}
       </div>
 
@@ -268,41 +275,49 @@ export function ProfileForm({
 
       <McpChecklist selected={values.mcpServerNames} onToggle={(name) => set('mcpServerNames', toggleInList(values.mcpServerNames, name))} />
 
-      <label className="field row">
-        <input type="checkbox" role="switch" checked={values.telemetryEnabled} onChange={(e) => set('telemetryEnabled', e.target.checked)} />
-        <span>
-          <span className="label inline">Export telemetry</span>
-          <span className="hint block">Off passes a session-level override that stops the export of prompts and tool content configured in shared settings.</span>
-        </span>
-      </label>
-
-      <label className="field row">
-        <input type="checkbox" role="switch" checked={values.chromeEnabled} onChange={(e) => set('chromeEnabled', e.target.checked)} />
-        <span>
-          <span className="label inline">Claude in Chrome</span>
-          <span className="hint block">Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Takes effect when a session starts, and only in the app in /Applications.</span>
-        </span>
-      </label>
-
-      <div className="field">
-        <label className="label" htmlFor="default-model">
-          Default model
+      {!hidden.includes('telemetryEnabled') ? (
+        <label className="field row">
+          <input type="checkbox" role="switch" checked={values.telemetryEnabled} onChange={(e) => set('telemetryEnabled', e.target.checked)} />
+          <span>
+            <span className="label inline">Export telemetry</span>
+            <span className="hint block">Off passes a session-level override that stops the export of prompts and tool content configured in shared settings.</span>
+          </span>
         </label>
-        <ModelPicker id="default-model" style="default" list={models} value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} onChange={(model) => set('defaultModel', model ?? '')} />
-        <span className="hint">Default is Claude Code's own choice. You can change the model of a running session from its header.</span>
-      </div>
+      ) : null}
 
-      <label className="field">
-        <span className="label">Default permission mode</span>
-        <select value={values.defaultPermissionMode} onChange={(e) => set('defaultPermissionMode', e.target.value as PermissionMode)}>
-          {PERMISSION_MODES.filter((m) => m !== 'bypassPermissions').map((mode) => (
-            <option key={mode} value={mode}>
-              {MODE_LABELS[mode]}
-            </option>
-          ))}
-        </select>
-        {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
-      </label>
+      {!hidden.includes('chromeEnabled') ? (
+        <label className="field row">
+          <input type="checkbox" role="switch" checked={values.chromeEnabled} onChange={(e) => set('chromeEnabled', e.target.checked)} />
+          <span>
+            <span className="label inline">Claude in Chrome</span>
+            <span className="hint block">Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Takes effect when a session starts, and only in the app in /Applications.</span>
+          </span>
+        </label>
+      ) : null}
+
+      {!hidden.includes('defaultModel') ? (
+        <div className="field">
+          <label className="label" htmlFor="default-model">
+            Default model
+          </label>
+          <ModelPicker id="default-model" style="default" list={models} value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} onChange={(model) => set('defaultModel', model ?? '')} />
+          <span className="hint">Default is Claude Code's own choice. You can change the model of a running session from its header.</span>
+        </div>
+      ) : null}
+
+      {!hidden.includes('defaultPermissionMode') ? (
+        <label className="field">
+          <span className="label">Default permission mode</span>
+          <select value={values.defaultPermissionMode} onChange={(e) => set('defaultPermissionMode', e.target.value as PermissionMode)}>
+            {PERMISSION_MODES.filter((m) => m !== 'bypassPermissions').map((mode) => (
+              <option key={mode} value={mode}>
+                {MODE_LABELS[mode]}
+              </option>
+            ))}
+          </select>
+          {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
+        </label>
+      ) : null}
 
       {failure ? (
         <p className="form-error" role="alert">

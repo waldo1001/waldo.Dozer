@@ -1,16 +1,21 @@
 import { useState } from 'react'
-import type { Account } from '../../../shared/contracts'
+import type { Account, AccountProvider } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from './labels'
+import { isCodexAccount } from '../../../shared/provider'
+import { CodexLoginSheet } from './CodexLoginSheet'
 import { LoginSheet } from './LoginSheet'
+import { CODEX_TYPE_HINT, PROVIDER_CHOICES } from './provider'
+import './provider.css'
 
-/** One field: the label. Creates the account, or renames one. The login is a separate step (decision 17). */
+/** The label, and the type when it creates an account (decision 645). Creates the account, or renames one. The login is a separate step (decision 17). */
 function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Account; submitLabel: string; onDone(saved: Account): void; onCancel(): void }): React.JSX.Element {
   const { state, refresh } = useShell()
   const [label, setLabel] = useState(account?.label ?? '')
+  const [provider, setProvider] = useState<AccountProvider>('claude')
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -23,7 +28,7 @@ function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Accou
     setSaving(true)
     setFailure(null)
     try {
-      const saved = account ? await api.accounts.update(account.id, { label: label.trim() }) : await api.accounts.create({ label: label.trim() })
+      const saved = account ? await api.accounts.update(account.id, { label: label.trim() }) : await api.accounts.create({ label: label.trim(), provider })
       await refresh()
       onDone(saved)
     } catch (error) {
@@ -40,6 +45,18 @@ function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Accou
         <span className="hint">What you call this login. It shows next to every profile that uses it.</span>
         {touched && problem ? <span className="field-error">{problem}</span> : null}
       </label>
+      {account ? null : (
+        <fieldset className="field provider-types">
+          <legend className="label">Type</legend>
+          {PROVIDER_CHOICES.map((choice) => (
+            <label key={choice.value} className="check">
+              <input type="radio" name="account-type" value={choice.value} checked={provider === choice.value} onChange={() => setProvider(choice.value)} />
+              {choice.text}
+            </label>
+          ))}
+          {provider === 'codex' ? <span className="hint">{CODEX_TYPE_HINT}</span> : null}
+        </fieldset>
+      )}
       {failure ? (
         <p className="form-error" role="alert">
           {failure}
@@ -89,5 +106,6 @@ export function RenameAccountSheet({ account, onClose }: { account: Account; onC
 export function LoginHost(): React.JSX.Element | null {
   const { loginFor, accountById, closeLogin } = useShell()
   const account = accountById(loginFor)
-  return account ? <LoginSheet key={account.id} account={account} onClose={closeLogin} /> : null
+  if (!account) return null
+  return isCodexAccount(account) ? <CodexLoginSheet key={account.id} account={account} onClose={closeLogin} /> : <LoginSheet key={account.id} account={account} onClose={closeLogin} />
 }

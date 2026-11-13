@@ -1,4 +1,5 @@
 import type { Account, AccountStatus } from '../../../shared/contracts'
+import { isCodexAccount } from '../../../shared/provider'
 import { accountSummary } from './summary'
 
 function formatChecked(iso: string | null | undefined): string {
@@ -46,8 +47,12 @@ export function AccountCard({ account, status, checking, error, onLogin, onLogou
         <dl className="facts">
           <dt>Email</dt>
           <dd>{summary.email ?? <span className="muted">Not reported</span>}</dd>
-          <dt>Organization</dt>
-          <dd>{summary.organization ?? <span className="muted">Not reported</span>}</dd>
+          {summary.organization !== null || !isCodexAccount(account) ? (
+            <>
+              <dt>Organization</dt>
+              <dd>{summary.organization ?? <span className="muted">Not reported</span>}</dd>
+            </>
+          ) : null}
           {summary.subscription ? (
             <>
               <dt>Subscription</dt>

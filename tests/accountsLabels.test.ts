@@ -16,6 +16,12 @@ describe('profileRowLabel: "Profile · account label · plan" (decision 62)', ()
     expect(profileRowLabel(prof, acc, null)).toBe('Test-Prof · Test-Acc')
     expect(profileRowLabel(prof, acc, status({ state: 'needs_login', subscriptionType: null }))).toBe('Test-Prof · Test-Acc')
   })
+  it('puts Codex after the account label for a Codex account only (decision 645)', () => {
+    const codex = makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex' })
+    expect(profileRowLabel(makeProfile({ name: 'Name' }), codex, status({ subscriptionType: 'go' }))).toBe('Name · Test-Codex · Codex · Go')
+    expect(profileRowLabel(makeProfile({ name: 'Name' }), codex, null)).toBe('Name · Test-Codex · Codex')
+    expect(profileRowLabel(makeProfile({ name: 'Name' }), makeAccount({ label: 'Test-Claude', provider: 'claude' }), status({ subscriptionType: 'go' }))).toBe('Name · Test-Claude · Go')
+  })
   it('says so when the profile has no live account', () => {
     expect(profileRowLabel(makeProfile({ name: 'Test-Loose', accountId: null }), undefined, null)).toBe('Test-Loose · no account')
   })

@@ -62,6 +62,13 @@ describe('preselectAccount (B13)', () => {
     expect(preselectAccount(accounts, outside, FOLDER)).toBe('a2')
     expect(preselectAccount(accounts, [summary('c', { accountId: 'a3' })], FOLDER)).toBe('a2')
   })
+  it('never returns a Codex account: requested, recent or first by label (B12.4)', () => {
+    const mixed = [makeAccount({ id: 'c1', label: 'Test-A', provider: 'codex' }), makeAccount({ id: 'a1', label: 'Test-B' }), makeAccount({ id: 'a2', label: 'Test-C' })]
+    expect(preselectAccount(mixed, [], FOLDER, 'c1')).toBe('a1')
+    expect(preselectAccount(mixed, [summary('c', { accountId: 'c1' })], FOLDER)).toBe('a1')
+    expect(preselectAccount(mixed, [], FOLDER)).toBe('a1')
+    expect(preselectAccount([makeAccount({ id: 'c1', label: 'Test-A', provider: 'codex' })], [], FOLDER, 'c1')).toBeNull()
+  })
   it('no chats gives the first by label; no accounts gives null', () => {
     expect(preselectAccount(accounts, [], FOLDER)).toBe('a2')
     expect(preselectAccount([], [], FOLDER, 'a1')).toBeNull()
@@ -72,11 +79,16 @@ describe('dialog and row texts (B13, B19)', () => {
   const accounts = [makeAccount({ id: 'a1', label: 'Test-B', lastAuthState: 'logged_in' }), makeAccount({ id: 'a2', label: 'Test-A', lastAuthState: 'needs_login' }), makeAccount({ id: 'a3', label: 'Test-Z', deletedAt: '2026-01-01T00:00:00.000Z' })]
   it('lists live accounts by label, marks needs login from the live status first', () => {
     expect(dialogAccounts(accounts, {})).toEqual([
-      { id: 'a2', text: 'Test-A (needs login)', needsLogin: true },
-      { id: 'a1', text: 'Test-B', needsLogin: false }
+      { id: 'a2', text: 'Test-A (needs login)', needsLogin: true, disabled: false },
+      { id: 'a1', text: 'Test-B', needsLogin: false, disabled: false }
     ])
     const live = { a2: { state: 'logged_in' } } as never
-    expect(dialogAccounts(accounts, live)[0]).toEqual({ id: 'a2', text: 'Test-A', needsLogin: false })
+    expect(dialogAccounts(accounts, live)[0]).toEqual({ id: 'a2', text: 'Test-A', needsLogin: false, disabled: false })
+  })
+  it('a Codex account is listed disabled, as "<label> · Codex", never needing login there (P11)', () => {
+    const withCodex = [...accounts, makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex', lastAuthState: 'needs_login' })]
+    expect(dialogAccounts(withCodex, {}).find((o) => o.id === 'c1')).toEqual({ id: 'c1', text: 'Test-Codex · Codex', needsLogin: false, disabled: true })
+    expect(dialogAccounts(withCodex, {}).filter((o) => o.id !== 'c1').every((o) => !o.disabled)).toBe(true)
   })
   it('names the account of a chat and the sub line "<account> · Chat"', () => {
     expect(chatAccountLabel(summary('c', { accountId: 'a1' }), accounts)).toBe('Test-B')

@@ -502,7 +502,13 @@ the cut of the series: `docs/CODEX-ROADMAP.md`.
 Slice 66a (decisions 654-669): a Codex account (`Account.provider: 'codex'`, its Codex home `accounts/<id>/codex`) can be created, checked, logged
 in through the browser and logged out by the main process (`src/main/codex/{connection,auth,devFakeCodex}.ts`, a short `codex app-server` per
 job); it cannot run anything yet: a session or chat on it is refused, it is no handover target, no plugin or usage run starts on it, the archive
-skips it and `~/.codex` is locked in the file panel. The window follows with 66b. Smoke with `CLAUNES_FAKE_CODEX=1` (no process, browser or port).
+skips it and `~/.codex` is locked in the file panel. Smoke with `CLAUNES_FAKE_CODEX=1` (no process, browser or port).
+
+Slice 66b is the window for it: Add account asks the Type (`Claude` or `Codex (ChatGPT)`; the profile form's inline `Add account…` too), a Codex account
+or a profile on one carries a muted `Codex` tag (sidebar, account screen), its screen has only the Login, Folder, Profiles and Delete cards and always
+checks on open, and `Log in` opens the Codex sheet (warning, address with Copy, then confirm `That's right` / `Wrong account, log out`). The profile form
+hides telemetry, Chrome, model and mode on a Codex account. In the New session and New chat dialogs a Codex row is listed but disabled, with
+`Codex sessions are not available yet.` / `Codex chats are not available yet.`. To try it: run a test copy with `CLAUNES_FAKE_CODEX=1`, add an account of type Codex.
 
 The probe `scripts/probe-codex.ts` (part 65b) checks what the pinned Codex does without a login (default mode, results in
 `docs/CODEX-FACTS.md`) and has a live mode that waldo runs once on his ChatGPT login. Both run on a scratch `HOME` and `CODEX_HOME`:
