@@ -38,7 +38,8 @@ export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }
     throw new ProfileError(`The config folder of "${account.label}" is outside the Claunes folder; it will not be moved.`)
   }
   const ownFolder = join(home, 'accounts', id)
-  const target = account.configDir === join(ownFolder, 'claude') ? ownFolder : account.configDir
+  // Slice 66, B8: a Codex account's folder holds its login, history and pictures; the whole `accounts/<id>` moves in one go.
+  const target = account.configDir === join(ownFolder, 'claude') || account.configDir === join(ownFolder, 'codex') ? ownFolder : account.configDir
   if (existsSync(target)) await trash(target)
   // Slice 19b: the MCP servers file lives in `accounts/<id>`, outside the config dir. A migrated account's target above was only its config dir.
   if (target !== ownFolder && existsSync(ownFolder)) await trash(ownFolder)

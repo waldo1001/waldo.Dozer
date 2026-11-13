@@ -1,5 +1,7 @@
 import type { Account, AccountId, AccountStatus, ProfileId } from '../../shared/contracts'
 import { log as defaultLog } from '../platform/log'
+import { isCodexAccount } from '../../shared/provider'
+import type { CodexAuth } from '../codex/auth'
 import { cliRunner, type CliRunner } from '../platform/cli'
 import { buildSessionEnv } from '../profiles/env'
 import { logout, startLogin, validateLoginCode, type LoginRun } from './login'
@@ -20,6 +22,8 @@ export interface AuthServiceOptions {
    */
   accountOfProfile?: (profileId: ProfileId) => AccountId | null | undefined
   cli?: CliRunner
+  /** Slice 66: the Codex login of a Codex account. Without it, a Codex account's login, logout and check refuse with `Codex is not available.` */
+  codex?: CodexAuth
   baseEnv?: NodeJS.ProcessEnv
   /** PATH of the user's login shell. */
   loginShellPath?: () => string | undefined
@@ -61,6 +65,10 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     env: buildSessionEnv({ base: options.baseEnv ?? process.env, configDir: account.configDir, loginShellPath: options.loginShellPath?.() }),
     settingsWarnings: () => settingsWarnings(account.configDir)
   })
+  const codexOf = (): CodexAuth => {
+    if (!options.codex) throw new Error('Codex is not available.')
+    return options.codex
+  }
   const findLive = (accountId: AccountId): Account | undefined => options.accounts().find((a) => a.id === accountId && a.deletedAt === null)
   const find = (accountId: AccountId): Account => {
     const account = findLive(accountId)
@@ -75,9 +83,11 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
 
   const monitor: AuthMonitor = startAuthMonitor({
     accounts: options.accounts,
+    // Slice 66, P1: a Codex account is never checked on the timer; every other check of it still goes through here.
+    timed: (account) => !isCodexAccount(account),
     check: (account) => {
-      log('debug', 'auth', 'claude auth status', { accountId: account.id })
-      const pending = checkAccount(account, deps(account))
+      log('debug', 'auth', isCodexAccount(account) ? 'codex auth check' : 'claude auth status', { accountId: account.id })
+      const pending = isCodexAccount(account) ? codexOf().check(account) : checkAccount(account, deps(account))
       // Unforced accounts get the promise untouched (no extra tick); forced ones never flip back to logged_in by a check.
       return forced.has(account.id) ? pending.then((status) => (status.state === 'logged_in' ? { ...status, state: 'needs_login' as const } : status)) : pending
     },
@@ -107,7 +117,12 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       const running = logins.get(account.id)
       if (running) return running.promise
       log('info', 'auth', 'login started', { accountId })
-      const run = startLogin(account, deps(account), (text) => options.emitOutput(account.id, text))
+      let run: LoginRun
+      try {
+        run = isCodexAccount(account) ? codexOf().startLogin(account, (text) => options.emitOutput(account.id, text)) : startLogin(account, deps(account), (text) => options.emitOutput(account.id, text))
+      } catch (error) {
+        return Promise.reject(error)
+      }
       const promise = run.done
         .then((status) => {
           if (status.cancelled) {
@@ -146,7 +161,8 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     async logout(accountId) {
       const account = find(accountId)
       log('info', 'auth', 'logout', { accountId })
-      await logout(account, deps(account))
+      if (isCodexAccount(account)) await codexOf().logout(account)
+      else await logout(account, deps(account))
       // The user left that account on purpose (decision 17, "wrong account"): forget it so the next login is not flagged.
       monitor.record(
         account,

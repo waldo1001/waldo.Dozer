@@ -499,6 +499,11 @@ sessions. What exists is the foundation in `src/main/codex/`: `binary.ts` (the p
 CI and `scripts/release.sh` run the bundled `codex --version` on a fresh `CODEX_HOME`. Verified Codex facts: `docs/CODEX-FACTS.md`;
 the cut of the series: `docs/CODEX-ROADMAP.md`.
 
+Slice 66a (decisions 654-669): a Codex account (`Account.provider: 'codex'`, its Codex home `accounts/<id>/codex`) can be created, checked, logged
+in through the browser and logged out by the main process (`src/main/codex/{connection,auth,devFakeCodex}.ts`, a short `codex app-server` per
+job); it cannot run anything yet: a session or chat on it is refused, it is no handover target, no plugin or usage run starts on it, the archive
+skips it and `~/.codex` is locked in the file panel. The window follows with 66b. Smoke with `CLAUNES_FAKE_CODEX=1` (no process, browser or port).
+
 The probe `scripts/probe-codex.ts` (part 65b) checks what the pinned Codex does without a login (default mode, results in
 `docs/CODEX-FACTS.md`) and has a live mode that waldo runs once on his ChatGPT login. Both run on a scratch `HOME` and `CODEX_HOME`:
 

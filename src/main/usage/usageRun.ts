@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, AccountId } from '../../shared/contracts'
+import { isCodexAccount } from '../../shared/provider'
 import { log } from '../platform/log'
 import { chatFolder } from '../sessions/chat'
 import { PromptQueue } from '../sessions/input'
@@ -32,7 +33,8 @@ export interface UsageRunDeps {
 export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Promise<UsageCallOutcome> {
   const startedAt = Date.now()
   const account = deps.getAccount(accountId)
-  if (!account || account.deletedAt) {
+  // Slice 66, B7.3: a Codex account has no `claude` login to ask; nothing is started for it.
+  if (!account || account.deletedAt || isCodexAccount(account)) {
     log('debug', 'usage', 'runless usage ask', { accountId, outcome: 'failed', ms: 0 })
     return { kind: 'failed' }
   }

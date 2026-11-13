@@ -28,6 +28,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
+import { CODEX_CHATS_NOT_YET, CODEX_SESSIONS_NOT_YET, isCodexAccount } from '../../shared/provider'
 import { NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedFrom } from '../../shared/nestedSessions'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
@@ -1140,6 +1141,8 @@ export class SessionManager {
     if (!accountId) throw new Error(`Profile "${profileName}" has no account. Attach an account to it before starting a session.`)
     const account = this.deps.getAccount(accountId)
     if (!account || account.deletedAt) throw new Error(`The account of profile "${profileName}" no longer exists. Attach another account to the profile.`)
+    // Slice 66, B7.1 (decision 655): a Codex account cannot run anything until the Codex Sessions spec lands.
+    if (isCodexAccount(account)) throw new Error(CODEX_SESSIONS_NOT_YET)
     assertNotSourceDir(account.configDir)
     return account
   }
@@ -1148,6 +1151,8 @@ export class SessionManager {
   private accountForChat(accountId: AccountId | null | undefined): Account {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (!account || account.deletedAt) throw new Error('The account of this chat no longer exists.')
+    // Slice 66, B7.1 (decision 664).
+    if (isCodexAccount(account)) throw new Error(CODEX_CHATS_NOT_YET)
     assertNotSourceDir(account.configDir)
     return account
   }

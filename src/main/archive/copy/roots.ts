@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { Account } from '../../../shared/contracts'
+import { isCodexAccount } from '../../../shared/provider'
 import { paths } from '../../platform/paths'
 import { SOURCE_ROOT_ID } from './attribution'
 import type { ArchiveRoot } from './copier'
@@ -20,12 +21,13 @@ export { SOURCE_ROOT_ID }
  */
 export function archiveRoots(
   env: NodeJS.ProcessEnv = process.env,
-  accounts: () => Pick<Account, 'id' | 'configDir'>[] = () => [],
+  accounts: () => Pick<Account, 'id' | 'configDir' | 'provider'>[] = () => [],
   sourceDir: string = paths.defaultClaudeDir()
 ): ArchiveRoot[] {
   const roots: ArchiveRoot[] = []
   try {
-    for (const a of accounts()) roots.push({ profileId: a.id, configDir: a.configDir })
+    // Slice 66, B7.5: a Codex home has its own layout; the History spec adds it. Until then it is not an archive root.
+    for (const a of accounts()) if (!isCodexAccount(a)) roots.push({ profileId: a.id, configDir: a.configDir })
   } catch {
     // A broken account list must never stop the archive; try again on the next rescan.
   }

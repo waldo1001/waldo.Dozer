@@ -35,6 +35,10 @@ export interface PendingAccountChange {
 /** Decision 62: one Claude login (one subscription) in its own config dir. */
 export type AccountId = string
 
+/** Slice 66 (decisions 626, 645): the kind of login an account holds. An account with no `provider` is a Claude account. */
+export const ACCOUNT_PROVIDERS = ['claude', 'codex'] as const
+export type AccountProvider = (typeof ACCOUNT_PROVIDERS)[number]
+
 export interface Account {
   id: AccountId
   /** User's label, e.g. the account name. Never hardcoded in the app (decision 61). */
@@ -45,11 +49,13 @@ export interface Account {
   lastAuthState: AuthState
   lastAuthCheckedAt: IsoDate | null
   pendingAccountChange?: PendingAccountChange | null
+  /** Slice 66: absent means 'claude'. Fixed when the account is created. For 'codex', `configDir` is the account's CODEX_HOME. */
+  provider?: AccountProvider
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
-export type NewAccount = Pick<Account, 'label'>
+export type NewAccount = Pick<Account, 'label'> & { provider?: AccountProvider }
 
 /** Decision 63: a user-scope MCP server a profile can select, read from `~/.claude.json` or `~/.claude/.claude.json`. Values never leave main. */
 export interface McpServerOption {

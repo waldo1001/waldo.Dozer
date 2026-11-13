@@ -135,6 +135,8 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       join(home, '.claunes', 'accounts'),
       join(home, '.claunes', 'run'),
       join(home, '.clauth'),
+      // Slice 66, B7.6 (decision 660): the ChatGPT app's Codex home holds its login.
+      join(home, '.codex'),
       join(home, '.claude', '.credentials.json'),
       join(home, '.ssh'),
       join(home, 'Library', 'Keychains')

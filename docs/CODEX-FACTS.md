@@ -270,3 +270,23 @@ later Codex specs are written against Go (roadmap gate met).** All of these are 
 - L-9 `account/rateLimits/read` after the three turns, including the picture: `primary.usedPercent` unchanged (still 2). A few small
   turns do not move the monthly percentage visibly.
 - L-10 `account/logout` then `account/read`: `account` null and `auth.json` removed from the scratch Codex home.
+
+## Account shapes (generated types, 0.169.0)
+
+Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pinned binary on a scratch home (2026-11-13), except where a probe line is named.
+
+- `account/login/start` takes `{ type: 'chatgpt' }` and answers `{ type: 'chatgpt', loginId: string, authUrl: string }` (`v2/LoginAccountParams.ts`,
+  `v2/LoginAccountResponse.ts`). The server does not open a browser. Live probe L-1: the `authUrl` is on `https://auth.openai.com/oauth/authorize` with
+  `redirect_uri=http://127.0.0.1:1455/auth/callback`, then `account/login/completed { success: true }`.
+- `account/login/completed` is `{ loginId: string | null, success: boolean, error: string | null, onboardingEntrypoint }`
+  (`v2/AccountLoginCompletedNotification.ts`).
+- `account/login/cancel` takes `{ loginId }` and answers `{ status }` (`v2/CancelLoginAccountParams.ts`, `v2/CancelLoginAccountResponse.ts`).
+- `account/read` takes `{ refreshToken?: boolean }` and answers `{ account, userId, requiresOpenaiAuth }`; `account` is `null` or
+  `{ type: 'chatgpt', email: string | null, planType, workspaceName: string | null }` (other types: `apiKey`, `amazonBedrock`, `gcp`)
+  (`v2/GetAccountParams.ts`, `v2/GetAccountResponse.ts`, `v2/Account.ts`). Logged out, `refreshToken: false` gives `account: null` (probe D-3);
+  logged in on Go it gives `type` `chatgpt`, `planType` `go`, the email, no workspace name (live probe L-2).
+- `account/logout` answers `{}`; afterwards `account/read` gives `account: null` and `auth.json` is gone from the Codex home (`v2/LogoutAccountResponse.ts`,
+  live probe L-10).
+- A ChatGPT login listens on `127.0.0.1:1455` (fallback `1457`) and cancels whatever holds the port, the ChatGPT app's login included [source]
+  (`login/src/server.rs`). Claunes therefore runs one Codex login at a time (decisions 632, 658).
+- What `account/read { refreshToken: true }` answers for a revoked login: [not verified]. Slice 66 never sends it (decision 659).

@@ -15,6 +15,10 @@ export const paths = {
   profileConfigDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId, 'claude'),
   /** Decision 62: an account's config dir (login, transcripts, .claude.json). Claunes writes nothing else into it. */
   accountConfigDir: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'claude'),
+  /** Slice 66 (decision 626): the CODEX_HOME of a Codex account: login, history, pictures. Only `codex` writes there. */
+  accountCodexHome: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'codex'),
+  /** Slice 66: the empty working folder of the short Codex processes of a check and a login. Created 0700 by `openCodexConnection`. */
+  codexCwd: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'codex-cwd'),
   /** Slice 19c: the empty working folder of `claude plugin` commands, so no project settings of the app's own cwd are read. Created 0700 by `accountPlugins`. */
   pluginCwd: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'plugin-cwd'),
   /** Slice 45 (decision 337): the one working folder of every plain chat. Made 0700 by `chatFolder`; chats are the sessions that run here. */

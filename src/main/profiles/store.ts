@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
+  ACCOUNT_PROVIDERS,
   PERMISSION_MODES,
   SHARED_ITEMS,
   type Account,
@@ -12,6 +13,7 @@ import {
   type ProfileId,
   type SharedItem
 } from '../../shared/contracts'
+import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { applyLinks, inspectPath, planLinks } from './links'
@@ -26,7 +28,7 @@ export class ProfileError extends Error {
 }
 
 /** What `updateAccount` accepts: the label plus the auth fields the auth monitor writes back. */
-export type AccountChanges = Partial<NewAccount> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
+export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
 
 /** What `update` accepts: the editable fields. Auth state lives on the account now (decision 62). */
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
@@ -81,10 +83,13 @@ export class ProfileStore {
 
   createAccount(input: NewAccount): Account {
     const id = randomUUID()
+    const provider = input.provider ?? 'claude'
     const account: Account = {
       id,
       label: input.label.trim(),
-      configDir: paths.accountConfigDir(id, this.options.env),
+      // Slice 66: a Codex account's folder is its CODEX_HOME; a Claude account's is its CLAUDE_CONFIG_DIR.
+      configDir: provider === 'codex' ? paths.accountCodexHome(id, this.options.env) : paths.accountConfigDir(id, this.options.env),
+      provider,
       lastAccountEmail: null,
       lastAuthState: 'unknown',
       lastAuthCheckedAt: null,
@@ -95,7 +100,7 @@ export class ProfileStore {
     this.validateAccount(account)
     this.data.accounts.push(account)
     this.persist(() => this.data.accounts.pop())
-    // Empty and bare: `claude` writes the login, transcripts and .claude.json here; Claunes writes nothing else (decision 62).
+    // Empty and bare: `claude` (or `codex`) writes the login and the history here; Claunes writes nothing else (decisions 62, 63).
     mkdirSync(account.configDir, { recursive: true })
     return this.getAccount(id)!
   }
@@ -157,6 +162,7 @@ export class ProfileStore {
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
+    this.resetForCodex(profile)
     this.validateProfile(profile)
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
@@ -180,6 +186,7 @@ export class ProfileStore {
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
+    this.applyProviderMove(previous, next, changes)
     this.validateProfile(next)
     this.data.profiles[index] = next
     this.persist(() => (this.data.profiles[index] = previous))
@@ -274,7 +281,28 @@ export class ProfileStore {
     return doc
   }
 
+  private providerOfAccountId(accountId: AccountId | null): 'claude' | 'codex' {
+    return providerOf(this.data.accounts.find((a) => a.id === accountId && a.deletedAt === null))
+  }
+
+  /** Decision 646: Codex has no Claude model and no Claude mode; a profile on a Codex account stores the defaults. */
+  private resetForCodex(profile: StoredProfile): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'codex') return
+    profile.defaultModel = null
+    profile.defaultPermissionMode = 'default'
+  }
+
+  /** B2: a profile on a Codex account keeps the defaults; leaving Codex stores them too, unless the same update names the values. */
+  private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
+    this.resetForCodex(next)
+    if (this.providerOfAccountId(previous.accountId) === 'codex' && this.providerOfAccountId(next.accountId) === 'claude') {
+      next.defaultModel = changes.defaultModel ?? null
+      next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
+    }
+  }
+
   private validateAccount(account: Account): void {
+    if (account.provider !== undefined && !(ACCOUNT_PROVIDERS as readonly string[]).includes(account.provider)) throw new ProfileError('Unknown account type.')
     const label = account.label
     if (label.length < 1 || label.length > NAME_MAX) throw new ProfileError(`An account label needs 1 to ${NAME_MAX} characters.`)
     const others = this.data.accounts.filter((a) => a.deletedAt === null && a.id !== account.id)

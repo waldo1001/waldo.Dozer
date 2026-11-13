@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { appSettings } from './appSettings/instance'
@@ -10,6 +10,9 @@ import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
 import { endShellsOnQuit } from './terminal/quit'
 import { runningTerminalService } from './terminal/instance'
+import { createCodexAuth } from './codex/auth'
+import { bundledCodexPath } from './codex/binary'
+import { openCodexConnection, type CodexConnection } from './codex/connection'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { guardWebContents, mainWindow, setMainWindow } from './platform/mainWindow'
@@ -28,6 +31,7 @@ import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
+import type { Account } from '../shared/contracts'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
 
@@ -138,8 +142,19 @@ function main(): void {
       cli = createFakeLoginCli(cliRunner)
       log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
     }
+    // Slice 66, B6: the Codex login of Codex accounts. `CLAUNES_FAKE_CODEX=1` swaps it for an in-memory fake: no Codex process, no browser, no port 1455.
+    let connectCodex: (account: Account) => CodexConnection = (account) =>
+      openCodexConnection({ account, binary: bundledCodexPath(), baseEnv: process.env, loginShellPath: loginShellPathNow() })
+    let openCodexUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
+    if (process.env['CLAUNES_FAKE_CODEX'] === '1') {
+      const { createDevFakeCodex } = await import('./codex/devFakeCodex')
+      connectCodex = createDevFakeCodex().connect
+      openCodexUrl = () => undefined
+      log('warn', 'auth', 'CLAUNES_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
+    }
     startAuthService({
       cli,
+      codex: createCodexAuth({ connect: connectCodex, openUrl: openCodexUrl, version: app.getVersion() }),
       accounts: () => getProfileStore().listAccounts(),
       accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
       persist: (accountId, fields) => {
