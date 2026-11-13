@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { SESSION_CHECK_IDS, describeItem, describeTurn, parseOnly, redPng, turnNotes, turnRequests } from '../scripts/probe-codex-sessions'
+import { SESSION_CHECK_IDS, describeItem, describeTurn, parseOnly, redPng, threadFields, threadNotes, turnLifecycle, turnNotes, turnRequests } from '../scripts/probe-codex-sessions'
 
 const USAGE = 'usage: --only takes ids S-1 to S-15, comma separated'
 
@@ -114,5 +114,28 @@ describe('probe-codex-sessions: a turn sees only its own notes and requests', ()
     expect(turnRequests(requests, 0, 'T', 'U1')).toHaveLength(1)
     expect(turnRequests(requests, 1, 'T', 'U2')).toHaveLength(1)
     expect(turnRequests(requests, 0, 'T', 'U1', 0)).toHaveLength(0)
+  })
+})
+
+describe('probe-codex-sessions: S-8 counts every turn of the thread, S-10 prints the thread own fields', () => {
+  const n = (method: string, threadId: string, id: string): { method: string; params: unknown } => ({ method, params: { threadId, turn: { id, status: 'completed' } } })
+
+  it('turnLifecycle counts a turn started by a steer and names the other turn ids', () => {
+    const notes = [n('turn/started', 'T', 'U1'), n('item/started', 'T', 'U1'), n('turn/completed', 'T', 'U1'), n('turn/started', 'T', 'U2'), n('turn/completed', 'T', 'U2'), n('turn/started', 'OTHER', 'X1')]
+    expect(turnLifecycle(notes, 0, 'T', 'U1')).toEqual({ started: 2, completed: 2, otherTurnIds: ['U2'] })
+  })
+
+  it('turnLifecycle is 1 and 1, with no other ids, when the steer joined the same turn', () => {
+    expect(turnLifecycle([n('turn/started', 'T', 'U1'), n('turn/completed', 'T', 'U1')], 0, 'T', 'U1')).toEqual({ started: 1, completed: 1, otherTurnIds: [] })
+  })
+
+  it('threadNotes keeps every note of the thread, past the first turn/completed', () => {
+    const notes = [n('turn/started', 'T', 'U1'), n('turn/completed', 'T', 'U1'), n('turn/started', 'OTHER', 'X'), n('turn/started', 'T', 'U2')]
+    expect(threadNotes(notes, 0, 'T').map((x) => x.method)).toEqual(['turn/started', 'turn/completed', 'turn/started'])
+  })
+
+  it('threadFields collects the model fields of the thread itself and leaves the turns out', () => {
+    const thread = { id: 't', model: 'm1', modelProvider: 'openai', turns: [{ model: 'inside-a-turn', effort: 'low' }] }
+    expect(threadFields(thread, 'thread/read thread')).toEqual(['thread/read thread.model=m1', 'thread/read thread.modelProvider=openai'])
   })
 })

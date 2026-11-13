@@ -122,6 +122,37 @@ export function turnRequests<T extends Note>(requests: ReadonlyArray<T>, from: n
   return requests.slice(from, to).filter((r) => !isOther(obj(r.params), threadId, turnId))
 }
 
+/** Every notification of a thread from `from` on, whatever its turn (S-8: a steer may start another turn). */
+export function threadNotes<T extends Note>(notes: ReadonlyArray<T>, from: number, threadId: string): T[] {
+  return notes.slice(from).filter((n) => {
+    const thread = str(obj(n.params)['threadId'])
+    return thread === '' || thread === threadId
+  })
+}
+
+/** How many `turn/started` and `turn/completed` a thread had since `from`, and every turn id other than `turnId`. */
+export function turnLifecycle(notes: ReadonlyArray<Note>, from: number, threadId: string, turnId: string): { started: number; completed: number; otherTurnIds: string[] } {
+  let started = 0
+  let completed = 0
+  const other = new Set<string>()
+  for (const n of threadNotes(notes, from, threadId)) {
+    if (n.method !== 'turn/started' && n.method !== 'turn/completed') continue
+    if (n.method === 'turn/started') started += 1
+    else completed += 1
+    const id = str(obj(obj(n.params)['turn'])['id'])
+    if (id !== '' && id !== turnId) other.add(id)
+  }
+  return { started, completed, otherTurnIds: [...other] }
+}
+
+/** The model and effort fields of the thread itself: `turns` is left out (each turn is collected on its own). */
+export function threadFields(thread: unknown, path: string): string[] {
+  const { turns: _turns, ...rest } = obj(thread)
+  const out: string[] = []
+  collect(rest, path, out)
+  return out
+}
+
 const CRC_TABLE = ((): Uint32Array => {
   const table = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -419,11 +450,22 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
             reply = `error ${errText(e)}`
           }
           const finished = await turn.wait(TURN_MS)
-          const notes = turn.notes()
-          const lastAgent = items(turn, 'agentMessage').map((i) => str(i['text'])).pop() ?? ''
+          // A steer may start a new turn: wait for every turn of the thread to complete (up to 60 s more), and count with the thread filter only.
+          await new Promise((resolve) => setTimeout(resolve, 3_000)) // grace: a turn started by the steer may begin just after the first one ended
+          for (const end = Date.now() + 60_000; Date.now() < end; ) {
+            const life = turnLifecycle(s.notes, turn.noteMark, thread, turn.turnId)
+            if (life.completed >= life.started) break
+            await new Promise((resolve) => setTimeout(resolve, 250))
+          }
+          const life = turnLifecycle(s.notes, turn.noteMark, thread, turn.turnId)
+          const lastAgent =
+            threadNotes(s.notes, turn.noteMark, thread)
+              .filter((n) => n.method === 'item/completed' && obj(obj(n.params)['item'])['type'] === 'agentMessage')
+              .map((n) => str(obj(obj(n.params)['item'])['text']))
+              .pop() ?? ''
           return {
             ok: finished !== undefined,
-            detail: `turn/steer ${reply}; final agent text contains STEERED ${lastAgent.includes('STEERED')}; turn/started ${notes.filter((n) => n.method === 'turn/started').length}, turn/completed ${notes.filter((n) => n.method === 'turn/completed').length}`,
+            detail: `turn/steer ${reply}; final agent text contains STEERED ${lastAgent.includes('STEERED')}; turn/started ${life.started}, turn/completed ${life.completed}; other turn ids [${life.otherTurnIds.join(', ')}] (steered turn ${turn.turnId})`,
             lines: report(turn)
           }
         }
@@ -464,21 +506,22 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
             for (const n of turn.notes()) collect(n.params, n.method, out)
             return out
           }
-          const read: string[][] = []
+          const read: string[] = []
           try {
             const thread0 = obj(obj(await s.peer.request('thread/read', { threadId: thread, includeTurns: true }))['thread'])
+            read.push(`      thread/read thread fields ${uniq(threadFields(thread0, 'thread/read thread'))}`)
             arr(thread0['turns']).forEach((turn, i) => {
               const out: string[] = []
               collect(turn, `thread/read turn ${i + 1}`, out)
-              read.push(out)
+              read.push(`      thread/read turn ${i + 1} fields ${uniq(out)}`)
             })
           } catch (e) {
-            read.push([`thread/read failed: ${errText(e)}`])
+            read.push(`      thread/read failed: ${errText(e)}`)
           }
           return {
             ok: done(one) && done(two),
             detail: `turn 1 asked ${otherModel} / low; turn 2 asked nothing (default ${defaultModel ?? '?'})`,
-            lines: [`      turn 1 fields ${uniq(fields(one))}`, `      turn 2 fields ${uniq(fields(two))}`, ...read.map((r, i) => `      thread/read turn ${i + 1} fields ${uniq(r)}`)]
+            lines: [`      turn 1 fields ${uniq(fields(one))}`, `      turn 2 fields ${uniq(fields(two))}`, ...read]
           }
         }
       },
