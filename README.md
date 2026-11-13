@@ -497,7 +497,16 @@ sessions. What exists is the foundation in `src/main/codex/`: `binary.ts` (the p
 `CODEX_HOME`, credentials scrubbed, the real `~/.codex` and `~/.claude` refused), `startArgs.ts` (the fixed, secret-free arguments of
 `codex app-server`), `rpc.ts` (a JSON-RPC peer over stdio) and `process.ts` (the child process), plus the fake `tests/fakes/fakeCodex.ts`.
 CI and `scripts/release.sh` run the bundled `codex --version` on a fresh `CODEX_HOME`. Verified Codex facts: `docs/CODEX-FACTS.md`;
-the cut of the series: `docs/CODEX-ROADMAP.md`. The probe commands follow with part 65b.
+the cut of the series: `docs/CODEX-ROADMAP.md`.
+
+The probe `scripts/probe-codex.ts` (part 65b) checks what the pinned Codex does without a login (default mode, results in
+`docs/CODEX-FACTS.md`) and has a live mode that waldo runs once on his ChatGPT login. Both run on a scratch `HOME` and `CODEX_HOME`:
+
+```
+node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
+S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs "$S"           # default mode, no login
+S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live "$S"     # live mode (M1), from a normal Terminal
+```
 
 ## Docs
 

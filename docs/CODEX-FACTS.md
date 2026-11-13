@@ -187,3 +187,49 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 ## Probe results
 
 Appended by slice 65b: `## Probe results, default mode (0.169.0, <date>)`, then waldo's `## Probe results, live mode (<plan>, <date>)`.
+
+## Probe results, default mode (0.169.0, 2026-11-13)
+
+`scripts/probe-codex.ts` (no login, scratch `HOME` and `CODEX_HOME`, the real `src/main/codex/*`), run by the slice 65b coder on the pinned
+binary: 15 checks, every one PASS, exit 0, the scratch `home/` unchanged. All of these are now [observed 0.169.0] and replace the
+[observed 0.167] lines above where they overlap.
+
+- D-1 `codex --version` (with `CODEX_HOME` = the scratch home): `codex-cli 0.169.0`.
+- D-2 `initialize` + `initialized`: the result's `codexHome` is the scratch `codex-home`; `userAgent` is
+  `claunes_agents/0.169.0 (Mac OS 26.6.2; arm64) unknown (claunes_agents; 0.0.0-probe)` (the client name is in the user agent);
+  `platformFamily` `unix`, `platformOs` `macos`.
+- D-3 `account/read { refreshToken: false }` logged out: `account` null, `requiresOpenaiAuth` true.
+- D-4 `model/list { limit: 100 }` logged out: 9 models, `gpt-6.1-sol` the default (`isDefault`), all with `inputModalities` `[text, image]`.
+  `defaultReasoningEffort` `low` for `gpt-6.1-sol`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-6.1-terra`, `medium` for `gpt-6-sol`, `gpt-6-luna`,
+  `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`. Supported efforts: `low, medium, high, xhigh, max, ultra` for the `sol`, `astra` and `terra`
+  models, `low, medium, high, xhigh, max` for the two `luna` models, `low, medium, high, xhigh` for `gpt-5.5`.
+- D-5 `config/read { includeLayers: false }` (the settings are under `config`): `analytics.enabled=false`, `feedback.enabled=false`,
+  `check_for_update_on_startup=false`, `cli_auth_credentials_store=file`, `mcp_oauth_credentials_store=file`. The five `-c` settings of
+  `codexServerArgs()` take effect.
+- D-6 `thread/start` with `config.mcp_servers.fx` (a node fixture, env `FX_SECRET`): the server started and received the secret
+  (`fx-started.json` holds its sha256), `codex-home/config.toml` was not written, the secret is not in the app-server's argv, and
+  `mcpServerStatus/list { threadId }` lists `fx` with the tool `fx_echo`. **Correction to the spec:** `mcpServerStatus/list {}` (no
+  `threadId`) answers `{ data: [], nextCursor: null }` for the same server: servers set in a thread's `config` are listed for that
+  thread only (`threadId` param: "reuse that thread's MCP connection"). The later spec must pass the `threadId`.
+- D-7 `skills/extraRoots/set { extraRoots: [<dir>] }` then `skills/list { cwds: [work] }`: `fx-skill` is listed, and so is `fx-claude`
+  (a `SKILL.md` with the Claude field `allowed-tools: Read, Grep`) with no error; 7 skills in all (5 system skills and the two probe skills).
+- D-8 a second `thread/start` with `developerInstructions: 'probe'` and `config.project_doc_fallback_filenames: ['CLAUDE.md']`, `work/` holding
+  a `CLAUDE.md` and no `AGENTS.md`: no error; `instructionSources` holds one entry, the `CLAUDE.md`. So a project `CLAUDE.md` is read as
+  instructions through that setting.
+- D-9 with `experimentalApi: true`, `collaborationMode/list {}`: modes `plan` and `default`.
+- D-10 with `experimentalApi: true`, `thread/start` with `dynamicTools: [{ type: 'function', name: 'fx_dynamic', ... }]`: accepted.
+- D-11 after the threads of D-6 and D-8 (no turn): `thread/list {}` 0 threads and 0 files under `codex-home/sessions`. A thread without a turn is not
+  persisted.
+- D-14 `stop()` (stdin closed): the process ends with `exit 0` within a few milliseconds, no signal.
+- D-12 files in the scratch `codex-home` after the whole run (names only): `.sandbox_migration`, `.tmp/` (2 entries), `goals_1.sqlite`,
+  `installation_id`, `logs_2.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`, `state_5.sqlite` (each with `-shm` and `-wal` while open), `shell_snapshots/`
+  (empty), `skills/.system`, `thread-writer-locks/`, `tmp/arg0-macos`. No `auth.json`, no `config.toml`, no `sessions/`. The scratch `home/`
+  stayed empty: nothing is written to `HOME`.
+- D-13 `.tmp/plugins-clone-*` did NOT appear on 0.169.0; `.tmp` held `git-<random>` (a git clone in progress or left over, thousands of files
+  while it ran) and `plugins.sync.lock`. The app-server still fetches from the network on its own at start (decision 116).
+- D-15 `codex app-server generate-ts --out <dir>`: 784 files; the flag `--experimental` exists (951 files). All 45 methods of the list in
+  the slice (`thread/*`, `turn/*`, `model/list`, `skills/*`, `mcpServerStatus/list`, `config/mcpServer/reload`, `account/*`, the approval and
+  user-input server requests, `item/*` and `turn/*` notifications, `serverRequest/resolved`, `mcpServer/startupStatus/updated`, `error`)
+  are present as `"method": "<name>"` in `ClientRequest.ts`, `ServerRequest.ts` or `ServerNotification.ts`, with and without `--experimental`.
+- Probe mechanics: the probe bundles with `--format cjs` (`out/probe/codex.cjs`), not esm: `src/main/codex/binary.ts` uses `__filename`,
+  which an ES module does not have. The probe sets `CLAUNES_HOME` to a scratch folder before anything logs, so `rpc.ts` never writes to `~/.claunes`.
