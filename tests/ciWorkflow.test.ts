@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 const root = resolve(__dirname, '..')
 const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
 const release = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
+const releaseScript = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
 
 describe('ci.yml', () => {
@@ -30,6 +31,13 @@ describe('ci.yml', () => {
 
   it('checks the bundle', () => {
     for (const s of ['plutil -lint', 'codesign --verify --deep --strict', 'CFBundleShortVersionString', '--version']) expect(ci).toContain(s)
+  })
+
+  it('runs the bundled Codex on a fresh CODEX_HOME, here and in the release script (slice 65)', () => {
+    for (const text of [ci, releaseScript]) {
+      expect(text).toContain('codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex')
+      expect(text).toContain('CODEX_HOME=$(mktemp -d)')
+    }
   })
 
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {

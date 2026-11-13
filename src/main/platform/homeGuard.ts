@@ -29,7 +29,7 @@ export function loginHomes(): string[] {
  * `resolve()` the path and put the deepest existing ancestor through `realpath` (which throws for a missing path), then
  * append the missing tail again: `/x/link/new` resolves through `/x/link`, and `/tmp/a` becomes `/private/tmp/a`.
  */
-function resolveDeep(path: string, realpath: (path: string) => string): string {
+export function resolveDeep(path: string, realpath: (path: string) => string): string {
   const absolute = resolve(path)
   const tail: string[] = []
   let current = absolute

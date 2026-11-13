@@ -489,6 +489,16 @@ Signed local build, notarized when credentials are given:
 scripts/release.sh "Developer ID Application: Dynex (92A2K3Q7NH)" [notarytool-keychain-profile]
 ```
 
+## Codex (slice 65, decisions 623-653)
+
+Claunes now bundles a pinned OpenAI Codex binary next to the Claude one: `@openai/codex-darwin-arm64` 0.169.0, the whole package
+unpacked from the asar (about 376 MB; the app grows to about 1 GB). Nothing is visible in the app yet: no Codex accounts, login or
+sessions. What exists is the foundation in `src/main/codex/`: `binary.ts` (the pinned path), `env.ts` (`buildCodexEnv`: its own
+`CODEX_HOME`, credentials scrubbed, the real `~/.codex` and `~/.claude` refused), `startArgs.ts` (the fixed, secret-free arguments of
+`codex app-server`), `rpc.ts` (a JSON-RPC peer over stdio) and `process.ts` (the child process), plus the fake `tests/fakes/fakeCodex.ts`.
+CI and `scripts/release.sh` run the bundled `codex --version` on a fresh `CODEX_HOME`. Verified Codex facts: `docs/CODEX-FACTS.md`;
+the cut of the series: `docs/CODEX-ROADMAP.md`. The probe commands follow with part 65b.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
