@@ -1,0 +1,83 @@
+import { inflateSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { SESSION_CHECK_IDS, describeItem, describeTurn, parseOnly, redPng } from '../scripts/probe-codex-sessions'
+
+const USAGE = 'usage: --only takes ids S-1 to S-15, comma separated'
+
+describe('probe-codex-sessions: SESSION_CHECK_IDS and parseOnly', () => {
+  it('has fifteen ids, S-1 to S-15 in order', () => {
+    expect(SESSION_CHECK_IDS).toHaveLength(15)
+    expect([...SESSION_CHECK_IDS]).toEqual(Array.from({ length: 15 }, (_, i) => `S-${i + 1}`))
+  })
+
+  it('parseOnly sorts ascending and drops duplicates', () => {
+    expect(parseOnly('S-8,S-7,S-7')).toEqual(['S-7', 'S-8'])
+    expect(parseOnly('S-10,S-2')).toEqual(['S-2', 'S-10'])
+  })
+
+  it('parseOnly throws the usage line for an unknown id, an empty list or a stray word', () => {
+    expect(() => parseOnly('S-16')).toThrow(USAGE)
+    expect(() => parseOnly('')).toThrow(USAGE)
+    expect(() => parseOnly('S-1,x')).toThrow(USAGE)
+  })
+})
+
+describe('probe-codex-sessions: describeItem', () => {
+  it('returns the sorted key names only, never a value', () => {
+    const text = describeItem({ type: 'commandExecution', command: 'curl -I https://example.com', exitCode: 0, aggregatedOutput: 'SECRET-OUTPUT' })
+    expect(text).toBe('aggregatedOutput, command, exitCode, type')
+    expect(text).not.toContain('curl')
+    expect(text).not.toContain('SECRET-OUTPUT')
+  })
+})
+
+describe('probe-codex-sessions: describeTurn', () => {
+  const notes = [
+    { method: 'turn/started', params: { threadId: 't', turn: { id: 'u1', status: 'inProgress' } } },
+    { method: 'item/completed', params: { item: { type: 'agentMessage', id: 'i1', text: 'x'.repeat(300) } } },
+    { method: 'item/completed', params: { item: { type: 'reasoning', id: 'i2', summary: [], content: [] } } },
+    { method: 'turn/completed', params: { threadId: 't', turn: { id: 'u1', status: 'completed' } } }
+  ]
+  const requests = [{ method: 'item/fileChange/requestApproval', params: { threadId: 't', turnId: 'u1', itemId: 'i3', reason: 'write a.txt' }, resolved: true }]
+
+  it('reports status, sorted counts, one line per item type, the cut agent text and the request', () => {
+    const lines = describeTurn(notes, requests)
+    const text = lines.join('\n')
+    expect(text).toContain('status completed')
+    expect(text).toContain('item/completed=2 turn/completed=1 turn/started=1')
+    expect(lines.filter((l) => l.includes('item agentMessage fields ['))).toHaveLength(1)
+    expect(text).toContain('item agentMessage fields [id, text, type]')
+    expect(text).toContain('item reasoning fields [content, id, summary, type]')
+    expect(text).toContain(`"${'x'.repeat(200)}..."`)
+    expect(text).not.toContain('x'.repeat(201))
+    const request = lines.find((l) => l.includes('request item/fileChange/requestApproval'))
+    expect(request).toBeDefined()
+    expect(request).toContain('params [itemId, reason, threadId, turnId]')
+    expect(request).toContain('resolved true')
+  })
+
+  it('says so when there is no turn/completed', () => {
+    const lines = describeTurn([notes[0] as (typeof notes)[number]], [])
+    expect(lines.join('\n')).toContain('no turn/completed in time')
+  })
+})
+
+describe('probe-codex-sessions: redPng', () => {
+  it('is a valid 16x16 solid red PNG', () => {
+    const png = redPng()
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const chunks: Array<{ type: string; data: Buffer }> = []
+    for (let at = 8; at < png.length; ) {
+      const length = png.readUInt32BE(at)
+      chunks.push({ type: png.toString('latin1', at + 4, at + 8), data: png.subarray(at + 8, at + 8 + length) })
+      at += 12 + length
+    }
+    expect(chunks.map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND'])
+    const ihdr = (chunks[0] as { data: Buffer }).data
+    expect(ihdr.readUInt32BE(0)).toBe(16)
+    expect(ihdr.readUInt32BE(4)).toBe(16)
+    const raw = inflateSync((chunks[1] as { data: Buffer }).data)
+    const row = Buffer.concat([Buffer.from([0]), Buffer.concat(Array.from({ length: 16 }, () => Buffer.from([0xff, 0x00, 0x00])))])
+    expect(raw.equals(Buffer.concat(Array.from({ length: 16 }, () => row)))).toBe(true)
+  })
+})

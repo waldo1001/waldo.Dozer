@@ -508,6 +508,12 @@ S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs "$S" 
 S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live "$S"     # live mode (M1), from a normal Terminal
 ```
 
+Slice 67 adds the session probe, `--live-sessions` (checks in `scripts/probe-codex-sessions.ts`): after a ChatGPT login in the scratch home it runs fifteen short checks (approvals, Stop, sending during a turn, resume, model switch, Plan mode, an MCP tool, web search, image input, a turn without a login), writes `<S>/probe-codex-sessions.txt` and signs out. waldo runs it once, from a normal Terminal, before the Codex Sessions spec; `--only S-7,S-8` reruns single checks:
+
+```
+S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-sessions "$S"     # session probe (M1), from a normal Terminal
+```
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
