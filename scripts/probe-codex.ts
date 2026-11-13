@@ -2,10 +2,10 @@
  * Slice 65b probe: what the pinned Codex (`@openai/codex-darwin-arm64`, 0.169.0) really does, run through the real
  * `src/main/codex/{binary,env,startArgs,rpc,process}.ts` (so it also proves those). The facts land in `docs/CODEX-FACTS.md`.
  *
- *   node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format esm --file out/probe/codex.mjs
+ *   node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
  *   S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX)      # empty (or made by a probe): the probe wipes and rebuilds it
- *   node out/probe/codex.mjs "$S"                       # DEFAULT MODE: no login, run by the coder; from the repo root
- *   node out/probe/codex.mjs --live "$S"                # LIVE MODE (M1): waldo, once, from a normal Terminal, on his ChatGPT login
+ *   node out/probe/codex.cjs "$S"                       # DEFAULT MODE: no login, run by the coder; from the repo root
+ *   node out/probe/codex.cjs --live "$S"                # LIVE MODE (M1): waldo, once, from a normal Terminal, on his ChatGPT login
  *
  * Both modes run the app-server on a scratch HOME (`<S>/home`) and a scratch CODEX_HOME (`<S>/codex-home`); neither touches the real
  * `~/.codex`, `~/.claude`, `~/.claunes` or `~/.clauth`, never reads `auth.json` (existence and size only), never prints a token, an
@@ -37,8 +37,18 @@ const args = process.argv.slice(2)
 const live = args.includes('--live')
 const scratchArg = args.find((a) => !a.startsWith('--'))
 if (!scratchArg) {
-  console.error('usage: node out/probe/codex.mjs [--live] <scratch folder under /tmp>')
+  console.error('usage: node out/probe/codex.cjs [--live] <scratch folder under /tmp>')
   process.exit(2)
+}
+
+// Live mode first: nothing is wiped, set or redirected before a session is refused (it needs a normal Terminal, by waldo).
+if (live) {
+  try {
+    refuseInSession()
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e))
+    process.exit(1)
+  }
 }
 
 // ---------------------------------------------------------------- scratch
@@ -437,7 +447,6 @@ async function schemaCheck(): Promise<void> {
 // ---------------------------------------------------------------- live mode (M1, waldo)
 
 async function liveMode(): Promise<void> {
-  refuseInSession()
   console.log('This signs a scratch Codex home in to your ChatGPT account, runs three short turns (one of them a picture) and signs out again.')
   console.log('Close any sign-in window of the ChatGPT app first: Codex logins share port 1455 and cancel each other.')
   console.log('Press Enter to continue, Ctrl+C to stop.')
@@ -457,14 +466,38 @@ async function liveMode(): Promise<void> {
     return { decision: 'decline' }
   }
   const s = start(answer)
-  let loggedIn = false
+  // True from the handshake until L-10 has run (or the sign-out below): a stop before L-10 still tries `account/logout` once.
+  let needSignOut = false
   const logout = async (): Promise<{ account: unknown; auth: boolean }> => {
     await s.peer.request('account/logout', {})
     const account = obj(await s.peer.request('account/read', { refreshToken: false }))['account']
     return { account, auth: existsSync(join(codexHome, 'auth.json')) }
   }
+  // `finally` does not run on Ctrl+C, so the same once-only sign-out is also what SIGINT runs, then the process ends with 130.
+  let signingOut: Promise<void> | undefined
+  const signOutOnce = (where: string): Promise<void> => {
+    signingOut ??= (async () => {
+      if (!needSignOut) return
+      needSignOut = false
+      try {
+        await logout()
+        console.log(`      (signed out in ${where})`)
+      } catch (e) {
+        console.log(`      sign-out in ${where} failed: ${errText(e)}`)
+      }
+    })()
+    return signingOut
+  }
+  process.once('SIGINT', () => {
+    console.log('\nCtrl+C: signing out, then stopping.')
+    void signOutOnce('the Ctrl+C handler')
+      .then(() => s.server.stop())
+      .catch(() => undefined)
+      .finally(() => process.exit(130))
+  })
   try {
     await codexHandshake(s.peer, { version: '0.0.0-probe' })
+    needSignOut = true
 
     // L-1
     let loginOk = false
@@ -480,7 +513,6 @@ async function liveMode(): Promise<void> {
       }
       const done = await s.waitFor('account/login/completed', () => true, 5 * 60_000, mark)
       loginOk = done?.['success'] === true
-      loggedIn = loginOk
       check('L-1  account/login/start chatgpt, account/login/completed', loginOk, done ? `success ${done['success']}${done['error'] ? `, error ${short(str(done['error']), 200)}` : ''}` : 'no answer within 5 minutes', true)
     } catch (e) {
       check('L-1  account/login/start chatgpt, account/login/completed', false, errText(e), true)
@@ -650,21 +682,15 @@ async function liveMode(): Promise<void> {
 
     // L-10
     try {
+      needSignOut = false
+      signingOut = Promise.resolve()
       const result = await logout()
-      loggedIn = false
       check('L-10 account/logout, account/read', result.account === null, `account ${JSON.stringify(result.account)}; auth.json ${result.auth ? 'still exists' : 'gone'}`, false)
     } catch (e) {
       check('L-10 account/logout, account/read', false, errText(e), false)
     }
   } finally {
-    if (loggedIn) {
-      try {
-        await logout()
-        console.log('      (signed out in the finally block)')
-      } catch (e) {
-        console.log(`      sign-out in the finally block failed: ${errText(e)}`)
-      }
-    }
+    await signOutOnce('the finally block')
     await s.server.stop().catch(() => undefined)
     console.log('Paste the lines above into the Claunes session, or send the file.')
   }

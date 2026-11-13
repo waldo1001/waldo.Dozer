@@ -210,7 +210,8 @@ binary: 15 checks, every one PASS, exit 0, the scratch `home/` unchanged. All of
   (`fx-started.json` holds its sha256), `codex-home/config.toml` was not written, the secret is not in the app-server's argv, and
   `mcpServerStatus/list { threadId }` lists `fx` with the tool `fx_echo`. **Correction to the spec:** `mcpServerStatus/list {}` (no
   `threadId`) answers `{ data: [], nextCursor: null }` for the same server: servers set in a thread's `config` are listed for that
-  thread only (`threadId` param: "reuse that thread's MCP connection"). The later spec must pass the `threadId`.
+  thread only: `ListMcpServerStatusParams` has an optional `threadId` (no doc of its own), and the doc of its `serverName` says "With a
+  thread ID, reuse that thread's MCP connection". The later spec must pass the `threadId`.
 - D-7 `skills/extraRoots/set { extraRoots: [<dir>] }` then `skills/list { cwds: [work] }`: `fx-skill` is listed, and so is `fx-claude`
   (a `SKILL.md` with the Claude field `allowed-tools: Read, Grep`) with no error; 7 skills in all (5 system skills and the two probe skills).
 - D-8 a second `thread/start` with `developerInstructions: 'probe'` and `config.project_doc_fallback_filenames: ['CLAUDE.md']`, `work/` holding
@@ -222,7 +223,7 @@ binary: 15 checks, every one PASS, exit 0, the scratch `home/` unchanged. All of
   persisted.
 - D-14 `stop()` (stdin closed): the process ends with `exit 0` within a few milliseconds, no signal.
 - D-12 files in the scratch `codex-home` after the whole run (names only): `.sandbox_migration`, `.tmp/` (2 entries), `goals_1.sqlite`,
-  `installation_id`, `logs_2.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`, `state_5.sqlite` (each with `-shm` and `-wal` while open), `shell_snapshots/`
+  `installation_id`, `logs_2.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`, `state_5.sqlite` (each with `-shm` and `-wal`, still there after `stop()`), `shell_snapshots/`
   (empty), `skills/.system`, `thread-writer-locks/`, `tmp/arg0-macos`. No `auth.json`, no `config.toml`, no `sessions/`. The scratch `home/`
   stayed empty: nothing is written to `HOME`.
 - D-13 `.tmp/plugins-clone-*` did NOT appear on 0.169.0; `.tmp` held `git-<random>` (a git clone in progress or left over, thousands of files
