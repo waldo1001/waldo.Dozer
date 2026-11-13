@@ -3,7 +3,7 @@ slice: 66
 title: Codex accounts and login
 parts: 66a, 66b
 depends: 65
-owns.66a: src/shared/provider.ts, src/main/codex/{auth,connection,devFakeCodex}.ts, tests/{codexAuth,codexAuthLogin,codexDevFake,accountsProvider,authServiceCodex,codexAccountGuards}.test.ts
+owns.66a: src/shared/provider.ts, src/main/codex/{auth,connection,devFakeCodex}.ts, tests/codexAuth.test.ts, tests/codexAuthLogin.test.ts, tests/codexDevFake.test.ts, tests/accountsProvider.test.ts, tests/authServiceCodex.test.ts, tests/codexAccountGuards.test.ts
 edits.66a: src/main/platform/paths.ts, src/main/profiles/{store,accountsApi,delete}.ts, src/main/auth/{service,monitor}.ts, src/main/index.ts, src/main/sessions/manager.ts, src/main/handover/targets.ts, src/main/usage/usageRun.ts, src/main/plugins/accountPlugins.ts, src/main/archive/copy/roots.ts, src/main/files/service.ts, docs/CODEX-FACTS.md
 owns.66b: src/renderer/src/accounts/{provider.ts,codexLogin.ts,ProviderTag.tsx,CodexLoginSheet.tsx,provider.css}, tests/{accountsProviderView,codexLoginModel,profilesProviderForm}.test.ts
 edits.66b: src/renderer/src/accounts/{AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,labels.ts}, src/renderer/src/profiles/ProfileForm.tsx, src/renderer/src/shell/Sidebar.tsx, src/renderer/src/overview/NewSessionDialog.tsx, src/renderer/src/chats/{model.ts,NewChatDialog.tsx}, tests/{accountsLabels,chatsModel}.test.ts

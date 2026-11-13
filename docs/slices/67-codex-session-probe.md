@@ -3,7 +3,7 @@ slice: 67
 title: Codex session probe
 depends: 65
 owns.67: scripts/probe-codex-sessions.ts, tests/probeCodexSessions.test.ts
-edits.67: scripts/probe-codex.ts, docs/CODEX-FACTS.md
+edits.67: scripts/probe-codex.ts
 ---
 
 # Slice 67: Codex session probe
@@ -148,7 +148,7 @@ Never printed: a token, `auth.json` content, an email in full (only `maskEmail`)
 The coder does not run `--live-sessions`. The coder runs the default mode once (all fatal checks still PASS) and checks the new
 mode up to its refusal in a session (`refusing: ...`, exit 1, scratch folder empty), exactly as 65b did. waldo runs the live mode
 (M1); the session that receives the output writes it into `docs/CODEX-FACTS.md` under
-`## Probe results, session mode (Go, <date>)`. The coder adds the empty heading and one line saying how to run it.
+`## Probe results, session mode (Go, <date>)`. The coder does not edit `docs/CODEX-FACTS.md` (so this slice can run beside 66a, which edits it).
 
 ## Interfaces
 
@@ -234,7 +234,7 @@ Never: a login, port 1455, `~/.codex`, `~/.claude`, the real `~/.claunes`, `/App
 
 Owned: `scripts/probe-codex-sessions.ts`, `tests/probeCodexSessions.test.ts`.
 Edits: `scripts/probe-codex.ts` (B1: the mode, `--only`, `start`'s `experimentalApi`, the shared login and sign-out functions; the
-`--live` output stays the same), `docs/CODEX-FACTS.md` (the empty heading of B6). Shared one-line files: `docs/slices/STATUS.md`
+`--live` output stays the same). Shared one-line files: `docs/slices/STATUS.md`
 (own row), `README.md` (one line under `## Codex`: the `--live-sessions` command), `docs/slices/README.md` (this slice's row).
 
 ## Done when
