@@ -14,7 +14,7 @@ sessions do, and pictures. Plan today: ChatGPT Go; Plus if Go turns out not to b
 | # | Spec | State | Starts from |
 |---|---|---|---|
 | 1 | Foundation: pinned binary and probe | **slice 65**, written | nothing |
-| 2 | Codex accounts and login | not written | 65, M1 |
+| 2 | Codex accounts and login | **slice 66**, written | 65, M1 |
 | 3 | Codex sessions | not written | 2 |
 | 4 | Codex setup: MCP servers, instructions, skills, slash menu | not written | 3 |
 | 5 | Codex pictures and plain chat | not written | 3 |
@@ -70,8 +70,8 @@ From the probe: L-1 (the login flow and its events), L-2 (plan and email fields)
 Open: the account check without a session (a short app-server asking `account/read`, how often; decision 18 says every 15 minutes);
 what the login sheet shows (the URL, a copy button, the port warning text); what "needs login" means for Codex (an `account/updated` with
 no auth, an `error` on a turn); account delete (the Codex home to the Trash, as decision 19); the wording of the plan (`go`, `plus`) in
-`Profile · account · plan`; adding `~/.codex` and each Codex home's `auth.json` to the locked locations of decision 136; the Terminal
-tab's shell for a Codex session (`CODEX_HOME` set, credentials scrubbed, decision 95).
+`Profile · account · plan`; adding `~/.codex` and each Codex home's `auth.json` to the locked locations of decision 136. All of these
+are settled in slice 66 (decisions 654-669), except the Terminal tab's shell, which moved to spec 3.
 
 ### 3. Codex sessions
 
@@ -86,7 +86,8 @@ schema); the mapping of every thread item to a `ChatEvent` (commands, file chang
 the approval card's text per kind and whether a file change shows its patch; `item/tool/requestUserInput` as a question card;
 `mcpServer/elicitation/request` and `item/permissions/requestApproval`; Stop (`turn/interrupt`, then the process); sending while a turn
 runs (`turn/steer` or a queue); resume after a restart (`thread/resume` with the stored thread id); what an auth failure looks like;
-out of usage (`rateLimitReachedType`) in Needs me; attachments (images as `localImage`, text inline, everything else as a path, since
+out of usage (`rateLimitReachedType`) in Needs me; the Terminal tab's shell for a Codex session (`CODEX_HOME` set, credentials
+scrubbed, decision 95; moved here from spec 2); attachments (images as `localImage`, text inline, everything else as a path, since
 Codex has no document input); the mode names in the picker; where the stored thread id lives (a migration).
 
 ### 4. Codex setup
