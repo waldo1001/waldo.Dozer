@@ -186,7 +186,8 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 
 ## Probe results
 
-Appended by slice 65b: `## Probe results, default mode (0.169.0, <date>)`, then waldo's `## Probe results, live mode (<plan>, <date>)`.
+Appended by slice 65b: `## Probe results, default mode (0.169.0, <date>)`, then waldo's `## Probe results, live mode (<plan>, <date>)`;
+slice 67 adds waldo's `## Probe results, session mode (<plan>, <date>)`.
 
 ## Probe results, default mode (0.169.0, 2026-11-13)
 
@@ -270,6 +271,70 @@ later Codex specs are written against Go (roadmap gate met).** All of these are 
 - L-9 `account/rateLimits/read` after the three turns, including the picture: `primary.usedPercent` unchanged (still 2). A few small
   turns do not move the monthly percentage visibly.
 - L-10 `account/logout` then `account/read`: `account` null and `auth.json` removed from the scratch Codex home.
+
+## Probe results, session mode (Go, 2026-11-13)
+
+`node out/probe/codex.cjs --live-sessions <scratch>` (bundle of `1006531`, slice 67 plus its follow-up), run by waldo from Terminal on
+his ChatGPT Go login, scratch `HOME` and `CODEX_HOME`, every server with `experimentalApi: true`: S-0 to S-15 all PASS (PASS means the
+step ran and Codex answered; the facts are below). The probe answers only `accept`, `acceptForSession`, `decline` and `cancel`; every
+other server request is refused (slice 67 B4). All of these are [observed 0.169.0, Go].
+
+**Read first, for the Sessions spec:**
+
+- **`acceptForSession` does not cover a different command (S-5).** Turn 2 asked again for `printf 'gamma' > c.txt` after turn 1's
+  `printf 'beta' > b.txt` was answered `acceptForSession`. Whether it covers a repeat of the *same* command was not tested.
+- **`availableDecisions` of a command approval was `[accept, {acceptWithExecpolicyAmendment: {execpolicy_amendment: [argv]}}, cancel]`**:
+  no `acceptForSession` and no `decline` listed, yet `acceptForSession` was taken (the file was written). Do not build the approval
+  buttons only from `availableDecisions` without checking this again.
+- **No network approval exists in the default sandbox (S-3, S-4).** `curl -I https://example.com` ran without any approval request and
+  failed `Could not resolve host` (`exitCode` 6): the sandbox blocks the network silently. `accept` and `decline` behaved the same.
+- **An MCP tool call asks through `mcpServer/elicitation/request`, not a `requestApproval` (S-12).** The probe refused it, so the call
+  ended `status: failed`, agent text "user rejected MCP tool call". An *accepted* MCP call and the elicitation answer shape are NOT
+  verified: the spec that builds MCP approvals must probe them first.
+- **A turn without a login starts and fails late (S-15).** `turn/start` succeeds; then 9 `error` notifications
+  `{ responseStreamDisconnected: { httpStatusCode: 401 } }`, `willRetry: true` ("Reconnecting... n/5", two rounds), then one
+  `{ httpConnectionFailed: { httpStatusCode: 401 } }`, `willRetry: false`, message `unexpected status 401 Unauthorized: Missing bearer or
+  basic authentication in header, url: https://api.openai.com/v1/responses, ...`; the turn ends `failed`. Plus one `warning`. Not
+  `codexErrorInfo: unauthorized`. A session must check the login before the first turn rather than wait for this.
+
+Per check:
+
+- S-0 login as L-1: `success: true`.
+- S-1 Codex does not name a thread: no `thread/name/updated` after the turn. After `thread/name/set { name: 'probe name' }` it came,
+  name `probe name`.
+- S-2 default thread (`workspace-write`, `on-request`): `Create a file named a.txt ...` ran a `commandExecution` with no approval
+  request; `a.txt` exists. Writes inside the workspace need no approval in the default mode (decision 629).
+- S-3 / S-4: see above. Items `commandExecution`, `agentMessage`; no `networkApprovalContext`.
+- S-5 `sandbox: read-only`: each write asked one `item/commandExecution/requestApproval` with params `[availableDecisions, command,
+  commandActions, cwd, environmentId, itemId, kind, proposedExecpolicyAmendment, reason, startedAtMs, threadId, turnId]`, `kind`
+  `command`, `command` `/bin/zsh -lc "printf 'beta' > b.txt"`, a `reason` sentence written by the model ("May I write b.txt in the
+  workspace with the requested text?"); `serverRequest/resolved` followed each. Both files exist. A `reasoning` item appeared in turn 1.
+- S-6 `sandbox: read-only`, answer `cancel`: the turn ends `interrupted` (as the docs say) and `d.txt` is not written.
+- S-7 `turn/interrupt` answers `{}`; the turn ends `interrupted` 106 ms later.
+- S-8 `turn/steer` answers `{ turnId }` with the **same** turn id: no new turn (`turn/started` 1, `turn/completed` 1, no other turn id).
+  The steered turn's final text was `STEERED`.
+- S-9 `thread/resume` on a new server works and the thread remembers (`NAME-PROBE`). Answer keys `[activePermissionProfile,
+  approvalPolicy, approvalsReviewer, collaborationMode, cwd, disabledPluginIds, initialTurnsPage, instructionSources,
+  itemsBackwardsCursor, model, modelProvider, multiAgentMode, reasoningEffort, runtimeWorkspaceRoots, sandbox, serviceTier, thread,
+  turnsBackwardsCursor]`; `model` `gpt-6-luna`, `approvalPolicy` `on-request`, `sandbox.type` `readOnly`. The resumed turn also sent
+  `account/updated` and `thread/goal/cleared`.
+- S-10 **the model is a thread setting, not a turn field.** Turn 1 with `model: gpt-5.6-terra, effort: low`: `thread/started` showed
+  the default (`gpt-6-luna`, `reasoningEffort` null), then `thread/settings/updated.threadSettings` `model gpt-5.6-terra`, `effort low`
+  (also under `collaborationMode.settings`). Turn 2 with no model: no model field at all, and `thread/read` shows the thread at
+  `gpt-5.6-terra` / `low`: a per-turn model sticks for later turns. No turn in `thread/read` carries a model or effort field.
+- S-11 Plan mode (`collaborationMode: plan`): one `plan` item (fields `[completedAtMs, id, startedAtMs, text, type]`) streamed as 132
+  `item/plan/delta`; no `turn/plan/updated`. The model ran one read-only `commandExecution` to inspect the folder and asked one
+  `item/tool/requestUserInput` (params `[autoResolutionMs, isBlocking, itemId, questions, threadId, turnId]`, 1 question; refused by the
+  probe). No file was written. `thread/settings/updated` arrived once.
+- S-12 `mcpToolCall` item fields `[appContext, arguments, completedAtMs, durationMs, error, id, mcpAppUi, pluginId, readOnlyHint,
+  result, server, startedAtMs, status, tool, type]`; `server` `fx`, `tool` `fx_echo`, `readOnlyHint` null; elicitation params `[_meta,
+  message, mode, requestedSchema, serverName, threadId, turnId]`. `mcpServer/startupStatus/updated` came 4 times.
+- S-13 web search runs without any approval; item `webSearch` fields `[action, completedAtMs, id, query, results, startedAtMs, type]`.
+- S-14 a `localImage` input works: a 16x16 red PNG was answered `Red`.
+- Every logged-in turn sent `account/rateLimits/updated` (1 to 4 per turn) and `turn/moderationMetadata`; the `agentMessage` item
+  has fields `[completedAtMs, delivery, id, memoryCitation, moderation, phase, questions, startedAtMs, text, type]`, the
+  `commandExecution` item `[aggregatedOutput, command, commandActions, completedAtMs, cwd, durationMs, exitCode, id, pluginId, processId,
+  scriptPath, source, startedAtMs, status, type]`.
 
 ## Account shapes (generated types, 0.169.0)
 
