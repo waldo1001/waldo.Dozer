@@ -1,0 +1,189 @@
+# Verified facts: OpenAI Codex (pinned 0.169.0)
+
+The Codex counterpart of `docs/SDK-FACTS.md` (decision of slice 65, P27). Never build on memory of Codex: build on a line here, or
+add a probe check first. Codex ships several releases a day, so every fact is tied to a version and a way of knowing:
+
+- **[source]** read in `openai/codex` at tag `rust-v0.169.0` (the file is named).
+- **[docs]** read in OpenAI's Codex docs (`learn.chatgpt.com/docs/<page>.md`, where `developers.openai.com/codex/*` now redirects).
+- **[npm]** read from the npm registry or a packed tarball (unpacked into an empty temp folder, never executed).
+- **[observed 0.167]** run on 2026-11-13 against the binary inside ChatGPT.app (`0.167.0-alpha.4.1`), scratch `HOME` and `CODEX_HOME`,
+  no login. This is NOT the pinned version: slice 65b's probe repeats each of these on 0.169.0.
+- **[inferred]** concluded from source, not stated by OpenAI and not run. Treat as a hypothesis until a probe line replaces it.
+- **[not verified]** could not be read or run.
+
+All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe-codex.ts` (default mode) and re-read what a slice relies on.
+
+## Package and binary
+
+- [npm] `@openai/codex` latest stable `0.169.0` (published 2026-11-13), licence Apache-2.0. `@openai/codex-sdk` has the same version and
+  wraps `codex exec`; Claunes does not use it.
+- [npm] The launcher package holds only `bin/codex.js`. The binaries are npm aliases of the same package at platform versions:
+  `"@openai/codex-darwin-arm64": "npm:@openai/codex@0.169.0-darwin-arm64"` (also darwin-x64, linux, win32).
+- [npm] `0.169.0-darwin-arm64` unpacks to 376,541,102 bytes, 43 files, under `vendor/aarch64-apple-darwin/`: `bin/codex` (280,704,736),
+  `bin/codex-code-mode-host` (70,426,256), `codex-path/rg`, `codex-resources/voice/**` (GStreamer and friends, with `NOTICE.md` and
+  `licenses/`), `codex-package.json` (`version`, `entrypoint: "bin/codex"`, `resourcesDir`, `pathDir`).
+- [npm] The launcher runs the binary with `CODEX_MANAGED_PACKAGE_ROOT` and one `CODEX_MANAGED_BY_<manager>=1`; it does not change `PATH`.
+  Claunes starts the binary directly and sets neither.
+- [observed 0.167] ChatGPT.app carries its own copy at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`. Claunes never
+  runs it for sessions (P1).
+- [observed 0.167] `codex --version` prints `codex-cli <version>` and creates `tmp/` in `CODEX_HOME`.
+
+## Which interface
+
+- [docs] `app-server.md`: "Codex app-server is the interface Codex uses to power rich clients ... authentication, conversation history,
+  approvals, and streamed agent events." For CI the docs point to the SDK instead.
+- [source] `sdk/typescript/src/exec.ts`: the TypeScript SDK runs `codex exec --experimental-json`, turns `config` into `--config key=value`
+  arguments (argv), and has no approval callback. Not usable under decision 80, and it cannot ask the user anything.
+- [docs] `codex mcp-server` was removed (2026-09-05).
+
+## The app-server protocol
+
+- [docs][observed 0.167] JSON-RPC over stdio, one JSON object per line, no `"jsonrpc"` member. Other transports (`ws://`, `unix://`) exist;
+  `ws` is "experimental and unsupported".
+- [docs][observed 0.167] Handshake: request `initialize { clientInfo: { name, title, version }, capabilities: { experimentalApi } }`, result
+  `{ userAgent, codexHome, platformFamily, platformOs }`; then the notification `initialized`. Earlier requests fail with `Not initialized`.
+  `clientInfo.name` is what OpenAI's compliance logs identify the client by.
+- [docs] `codex app-server generate-ts --out <dir>` and `generate-json-schema --out <dir>` write the protocol types of that exact version
+  (on 0.167: 97 files at the top level, 678 under `v2/`). Fields marked experimental need `capabilities.experimentalApi: true`.
+- [source] `app-server-protocol/src/protocol/common.rs`. Client requests used by the planned slices: `thread/start`, `thread/resume`,
+  `thread/fork`, `thread/read`, `thread/list`, `thread/turns/list`, `thread/items/list`, `thread/name/set`, `thread/archive`,
+  `turn/start`, `turn/steer`, `turn/interrupt`, `model/list`, `skills/list`, `skills/extraRoots/set`, `mcpServerStatus/list`,
+  `config/mcpServer/reload`, `mcpServer/oauth/login`, `config/read`, `account/read`, `account/login/start`, `account/login/cancel`,
+  `account/logout`, `account/rateLimits/read`, `account/usage/read`. `thread/delete` deletes for good: Claunes never calls it.
+- [source] Server requests (the client must answer): `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`,
+  `item/permissions/requestApproval`, `item/tool/requestUserInput`, `item/tool/call` (dynamic tools), `mcpServer/elicitation/request`,
+  `account/chatgptAuthTokens/refresh`, `attestation/generate`.
+- [source] Notifications: `thread/started`, `thread/status/changed`, `thread/name/updated`, `thread/tokenUsage/updated`, `thread/closed`,
+  `turn/started`, `turn/completed`, `turn/diff/updated`, `turn/plan/updated`, `item/started`, `item/completed`, `item/agentMessage/delta`,
+  `item/plan/delta`, `item/reasoning/summaryTextDelta`, `item/reasoning/textDelta`, `item/commandExecution/outputDelta`,
+  `item/fileChange/patchUpdated`, `item/mcpToolCall/progress`, `serverRequest/resolved`, `mcpServer/startupStatus/updated`,
+  `account/updated`, `account/rateLimits/updated`, `account/login/completed`, `error`, `warning`, `configWarning`.
+- [observed 0.167, generated types] `thread/start` params: `model`, `cwd`, `approvalPolicy`, `sandbox`, `config` (a map merged like `-c`),
+  `baseInstructions`, `developerInstructions`, `ephemeral`. Its result: `thread`, `model`, `cwd`, `instructionSources`, `approvalPolicy`,
+  `sandbox`, `reasoningEffort`.
+- [observed 0.167, generated types] `turn/start` params: `threadId`, `input: UserInput[]`, and per-turn overrides that stick for later
+  turns: `cwd`, `approvalPolicy`, `sandboxPolicy`, `model`, `effort`, `summary`. `UserInput` is `{ type: 'text', text, text_elements }`,
+  `{ type: 'image', url }`, `{ type: 'localImage', path }`, `{ type: 'skill', name, path }`, `{ type: 'mention', name, path }` (and audio).
+  There is no document or PDF input.
+- [generated types] Thread items: `userMessage`, `agentMessage`, `plan`, `reasoning`, `commandExecution`, `fileChange`, `mcpToolCall`,
+  `dynamicToolCall`, `collabAgentToolCall`, `subAgentActivity`, `webSearch`, `imageView`, `imageGeneration`, `contextCompaction`,
+  `enteredReviewMode`, `exitedReviewMode`, `functionCallOutput`, `hookPrompt`, `sleep`.
+- [generated types] `Turn`: `id`, `items`, `status` (`completed`, `interrupted`, `failed`, `inProgress`), `error`, `durationMs`.
+- [source][inferred] One app-server process is bound to the `CODEX_HOME` it started with and can serve many threads; Claunes still runs
+  one per session (P9). On stdio it is single-client: closing stdin ends it. [observed 0.167] exit code 0.
+
+## Home folder, auth and precedence
+
+- [source] `utils/home-dir/src/lib.rs`: `CODEX_HOME` defaults to `~/.codex`; when set it "must exist and be a directory".
+- [source] Not everything is inside it: user skills in `$HOME/.agents/skills`, admin skills in `/etc/codex/skills`, system config
+  `/etc/codex/config.toml`, cloud-managed config, and (by default) MCP OAuth tokens in the keychain. `CODEX_SQLITE_HOME` or the config
+  key `sqlite_home` move the SQLite files out.
+- [source] `config/defaults.toml`: `cli_auth_credentials_store = "file"`, so the login is `CODEX_HOME/auth.json` in plain text
+  (`file | keyring | auto | ephemeral`). Keyring entries would be service `Codex Auth`, key `cli|<16 hex of sha256(home path)>`.
+- [source] `login/src/auth/manager.rs`, order: `CODEX_API_KEY` (exec and SDK), an in-memory external token, `CODEX_ACCESS_TOKEN`
+  (CLI and app-server), then the stored login. `forced_login_method` and `forced_chatgpt_workspace_id` can log a user out.
+- [inferred] `OPENAI_API_KEY` is read only by onboarding and a few side features, and no `OPENAI_BASE_URL` env was found. Claunes refuses
+  every `OPENAI_*` and every `CODEX_*` except `CODEX_HOME` anyway (slice 65, B2).
+- [source] `login/src/server.rs`: a ChatGPT login listens on 127.0.0.1:1455, fallback 1457; when the port is taken it sends `GET /cancel`
+  to whatever holds it and retries. Two logins on one Mac cancel each other, the ChatGPT app's included.
+- [source] `codex login` first logs out and revokes what was stored in that home (`logout_with_revoke`). Never point a login at a home
+  that holds another login.
+- [source] App-server login: `account/login/start { type: 'chatgpt' }` returns `{ loginId, authUrl }` and does NOT open the browser
+  (`open_browser: false`); the client opens `authUrl`; then `account/login/completed { loginId, success, error }` and `account/updated`.
+  `{ type: 'chatgptDeviceCode' }` returns `{ verificationUrl, userCode }` and needs "device code login" enabled in the ChatGPT security
+  settings. `{ type: 'chatgptAuthTokens' }` is marked "FOR OPENAI INTERNAL USE ONLY - DO NOT USE": Claunes never uses it.
+- [source] `account/read { refreshToken }` returns `{ account, requiresOpenaiAuth }`; `account` is `null` or
+  `{ type: 'chatgpt', email, planType, workspaceName }`. Plan values include `free`, `go`, `plus`, `pro`, `team`, `business`,
+  `enterprise`, `edu`, `unknown`.
+- [observed 0.167] Logged out: `account/read` gives `account: null, requiresOpenaiAuth: true`; `account/rateLimits/read` fails with code
+  `-32600` ("codex account authentication required to read rate limits").
+
+## Plans and terms
+
+- [docs] `pricing.md`: Plus lists "Codex on the web, in the CLI, in the IDE extension, and on iOS". Free and Go list a model "in the
+  desktop app, subject to rollout", and the feature table's CLI rows name only Plus and up.
+- [docs] `pricing.md`: "Image generation isn't available on the Free plan"; pictures "use included limits 3-5x faster". Go is not named.
+- [not verified] Whether the CLI or the app-server works on a Go login outside the ChatGPT app. The Help Centre pages refused to load.
+  **Slice 65b's live probe (M1) answers this.**
+- [docs] `app-server.md`: "If you've built a local or open-source application using Codex app-server authentication, you can continue
+  using it ... App-server authentication has never been permitted for commercial or hosted services." Claunes is a personal tool
+  (decision 38); distributing it needs the "Sign in with ChatGPT" route first.
+
+## Config
+
+- [docs] Precedence, highest first: `-c` overrides, project `.codex/config.toml` (trusted projects), profile files, `CODEX_HOME/config.toml`,
+  cloud-managed defaults, `/etc/codex/config.toml`, built-ins. No flag or variable points at another config file.
+- [source][observed 0.167] `thread/start.config` and `thread/resume.config` are merged like `-c` overrides
+  (`app-server/src/config_manager.rs`): sent over stdin, written nowhere. On 0.167 a `mcp_servers` map there raised no error and no
+  `config.toml` appeared. **Whether such a server really starts is check D-6 of the probe.**
+- [source] `config/value/write` and `config/batchWrite` write `CODEX_HOME/config.toml`: Claunes never calls them (decisions 62, 63).
+- [observed 0.167] `-c key=value` after `app-server` is accepted; `config/read { includeLayers: false }` answers under `config`.
+- [docs] Telemetry: the app-server's analytics are off unless opted in; `[analytics] enabled = false` and `feedback.enabled = false` make
+  it explicit; `check_for_update_on_startup` defaults to `true`. OTel export is off unless `[otel]` is set.
+- [observed 0.167] At start the app-server fetches its plugin list itself (a git clone under `CODEX_HOME/.tmp/plugins-clone-*`) and tries
+  a WebSocket to the Responses API. That is Codex's own traffic (the rule of decision 116), not the app's.
+
+## MCP servers
+
+- [source] `config/src/mcp_types.rs`, `[mcp_servers.<name>]`: stdio `command`, `args`, `env`, `env_vars` (names forwarded from the
+  process env), `cwd`; HTTP `url`, `bearer_token_env_var`, `http_headers`, `env_http_headers`; shared `enabled`, `startup_timeout_sec`
+  (default 10), `tool_timeout_sec` (default 60), `enabled_tools`, `disabled_tools`. An inline `bearer_token` is rejected.
+- [docs] `codex mcp add` stores into `config.toml`: Claunes never runs it.
+- [source] `rmcp-client/src/oauth.rs`: MCP OAuth tokens default to the keychain (`mcp_oauth_credentials_store = "auto"`), service
+  `Codex MCP Credentials`, keyed by server name and URL: "The OS keyring is shared across homes". With `"file"` they go to
+  `CODEX_HOME/.credentials.json`. Claunes always starts Codex with `"file"` (slice 65, B5).
+- [observed 0.167] `mcpServerStatus/list {}` returns `{ data: [], nextCursor }`; entries carry `name`, `tools`, `authStatus`,
+  `runtimeStatus`.
+
+## Instructions, skills, modes
+
+- [docs] `AGENTS.md`: `CODEX_HOME/AGENTS.override.md` or `AGENTS.md` globally; per directory `AGENTS.override.md`, `AGENTS.md`, then
+  the names in `project_doc_fallback_filenames` (default `[]`); one file per directory, 32 KiB in total by default.
+- [inferred] `project_doc_fallback_filenames = ["CLAUDE.md"]` makes Codex read a project's `CLAUDE.md` where there is no `AGENTS.md`
+  (probe D-8). `developerInstructions` on `thread/start` carries extra instructions without a file.
+- [docs] A skill is a folder with `SKILL.md` (frontmatter `name`, `description`). Locations: `.agents/skills` from the cwd up to the repo
+  root, `$HOME/.agents/skills`, `/etc/codex/skills`. `skills/extraRoots/set` adds process-level roots without persisting them. A skill is
+  invoked as `$name` in text or as a `{ type: 'skill', name, path }` input.
+- [observed 0.167] `skills/list { cwds }` on an empty home lists Codex's own system skills (`imagegen`, `openai-docs`, `review-agent`,
+  `skill-creator`, `skill-installer`), which it unpacks into `CODEX_HOME/skills/.system/`.
+- [source][generated types] Sandbox: `read-only`, `workspace-write`, `danger-full-access`. Approval policy on the wire: `untrusted`,
+  `on-request`, `never`, and a `granular` object. The docs call `untrusted` retired ("can prevent either client from starting").
+  A turn's `sandboxPolicy` is `{ type: 'readOnly', networkAccess }` or `{ type: 'workspaceWrite', writableRoots, networkAccess, ... }`.
+- [source] Approval answers: `{ decision }` with `accept`, `acceptForSession`, `decline` (the turn goes on) or `cancel` (the turn is
+  interrupted); commands also offer `acceptWithExecpolicyAmendment` and `applyNetworkPolicyAmendment`, which persist rules. The request
+  carries `availableDecisions`.
+- [observed 0.167] `collaborationMode/list` (needs `experimentalApi`) returns `Plan` (`mode: 'plan'`) and `Default`. Plan output is a
+  `plan` item with `item/plan/delta`. Experimental: confirm on the pin before building the Plan mode (P11).
+- [generated types] `item/tool/requestUserInput { questions, isBlocking, autoResolutionMs }`, answered with `{ answers }`: Codex's
+  counterpart of a question card.
+
+## Models, usage, pictures
+
+- [observed 0.167] `model/list` answers logged out. Models then: `gpt-6.1-sol` (default), `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`,
+  `gpt-5.6-sol`, `gpt-6.1-terra`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`; each with `defaultReasoningEffort` and
+  `supportedReasoningEfforts` (`low`, `medium`, `high`, `xhigh`, `max`, some `ultra`). What a Go login may use is L-4 of the probe.
+- [generated types] `thread/tokenUsage/updated { tokenUsage: { total, last, modelContextWindow } }`; a breakdown has `totalTokens`,
+  `inputTokens`, `cachedInputTokens`, `outputTokens`, `reasoningOutputTokens`. One total, no per-category split.
+- [generated types] `account/rateLimits/read` returns `rateLimits` and `rateLimitsByLimitId`; a snapshot has `primary` and `secondary`
+  windows (`usedPercent`, `windowDurationMins`, `resetsAt` in Unix seconds), `credits`, `planType`, `rateLimitReachedType`.
+  `account/rateLimits/updated` is sparse: merge it into what is known.
+- [source] Pictures: feature `image_generation` is stable and on; model `gpt-image-2`; available with a ChatGPT login, no API key
+  (`ext/image-generation/src/extension.rs`). The item `imageGeneration` carries `status`, `revisedPrompt`, `result` (inline base64) or
+  `fileId`, `savedPath`. The file is saved to `CODEX_HOME/generated_images/<session id>/<call id>.png`. The base64 also rides in the
+  notification, so one line can be megabytes long.
+
+## History on disk
+
+- [source] `CODEX_HOME/sessions/<yyyy>/<mm>/<dd>/rollout-<timestamp>-<thread id>.jsonl`; archived threads move to `archived_sessions/`.
+  Lines are `{ timestamp, type, payload }` with types such as `session_meta` (holds `cwd`), `response_item`, `event_msg`, `turn_context`,
+  `compacted`. The source says readers "must use codex_rollout's canonical parser", new threads use "paginated history", and optional
+  `.jsonl.zst` compression exists. Hence P16: read through `thread/read`, `thread/turns/list` and `thread/items/list`, copy files as backup.
+- [source] SQLite next to it: `state_5.sqlite`, `logs_2.sqlite`, `goals_1.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`,
+  `thread_history_1.sqlite`. `history.jsonl` is the prompt history (`[history] persistence`).
+- [observed 0.167] `thread/start` without a turn wrote no `sessions/` folder.
+- [not verified] No automatic cleanup of old sessions was found.
+- [source] A thread id is made by Codex (a UUID). Claunes cannot choose it, unlike a Claude session id.
+
+## Probe results
+
+Appended by slice 65b: `## Probe results, default mode (0.169.0, <date>)`, then waldo's `## Probe results, live mode (<plan>, <date>)`.
