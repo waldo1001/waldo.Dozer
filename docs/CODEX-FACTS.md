@@ -103,8 +103,8 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [docs] `pricing.md`: Plus lists "Codex on the web, in the CLI, in the IDE extension, and on iOS". Free and Go list a model "in the
   desktop app, subject to rollout", and the feature table's CLI rows name only Plus and up.
 - [docs] `pricing.md`: "Image generation isn't available on the Free plan"; pictures "use included limits 3-5x faster". Go is not named.
-- [not verified] Whether the CLI or the app-server works on a Go login outside the ChatGPT app. The Help Centre pages refused to load.
-  **Slice 65b's live probe (M1) answers this.**
+- [observed 0.169.0, live probe 2026-11-13] The app-server works on a Go login outside the ChatGPT app: login, turns and pictures all
+  succeed (see `## Probe results, live mode`). Before the probe this was not verified; the Help Centre pages refused to load.
 - [docs] `app-server.md`: "If you've built a local or open-source application using Codex app-server authentication, you can continue
   using it ... App-server authentication has never been permitted for commercial or hosted services." Claunes is a personal tool
   (decision 38); distributing it needs the "Sign in with ChatGPT" route first.
@@ -234,3 +234,39 @@ binary: 15 checks, every one PASS, exit 0, the scratch `home/` unchanged. All of
   are present as `"method": "<name>"` in `ClientRequest.ts`, `ServerRequest.ts` or `ServerNotification.ts`, with and without `--experimental`.
 - Probe mechanics: the probe bundles with `--format cjs` (`out/probe/codex.cjs`), not esm: `src/main/codex/binary.ts` uses `__filename`,
   which an ES module does not have. The probe sets `CLAUNES_HOME` to a scratch folder before anything logs, so `rpc.ts` never writes to `~/.claunes`.
+
+## Probe results, live mode (Go, 2026-11-13)
+
+`node out/probe/codex.cjs --live <scratch>` (bundle of `f06a64f`), run by waldo from Terminal on his ChatGPT Go login, scratch `HOME` and
+`CODEX_HOME`: L-1 to L-10 all PASS. **Go can run Codex through the app-server and generate pictures outside the ChatGPT app, so the
+later Codex specs are written against Go (roadmap gate met).** All of these are [observed 0.169.0, Go].
+
+- L-1 `account/login/start { type: chatgpt }`: the browser login on `127.0.0.1:1455` completes with `account/login/completed { success: true }`.
+  The authorize URL carries `originator=claunes_agents` (the `clientInfo.name`).
+- L-2 `account/read`: `type` `chatgpt`, `planType` `go`, the email is present, no workspace name.
+- L-3 `account/rateLimits/read` on Go: one window only. `primary` `usedPercent` 2, `windowDurationMins` 43200 (30 days), `resetsAt` in
+  Unix seconds; `secondary` empty (all fields undefined); `credits` `hasCredits` false, `unlimited` false; `rateLimitsByLimitId` has the
+  one key `codex`; `rateLimitReachedType` null. A usage meter for Go shows one monthly window, not a 5-hour and a weekly one.
+- L-4 `model/list` logged in on Go: 3 models (9 logged out, D-4). `gpt-6-luna` (default), `gpt-5.6-terra`, `gpt-5.6-luna`; all
+  `defaultReasoningEffort` `medium`, inputs `[text, image]`; efforts `low..max`, plus `ultra` for `gpt-5.6-terra`. The model list depends
+  on the login: read it after login, never cache the logged-out list.
+- L-5 a text turn (thread A, `sandbox: read-only`, `approvalPolicy: on-request`): `completed`, text `OK`. Notifications, in order of
+  kind: `thread/started`, `mcpServer/startupStatus/updated` (2), `thread/status/changed` (2), `turn/started`, `item/started` (2),
+  `item/completed` (2), `item/agentMessage/delta`, `thread/tokenUsage/updated`, `account/rateLimits/updated`, `turn/completed`.
+  `tokenUsage.total` = `last` on the first turn: 14,238 total, 14,233 input of which 11,264 cached, 5 output, 0 reasoning; the breakdown
+  also has `cacheWriteInputTokens` (not in the generated-types line above). `modelContextWindow` 258,400. No `thread/name/updated` within
+  30 s: Codex did not name the thread.
+- L-6 **inconclusive, the approval flow is NOT verified.** Thread A, `Create a file named probe.txt ...`, with `sandbox: read-only` and
+  `approvalPolicy: on-request`: the turn completed, but no server request came (no `requestApproval`, no `serverRequest/resolved`) and
+  `probe.txt` was not created. The probe did not record the agent's answer, so whether the model refused, tried and failed silently, or
+  only described the change is unknown. The spec that builds approvals must probe them first, at least with `sandbox: workspace-write`
+  and with `approvalPolicy: untrusted`, and must record the agent text and every item of the turn.
+- L-7 a picture turn (thread B) on Go: `completed`, one `imageGeneration` item with `status` `completed`, inline `result` of 1,366,212
+  base64 characters, and `savedPath` `CODEX_HOME/generated_images/<thread id>/exec-<call id>.png` (note the `exec-` prefix), a 1,024,659-byte
+  PNG. Pictures work on Go.
+- L-8 `thread/read { includeTurns: true }` on thread A: 2 turns, 5 items; `thread/turns/list` on the same thread: 2 turns, 4 items (one
+  item fewer, cause not checked). The rollout is `CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread id>.jsonl`, below the
+  Codex home; line types `session_meta` 1, `event_msg` 13, `response_item` 13, `world_state` 1, `turn_context` 2, `token_usage_record` 3.
+- L-9 `account/rateLimits/read` after the three turns, including the picture: `primary.usedPercent` unchanged (still 2). A few small
+  turns do not move the monthly percentage visibly.
+- L-10 `account/logout` then `account/read`: `account` null and `auth.json` removed from the scratch Codex home.
