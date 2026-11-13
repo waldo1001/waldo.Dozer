@@ -7,6 +7,8 @@
  *   node out/probe/codex.cjs "$S"                       # DEFAULT MODE: no login, run by the coder; from the repo root
  *   node out/probe/codex.cjs --live "$S"                # LIVE MODE (M1): waldo, once, from a normal Terminal, on his ChatGPT login
  *
+ * (`--selftest-signout <S>` is a throwaway check of the Ctrl+C sign-out path, no login: it kills a server with SIGINT, then signs out on a fresh one.)
+ *
  * Both modes run the app-server on a scratch HOME (`<S>/home`) and a scratch CODEX_HOME (`<S>/codex-home`); neither touches the real
  * `~/.codex`, `~/.claude`, `~/.claunes` or `~/.clauth`, never reads `auth.json` (existence and size only), never prints a token, an
  * e-mail address in full or an answer longer than 40 characters. The default mode never starts a login, so port 1455 is never used.
@@ -126,6 +128,49 @@ function start(onServerRequest?: (method: string, params: Obj) => Promise<unknow
 }
 
 const errText = (e: unknown): string => (e instanceof RpcError ? `code ${e.code}: ${short(e.message, 120)}` : e instanceof Error ? short(e.message, 120) : String(e))
+
+// ---------------------------------------------------------------- sign-out on a fresh server
+
+/**
+ * A Terminal Ctrl+C sends SIGINT to the whole process group, so the app-server dies together with the probe and cannot answer
+ * `account/logout` any more. This starts a FRESH app-server on the same scratch HOME and CODEX_HOME, asks it to sign out and stops it.
+ * `answered` is true when the server replied to `account/logout` (a result, or an error reply: logged out already is fine).
+ */
+async function signOutOnFreshServer(): Promise<{ answered: boolean; detail: string; pid: number | undefined }> {
+  const fresh = start()
+  try {
+    await codexHandshake(fresh.peer, { version: '0.0.0-probe' })
+    try {
+      await fresh.peer.request('account/logout', {})
+      return { answered: true, detail: 'account/logout answered', pid: fresh.server.pid }
+    } catch (e) {
+      return { answered: e instanceof RpcError, detail: `account/logout ${errText(e)}`, pid: fresh.server.pid }
+    }
+  } catch (e) {
+    return { answered: false, detail: errText(e), pid: fresh.server.pid }
+  } finally {
+    await fresh.server.stop().catch(() => undefined)
+  }
+}
+
+/** `--selftest-signout`: no login. Kill a server with SIGINT (as Ctrl+C does), prove it no longer answers, then sign out on a fresh one. */
+async function selftestSignout(): Promise<void> {
+  const first = start()
+  await codexHandshake(first.peer, { version: '0.0.0-probe' })
+  const firstPid = first.server.pid
+  process.kill(firstPid as number, 'SIGINT')
+  const reason = await Promise.race([first.peer.closed, sleep(5000).then(() => 'still running')])
+  let afterwards = 'answered'
+  try {
+    await first.peer.request('account/read', { refreshToken: false }, { timeoutMs: 2000 })
+  } catch (e) {
+    afterwards = errText(e)
+  }
+  check('S-1  the first server died on SIGINT and no longer answers', reason.startsWith('signal') || reason.startsWith('exit'), `closed with "${reason}"; a request afterwards: ${afterwards}`, true)
+  const result = await signOutOnFreshServer()
+  check('S-2  a fresh server answers account/logout and stops', result.answered && result.pid !== firstPid, `${result.detail}; fresh pid differs ${result.pid !== firstPid}`, true)
+  check('S-3  no auth.json afterwards', !existsSync(join(codexHome, 'auth.json')), '', true)
+}
 
 // ---------------------------------------------------------------- default mode
 
@@ -479,11 +524,25 @@ async function liveMode(): Promise<void> {
     signingOut ??= (async () => {
       if (!needSignOut) return
       needSignOut = false
-      try {
-        await logout()
+      let signedOut = false
+      // One attempt on this server (if it is still alive), then one on a fresh one: Ctrl+C kills this one with the whole process group.
+      if (s.closedReason() === undefined) {
+        try {
+          await logout()
+          signedOut = true
+        } catch (e) {
+          console.log(`      sign-out on the running server failed in ${where}: ${errText(e)}`)
+        }
+      }
+      if (!signedOut) {
+        const fresh = await signOutOnFreshServer()
+        signedOut = fresh.answered
+        console.log(`      sign-out on a fresh server in ${where}: ${fresh.detail}`)
+      }
+      if (existsSync(join(codexHome, 'auth.json'))) {
+        console.log(`WARNING: the scratch login is still there: ${join(codexHome, 'auth.json')} exists. Sign out of it yourself or remove the scratch folder ${root}.`)
+      } else if (signedOut) {
         console.log(`      (signed out in ${where})`)
-      } catch (e) {
-        console.log(`      sign-out in ${where} failed: ${errText(e)}`)
       }
     })()
     return signingOut
@@ -701,6 +760,7 @@ async function liveMode(): Promise<void> {
 async function main(): Promise<void> {
   try {
     if (live) await liveMode()
+    else if (args.includes('--selftest-signout')) await selftestSignout()
     else await defaultMode()
   } catch (e) {
     console.log(`FAIL  probe crashed  (${sc(errText(e))})`)
