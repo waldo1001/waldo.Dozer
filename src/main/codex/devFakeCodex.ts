@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
+import { claunesHome } from '../platform/paths'
 import type { CodexConnection } from './connection'
 
 /**
@@ -13,8 +14,9 @@ import type { CodexConnection } from './connection'
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
  * plan item, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
- * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<codex home>/fake-codex-threads.json`,
- * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. The fake plays `codex` here, the one writer of that folder.
+ * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
+ * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
+ * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
  */
 interface FakeThreadTurn {
   id: string
@@ -22,30 +24,33 @@ interface FakeThreadTurn {
   items: Array<Record<string, unknown>>
 }
 
-export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number; startMs?: number } = {}): { connect(account: Account): CodexConnection } {
+export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number; startMs?: number; env?: NodeJS.ProcessEnv } = {}): { connect(account: Account): CodexConnection } {
   const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_CODEX_LOGIN_MS'] ?? 1500)
   const slowMs = options.slowMs ?? Number(process.env['CLAUNES_FAKE_CODEX_SLOW_MS'] ?? 4000)
   /** `CLAUNES_FAKE_CODEX_START_MS`: how long `thread/start` takes, so a Stop during start-up can be tried (default 0). */
   const startMs = options.startMs ?? Number(process.env['CLAUNES_FAKE_CODEX_START_MS'] ?? 0)
   const loggedIn = new Set<string>()
   const memory = new Map<string, Record<string, FakeThreadTurn[]>>()
-  /** The recorded turns of a Codex home, newest last. The file is read once per home and written after every change. */
+  const memoryFile = (account: Account): string => join(claunesHome(options.env), 'fake-codex', `${account.id}.json`)
+  /** The recorded turns of an account, newest last. The file is read once per account and written after every change. */
   function threadsOf(account: Account): Record<string, FakeThreadTurn[]> {
-    let threads = memory.get(account.configDir)
+    let threads = memory.get(account.id)
     if (threads) return threads
     threads = {}
     try {
-      const file = join(account.configDir, 'fake-codex-threads.json')
+      const file = memoryFile(account)
       if (existsSync(file)) threads = JSON.parse(readFileSync(file, 'utf8')) as Record<string, FakeThreadTurn[]>
     } catch {
       threads = {}
     }
-    memory.set(account.configDir, threads)
+    memory.set(account.id, threads)
     return threads
   }
   function saveThreads(account: Account): void {
     try {
-      if (existsSync(account.configDir)) writeFileSync(join(account.configDir, 'fake-codex-threads.json'), JSON.stringify(threadsOf(account)))
+      const file = memoryFile(account)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify(threadsOf(account)))
     } catch {
       // a fake that cannot write its memory still answers; only a reopened session shows less
     }

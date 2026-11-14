@@ -142,7 +142,7 @@ function main(): void {
       cli = createFakeLoginCli(cliRunner)
       log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
     }
-    // Slice 66, B6: the Codex login of Codex accounts. `CLAUNES_FAKE_CODEX=1` swaps it for an in-memory fake: no Codex process, no browser, no port 1455.
+    // Slice 66, B6: the Codex login of Codex accounts. `CLAUNES_FAKE_CODEX=1` swaps it for a built-in fake: no Codex process, no browser, no port 1455. The fake keeps thread history under <CLAUNES_HOME>/fake-codex, never in a Codex home.
     let connectCodex: (account: Account) => CodexConnection = (account) =>
       openCodexConnection({ account, binary: bundledCodexPath(), baseEnv: process.env, loginShellPath: loginShellPathNow() })
     let openCodexUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)

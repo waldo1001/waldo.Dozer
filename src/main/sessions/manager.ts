@@ -657,7 +657,7 @@ export class SessionManager {
     return this.modelsFor(live.summary.profileId)
   }
 
-  /** Slice 45, B8: the models for a chat's picker. The cache is per account; a chat has no profile to ask. Never starts a process. */
+  /** Slice 45, B8: the models for a chat's picker. The cache is per account; a chat has no profile to ask. Never starts a Claude process; for a Codex account the first call starts one short `codex app-server` for `model/list` (slice 68b, B7.1), then the answer is cached. */
   async chatModels(accountId: AccountId): Promise<ModelList> {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
@@ -665,7 +665,7 @@ export class SessionManager {
   }
 
   /**
-   * Slice 12: the list for a profile picker. Never starts a process. The cache is per account: the profile's account
+   * Slice 12: the list for a profile picker. Never starts a Claude process (a Codex account: see `chatModels`). The cache is per account: the profile's account
    * decides. `null` = no profile yet: any cached list, else the fallback.
    */
   async modelsFor(profileId: ProfileId | null): Promise<ModelList> {
