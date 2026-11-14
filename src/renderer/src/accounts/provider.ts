@@ -77,6 +77,16 @@ export function resetForProviderChange(from: AccountProvider, to: AccountProvide
   return { values: { ...values, defaultModel: '', defaultPermissionMode: 'default' }, codex: { ...BLANK_CODEX_DEFAULTS } }
 }
 
+/**
+ * Slice 68c FIX 1: the model list of the profile form is the list of the account selected in it (`chatModels` answers a Codex account with its
+ * Codex list and a Claude account with its cache or the fallback). The saved profile is asked only while no account is selected: its saved
+ * account may be the other provider after an edit.
+ */
+export function formModelsRequest(accountId: string | null, editingId: string | null): { profileId: string | null; chatAccountId: string | null } {
+  if (accountId !== null && accountId !== '') return { profileId: null, chatAccountId: accountId }
+  return { profileId: editingId, chatAccountId: null }
+}
+
 /** The body the profile form sends: today's values as they are (slice 68c: a Codex account also sends its effort and mode). */
 export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults): NewProfile {
   const body: NewProfile = {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type CodexMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
-import { BLANK_CODEX_DEFAULTS, PROVIDER_CHOICES, accountOptionText, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults } from '../accounts/provider'
+import { BLANK_CODEX_DEFAULTS, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults } from '../accounts/provider'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
@@ -127,9 +127,10 @@ export function ProfileForm({
   const providerSaved = providerOf(accounts.find((a) => a.id === profile?.accountId))
   const hidden = hiddenProfileFields(providerOfForm)
   const moveNote = providerMoveNote(providerSaved, providerOfForm, profile !== undefined)
-  // Slice 68c: a Codex account's list comes from that account (selected in the form, saved or not); a Claude profile's from the profile.
+  // Slice 68c (FIX 1): the list is that of the account selected in the form, saved or not, never that of the saved profile's account.
   const codexForm = providerOfForm === 'codex'
-  const models = useModels(codexForm ? null : editingId, null, codexForm ? values.accountId : null)
+  const modelsAsk = formModelsRequest(values.accountId, editingId)
+  const models = useModels(modelsAsk.profileId, null, modelsAsk.chatAccountId)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, state.accounts, editingId), [values, state.profiles, state.accounts, editingId])
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]): void => setValues((v) => ({ ...v, [key]: value }))
   const show = (key: keyof typeof errors): string | undefined => (touched ? errors[key] : undefined)

@@ -507,7 +507,7 @@ skips it and `~/.codex` is locked in the file panel. Smoke with `CLAUNES_FAKE_CO
 Slice 66b is the window for it: Add account asks the Type (`Claude` or `Codex (ChatGPT)`; the profile form's inline `Add account…` too), a Codex account
 or a profile on one carries a muted `Codex` tag (sidebar, account screen), its screen has only the Login, Folder, Profiles and Delete cards and always
 checks on open, and `Log in` opens the Codex sheet (warning, address with Copy, then confirm `That's right` / `Wrong account, log out`). The profile form
-hides telemetry, Chrome, model and mode on a Codex account. In the New session and New chat dialogs a Codex row is listed but disabled, with
+hides telemetry, Chrome, model and mode on a Codex account (until 68c, which shows them again for Codex). In the New session and New chat dialogs a Codex row was listed but disabled until 68c, with
 `Codex sessions are not available yet.` / `Codex chats are not available yet.`. To try it: run a test copy with `CLAUNES_FAKE_CODEX=1`, add an account of type Codex.
 
 Codex sessions and chats run in Claunes; pictures, setup and usage follow.

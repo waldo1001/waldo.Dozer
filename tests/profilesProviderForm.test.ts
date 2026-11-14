@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ProfileStore } from '../src/main/profiles/store'
-import { BLANK_CODEX_DEFAULTS, profileSaveBody, resetForProviderChange } from '../src/renderer/src/accounts/provider'
+import { BLANK_CODEX_DEFAULTS, formModelsRequest, profileSaveBody, resetForProviderChange } from '../src/renderer/src/accounts/provider'
 import { blankProfileValues } from '../src/renderer/src/profiles/validation'
 
 // Slice 66b, B13: the form sends its values as today; main (B2) resets the mode of a Codex profile (slice 68b: the model is kept, 68c sends a Codex one).
@@ -67,5 +67,23 @@ describe('the form when the selected account changes provider (slice 68c)', () =
     const body = profileSaveBody({ ...blankProfileValues(codex.id), name: 'Test-Codex-Profile', icon: 'C', defaultModel: 'gpt-x' }, codexDefaults)
     const saved = store.create(body)
     expect(saved).toMatchObject({ defaultModel: 'gpt-x', defaultEffort: 'high', defaultCodexMode: 'plan' })
+  })
+})
+
+// Slice 68c FIX 1: the model list of the form is that of the account selected in it, never that of the saved profile's account.
+describe('which model list the profile form asks for', () => {
+  it('Codex to Claude on a saved profile asks the Claude account, not the profile (whose saved account is still Codex)', () => {
+    expect(formModelsRequest('claude-acct', 'saved-profile')).toEqual({ profileId: null, chatAccountId: 'claude-acct' })
+  })
+  it('Claude to Codex asks the Codex account', () => {
+    expect(formModelsRequest('codex-acct', 'saved-profile')).toEqual({ profileId: null, chatAccountId: 'codex-acct' })
+  })
+  it('Claude to another Claude account asks the new account', () => {
+    expect(formModelsRequest('claude-2', 'saved-profile')).toEqual({ profileId: null, chatAccountId: 'claude-2' })
+  })
+  it('a new profile with an account asks that account; no account selected asks by profile', () => {
+    expect(formModelsRequest('claude-acct', null)).toEqual({ profileId: null, chatAccountId: 'claude-acct' })
+    expect(formModelsRequest(null, 'saved-profile')).toEqual({ profileId: 'saved-profile', chatAccountId: null })
+    expect(formModelsRequest('', null)).toEqual({ profileId: null, chatAccountId: null })
   })
 })
