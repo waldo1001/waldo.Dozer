@@ -14,6 +14,24 @@ const UNSET_NAMES = SCRUBBED_ENV_NAMES.join(' ')
 const PREFIXES = SCRUBBED_ENV_PREFIXES.filter((prefix) => prefix !== 'CLAUDE_CONFIG_DIR')
 const ZSH_PREFIX_NAMES = PREFIXES.map((prefix) => '${(k)parameters[(I)' + prefix + '*]}').join(' ')
 const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).join(' ')
+/**
+ * Slice 68 (P9, decisions 95 and 624): a Codex terminal puts its account back the same way, from `CLAUNES_CODEX_HOME`: OPENAI_* and every
+ * CODEX_* except CODEX_HOME go, and CODEX_HOME is the account's again. Claude terminals have no CLAUNES_CODEX_HOME and run none of it.
+ */
+const ZSH_CODEX_ENFORCE = [
+  '  if [[ -n "$CLAUNES_CODEX_HOME" ]]; then',
+  '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    local _claunes_c',
+  '    for _claunes_c in ${(k)parameters[(I)OPENAI_*]} ${(k)parameters[(I)CODEX_*]}; do [[ "$_claunes_c" == CODEX_HOME ]] || unset "$_claunes_c"; done',
+  '  fi'
+]
+const BASH_CODEX_ENFORCE = [
+  '  if [ -n "$CLAUNES_CODEX_HOME" ]; then',
+  '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    local _claunes_c',
+  '    for _claunes_c in $(compgen -v OPENAI_) $(compgen -v CODEX_); do [ "$_claunes_c" = CODEX_HOME ] || unset "$_claunes_c"; done',
+  '  fi'
+]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
 
 /** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
@@ -27,6 +45,7 @@ const zshEnforce = [
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...ZSH_CODEX_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
@@ -38,6 +57,7 @@ const bashEnforce = [
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...BASH_CODEX_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
@@ -59,6 +79,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
   const zshenv = [
     HEADER,
     'typeset -rx CLAUNES_CONFIG_DIR',
+    '[[ -n "$CLAUNES_CODEX_HOME" ]] && typeset -rx CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
     '_claunes_init="$ZDOTDIR"',
     'ZDOTDIR="$HOME"',
     '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
@@ -99,6 +120,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     'fi',
     ...(noHistory ? BASH_NO_HISTORY : []),
     'readonly CLAUNES_CONFIG_DIR',
+    '[ -n "$CLAUNES_CODEX_HOME" ] && readonly CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
     'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',

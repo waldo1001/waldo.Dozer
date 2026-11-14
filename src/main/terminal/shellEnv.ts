@@ -74,7 +74,8 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
   env['COLORTERM'] = 'truecolor'
   env['TERM_PROGRAM'] = 'ClaunesAgents'
   env['CLAUNES_TERMINAL'] = '1'
-  if (!codex) env['CLAUNES_CONFIG_DIR'] = configDir
+  if (codex) env['CLAUNES_CODEX_HOME'] = configDir // the shell init puts CODEX_HOME back from this after the rc files (fix round 1)
+  else env['CLAUNES_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
   return codex ? assertCodexScrubbed(env) : assertScrubbed(env)

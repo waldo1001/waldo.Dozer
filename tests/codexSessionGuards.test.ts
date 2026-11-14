@@ -260,6 +260,19 @@ describe('B6.4: model, effort and mode', () => {
   })
 })
 
+describe('B4.5 stays the only login rule of a Codex session (FIX round 1)', () => {
+  it('a failed Codex turn whose text looks like a Claude login error shows no Claude notice and calls no onAuthFailure', async () => {
+    const calls: string[] = []
+    const h = codexHarness({ hold: true }, { onAuthFailure: (profileId) => void calls.push(profileId) })
+    const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hello' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    h.fakes[0]!.threads.finishTurn('failed', { message: 'Failed to authenticate. Please run /login' })
+    await until(() => h.current(s.id).status === 'error', 'the failed turn')
+    expect(calls).toEqual([])
+    expect(h.sessionEvents(s.id).some((e) => e.type === 'notice' && e.text.includes('has expired'))).toBe(false)
+  })
+})
+
 describe('B9: Claude-only features never run for a Codex session', () => {
   it('the / menu answers a note and starts no process', async () => {
     const h = codexHarness()

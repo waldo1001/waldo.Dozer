@@ -1502,7 +1502,8 @@ export class SessionManager {
       live.staleResults = 0
       live.summary.usageLimit = null // decision 90: a successful turn means the window is open again (or paid extra usage covered it)
     }
-    if (!event.success && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
+    // Slice 68: a Codex session has its own login rule (B4.5, `host.authFailed`); a Claude pattern in Codex's text means nothing.
+    if (!event.success && !this.isCodexLive(live) && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
     // After the `staleResults` return above on purpose (spec B5 says after the first three lines): the leftover result of an interrupted turn is not
     // this launch's first real turn, so the check waits for the next `result` and then runs once.
     if (live.chromeCheck) this.checkChrome(live)

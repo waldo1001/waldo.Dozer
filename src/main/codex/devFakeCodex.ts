@@ -10,9 +10,11 @@ import type { CodexConnection } from './connection'
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
  * plan item, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  */
-export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number } = {}): { connect(account: Account): CodexConnection } {
+export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number; startMs?: number } = {}): { connect(account: Account): CodexConnection } {
   const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_CODEX_LOGIN_MS'] ?? 1500)
   const slowMs = options.slowMs ?? Number(process.env['CLAUNES_FAKE_CODEX_SLOW_MS'] ?? 4000)
+  /** `CLAUNES_FAKE_CODEX_START_MS`: how long `thread/start` takes, so a Stop during start-up can be tried (default 0). */
+  const startMs = options.startMs ?? Number(process.env['CLAUNES_FAKE_CODEX_START_MS'] ?? 0)
   const loggedIn = new Set<string>()
   let threadCount = 0
 
@@ -123,7 +125,8 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number 
       switch (method) {
         case 'thread/start':
           threadCount += 1
-          return emit({ id, result: { thread: { id: `fake-thread-${threadCount}` }, model: 'fake-codex-model', modelProvider: 'openai', reasoningEffort: null } })
+          const n = threadCount
+          return void setTimeout(() => emit({ id, result: { thread: { id: `fake-thread-${n}` }, model: 'fake-codex-model', modelProvider: 'openai', reasoningEffort: null } }), startMs)
         case 'thread/resume':
           return emit({ id, result: { thread: { id: (params as { threadId?: string } | null)?.threadId ?? 'fake-thread-0' }, model: 'fake-codex-model', reasoningEffort: null, collaborationMode: null, initialTurnsPage: null } })
         case 'turn/start': {

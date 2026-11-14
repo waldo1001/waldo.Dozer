@@ -16,6 +16,10 @@ export interface ThreadScript {
   hold: boolean
   /** true: `turn/steer` answers an error (the turn is not steerable). */
   refuseSteer: boolean
+  /** Milliseconds `thread/start` and `thread/resume` take to answer (a slow start, FIX round 1 of 68a). */
+  threadDelayMs: number
+  /** Milliseconds `turn/start` takes to answer; the request is recorded and the turn exists at once, its notifications follow the answer. */
+  turnStartDelayMs: number
 }
 
 export interface ThreadsHandle {
@@ -45,6 +49,8 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     reply: (input) => `Fake Codex reply to: ${input.slice(0, 60)}`,
     hold: false,
     refuseSteer: false,
+    threadDelayMs: 0,
+    turnStartDelayMs: 0,
     ...script
   }
   const handle: ThreadsHandle = {
@@ -107,21 +113,25 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     fake.notify('turn/completed', { threadId: config.threadId, turn: turn(id, status, { durationMs: 12, error: error ? { message: error.message, codexErrorInfo: null, additionalDetails: null, misalignment: null } : null }) })
   }
 
-  fake.on('thread/start', (params) => {
+  const delay = (ms: number): Promise<void> => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve())
+  fake.on('thread/start', async (params) => {
     handle.threadStarts.push(params as Record<string, unknown>)
-    return { thread: { id: config.threadId }, model: config.model, modelProvider: 'openai', reasoningEffort: null }
+    await delay(config.threadDelayMs)
+    return { thread: { id: config.threadId }, ...(config.model === '' ? {} : { model: config.model }), modelProvider: 'openai', reasoningEffort: null }
   })
-  fake.on('thread/resume', (params) => {
+  fake.on('thread/resume', async (params) => {
     handle.threadResumes.push(params as Record<string, unknown>)
+    await delay(config.threadDelayMs)
     const threadId = (params as { threadId: string }).threadId
-    return { thread: { id: threadId }, model: config.model, reasoningEffort: null, collaborationMode: null, initialTurnsPage: null }
+    return { thread: { id: threadId }, ...(config.model === '' ? {} : { model: config.model }), reasoningEffort: null, collaborationMode: null, initialTurnsPage: null }
   })
-  fake.on('turn/start', (params) => {
+  fake.on('turn/start', async (params) => {
     handle.turnStarts.push(params as Record<string, unknown>)
     turnCount += 1
     const id = `turn-${turnCount}`
     active = id
     const text = config.reply(textOf((params as { input?: unknown }).input))
+    await delay(config.turnStartDelayMs)
     later(() => {
       fake.notify('turn/started', { threadId: config.threadId, turn: turn(id, 'inProgress') })
       fake.notify('item/started', { threadId: config.threadId, turnId: id, startedAtMs: 1, item: { type: 'agentMessage', id: `msg-${turnCount}`, text: '', phase: null } })

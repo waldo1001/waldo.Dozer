@@ -358,6 +358,74 @@ describe('B4: mid-turn, Stop, failure', () => {
   })
 })
 
+describe('Stop while a turn is still starting (FIX round 1)', () => {
+  it('Stop during thread/start: no turn is started afterwards', async () => {
+    const r = rig({ script: { threadDelayMs: 60 } })
+    const sending = r.runner.send(text('first'))
+    await waitFor(() => r.fakes.length === 1 && r.first().threads.threadStarts.length === 1, 'thread/start')
+    await r.runner.stop()
+    await sending
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(r.first().threads.turnStarts).toHaveLength(0)
+    expect(r.first().threads.interrupts).toHaveLength(0)
+    expect(r.log.results).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('Stop during thread/resume of a stored thread: no turn is started afterwards', async () => {
+    const r = rig({ summary: { codexThreadId: 'thr-9' }, script: { threadDelayMs: 60 } })
+    const sending = r.runner.send(text('first'))
+    await waitFor(() => r.fakes.length === 1 && r.first().threads.threadResumes.length === 1, 'thread/resume')
+    await r.runner.stop()
+    await sending
+    expect(r.first().threads.turnStarts).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('Stop while the turn/start answer is on its way: the turn is interrupted when it appears and never becomes the active one', async () => {
+    const r = rig({ script: { hold: true, turnStartDelayMs: 60 } })
+    const sending = r.runner.send(text('first'))
+    await waitFor(() => r.fakes.length === 1 && r.first().threads.turnStarts.length === 1, 'turn/start')
+    await r.runner.stop()
+    await sending
+    await waitFor(() => r.first().threads.interrupts.length === 1, 'the interrupt of the orphan turn')
+    expect(r.first().threads.interrupts[0]).toEqual({ threadId: 'thr-1', turnId: 'turn-1' })
+    await new Promise((resolve) => setTimeout(resolve, 40)) // turn/started and turn/completed of the orphan arrive
+    expect(r.log.results).toHaveLength(0)
+    // The next message starts a turn of its own: it is not steered into the orphan.
+    await r.runner.send(text('second'))
+    expect(r.first().threads.steers).toHaveLength(0)
+    expect(r.first().threads.turnStarts).toHaveLength(2)
+    await r.runner.close()
+  })
+
+  it('Stop when turn/started arrives before the turn/start answer: still interrupted once', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await r.runner.stop()
+    expect(r.first().threads.interrupts).toHaveLength(1)
+    await r.runner.close()
+  })
+})
+
+describe('the model of the collaboration mode (FIX round 1)', () => {
+  it('collaborationMode is left out when no model is known', async () => {
+    const r = rig({ script: { model: '' } })
+    await r.runner.send(text('hello'))
+    expect(r.first().threads.turnStarts[0]).not.toHaveProperty('collaborationMode')
+    expect(r.first().threads.turnStarts[0]).toMatchObject({ sandboxPolicy: { type: 'workspaceWrite' }, approvalPolicy: 'on-request' })
+    await r.runner.close()
+  })
+
+  it('a known model keeps it', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    expect(r.first().threads.turnStarts[0]).toHaveProperty('collaborationMode')
+    await r.runner.close()
+  })
+})
+
 describe('B5: server requests', () => {
   it('a command approval becomes one card; Stop answers cancel', async () => {
     const r = rig({ script: { hold: true } })

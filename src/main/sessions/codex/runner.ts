@@ -80,6 +80,10 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const usageNoticedTurns = new Set<string>()
   let queued: UserInput[][] = []
   let epoch = 0
+  /** Counts the Stops and closes the user asked for (not the drops of a failed start): a send that began before one does not go on. */
+  let stops = 0
+  /** The `stops` value a `turn/start` was sent under, while its answer is on its way; null otherwise. */
+  let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
   const fileChanges = new Map<string, FileUpdateChange[]>()
   let tail: Promise<void> = Promise.resolve()
@@ -179,18 +183,38 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   // ---- turns ----
 
   /** B3.3: the session's current mode, model and effort go with every turn (they stick, probe S-10). */
-  async function startTurn(p: RpcPeer, input: UserInput[]): Promise<void> {
+  async function startTurn(p: RpcPeer, input: UserInput[], under: number): Promise<void> {
     const summary = host.summary()
     const model = summary.model ?? lastModel ?? ''
-    const answer = await p.request<{ turn?: { id?: string } }>('turn/start', {
-      threadId,
-      input,
-      ...paramsForMode(modeOf(), model, summary.effort ?? null),
-      ...(summary.model ? { model: summary.model } : {}),
-      ...(summary.effort ? { effort: summary.effort } : {})
-    })
+    const { collaborationMode, ...mode } = paramsForMode(modeOf(), model, summary.effort ?? null)
+    startingUnder = under
+    let answer: { turn?: { id?: string } }
+    try {
+      answer = await p.request<{ turn?: { id?: string } }>('turn/start', {
+        threadId,
+        input,
+        ...mode,
+        // No model known (the session has none and Codex named none): the collaboration mode needs one, so it is left out.
+        ...(model !== '' ? { collaborationMode } : {}),
+        ...(summary.model ? { model: summary.model } : {}),
+        ...(summary.effort ? { effort: summary.effort } : {})
+      })
+    } finally {
+      startingUnder = null
+    }
     const id = answer?.turn?.id
-    if (typeof id === 'string' && !finished.has(id) && !endedByUs.has(id)) activeTurnId = id
+    if (typeof id !== 'string') return
+    if (stops !== under) return orphan(id) // Stop was pressed while this turn was starting
+    if (!finished.has(id) && !endedByUs.has(id)) activeTurnId = id
+  }
+
+  /** A turn that started after Stop: it is interrupted, never becomes the active one, and its end appends nothing. */
+  function orphan(turnId: string): void {
+    if (endedByUs.has(turnId)) return
+    endedByUs.add(turnId)
+    const p = peer
+    if (!p || !threadId) return
+    p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS }).catch((e: unknown) => log('warn', 'codex', 'interrupt of a turn started after Stop failed', { error: messageOf(e) }))
   }
 
   async function startFailed(error: unknown): Promise<void> {
@@ -212,7 +236,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     queued = []
     safeApply('send')
     try {
-      await startTurn(peer, mergeInputs(batch))
+      await startTurn(peer, mergeInputs(batch), stops)
     } catch (error) {
       turnStartFailed(error)
     }
@@ -306,7 +330,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     switch (method) {
       case 'turn/started': {
         const turn = params['turn'] as Turn | undefined
-        if (turn && typeof turn.id === 'string' && !finished.has(turn.id) && !endedByUs.has(turn.id)) activeTurnId = turn.id
+        if (!turn || typeof turn.id !== 'string' || finished.has(turn.id) || endedByUs.has(turn.id)) return
+        if (startingUnder !== null && startingUnder !== stops) return orphan(turn.id) // announced before the answer, after Stop
+        activeTurnId = turn.id
         return
       }
       case 'turn/completed':
@@ -337,15 +363,23 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
 
   return {
     send(input) {
+      const under = stops // Stop or Done pressed after this point ends this send before it starts a turn
       return serial(async () => {
+        if (stops !== under) return
         let p: RpcPeer
         try {
           p = await ensureConnected()
+          if (stops !== under) return
           await ensureThread(p)
         } catch (error) {
+          if (stops !== under) {
+            log('info', 'codex', 'start failed after Stop', { error: messageOf(error) })
+            return
+          }
           await startFailed(error)
           return
         }
+        if (stops !== under) return
         if (activeTurnId !== null) {
           try {
             await p.request('turn/steer', { threadId, input, expectedTurnId: activeTurnId })
@@ -358,15 +392,17 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           return
         }
         try {
-          await startTurn(p, input)
+          await startTurn(p, input, under)
         } catch (error) {
-          turnStartFailed(error)
+          if (stops !== under) log('info', 'codex', 'turn/start failed after Stop', { error: messageOf(error) })
+          else turnStartFailed(error)
         }
       })
     },
 
     async stop() {
       epoch += 1 // a card that is answered from now on answers `cancel`
+      stops += 1
       queued = []
       const p = peer
       const turnId = activeTurnId
@@ -387,6 +423,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     },
 
     async close() {
+      stops += 1
       await dropProcess()
     }
   }
