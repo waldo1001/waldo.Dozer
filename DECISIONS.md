@@ -918,3 +918,31 @@ Spec `docs/slices/67-codex-session-probe.md`.
 | 672 | Reruns of the session probe (slice 67, P3) | `--only S-7,S-8` reruns single checks, with a login and the sign-out. | A probe slip costs one or two turns, not the whole run. | waldo, 2026-11-13 |
 | 673 | Details proposed by the spec session, accepted with the release (slice 67, P4) | The prompts and answers of B3 of slice 67; timeouts 180 s per turn, 300 s for web search and plan, 20 s per request, 5 min login; agent text cut to 200 characters, `reason` and `command` to 120; one folder per check under `work/`; the whole mode on `experimentalApi`; the output file `probe-codex-sessions.txt`; the coder runs only the default mode and the refusal. | Texts and numbers inside waldo's answers. | waldo, 2026-11-13 |
 | 674 | Order of the Codex work (slice 67, P5) | The session probe slice first, then the Codex Sessions spec on its results. | Approvals, Stop, steer and resume were never seen; the first live probe's approval check was inconclusive. | waldo, 2026-11-13 |
+
+## Codex sessions and chat (slice 68; waldo, 2026-11-14)
+
+Spec `docs/slices/68-codex-sessions.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 675 | Scope (slice 68, P1) | Sessions plus plain text chat on a Codex account in this spec; pictures stay spec 5 and show as one notice line. | waldo wants to use the Codex account in chat now. | waldo, 2026-11-14 |
+| 676 | Network for commands (slice 68, P2; corrects decision 629) | None: commands never reach the network (sandbox default); decision 629 is corrected to "no network for commands; web search works"; the mode hints say so. | Probe S-3/S-4: Codex never asks for network; the sandbox blocks it silently. | waldo, 2026-11-14 |
+| 677 | Approval card buttons (slice 68, P3; narrows decision 21) | Allow once (`accept`), "Allow this command for the session" (`acceptForSession`, worded to promise no more), Deny (`decline`), Stop (`cancel`). Never an amendment. | Probe S-5: acceptForSession covers the identical command only. | waldo, 2026-11-14 |
+| 678 | Plan mode (slice 68, P4) | In this spec, with Codex's questions as a question card. | Probe S-11 confirmed Plan works (decision 633). | waldo, 2026-11-14 |
+| 679 | A message while Codex works (slice 68, P5) | `turn/steer` into the running turn; on refusal queue it for the next turn with a notice. | Probe S-8: a steer joins the running turn; closest to Claude. | waldo, 2026-11-14 |
+| 680 | History after a restart (slice 68, P6) | Rebuilt from `thread/resume` turns through the pinned binary. | Decision 638: read through the pinned binary. | waldo, 2026-11-14 |
+| 681 | Code structure (slice 68, P7) | A Codex runner beside the Claude path in `src/main/sessions/codex/`, a narrow host from `manager.ts`; Claude paths unchanged. | Claude paths stay untouched; one review-sized edit in manager.ts. | waldo, 2026-11-14 |
+| 682 | Model list before a session (slice 68, P8) | A short `model/list` start per account, cached until the app quits. Effort is a second choice per model. | The list depends on the login (probe L-4). | waldo, 2026-11-14 |
+| 683 | Terminal tab (slice 68, P9) | A shell with `CODEX_HOME` of the account, no `CLAUDE_CONFIG_DIR`, credentials scrubbed. | Decision 95 for Codex: the shell belongs to the session and its account. | waldo, 2026-11-14 |
+| 684 | Right panel (slice 68, P10) | Files and Terminal work; the Overview shows one note until spec 6. | Decision 636: the Overview comes with spec 6. | waldo, 2026-11-14 |
+| 685 | Attachments (slice 68, P11) | Images as `localImage`, text files inline, other files as their path (refused in a chat). | Codex has no document input. | waldo, 2026-11-14 |
+| 686 | Profile defaults (slice 68, P12) | A Codex profile stores model, effort and Codex mode. | Decision 634: the profile stores model and effort. | waldo, 2026-11-14 |
+| 687 | Codex chat (slice 68, P13; corrects decision 641) | Read-only sandbox, approvals `never`, the shared chat folder; decision 641 corrected to "no edits; read-only commands in the chat folder only". | No verified switch removes the shell tool. | waldo, 2026-11-14 |
+| 688 | File-change card (slice 68, P14) | The files and the patch (`Show changes`). | The user sees what will be written. | waldo, 2026-11-14 |
+| 689 | Extra access and connector asks (slice 68, P15) | Declined automatically with a notice. | Keeps decisions 629/633: nothing leaves the folder unasked. | waldo, 2026-11-14 |
+| 690 | Parts (slice 68, P16) | Three, in order: 68a main runner, 68b chat/models/history/attachments/profiles, 68c window. | Each part fits one review. | waldo, 2026-11-14 |
+| 691 | Mode names (slice 68, P17) | `Edit in folder`, `Ask before every change`, `Plan`, with the hints of B12.2. | Says what the mode allows. | waldo, 2026-11-14 |
+| 692 | Deny note (slice 68, P18) | No note box on the Codex card. | Codex receives no text with a decline. | waldo, 2026-11-14 |
+| 693 | Effort UI (slice 68, P19) | A second small `Effort` menu next to the model menu. | One picker per choice, as decision 634. | waldo, 2026-11-14 |
+| 694 | Links (slice 68, P20) | Links to and from Codex sessions are refused until spec 8, with a clear text. | Links come in both directions with spec 8. | waldo, 2026-11-14 |
+| 695 | Details proposed by the spec session (slice 68, P21) | Every literal text of B1-B13; the 401 rule of B4.5 (interrupt on the first 401, do not wait for the retries); `usageLimitExceeded`/`rateLimitExceeded` as `usageLimit` with `rateLimitType: 'codex'`; tool names `Bash`, `CodexFileChange`, `WebSearch`, `CodexMcpCall`; the 20,000-character cuts; history limit 30 turns; `costUsd: 0`; hand-written wire types; secret questions not shown. | Accepted by waldo at release. | waldo, 2026-11-14 |
