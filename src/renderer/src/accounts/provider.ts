@@ -1,4 +1,4 @@
-import type { Account, AccountProvider, AccountStatus, NewProfile, Profile } from '../../../shared/contracts'
+import type { Account, AccountProvider, AccountStatus, CodexMode, NewProfile, Profile } from '../../../shared/contracts'
 import { isCodexAccount } from '../../../shared/provider'
 import type { ProfileFormValues } from '../profiles/validation'
 import { profileRowLabel } from './labels'
@@ -39,11 +39,11 @@ export function accountOptionText(account: Pick<Account, 'label' | 'provider'>):
   return isCodexAccount(account) ? `${account.label} · Codex` : account.label
 }
 
-export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled' | 'defaultModel' | 'defaultPermissionMode'
+export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled'
 
-/** B13.2, P4: the fields of the profile form a Codex account has no use for yet. */
+/** Slice 68c (B12.6): the fields of the profile form a Codex account has no use for; the model, effort and mode fields show Codex's own choices. */
 export function hiddenProfileFields(provider: AccountProvider): readonly HiddenProfileField[] {
-  return provider === 'codex' ? ['telemetryEnabled', 'chromeEnabled', 'defaultModel', 'defaultPermissionMode'] : []
+  return provider === 'codex' ? ['telemetryEnabled', 'chromeEnabled'] : []
 }
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
@@ -52,16 +52,34 @@ export function providerMoveNote(saved: AccountProvider, selected: AccountProvid
   return `Default model and mode were reset: this account uses ${selected === 'codex' ? 'Codex' : 'Claude'}.`
 }
 
-/** B12.3, P2: the option of a profile in the New session dialog; a profile on a Codex account is listed and cannot be chosen. */
+/** B12.3: the option of a profile in the New session dialog. Slice 68c (B12.1): a profile on a Codex account can be chosen too; main reports a Codex login that is gone when the first message runs. */
 export function sessionOption(profile: Pick<Profile, 'name'>, account: Account | undefined, status: AccountStatus | null | undefined): { text: string; disabled: boolean } {
   const codex = isCodexAccount(account)
   const needsLogin = !codex && account !== undefined && (status?.state ?? account.lastAuthState) === 'needs_login'
-  return { text: `${profileRowLabel(profile, account, status)}${needsLogin ? ' (needs login)' : ''}`, disabled: codex }
+  return { text: `${profileRowLabel(profile, account, status)}${needsLogin ? ' (needs login)' : ''}`, disabled: false }
 }
 
-/** The body the profile form sends: today's values as they are. Main (B2) resets the model and the mode of a profile on a Codex account. */
-export function profileSaveBody(values: ProfileFormValues): NewProfile {
-  return {
+/** Slice 68c (B12.6): what the profile form holds for a Codex account, beside `ProfileFormValues` (whose `defaultModel` is the Codex model there). */
+export interface CodexDefaults {
+  /** null = the model's default. */
+  defaultEffort: string | null
+  defaultCodexMode: CodexMode
+}
+
+export const BLANK_CODEX_DEFAULTS: CodexDefaults = { defaultEffort: null, defaultCodexMode: 'workspace' }
+
+/**
+ * Slice 68c, decision 698: a model name of one provider means nothing to the other, so when the selected account changes provider the model,
+ * the Claude mode, the effort and the Codex mode start again. The same provider (another account of it) keeps everything.
+ */
+export function resetForProviderChange(from: AccountProvider, to: AccountProvider, values: ProfileFormValues, codex: CodexDefaults): { values: ProfileFormValues; codex: CodexDefaults } {
+  if (from === to) return { values, codex }
+  return { values: { ...values, defaultModel: '', defaultPermissionMode: 'default' }, codex: { ...BLANK_CODEX_DEFAULTS } }
+}
+
+/** The body the profile form sends: today's values as they are (slice 68c: a Codex account also sends its effort and mode). */
+export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults): NewProfile {
+  const body: NewProfile = {
     name: values.name.trim(),
     color: values.color,
     icon: values.icon,
@@ -73,4 +91,6 @@ export function profileSaveBody(values: ProfileFormValues): NewProfile {
     defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
     defaultPermissionMode: values.defaultPermissionMode
   }
+  // Slice 68c: only a profile on a Codex account sends the Codex defaults; main clears them when a profile moves back to Claude.
+  return codex === undefined ? body : { ...body, defaultEffort: codex.defaultEffort, defaultCodexMode: codex.defaultCodexMode }
 }

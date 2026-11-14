@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type CodexMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
-import { PROVIDER_CHOICES, accountOptionText, hiddenProfileFields, profileSaveBody, providerMoveNote } from '../accounts/provider'
+import { BLANK_CODEX_DEFAULTS, PROVIDER_CHOICES, accountOptionText, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults } from '../accounts/provider'
 import { providerOf } from '../../../shared/provider'
+import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
+import { EffortPicker } from '../chat/codex/EffortPicker'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { useModels } from '../chat/pickers/useModels'
 import { api } from '../lib/api'
@@ -30,6 +32,11 @@ export const ITEM_LABELS: Record<SharedItem, string> = {
 }
 
 const ADD_ACCOUNT = '__add__'
+
+/** Slice 68c (B12.6): the Codex defaults a profile has, else the blank ones. */
+function initialCodex(profile: Profile | undefined): CodexDefaults {
+  return { defaultEffort: profile?.defaultEffort ?? null, defaultCodexMode: profile?.defaultCodexMode ?? BLANK_CODEX_DEFAULTS.defaultCodexMode }
+}
 
 function initial(profile: Profile | undefined, accountIds: string[], prefill?: ProfileFormValues): ProfileFormValues {
   if (!profile && prefill) return prefill
@@ -106,6 +113,7 @@ export function ProfileForm({
   const { state, refresh } = useShell()
   const accounts = useMemo(() => sortedAccounts(state.accounts), [state.accounts])
   const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, accounts.map((a) => a.id), prefill))
+  const [codex, setCodex] = useState<CodexDefaults>(() => initialCodex(profile))
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -119,10 +127,19 @@ export function ProfileForm({
   const providerSaved = providerOf(accounts.find((a) => a.id === profile?.accountId))
   const hidden = hiddenProfileFields(providerOfForm)
   const moveNote = providerMoveNote(providerSaved, providerOfForm, profile !== undefined)
-  const models = useModels(editingId)
+  // Slice 68c: a Codex account's list comes from that account (selected in the form, saved or not); a Claude profile's from the profile.
+  const codexForm = providerOfForm === 'codex'
+  const models = useModels(codexForm ? null : editingId, null, codexForm ? values.accountId : null)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, state.accounts, editingId), [values, state.profiles, state.accounts, editingId])
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]): void => setValues((v) => ({ ...v, [key]: value }))
   const show = (key: keyof typeof errors): string | undefined => (touched ? errors[key] : undefined)
+
+  /** Slice 68c (decision 698): choosing an account of the other provider starts the model, effort and modes again. */
+  function selectAccount(accountId: string | null, provider: AccountProvider): void {
+    const next = resetForProviderChange(providerOfForm, provider, { ...values, accountId }, codex)
+    setValues(next.values)
+    setCodex(next.codex)
+  }
 
   async function addAccount(): Promise<void> {
     if (newLabel === null) return
@@ -136,7 +153,7 @@ export function ProfileForm({
     try {
       const created = await api.accounts.create({ label: newLabel.trim(), provider: newProvider })
       await refresh()
-      set('accountId', created.id)
+      selectAccount(created.id, newProvider)
       setNewLabel(null)
       setNewProvider('claude')
     } catch (error) {
@@ -151,7 +168,7 @@ export function ProfileForm({
     if (Object.keys(errors).length > 0 || saving) return
     setSaving(true)
     setFailure(null)
-    const body = profileSaveBody(values)
+    const body = profileSaveBody(values, codexForm ? codex : undefined)
     try {
       const saved = profile ? await api.profiles.update(profile.id, body) : await api.profiles.create(body)
       await refresh()
@@ -210,7 +227,7 @@ export function ProfileForm({
               setNewLabelError(null)
             } else {
               setNewLabel(null)
-              set('accountId', e.target.value || null)
+              selectAccount(e.target.value || null, providerOf(accounts.find((a) => a.id === e.target.value)))
             }
           }}
         >
@@ -295,17 +312,48 @@ export function ProfileForm({
         </label>
       ) : null}
 
-      {!hidden.includes('defaultModel') ? (
-        <div className="field">
-          <label className="label" htmlFor="default-model">
-            Default model
-          </label>
-          <ModelPicker id="default-model" style="default" list={models} value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} onChange={(model) => set('defaultModel', model ?? '')} />
-          <span className="hint">Default is Claude Code's own choice. You can change the model of a running session from its header.</span>
-        </div>
-      ) : null}
+      <div className="field">
+        <label className="label" htmlFor="default-model">
+          Default model
+        </label>
+        <ModelPicker
+          id="default-model"
+          style="default"
+          list={models}
+          value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()}
+          defaultHint={codexForm ? "Codex's own default model" : undefined}
+          onChange={(model) => {
+            set('defaultModel', model ?? '')
+            if (codexForm) setCodex((c) => ({ ...c, defaultEffort: null })) // the effort belongs to the model
+          }}
+        />
+        <span className="hint">
+          {codexForm ? "Default is Codex's own choice for this account. You can change the model of a running session from its header." : "Default is Claude Code's own choice. You can change the model of a running session from its header."}
+        </span>
+      </div>
 
-      {!hidden.includes('defaultPermissionMode') ? (
+      {codexForm ? (
+        <>
+          <div className="field">
+            <label className="label" htmlFor="default-effort">
+              Default effort
+            </label>
+            <EffortPicker id="default-effort" style="default" list={models} model={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} value={codex.defaultEffort} onChange={(effort) => setCodex((c) => ({ ...c, defaultEffort: effort }))} />
+            <span className="hint">How much Codex thinks before it answers. Default is the model's own choice.</span>
+          </div>
+          <label className="field">
+            <span className="label">Default mode</span>
+            <select value={codex.defaultCodexMode} onChange={(e) => setCodex((c) => ({ ...c, defaultCodexMode: e.target.value as CodexMode }))}>
+              {CODEX_MODE_OPTIONS.map((mode) => (
+                <option key={mode.value} value={mode.value} title={mode.hint}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+            <span className="hint">{CODEX_MODE_OPTIONS.find((m) => m.value === codex.defaultCodexMode)?.hint}</span>
+          </label>
+        </>
+      ) : (
         <label className="field">
           <span className="label">Default permission mode</span>
           <select value={values.defaultPermissionMode} onChange={(e) => set('defaultPermissionMode', e.target.value as PermissionMode)}>
@@ -317,7 +365,7 @@ export function ProfileForm({
           </select>
           {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
         </label>
-      ) : null}
+      )}
 
       {failure ? (
         <p className="form-error" role="alert">

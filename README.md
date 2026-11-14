@@ -510,6 +510,8 @@ checks on open, and `Log in` opens the Codex sheet (warning, address with Copy, 
 hides telemetry, Chrome, model and mode on a Codex account. In the New session and New chat dialogs a Codex row is listed but disabled, with
 `Codex sessions are not available yet.` / `Codex chats are not available yet.`. To try it: run a test copy with `CLAUNES_FAKE_CODEX=1`, add an account of type Codex.
 
+Codex sessions and chats run in Claunes; pictures, setup and usage follow.
+
 The probe `scripts/probe-codex.ts` (part 65b) checks what the pinned Codex does without a login (default mode, results in
 `docs/CODEX-FACTS.md`) and has a live mode that waldo runs once on his ChatGPT login. Both run on a scratch `HOME` and `CODEX_HOME`:
 

@@ -1,29 +1,32 @@
 import type { PermissionMode } from '../../../../shared/contracts'
-import { modeOptions } from './modes'
+import { modeOptions, type ModeMenuEntry } from './modes'
 import './pickers.css'
 
-interface Props {
-  mode: PermissionMode
-  onChange: (mode: PermissionMode) => void
+interface Props<M extends string> {
+  mode: M
+  onChange: (mode: M) => void
+  /** Slice 68c: the entries to show (a Codex session passes its three modes); absent: the permission modes Claunes offers. */
+  options?: readonly (Omit<ModeMenuEntry, 'value'> & { value: M })[]
   style?: 'compact' | 'default'
   disabled?: boolean
   id?: string
+  label?: string
 }
 
-/** A menu of the permission modes Claunes offers (never bypassPermissions). */
-export function ModePicker({ mode, onChange, style = 'compact', disabled = false, id }: Props): React.JSX.Element {
-  const options = modeOptions(mode)
+/** A menu of the permission modes Claunes offers (never bypassPermissions); with `options` it is the menu of any mode set. */
+export function ModePicker<M extends string = PermissionMode>({ mode, onChange, options, style = 'compact', disabled = false, id, label = 'Permission mode' }: Props<M>): React.JSX.Element {
+  const entries = options ?? (modeOptions(mode as PermissionMode) as unknown as readonly (Omit<ModeMenuEntry, 'value'> & { value: M })[])
   return (
     <select
       id={id}
       className={`picker picker-${style}${mode === 'plan' ? ' picker-plan' : ''}`}
-      aria-label="Permission mode"
-      title={options.find((o) => o.value === mode)?.hint}
+      aria-label={label}
+      title={entries.find((o) => o.value === mode)?.hint}
       value={mode}
       disabled={disabled}
-      onChange={(event) => onChange(event.target.value as PermissionMode)}
+      onChange={(event) => onChange(event.target.value as M)}
     >
-      {options.map((o) => (
+      {entries.map((o) => (
         <option key={o.value} value={o.value} disabled={o.disabled} title={o.hint}>
           {o.label}
         </option>

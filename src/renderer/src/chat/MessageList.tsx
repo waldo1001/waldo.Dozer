@@ -5,6 +5,8 @@ import { describeAttachment } from './attachments'
 import { formatBytes, formatCost, formatDuration } from './format'
 import { KindIcon } from './KindIcon'
 import type { ChatItem, ChatView } from './model'
+import { CodexPermissionCard } from './codex/CodexPermissionCard'
+import { isCodexApproval } from './codex/codexCardView'
 import { PermissionCard } from './PermissionCard'
 import { TurnGroupView } from './PinnedPrompt'
 import { groupTurns } from './pinnedTurns'
@@ -61,6 +63,8 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
         <QuestionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       ) : item.request.toolName === 'ExitPlanMode' ? (
         <PlanCard request={item.request} answer={item.answer} items={view.items} active={active} readOnly={readOnly} onAnswer={onAnswer} />
+      ) : isCodexApproval(item.request.toolName) ? (
+        <CodexPermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       ) : (
         <PermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       )

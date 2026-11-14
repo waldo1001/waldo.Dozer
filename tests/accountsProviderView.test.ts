@@ -26,8 +26,8 @@ describe('the cards of an account screen (B11)', () => {
 })
 
 describe('the profile form on a Codex account (B13)', () => {
-  it('hides four fields on Codex and none on Claude', () => {
-    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled', 'defaultModel', 'defaultPermissionMode'])
+  it('hides only telemetry and Claude in Chrome on Codex (slice 68c, B12.6) and nothing on Claude', () => {
+    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled'])
     expect(hiddenProfileFields('claude')).toEqual([])
   })
 
@@ -41,8 +41,8 @@ describe('the profile form on a Codex account (B13)', () => {
 })
 
 describe('the options of the dialogs (B12, B9)', () => {
-  it('a profile on a Codex account is listed and disabled; a Claude profile is not', () => {
-    expect(sessionOption(makeProfile({ name: 'P' }), codex, undefined)).toEqual({ text: 'P · Test-Codex · Codex', disabled: true })
+  it('a profile on a Codex account is listed and enabled (slice 68c, B12.1); so is a Claude profile', () => {
+    expect(sessionOption(makeProfile({ name: 'P' }), codex, undefined)).toEqual({ text: 'P · Test-Codex · Codex', disabled: false })
     expect(sessionOption(makeProfile({ name: 'P' }), claude, status())).toEqual({ text: 'P · Test-Claude · Max', disabled: false })
     expect(sessionOption(makeProfile({ name: 'P' }), makeAccount({ label: 'Test-Claude', lastAuthState: 'logged_in' }), status({ state: 'logged_in', subscriptionType: 'max' }))).toEqual({ text: 'P · Test-Claude · Max', disabled: false })
   })
@@ -50,7 +50,7 @@ describe('the options of the dialogs (B12, B9)', () => {
   it('a Claude account that needs login keeps the suffix and stays enabled; a Codex row shows the plan', () => {
     const needs = makeAccount({ label: 'Test-Claude', lastAuthState: 'needs_login' })
     expect(sessionOption(makeProfile({ name: 'P' }), needs, undefined)).toEqual({ text: 'P · Test-Claude (needs login)', disabled: false })
-    expect(sessionOption(makeProfile({ name: 'P' }), codex, status({ subscriptionType: 'go' }))).toEqual({ text: 'P · Test-Codex · Codex · Go', disabled: true })
+    expect(sessionOption(makeProfile({ name: 'P' }), codex, status({ subscriptionType: 'go' }))).toEqual({ text: 'P · Test-Codex · Codex · Go', disabled: false })
   })
 
   it('a profile with no live account stays as before', () => {

@@ -1,0 +1,75 @@
+import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
+
+/** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
+export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange']
+
+export function isCodexApproval(toolName: string): boolean {
+  return CODEX_APPROVAL_TOOLS.includes(toolName)
+}
+
+export interface CodexCardButton {
+  label: string
+  answer: PermissionAnswer
+  tone: 'primary' | 'plain' | 'danger'
+}
+
+export interface CodexCardFile {
+  path: string
+  kind: string
+  diff: string
+}
+
+export interface CodexCardView {
+  title: string
+  /** A command card: the command line; null for file changes. */
+  command: string | null
+  /** A file-change card: each file with its kind and the patch. */
+  files: CodexCardFile[]
+  /** Codex's reason, shown below. */
+  reason: string | null
+  buttons: CodexCardButton[]
+}
+
+const asText = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+function filesOf(input: Record<string, unknown>): CodexCardFile[] {
+  const changes = input['changes']
+  if (!Array.isArray(changes)) return []
+  return changes.map((c) => {
+    const row = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : {}
+    return { path: asText(row['path']), kind: asText(row['kind']) || 'update', diff: asText(row['diff']) }
+  })
+}
+
+export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'>): CodexCardView {
+  const fileChange = request.toolName === 'CodexFileChange'
+  const reason = request.decisionReason ?? (asText(request.input['reason']) || null)
+  return {
+    title: fileChange ? 'Codex wants to change files' : 'Codex wants to run a command',
+    command: fileChange ? null : asText(request.input['command']),
+    files: fileChange ? filesOf(request.input) : [],
+    reason,
+    buttons: [
+      { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+      { label: fileChange ? 'Allow these files for the session' : 'Allow this command for the session', answer: { kind: 'allow_session' }, tone: 'plain' },
+      { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' },
+      { label: 'Stop', answer: { kind: 'stop' }, tone: 'plain' }
+    ]
+  }
+}
+
+/** The line of a resolved card. */
+export function codexAnsweredLabel(answer: PermissionAnswer): string {
+  switch (answer.kind) {
+    case 'allow_once':
+      return 'Allowed once'
+    case 'allow_session':
+      return 'Allowed for the session'
+    case 'deny':
+      return 'Denied'
+    case 'stop':
+      return 'Stopped'
+    case 'answer':
+      return 'Answered'
+  }
+}

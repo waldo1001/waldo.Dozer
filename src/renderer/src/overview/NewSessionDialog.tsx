@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile } from '../accounts/labels'
 import { sessionOption } from '../accounts/provider'
-import { CODEX_SESSIONS_NOT_YET, isCodexAccount } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
@@ -27,12 +26,12 @@ export interface NewSessionDialogProps {
 /** Profile and project folder (recent list, typed path or picker). Decision 76: Start opens an empty chat; the first prompt is typed there. */
 export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, initialProjectPath, rememberedProfiles = {}, pinnedProfiles = {}, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
   const live = profiles
-  // Slice 66 (P2): a profile on a Codex account is listed and disabled, so it is never preselected, remembered or reconciled to.
+  // Slice 68c (B12.1): a profile on a Codex account is listed and startable like any other.
   const optionOf = (p: Profile): { text: string; disabled: boolean } => {
     const account = accountOfProfile(p, accounts)
     return sessionOption(p, account, authByAccount[account?.id ?? ''])
   }
-  const startableIds = useMemo(() => live.filter((p) => !isCodexAccount(accountOfProfile(p, accounts))).map((p) => p.id), [live, accounts])
+  const startableIds = useMemo(() => live.filter((p) => !optionOf(p).disabled).map((p) => p.id), [live, accounts])
   const context = useMemo(() => ({ startableIds, remembered: rememberedProfiles, pinned: pinnedProfiles }), [startableIds, rememberedProfiles, pinnedProfiles])
   const [prefill, setPrefill] = useState(() => initialPrefill({ ...context, initialProfileId, initialProjectPath }))
   const { profileId, projectPath } = prefill
@@ -112,7 +111,6 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
             })}
           </select>
         </label>
-        {live.some((p) => optionOf(p).disabled) ? <p className="muted small">{CODEX_SESSIONS_NOT_YET}</p> : null}
         <div className="ns-field">
           <span>Project folder</span>
           <div className="ns-path">

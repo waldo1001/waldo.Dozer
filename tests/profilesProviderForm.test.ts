@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ProfileStore } from '../src/main/profiles/store'
-import { profileSaveBody } from '../src/renderer/src/accounts/provider'
+import { BLANK_CODEX_DEFAULTS, profileSaveBody, resetForProviderChange } from '../src/renderer/src/accounts/provider'
 import { blankProfileValues } from '../src/renderer/src/profiles/validation'
 
 // Slice 66b, B13: the form sends its values as today; main (B2) resets the mode of a Codex profile (slice 68b: the model is kept, 68c sends a Codex one).
@@ -24,5 +24,48 @@ describe('the body ProfileForm sends for a profile on a Codex account', () => {
     expect(saved.defaultModel).toBe('opus')
     expect(saved.defaultPermissionMode).toBe('default')
     expect(saved.chromeEnabled).toBe(true)
+  })
+})
+
+// Slice 68c, B12.6 and the reviewer's brief: a Claude model name never reaches a Codex profile and the other way round.
+describe('the form when the selected account changes provider (slice 68c)', () => {
+  const claudeValues = { ...blankProfileValues('a1'), name: 'P', icon: 'P', defaultModel: 'opus', defaultPermissionMode: 'plan' as const }
+  const codexDefaults = { defaultEffort: 'high', defaultCodexMode: 'plan' as const }
+
+  it('Claude to Codex: the model, the Claude mode, the effort and the Codex mode start again', () => {
+    const next = resetForProviderChange('claude', 'codex', claudeValues, codexDefaults)
+    expect(next.values.defaultModel).toBe('')
+    expect(next.values.defaultPermissionMode).toBe('default')
+    expect(next.codex).toEqual(BLANK_CODEX_DEFAULTS)
+    expect(BLANK_CODEX_DEFAULTS).toEqual({ defaultEffort: null, defaultCodexMode: 'workspace' })
+    expect(next.values.name).toBe('P')
+  })
+
+  it('Codex to Claude: a Codex model name is dropped too', () => {
+    const next = resetForProviderChange('codex', 'claude', { ...claudeValues, defaultModel: 'gpt-x', defaultPermissionMode: 'default' }, codexDefaults)
+    expect(next.values.defaultModel).toBe('')
+    expect(next.codex).toEqual(BLANK_CODEX_DEFAULTS)
+  })
+
+  it('the same provider (another account of it) keeps everything', () => {
+    const next = resetForProviderChange('codex', 'codex', { ...claudeValues, defaultModel: 'gpt-x' }, codexDefaults)
+    expect(next.values.defaultModel).toBe('gpt-x')
+    expect(next.codex).toEqual(codexDefaults)
+  })
+
+  it('a Codex profile is saved with model, effort and Codex mode; a Claude profile sends neither of the last two', () => {
+    const codexBody = profileSaveBody({ ...claudeValues, defaultModel: 'gpt-x', defaultPermissionMode: 'default' }, codexDefaults)
+    expect(codexBody).toMatchObject({ defaultModel: 'gpt-x', defaultEffort: 'high', defaultCodexMode: 'plan' })
+    const claudeBody = profileSaveBody(claudeValues)
+    expect('defaultEffort' in claudeBody).toBe(false)
+    expect('defaultCodexMode' in claudeBody).toBe(false)
+  })
+
+  it('the store keeps what the form sent for a Codex account', () => {
+    const store = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
+    const codex = store.createAccount({ label: 'Test-Codex', provider: 'codex' })
+    const body = profileSaveBody({ ...blankProfileValues(codex.id), name: 'Test-Codex-Profile', icon: 'C', defaultModel: 'gpt-x' }, codexDefaults)
+    const saved = store.create(body)
+    expect(saved).toMatchObject({ defaultModel: 'gpt-x', defaultEffort: 'high', defaultCodexMode: 'plan' })
   })
 })
