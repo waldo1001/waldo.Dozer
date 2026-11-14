@@ -748,3 +748,10 @@ in the bullets below and in the last one.
   card in Ask, Accept edits and Auto (three sessions, no saved allow rule in any settings file or the account's `.claude.json`): the CLI
   lets that call through without asking. In **Auto** the CLI's classifier also let `tabs_context_mcp` through without a card. This settles
   the open point of decision 617: no follow-up slice is needed; the 1-of-2 result of M1 matches a call the CLI does not ask about.
+
+## A config dir under /dev/null (slice 68 follow-up, decision 697)
+
+[observed 2.1.318] Probe by the session, bundled `claude` 2.1.318, a temp `HOME`, no login, no keychain read: with
+`CLAUDE_CONFIG_DIR=/dev/null/claunes-codex-terminal`, `claude --version` exits 0 and `claude mcp list` exits 0 ("No MCP servers configured"); nothing is
+written anywhere and `claude` does not fall back to `$HOME/.claude`. With a normal temp config dir the same command writes `.claude.json` there. A
+Codex session's terminal sets this value so that no `claude` typed or scripted there can reach a real config dir.

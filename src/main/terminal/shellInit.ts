@@ -27,6 +27,7 @@ const CODEX_CLAUDE_BLOCK = [
 const ZSH_CODEX_ENFORCE = [
   '  if [[ -n "$CLAUNES_CODEX_HOME" ]]; then',
   '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
   '    local _claunes_c',
   '    for _claunes_c in ${(k)parameters[(I)OPENAI_*]} ${(k)parameters[(I)CODEX_*]}; do [[ "$_claunes_c" == CODEX_HOME ]] || unset "$_claunes_c"; done',
   ...CODEX_CLAUDE_BLOCK,
@@ -35,6 +36,7 @@ const ZSH_CODEX_ENFORCE = [
 const BASH_CODEX_ENFORCE = [
   '  if [ -n "$CLAUNES_CODEX_HOME" ]; then',
   '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
   '    local _claunes_c',
   '    for _claunes_c in $(compgen -v OPENAI_) $(compgen -v CODEX_); do [ "$_claunes_c" = CODEX_HOME ] || unset "$_claunes_c"; done',
   ...CODEX_CLAUDE_BLOCK,
@@ -88,6 +90,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     HEADER,
     'typeset -rx CLAUNES_CONFIG_DIR',
     '[[ -n "$CLAUNES_CODEX_HOME" ]] && typeset -rx CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
+    '[[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ]] && typeset -rx CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
     '_claunes_init="$ZDOTDIR"',
     'ZDOTDIR="$HOME"',
     '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
@@ -129,6 +132,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     ...(noHistory ? BASH_NO_HISTORY : []),
     'readonly CLAUNES_CONFIG_DIR',
     '[ -n "$CLAUNES_CODEX_HOME" ] && readonly CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
+    '[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ] && readonly CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
     'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',

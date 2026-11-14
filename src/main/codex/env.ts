@@ -40,9 +40,16 @@ export function buildCodexEnv(input: CodexEnvInput): Record<string, string> {
   return assertCodexScrubbed(env)
 }
 
+/**
+ * Decision 697: the CLAUDE_CONFIG_DIR of a Codex session's terminal. It lies under /dev/null, so no `claude` can write there or fall back
+ * to `~/.claude` (session probe, bundled claude 2.1.318). It is the one CLAUDE_CONFIG_DIR a Codex environment may hold.
+ */
+export const CODEX_TERMINAL_CLAUDE_DIR = '/dev/null/claunes-codex-terminal'
+
 /** Throws when a credential, a provider selector or a nested-session marker slipped in, or CODEX_HOME is missing. */
 export function assertCodexScrubbed(env: Record<string, string>): Record<string, string> {
   for (const key of Object.keys(env)) {
+    if (key === 'CLAUDE_CONFIG_DIR' && env[key] === CODEX_TERMINAL_CLAUDE_DIR) continue // decision 697: exactly this value
     const refused =
       (key.startsWith('CODEX_') && key !== 'CODEX_HOME') ||
       key.startsWith('OPENAI_') ||

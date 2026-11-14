@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -66,6 +66,8 @@ async function ready(service: TerminalService): Promise<void> {
   throw new Error('the shell never printed its prompt marker')
 }
 
+/** Decision 697: a Codex terminal's CLAUDE_CONFIG_DIR, a path under /dev/null that no `claude` can write to or fall back from. */
+const NO_CLAUDE_DIR = '/dev/null/claunes-codex-terminal'
 const LEAKS = 'export OPENAI_API_KEY=leak-1234\nexport OPENAI_BASE_URL=https://leak.example\nexport CODEX_HOME=/tmp/not-the-account\nexport CODEX_API_KEY=leak-cx\nexport CLAUDE_CONFIG_DIR=/tmp/other\n'
 const PROBE = 'echo "key=[$OPENAI_API_KEY] base=[$OPENAI_BASE_URL] cx=[$CODEX_API_KEY] claude=[$CLAUDE_CONFIG_DIR]"; echo "home=$CODEX_HOME"'
 
@@ -75,7 +77,7 @@ describe('a Codex terminal keeps its account after the user rc files', () => {
     try {
       await ready(service)
       const first = await runCommand(service, PROBE)
-      expect(first).toContain('key=[] base=[] cx=[] claude=[]')
+      expect(first).toContain(`key=[] base=[] cx=[] claude=[${NO_CLAUDE_DIR}]`)
       expect(first).toContain(`home=${configDir}`)
       await runCommand(service, 'export CODEX_HOME=/tmp/again OPENAI_API_KEY=x2')
       const after = await runCommand(service, PROBE)
@@ -91,7 +93,7 @@ describe('a Codex terminal keeps its account after the user rc files', () => {
     try {
       await ready(service)
       const first = await runCommand(service, PROBE)
-      expect(first).toContain('key=[] base=[] cx=[] claude=[]')
+      expect(first).toContain(`key=[] base=[] cx=[] claude=[${NO_CLAUDE_DIR}]`)
       expect(first).toContain(`home=${configDir}`)
       await runCommand(service, 'true')
       const after = await runCommand(service, PROBE)
@@ -192,6 +194,43 @@ describe('claude in a Claude terminal stays as it is', () => {
         const out = await runCommand(service, 'claude; echo "rc=$?"')
         expect(out).not.toContain(MESSAGE)
         expect(existsSync(marker)).toBe(true)
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+  }
+})
+
+describe('a Codex terminal cannot point claude at a real config dir (decision 697)', () => {
+  const stub = (marker: string): string => `#!/bin/sh\nprintf '%s' "$CLAUDE_CONFIG_DIR" > ${marker}\n`
+  for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
+    it(`${shell.slice(5)}: after an rc file exporting CLAUDE_CONFIG_DIR=$HOME/.claude it is the /dev/null value, also for command claude, also after a manual export`, async () => {
+      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-cfg-')), 'seen')
+      const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+      const { service } = start(shell, { [rcName]: 'export CLAUDE_CONFIG_DIR=$HOME/.claude\nexport PATH=$HOME/bin:$PATH\n' }, 'codex', { 'bin/claude': stub(marker) })
+      try {
+        await ready(service)
+        const first = await runCommand(service, 'echo "cfg=[$CLAUDE_CONFIG_DIR]"; command claude; echo "rc=$?"')
+        expect(first).toContain(`cfg=[${NO_CLAUDE_DIR}]`)
+        expect(readFileSync(marker, 'utf8')).toBe(NO_CLAUDE_DIR)
+        rmSync(marker)
+        await runCommand(service, 'export CLAUDE_CONFIG_DIR=$HOME/.claude')
+        const after = await runCommand(service, 'echo "cfg=[$CLAUDE_CONFIG_DIR]"; env claude; /usr/bin/env sh -c claude')
+        expect(after).toContain(`cfg=[${NO_CLAUDE_DIR}]`)
+        expect(readFileSync(marker, 'utf8')).toBe(NO_CLAUDE_DIR)
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+
+    it(`${shell.slice(5)}: a Claude terminal keeps its account dir for claude`, async () => {
+      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-cfg-')), 'seen')
+      const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+      const { service, configDir } = start(shell, { [rcName]: 'export PATH=$HOME/bin:$PATH\n' }, 'claude', { 'bin/claude': stub(marker) })
+      try {
+        await ready(service)
+        await runCommand(service, 'claude')
+        expect(readFileSync(marker, 'utf8')).toBe(configDir)
       } finally {
         service.endAll()
       }

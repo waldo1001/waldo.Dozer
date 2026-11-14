@@ -7,6 +7,7 @@ import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration011 } from '../src/main/db/migrations/011_codex_session'
 import { makeSessionsRepo } from '../src/main/db/repositories'
 import { TitleService } from '../src/main/overview/titles'
+import { assertCodexScrubbed } from '../src/main/codex/env'
 import { LinkService } from '../src/main/sessionLinks/service'
 import type { HandoverDeps } from '../src/main/sessions/manager'
 import { buildShellEnv } from '../src/main/terminal/shellEnv'
@@ -362,6 +363,17 @@ describe('B9.4: links to a Codex session', () => {
   })
 })
 
+describe('decision 697: assertCodexScrubbed and the one CLAUDE_CONFIG_DIR it accepts', () => {
+  it('accepts exactly the /dev/null value and still refuses any other CLAUDE_CONFIG_DIR', () => {
+    const ok = { CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/dev/null/claunes-codex-terminal' }
+    expect(assertCodexScrubbed(ok)).toBe(ok)
+    for (const value of ['/home/x/.claude', '/dev/null/claunes-codex-terminal2', '/dev/null', '', '/dev/null/claunes-codex-terminal/']) {
+      expect(() => assertCodexScrubbed({ CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: value })).toThrow('Refusing to start Codex with CLAUDE_CONFIG_DIR in its environment')
+    }
+    expect(() => assertCodexScrubbed({ CODEX_HOME: '/c', CLAUDE_CONFIG_DIR_OTHER: 'x' })).toThrow()
+  })
+})
+
 describe('B9.2: the terminal of a Codex account', () => {
   it('has CODEX_HOME of the account and no Claude config dir', () => {
     const env = buildShellEnv({
@@ -376,7 +388,10 @@ describe('B9.2: the terminal of a Codex account', () => {
     expect(env['PATH']).toBe('/opt/bin:/usr/bin')
     expect(env['TERM']).toBe('xterm-256color')
     expect(env['ZDOTDIR']).toBe('/tmp/claunes-test/terminal/init/zsh')
-    for (const name of ['CLAUDE_CONFIG_DIR', 'CLAUNES_CONFIG_DIR', 'OPENAI_API_KEY', 'CODEX_API_KEY']) expect(Object.keys(env)).not.toContain(name)
+        // Decision 697: CLAUDE_CONFIG_DIR is the dir no claude can use, never the host's own value.
+    expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-codex-terminal')
+    expect(env['CLAUNES_CODEX_NO_CLAUDE_DIR']).toBe('/dev/null/claunes-codex-terminal')
+    for (const name of ['CLAUNES_CONFIG_DIR', 'OPENAI_API_KEY', 'CODEX_API_KEY']) expect(Object.keys(env)).not.toContain(name)
   })
 
   it('a Claude account keeps its config dir', () => {

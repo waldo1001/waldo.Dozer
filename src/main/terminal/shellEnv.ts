@@ -1,7 +1,7 @@
 import { accessSync, constants, realpathSync } from 'node:fs'
 import { basename, isAbsolute, resolve, sep } from 'node:path'
 import type { AccountProvider } from '../../shared/contracts'
-import { assertCodexScrubbed, buildCodexEnv } from '../codex/env'
+import { assertCodexScrubbed, buildCodexEnv, CODEX_TERMINAL_CLAUDE_DIR } from '../codex/env'
 import { assertScrubbed, buildSessionEnv } from '../profiles/env'
 import { paths } from '../platform/paths'
 import { assertNotSourceDir } from '../sessions/manager'
@@ -75,6 +75,11 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
   env['TERM_PROGRAM'] = 'ClaunesAgents'
   env['CLAUNES_TERMINAL'] = '1'
   if (codex) env['CLAUNES_CODEX_HOME'] = configDir // the shell init puts CODEX_HOME back from this after the rc files (fix round 1)
+  if (codex) {
+    // Decision 697: `claude` in this shell can never reach a real config dir; the init puts it back from the read-only copy every prompt.
+    env['CLAUDE_CONFIG_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
+    env['CLAUNES_CODEX_NO_CLAUDE_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
+  }
   else env['CLAUNES_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
