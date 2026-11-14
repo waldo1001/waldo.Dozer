@@ -22,7 +22,8 @@ const zshChain = (file: string): string =>
 
 const zshEnforce = [
   '_claunes_enforce() {',
-  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  // Slice 68: a Codex terminal has no CLAUNES_CONFIG_DIR, so there is no Claude account to put back (and none may be set).
+  '  if [[ -n "$CLAUNES_CONFIG_DIR" ]]; then export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"; else unset CLAUDE_CONFIG_DIR; fi',
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
@@ -32,7 +33,8 @@ const zshEnforce = [
 
 const bashEnforce = [
   '_claunes_enforce() {',
-  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  // Slice 68: a Codex terminal has no CLAUNES_CONFIG_DIR, so there is no Claude account to put back (and none may be set).
+  '  if [[ -n "$CLAUNES_CONFIG_DIR" ]]; then export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"; else unset CLAUDE_CONFIG_DIR; fi',
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,

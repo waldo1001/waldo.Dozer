@@ -84,7 +84,7 @@ export function createRpcPeer(transport: RpcTransport, options: { defaultTimeout
       const result = await requestHandler(method, params)
       send({ id, result: result ?? null })
     } catch (error) {
-      send({ id, error: { code: -32603, message: error instanceof Error ? error.message : String(error) } })
+      send({ id, error: { code: error instanceof RpcError ? error.code : -32603, message: error instanceof Error ? error.message : String(error) } })
     }
   }
 

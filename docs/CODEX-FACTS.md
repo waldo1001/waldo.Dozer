@@ -336,6 +336,15 @@ Per check:
   `commandExecution` item `[aggregatedOutput, command, commandActions, completedAtMs, cwd, durationMs, exitCode, id, pluginId, processId,
   scriptPath, source, startedAtMs, status, type]`.
 
+Slice 68a: the session runner (`src/main/sessions/codex/`) follows these facts: modes are `workspace-write`/`read-only` sandboxes with
+`on-request` approvals, Plan is `collaborationMode.mode: plan`, a message while a turn runs is `turn/steer` with the running turn id (S-8),
+Stop is `turn/interrupt` (S-7), a card answers one of `accept`, `acceptForSession`, `decline`, `cancel` and never an amendment (S-5, S-6),
+no network for commands (S-3, S-4), the model and effort ride on `turn/start` and stick (S-10), a stored thread is resumed with
+`thread/resume` (S-9), and the first 401 of S-15 ends the turn at once. [Wire shapes re-read from `codex app-server generate-ts --experimental`
+of 0.169.0 for 68a: `turn/started` and `turn/completed` carry `{ threadId, turn }`, `item/started` and `item/completed` carry
+`{ item, threadId, turnId }`, `error` carries `{ error: { message, codexErrorInfo }, willRetry, threadId, turnId }`, `thread/name/updated`
+carries `{ threadId, threadName? }`, and a file change item holds `changes: [{ path, kind: { type: add|delete|update }, diff }]`.]
+
 ## Account shapes (generated types, 0.169.0)
 
 Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pinned binary on a scratch home (2026-11-13), except where a probe line is named.

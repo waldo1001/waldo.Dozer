@@ -1,0 +1,393 @@
+import type { Account, ChatEvent } from '../../../shared/contracts'
+import { canTransition, type SessionEvent } from '../../../shared/sessionState'
+import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
+import type { CodexConnection } from '../../codex/connection'
+import { codexHandshake, createRpcPeer, type RpcPeer } from '../../codex/rpc'
+import { log } from '../../platform/log'
+import { createServerRequestHandler } from './approvals'
+import type { CodexHost } from './host'
+import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
+import { translateNotification, type FileUpdateChange, type Turn, type UserInput } from './translate'
+
+/**
+ * Slice 68a, B3 and B4 (decisions 675-695): one Codex session's app-server, its thread and its turns, beside the Claude path (P7). The runner
+ * only talks to its `CodexHost`; it never touches the live session or the repository. One process per session (decision 631), started by the
+ * first message and again, resuming the thread, by the first message after the process ended.
+ */
+export interface CodexRunnerDeps {
+  host: CodexHost
+  account: Account
+  connect: (account: Account) => CodexConnection
+  /** The app version, sent as `clientInfo.version`. */
+  version: string
+  now?: () => Date
+}
+
+export interface CodexRunner {
+  /** Starts or resumes the thread on demand, then `turn/start` (idle) or `turn/steer` (a turn runs). Never throws: a failure ends the turn. */
+  send(input: UserInput[]): Promise<void>
+  /** B4.4: `turn/interrupt` of the running turn; cards that wait are answered `cancel`. The manager applies `interrupt` itself. */
+  stop(): Promise<void>
+  /** 68b (B8): the earlier conversation of a reopened session. */
+  openHistory(): Promise<ChatEvent[]>
+  /** B4.8: ends the process. Safe twice; the next `send` starts a new one. */
+  close(): Promise<void>
+}
+
+export const REQUEST_TIMEOUT_MS = 30_000
+export const INTERRUPT_TIMEOUT_MS = 20_000
+export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
+export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const first300 = (text: string): string => text.slice(0, 300)
+
+/** P21: `unauthorized`, or HTTP 401 inside one of the three connection infos. */
+function isUnauthorized(info: unknown): boolean {
+  if (info === 'unauthorized') return true
+  if (!isObject(info)) return false
+  for (const key of ['httpConnectionFailed', 'responseStreamConnectionFailed', 'responseStreamDisconnected']) {
+    const detail = info[key]
+    if (isObject(detail) && detail['httpStatusCode'] === 401) return true
+  }
+  return false
+}
+
+/** B4.2: the queued messages become one turn: their texts joined with a blank line, the other inputs (pictures) kept in order. */
+function mergeInputs(batch: UserInput[][]): UserInput[] {
+  const texts: string[] = []
+  const rest: UserInput[] = []
+  for (const input of batch) for (const item of input) item.type === 'text' ? texts.push(item.text) : rest.push(item)
+  return [{ type: 'text', text: texts.join('\n\n'), text_elements: [] }, ...rest]
+}
+
+export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
+  const { host, account } = deps
+  const now = deps.now ?? ((): Date => new Date())
+
+  let connection: CodexConnection | null = null
+  let peer: RpcPeer | null = null
+  let threadReady = false
+  let threadId: string | null = null
+  let lastModel: string | null = null
+  let activeTurnId: string | null = null
+  /** Turns whose end was already reported (Stop, 401): their `turn/completed` appends nothing (B4.4). */
+  const endedByUs = new Set<string>()
+  /** Every turn that completed: a `turn/start` answer that arrives after its `turn/completed` must not make it active again. */
+  const finished = new Set<string>()
+  const authFailedTurns = new Set<string>()
+  const usageNoticedTurns = new Set<string>()
+  let queued: UserInput[][] = []
+  let epoch = 0
+  let rateLimitResetsAt: number | undefined
+  const fileChanges = new Map<string, FileUpdateChange[]>()
+  let tail: Promise<void> = Promise.resolve()
+
+  const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch })
+
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn, fn)
+    tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+
+  const safeApply = (event: SessionEvent): void => {
+    if (canTransition(host.summary().status, event)) host.apply(event)
+  }
+
+  const modeOf = (): CodexRunMode => host.summary().codexMode ?? 'chat'
+
+  const turnResult = (success: boolean, errors: string[], durationMs = 0): void =>
+    host.turnResult({ type: 'turn_result', success, numTurns: 1, costUsd: 0, durationMs, errors, at: now().toISOString() })
+
+  // ---- the process ----
+
+  async function dropProcess(): Promise<void> {
+    epoch += 1
+    const c = connection
+    connection = null
+    peer = null
+    threadReady = false
+    activeTurnId = null
+    queued = []
+    if (c) {
+      try {
+        await c.stop()
+      } catch (error) {
+        log('warn', 'codex', 'stopping the app-server failed', { error: messageOf(error) })
+      }
+    }
+  }
+
+  function onClosed(closedPeer: RpcPeer): void {
+    if (peer !== closedPeer) return // closed on purpose
+    connection = null
+    peer = null
+    threadReady = false
+    activeTurnId = null
+    queued = []
+    epoch += 1
+    const before = host.summary().status
+    safeApply('process_exited')
+    if (before !== host.summary().status) host.notice('error', PROCESS_ENDED_NOTICE)
+  }
+
+  async function ensureConnected(): Promise<RpcPeer> {
+    if (peer) return peer
+    const opened = deps.connect(account)
+    const p = createRpcPeer(opened.transport, { defaultTimeoutMs: REQUEST_TIMEOUT_MS })
+    connection = opened
+    peer = p
+    threadReady = false
+    p.onNotification((method, params) => {
+      if (peer === p) onNotification(p, method, params)
+    })
+    p.onRequest((method, params) => handleServerRequest(method, params))
+    void p.closed.then(() => onClosed(p))
+    try {
+      await codexHandshake(p, { version: deps.version, experimentalApi: true })
+    } catch (error) {
+      await dropProcess()
+      throw error
+    }
+    return p
+  }
+
+  /** B3.2 and B8.1: `thread/start` for a new session, `thread/resume` for a stored thread. The row is stored before the first turn starts. */
+  async function ensureThread(p: RpcPeer): Promise<void> {
+    if (threadReady) return
+    const summary = host.summary()
+    const mode = modeOf()
+    const common = { cwd: summary.projectPath, sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy }
+    if (summary.codexThreadId) {
+      threadId = summary.codexThreadId
+      const resumed = await p.request<{ model?: string }>('thread/resume', { threadId, ...common })
+      lastModel = typeof resumed?.model === 'string' ? resumed.model : lastModel
+    } else {
+      const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...(summary.model ? { model: summary.model } : {}) })
+      threadId = started.thread.id
+      lastModel = typeof started.model === 'string' ? started.model : null
+      host.update({ codexThreadId: threadId, model: summary.model ?? null })
+    }
+    threadReady = true
+  }
+
+  // ---- turns ----
+
+  /** B3.3: the session's current mode, model and effort go with every turn (they stick, probe S-10). */
+  async function startTurn(p: RpcPeer, input: UserInput[]): Promise<void> {
+    const summary = host.summary()
+    const model = summary.model ?? lastModel ?? ''
+    const answer = await p.request<{ turn?: { id?: string } }>('turn/start', {
+      threadId,
+      input,
+      ...paramsForMode(modeOf(), model, summary.effort ?? null),
+      ...(summary.model ? { model: summary.model } : {}),
+      ...(summary.effort ? { effort: summary.effort } : {})
+    })
+    const id = answer?.turn?.id
+    if (typeof id === 'string' && !finished.has(id) && !endedByUs.has(id)) activeTurnId = id
+  }
+
+  async function startFailed(error: unknown): Promise<void> {
+    const message = first300(messageOf(error)).replace(/\.+$/, '')
+    host.notice('error', `Codex could not start: ${message}.`)
+    await dropProcess()
+    turnResult(false, [`Codex could not start: ${message}`])
+  }
+
+  function turnStartFailed(error: unknown): void {
+    const message = first300(messageOf(error))
+    host.notice('error', `Codex: ${message}`)
+    turnResult(false, [message])
+  }
+
+  async function flushQueued(): Promise<void> {
+    if (queued.length === 0 || !peer) return
+    const batch = queued
+    queued = []
+    safeApply('send')
+    try {
+      await startTurn(peer, mergeInputs(batch))
+    } catch (error) {
+      turnStartFailed(error)
+    }
+  }
+
+  function onTurnCompleted(turn: Turn | undefined): void {
+    if (!turn || typeof turn.id !== 'string') return
+    finished.add(turn.id)
+    const wasActive = activeTurnId === turn.id
+    if (wasActive) activeTurnId = null
+    if (endedByUs.has(turn.id)) return // Stop or a 401 already ended it (B4.4)
+    switch (turn.status) {
+      case 'completed':
+        if (host.summary().usageLimit) host.update({ usageLimit: null }) // decision 90
+        turnResult(true, [], turn.durationMs ?? 0)
+        break
+      case 'failed':
+        turnResult(false, [turn.error?.message ?? 'Codex ended the turn with an error.'], turn.durationMs ?? 0)
+        break
+      case 'interrupted':
+        // Nobody pressed Stop here (a card answered Stop, or Codex interrupted): the turn is over, and the session was still working.
+        if (wasActive) safeApply('interrupt')
+        break
+      default:
+        return
+    }
+    void serial(flushQueued)
+  }
+
+  function onError(params: Record<string, unknown>): void {
+    const error = isObject(params['error']) ? params['error'] : {}
+    const info = error['codexErrorInfo']
+    const message = typeof error['message'] === 'string' ? error['message'] : ''
+    const turnId = typeof params['turnId'] === 'string' ? params['turnId'] : ''
+    if (isUnauthorized(info)) {
+      if (authFailedTurns.has(turnId)) return
+      authFailedTurns.add(turnId)
+      onUnauthorized(turnId)
+      return
+    }
+    if (info === 'usageLimitExceeded' || info === 'rateLimitExceeded') {
+      if (usageNoticedTurns.has(turnId)) return
+      usageNoticedTurns.add(turnId)
+      const at = now()
+      const limit = usageLimitFrom({ resetsAt: rateLimitResetsAt, rateLimitType: 'codex' }, at)
+      host.update({ usageLimit: limit })
+      host.notice('warn', usageNoticeText(limit, at))
+      return
+    }
+    if (params['willRetry'] === true) {
+      log('info', 'codex', 'error will be retried', { sessionId: host.summary().id })
+      return
+    }
+    host.notice('error', `Codex: ${first300(message)}`)
+  }
+
+  /** B4.5, P21: the first 401 ends the turn at once; Claunes does not wait for Codex's retries. */
+  function onUnauthorized(turnId: string): void {
+    if (turnId !== '') {
+      endedByUs.add(turnId)
+      if (activeTurnId === turnId) activeTurnId = null
+    }
+    queued = []
+    const p = peer
+    if (p && threadId && turnId !== '') {
+      p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS }).catch((e: unknown) => log('warn', 'codex', 'interrupt after 401 failed', { error: messageOf(e) }))
+    }
+    const text = `The Codex login of ${account.label} is no longer valid. Log in again on the account's screen.`
+    host.notice('error', text)
+    host.authFailed()
+    turnResult(false, [text])
+  }
+
+  function recordChanges(itemId: unknown, changes: unknown): void {
+    if (typeof itemId === 'string' && Array.isArray(changes)) fileChanges.set(itemId, changes as FileUpdateChange[])
+  }
+
+  function onNotification(_p: RpcPeer, method: string, params: unknown): void {
+    if (!isObject(params)) return
+    if (method === 'account/rateLimits/updated') {
+      const rateLimits = params['rateLimits']
+      const primary = isObject(rateLimits) && isObject(rateLimits['primary']) ? rateLimits['primary'] : undefined
+      rateLimitResetsAt = typeof primary?.['resetsAt'] === 'number' ? primary['resetsAt'] : undefined
+      return
+    }
+    const of = params['threadId']
+    if (typeof of === 'string' && of !== threadId) {
+      log('debug', 'codex', 'notification of another thread dropped', { method })
+      return
+    }
+    switch (method) {
+      case 'turn/started': {
+        const turn = params['turn'] as Turn | undefined
+        if (turn && typeof turn.id === 'string' && !finished.has(turn.id) && !endedByUs.has(turn.id)) activeTurnId = turn.id
+        return
+      }
+      case 'turn/completed':
+        onTurnCompleted(params['turn'] as Turn | undefined)
+        return
+      case 'error':
+        onError(params)
+        return
+      case 'thread/name/updated':
+        if (typeof params['threadName'] === 'string' && params['threadName'] !== '') host.setTitle(params['threadName'])
+        return
+      case 'item/fileChange/patchUpdated':
+        recordChanges(params['itemId'], params['changes'])
+        return
+      case 'item/started':
+      case 'item/completed': {
+        const item = params['item']
+        if (isObject(item) && item['type'] === 'fileChange') recordChanges(item['id'], item['changes'])
+        break
+      }
+      default:
+        break
+    }
+    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now })) host.append(event)
+  }
+
+  // ---- the interface ----
+
+  return {
+    send(input) {
+      return serial(async () => {
+        let p: RpcPeer
+        try {
+          p = await ensureConnected()
+          await ensureThread(p)
+        } catch (error) {
+          await startFailed(error)
+          return
+        }
+        if (activeTurnId !== null) {
+          try {
+            await p.request('turn/steer', { threadId, input, expectedTurnId: activeTurnId })
+          } catch (error) {
+            log('info', 'codex', 'steer refused', { sessionId: host.summary().id, error: messageOf(error) })
+            queued.push(input)
+            host.notice('info', STEER_REFUSED_NOTICE)
+            if (activeTurnId === null) await flushQueued() // the turn ended while the steer was in flight
+          }
+          return
+        }
+        try {
+          await startTurn(p, input)
+        } catch (error) {
+          turnStartFailed(error)
+        }
+      })
+    },
+
+    async stop() {
+      epoch += 1 // a card that is answered from now on answers `cancel`
+      queued = []
+      const p = peer
+      const turnId = activeTurnId
+      if (turnId) {
+        endedByUs.add(turnId)
+        activeTurnId = null
+      }
+      if (!p || !threadId || !turnId) return
+      try {
+        await p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS })
+      } catch (error) {
+        log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
+      }
+    },
+
+    async openHistory() {
+      return []
+    },
+
+    async close() {
+      await dropProcess()
+    }
+  }
+}

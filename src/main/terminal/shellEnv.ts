@@ -1,5 +1,7 @@
 import { accessSync, constants, realpathSync } from 'node:fs'
 import { basename, isAbsolute, resolve, sep } from 'node:path'
+import type { AccountProvider } from '../../shared/contracts'
+import { assertCodexScrubbed, buildCodexEnv } from '../codex/env'
 import { assertScrubbed, buildSessionEnv } from '../profiles/env'
 import { paths } from '../platform/paths'
 import { assertNotSourceDir } from '../sessions/manager'
@@ -55,18 +57,25 @@ export interface ShellEnvInput {
   loginShellPath?: string
   initDir: string
   shellName: ShellName
+  /** Slice 68 (P9): a Codex account's shell has `CODEX_HOME` and no Claude config dir. Absent = Claude. */
+  provider?: AccountProvider
 }
 
-/** Decision 95: the session env of the account (credentials scrubbed) plus the terminal names; nothing else is added. */
-export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName }: ShellEnvInput): Record<string, string> {
+/**
+ * Decision 95: the session env of the account (credentials scrubbed) plus the terminal names; nothing else is added. Slice 68 (P9, decision 624):
+ * for a Codex account the env is the Codex env (`CODEX_HOME` of the account, no OpenAI or Codex credential, no `CLAUDE_CONFIG_DIR`, and no
+ * `CLAUNES_CONFIG_DIR` either, so the shell init has no Claude account to put back).
+ */
+export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider }: ShellEnvInput): Record<string, string> {
+  const codex = provider === 'codex'
   refuseSourceDir(configDir)
-  const env = buildSessionEnv({ base, configDir, loginShellPath })
+  const env = codex ? buildCodexEnv({ base, codexHome: configDir, loginShellPath }) : buildSessionEnv({ base, configDir, loginShellPath })
   env['TERM'] = 'xterm-256color'
   env['COLORTERM'] = 'truecolor'
   env['TERM_PROGRAM'] = 'ClaunesAgents'
   env['CLAUNES_TERMINAL'] = '1'
-  env['CLAUNES_CONFIG_DIR'] = configDir
+  if (!codex) env['CLAUNES_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
-  return assertScrubbed(env)
+  return codex ? assertCodexScrubbed(env) : assertScrubbed(env)
 }

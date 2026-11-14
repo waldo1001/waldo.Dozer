@@ -1,4 +1,5 @@
 import type {
+  CodexMode,
   IsoDate,
   PermissionMode,
   SessionOrigin,
@@ -34,10 +35,13 @@ interface SessionRow {
   continued_from_id: string | null
   usage_limit: string | null
   parent_session_id: string | null
+  codex_thread_id: string | null
+  codex_mode: CodexMode | null
+  effort: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort'
 
 /** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
 function parseUsageLimit(json: string | null): UsageLimit | undefined {
@@ -83,7 +87,11 @@ function toSummary(r: SessionRow): SessionSummary {
     ...(r.continued_from_id === null ? {} : { continuedFromId: r.continued_from_id }),
     ...(usageLimit ? { usageLimit } : {}),
     // Slice 62: only a nested session carries the parent.
-    ...(r.parent_session_id === null ? {} : { parentSessionId: r.parent_session_id })
+    ...(r.parent_session_id === null ? {} : { parentSessionId: r.parent_session_id }),
+    // Slice 68: only a Codex session carries them.
+    ...(r.codex_thread_id === null ? {} : { codexThreadId: r.codex_thread_id }),
+    ...(r.codex_mode === null ? {} : { codexMode: r.codex_mode }),
+    ...(r.effort === null ? {} : { effort: r.effort })
   }
 }
 
@@ -94,7 +102,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
@@ -102,7 +110,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
            model = excluded.model, permission_mode = excluded.permission_mode, started_at = excluded.started_at,
            ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
            continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit,
-           parent_session_id = excluded.parent_session_id`
+           parent_session_id = excluded.parent_session_id, codex_thread_id = excluded.codex_thread_id, codex_mode = excluded.codex_mode,
+           effort = excluded.effort`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -123,7 +132,10 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         started: s.started === false ? 0 : 1,
         continued_from_id: s.continuedFromId ?? null,
         usage_limit: s.usageLimit ? JSON.stringify(s.usageLimit) : null,
-        parent_session_id: s.parentSessionId ?? null
+        parent_session_id: s.parentSessionId ?? null,
+        codex_thread_id: s.codexThreadId ?? null,
+        codex_mode: s.codexMode ?? null,
+        effort: s.effort ?? null
       })
     },
 

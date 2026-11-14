@@ -1,0 +1,554 @@
+import { describe, expect, it } from 'vitest'
+import type { Account, ChatEvent, PermissionAnswer, PermissionRequest, SessionSummary } from '../src/shared/contracts'
+import { transition, type SessionEvent } from '../src/shared/sessionState'
+import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
+import { createCodexRunner, type CodexRunner } from '../src/main/sessions/codex/runner'
+import type { CodexHost } from '../src/main/sessions/codex/host'
+import type { UserInput } from '../src/main/sessions/codex/translate'
+import { createFakeCodex, type FakeCodex } from './fakes/fakeCodex'
+import { scriptThreads, type ThreadScript, type ThreadsHandle } from './fakes/fakeCodexThreads'
+
+// Slice 68a, B3 to B5: the runner against a fake app-server and a fake host. No process, no network.
+
+const account: Account = {
+  id: 'x1',
+  label: 'Test-Codex',
+  configDir: '/tmp/claunes-test/accounts/x1/codex',
+  provider: 'codex',
+  lastAccountEmail: null,
+  lastAuthState: 'logged_in',
+  lastAuthCheckedAt: null,
+  createdAt: '2026-11-14T10:00:00.000Z',
+  deletedAt: null
+}
+
+const text = (value: string): UserInput[] => [{ type: 'text', text: value, text_elements: [] }]
+
+async function waitFor(condition: () => boolean, what = 'condition'): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    if (condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`Timed out waiting for ${what}`)
+}
+
+function makeHost(initial: Partial<SessionSummary> = {}) {
+  const summary: SessionSummary = {
+    id: 's1',
+    profileId: 'p1',
+    accountId: 'x1',
+    projectPath: '/tmp/project',
+    title: 'T',
+    titleSource: 'first_message',
+    origin: 'claunes',
+    status: 'working',
+    waitingKind: null,
+    unread: false,
+    needsMeSince: null,
+    model: null,
+    permissionMode: 'default',
+    codexMode: 'workspace',
+    startedAt: '2026-11-14T10:00:00.000Z',
+    endedAt: null,
+    turns: 0,
+    ...initial
+  }
+  const log = {
+    appended: [] as ChatEvent[],
+    results: [] as Array<Extract<ChatEvent, { type: 'turn_result' }>>,
+    applied: [] as SessionEvent[],
+    notices: [] as Array<{ level: string; text: string }>,
+    updates: [] as Array<Record<string, unknown>>,
+    permissions: [] as Array<{ request: Omit<PermissionRequest, 'id' | 'sessionId' | 'createdAt'>; answer: (a: PermissionAnswer) => void }>,
+    authFailed: 0,
+    titles: [] as string[]
+  }
+  const host: CodexHost = {
+    summary: () => summary,
+    append: (event) => void log.appended.push(event),
+    turnResult: (event) => {
+      log.results.push(event)
+      summary.status = transition(summary.status, event.success ? 'turn_finished' : 'turn_failed')
+    },
+    apply: (event) => {
+      log.applied.push(event)
+      summary.status = transition(summary.status, event)
+    },
+    notice: (level, noticeText) => void log.notices.push({ level, text: noticeText }),
+    update: (changes) => {
+      log.updates.push(changes)
+      Object.assign(summary, changes)
+    },
+    requestPermission: (request) =>
+      new Promise<PermissionAnswer>((resolve) => {
+        log.permissions.push({ request, answer: resolve })
+      }),
+    authFailed: () => void (log.authFailed += 1),
+    setTitle: (title) => void log.titles.push(title)
+  }
+  return { host, summary, log }
+}
+
+function rig(options: { summary?: Partial<SessionSummary>; script?: Partial<ThreadScript>; connect?: () => never } = {}) {
+  const h = makeHost(options.summary)
+  const fakes: Array<{ fake: FakeCodex; threads: ThreadsHandle; stopped: boolean }> = []
+  const runner: CodexRunner = createCodexRunner({
+    host: h.host,
+    account,
+    version: '9.9.9',
+    now: () => new Date('2026-11-14T10:00:00.000Z'),
+    connect: () => {
+      if (options.connect) return options.connect()
+      const fake = createFakeCodex()
+      const entry = { fake, threads: scriptThreads(fake, options.script), stopped: false }
+      fakes.push(entry)
+      return {
+        transport: fake.transport,
+        stop: async () => {
+          entry.stopped = true
+          fake.end('exit 0')
+        }
+      }
+    }
+  })
+  return { ...h, runner, fakes, first: () => fakes[0]! }
+}
+
+describe('B3: threads and turns', () => {
+  it('the first send starts a thread in the project folder, then a turn; the thread id is stored before the turn', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    const { fake, threads } = r.first()
+    expect(fake.received.filter((m) => m.kind !== 'response').map((m) => m.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start'])
+    expect(fake.received.find((m) => m.method === 'initialize')?.params).toMatchObject({ clientInfo: { name: 'claunes_agents', version: '9.9.9' }, capabilities: { experimentalApi: true } })
+    expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(r.log.updates[0]).toEqual({ codexThreadId: 'thr-1', model: null })
+    expect(threads.turnStarts[0]).toMatchObject({
+      threadId: 'thr-1',
+      input: [{ type: 'text', text: 'hello' }],
+      approvalPolicy: 'on-request',
+      sandboxPolicy: { type: 'workspaceWrite', networkAccess: false },
+      collaborationMode: { mode: 'default', settings: { model: 'fake-codex-model', reasoning_effort: null, developer_instructions: null } }
+    })
+    await r.runner.close()
+  })
+
+  it('a turn streams the reply and ends as a successful turn result without cost', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1, 'the turn result')
+    expect(r.log.appended.find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: 'Fake Codex reply to: hello' }], model: 'fake-codex-model' })
+    expect(r.log.results[0]).toMatchObject({ success: true, numTurns: 1, costUsd: 0, durationMs: 12, errors: [] })
+    await r.runner.close()
+  })
+
+  it('model, effort and mode of the session go with every turn', async () => {
+    const r = rig({ summary: { model: 'fake-codex-small', effort: 'high', codexMode: 'plan' } })
+    await r.runner.send(text('plan it'))
+    expect(r.first().threads.threadStarts[0]).toMatchObject({ model: 'fake-codex-small', sandbox: 'read-only', approvalPolicy: 'on-request' })
+    expect(r.first().threads.turnStarts[0]).toMatchObject({
+      model: 'fake-codex-small',
+      effort: 'high',
+      sandboxPolicy: { type: 'readOnly', networkAccess: false },
+      collaborationMode: { mode: 'plan', settings: { model: 'fake-codex-small', reasoning_effort: 'high' } }
+    })
+    await r.runner.close()
+  })
+
+  it('a session without a Codex mode is a chat: read-only and never asking', async () => {
+    const r = rig({ summary: { codexMode: null } })
+    await r.runner.send(text('hi'))
+    expect(r.first().threads.threadStarts[0]).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'never' })
+    expect(r.first().threads.turnStarts[0]).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly' } })
+    await r.runner.close()
+  })
+
+  it('a stored thread is resumed, not started again', async () => {
+    const r = rig({ summary: { codexThreadId: 'thr-9' } })
+    await r.runner.send(text('again'))
+    const { threads } = r.first()
+    expect(threads.threadStarts).toHaveLength(0)
+    expect(threads.threadResumes[0]).toMatchObject({ threadId: 'thr-9', cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(threads.turnStarts[0]).toMatchObject({ threadId: 'thr-9' })
+    await r.runner.close()
+  })
+
+  it('a notification of another thread is dropped', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1)
+    const before = r.log.appended.length
+    r.first().fake.notify('item/completed', { threadId: 'other', turnId: 'x', completedAtMs: 1, item: { type: 'agentMessage', id: 'zz', text: 'stray' } })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(r.log.appended).toHaveLength(before)
+    await r.runner.close()
+  })
+
+  it('a thread name from Codex becomes the title', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    r.first().fake.notify('thread/name/updated', { threadId: 'thr-1', threadName: 'Named by Codex' })
+    await waitFor(() => r.log.titles.length === 1)
+    expect(r.log.titles).toEqual(['Named by Codex'])
+    await r.runner.close()
+  })
+
+  it('a failed turn is a failed turn result with the message of Codex', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.first().threads.activeTurnId() !== null)
+    r.first().threads.finishTurn('failed', { message: 'It broke' })
+    await waitFor(() => r.log.results.length === 1)
+    expect(r.log.results[0]).toMatchObject({ success: false, errors: ['It broke'] })
+    await r.runner.close()
+  })
+})
+
+describe('B1.5: a start that fails', () => {
+  it('ends the turn as failed with the notice and starts nothing', async () => {
+    const r = rig({
+      connect: () => {
+        throw new Error('spawn ENOENT')
+      }
+    })
+    await r.runner.send(text('hello'))
+    expect(r.log.notices).toEqual([{ level: 'error', text: 'Codex could not start: spawn ENOENT.' }])
+    expect(r.log.results).toHaveLength(1)
+    expect(r.log.results[0]).toMatchObject({ success: false })
+  })
+
+  it('stops the process when the handshake fails', async () => {
+    const fake = createFakeCodex()
+    fake.on('initialize', () => {
+      throw new Error('handshake refused')
+    })
+    let stopped = false
+    const h = makeHost()
+    const runner = createCodexRunner({ host: h.host, account, version: '1', connect: () => ({ transport: fake.transport, stop: async () => void (stopped = true) }) })
+    await runner.send(text('hello'))
+    expect(h.log.notices[0]?.text).toBe('Codex could not start: handshake refused.')
+    expect(stopped).toBe(true)
+  })
+})
+
+describe('B4: mid-turn, Stop, failure', () => {
+  it('a message while a turn runs is steered into it with the id of the running turn', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await waitFor(() => r.first().threads.activeTurnId() === 'turn-1')
+    await new Promise((resolve) => setTimeout(resolve, 10)) // turn/started has arrived
+    await r.runner.send(text('second'))
+    expect(r.first().threads.steers).toEqual([{ threadId: 'thr-1', input: [{ type: 'text', text: 'second', text_elements: [] }], expectedTurnId: 'turn-1' }])
+    expect(r.first().threads.turnStarts).toHaveLength(1)
+    await r.runner.close()
+  })
+
+  it('a refused steer is queued, with a notice, and sent as one turn when the turn ends', async () => {
+    const r = rig({ script: { hold: true, refuseSteer: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await r.runner.send(text('second'))
+    await r.runner.send(text('third'))
+    expect(r.log.notices.filter((n) => n.text === 'Codex could not take this message into the running turn; it is sent when the turn ends.')).toHaveLength(2)
+    expect(r.first().threads.turnStarts).toHaveLength(1)
+    r.first().threads.finishTurn()
+    await waitFor(() => r.first().threads.turnStarts.length === 2, 'the queued turn')
+    expect(r.first().threads.turnStarts[1]).toMatchObject({ input: [{ type: 'text', text: 'second\n\nthird' }] })
+    expect(r.log.applied).toContain('send')
+    expect(r.summary.status).toBe('working')
+    await r.runner.close()
+  })
+
+  it('stop interrupts the running turn and then ends nothing by itself', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await r.runner.stop()
+    expect(r.first().threads.interrupts).toEqual([{ threadId: 'thr-1', turnId: 'turn-1' }])
+    await new Promise((resolve) => setTimeout(resolve, 30)) // the turn ends interrupted
+    expect(r.log.results).toHaveLength(0)
+    expect(r.log.applied).not.toContain('interrupt')
+    await r.runner.close()
+  })
+
+  it('an interrupted turn that nobody stopped (a card answered Stop) applies interrupt', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().threads.finishTurn('interrupted')
+    await waitFor(() => r.log.applied.includes('interrupt'))
+    expect(r.summary.status).toBe('idle')
+    expect(r.log.results).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('the first 401 interrupts the turn, tells the host once, shows the login notice and fails the turn', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const { threads } = r.first()
+    threads.fail({ responseStreamDisconnected: { httpStatusCode: 401 } }, { willRetry: true })
+    await waitFor(() => r.log.authFailed === 1)
+    threads.fail({ httpConnectionFailed: { httpStatusCode: 401 } }, { willRetry: false })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(threads.interrupts).toHaveLength(1)
+    expect(r.log.authFailed).toBe(1)
+    expect(r.log.notices.filter((n) => n.level === 'error' && n.text === "The Codex login of Test-Codex is no longer valid. Log in again on the account's screen.")).toHaveLength(1)
+    expect(r.log.results).toHaveLength(1)
+    expect(r.log.results[0]).toMatchObject({ success: false })
+    await r.runner.close()
+  })
+
+  it('usageLimitExceeded stores the limit with the reset of the last rate limit update and names it in a notice', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().fake.notify('account/rateLimits/updated', { rateLimits: { primary: { usedPercent: 100, windowDurationMins: 43200, resetsAt: 1_795_000_000 }, secondary: null } })
+    r.first().threads.fail('usageLimitExceeded')
+    await waitFor(() => r.log.updates.some((u) => 'usageLimit' in u))
+    const limit = r.summary.usageLimit
+    expect(limit).toMatchObject({ rateLimitType: 'codex', resetsAt: new Date(1_795_000_000 * 1000).toISOString() })
+    expect(r.log.notices.some((n) => n.level === 'warn' && n.text.startsWith('Out of usage:'))).toBe(true)
+    await r.runner.close()
+  })
+
+  it('a successful turn clears the usage limit', async () => {
+    const r = rig({ summary: { usageLimit: { at: 'x', resetsAt: null, rateLimitType: 'codex', overageDisabledReason: null } } })
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1)
+    expect(r.summary.usageLimit).toBeNull()
+    await r.runner.close()
+  })
+
+  it('an error that will be retried shows nothing; one that will not shows the message', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().threads.fail({ httpConnectionFailed: { httpStatusCode: 500 } }, { willRetry: true, message: 'Reconnecting 1/5' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(r.log.notices).toEqual([])
+    r.first().threads.fail('other', { willRetry: false, message: 'It went wrong' })
+    await waitFor(() => r.log.notices.length === 1)
+    expect(r.log.notices[0]).toEqual({ level: 'error', text: 'Codex: It went wrong' })
+    await r.runner.close()
+  })
+
+  it('the process ending during a turn fails the turn, and the next send starts a new process that resumes the thread', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().fake.end('exit 1')
+    await waitFor(() => r.log.applied.includes('process_exited'))
+    expect(r.log.notices).toContainEqual({ level: 'error', text: 'The Codex process ended before the turn finished.' })
+    r.summary.status = 'working' // the manager's send of the next message
+    await r.runner.send(text('again'))
+    expect(r.fakes).toHaveLength(2)
+    expect(r.fakes[1]!.threads.threadResumes[0]).toMatchObject({ threadId: 'thr-1' })
+    expect(r.fakes[1]!.threads.turnStarts[0]).toMatchObject({ threadId: 'thr-1' })
+    await r.runner.close()
+  })
+
+  it('close stops the process and is safe twice', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    await r.runner.close()
+    await r.runner.close()
+    expect(r.first().stopped).toBe(true)
+    expect(r.log.applied).not.toContain('process_exited')
+  })
+})
+
+describe('B5: server requests', () => {
+  it('a command approval becomes one card; Stop answers cancel', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('approve-command'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.approve('command')
+    await waitFor(() => r.log.permissions.length === 1)
+    expect(r.log.permissions[0]!.request).toEqual({
+      toolName: 'CodexCommand',
+      input: { command: 'echo fake', cwd: '/tmp/project', reason: 'May I run echo fake?' },
+      hasSuggestions: false,
+      blockedPath: null,
+      decisionReason: 'May I run echo fake?'
+    })
+    r.log.permissions[0]!.answer({ kind: 'stop' })
+    await expect(answered).resolves.toEqual({ decision: 'cancel' })
+    await r.runner.close()
+  })
+
+  it('allow for the session answers acceptForSession; deny answers decline', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const first = r.first().threads.approve('command')
+    await waitFor(() => r.log.permissions.length === 1)
+    r.log.permissions[0]!.answer({ kind: 'allow_session' })
+    await expect(first).resolves.toEqual({ decision: 'acceptForSession' })
+    const second = r.first().threads.approve('command')
+    await waitFor(() => r.log.permissions.length === 2)
+    r.log.permissions[1]!.answer({ kind: 'deny' })
+    await expect(second).resolves.toEqual({ decision: 'decline' })
+    await r.runner.close()
+  })
+
+  it('a file change approval carries the changes Codex announced, each diff cut to 20,000 characters', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().fake.notify('item/started', {
+      threadId: 'thr-1',
+      turnId: 'turn-1',
+      startedAtMs: 1,
+      item: { type: 'fileChange', id: 'fc-1', status: 'inProgress', changes: [{ path: '/p/a.txt', kind: { type: 'add' }, diff: 'z'.repeat(25_000) }] }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.approve('fileChange')
+    await waitFor(() => r.log.permissions.length === 1)
+    const request = r.log.permissions[0]!.request
+    expect(request.toolName).toBe('CodexFileChange')
+    const input = request.input as { reason: string; changes: Array<{ path: string; kind: string; diff: string }> }
+    expect(input.reason).toBe('Write a.txt')
+    expect(input.changes).toHaveLength(1)
+    expect(input.changes[0]).toMatchObject({ path: '/p/a.txt', kind: 'add' })
+    expect(input.changes[0]!.diff).toBe('z'.repeat(20_000) + '\n… (cut)')
+    r.log.permissions[0]!.answer({ kind: 'allow_once' })
+    await expect(answered).resolves.toEqual({ decision: 'accept' })
+    await r.runner.close()
+  })
+
+  it('a question becomes a question card and its answer goes back by id', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('ask-question'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.ask([{ id: 'q1', header: 'Pick', question: 'Which?', isOther: false, isSecret: false, options: [{ label: 'A', description: 'first' }, { label: 'B', description: 'second' }] }])
+    await waitFor(() => r.log.permissions.length === 1)
+    const request = r.log.permissions[0]!.request
+    expect(request.toolName).toBe('AskUserQuestion')
+    expect(request.input).toMatchObject({ codexQuestionIds: ['q1'], questions: [{ question: 'Which?', header: 'Pick', multiSelect: false }] })
+    r.log.permissions[0]!.answer({ kind: 'answer', updatedInput: { ...request.input, answers: { 'Which?': 'B' } } })
+    await expect(answered).resolves.toEqual({ answers: { q1: { answers: ['B'] } } })
+    await r.runner.close()
+  })
+
+  it('a skipped question answers nothing', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('ask-question'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.ask([{ id: 'q1', header: 'H', question: 'Which?', isOther: false, isSecret: false, options: null }])
+    await waitFor(() => r.log.permissions.length === 1)
+    r.log.permissions[0]!.answer({ kind: 'deny', note: 'skip', skipped: true })
+    await expect(answered).resolves.toEqual({ answers: {} })
+    await r.runner.close()
+  })
+
+  it('a question for a secret is not shown: answered empty with a warning', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.ask([{ id: 'q1', header: 'Key', question: 'Token?', isOther: true, isSecret: true, options: null }])
+    await expect(answered).resolves.toEqual({ answers: {} })
+    expect(r.log.permissions).toHaveLength(0)
+    expect(r.log.notices).toContainEqual({ level: 'warn', text: 'Codex asked for a secret; Claunes does not pass secrets on.' })
+    await r.runner.close()
+  })
+
+  it('a request for more access is declined without a card, with a notice', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().fake.ask('item/permissions/requestApproval', {
+      threadId: 'thr-1', turnId: 'turn-1', itemId: 'pm-1', environmentId: null, startedAtMs: 1, cwd: '/tmp/project', reason: 'curl', permissions: { network: { enabled: true }, fileSystem: null }
+    })
+    await expect(answered).resolves.toEqual({ permissions: {}, scope: 'turn' })
+    expect(r.log.permissions).toHaveLength(0)
+    expect(r.log.notices).toContainEqual({ level: 'info', text: 'Codex asked for more access (network); Claunes declines this in Codex sessions.' })
+    await r.runner.close()
+  })
+
+  it('a connector elicitation is declined with a notice', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().fake.ask('mcpServer/elicitation/request', { threadId: 'thr-1', turnId: 'turn-1', serverName: 'fx', mode: 'form', message: 'ok?', requestedSchema: {}, _meta: null })
+    await expect(answered).resolves.toEqual({ action: 'decline', content: null, _meta: null })
+    expect(r.log.notices).toContainEqual({ level: 'info', text: 'Codex asked for input for a connector; connectors come with a later update.' })
+    await r.runner.close()
+  })
+
+  it('any other server request is a method-not-found error', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await expect(r.first().fake.ask('item/tool/call', {})).rejects.toMatchObject({ code: -32601, message: 'Claunes does not handle item/tool/call.' })
+    await r.runner.close()
+  })
+
+  it('a card answered after Stop answers cancel, whatever the answer says', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('x'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const answered = r.first().threads.approve('command')
+    await waitFor(() => r.log.permissions.length === 1)
+    const stopping = r.runner.stop()
+    r.log.permissions[0]!.answer({ kind: 'deny', note: 'Interrupted by the user' })
+    await stopping
+    await expect(answered).resolves.toEqual({ decision: 'cancel' })
+    await r.runner.close()
+  })
+})
+
+describe('B10.2: the dev fake Codex of the smoke runs', () => {
+  function devRig(slowMs = 5) {
+    const h = makeHost()
+    const dev = createDevFakeCodex({ slowMs })
+    const runner = createCodexRunner({ host: h.host, account, version: '1', connect: dev.connect })
+    return { ...h, runner }
+  }
+
+  it('a turn replies with the first 60 characters of the message', async () => {
+    const r = devRig()
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1, 'the turn result')
+    expect(r.log.appended.find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: 'Fake Codex reply to: hello' }] })
+    expect(r.summary.codexThreadId).toMatch(/^fake-thread-/)
+    await r.runner.close()
+  })
+
+  it('approve-command asks a card for echo fake and runs it when allowed for the session', async () => {
+    const r = devRig()
+    await r.runner.send(text('approve-command'))
+    await waitFor(() => r.log.permissions.length === 1, 'the card')
+    expect(r.log.permissions[0]!.request).toMatchObject({ toolName: 'CodexCommand', input: { command: 'echo fake' } })
+    r.log.permissions[0]!.answer({ kind: 'allow_session' })
+    await waitFor(() => r.log.results.length === 1, 'the turn result')
+    expect(r.log.appended.some((e) => e.type === 'tool_result' && e.content === 'fake\n' && !e.isError)).toBe(true)
+    await r.runner.close()
+  })
+
+  it('ask-question asks one question with two options and answers with the pick', async () => {
+    const r = devRig()
+    await r.runner.send(text('ask-question'))
+    await waitFor(() => r.log.permissions.length === 1, 'the card')
+    const request = r.log.permissions[0]!.request
+    expect(request.toolName).toBe('AskUserQuestion')
+    expect((request.input as { questions: Array<{ options: unknown[] }> }).questions[0]!.options).toHaveLength(2)
+    r.log.permissions[0]!.answer({ kind: 'answer', updatedInput: { ...request.input, answers: { 'Which one?': 'Second' } } })
+    await waitFor(() => r.log.results.length === 1, 'the turn result')
+    expect(r.log.appended.find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: 'You picked: Second' }] })
+    await r.runner.close()
+  })
+
+  it('plan-please streams a plan, and a slow turn can be steered and stopped', async () => {
+    const r = devRig(5000)
+    await r.runner.send(text('plan-please slow'))
+    await waitFor(() => r.log.appended.some((e) => e.type === 'assistant_message'), 'the plan')
+    expect(r.log.appended.find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: expect.stringContaining('1. Look at the folder') }] })
+    await r.runner.send(text('and one more thing'))
+    await waitFor(() => r.log.appended.some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'text' && b.text.startsWith('Fake Codex took: and one more'))), 'the steered message')
+    await r.runner.stop()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(r.log.results).toHaveLength(0)
+    await r.runner.close()
+  })
+})

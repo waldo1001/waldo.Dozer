@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, AccountId, Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
+import { isCodexAccount } from '../../shared/provider'
 import { log } from '../platform/log'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
@@ -163,6 +164,7 @@ export class TitleService {
         const profile = stored ?? CHAT_PROFILE
         const account = this.deps.getAccount(summary.accountId ?? stored?.accountId ?? '')
         if (!account || account.deletedAt) return // no login to run the title query under: keep the first-message title
+        if (isCodexAccount(account)) return // slice 68 (B9.1, decision 637): no extra model call for Codex; the title stays the first message
         const title = await generateTitle(
           { sdk: this.deps.sdk(), profile, account, claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },
           info.firstMessage,

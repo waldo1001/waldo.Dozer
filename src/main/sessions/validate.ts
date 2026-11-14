@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { PERMISSION_MODES, type AttachmentKind, type FileAttachment, type NewChatRequest, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
+import { CODEX_MODES, PERMISSION_MODES, type AttachmentKind, type CodexMode, type FileAttachment, type NewChatRequest, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
 
 /** The renderer is untrusted input: every argument of api.sessions.* passes through here before it reaches the manager. */
 
@@ -35,6 +35,19 @@ export function parseText(value: unknown, what = 'text'): string {
 export function parseMode(value: unknown): PermissionMode {
   if (typeof value !== 'string' || !(PERMISSION_MODES as readonly string[]).includes(value)) throw new Error('Invalid permission mode')
   return value as PermissionMode
+}
+
+/** Slice 68 (B6.5): the mode of a Codex session. */
+export function parseCodexMode(value: unknown): CodexMode {
+  if (typeof value !== 'string' || !(CODEX_MODES as readonly string[]).includes(value)) throw new Error('Unknown Codex mode.')
+  return value as CodexMode
+}
+
+/** Slice 68 (B6.5): the reasoning effort of a Codex session or chat: null (the model's default) or 1-20 lowercase letters. */
+export function parseEffort(value: unknown): string | null {
+  if (value === null) return null
+  if (typeof value !== 'string' || !/^[a-z]{1,20}$/.test(value)) throw new Error('Unknown effort.')
+  return value
 }
 
 const ATTACHMENT_KINDS: readonly AttachmentKind[] = ['image', 'pdf', 'text', 'other']
@@ -90,6 +103,8 @@ export function parseNewSessionRequest(value: unknown, isGranted?: (path: string
   if (value['permissionMode'] !== undefined) request.permissionMode = parseMode(value['permissionMode'])
   if (value['resumeSessionId'] !== undefined) request.resumeSessionId = parseId(value['resumeSessionId'], 'session id')
   if (value['accountId'] !== undefined) request.accountId = parseId(value['accountId'], 'account id')
+  if (value['codexMode'] !== undefined) request.codexMode = parseCodexMode(value['codexMode'])
+  if (value['effort'] !== undefined) request.effort = parseEffort(value['effort'])
   return request
 }
 
@@ -102,6 +117,7 @@ export function parseNewChatRequest(value: unknown, isGranted?: (path: string) =
   if (attachments.length > 0) request.attachments = attachments
   if (value['model'] !== undefined) request.model = parseId(value['model'], 'model')
   if (value['resumeSessionId'] !== undefined) request.resumeSessionId = parseId(value['resumeSessionId'], 'session id')
+  if (value['effort'] !== undefined) request.effort = parseEffort(value['effort'])
   return request
 }
 
@@ -117,6 +133,8 @@ export function parseAnswer(value: unknown): PermissionAnswer {
     case 'answer':
       if (!isObject(value['updatedInput'])) throw new Error('Invalid answer')
       return { kind: 'answer', updatedInput: value['updatedInput'] }
+    case 'stop': // slice 68: Codex cards only (the manager refuses it for any other request)
+      return { kind: 'stop' }
     default:
       throw new Error('Invalid answer')
   }

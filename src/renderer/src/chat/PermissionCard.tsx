@@ -21,6 +21,8 @@ function answeredLabel(answer: PermissionAnswer): string {
       return answer.note ? `Denied: ${answer.note}` : 'Denied'
     case 'answer':
       return 'Answered'
+    case 'stop':
+      return 'Stopped' // slice 68: a Codex card's Stop (68c gives those cards their own view)
   }
 }
 

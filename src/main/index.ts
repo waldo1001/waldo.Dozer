@@ -21,7 +21,7 @@ import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 import { startOverview } from './overview/runtime'
-import { onSessionSummary, useSdkClient } from './sessions/singleton'
+import { onSessionSummary, useCodexConnector, useSdkClient } from './sessions/singleton'
 import { createSessionEndCopier, findTranscript } from './archive/sessionEnd'
 import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
@@ -152,6 +152,7 @@ function main(): void {
       openCodexUrl = () => undefined
       log('warn', 'auth', 'CLAUNES_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
     }
+    useCodexConnector(connectCodex) // slice 68: Codex sessions start their app-server the same way (real or fake)
     startAuthService({
       cli,
       codex: createCodexAuth({ connect: connectCodex, openUrl: openCodexUrl, version: app.getVersion() }),

@@ -9,6 +9,7 @@ import { migration007 } from './007_project_default_profile'
 import { migration008 } from './008_session_handover'
 import { migration009 } from './009_session_links'
 import { migration010 } from './010_session_parent'
+import { migration011 } from './011_codex_session'
 
 /** Strictly increasing by version. Slice 10 added `002_archive_fts.ts` here. */
 export const ALL_MIGRATIONS: readonly Migration[] = [
@@ -21,5 +22,6 @@ export const ALL_MIGRATIONS: readonly Migration[] = [
   migration007,
   migration008,
   migration009,
-  migration010
+  migration010,
+  migration011
 ]

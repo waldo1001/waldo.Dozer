@@ -19,16 +19,11 @@ const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/clau
 const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
 
 describe('B7.1: sessions and chats', () => {
-  it('start refuses with the sessions text and the SDK is never started', async () => {
+  // Slice 68a lifted the two refusals: a Codex account now starts sessions and chats through the Codex runner (tests/codexSessionGuards.test.ts).
+  it('start and startChat no longer refuse a Codex account, and still start no Claude process', async () => {
     const h = createHarness([makeProfile({ id: 'p1', accountId: 'x1' })], [codex])
-    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p', firstMessage: 'hello' })).rejects.toThrow('Codex sessions are not available yet.')
-    expect(h.runs).toHaveLength(0)
-    expect(h.manager.list()).toHaveLength(0)
-  })
-
-  it('startChat refuses with the chats text and the SDK is never started', async () => {
-    const h = createHarness([makeProfile({ id: 'p1', accountId: 'x1' })], [codex])
-    await expect(h.manager.startChat({ accountId: 'x1', firstMessage: 'hello' })).rejects.toThrow('Codex chats are not available yet.')
+    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p' })).resolves.toMatchObject({ accountId: 'x1' })
+    await expect(h.manager.startChat({ accountId: 'x1' })).resolves.toMatchObject({ accountId: 'x1' })
     expect(h.runs).toHaveLength(0)
   })
 

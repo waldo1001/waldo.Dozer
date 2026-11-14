@@ -32,7 +32,7 @@ describe('createDevFakeCodex', () => {
     connection.transport.onLine((line) => lines.push(line))
     connection.transport.write(JSON.stringify({ id: 1, method: 'initialize', params: {} }))
     connection.transport.write(JSON.stringify({ method: 'initialized' }))
-    connection.transport.write(JSON.stringify({ id: 2, method: 'thread/start', params: {} }))
+    connection.transport.write(JSON.stringify({ id: 2, method: 'nonsense/method', params: {} }))
     await new Promise((r) => setTimeout(r, 5))
     const answers = lines.map((l) => JSON.parse(l) as Record<string, unknown>)
     expect(answers.find((a) => a['id'] === 1)).toMatchObject({ result: { userAgent: 'dev-fake', codexHome: account.configDir } })

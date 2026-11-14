@@ -5,16 +5,33 @@ import type { CodexConnection } from './connection'
  * Slice 66, B6.2: a built-in fake of `codex app-server` for smoke runs (`CLAUNES_FAKE_CODEX=1`). It speaks the protocol of the check and
  * the login in memory: no process, no browser, no port 1455 and no file. The logged-in set lives in memory, per account id, for the life
  * of the app. Loaded only when the variable is set.
+ *
+ * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
+ * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
+ * plan item, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  */
-export function createDevFakeCodex(options: { loginMs?: number } = {}): { connect(account: Account): CodexConnection } {
+export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number } = {}): { connect(account: Account): CodexConnection } {
   const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_CODEX_LOGIN_MS'] ?? 1500)
+  const slowMs = options.slowMs ?? Number(process.env['CLAUNES_FAKE_CODEX_SLOW_MS'] ?? 4000)
   const loggedIn = new Set<string>()
+  let threadCount = 0
 
   function connect(account: Account): CodexConnection {
     const lineListeners: Array<(line: string) => void> = []
     const closeListeners: Array<(reason: string) => void> = []
     let closed = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    // Slice 68a: the turn that runs, the requests the fake sent that wait for an answer, and the counters of its ids.
+    interface FakeTurn {
+      id: string
+      threadId: string
+      cancelled: boolean
+      wake?: () => void
+    }
+    let active: FakeTurn | null = null
+    let turnCount = 0
+    let serverCount = 0
+    const waiting = new Map<number, (result: unknown) => void>()
 
     const emit = (message: Record<string, unknown>): void => {
       if (closed) return
@@ -24,11 +41,133 @@ export function createDevFakeCodex(options: { loginMs?: number } = {}): { connec
     const close = (reason: string): void => {
       if (closed) return
       if (timer) clearTimeout(timer)
+      if (active) {
+        active.cancelled = true
+        active.wake?.()
+        active = null
+      }
       closed = true
       for (const listener of [...closeListeners]) listener(reason)
     }
 
-    const answer = (id: number, method: string): void => {
+    const inputText = (params: unknown): string => {
+      const input = (params as { input?: unknown } | null)?.input
+      return Array.isArray(input) ? input.map((i) => ((i as { type?: string; text?: string }).type === 'text' ? ((i as { text?: string }).text ?? '') : '')).join('\n\n') : ''
+    }
+    const fakeTurn = (id: string, status: string, durationMs: number | null = null): Record<string, unknown> => ({ id, rootTurnId: null, items: [], itemsView: 'full', status, error: null, startedAt: 1, completedAt: null, durationMs })
+    const pause = (turn: FakeTurn, ms: number): Promise<void> =>
+      new Promise((resolve) => {
+        const t = setTimeout(resolve, ms)
+        turn.wake = () => {
+          clearTimeout(t)
+          resolve()
+        }
+      })
+    /** A request of the server to the client; resolves with the client's result, or null when the turn is cancelled first. */
+    const askClient = (turn: FakeTurn, method: string, params: Record<string, unknown>): Promise<unknown> =>
+      new Promise((resolve) => {
+        serverCount += 1
+        const id = 9000 + serverCount
+        waiting.set(id, resolve)
+        turn.wake = () => {
+          waiting.delete(id)
+          resolve(null)
+        }
+        emit({ id, method, params: { threadId: turn.threadId, turnId: turn.id, startedAtMs: 1, ...params } })
+      })
+    const complete = (turn: FakeTurn, status: 'completed' | 'interrupted'): void => {
+      if (active !== turn) return
+      active = null
+      emit({ method: 'turn/completed', params: { threadId: turn.threadId, turn: fakeTurn(turn.id, status, 12) } })
+    }
+    const say = (turn: FakeTurn, itemId: string, text: string, type: 'agentMessage' | 'plan' = 'agentMessage'): void => {
+      const item = { type, id: itemId, text: '', phase: null }
+      emit({ method: 'item/started', params: { threadId: turn.threadId, turnId: turn.id, startedAtMs: 1, item } })
+      const half = Math.ceil(text.length / 2)
+      for (const delta of [text.slice(0, half), text.slice(half)]) {
+        if (delta !== '') emit({ method: type === 'plan' ? 'item/plan/delta' : 'item/agentMessage/delta', params: { threadId: turn.threadId, turnId: turn.id, itemId, delta } })
+      }
+      emit({ method: 'item/completed', params: { threadId: turn.threadId, turnId: turn.id, completedAtMs: 2, item: { ...item, text } } })
+    }
+    const runTurn = async (turn: FakeTurn, text: string): Promise<void> => {
+      emit({ method: 'turn/started', params: { threadId: turn.threadId, turn: fakeTurn(turn.id, 'inProgress') } })
+      await pause(turn, 30)
+      if (turn.cancelled) return
+      if (text.includes('approve-command')) {
+        const answer = (await askClient(turn, 'item/commandExecution/requestApproval', {
+          kind: 'command', itemId: `${turn.id}-cmd`, environmentId: null, command: 'echo fake', cwd: '/', reason: 'May I run echo fake?'
+        })) as { decision?: string } | null
+        if (turn.cancelled || answer === null || answer.decision === 'cancel') return complete(turn, 'interrupted')
+        const ran = answer.decision === 'accept' || answer.decision === 'acceptForSession'
+        const item = { type: 'commandExecution', id: `${turn.id}-cmd`, command: 'echo fake', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null }
+        emit({ method: 'item/started', params: { threadId: turn.threadId, turnId: turn.id, startedAtMs: 1, item } })
+        emit({ method: 'item/completed', params: { threadId: turn.threadId, turnId: turn.id, completedAtMs: 2, item: { ...item, status: ran ? 'completed' : 'declined', aggregatedOutput: ran ? 'fake\n' : '', exitCode: ran ? 0 : null } } })
+      }
+      if (text.includes('ask-question')) {
+        const answer = (await askClient(turn, 'item/tool/requestUserInput', {
+          itemId: `${turn.id}-ask`, isBlocking: true, autoResolutionMs: null,
+          questions: [{ id: 'q1', header: 'Pick', question: 'Which one?', isOther: false, isSecret: false, options: [{ label: 'First', description: 'the first' }, { label: 'Second', description: 'the second' }] }]
+        })) as { answers?: Record<string, { answers: string[] }> } | null
+        if (turn.cancelled || answer === null) return
+        say(turn, `${turn.id}-answer`, `You picked: ${answer.answers?.['q1']?.answers[0] ?? 'nothing'}`)
+      } else if (text.includes('plan-please')) {
+        say(turn, `${turn.id}-plan`, '1. Look at the folder\n2. Make the change\n3. Check it', 'plan')
+      } else {
+        say(turn, `${turn.id}-msg`, `Fake Codex reply to: ${text.slice(0, 60)}`)
+      }
+      if (text.includes('slow')) await pause(turn, slowMs)
+      if (!turn.cancelled) complete(turn, 'completed')
+    }
+
+    const answer = (id: number, method: string, params: unknown): void => {
+      switch (method) {
+        case 'thread/start':
+          threadCount += 1
+          return emit({ id, result: { thread: { id: `fake-thread-${threadCount}` }, model: 'fake-codex-model', modelProvider: 'openai', reasoningEffort: null } })
+        case 'thread/resume':
+          return emit({ id, result: { thread: { id: (params as { threadId?: string } | null)?.threadId ?? 'fake-thread-0' }, model: 'fake-codex-model', reasoningEffort: null, collaborationMode: null, initialTurnsPage: null } })
+        case 'turn/start': {
+          turnCount += 1
+          const turn: FakeTurn = { id: `fake-turn-${turnCount}`, threadId: (params as { threadId?: string } | null)?.threadId ?? '', cancelled: false }
+          active = turn
+          emit({ id, result: { turn: fakeTurn(turn.id, 'inProgress') } })
+          void runTurn(turn, inputText(params))
+          return
+        }
+        case 'turn/steer': {
+          if (!active) return emit({ id, error: { code: -32600, message: 'no active turn' } })
+          emit({ id, result: { turnId: active.id } })
+          say(active, `${active.id}-steer-${++serverCount}`, `Fake Codex took: ${inputText(params).slice(0, 60)}`)
+          return
+        }
+        case 'turn/interrupt': {
+          const turn = active
+          emit({ id, result: {} })
+          if (turn) {
+            turn.cancelled = true
+            turn.wake?.()
+            setTimeout(() => complete(turn, 'interrupted'), 20)
+          }
+          return
+        }
+        case 'model/list':
+          return emit({
+            id,
+            result: {
+              data: ['fake-codex-model', 'fake-codex-small'].map((model, index) => ({
+                id: model, model, displayName: index === 0 ? 'Fake Codex' : 'Fake Codex Small', description: 'A fake model for smoke runs', hidden: false, isDefault: index === 0,
+                defaultReasoningEffort: 'medium', inputModalities: ['text'],
+                supportedReasoningEfforts: [{ reasoningEffort: 'low', description: 'Fast' }, { reasoningEffort: 'medium', description: 'Balanced' }, { reasoningEffort: 'high', description: 'Deep' }]
+              })),
+              nextCursor: null
+            }
+          })
+        default:
+          return answerAccount(id, method)
+      }
+    }
+
+    const answerAccount = (id: number, method: string): void => {
       switch (method) {
         case 'initialize':
           return emit({ id, result: { userAgent: 'dev-fake', codexHome: account.configDir, platformFamily: 'unix', platformOs: 'macos' } })
@@ -67,7 +206,13 @@ export function createDevFakeCodex(options: { loginMs?: number } = {}): { connec
           } catch {
             return
           }
-          if (typeof message['method'] === 'string' && typeof message['id'] === 'number') answer(message['id'], message['method'])
+          if (typeof message['method'] === 'string' && typeof message['id'] === 'number') answer(message['id'], message['method'], message['params'])
+          else if (message['method'] === undefined && typeof message['id'] === 'number') {
+            // The client's answer to a request the fake sent.
+            const resolve = waiting.get(message['id'])
+            waiting.delete(message['id'])
+            resolve?.(message['result'] ?? null)
+          }
         },
         onLine: (listener) => void lineListeners.push(listener),
         onClose: (listener) => void closeListeners.push(listener),

@@ -27,6 +27,8 @@ export function toResult(answer: PermissionAnswer, input: Record<string, unknown
       return { behavior: 'deny', message: answer.note ?? 'Denied by the user' }
     case 'answer':
       return { behavior: 'allow', updatedInput: answer.updatedInput }
+    case 'stop': // slice 68: a Codex card's Stop; the manager reads the raw answer, this only ends the broker's wait
+      return { behavior: 'deny', message: 'Stopped by the user', interrupt: true }
   }
 }
 

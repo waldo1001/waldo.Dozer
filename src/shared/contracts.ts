@@ -108,6 +108,10 @@ export interface PluginOptionField {
   value: string | null
 }
 
+/** Slice 68 (decisions 675-695): how a Codex session may act. A Codex chat has none (it is read-only, B3.1). */
+export const CODEX_MODES = ['workspace', 'readOnly', 'plan'] as const
+export type CodexMode = (typeof CODEX_MODES)[number]
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -125,6 +129,10 @@ export interface Profile {
   /** Decision 13: per-profile defaults, passed per session. null = Claude Code's own default. */
   defaultModel: string | null
   defaultPermissionMode: PermissionMode
+  /** Slice 68 (add-only): Codex profiles only. The mode a new session starts in; absent = `workspace`. */
+  defaultCodexMode?: CodexMode
+  /** Slice 68 (add-only): Codex profiles only. The reasoning effort a new session starts with; null/absent = the model's default. */
+  defaultEffort?: string | null
   /** Decision 39: false passes a session-level override that silences telemetry export. */
   telemetryEnabled: boolean
   lastAccountEmail: string | null
@@ -210,6 +218,12 @@ export interface SessionSummary {
   continuedFromId?: SessionId | null
   /** Slice 62 (add-only): the session that started this one as a nested session; absent for every other session. */
   parentSessionId?: SessionId | null
+  /** Slice 68 (add-only): Codex sessions only: the thread id Codex made. The session id is never this. */
+  codexThreadId?: string | null
+  /** Slice 68 (add-only): Codex sessions only; absent for a chat and for Claude. */
+  codexMode?: CodexMode | null
+  /** Slice 68 (add-only): Codex sessions and chats only; null = the model's default. */
+  effort?: string | null
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */
@@ -234,6 +248,10 @@ export interface ModelChoice {
   description: string
   /** The full model id an alias row stands for (`opus` → `claude-opus-5-5`), from the SDK. Absent in the fallback list. */
   resolvedModel?: string
+  /** Slice 68 (add-only): Codex models only: the reasoning efforts this model offers. */
+  efforts?: { value: string; description: string }[]
+  /** Slice 68 (add-only): Codex models only: the effort the model uses when none is chosen. */
+  defaultEffort?: string
 }
 
 /**
@@ -294,6 +312,10 @@ export interface NewSessionRequest {
   resumeSessionId?: SessionId
   /** Slice 14b (add-only): with `resumeSessionId`, the account that owns the transcript (an archive hit's account). The session's own stored account wins. */
   accountId?: AccountId
+  /** Slice 68 (add-only): a Codex profile's session: its mode (else the profile's, else `workspace`). */
+  codexMode?: CodexMode
+  /** Slice 68 (add-only): a Codex profile's session: its reasoning effort (else the profile's, else the model's default). */
+  effort?: string | null
 }
 
 /** Slice 45 (add-only): a plain chat on an account. No profile, no folder; the chat folder is main's own (`sessions.chatFolder`). */
@@ -305,6 +327,8 @@ export interface NewChatRequest {
   model?: string
   /** Reopen an archived chat: only a session that ran in the chat folder is accepted. */
   resumeSessionId?: SessionId
+  /** Slice 68 (add-only): a Codex chat: its reasoning effort. */
+  effort?: string | null
 }
 
 /** A tool call that needs the user: a permission or, when toolName is "AskUserQuestion", a question. */
@@ -328,6 +352,8 @@ export type PermissionAnswer =
   | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
   | { kind: 'answer'; updatedInput: Record<string, unknown> }
+  /** Slice 68 (add-only): Codex cards only: answers `cancel`, the turn ends. */
+  | { kind: 'stop' }
 
 /** Content shown in the chat, normalized from SDK messages. Extend with new `type`s; keep existing ones. */
 export type ChatEvent =
@@ -605,6 +631,10 @@ export interface ClaunesApi {
     rename(id: SessionId, title: string): Promise<void>
     setModel(id: SessionId, model: string | null): Promise<void>
     setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void>
+    /** Slice 68 (add-only): the reasoning effort of a Codex session or chat; null = the model's default. Takes effect with the next turn. */
+    setEffort(id: SessionId, effort: string | null): Promise<void>
+    /** Slice 68 (add-only): the mode of a Codex session (not of a chat). Takes effect with the next turn. */
+    setCodexMode(id: SessionId, mode: CodexMode): Promise<void>
     /** Slice 12: the models to offer for a profile (null: no profile chosen yet). The SDK's list once a session ran, else a static fallback. */
     models(profileId: ProfileId | null): Promise<ModelList>
     /** Slice 42: what `/` can run in this session. `opening` is true only when the menu just opened; only then may a list-only process start. */
@@ -767,6 +797,8 @@ export type CommandListState = 'ready' | 'loading' | 'failed'
 export interface CommandList {
   state: CommandListState
   commands: CommandRow[]
+  /** Slice 68 (add-only): a line to show instead of the list (a Codex session has no `/` menu yet). */
+  note?: string
 }
 
 /** Slice 17b. `path` is absolute. */
