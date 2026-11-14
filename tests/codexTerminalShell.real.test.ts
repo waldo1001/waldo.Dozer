@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PROMPT_MARKER } from '../src/main/terminal/output'
 import { realSpawnPty } from '../src/main/terminal/ptyHost'
@@ -12,13 +12,18 @@ import { makeAccount, makeSummary } from './fakes/fakePty'
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const prompts = (buffer: string): number => buffer.split(PROMPT_MARKER).length - 1
 
-function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, provider: 'codex' | 'claude') {
+function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, provider: 'codex' | 'claude', executables: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'claunes-codex-real-'))
   const home = join(dir, 'home')
   const project = join(dir, 'proj')
   const configDir = join(dir, 'accounts', 'a1', provider)
   for (const d of [home, project, configDir]) mkdirSync(d, { recursive: true })
   for (const [name, content] of Object.entries(rc)) writeFileSync(join(home, name), content)
+  for (const [name, content] of Object.entries(executables)) {
+    mkdirSync(dirname(join(home, name)), { recursive: true })
+    writeFileSync(join(home, name), content)
+    chmodSync(join(home, name), 0o755)
+  }
   const service = createTerminalService({
     spawnPty: realSpawnPty,
     sessions: () => [makeSummary({ id: 's1', projectPath: project })],
@@ -29,7 +34,7 @@ function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, prov
     initDir: join(dir, 'terminal', 'init'),
     emit: () => undefined
   })
-  return { service, configDir, home }
+  return { service, configDir, home, marker: join(dir, 'claude-ran') }
 }
 
 async function runCommand(service: TerminalService, text: string): Promise<string> {
@@ -124,4 +129,72 @@ describe('a Claude terminal stays as it is', () => {
       service.endAll()
     }
   }, 60_000)
+})
+
+// Follow-up of slice 68 (decision 696; decisions 65 and 95): `claude` never runs in a Codex terminal, whatever an rc file or the PATH offers.
+const MESSAGE = 'This terminal belongs to a Codex session; claude does not run here.'
+const CLAUDE_VARIANTS = (marker: string) =>
+  ({
+    alias: { rc: { alias: `alias claude='touch ${marker}'\n` }, bin: {} },
+    path: { rc: { alias: 'export PATH=$HOME/bin:$PATH\n' }, bin: { 'bin/claude': `#!/bin/sh\ntouch ${marker}\n` } }
+  }) as const
+
+describe('claude in a Codex terminal is blocked', () => {
+  for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
+    for (const variant of ['alias', 'path'] as const) {
+      it(`${shell.slice(5)}: with an rc ${variant} for claude it prints the message, returns 1 and runs nothing`, async () => {
+        const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-marker-')), 'claude-ran')
+        const v = CLAUDE_VARIANTS(marker)
+        const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+        const { service } = start(shell, { [rcName]: v[variant].rc.alias }, 'codex', v[variant].bin)
+        try {
+          await ready(service)
+          const out = await runCommand(service, 'claude; echo "rc=$?"')
+          expect(out).toContain(MESSAGE)
+          expect(out).toContain('rc=1')
+          // A manual alias at the prompt is undone too, before the next prompt.
+          await runCommand(service, `alias claude='touch ${marker}'`)
+          const again = await runCommand(service, 'claude; echo "rc=$?"')
+          expect(again).toContain(MESSAGE)
+          expect(again).toContain('rc=1')
+          expect(existsSync(marker)).toBe(false)
+        } finally {
+          service.endAll()
+        }
+      }, 60_000)
+    }
+  }
+})
+
+describe('claude in a Claude terminal stays as it is', () => {
+  for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
+    it(`${shell.slice(5)}: the rc alias still runs, and no message appears`, async () => {
+      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-marker-')), 'claude-ran')
+      const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+      const { service } = start(shell, { [rcName]: `alias claude='touch ${marker}'\n` }, 'claude')
+      try {
+        await ready(service)
+        const out = await runCommand(service, 'claude; echo "rc=$?"')
+        expect(out).not.toContain(MESSAGE)
+        expect(out).toContain('rc=0')
+        expect(existsSync(marker)).toBe(true)
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+
+    it(`${shell.slice(5)}: a claude on the PATH still runs`, async () => {
+      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-marker-')), 'claude-ran')
+      const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+      const { service } = start(shell, { [rcName]: 'export PATH=$HOME/bin:$PATH\n' }, 'claude', { 'bin/claude': `#!/bin/sh\ntouch ${marker}\n` })
+      try {
+        await ready(service)
+        const out = await runCommand(service, 'claude; echo "rc=$?"')
+        expect(out).not.toContain(MESSAGE)
+        expect(existsSync(marker)).toBe(true)
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+  }
 })

@@ -18,11 +18,18 @@ const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).jo
  * Slice 68 (P9, decisions 95 and 624): a Codex terminal puts its account back the same way, from `CLAUNES_CODEX_HOME`: OPENAI_* and every
  * CODEX_* except CODEX_HOME go, and CODEX_HOME is the account's again. Claude terminals have no CLAUNES_CODEX_HOME and run none of it.
  */
+const CODEX_NO_CLAUDE = 'This terminal belongs to a Codex session; claude does not run here.'
+/** Decision 696 (decisions 65 and 95): `claude` runs nothing in a Codex terminal. An rc alias is removed and the function put back each time. */
+const CODEX_CLAUDE_BLOCK = [
+  '    unalias claude 2>&-',
+  `    function claude { printf '%s\\n' '${CODEX_NO_CLAUDE}' >&2; return 1; }`
+]
 const ZSH_CODEX_ENFORCE = [
   '  if [[ -n "$CLAUNES_CODEX_HOME" ]]; then',
   '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
   '    local _claunes_c',
   '    for _claunes_c in ${(k)parameters[(I)OPENAI_*]} ${(k)parameters[(I)CODEX_*]}; do [[ "$_claunes_c" == CODEX_HOME ]] || unset "$_claunes_c"; done',
+  ...CODEX_CLAUDE_BLOCK,
   '  fi'
 ]
 const BASH_CODEX_ENFORCE = [
@@ -30,6 +37,7 @@ const BASH_CODEX_ENFORCE = [
   '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
   '    local _claunes_c',
   '    for _claunes_c in $(compgen -v OPENAI_) $(compgen -v CODEX_); do [ "$_claunes_c" = CODEX_HOME ] || unset "$_claunes_c"; done',
+  ...CODEX_CLAUDE_BLOCK,
   '  fi'
 ]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
