@@ -752,6 +752,7 @@ in the bullets below and in the last one.
 ## A config dir under /dev/null (slice 68 follow-up, decision 697)
 
 [observed 2.1.318] Probe by the session, bundled `claude` 2.1.318, a temp `HOME`, no login, no keychain read: with
-`CLAUDE_CONFIG_DIR=/dev/null/claunes-codex-terminal`, `claude --version` exits 0 and `claude mcp list` exits 0 ("No MCP servers configured"); nothing is
-written anywhere and `claude` does not fall back to `$HOME/.claude`. With a normal temp config dir the same command writes `.claude.json` there. A
-Codex session's terminal sets this value so that no `claude` typed or scripted there can reach a real config dir.
+`CLAUDE_CONFIG_DIR=/dev/null/claunes-codex-terminal`, `claude --version` and `claude mcp list` both exit 0 ("No MCP servers configured" for the
+second). Nothing appeared in the temp `HOME`: no `$HOME/.claude` and no `.claude.json` was created. With a normal temp config dir the same command
+writes `.claude.json` there. An interactive `claude` and a login were not probed (decision 114). A Codex session's terminal sets this value so that
+a `claude` typed or scripted there has no real config dir to use.
