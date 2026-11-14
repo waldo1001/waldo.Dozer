@@ -5,6 +5,7 @@ import type { CodexConnection } from '../../codex/connection'
 import { codexHandshake, createRpcPeer, type RpcPeer } from '../../codex/rpc'
 import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
+import { HISTORY_TURNS, historyEvents } from './history'
 import type { CodexHost } from './host'
 import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
 import { translateNotification, type FileUpdateChange, type Turn, type UserInput } from './translate'
@@ -32,6 +33,12 @@ export interface CodexRunner {
   openHistory(): Promise<ChatEvent[]>
   /** B4.8: ends the process. Safe twice; the next `send` starts a new one. */
   close(): Promise<void>
+}
+
+/** What `thread/resume` answers, as far as it is read. */
+interface ResumeAnswer {
+  model?: string
+  initialTurnsPage?: { data?: Turn[]; nextCursor?: string | null } | null
 }
 
 export const REQUEST_TIMEOUT_MS = 30_000
@@ -165,19 +172,34 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   async function ensureThread(p: RpcPeer): Promise<void> {
     if (threadReady) return
     const summary = host.summary()
+    if (summary.codexThreadId) {
+      await resumeThread(p)
+      return
+    }
     const mode = modeOf()
     const common = { cwd: summary.projectPath, sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy }
-    if (summary.codexThreadId) {
-      threadId = summary.codexThreadId
-      const resumed = await p.request<{ model?: string }>('thread/resume', { threadId, ...common })
-      lastModel = typeof resumed?.model === 'string' ? resumed.model : lastModel
-    } else {
-      const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...(summary.model ? { model: summary.model } : {}) })
-      threadId = started.thread.id
-      lastModel = typeof started.model === 'string' ? started.model : null
-      host.update({ codexThreadId: threadId, model: summary.model ?? null })
-    }
+    const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...(summary.model ? { model: summary.model } : {}) })
+    threadId = started.thread.id
+    lastModel = typeof started.model === 'string' ? started.model : null
+    host.update({ codexThreadId: threadId, model: summary.model ?? null })
     threadReady = true
+  }
+
+  /** B8.1: `thread/resume` of the stored thread; with `page` it also answers the latest turns (the history of a reopened session). */
+  async function resumeThread(p: RpcPeer, page?: { limit: number; sortDirection: 'desc' }): Promise<ResumeAnswer | undefined> {
+    const summary = host.summary()
+    const mode = modeOf()
+    threadId = summary.codexThreadId ?? null
+    const resumed = await p.request<ResumeAnswer>('thread/resume', {
+      threadId,
+      cwd: summary.projectPath,
+      sandbox: sandboxModeFor(mode),
+      approvalPolicy: paramsForMode(mode, '', null).approvalPolicy,
+      ...(page ? { initialTurnsPage: page } : {})
+    })
+    lastModel = typeof resumed?.model === 'string' ? resumed.model : lastModel
+    threadReady = true
+    return resumed
   }
 
   // ---- turns ----
@@ -418,8 +440,27 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       }
     },
 
-    async openHistory() {
-      return []
+    /**
+     * 68b, B8: the process and the thread of a reopened session stay for its next message. A failure leaves nothing open and answers the
+     * notice (the next send resumes again, B8.3). A session that never sent has no thread: nothing to read.
+     */
+    openHistory() {
+      const under = stops
+      return serial(async (): Promise<ChatEvent[]> => {
+        if (stops !== under || threadReady || !host.summary().codexThreadId) return []
+        try {
+          const p = await ensureConnected()
+          const resumed = await resumeThread(p, { limit: HISTORY_TURNS, sortDirection: 'desc' })
+          if (stops !== under || peer !== p) return []
+          const page = resumed?.initialTurnsPage
+          const turns = Array.isArray(page?.data) ? [...page.data].reverse() : []
+          return historyEvents(turns, page?.nextCursor != null, { model: host.summary().model ?? lastModel, now })
+        } catch (error) {
+          if (stops !== under) return []
+          await dropProcess()
+          return [{ type: 'notice', level: 'warning', text: `Codex could not load this session: ${first300(messageOf(error)).replace(/\.+$/, '')}.`, at: now().toISOString() }]
+        }
+      })
     },
 
     async close() {

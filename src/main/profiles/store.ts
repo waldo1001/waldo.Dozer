@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path'
 import {
   ACCOUNT_PROVIDERS,
+  CODEX_MODES,
   PERMISSION_MODES,
   SHARED_ITEMS,
   type Account,
@@ -162,7 +163,7 @@ export class ProfileStore {
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
-    this.resetForCodex(profile)
+    this.setCodexDefaults(profile, input)
     this.validateProfile(profile)
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
@@ -182,6 +183,8 @@ export class ProfileStore {
     if (changes.mcpServerNames !== undefined) next.mcpServerNames = normalizeServerNames(changes.mcpServerNames)
     if (changes.defaultModel !== undefined) next.defaultModel = changes.defaultModel
     if (changes.defaultPermissionMode !== undefined) next.defaultPermissionMode = changes.defaultPermissionMode
+    if (changes.defaultCodexMode !== undefined) next.defaultCodexMode = changes.defaultCodexMode
+    if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
@@ -233,6 +236,7 @@ export class ProfileStore {
       sharedItems: [...p.sharedItems],
       defaultModel: p.defaultModel,
       defaultPermissionMode: p.defaultPermissionMode,
+      ...(this.providerOfAccountId(p.accountId) === 'codex' ? { defaultCodexMode: p.defaultCodexMode ?? 'workspace', defaultEffort: p.defaultEffort ?? null } : {}), // slice 68b (B13)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
       lastAccountEmail: account?.lastAccountEmail ?? null,
@@ -285,17 +289,41 @@ export class ProfileStore {
     return providerOf(this.data.accounts.find((a) => a.id === accountId && a.deletedAt === null))
   }
 
-  /** Decision 646: Codex has no Claude model and no Claude mode; a profile on a Codex account stores the defaults. */
-  private resetForCodex(profile: StoredProfile): void {
-    if (this.providerOfAccountId(profile.accountId) !== 'codex') return
-    profile.defaultModel = null
+  /**
+   * Decision 646, slice 68b (B13): Codex has no Claude mode, so a profile on a Codex account always stores `default` there. Its own defaults
+   * (model, effort, Codex mode) are the values given; a Claude account has no Codex defaults.
+   */
+  private setCodexDefaults(profile: StoredProfile, values: { defaultCodexMode?: StoredProfile['defaultCodexMode']; defaultEffort?: string | null }): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'codex') {
+      delete profile.defaultCodexMode
+      delete profile.defaultEffort
+      return
+    }
     profile.defaultPermissionMode = 'default'
+    profile.defaultCodexMode = values.defaultCodexMode ?? 'workspace'
+    profile.defaultEffort = values.defaultEffort ?? null
   }
 
-  /** B2: a profile on a Codex account keeps the defaults; leaving Codex stores them too, unless the same update names the values. */
+  /**
+   * B13.2: a Claude model means nothing to Codex, so a profile that MOVES to a Codex account starts again (no model, no effort, mode
+   * `workspace`). A profile that stays on a Codex account keeps what it has and what the update names. Leaving Codex clears effort and
+   * Codex mode and stores the model and the Claude mode the same update names (decision 646, unchanged).
+   */
   private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
-    this.resetForCodex(next)
-    if (this.providerOfAccountId(previous.accountId) === 'codex' && this.providerOfAccountId(next.accountId) === 'claude') {
+    const was = this.providerOfAccountId(previous.accountId)
+    const now = this.providerOfAccountId(next.accountId)
+    if (now === 'codex') {
+      if (was !== 'codex') {
+        next.defaultModel = null
+        next.defaultEffort = null
+        next.defaultCodexMode = 'workspace'
+      }
+      this.setCodexDefaults(next, next)
+      return
+    }
+    delete next.defaultCodexMode
+    delete next.defaultEffort
+    if (was === 'codex') {
       next.defaultModel = changes.defaultModel ?? null
       next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
     }
@@ -317,6 +345,7 @@ export class ProfileStore {
     if (!COLOR.test(profile.color)) throw new ProfileError('The color must look like #336699.')
     if ([...segmenter.segment(profile.icon)].length !== 1) throw new ProfileError('The icon must be one emoji or one letter.')
     if (!(PERMISSION_MODES as readonly string[]).includes(profile.defaultPermissionMode)) throw new ProfileError('Unknown permission mode.')
+    if (profile.defaultCodexMode !== undefined && !(CODEX_MODES as readonly string[]).includes(profile.defaultCodexMode)) throw new ProfileError('Unknown Codex mode.')
     for (const item of profile.sharedItems) {
       if (!(SHARED_ITEMS as readonly string[]).includes(item as SharedItem)) throw new ProfileError(`"${String(item)}" cannot be shared.`)
     }

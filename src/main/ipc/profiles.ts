@@ -4,6 +4,7 @@ import { getProfileStore } from '../profiles/instance'
 import { ProfileError } from '../profiles/store'
 import { moveToTrash } from '../profiles/trash'
 import { isProfileBusy } from '../sessions/busy'
+import { parseCodexMode, parseEffort } from '../sessions/validate'
 import { registerGroup } from './registry'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -44,6 +45,13 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
   if (input['defaultPermissionMode'] !== undefined) {
     if (!(PERMISSION_MODES as readonly unknown[]).includes(input['defaultPermissionMode'])) throw new ProfileError('Unknown permission mode.')
     out['defaultPermissionMode'] = input['defaultPermissionMode']
+  }
+  // Slice 68b (B13.3): the defaults of a Codex profile.
+  try {
+    if (input['defaultCodexMode'] !== undefined) out['defaultCodexMode'] = parseCodexMode(input['defaultCodexMode'])
+    if (input['defaultEffort'] !== undefined) out['defaultEffort'] = parseEffort(input['defaultEffort'])
+  } catch (error) {
+    throw new ProfileError(error instanceof Error ? error.message : 'Invalid profile data.')
   }
   if (input['telemetryEnabled'] !== undefined) {
     if (typeof input['telemetryEnabled'] !== 'boolean') throw new ProfileError('"telemetryEnabled" must be true or false.')

@@ -18,6 +18,9 @@ export interface StoredProfile {
   mcpServerNames: string[]
   defaultModel: string | null
   defaultPermissionMode: Profile['defaultPermissionMode']
+  /** Slice 68b (B13): Codex profiles only; absent in a file written before it. */
+  defaultCodexMode?: Profile['defaultCodexMode']
+  defaultEffort?: string | null
   telemetryEnabled: boolean
   /** Slice 63: absent in a file written before it; reads as off. */
   chromeEnabled?: boolean

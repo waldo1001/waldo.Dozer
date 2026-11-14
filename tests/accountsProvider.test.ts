@@ -78,15 +78,15 @@ describe('a profile that moves between providers (B2)', () => {
     expect(moved).toMatchObject({ name: 'Test-P', color: '#336699', icon: 'A', sharedItems: ['skills'], mcpServerNames: ['files'], telemetryEnabled: false, chromeEnabled: true })
   })
 
-  it('on a Codex account the model and mode stay reset; moving back to Claude resets too unless the update names them', () => {
+  it('on a Codex account the Claude mode stays default and the model is kept (slice 68b, B13); moving back to Claude takes the model the update names', () => {
     const s = store()
     const claude = s.createAccount({ label: 'Test-Claude' })
     const codex = s.createAccount({ label: 'Test-Codex', provider: 'codex' })
     const p = s.create({ ...base, name: 'Test-P', accountId: codex.id, defaultModel: 'opus', defaultPermissionMode: 'plan' })
-    expect(p.defaultModel).toBeNull()
+    expect(p.defaultModel).toBe('opus')
     expect(p.defaultPermissionMode).toBe('default')
-    const same = s.update(p.id, { defaultModel: 'opus', defaultPermissionMode: 'plan' })
-    expect(same.defaultModel).toBeNull()
+    const same = s.update(p.id, { defaultModel: 'gpt-x', defaultPermissionMode: 'plan' })
+    expect(same.defaultModel).toBe('gpt-x')
     expect(same.defaultPermissionMode).toBe('default')
     const back = s.update(p.id, { accountId: claude.id, defaultModel: 'opus' })
     expect(back.defaultModel).toBe('opus')

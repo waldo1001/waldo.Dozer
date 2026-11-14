@@ -6,6 +6,7 @@ import {
   PERMISSION_MODES,
   type Account,
   type AccountId,
+  type AttachmentNote,
   type ChatEvent,
   type ClaunesEvents,
   type CodexMode,
@@ -45,7 +46,10 @@ import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, type BuiltMessage } from './attachments'
 import type { CodexHost } from './codex/host'
+import { buildCodexInputWithNotes } from './codex/attachments'
+import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
 import { createCodexRunner, type CodexRunner } from './codex/runner'
+import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
 import { createCommandCatalog } from './commandCatalog'
@@ -210,6 +214,8 @@ interface LiveSession {
   chromeCheck: boolean
   /** Slice 68 (B1.2): the Codex runner of a Codex session, made by its first message; `run` stays null for its whole life. */
   codex: CodexRunner | null
+  /** Slice 68b (B8.1): a Codex session read from the database whose conversation is still to be read from Codex (`codexHistory`). */
+  codexHistoryPending?: boolean
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -254,7 +260,6 @@ const INTERRUPT_TIMEOUT_MS = 3000
 const CODEX_COMMANDS_NOTE = 'The / menu for Codex sessions comes with a later update.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
-const CODEX_ATTACHMENTS_LATER = 'Attachments in Codex sessions come with a later update.'
 const CODEX_NO_ARCHIVE_RESUME = 'Resuming a Codex session from the archive comes with a later update.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
@@ -316,6 +321,7 @@ export class SessionManager {
   /** Slice 29: like `events`, after the history of a stored session is in the log. Used by IPC `sessions.events`. */
   async loadEvents(id: SessionId): Promise<ChatEvent[]> {
     const live = this.sessions.get(id) ?? this.rehydrate(id)
+    if (live) await this.codexHistory(live) // slice 68b (B8): a reopened Codex session reads its conversation from Codex
     await live?.history
     return [...(live?.events ?? [])]
   }
@@ -453,10 +459,10 @@ export class SessionManager {
     const firstMessage = request.firstMessage
     if (this.isCodexLive(live)) {
       // Slice 68 (B1): no Claude process; the Codex runner starts the thread and the turn. A start error fails the turn, the session stays.
-      if ((request.attachments ?? []).length > 0) throw new Error(CODEX_ATTACHMENTS_LATER)
+      const built = await buildCodexInputWithNotes(firstMessage, request.attachments ?? [], { chat }) // B7.3: a refused file fails the start before anything exists
       this.sessions.set(id, live)
-      this.beginTurn(live, firstMessage, null, from)
-      await this.sendToCodex(live, firstMessage)
+      this.beginTurn(live, firstMessage, null, from, built.files)
+      await this.sendToCodex(live, built.input)
       return { ...live.summary }
     }
     const first = await buildUserMessage(id, firstMessage, request.attachments ?? [], chat ? { inlineOnly: true } : {})
@@ -490,7 +496,6 @@ export class SessionManager {
     if (refused) throw new Error(`${refused} does not work here yet. Start a new session with ⌘T.`)
     this.assertNotHandingOver(live)
     const codex = this.isCodexLive(live)
-    if (codex && attachments.length > 0) throw new Error(CODEX_ATTACHMENTS_LATER) // slice 68b brings them
     // Slice 59 (B2): a message sent while only questions wait declines them (below, once the message is built); a permission blocks.
     let skip = false
     const waiting = live.summary.status === 'waiting' ? this.broker.pending(id) : []
@@ -501,9 +506,11 @@ export class SessionManager {
       transition(live.summary.status, 'send') // throws InvalidTransition (e.g. while waiting) before anything happens
     }
     const epoch = live.handoverEpoch
+    if (codex) await this.codexHistory(live) // slice 68b (B8): the earlier conversation of a reopened Codex session comes first
     await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
     const chat = this.isChat(live.summary)
     const built = codex ? null : await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
+    const codexBuilt = codex ? await buildCodexInputWithNotes(text, attachments, { chat }) : null // slice 68b (B7.3): a refused file fails the send here, before anything changes
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     if (skip) {
       // Slice 59 (B4): decline the questions (deny without interrupt, the turn keeps running), then send as from `working`.
@@ -525,8 +532,8 @@ export class SessionManager {
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || (chat ? CHAT_TITLE : EMPTY_TITLE)
     if (codex) {
       delete live.summary.started // a thread will exist (absent = started)
-      this.beginTurn(live, text, null)
-      await this.sendToCodex(live, text)
+      this.beginTurn(live, text, null, undefined, codexBuilt!.files)
+      await this.sendToCodex(live, codexBuilt!.input)
       return
     }
     this.beginTurn(live, text, built!)
@@ -652,6 +659,8 @@ export class SessionManager {
 
   /** Slice 45, B8: the models for a chat's picker. The cache is per account; a chat has no profile to ask. Never starts a process. */
   async chatModels(accountId: AccountId): Promise<ModelList> {
+    const account = accountId ? this.deps.getAccount(accountId) : undefined
+    if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
     return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
@@ -667,6 +676,8 @@ export class SessionManager {
       } catch {
         accountId = undefined // a deleted profile: fall through to the fallback
       }
+      const account = accountId ? this.deps.getAccount(accountId) : undefined
+      if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2)
       const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
@@ -1570,7 +1581,7 @@ export class SessionManager {
   }
 
   /** `from` (slice 62): a nested message. It is marked, grants no link access (P10) and, when it is the parent's prompt, makes this turn the one reported back. */
-  private beginTurn(live: LiveSession, text: string, built: BuiltMessage | null, from?: NestedFrom): void {
+  private beginTurn(live: LiveSession, text: string, built: BuiltMessage | null, from?: NestedFrom, codexFiles?: AttachmentNote[]): void {
     this.apply(live, 'send')
     live.stopped = false
     live.authReported = false
@@ -1580,8 +1591,9 @@ export class SessionManager {
     live.summary.needsMeSince = null
     live.summary.endedAt = null
     const at = this.now().toISOString()
-    // Slice 68: `built` is null for a Codex session (its input is built by the runner; attachments come with 68b).
-    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built?.legacy ?? [], ...(built && built.files.length > 0 ? { files: built.files } : {}), at, ...(from ? { from } : {}) })
+    // Slice 68: `built` is null for a Codex session; its files (B7.3, slice 68b) come as `codexFiles`.
+    const files = built ? built.files : (codexFiles ?? [])
+    this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built?.legacy ?? [], ...(files.length > 0 ? { files } : {}), at, ...(from ? { from } : {}) })
     if (from?.direction === 'parent') live.notifyParent = true
     if (!from) this.recordLinks(live, text)
     for (const reason of built?.skipped ?? []) this.notice(live, 'warning', `Not attached: ${reason}`)
@@ -1838,6 +1850,37 @@ export class SessionManager {
     return live ? this.isCodexLive(live) : false
   }
 
+  private codexModels: CodexModels | undefined
+
+  /** Slice 68b (B7.1, B7.2, P8): the model list of a Codex account. Never throws; without a Codex connector it is the fallback. */
+  private codexModelList(account: Account): Promise<ModelList> {
+    if (!this.deps.connectCodex) return Promise.resolve(codexModelsFallback())
+    this.codexModels ??= createCodexModels({ connect: (a) => this.deps.connectCodex!(a), version: this.deps.appVersion ?? '0.0.0' })
+    return this.codexModels.list(account)
+  }
+
+  /**
+   * Slice 68b (B8): the earlier conversation of a Codex session read from the database. It is read once, when the session is opened or
+   * written to: Codex's `thread/resume` through the session's own runner, whose process then stays for the next message. Never throws.
+   */
+  private codexHistory(live: LiveSession): Promise<void> {
+    if (!live.codexHistoryPending) return live.history ?? Promise.resolve()
+    live.codexHistoryPending = false
+    const task = (async (): Promise<void> => {
+      let events: ChatEvent[]
+      try {
+        events = await this.codexRunner(live).openHistory()
+      } catch (error) {
+        const message = (error instanceof Error ? error.message : String(error)).slice(0, 300).replace(/\.+$/, '')
+        events = [{ type: 'notice', level: 'warning', text: `Codex could not load this session: ${message}.`, at: this.now().toISOString() }]
+      }
+      live.fromHistory = new Set(events)
+      live.events = [...events, ...live.events]
+    })()
+    live.history = task
+    return task
+  }
+
   /** B1.4: the runner of a Codex session, made on first use; its process starts with the first message. */
   private codexRunner(live: LiveSession): CodexRunner {
     if (live.codex) return live.codex
@@ -1850,9 +1893,9 @@ export class SessionManager {
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the thread and sends it. A failure ends the turn, never throws. */
-  private async sendToCodex(live: LiveSession, text: string): Promise<void> {
+  private async sendToCodex(live: LiveSession, input: UserInput[]): Promise<void> {
     try {
-      await this.codexRunner(live).send([{ type: 'text', text, text_elements: [] }])
+      await this.codexRunner(live).send(input)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       log('warn', 'sessions', 'codex send failed', { sessionId: live.summary.id, error: message })
@@ -2014,7 +2057,12 @@ export class SessionManager {
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
     live.events.push({ type: 'status', status: stored.status, waitingKind: stored.waitingKind, at: this.now().toISOString() })
-    if (this.isCodexLive(live)) return live // slice 68: its history is Codex's, not a Claude transcript (68b reads it with `thread/resume`)
+    if (this.isCodexLive(live)) {
+      // Slice 68: its history is Codex's, not a Claude transcript. Slice 68b (B8.4): read with `thread/resume` when the session is opened;
+      // a session that never sent (no thread) opens empty.
+      if (stored.codexThreadId && stored.started !== false) live.codexHistoryPending = true
+      return live
+    }
     if (this.deps.loadHistory) {
       // Slice 29, B4: the earlier conversation comes from the transcript (account first, then archive).
       if (stored.started === false) {
