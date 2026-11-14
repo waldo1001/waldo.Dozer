@@ -355,3 +355,20 @@ Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pin
 - A ChatGPT login listens on `127.0.0.1:1455` (fallback `1457`) and cancels whatever holds the port, the ChatGPT app's login included [source]
   (`login/src/server.rs`). Claunes therefore runs one Codex login at a time (decisions 632, 658).
 - What `account/read { refreshToken: true }` answers for a revoked login: [not verified]. Slice 66 never sends it (decision 659).
+
+## Manual check, Codex accounts in the app (slice 66 M1, Go, 2026-11-14)
+
+Release 0.7.17 (`b288fb2`, notarized), installed in `/Applications`, run by waldo on his real `~/.claunes`. All of these are
+[observed 0.7.17, codex-cli 0.169.0, Go].
+
+- Add account, Codex (ChatGPT), browser login: the account screen shows the email and Subscription `Go`, with no Organization row, and
+  the cards Login, Folder (`~/.claunes/accounts/<id>/codex`), Profiles, Delete; no Usage and no Plugins card. Delete is refused while
+  a profile uses the account.
+- After the login the account's Codex home holds `auth.json` (mode 0600, checked by name only) plus what Codex itself creates:
+  `auth.json.lock`, `auth.lock`, `installation_id`, `models_cache.json`, `goals_1`, `logs_2`, `memories_1`, `queue_1`, `state_5` SQLite
+  files, `skills/`, `tmp/`, `.tmp/`.
+- Quit and reopen: still logged in, same email and plan.
+- Log out: `auth.json` is gone; `auth.json.lock` and `auth.lock` stay (Codex's own lock files, no login).
+- The ChatGPT app stays signed in throughout, on a different ChatGPT account than the one in Claunes; `~/.codex/auth.json` is present
+  and unchanged (last modified 2026-11-11, before slice 66). Two Codex logins coexist, one per Codex home.
+- Open for a later spec: a Codex profile's row says "shares 6 of 6 items", the Claude setup count, which Codex does not use yet.
