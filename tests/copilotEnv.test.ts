@@ -41,6 +41,7 @@ describe('buildCopilotEnv (slice 69a, B2)', () => {
     expect(env['COPILOT_HOME']).toBe(copilotHome)
     expect(env['COPILOT_CACHE_HOME']).toBe(cacheHome)
     expect(env['GH_CONFIG_DIR']).toBe(join(copilotHome, '.no-gh'))
+    expect(env['XDG_STATE_HOME']).toBe(join(copilotHome, '.state'))
     expect(COPILOT_FIXED_ENV).toEqual({
       COPILOT_TELEMETRY_DISABLED: 'true',
       COPILOT_DISABLE_KEYTAR: '1',
@@ -55,6 +56,11 @@ describe('buildCopilotEnv (slice 69a, B2)', () => {
       expect(env).not.toHaveProperty(gone)
   })
 
+  it('never copies XDG_STATE_HOME from the base: it always points into the Copilot home (decision 724)', () => {
+    const env = buildCopilotEnv({ base: { ...base, XDG_STATE_HOME: '/Users/x/.local/state' }, copilotHome, cacheHome, homes })
+    expect(env['XDG_STATE_HOME']).toBe(join(copilotHome, '.state'))
+  })
+
   it('prefers the login shell PATH and creates no folder', () => {
     const before = readdirSync(tmp).sort()
     const insideBefore = readdirSync(copilotHome)
@@ -63,6 +69,7 @@ describe('buildCopilotEnv (slice 69a, B2)', () => {
     expect(readdirSync(tmp).sort()).toEqual(before)
     expect(readdirSync(copilotHome)).toEqual(insideBefore)
     expect(readdirSync(copilotHome)).not.toContain('.no-gh')
+    expect(readdirSync(copilotHome)).not.toContain('.state')
   })
 
   it('refuses a cache home inside the real Copilot cache', () => {

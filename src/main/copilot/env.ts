@@ -51,6 +51,8 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
   env['COPILOT_HOME'] = input.copilotHome
   env['COPILOT_CACHE_HOME'] = input.cacheHome
   env['GH_CONFIG_DIR'] = join(input.copilotHome, '.no-gh')
+  // Decision 724: the runtime's gh fallback writes gh's state file (device-id) under XDG_STATE_HOME or HOME/.local/state; keep it in the account's home.
+  env['XDG_STATE_HOME'] = join(input.copilotHome, '.state')
   env[SESSION_MARKER_ENV] = '1'
   env[SESSION_MARKER_APP] = input.appBundlePath ?? appBundleOf(process.execPath)
   return assertCopilotScrubbed(env)

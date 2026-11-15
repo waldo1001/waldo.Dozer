@@ -5,7 +5,7 @@ parts: 69a, 69b
 owns.69a: src/main/copilot/**, tests/fakes/fakeCopilot.ts, tests/fakes/fakeCopilotRuntime.js, scripts/check-copilot-runtime.mjs, resources/licenses/**, tests/{copilotRuntime,copilotEnv,copilotArgs,copilotClient,copilotFake,copilotRuntimeCheck}.test.ts
 edits.69a: package.json, package-lock.json, electron-builder.yml, .github/workflows/ci.yml, scripts/release.sh, tests/ciWorkflow.test.ts, src/main/platform/paths.ts, CLAUDE.md, README.md
 owns.69b: scripts/probe-copilot.ts, scripts/probe-copilot-common.ts, tests/probeCopilotCommon.test.ts
-edits.69b: docs/COPILOT-FACTS.md, README.md
+edits.69b: docs/COPILOT-FACTS.md, README.md, src/main/copilot/env.ts, tests/copilotEnv.test.ts, docs/slices/69-copilot-foundation.md
 ---
 
 # Slice 69: Copilot foundation: pinned SDK runtime and probe
@@ -45,7 +45,7 @@ accounts spec adds it, as slice 66 did for `~/.codex`).
 | `paths.accountCodexHome` and `paths.codexCwd` live in the `paths` object | `src/main/platform/paths.ts:18-21` | 69a adds `copilotCacheHome` beside them |
 | Probe helpers `checkFixtureRoot`, `refuseInSession`, `check`, `scrub`, `hashTree`, `diffTrees`, `defaultWhere`; Codex adds `codexWhere`, `checkCodexScratch`, `maskEmail` | `scripts/probe-panel-common.ts:54-266`; `scripts/probe-codex-common.ts:10-25` | `scripts/probe-copilot-common.ts` imports them |
 | A dependency-free MCP stdio fixture exists that writes `fx-started.json` with the sha256 of `FX_SECRET` | `scripts/probe-codex-mcp-fixture.mjs` (slice 65, B7) | the probe reuses it by path; no copy |
-| Probes are bundled with rolldown into `out/probe/*.mjs` and run with plain `node` | `docs/slices/65-codex-foundation.md` B7; header of `scripts/probe-codex.ts` | same for `probe-copilot.ts` |
+| Probes are bundled with rolldown into `out/probe/*.mjs` and run with plain `node` | `docs/slices/65-codex-foundation.md` B7; header of `scripts/probe-codex.ts` | same for `probe-copilot.ts`, but as `out/probe/copilot.cjs` with `--no-codeSplitting` (see B6) |
 | The main bundle is built by electron-vite with an empty `main: {}` config | `electron.vite.config.ts:4-8` | 69a proves the SDK import in the build (`npm run build`) and the smoke |
 | Every dependency is pinned to an exact version; Electron is `45.2.3` | `package.json:17-44`, `:38`; `CLAUDE.md` | the two Copilot packages are pinned exactly |
 | `CLAUDE.md` "Safety rules" has the Codex bullet of slice 65 | `CLAUDE.md:34` | 69a adds one Copilot bullet after it |
@@ -68,6 +68,7 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
 | Token precedence: `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, then the stored login, then `gh`; also `GITHUB_COPILOT_API_TOKEN` + `COPILOT_API_URL` | `copilot help environment`; repo `docs/auth/authenticate.md` | B2.3 refuses every one of them |
 | Login runs on a session: `session.accounts.login.begin { kind: 'githubDotCom', method: 'web' \| 'device-code' }`, `.advance { flowId, input? }`, `.cancel`; steps `open-url`, `device-code`, `completed` (status `completed`, `needs-plaintext-consent`, `needs-account-selection`, `declined`), `error`; marked experimental | npm (`dist/generated/rpc.js` L2881-2895, `rpc.d.ts` L545-672, L10114-10190) | live probe L-1 learns the steps and the consent input |
 | `runtime.node` names `COPILOT_CACHE_HOME`, `COPILOT_DISABLE_KEYTAR`, `COPILOT_DISABLE_LOGIN_SHELL_ENV`, `COPILOT_TELEMETRY_DISABLED`, `sync-session` | strings (spec session) | B2, B5; the probe proves the effect |
+| The runtime's token fallback runs `gh` when `gh` is on `PATH`: after the first `getAuthStatus()`, `gh` has written `.local/state/gh/device-id` under `HOME`; `XDG_STATE_HOME=<folder>` moves it to `<folder>/gh/device-id`, `GH_CONFIG_DIR` does not; with `PATH=/usr/bin:/bin` nothing is written | observed (69b coder, 2026-11-15; probe D-7 and an isolated SDK repro on a scratch `HOME`) | decision 724: B2.1 sets `XDG_STATE_HOME` = `<copilotHome>/.state`, so nothing is written into the real home |
 | Without `COPILOT_CACHE_HOME`, the CLI unpacks about 252 MB into `~/Library/Caches/copilot` even for `--help`; `XDG_CACHE_HOME` is ignored on macOS | observed (research, `copilot` 1.0.112) | P14: the cache goes under the Claunes home; D-7 checks the runtime |
 | `COPILOT_TELEMETRY_DISABLED` must be exactly `true` | `copilot help environment`; SDK README | B2.2 |
 | "When you are signed in ... session history is synced read-only to your GitHub account. Set `remoteExport` to false to stop, or pass --sync-session=off" | `copilot help sessions` | superseded by the next row (decision 723) |
@@ -128,8 +129,8 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
    - `PATH` = `input.loginShellPath ?? input.base.PATH` (omitted when both are missing);
    - calls `assertCopilotHome(input.copilotHome, input.homes ?? loginHomes())` and `assertCopilotHome(input.cacheHome, ...)`;
    - sets the fixed values of B2.2, `COPILOT_HOME` = `input.copilotHome`, `COPILOT_CACHE_HOME` = `input.cacheHome`,
-     `GH_CONFIG_DIR` = `join(input.copilotHome, '.no-gh')`, `CLAUNES_AGENTS_SESSION=1`, `CLAUNES_AGENTS_APP` = `input.appBundlePath ?? appBundleOf(process.execPath)`;
-   - returns `assertCopilotScrubbed(env)`. It never creates a folder: the caller does (and never creates `.no-gh`).
+     `GH_CONFIG_DIR` = `join(input.copilotHome, '.no-gh')`, `XDG_STATE_HOME` = `join(input.copilotHome, '.state')` (decision 724; never copied from `input.base`, it is not in `KEPT_ENV_NAMES`), `CLAUNES_AGENTS_SESSION=1`, `CLAUNES_AGENTS_APP` = `input.appBundlePath ?? appBundleOf(process.execPath)`;
+   - returns `assertCopilotScrubbed(env)`. It never creates a folder: the caller does (and never creates `.no-gh` or `.state`).
 2. `COPILOT_FIXED_ENV` (exported, in this order): `COPILOT_TELEMETRY_DISABLED=true` (P8), `COPILOT_DISABLE_KEYTAR=1` (P3),
    `COPILOT_DISABLE_LOGIN_SHELL_ENV=1` (P15), `COPILOT_AUTO_UPDATE=false`, `GH_PROMPT_DISABLED=1`.
 3. `assertCopilotScrubbed(env)` throws `Refusing to start Copilot with <KEY> in its environment` for the first key that
@@ -138,6 +139,7 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
    - starts with `GITHUB_` (so `GITHUB_TOKEN`, `GITHUB_COPILOT_API_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` are refused), or
    - starts with `CODEX_` or `OPENAI_`, or is in `SCRUBBED_ENV_NAMES`, or starts with one of `SCRUBBED_ENV_PREFIXES`, or
    - is `NODE_OPTIONS` or `NODE_DEBUG`.
+   `XDG_STATE_HOME` matches none of these rules, so it is allowed with any value (a path, not a secret; decision 724).
    It throws `Refusing to start Copilot without COPILOT_HOME` when `COPILOT_HOME` is missing or empty, and
    `Refusing to start Copilot with <KEY>=<value>` when a key of `COPILOT_FIXED_ENV` holds another value than its fixed one (the value is
    printed: they are switches, never secrets). It returns `env`.

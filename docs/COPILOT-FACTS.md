@@ -374,10 +374,27 @@ PASS  D-9  (stopped in 336 ms; runtime children left: 0)
 - [observed, 69b] With `COPILOT_CACHE_HOME` set, the cache folder stays empty in default mode and `~/Library/Caches/copilot` is not touched (P14).
   Under `copilot-home/` the runtime writes `installed-plugins`, `logs/` and `session-state/` (one folder per created session) without a login.
 - [observed, 69b] D-5: `listModels()` without a login is rejected (`Request models.list failed ...`); D-4: `getCurrentAuth` and `getAllUsers` answer, 0 users.
-- [observed, 69b, D-7 fails] After `getAuthStatus()` the scratch `HOME` holds a new file `.local/state/gh/device-id`. Reproduced in
+- [observed, 69b, first run: D-7 failed] After `getAuthStatus()` the scratch `HOME` holds a new file `.local/state/gh/device-id`. Reproduced in
   isolation (SDK on a scratch HOME): nothing is written after `start()` and `getStatus()`; it appears at the first `getAuthStatus()` only when
   the real `PATH` holds `gh` (`/opt/homebrew/bin/gh`), and does not appear with `PATH=/usr/bin:/bin`. Setting `XDG_STATE_HOME=<folder>` moves it
   to `<folder>/gh/device-id` (`GH_CONFIG_DIR` does not). Inference: the runtime runs `gh` for its lowest token fallback and `gh` writes its
   state file. In the app `HOME` is the real home (`KEPT_ENV_NAMES`), so the same `gh` run would write `~/.local/state/gh/device-id` there.
 - [observed, 69b] The probe must be bundled as CommonJS: `src/main/copilot/runtime.ts` calls `createRequire(__filename)` at module level, which
   fails in an ES module bundle (`__filename is not defined`), and rolldown needs `--no-codeSplitting` because the SDK has dynamic imports.
+
+### Second run, after decision 724 (`XDG_STATE_HOME=<copilot-home>/.state`, 2026-11-15)
+
+The same probe after `buildCopilotEnv` sets `XDG_STATE_HOME`: all fatal checks pass, the scratch `home/` is unchanged, and the runtime's gh
+state lands in `copilot-home/.state/gh` (the folder is created by the runtime or `gh`, not by Claunes).
+
+```
+PASS  D-1  (version 1.0.112 protocol 3)
+PASS  D-2  (arguments: --no-remote-export --headless --no-auto-update --log-level --stdio (--no-remote-export is ours))
+PASS  D-3  (isAuthenticated false)
+PASS  D-4  (getCurrentAuth answered; getAllUsers answered, 0 user(s))
+PASS  D-5  (listModels rejected: Request models.list failed with message:...)
+PASS  D-6  (created; fx connected fx_echo; fx-started.json holds the sha256 of the secret; secret in files: no; secret in command lines: no)
+PASS  D-7  (scratch home changes: 0; ~/Library/Caches/copilot before present, after present; copilot-home: [.state, .state/gh, installed-plugins, logs, logs/.copilot-log.lock, logs/process-<id>.log, session-state, session-state/.session-operation-locks, session-state/<id>]; cache: [])
+SKIP D-8 keychain is read only in live mode
+PASS  D-9  (stopped in 340 ms; runtime children left: 0)
+```
