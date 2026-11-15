@@ -20,6 +20,12 @@ export interface ThreadScript {
   threadDelayMs: number
   /** Milliseconds `turn/start` takes to answer; the request is recorded and the turn exists at once, its notifications follow the answer. */
   turnStartDelayMs: number
+  /**
+   * The turns Codex has stored for the thread, oldest first, with every item. `thread/resume` with an `initialTurnsPage` answers them newest
+   * first, like Codex: with `itemsView: 'full'` every item, otherwise (absent, `summary`) the summary view of a real Codex, which is the user
+   * message and the last agent message of each turn only (release 0.8.0).
+   */
+  history: Array<{ id: string; items: Array<Record<string, unknown>> }>
 }
 
 export interface ThreadsHandle {
@@ -51,6 +57,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     refuseSteer: false,
     threadDelayMs: 0,
     turnStartDelayMs: 0,
+    history: [],
     ...script
   }
   const handle: ThreadsHandle = {
@@ -123,7 +130,20 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     handle.threadResumes.push(params as Record<string, unknown>)
     await delay(config.threadDelayMs)
     const threadId = (params as { threadId: string }).threadId
-    return { thread: { id: threadId }, ...(config.model === '' ? {} : { model: config.model }), reasoningEffort: null, collaborationMode: null, initialTurnsPage: null }
+    const page = (params as { initialTurnsPage?: { limit?: number; itemsView?: string } | null }).initialTurnsPage
+    const limit = typeof page?.limit === 'number' ? page.limit : 30
+    const newestFirst = [...config.history].reverse()
+    const summarise = (items: Array<Record<string, unknown>>): Array<Record<string, unknown>> => {
+      const lastAgent = [...items].reverse().find((i) => i['type'] === 'agentMessage')
+      return items.filter((i) => i['type'] === 'userMessage' || i === lastAgent)
+    }
+    const initialTurnsPage = page
+      ? {
+          data: newestFirst.slice(0, limit).map((t) => turn(t.id, 'completed', { items: page.itemsView === 'full' ? t.items : summarise(t.items), itemsView: page.itemsView === 'full' ? 'full' : 'summary', durationMs: 5 })),
+          nextCursor: newestFirst.length > limit ? 'older' : null
+        }
+      : null
+    return { thread: { id: threadId }, ...(config.model === '' ? {} : { model: config.model }), reasoningEffort: null, collaborationMode: null, initialTurnsPage }
   })
   fake.on('turn/start', async (params) => {
     handle.turnStarts.push(params as Record<string, unknown>)

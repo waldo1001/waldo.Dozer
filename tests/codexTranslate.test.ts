@@ -69,9 +69,18 @@ describe('translateItem', () => {
 
   it('web search and MCP tool calls', () => {
     expect(translateItem({ type: 'webSearch', id: 'w1', query: 'claunes' } as CodexItem, 'started', ctx)).toMatchObject([{ blocks: [{ type: 'tool_use', id: 'w1', name: 'WebSearch', input: { query: 'claunes' } }] }])
-    expect(translateItem({ type: 'webSearch', id: 'w1', query: 'claunes' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'tool_result', toolUseId: 'w1', content: 'claunes', isError: false }])
+    // At completion the card is announced again with the query (the runner drops it when the search started with its query), then the result.
+    expect(translateItem({ type: 'webSearch', id: 'w1', query: 'claunes' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'assistant_message' }, { type: 'tool_result', toolUseId: 'w1', content: 'claunes', isError: false }])
     expect(translateItem({ type: 'mcpToolCall', id: 'm1', server: 'fx', tool: 'fx_echo', status: 'inProgress' } as CodexItem, 'started', ctx)).toMatchObject([{ blocks: [{ type: 'tool_use', name: 'CodexMcpCall', input: { server: 'fx', tool: 'fx_echo' } }] }])
     expect(translateItem({ type: 'mcpToolCall', id: 'm1', server: 'fx', tool: 'fx_echo', status: 'failed' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'tool_result', toolUseId: 'm1', isError: true }])
+  })
+
+  it('a web search card appears with the first query Codex has: nothing while it is empty, the query at completion', () => {
+    expect(translateItem({ type: 'webSearch', id: 'w2', query: '' } as CodexItem, 'started', ctx)).toEqual([])
+    expect(translateItem({ type: 'webSearch', id: 'w2', query: 'latest node lts' } as CodexItem, 'completed', ctx)).toMatchObject([
+      { type: 'assistant_message', messageId: 'w2', blocks: [{ type: 'tool_use', id: 'w2', name: 'WebSearch', input: { query: 'latest node lts' } }] },
+      { type: 'tool_result', toolUseId: 'w2', content: 'latest node lts', isError: false }
+    ])
   })
 
   it('reasoning: the summary as a thinking block, nothing when it is empty', () => {

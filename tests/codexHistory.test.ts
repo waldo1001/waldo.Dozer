@@ -174,3 +174,24 @@ describe('the dev fake Codex remembers its threads for a reopened session (smoke
     }
   })
 })
+
+describe('a reopened Codex session asks for the full items (release 0.8.0)', () => {
+  const stored = [
+    { id: 't1', items: [user('u1', 'make a plan'), { type: 'plan', id: 'p1', text: '1. Look\n2. Change' }, agent('a1', 'OK')] },
+    { id: 't2', items: [user('u2', 'run it'), { type: 'agentMessage', id: 'a2', text: 'Running it now.', phase: null, completedAtMs: 2000 }, command('c1'), agent('a3', 'Done.')] }
+  ] as never
+
+  it('thread/resume carries itemsView full; the plan, the command and the earlier agent message are all shown', async () => {
+    const repository = new InMemorySessionRepository()
+    const before = codexHarness({ extra: { repository } })
+    const s = await before.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hello' })
+    await until(() => before.current(s.id).status === 'idle', 'the end of the first turn')
+    const after = codexHarness({ script: { history: stored }, extra: { repository } })
+    const events = await after.manager.loadEvents(s.id)
+    expect(after.fakes[0]!.threads.threadResumes[0]).toMatchObject({ initialTurnsPage: { limit: 30, sortDirection: 'desc', itemsView: 'full' } })
+    const texts = events.flatMap((e) => (e.type === 'user_message' ? [e.text] : e.type === 'assistant_message' ? e.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : []))
+    expect(texts).toEqual(['make a plan', '1. Look\n2. Change', 'OK', 'run it', 'Running it now.', 'Done.'])
+    expect(events.some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'Bash'))).toBe(true)
+    expect(events.some((e) => e.type === 'tool_result' && e.toolUseId === 'c1')).toBe(true)
+  })
+})

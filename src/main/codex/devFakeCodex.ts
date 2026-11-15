@@ -12,7 +12,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
- * plan item, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ * plan item, `cut-off` leaves half a message and a running command open, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
@@ -137,6 +137,24 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       emit({ method: 'turn/started', params: { threadId: turn.threadId, turn: fakeTurn(turn.id, 'inProgress') } })
       await pause(turn, 30)
       if (turn.cancelled) return
+      const at = { threadId: turn.threadId, turnId: turn.id }
+      if (text.includes('cut-off')) {
+        // Half a message and a running command, then the turn waits (`CLAUNES_FAKE_CODEX_SLOW_MS`): what Stop cuts short.
+        const messageId = `${turn.id}-cut`
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'agentMessage', id: messageId, text: '', phase: null } } })
+        for (const delta of ["I'll print each number ", 'in sequence, waiting one second between lines.']) emit({ method: 'item/agentMessage/delta', params: { ...at, itemId: messageId, delta } })
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'commandExecution', id: `${turn.id}-run`, command: 'for i in 1 2 3; do echo $i; sleep 1; done', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null } } })
+        await pause(turn, slowMs)
+        if (turn.cancelled) return
+      }
+      if (text.includes('search-web')) {
+        // Codex starts a web search before it knows the query and completes it with the query.
+        const search = { type: 'webSearch', id: `${turn.id}-web`, action: null, results: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { ...search, query: '' } } })
+        await pause(turn, 100)
+        if (turn.cancelled) return
+        emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: { ...search, query: 'latest node lts' } } })
+      }
       if (text.includes('approve-command')) {
         const answer = (await askClient(turn, 'item/commandExecution/requestApproval', {
           kind: 'command', itemId: `${turn.id}-cmd`, environmentId: null, command: 'echo fake', cwd: '/', reason: 'May I run echo fake?'
@@ -165,6 +183,12 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       if (!turn.cancelled) complete(turn, 'completed')
     }
 
+    /** What a real Codex answers when `itemsView` is not `full`: the user message and the last agent message of the turn only. */
+    const summaryItems = (items: Array<Record<string, unknown>>): Array<Record<string, unknown>> => {
+      const lastAgent = [...items].reverse().find((i) => i['type'] === 'agentMessage')
+      return items.filter((i) => i['type'] === 'userMessage' || i === lastAgent)
+    }
+
     const answer = (id: number, method: string, params: unknown): void => {
       switch (method) {
         case 'thread/start': {
@@ -174,11 +198,11 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         }
         case 'thread/resume': {
           const threadId = (params as { threadId?: string } | null)?.threadId ?? 'fake-thread-0'
-          const page = (params as { initialTurnsPage?: { limit?: number } | null } | null)?.initialTurnsPage
+          const page = (params as { initialTurnsPage?: { limit?: number; itemsView?: string } | null } | null)?.initialTurnsPage
           const turns = threadsOf(account)[threadId] ?? []
           const limit = typeof page?.limit === 'number' ? page.limit : 30
           const newestFirst = [...turns].reverse()
-          const initialTurnsPage = page ? { data: newestFirst.slice(0, limit).map((t) => ({ ...fakeTurn(t.id, t.status, 12), items: t.items })), nextCursor: newestFirst.length > limit ? 'older' : null } : null
+          const initialTurnsPage = page ? { data: newestFirst.slice(0, limit).map((t) => ({ ...fakeTurn(t.id, t.status, 12), items: page.itemsView === 'full' ? t.items : summaryItems(t.items) })), nextCursor: newestFirst.length > limit ? 'older' : null } : null
           return emit({ id, result: { thread: { id: threadId }, model: 'fake-codex-model', reasoningEffort: null, collaborationMode: null, initialTurnsPage } })
         }
         case 'turn/start': {

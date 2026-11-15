@@ -409,6 +409,104 @@ describe('Stop while a turn is still starting (FIX round 1)', () => {
   })
 })
 
+describe('what is open when a turn is cut short (release 0.8.0)', () => {
+  /** A held turn with a half-streamed agent message, a half-streamed reasoning and a running command, as Codex has them when Stop comes. */
+  async function openTurn() {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('count slowly'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const { fake } = r.first()
+    const base = { threadId: 'thr-1', turnId: 'turn-1' }
+    fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'agentMessage', id: 'm9', text: '', phase: null } })
+    fake.notify('item/agentMessage/delta', { ...base, itemId: 'm9', delta: "I'll print each number " })
+    fake.notify('item/agentMessage/delta', { ...base, itemId: 'm9', delta: 'in sequence' })
+    fake.notify('item/reasoning/summaryTextDelta', { ...base, itemId: 'r9', delta: 'Thinking it over', summaryIndex: 0 })
+    fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c1', command: 'for i in 1 2 3; do echo $i; sleep 1; done', status: 'inProgress' } })
+    fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c2', command: 'echo done-early', status: 'inProgress' } })
+    fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c2', command: 'echo done-early', status: 'completed', exitCode: 0, aggregatedOutput: 'done-early\n' } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'c2'), 'the early command result')
+    return r
+  }
+  const results = (r: { log: { appended: ChatEvent[] } }, id: string) => r.log.appended.filter((e) => e.type === 'tool_result' && e.toolUseId === id)
+  const finals = (r: { log: { appended: ChatEvent[] } }, id: string) => r.log.appended.filter((e) => e.type === 'assistant_message' && e.messageId === id)
+
+  it('Stop closes the half-streamed text and reasoning with what streamed so far, gives the running command a Stopped result, and shows a turn line', async () => {
+    const r = await openTurn()
+    await r.runner.stop()
+    expect(finals(r, 'm9')).toMatchObject([{ blocks: [{ type: 'text', text: "I'll print each number in sequence" }] }])
+    expect(finals(r, 'r9')).toMatchObject([{ blocks: [{ type: 'thinking', text: 'Thinking it over' }] }])
+    expect(results(r, 'c1')).toMatchObject([{ content: 'Stopped.', isError: true }])
+    // The command that finished before Stop keeps its real result and gets no second one.
+    expect(results(r, 'c2')).toHaveLength(1)
+    expect(results(r, 'c2')[0]).toMatchObject({ content: 'done-early\n', isError: false })
+    expect(r.log.appended.filter((e) => e.type === 'turn_result')).toMatchObject([{ success: false, errors: ['Interrupted by the user'] }])
+    // The host's state machine is the manager's: the runner ends nothing by itself.
+    expect(r.log.results).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('a late item/completed after Stop adds no second result and no second message', async () => {
+    const r = await openTurn()
+    await r.runner.stop()
+    const base = { threadId: 'thr-1', turnId: 'turn-1' }
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 3, item: { type: 'commandExecution', id: 'c1', command: 'x', status: 'failed', exitCode: 130, aggregatedOutput: '1\n' } })
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 3, item: { type: 'agentMessage', id: 'm9', text: "I'll print each number in sequence, waiting one second between lines.", phase: null } })
+    r.first().fake.notify('item/agentMessage/delta', { ...base, itemId: 'm9', delta: ' more' })
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(results(r, 'c1')).toHaveLength(1)
+    expect(finals(r, 'm9')).toHaveLength(1)
+    expect(r.log.appended.filter((e) => e.type === 'text_delta' && e.text === ' more')).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('the process ending mid-turn closes the same things, without a turn line', async () => {
+    const r = await openTurn()
+    r.first().fake.end('exit 1')
+    await waitFor(() => r.log.applied.includes('process_exited'), 'the process end')
+    expect(finals(r, 'm9')).toMatchObject([{ blocks: [{ type: 'text', text: "I'll print each number in sequence" }] }])
+    expect(results(r, 'c1')).toMatchObject([{ content: 'Stopped.', isError: true }])
+    expect(r.log.appended.some((e) => e.type === 'turn_result')).toBe(false)
+  })
+
+  it('a web search that starts without its query shows one card, with the query, when it completes', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('search'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const base = { threadId: 'thr-1', turnId: 'turn-1' }
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'webSearch', id: 'w1', query: '', action: null } })
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'webSearch', id: 'w1', query: 'latest node lts', action: null } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'w1'), 'the search result')
+    const uses = r.log.appended.filter((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.id === 'w1'))
+    expect(uses).toHaveLength(1)
+    expect(uses[0]).toMatchObject({ blocks: [{ type: 'tool_use', name: 'WebSearch', input: { query: 'latest node lts' } }] })
+    // A search that already started with its query is not announced again at completion.
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'webSearch', id: 'w2', query: 'again', action: null } })
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'webSearch', id: 'w2', query: 'again', action: null } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'w2'), 'the second result')
+    expect(r.log.appended.filter((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.id === 'w2'))).toHaveLength(1)
+    await r.runner.close()
+  })
+
+  it('a turn that completes normally leaves nothing to close', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1)
+    const before = r.log.appended.length
+    await r.runner.stop()
+    await r.runner.close()
+    expect(r.log.appended).toHaveLength(before)
+  })
+
+  it('a turn that Codex ends interrupted or failed closes what it left open', async () => {
+    const r = await openTurn()
+    r.first().threads.finishTurn('failed', { message: 'It broke' })
+    await waitFor(() => r.log.results.length === 1)
+    expect(results(r, 'c1')).toMatchObject([{ content: 'Stopped.', isError: true }])
+    expect(finals(r, 'm9')).toHaveLength(1)
+    await r.runner.close()
+  })
+})
+
 describe('the model of the collaboration mode (FIX round 1)', () => {
   it('collaborationMode is left out when no model is known', async () => {
     const r = rig({ script: { model: '' } })

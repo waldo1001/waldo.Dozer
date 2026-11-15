@@ -86,6 +86,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const authFailedTurns = new Set<string>()
   const usageNoticedTurns = new Set<string>()
   let queued: UserInput[][] = []
+  /** What is open in the chat: text and reasoning that streamed without a completed item, tool uses without a result (closed when a turn is cut short). */
+  const openText = new Map<string, { type: 'text' | 'thinking'; text: string }>()
+  const openTools = new Set<string>()
+  /** Every tool use shown so far: one announced again (a web search item completes with the query it started without) is not shown twice. */
+  const shownTools = new Set<string>()
   let epoch = 0
   /** Counts the Stops and closes the user asked for (not the drops of a failed start): a send that began before one does not go on. */
   let stops = 0
@@ -112,12 +117,49 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
 
   const modeOf = (): CodexRunMode => host.summary().codexMode ?? 'chat'
 
+  /** Every event of a turn goes through here, so what is open is known. */
+  function emit(event: ChatEvent): void {
+    if (event.type === 'text_delta' || event.type === 'thinking_delta') {
+      const type = event.type === 'text_delta' ? 'text' : 'thinking'
+      const open = openText.get(event.messageId)
+      openText.set(event.messageId, { type, text: (open?.type === type ? open.text : '') + event.text })
+    } else if (event.type === 'assistant_message') {
+      openText.delete(event.messageId)
+      const uses = event.blocks.flatMap((block) => (block.type === 'tool_use' ? [block.id] : []))
+      if (uses.length > 0 && uses.length === event.blocks.length && uses.every((id) => shownTools.has(id))) return
+      for (const id of uses) {
+        openTools.add(id)
+        shownTools.add(id)
+      }
+    } else if (event.type === 'tool_result') {
+      openTools.delete(event.toolUseId)
+    }
+    host.append(event)
+  }
+
+  /**
+   * A turn was cut short (Stop, the process ended, Codex failed or interrupted it): what is open would look as if it still runs. Text that
+   * streamed gets its message with what arrived (the same message id replaces the deltas), a tool use without a result gets `Stopped.`.
+   * What Codex still sends for this turn afterwards is dropped (see `onNotification`), so nothing is closed twice.
+   */
+  function closeOpen(): void {
+    const at = now().toISOString()
+    const model = host.summary().model ?? lastModel ?? ''
+    for (const [messageId, open] of openText) {
+      if (open.text !== '') host.append({ type: 'assistant_message', messageId, blocks: [{ type: open.type, text: open.text }], model, at })
+    }
+    for (const toolUseId of openTools) host.append({ type: 'tool_result', toolUseId, content: 'Stopped.', isError: true, at })
+    openText.clear()
+    openTools.clear()
+  }
+
   const turnResult = (success: boolean, errors: string[], durationMs = 0): void =>
     host.turnResult({ type: 'turn_result', success, numTurns: 1, costUsd: 0, durationMs, errors, at: now().toISOString() })
 
   // ---- the process ----
 
   async function dropProcess(): Promise<void> {
+    closeOpen()
     epoch += 1
     const c = connection
     connection = null
@@ -142,6 +184,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     activeTurnId = null
     queued = []
     epoch += 1
+    closeOpen() // B4.7: the turn will not finish
     const before = host.summary().status
     safeApply('process_exited')
     if (before !== host.summary().status) host.notice('error', PROCESS_ENDED_NOTICE)
@@ -186,7 +229,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   }
 
   /** B8.1: `thread/resume` of the stored thread; with `page` it also answers the latest turns (the history of a reopened session). */
-  async function resumeThread(p: RpcPeer, page?: { limit: number; sortDirection: 'desc' }): Promise<ResumeAnswer | undefined> {
+  async function resumeThread(p: RpcPeer, page?: { limit: number; sortDirection: 'desc'; itemsView: 'full' }): Promise<ResumeAnswer | undefined> {
     const summary = host.summary()
     const mode = modeOf()
     threadId = summary.codexThreadId ?? null
@@ -276,9 +319,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         turnResult(true, [], turn.durationMs ?? 0)
         break
       case 'failed':
+        closeOpen()
         turnResult(false, [turn.error?.message ?? 'Codex ended the turn with an error.'], turn.durationMs ?? 0)
         break
       case 'interrupted':
+        closeOpen()
         // Nobody pressed Stop here (a card answered Stop, or Codex interrupted): the turn is over, and the session was still working.
         if (wasActive) safeApply('interrupt')
         break
@@ -326,6 +371,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     if (p && threadId && turnId !== '') {
       p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS }).catch((e: unknown) => log('warn', 'codex', 'interrupt after 401 failed', { error: messageOf(e) }))
     }
+    closeOpen()
     const text = `The Codex login of ${account.label} is no longer valid. Log in again on the account's screen.`
     host.notice('error', text)
     host.authFailed()
@@ -349,6 +395,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       log('debug', 'codex', 'notification of another thread dropped', { method })
       return
     }
+    // What Codex still sends for a turn we ended is dropped: what was open is closed once, by us (`closeOpen`).
+    if (method.startsWith('item/') && typeof params['turnId'] === 'string' && endedByUs.has(params['turnId'])) return
     switch (method) {
       case 'turn/started': {
         const turn = params['turn'] as Turn | undefined
@@ -378,7 +426,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       default:
         break
     }
-    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now })) host.append(event)
+    if (method === 'item/completed' && isObject(params['item']) && typeof params['item']['id'] === 'string') openText.delete(params['item']['id'] as string)
+    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now })) emit(event)
   }
 
   // ---- the interface ----
@@ -438,6 +487,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       } catch (error) {
         log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
       }
+      closeOpen()
+      // What a Claude Stop shows: the turn line of an interrupted turn. It only appends; the manager applies `interrupt` itself.
+      host.append({ type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 0, errors: ['Interrupted by the user'], at: now().toISOString() })
     },
 
     /**
@@ -450,7 +502,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         if (stops !== under || threadReady || !host.summary().codexThreadId) return []
         try {
           const p = await ensureConnected()
-          const resumed = await resumeThread(p, { limit: HISTORY_TURNS, sortDirection: 'desc' })
+          const resumed = await resumeThread(p, { limit: HISTORY_TURNS, sortDirection: 'desc', itemsView: 'full' }) // without itemsView Codex answers its summary view: the user message and the last agent message of each turn
           if (stops !== under || peer !== p) return []
           const page = resumed?.initialTurnsPage
           const turns = Array.isArray(page?.data) ? [...page.data].reverse() : []

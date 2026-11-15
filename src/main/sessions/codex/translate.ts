@@ -138,9 +138,13 @@ export function translateItem(item: CodexItem, phase: 'started' | 'completed', c
       lines.push(`(${str(item.status)})`)
       return [{ type: 'tool_result', toolUseId: item.id, content: lines.join('\n'), isError: item.status === 'failed', at: ctx.at }]
     }
-    case 'webSearch':
-      if (phase === 'started') return [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'WebSearch', input: { query: str(item.query) } }])]
-      return [{ type: 'tool_result', toolUseId: item.id, content: str(item.query), isError: false, at: ctx.at }]
+    case 'webSearch': {
+      // Codex starts the item before it knows the query: a card without the query says nothing, so the card appears with the first query it
+      // has (started or completed). The runner drops a second tool_use of the same id.
+      const query = str(item.query)
+      const use = query === '' ? [] : [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'WebSearch', input: { query } }])]
+      return phase === 'started' ? use : [...use, { type: 'tool_result', toolUseId: item.id, content: query, isError: false, at: ctx.at }]
+    }
     case 'mcpToolCall':
       if (phase === 'started') return [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'CodexMcpCall', input: { server: str(item.server), tool: str(item.tool) } }])]
       return [
