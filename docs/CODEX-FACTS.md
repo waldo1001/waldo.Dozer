@@ -357,8 +357,9 @@ Slice 68 follow-up (decision 703), Stop and running commands: `turn/interrupt` e
 reopened history showed the command completed with all 30 lines [observed 0.8.1, Go, waldo]. The protocol has `thread/backgroundTerminals/list { threadId,
 cursor?, limit? }` answering `{ data: [{ itemId, processId, command, cwd, osPid, cpuPercent, rssKb }], nextCursor }`, `thread/backgroundTerminals/terminate
 { threadId, processId }` answering `{ terminated: boolean }` and `thread/backgroundTerminals/clean { threadId }` answering `{}` (its effect is undocumented),
-and a `commandExecution` item has `processId: string | null` [generated types 0.169.0]. Claunes calls list, terminate for each entry and clean after the
-interrupt, and ends the app-server's whole process group when it stops it. Whether a foreground command of a running turn appears in the list, and whether
+and a `commandExecution` item has `processId: string | null` [generated types 0.169.0]. After the interrupt Claunes lists the terminals and terminates those whose `itemId` belongs to the stopped
+turn (a terminal of an earlier turn keeps running), within 10 s; Done lists and terminates every terminal of the thread, then cleans, and Claunes ends the
+app-server's whole process group when it stops it. Whether a foreground command of a running turn appears in the list, and whether
 `terminate` ends it, is [not verified live]: waldo's `count.txt` test on the next release confirms.
 
 ## Account shapes (generated types, 0.169.0)

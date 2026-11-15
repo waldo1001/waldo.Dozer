@@ -699,53 +699,92 @@ describe('live output of a running command (decision 702)', () => {
   }, 60_000)
 })
 
-describe('Stop ends the commands of the turn (decision 703)', () => {
+describe('Stop ends the commands of the stopped turn (decision 703)', () => {
   const NOTICE = "Codex may still be running a command. Done stops the session's Codex process."
   const term = (n: number) => ({ itemId: `c${n}`, processId: `p${n}`, command: `cmd ${n}` })
-  const base = { threadId: 'thr-1', turnId: 'turn-1' }
-  async function working(script: Partial<ThreadScript> = {}) {
-    const r = rig({ script: { hold: true, ...script } })
+  const turnOf = (n: number) => ({ threadId: 'thr-1', turnId: `turn-${n}` })
+  const started = (r: { first(): { fake: { notify(m: string, p?: unknown): void } } }, n: number, turn = 1) =>
+    r.first().fake.notify('item/started', { ...turnOf(turn), startedAtMs: 1, item: { type: 'commandExecution', id: `c${n}`, command: `cmd ${n}`, status: 'inProgress', processId: `p${n}` } })
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 15))
+  async function working(script: Partial<ThreadScript> = {}, commands: number[] = []) {
+    const timers = manualTimers()
+    const r = rig({ script: { hold: true, ...script }, timers })
     await r.runner.send(text('run it'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    return r
+    await settle()
+    for (const n of commands) started(r, n)
+    await settle()
+    return { ...r, timers }
   }
   const warnings = (r: { log: { notices: Array<{ level: string; text: string }> } }) => r.log.notices.filter((n) => n.text === NOTICE)
 
-  it('after the interrupt it lists the background terminals, terminates each, then cleans', async () => {
-    const r = await working({ terminals: [term(1), term(2)] })
+  it('after the interrupt it lists the background terminals and terminates those of the stopped turn, and cleans nothing', async () => {
+    const r = await working({ terminals: [term(1), term(2)] }, [1, 2])
     await r.runner.stop()
-    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1', 'terminate:p2', 'clean'])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1', 'terminate:p2'])
     expect(r.first().threads.terminals).toEqual([])
     expect(warnings(r)).toHaveLength(0)
     await r.runner.close()
   })
 
-  it('pages through the list', async () => {
-    const r = await working({ terminals: [term(1), term(2), term(3)], terminalPageSize: 1 })
+  it('a terminal of an earlier turn keeps running on Stop, and close ends it', async () => {
+    const r = await working({ terminals: [term(1), term(2)] }, [1])
+    r.first().fake.notify('item/completed', { ...turnOf(1), completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'cmd 1', status: 'completed', exitCode: 0, aggregatedOutput: '', processId: 'p1' } }) // a dev server: the command returned, its terminal lives on
+    await settle()
+    r.first().threads.finishTurn('completed')
+    await waitFor(() => r.log.results.length === 1, 'the first turn')
+    await r.runner.send(text('second'))
+    await settle()
+    started(r, 2, 2)
+    await settle()
     await r.runner.stop()
-    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'list', 'list', 'terminate:p1', 'terminate:p2', 'terminate:p3', 'clean'])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p2'])
+    expect(r.first().threads.terminals.map((t) => t.processId)).toEqual(['p1'])
+    await r.runner.close()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p2', 'list', 'terminate:p1', 'clean'])
+    expect(r.first().threads.terminals).toEqual([])
+  })
+
+  it('a command of a turn started right after Stop is never touched', async () => {
+    const r = await working({ terminals: [term(1), term(9)], interruptDelayMs: 80 }, [1])
+    const stopping = r.runner.stop()
+    await settle()
+    await r.runner.send(text('next')) // the session still shows working until the interrupt answer: the user sends
+    await waitFor(() => r.first().threads.turnStarts.length === 2, 'the new turn')
+    await settle()
+    started(r, 9, 2)
+    await settle()
+    await stopping
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1'])
+    expect(r.first().threads.terminals.map((t) => t.processId)).toEqual(['p9'])
+    await r.runner.close()
+  })
+
+  it('pages through the list', async () => {
+    const r = await working({ terminals: [term(1), term(2), term(3)], terminalPageSize: 1 }, [1, 2, 3])
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'list', 'list', 'terminate:p1', 'terminate:p2', 'terminate:p3'])
     await r.runner.close()
   })
 
   it('does it also when the interrupt request itself fails', async () => {
-    const r = await working({ terminals: [term(1)], interruptError: true })
+    const r = await working({ terminals: [term(1)], interruptError: true }, [1])
     await r.runner.stop()
-    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1', 'clean'])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1'])
     expect(r.first().threads.terminals).toEqual([])
     await r.runner.close()
   })
 
-  it('a list that fails gives the warning once, and clean still runs', async () => {
-    const r = await working({ terminals: [term(1)], listError: true })
+  it('a list that fails gives the warning once', async () => {
+    const r = await working({ terminals: [term(1)], listError: true }, [1])
     await r.runner.stop()
     expect(warnings(r)).toEqual([{ level: 'warn', text: NOTICE }])
-    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'clean'])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1']) // the process id the runner saw is still tried
     await r.runner.close()
   })
 
   it('a terminate that answers false or fails gives the warning once, however many fail', async () => {
     for (const terminateResult of ['false', 'error'] as const) {
-      const r = await working({ terminals: [term(1), term(2)], terminateResult })
+      const r = await working({ terminals: [term(1), term(2)], terminateResult }, [1, 2])
       await r.runner.stop()
       expect(warnings(r)).toHaveLength(1)
       expect(r.first().threads.terminalCalls.filter((c) => c.startsWith('terminate:'))).toEqual(['terminate:p1', 'terminate:p2'])
@@ -753,13 +792,18 @@ describe('Stop ends the commands of the turn (decision 703)', () => {
     }
   })
 
-  it('a command the runner saw run is terminated by its process id even when the list does not hold it, without a warning', async () => {
-    const r = await working({ terminateResult: 'false' })
-    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'cx', command: 'for n in 1 2 3; do sleep 1; done', status: 'inProgress', processId: 'px' } })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+  it('a command of the turn that the list does not hold is terminated by its process id, without a warning', async () => {
+    const r = await working({ terminateResult: 'false' }, [7])
     await r.runner.stop()
-    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:px', 'clean'])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p7'])
     expect(warnings(r)).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('a stop with no command in the turn lists nothing', async () => {
+    const r = await working({ terminals: [term(1)] }, [])
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt'])
     await r.runner.close()
   })
 
@@ -772,20 +816,36 @@ describe('Stop ends the commands of the turn (decision 703)', () => {
     await r.runner.close()
   })
 
-  it('close terminates what runs before the process is stopped, silently', async () => {
-    const r = await working({ terminals: [term(1)] })
+  it('the whole clean-up is bounded: a list that never answers gives the warning once and Stop returns', async () => {
+    const r = await working({ terminals: [term(1)], listHang: true }, [1])
+    const t0 = Date.now()
+    const stopping = r.runner.stop()
+    await waitFor(() => r.first().threads.terminalCalls.includes('list'), 'the list request')
+    let done = false
+    void stopping.then(() => (done = true))
+    await settle()
+    expect(done).toBe(false) // inside the cap
+    r.timers.fire() // the 10 s are over
+    await stopping
+    expect(Date.now() - t0).toBeLessThan(5_000) // the cap, not the 20 s timeout of the request
+    expect(warnings(r)).toEqual([{ level: 'warn', text: NOTICE }])
     await r.runner.close()
-    expect(r.first().threads.terminalCalls).toEqual(['list', 'terminate:p1', 'clean'])
+  })
+
+  it('close ends every terminal of the thread before the process is stopped, silently', async () => {
+    const r = await working({ terminals: [term(1), term(2)] }, [])
+    await r.runner.close()
+    expect(r.first().threads.terminalCalls).toEqual(['list', 'terminate:p1', 'terminate:p2', 'clean'])
     expect(r.first().stopped).toBe(true)
     expect(r.log.notices.filter((n) => n.level === 'warn')).toHaveLength(0)
   })
 
-  it('close of a session with nothing running asks nothing', async () => {
+  it('close of a session with no terminal only lists', async () => {
     const r = rig()
     await r.runner.send(text('hello'))
     await waitFor(() => r.log.results.length === 1, 'the turn')
     await r.runner.close()
-    expect(r.first().threads.terminalCalls).toEqual([])
+    expect(r.first().threads.terminalCalls).toEqual(['list'])
   })
 })
 

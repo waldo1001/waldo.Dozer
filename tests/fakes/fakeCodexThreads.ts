@@ -36,6 +36,8 @@ export interface ThreadScript {
   terminateResult: 'ok' | 'false' | 'error'
   /** `list` answers an RPC error. */
   listError: boolean
+  /** `list` never answers (a Codex that hangs). */
+  listHang: boolean
   /** `turn/interrupt` answers an RPC error (the turn still ends). */
   interruptError: boolean
 }
@@ -79,6 +81,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     terminalPageSize: 0,
     terminateResult: 'ok',
     listError: false,
+    listHang: false,
     interruptError: false,
     ...script
   }
@@ -205,6 +208,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
   fake.on('thread/backgroundTerminals/list', (params) => {
     handle.terminalCalls.push('list')
     if (config.listError) throw new RpcError(-32603, 'list failed')
+    if (config.listHang) return new Promise(() => undefined)
     const { cursor } = params as { cursor?: string | null }
     const start = cursor ? Number(cursor) : 0
     const size = config.terminalPageSize > 0 ? config.terminalPageSize : handle.terminals.length

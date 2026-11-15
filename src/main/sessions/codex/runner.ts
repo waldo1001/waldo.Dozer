@@ -46,6 +46,8 @@ interface ResumeAnswer {
 export const REQUEST_TIMEOUT_MS = 30_000
 /** Decision 703. */
 export const COMMANDS_STILL_RUNNING_NOTICE = "Codex may still be running a command. Done stops the session's Codex process."
+/** Decision 703: the whole clean-up of a Stop (interrupt, list pages, terminates) ends after this long; the session goes idle and the notice is shown. */
+export const STOP_CLEANUP_MS = 10_000
 /** Closing the session may not hang on a Codex that does not answer: the whole ending of its commands gets this long. */
 export const CLOSE_TERMINATE_MS = 5_000
 /** Decision 702: the output of a running command goes out at most once per command in this window ... */
@@ -101,6 +103,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const openTools = new Set<string>()
   /** The process id of each running command Codex named at `item/started` (decision 703): what Stop terminates besides the background terminals. */
   const commandProcesses = new Map<string, string>()
+  /** The commands each running turn started (item id to process id): what a Stop of that turn terminates, and nothing else. */
+  const turnCommands = new Map<string, Map<string, string | null>>()
   /** Live output of the commands that run: what waits for the next window, what already went out (its tail), the window's timer. */
   const live = new Map<string, { pending: string; cut: boolean; kept: string; timer: unknown }>()
   const timers = deps.timers ?? { set: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clear: (handle: unknown): void => clearTimeout(handle as ReturnType<typeof setTimeout>) }
@@ -309,25 +313,28 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   }
 
   /**
-   * Decision 703: ends every background terminal of the thread (`list` through all pages, `terminate` each) and the commands the runner saw run
-   * (by process id, best effort, never a failure), then `clean`. Resolves false when the list or a terminate of a LISTED terminal failed or answered
-   * `terminated: false`: then the user is told. Never throws. The behaviour of Codex 0.169.0 is not verified live.
+   * Decision 703: ends background terminals through `list` (all pages) and `terminate`. `scope.itemIds` limits it to the commands of one turn (Stop);
+   * null ends every terminal of the thread (Done, quit, drop). `scope.seen` are process ids the runner saw run: terminated too, best effort, never a
+   * failure. `clean` (thread-wide, its effect undocumented) only when the process ends anyway. Resolves false when the list failed or a terminate of a
+   * LISTED terminal in scope failed or answered `terminated: false`: then the user is told. Never throws. [Not verified live on 0.169.0.]
    */
-  async function terminateCommands(p: RpcPeer, thread: string, seen: string[], timeoutMs: number): Promise<boolean> {
+  async function terminateCommands(p: RpcPeer, thread: string, scope: { itemIds: Set<string> | null; seen: string[]; clean: boolean }, timeoutMs: number): Promise<boolean> {
     let ok = true
     const listed = new Set<string>()
     try {
       let cursor: string | null = null
       do {
-        const page: { data?: Array<{ processId?: string }>; nextCursor?: string | null } = await p.request('thread/backgroundTerminals/list', { threadId: thread, ...(cursor ? { cursor } : {}) }, { timeoutMs })
-        for (const entry of page?.data ?? []) if (typeof entry.processId === 'string') listed.add(entry.processId)
+        const page: { data?: Array<{ processId?: string; itemId?: string }>; nextCursor?: string | null } = await p.request('thread/backgroundTerminals/list', { threadId: thread, ...(cursor ? { cursor } : {}) }, { timeoutMs })
+        for (const entry of page?.data ?? []) {
+          if (typeof entry.processId === 'string' && (scope.itemIds === null || (typeof entry.itemId === 'string' && scope.itemIds.has(entry.itemId)))) listed.add(entry.processId)
+        }
         cursor = typeof page?.nextCursor === 'string' && page.nextCursor !== '' ? page.nextCursor : null
       } while (cursor)
     } catch (error) {
       log('warn', 'codex', 'listing the background terminals failed', { error: messageOf(error) })
       ok = false
     }
-    for (const processId of [...listed, ...seen.filter((id) => !listed.has(id))]) {
+    for (const processId of [...listed, ...scope.seen.filter((id) => !listed.has(id))]) {
       const mustWork = listed.has(processId)
       try {
         const answer = await p.request<{ terminated?: boolean }>('thread/backgroundTerminals/terminate', { threadId: thread, processId }, { timeoutMs })
@@ -337,10 +344,12 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         if (mustWork) ok = false
       }
     }
-    try {
-      await p.request('thread/backgroundTerminals/clean', { threadId: thread }, { timeoutMs })
-    } catch (error) {
-      log('debug', 'codex', 'cleaning the background terminals failed', { error: messageOf(error) })
+    if (scope.clean && (listed.size > 0 || scope.seen.length > 0)) {
+      try {
+        await p.request('thread/backgroundTerminals/clean', { threadId: thread }, { timeoutMs })
+      } catch (error) {
+        log('debug', 'codex', 'cleaning the background terminals failed', { error: messageOf(error) })
+      }
     }
     return ok
   }
@@ -410,6 +419,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   function onTurnCompleted(turn: Turn | undefined): void {
     if (!turn || typeof turn.id !== 'string') return
     finished.add(turn.id)
+    turnCommands.delete(turn.id)
     const wasActive = activeTurnId === turn.id
     if (wasActive) activeTurnId = null
     if (endedByUs.has(turn.id)) return // Stop or a 401 already ended it (B4.4)
@@ -526,8 +536,17 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         const item = params['item']
         if (isObject(item) && item['type'] === 'fileChange') recordChanges(item['id'], item['changes'])
         if (isObject(item) && item['type'] === 'commandExecution' && typeof item['id'] === 'string') {
-          if (method === 'item/started' && typeof item['processId'] === 'string') commandProcesses.set(item['id'], item['processId'])
-          else if (method === 'item/completed') commandProcesses.delete(item['id'])
+          const turnOf = typeof params['turnId'] === 'string' ? params['turnId'] : ''
+          if (method === 'item/started') {
+            const processId = typeof item['processId'] === 'string' ? item['processId'] : null
+            if (processId !== null) commandProcesses.set(item['id'], processId)
+            const own = turnCommands.get(turnOf) ?? new Map<string, string | null>()
+            own.set(item['id'], processId)
+            turnCommands.set(turnOf, own)
+          } else {
+            commandProcesses.delete(item['id'])
+            turnCommands.get(turnOf)?.delete(item['id'])
+          }
         }
         break
       }
@@ -580,16 +599,18 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     },
 
     async stop() {
-      const running = [...commandProcesses.values()]
-      commandProcesses.clear()
       epoch += 1 // a card that is answered from now on answers `cancel`
       stops += 1
       queued = []
       const p = peer
       const turnId = activeTurnId
+      // Decision 703: what Stop ends is the commands of THIS turn (taken now: a turn started after Stop is another turn).
+      const scope = turnId ? turnCommands.get(turnId) : undefined
       if (turnId) {
         endedByUs.add(turnId)
         activeTurnId = null
+        turnCommands.delete(turnId)
+        for (const id of scope?.keys() ?? []) commandProcesses.delete(id)
       }
       // Close what is open and show the end line now, not after the interrupt answer: until it comes the session still shows working, a message
       // sent meanwhile starts a new turn, and a later close would close that turn's open text and tools. `endedByUs` drops the old turn's
@@ -600,13 +621,24 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         host.append({ type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 0, errors: ['Interrupted by the user'], at: now().toISOString() })
       }
       if (!p || !threadId || !turnId) return
-      try {
-        await p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS })
-      } catch (error) {
-        log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
+      const thread = threadId
+      const cleanUp = async (): Promise<boolean> => {
+        try {
+          await p.request('turn/interrupt', { threadId: thread, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS })
+        } catch (error) {
+          log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
+        }
+        // The interrupt ends the turn, not the shell command it started. This also when the interrupt itself failed.
+        return scope !== undefined && scope.size > 0 ? terminateCommands(p, thread, { itemIds: new Set(scope.keys()), seen: [...scope.values()].flatMap((id) => (id === null ? [] : [id])), clean: false }, INTERRUPT_TIMEOUT_MS) : true
       }
-      // Decision 703: the interrupt ends the turn, not the shell command it started. This also when the interrupt itself failed.
-      if (!(await terminateCommands(p, threadId, running, INTERRUPT_TIMEOUT_MS))) host.notice('warn', COMMANDS_STILL_RUNNING_NOTICE)
+      // The whole clean-up is bounded: past the cap the session goes idle as usual and the user is told.
+      let capHandle: unknown
+      const capped = new Promise<'cap'>((resolve) => {
+        capHandle = timers.set(() => resolve('cap'), STOP_CLEANUP_MS)
+      })
+      const outcome = await Promise.race([cleanUp(), capped])
+      if (outcome !== 'cap') timers.clear(capHandle)
+      if (outcome === 'cap' || outcome === false) host.notice('warn', COMMANDS_STILL_RUNNING_NOTICE)
     },
 
     /**
@@ -636,10 +668,10 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       stops += 1
       // Done, quit and drop must not leave a command behind either (decision 703): ended before the process is stopped, within a bound.
       const p = peer
-      if (p && threadId && (activeTurnId !== null || commandProcesses.size > 0 || openTools.size > 0)) {
+      if (p && threadId) {
         const running = [...commandProcesses.values()]
         commandProcesses.clear()
-        await Promise.race([terminateCommands(p, threadId, running, 3_000), new Promise((resolve) => setTimeout(resolve, CLOSE_TERMINATE_MS))])
+        await Promise.race([terminateCommands(p, threadId, { itemIds: null, seen: running, clean: true }, 3_000), new Promise((resolve) => setTimeout(resolve, CLOSE_TERMINATE_MS))])
       }
       await dropProcess()
     }

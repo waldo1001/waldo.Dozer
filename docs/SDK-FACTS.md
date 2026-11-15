@@ -756,3 +756,9 @@ in the bullets below and in the last one.
 second). Nothing appeared in the temp `HOME`: no `$HOME/.claude` and no `.claude.json` was created. With a normal temp config dir the same command
 writes `.claude.json` there. An interactive `claude` and a login were not probed (decision 114). A Codex session's terminal sets this value so that
 a `claude` typed or scripted there has no real config dir to use.
+
+## Stop and a running Bash command in a Claude session (slice 68 follow-up, decision 703)
+
+- [observed 2026-11-15, waldo, Claunes 0.8.1, Claude Code] A Claude session's Stop (the SDK `interrupt()`) ends its running foreground Bash command (the
+  count file stopped at 6). A `run_in_background` command started by Claude did not outlive the session's Done (waldo's background count test). Nothing
+  changes for Claude sessions.
