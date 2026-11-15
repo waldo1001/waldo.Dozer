@@ -523,6 +523,17 @@ S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --liv
 
 Session probe (slice 67, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-sessions "$S"` (`--only S-7,S-8` reruns single checks; output in `$S/probe-codex-sessions.txt`).
 
+## GitHub Copilot (slice 69)
+
+Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and
+`@github/copilot-sdk-darwin-arm64` (runtime 1.0.112), the platform package unpacked from the asar (about 193 MB more). GitHub's licence
+ships in `Contents/Resources/licenses/`. Nothing is visible in the app yet: no Copilot accounts, login or sessions. What exists is the
+foundation in `src/main/copilot/`: `runtime.ts` (the pinned path), `env.ts` (`buildCopilotEnv`: its own `COPILOT_HOME` and cache, plain-text
+login, telemetry off, every GitHub credential scrubbed, the real `~/.copilot`, `~/.config/gh` and Copilot cache refused), `args.ts` (the fixed,
+secret-free runtime arguments) and `client.ts` (the one place that imports the SDK), plus the fake `tests/fakes/fakeCopilot.ts`. CI and
+`scripts/release.sh` start the bundled runtime on scratch folders with `scripts/check-copilot-runtime.mjs` (the runtime has no `--version`).
+Verified Copilot facts: `docs/COPILOT-FACTS.md`; the cut of the series: `docs/COPILOT-ROADMAP.md`.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

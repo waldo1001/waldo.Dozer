@@ -28,6 +28,13 @@ WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-arm64/vendor/
 GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version) || GOT_CODEX=""
 echo "bundled Codex: $GOT_CODEX (pinned $WANT_CODEX)"
 case "$GOT_CODEX" in *"$WANT_CODEX"*) ;; *) echo "signed Codex binary does not run or is not $WANT_CODEX"; exit 1 ;; esac
+COPILOT_RT="$APP/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime"
+test -x "$COPILOT_RT"
+test -f "$APP/Contents/Resources/licenses/GitHub-Copilot-LICENSE.md"
+WANT_COPILOT=$(node -p "require('./node_modules/@github/copilot-sdk/package.json').copilotCliVersion")
+GOT_COPILOT=$(node scripts/check-copilot-runtime.mjs "$COPILOT_RT") || GOT_COPILOT=""
+echo "bundled Copilot: $GOT_COPILOT (pinned $WANT_COPILOT)"
+case "$GOT_COPILOT" in *"copilot-runtime $WANT_COPILOT "*) ;; *) echo "signed Copilot runtime does not run or is not $WANT_COPILOT"; exit 1 ;; esac
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "signed: $ZIP"

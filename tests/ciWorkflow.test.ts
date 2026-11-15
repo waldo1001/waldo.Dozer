@@ -40,6 +40,14 @@ describe('ci.yml', () => {
     }
   })
 
+  it('checks the bundled Copilot runtime over the protocol and its licence, here and in the release script (slice 69)', () => {
+    for (const text of [ci, releaseScript]) {
+      expect(text).toContain('copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime')
+      expect(text).toContain('scripts/check-copilot-runtime.mjs')
+    }
+    expect(ci).toContain('GitHub-Copilot-LICENSE.md')
+  })
+
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {
     expect(ci).toContain('workflow_dispatch')
     expect(ci).toMatch(/concurrency:\s*\n\s+group: ci-\$\{\{ github\.ref \}\}\s*\n\s+cancel-in-progress: true/)

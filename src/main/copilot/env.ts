@@ -1,0 +1,102 @@
+import { realpathSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { loginHomes, resolveDeep } from '../platform/homeGuard'
+import {
+  KEPT_ENV_NAMES,
+  SCRUBBED_ENV_NAMES,
+  SCRUBBED_ENV_PREFIXES,
+  SESSION_MARKER_APP,
+  SESSION_MARKER_ENV,
+  appBundleOf
+} from '../profiles/env'
+
+/**
+ * The environment of one Copilot runtime process (slice 69, decisions 16, 62, 65, 706-716). The SDK's `connection.env` replaces the
+ * environment, and any GitHub token outranks the stored login, so everything the process needs is set here on purpose.
+ */
+export interface CopilotEnvInput {
+  /** Usually process.env. Only KEPT_ENV_NAMES and PATH are taken from it. */
+  base: NodeJS.ProcessEnv
+  /** An existing folder that is not, inside or around ~/.copilot, ~/.claude, ~/.codex, ~/.config/gh or ~/Library/Caches/copilot. */
+  copilotHome: string
+  /** paths.copilotCacheHome() in the app; a temp folder in tests and probes. */
+  cacheHome: string
+  loginShellPath?: string
+  appBundlePath?: string
+  /** Login homes to protect; defaults to loginHomes(). Tests pass a temp folder. */
+  homes?: string[]
+}
+
+/** Switches, in this order: telemetry off (P8), no keychain (P3), no login-shell re-read (P15), no auto update, no gh prompts. */
+export const COPILOT_FIXED_ENV: Readonly<Record<string, string>> = {
+  COPILOT_TELEMETRY_DISABLED: 'true',
+  COPILOT_DISABLE_KEYTAR: '1',
+  COPILOT_DISABLE_LOGIN_SHELL_ENV: '1',
+  COPILOT_AUTO_UPDATE: 'false',
+  GH_PROMPT_DISABLED: '1'
+}
+
+export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const key of KEPT_ENV_NAMES) {
+    const value = input.base[key]
+    if (value !== undefined) env[key] = value
+  }
+  const path = input.loginShellPath ?? input.base['PATH']
+  if (path) env['PATH'] = path
+  const homes = input.homes ?? loginHomes()
+  assertCopilotHome(input.copilotHome, homes)
+  assertCopilotHome(input.cacheHome, homes)
+  Object.assign(env, COPILOT_FIXED_ENV)
+  env['COPILOT_HOME'] = input.copilotHome
+  env['COPILOT_CACHE_HOME'] = input.cacheHome
+  env['GH_CONFIG_DIR'] = join(input.copilotHome, '.no-gh')
+  env[SESSION_MARKER_ENV] = '1'
+  env[SESSION_MARKER_APP] = input.appBundlePath ?? appBundleOf(process.execPath)
+  return assertCopilotScrubbed(env)
+}
+
+const ALLOWED_COPILOT_KEYS = new Set(['COPILOT_HOME', 'COPILOT_CACHE_HOME', ...Object.keys(COPILOT_FIXED_ENV)])
+const ALLOWED_GH_KEYS = new Set(['GH_CONFIG_DIR', 'GH_PROMPT_DISABLED'])
+
+/** Throws when a credential, a provider selector or a nested-session marker slipped in, a switch changed, or COPILOT_HOME is missing. */
+export function assertCopilotScrubbed(env: Record<string, string>): Record<string, string> {
+  for (const key of Object.keys(env)) {
+    const refused =
+      (key.startsWith('COPILOT_') && !ALLOWED_COPILOT_KEYS.has(key)) ||
+      (key.startsWith('GH_') && !ALLOWED_GH_KEYS.has(key)) ||
+      key.startsWith('GITHUB_') ||
+      key.startsWith('CODEX_') ||
+      key.startsWith('OPENAI_') ||
+      (SCRUBBED_ENV_NAMES as readonly string[]).includes(key) ||
+      SCRUBBED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+      key === 'NODE_OPTIONS' ||
+      key === 'NODE_DEBUG'
+    if (refused) throw new Error(`Refusing to start Copilot with ${key} in its environment`)
+    const fixed = COPILOT_FIXED_ENV[key]
+    // The switches are never secrets, so the value is printed.
+    if (fixed !== undefined && env[key] !== fixed) throw new Error(`Refusing to start Copilot with ${key}=${env[key]}`)
+  }
+  if (!env['COPILOT_HOME']) throw new Error('Refusing to start Copilot without COPILOT_HOME')
+  return env
+}
+
+const PROTECTED: readonly (readonly string[])[] = [['.copilot'], ['.claude'], ['.codex'], ['.config', 'gh'], ['Library', 'Caches', 'copilot']]
+
+/**
+ * Decision 713 (and 65): the real `~/.copilot` belongs to GitHub's Copilot CLI, `~/.config/gh` to `gh`, `~/.claude` and `~/.codex`
+ * to their tools. A Copilot folder that is, lies inside or contains any of them is refused. Whole path segments, lowercased
+ * (macOS volumes are usually case-insensitive), symlinks resolved. Does not check that the folder exists; the caller creates it.
+ */
+export function assertCopilotHome(folder: string, homes: string[], realpath: (path: string) => string = realpathSync.native): void {
+  const candidate = resolveDeep(folder, realpath).toLowerCase()
+  for (const home of homes) {
+    for (const segments of PROTECTED) {
+      const realFolder = resolveDeep(join(home, ...segments), realpath)
+      const real = realFolder.toLowerCase()
+      const overlaps =
+        candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
+      if (overlaps) throw new Error(`Refusing to run Copilot on ${folder}: ${realFolder} is not a Claunes Copilot folder`)
+    }
+  }
+}
