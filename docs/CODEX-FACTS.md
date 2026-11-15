@@ -345,6 +345,13 @@ of 0.169.0 for 68a: `turn/started` and `turn/completed` carry `{ threadId, turn 
 `{ item, threadId, turnId }`, `error` carries `{ error: { message, codexErrorInfo }, willRetry, threadId, turnId }`, `thread/name/updated`
 carries `{ threadId, threadName? }`, and a file change item holds `changes: [{ path, kind: { type: add|delete|update }, diff }]`.]
 
+Slice 68 fix, history of a reopened session: `thread/resume`'s `initialTurnsPage` is `ThreadResumeInitialTurnsPageParams` `{ limit?, sortDirection?, itemsView? }`
+(`sortDirection` defaults to descending) and `itemsView` is `TurnItemsView` `"notLoaded" | "summary" | "full"`, **defaulting to `summary`** [generated types
+0.169.0, `v2/ThreadResumeInitialTurnsPageParams.ts`, `v2/TurnItemsView.ts`, `codex app-server generate-ts --experimental` on a scratch home]. Without `itemsView`
+the resume answered only the user messages plus the last agent message of each turn: after a quit and reopen a session showed no plan, no earlier agent
+text and no Bash card [observed 0.8.0, Go, waldo's M1]. Claunes now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
+64 MiB (`MAX_LINE_BYTES`) closes the transport, the history then fails with its notice (B8.3) and the next send resumes without a page [by the code, not observed].
+
 ## Account shapes (generated types, 0.169.0)
 
 Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pinned binary on a scratch home (2026-11-13), except where a probe line is named.

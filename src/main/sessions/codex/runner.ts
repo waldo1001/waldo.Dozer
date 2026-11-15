@@ -315,6 +315,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     if (endedByUs.has(turn.id)) return // Stop or a 401 already ended it (B4.4)
     switch (turn.status) {
       case 'completed':
+        // Whatever Codex never finished in a completed turn is not open any more: a later Stop must not mark it Stopped.
+        openText.clear()
+        openTools.clear()
         if (host.summary().usageLimit) host.update({ usageLimit: null }) // decision 90
         turnResult(true, [], turn.durationMs ?? 0)
         break
@@ -481,15 +484,20 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         endedByUs.add(turnId)
         activeTurnId = null
       }
+      // Close what is open and show the end line now, not after the interrupt answer: until it comes the session still shows working, a message
+      // sent meanwhile starts a new turn, and a later close would close that turn's open text and tools. `endedByUs` drops the old turn's
+      // remaining item notifications.
+      closeOpen()
+      if (turnId) {
+        // What a Claude Stop shows: the turn line of an interrupted turn. It only appends; the manager applies `interrupt` itself.
+        host.append({ type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 0, errors: ['Interrupted by the user'], at: now().toISOString() })
+      }
       if (!p || !threadId || !turnId) return
       try {
         await p.request('turn/interrupt', { threadId, turnId }, { timeoutMs: INTERRUPT_TIMEOUT_MS })
       } catch (error) {
         log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
       }
-      closeOpen()
-      // What a Claude Stop shows: the turn line of an interrupted turn. It only appends; the manager applies `interrupt` itself.
-      host.append({ type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 0, errors: ['Interrupted by the user'], at: now().toISOString() })
     },
 
     /**

@@ -20,6 +20,8 @@ export interface ThreadScript {
   threadDelayMs: number
   /** Milliseconds `turn/start` takes to answer; the request is recorded and the turn exists at once, its notifications follow the answer. */
   turnStartDelayMs: number
+  /** Milliseconds `turn/interrupt` takes to answer; the turn it names ends interrupted after the answer, unless a newer turn runs by then. */
+  interruptDelayMs: number
   /**
    * The turns Codex has stored for the thread, oldest first, with every item. `thread/resume` with an `initialTurnsPage` answers them newest
    * first, like Codex: with `itemsView: 'full'` every item, otherwise (absent, `summary`) the summary view of a real Codex, which is the user
@@ -57,6 +59,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     refuseSteer: false,
     threadDelayMs: 0,
     turnStartDelayMs: 0,
+    interruptDelayMs: 0,
     history: [],
     ...script
   }
@@ -166,9 +169,13 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     if (config.refuseSteer) throw new RpcError(-32600, 'activeTurnNotSteerable')
     return { turnId: active }
   })
-  fake.on('turn/interrupt', (params) => {
+  fake.on('turn/interrupt', async (params) => {
     handle.interrupts.push(params as Record<string, unknown>)
-    later(() => complete('interrupted'))
+    const target = active
+    await delay(config.interruptDelayMs)
+    later(() => {
+      if (active === target) complete('interrupted')
+    })
     return {}
   })
   fake.on('model/list', () => ({

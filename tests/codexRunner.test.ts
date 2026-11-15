@@ -445,6 +445,47 @@ describe('what is open when a turn is cut short (release 0.8.0)', () => {
     await r.runner.close()
   })
 
+  it('a message sent while Stop waits for the interrupt answer: the old Stop closes nothing of the new turn', async () => {
+    const r = rig({ script: { hold: true, interruptDelayMs: 80 } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const stopping = r.runner.stop()
+    await new Promise((resolve) => setTimeout(resolve, 10)) // the session still shows working: the user sends
+    await r.runner.send(text('next'))
+    await waitFor(() => r.first().threads.turnStarts.length === 2, 'the new turn')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const base = { threadId: 'thr-1', turnId: 'turn-2' }
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'agentMessage', id: 'n1', text: '', phase: null } })
+    r.first().fake.notify('item/agentMessage/delta', { ...base, itemId: 'n1', delta: 'half' })
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'cn', command: 'ls', status: 'inProgress' } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await stopping // the interrupt answer arrives now
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'agentMessage', id: 'n1', text: 'half and whole', phase: null } })
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'cn', command: 'ls', status: 'completed', exitCode: 0, aggregatedOutput: 'a\n' } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'cn'), 'the real result')
+    expect(finals(r, 'n1')).toMatchObject([{ blocks: [{ type: 'text', text: 'half and whole' }] }])
+    expect(results(r, 'cn')).toMatchObject([{ content: 'a\n', isError: false }])
+    await r.runner.close()
+  })
+
+  it('a tool use that Codex never finished in a completed turn is not marked Stopped by a later Stop', async () => {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const base = { threadId: 'thr-1', turnId: 'turn-1' }
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'old', command: 'ls', status: 'inProgress' } })
+    r.first().fake.notify('item/agentMessage/delta', { ...base, itemId: 'oldtext', delta: 'never completed' })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().threads.finishTurn('completed')
+    await waitFor(() => r.log.results.length === 1, 'the end of the first turn')
+    await r.runner.send(text('second'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await r.runner.stop()
+    expect(results(r, 'old')).toHaveLength(0)
+    expect(finals(r, 'oldtext')).toHaveLength(0)
+    await r.runner.close()
+  })
+
   it('a late item/completed after Stop adds no second result and no second message', async () => {
     const r = await openTurn()
     await r.runner.stop()
