@@ -28,6 +28,8 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 the plaintext store of P3 does not work (the login lands in the keychain item `copilot-cli`, or the consent step cannot be answered), the
 next spec session asks waldo again before anything else.
 
+Nothing imports `src/main/copilot` after slice 69, so the first slice that imports `client.ts` from the main process carries the smoke that the packaged app starts with the SDK bundled (reviewer of 69a).
+
 ## Rules that hold for every Copilot spec
 
 - `~/.copilot` is never a target (P13): no session, login, logout or read. Every Copilot account gets its own home

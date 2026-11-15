@@ -45,7 +45,10 @@ export function stopCopilotClient(client: Pick<CopilotClient, 'stop' | 'forceSto
   if (existing) return existing
   const promise = new Promise<void>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let finished = false
     const finish = (count: number): void => {
+      if (finished) return // stop and forceStop may both answer: one warn line per client
+      finished = true
       if (timer) clearTimeout(timer)
       if (count > 0) log('warn', 'copilot', 'stop', { count })
       resolve()

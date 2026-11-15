@@ -105,4 +105,21 @@ describe('stopCopilotClient', () => {
     await expect(stopCopilotClient(new throws.Client({}) as never)).resolves.toBeUndefined()
     expect(answers.instances[0]?.calls).toEqual(['stop'])
   })
+
+  it('writes the warn line at most once when stop answers errors after forceStop already finished', async () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let answerStop: (errors: Error[]) => void = () => {}
+    const client = {
+      stop: () => new Promise<Error[]>((resolveStop) => (answerStop = resolveStop)),
+      forceStop: () => Promise.reject(new Error('force'))
+    }
+    const done = stopCopilotClient(client, 100)
+    await vi.advanceTimersByTimeAsync(100)
+    await done
+    answerStop([new Error('late')])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
 })
