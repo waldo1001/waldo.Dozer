@@ -133,6 +133,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       }
     } else if (event.type === 'tool_result') {
       openTools.delete(event.toolUseId)
+    } else if (event.type === 'tool_output_delta') {
+      if (!openTools.has(event.toolUseId)) return // output of a command that is not shown, has its result or was cut short (decision 702)
     }
     host.append(event)
   }

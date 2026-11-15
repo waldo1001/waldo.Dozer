@@ -3,7 +3,7 @@ import { isChatPath } from '../../../shared/chat'
 import type { PathRef } from '../../../shared/chatPaths'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
-import { reduceEvents } from '../chat/model'
+import { foldEvent, reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { codexModeMenu } from '../chat/codex/codexModes'
@@ -77,7 +77,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     let ready = false
     setEvents([])
     const off = api.on('session:event', ({ sessionId, event }) => {
-      if (sessionId === id && ready) setEvents((current) => [...current, event])
+      if (sessionId === id && ready) setEvents((current) => foldEvent(current, event))
     })
     void api.sessions.events(id).then((snapshot) => {
       setEvents(snapshot)

@@ -174,6 +174,9 @@ export function translateNotification(method: string, params: unknown, ctx: { mo
       return [{ type: 'text_delta', messageId: str(params['itemId']), blockIndex: 0, text: str(params['delta']) }]
     case 'item/reasoning/summaryTextDelta':
       return [{ type: 'thinking_delta', messageId: str(params['itemId']), blockIndex: 0, text: str(params['delta']) }]
+    case 'item/commandExecution/outputDelta':
+      // Decision 702: what a running command prints, as it prints it. The runner shows it only for a command whose card is on screen.
+      return str(params['delta']) === '' ? [] : [{ type: 'tool_output_delta', toolUseId: str(params['itemId']), text: str(params['delta']), at: ctx.now().toISOString() }]
     case 'item/started':
     case 'item/completed':
       return isObject(params['item'])

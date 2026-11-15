@@ -274,6 +274,28 @@ describe('B4.5 stays the only login rule of a Codex session (FIX round 1)', () =
   })
 })
 
+describe('live command output in the event log (decision 702)', () => {
+  it('the deltas of a command are in the log while it runs and gone when its result arrives', async () => {
+    const h = codexHarness({ hold: true })
+    const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'count' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const base = { threadId: 'thr-1', turnId: 'turn-1' }
+    const fake = h.fakes[0]!.fake
+    fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'inProgress' } })
+    fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c2', command: 'other', status: 'inProgress' } })
+    for (const n of ['1', '2', '3']) fake.notify('item/commandExecution/outputDelta', { ...base, itemId: 'c1', delta: `${n}\n` })
+    fake.notify('item/commandExecution/outputDelta', { ...base, itemId: 'c2', delta: 'other\n' })
+    await until(() => h.manager.list().length === 1 && h.manager.events(s.id).filter((e) => e.type === 'tool_output_delta').length === 4, 'the deltas')
+    fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'completed', exitCode: 0, aggregatedOutput: '1\n2\n3\n' } })
+    await until(() => h.manager.events(s.id).some((e) => e.type === 'tool_result' && e.toolUseId === 'c1'), 'the result')
+    const log = h.manager.events(s.id)
+    expect(log.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c1')).toHaveLength(0)
+    expect(log.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c2')).toHaveLength(1) // another command still runs
+    // What the window got live is the same stream: the renderer folds it the same way (chatLiveOutput.test.ts).
+    expect(h.sessionEvents(s.id).filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c1')).toHaveLength(3)
+  })
+})
+
 describe('B9: Claude-only features never run for a Codex session', () => {
   it('the / menu answers a note and starts no process', async () => {
     const h = codexHarness()

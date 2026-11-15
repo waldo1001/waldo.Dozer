@@ -12,7 +12,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
- * plan item, `cut-off` leaves half a message and a running command open, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ * plan item, `cut-off` leaves half a message and a running command open, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
@@ -28,6 +28,8 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
   const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_CODEX_LOGIN_MS'] ?? 1500)
   const slowMs = options.slowMs ?? Number(process.env['CLAUNES_FAKE_CODEX_SLOW_MS'] ?? 4000)
   /** `CLAUNES_FAKE_CODEX_START_MS`: how long `thread/start` takes, so a Stop during start-up can be tried (default 0). */
+  /** `CLAUNES_FAKE_CODEX_LIVE_MS`: the time between the lines of `count-live` (default 400 ms). */
+  const liveMs = Number(process.env['CLAUNES_FAKE_CODEX_LIVE_MS'] ?? 400)
   const startMs = options.startMs ?? Number(process.env['CLAUNES_FAKE_CODEX_START_MS'] ?? 0)
   const loggedIn = new Set<string>()
   const memory = new Map<string, Record<string, FakeThreadTurn[]>>()
@@ -146,6 +148,22 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'commandExecution', id: `${turn.id}-run`, command: 'for i in 1 2 3; do echo $i; sleep 1; done', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null } } })
         await pause(turn, slowMs)
         if (turn.cancelled) return
+      }
+      if (text.includes('count-live')) {
+        // A command that prints a line every `CLAUNES_FAKE_CODEX_LIVE_MS` (default 400 ms) for five lines: its output streams while it runs.
+        const item = { type: 'commandExecution', id: `${turn.id}-count`, command: 'for i in 1 2 3 4 5; do echo line $i; sleep 1; done', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
+        let output = ''
+        for (let n = 1; n <= 5; n++) {
+          await pause(turn, liveMs)
+          if (turn.cancelled) return
+          const delta = `line ${n}\n`
+          output += delta
+          emit({ method: 'item/commandExecution/outputDelta', params: { ...at, itemId: item.id, delta } })
+        }
+        const done = { ...item, status: 'completed', aggregatedOutput: output, exitCode: 0 }
+        emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: done } })
+        turn.record.items.push({ ...done, completedAtMs: Date.now() })
       }
       if (text.includes('search-web')) {
         // Codex starts a web search before it knows the query and completes it with the query.

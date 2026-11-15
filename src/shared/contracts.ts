@@ -370,6 +370,8 @@ export type ChatEvent =
   | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate }
   | { type: 'session_init'; claudeSessionId: SessionId; model: string; tools: string[]; claudeCodeVersion: string }
   | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
+  /** Slice 68 follow-up (decision 702, add-only): Codex only. A piece of the output of a command that still runs; the `tool_result` of the same `toolUseId` replaces them all. */
+  | { type: 'tool_output_delta'; toolUseId: string; text: string; at: IsoDate }
   /** Slice 17c (P8): the CLI compacted the context (`system/compact_boundary`). Live only: a restored log does not carry it. */
   | { type: 'compacted'; preTokens: number; postTokens: number | null; at: IsoDate }
 

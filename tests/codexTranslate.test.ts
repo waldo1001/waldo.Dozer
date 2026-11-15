@@ -26,6 +26,13 @@ describe('translateNotification', () => {
     expect(events).toEqual([{ type: 'assistant_message', messageId: 'a1', blocks: [{ type: 'text', text: 'Done' }], model: 'm1', at: AT }])
   })
 
+  it('the output of a running command is a tool output delta of that item', () => {
+    expect(translateNotification('item/commandExecution/outputDelta', { threadId: 't', turnId: 'u', itemId: 'c1', delta: '1\n' }, { model: null, now })).toEqual([
+      { type: 'tool_output_delta', toolUseId: 'c1', text: '1\n', at: AT }
+    ])
+    expect(translateNotification('item/commandExecution/outputDelta', { threadId: 't', turnId: 'u', itemId: 'c1', delta: '' }, { model: null, now })).toEqual([])
+  })
+
   it('everything that is not shown gives nothing', () => {
     for (const method of ['turn/plan/updated', 'turn/diff/updated', 'thread/tokenUsage/updated', 'account/rateLimits/updated', 'mcpServer/startupStatus/updated', 'turn/moderationMetadata', 'warning', 'thread/started', 'nonsense']) {
       expect(translateNotification(method, {}, { model: null, now })).toEqual([])

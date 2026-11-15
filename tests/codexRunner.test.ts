@@ -548,6 +548,60 @@ describe('what is open when a turn is cut short (release 0.8.0)', () => {
   })
 })
 
+describe('live output of a running command (decision 702)', () => {
+  const deltas = (r: { log: { appended: ChatEvent[] } }, id: string) => r.log.appended.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === id)
+  const base = { threadId: 'thr-1', turnId: 'turn-1' }
+  async function running() {
+    const r = rig({ script: { hold: true } })
+    await r.runner.send(text('count'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'inProgress' } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return r
+  }
+  const out = (r: Awaited<ReturnType<typeof running>>, itemId: string, delta: string) => r.first().fake.notify('item/commandExecution/outputDelta', { ...base, itemId, delta })
+
+  it('a command that was shown streams its output', async () => {
+    const r = await running()
+    out(r, 'c1', '1\n')
+    out(r, 'c1', '2\n')
+    await waitFor(() => deltas(r, 'c1').length === 2, 'the deltas')
+    expect(deltas(r, 'c1')).toMatchObject([{ text: '1\n' }, { text: '2\n' }])
+    await r.runner.close()
+  })
+
+  it('output of an unknown item is dropped', async () => {
+    const r = await running()
+    out(r, 'nobody', 'x\n')
+    out(r, 'c1', 'known\n')
+    await waitFor(() => deltas(r, 'c1').length === 1, 'the known delta')
+    expect(deltas(r, 'nobody')).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('output after the result is dropped', async () => {
+    const r = await running()
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'completed', exitCode: 0, aggregatedOutput: '1\n' } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'c1'), 'the result')
+    out(r, 'c1', 'late\n')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(deltas(r, 'c1')).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('output after Stop is dropped', async () => {
+    const r = await running()
+    out(r, 'c1', 'before\n')
+    await waitFor(() => deltas(r, 'c1').length === 1, 'the delta')
+    await r.runner.stop()
+    out(r, 'c1', 'after\n')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(deltas(r, 'c1')).toHaveLength(1)
+    expect(r.log.appended.filter((e) => e.type === 'tool_result' && e.toolUseId === 'c1')).toMatchObject([{ content: 'Stopped.' }])
+    await r.runner.close()
+  })
+})
+
 describe('the model of the collaboration mode (FIX round 1)', () => {
   it('collaborationMode is left out when no model is known', async () => {
     const r = rig({ script: { model: '' } })

@@ -1983,6 +1983,10 @@ export class SessionManager {
         (e) => !((e.type === 'text_delta' || e.type === 'thinking_delta') && e.messageId === event.messageId && (e.parentToolUseId ?? null) === (event.parentToolUseId ?? null))
       )
     }
+    if (event.type === 'tool_result') {
+      // Decision 702: the result of a Codex command replaces the output streamed while it ran, so the log holds the output once.
+      live.events = live.events.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === event.toolUseId))
+    }
     live.events.push(event)
     this.safeEmit('session:event', { sessionId: live.summary.id, event })
   }
