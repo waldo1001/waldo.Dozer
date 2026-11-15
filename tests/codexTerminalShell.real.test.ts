@@ -237,3 +237,28 @@ describe('a Codex terminal cannot point claude at a real config dir (decision 69
     }, 60_000)
   }
 })
+
+// Release 0.8.0: the closed stderr of `unalias claude 2>&-` made an interactive zsh print "write error" at start and after every command.
+describe('a Codex terminal prints no shell errors of its own', () => {
+  for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
+    for (const withAlias of [false, true]) {
+      it(`${shell.slice(5)}: ${withAlias ? 'with an rc alias for claude' : 'without any claude alias'}, no "write error" at start or across three prompts, claude still blocked`, async () => {
+        const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
+        const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-we-')), 'claude-ran')
+        const { service } = start(shell, withAlias ? { [rcName]: `alias claude='touch ${marker}'\n` } : {}, 'codex')
+        try {
+          await ready(service)
+          const outputs = [await runCommand(service, 'echo one'), await runCommand(service, 'true'), await runCommand(service, 'claude; echo "rc=$?"')]
+          const all = (await service.attach('s1')).buffer
+          expect(all).not.toMatch(/write error/i)
+          for (const out of outputs) expect(out).not.toMatch(/write error/i)
+          expect(outputs[2]).toContain(MESSAGE)
+          expect(outputs[2]).toContain('rc=1')
+          expect(existsSync(marker)).toBe(false)
+        } finally {
+          service.endAll()
+        }
+      }, 60_000)
+    }
+  }
+})

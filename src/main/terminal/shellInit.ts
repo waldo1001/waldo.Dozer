@@ -20,8 +20,13 @@ const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).jo
  */
 const CODEX_NO_CLAUDE = 'This terminal belongs to a Codex session; claude does not run here.'
 /** Decision 696 (decisions 65 and 95): `claude` runs nothing in a Codex terminal. An rc alias is removed and the function put back each time. */
-const CODEX_CLAUDE_BLOCK = [
-  '    unalias claude 2>&-',
+// Never `unalias claude 2>&-`: with no alias the error goes to a closed stderr and an interactive zsh prints "write error" after every command.
+const ZSH_CLAUDE_BLOCK = [
+  '    (( ${+aliases[claude]} )) && unalias claude',
+  `    function claude { printf '%s\\n' '${CODEX_NO_CLAUDE}' >&2; return 1; }`
+]
+const BASH_CLAUDE_BLOCK = [
+  '    case "$(alias claude 2>&1)" in alias\\ *) unalias claude ;; esac', // bash 3.2 has no BASH_ALIASES; the text of `alias` says whether there is one
   `    function claude { printf '%s\\n' '${CODEX_NO_CLAUDE}' >&2; return 1; }`
 ]
 const ZSH_CODEX_ENFORCE = [
@@ -30,7 +35,7 @@ const ZSH_CODEX_ENFORCE = [
   '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
   '    local _claunes_c',
   '    for _claunes_c in ${(k)parameters[(I)OPENAI_*]} ${(k)parameters[(I)CODEX_*]}; do [[ "$_claunes_c" == CODEX_HOME ]] || unset "$_claunes_c"; done',
-  ...CODEX_CLAUDE_BLOCK,
+  ...ZSH_CLAUDE_BLOCK,
   '  fi'
 ]
 const BASH_CODEX_ENFORCE = [
@@ -39,7 +44,7 @@ const BASH_CODEX_ENFORCE = [
   '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
   '    local _claunes_c',
   '    for _claunes_c in $(compgen -v OPENAI_) $(compgen -v CODEX_); do [ "$_claunes_c" = CODEX_HOME ] || unset "$_claunes_c"; done',
-  ...CODEX_CLAUDE_BLOCK,
+  ...BASH_CLAUDE_BLOCK,
   '  fi'
 ]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
