@@ -5,10 +5,11 @@ import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from './labels'
-import { isCodexAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { CodexLoginSheet } from './CodexLoginSheet'
+import { CopilotLoginSheet } from './CopilotLoginSheet'
 import { LoginSheet } from './LoginSheet'
-import { CODEX_TYPE_HINT, PROVIDER_CHOICES } from './provider'
+import { CODEX_TYPE_HINT, COPILOT_TYPE_HINT, PROVIDER_CHOICES } from './provider'
 import './provider.css'
 
 /** The label, and the type when it creates an account (decision 645). Creates the account, or renames one. The login is a separate step (decision 17). */
@@ -55,6 +56,7 @@ function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Accou
             </label>
           ))}
           {provider === 'codex' ? <span className="hint">{CODEX_TYPE_HINT}</span> : null}
+          {provider === 'copilot' ? <span className="hint">{COPILOT_TYPE_HINT}</span> : null}
         </fieldset>
       )}
       {failure ? (
@@ -107,5 +109,6 @@ export function LoginHost(): React.JSX.Element | null {
   const { loginFor, accountById, closeLogin } = useShell()
   const account = accountById(loginFor)
   if (!account) return null
+  if (isCopilotAccount(account)) return <CopilotLoginSheet key={account.id} account={account} onClose={closeLogin} />
   return isCodexAccount(account) ? <CodexLoginSheet key={account.id} account={account} onClose={closeLogin} /> : <LoginSheet key={account.id} account={account} onClose={closeLogin} />
 }

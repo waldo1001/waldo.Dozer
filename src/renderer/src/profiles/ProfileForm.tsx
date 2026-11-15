@@ -169,7 +169,7 @@ export function ProfileForm({
     if (Object.keys(errors).length > 0 || saving) return
     setSaving(true)
     setFailure(null)
-    const body = profileSaveBody(values, codexForm ? codex : undefined)
+    const body = profileSaveBody(values, codexForm ? codex : undefined, providerOfForm)
     try {
       const saved = profile ? await api.profiles.update(profile.id, body) : await api.profiles.create(body)
       await refresh()
@@ -313,25 +313,27 @@ export function ProfileForm({
         </label>
       ) : null}
 
-      <div className="field">
-        <label className="label" htmlFor="default-model">
-          Default model
-        </label>
-        <ModelPicker
-          id="default-model"
-          style="default"
-          list={models}
-          value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()}
-          defaultHint={codexForm ? "Codex's own default model" : undefined}
-          onChange={(model) => {
-            set('defaultModel', model ?? '')
-            if (codexForm) setCodex((c) => ({ ...c, defaultEffort: null })) // the effort belongs to the model
-          }}
-        />
-        <span className="hint">
-          {codexForm ? "Default is Codex's own choice for this account. You can change the model of a running session from its header." : "Default is Claude Code's own choice. You can change the model of a running session from its header."}
-        </span>
-      </div>
+      {!hidden.includes('defaultModel') ? (
+        <div className="field">
+          <label className="label" htmlFor="default-model">
+            Default model
+          </label>
+          <ModelPicker
+            id="default-model"
+            style="default"
+            list={models}
+            value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()}
+            defaultHint={codexForm ? "Codex's own default model" : undefined}
+            onChange={(model) => {
+              set('defaultModel', model ?? '')
+              if (codexForm) setCodex((c) => ({ ...c, defaultEffort: null })) // the effort belongs to the model
+            }}
+          />
+          <span className="hint">
+            {codexForm ? "Default is Codex's own choice for this account. You can change the model of a running session from its header." : "Default is Claude Code's own choice. You can change the model of a running session from its header."}
+          </span>
+        </div>
+      ) : null}
 
       {codexForm ? (
         <>
@@ -354,7 +356,7 @@ export function ProfileForm({
             <span className="hint">{CODEX_MODE_OPTIONS.find((m) => m.value === codex.defaultCodexMode)?.hint}</span>
           </label>
         </>
-      ) : (
+      ) : !hidden.includes('defaultPermissionMode') ? (
         <label className="field">
           <span className="label">Default permission mode</span>
           <select value={values.defaultPermissionMode} onChange={(e) => set('defaultPermissionMode', e.target.value as PermissionMode)}>
@@ -366,7 +368,7 @@ export function ProfileForm({
           </select>
           {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
         </label>
-      )}
+      ) : null}
 
       {failure ? (
         <p className="form-error" role="alert">

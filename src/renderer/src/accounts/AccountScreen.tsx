@@ -14,7 +14,7 @@ import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
 import { accountCards, accountSubtitle, folderCard } from './provider'
 import { ProviderTag } from './ProviderTag'
-import { isCodexAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 
 const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
 
@@ -160,8 +160,8 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
   }
 
   // The live status may have been missed while the window was loading; ask once when an account is opened.
-  // A Codex account is never checked on a timer (P1), so opening its screen always asks (B11.4).
-  const codex = isCodexAccount(account)
+  // A Codex or Copilot account is never checked on a timer (P1, P8), so opening its screen always asks (B11.4, slice 70b B11.3).
+  const codex = isCodexAccount(account) || isCopilotAccount(account)
   useEffect(() => {
     setError(null)
     if (codex || !hasStatus) void check()

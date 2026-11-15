@@ -69,6 +69,13 @@ describe('preselectAccount (B13)', () => {
     expect(preselectAccount(mixed, [], FOLDER)).toBe('c1')
     expect(preselectAccount([makeAccount({ id: 'c1', label: 'Test-A', provider: 'codex' })], [], FOLDER, 'c1')).toBe('c1')
   })
+  it('skips a Copilot account: requested, recent or first by label; null when only Copilot accounts exist (slice 70b, B12.4)', () => {
+    const mixed = [makeAccount({ id: 'k1', label: 'Test-A', provider: 'copilot' }), makeAccount({ id: 'a1', label: 'Test-B' }), makeAccount({ id: 'a2', label: 'Test-C' })]
+    expect(preselectAccount(mixed, [], FOLDER, 'k1')).toBe('a1')
+    expect(preselectAccount(mixed, [summary('c', { accountId: 'k1' })], FOLDER)).toBe('a1')
+    expect(preselectAccount(mixed, [], FOLDER)).toBe('a1')
+    expect(preselectAccount([makeAccount({ id: 'k1', label: 'Test-A', provider: 'copilot' })], [], FOLDER, 'k1')).toBeNull()
+  })
   it('no chats gives the first by label; no accounts gives null', () => {
     expect(preselectAccount(accounts, [], FOLDER)).toBe('a2')
     expect(preselectAccount([], [], FOLDER, 'a1')).toBeNull()
@@ -89,6 +96,11 @@ describe('dialog and row texts (B13, B19)', () => {
     const withCodex = [...accounts, makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex', lastAuthState: 'needs_login' })]
     expect(dialogAccounts(withCodex, {}).find((o) => o.id === 'c1')).toEqual({ id: 'c1', text: 'Test-Codex · Codex', needsLogin: false, disabled: false })
     expect(dialogAccounts(withCodex, {}).every((o) => !o.disabled)).toBe(true)
+  })
+  it('a Copilot account is listed disabled, as "<label> · Copilot" (slice 70b, B12.4)', () => {
+    const withCopilot = [...accounts, makeAccount({ id: 'k1', label: 'Test-Copilot', provider: 'copilot', lastAuthState: 'needs_login' })]
+    expect(dialogAccounts(withCopilot, {}).find((o) => o.id === 'k1')).toEqual({ id: 'k1', text: 'Test-Copilot · Copilot', needsLogin: false, disabled: true })
+    expect(dialogAccounts(withCopilot, {}).filter((o) => o.id !== 'k1').every((o) => !o.disabled)).toBe(true)
   })
   it('names the account of a chat and the sub line "<account> · Chat"', () => {
     expect(chatAccountLabel(summary('c', { accountId: 'a1' }), accounts)).toBe('Test-B')

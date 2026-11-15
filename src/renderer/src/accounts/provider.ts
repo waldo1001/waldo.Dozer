@@ -1,5 +1,5 @@
 import type { Account, AccountProvider, AccountStatus, CodexMode, NewProfile, Profile } from '../../../shared/contracts'
-import { isCodexAccount } from '../../../shared/provider'
+import { COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import type { ProfileFormValues } from '../profiles/validation'
 import { profileRowLabel } from './labels'
 
@@ -8,25 +8,31 @@ import { profileRowLabel } from './labels'
 /** B9.3: the Type choices of the Add account sheet and the inline add of the profile form; Claude first. */
 export const PROVIDER_CHOICES: readonly { value: AccountProvider; text: string }[] = [
   { value: 'claude', text: 'Claude' },
-  { value: 'codex', text: 'Codex (ChatGPT)' }
+  { value: 'codex', text: 'Codex (ChatGPT)' },
+  { value: 'copilot', text: 'GitHub Copilot' }
 ]
 
 export const CODEX_TYPE_HINT = 'A ChatGPT login for Codex. It gets its own folder; your ChatGPT app is not touched.'
+
+/** Slice 70b, B9.2: under the radio group while GitHub Copilot is selected. */
+export const COPILOT_TYPE_HINT = 'A GitHub login for Copilot. It gets its own folder; your own Copilot CLI and gh login are not touched.'
 
 export type AccountCardKind = 'login' | 'usage' | 'folder' | 'extensions' | 'profiles' | 'delete'
 
 /** B11.2, P3: a Codex account shows only what works today; a Claude account keeps its six cards in today's order. */
 export function accountCards(account: Pick<Account, 'provider'>): AccountCardKind[] {
-  return isCodexAccount(account) ? ['login', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'folder', 'extensions', 'profiles', 'delete']
+  return isCodexAccount(account) || isCopilotAccount(account) ? ['login', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'folder', 'extensions', 'profiles', 'delete']
 }
 
 /** B11.1: the line under the label of the account screen. */
 export function accountSubtitle(account: Pick<Account, 'provider'>): string {
+  if (isCopilotAccount(account)) return 'Account · one GitHub login for Copilot, shared by the profiles that use it'
   return isCodexAccount(account) ? 'Account · one ChatGPT login for Codex, shared by the profiles that use it' : 'Account · one Claude login, shared by the profiles that use it'
 }
 
 /** B11.3: the row label and the note of the Folder card. The Claude note is the text the screen always had. */
 export function folderCard(account: Pick<Account, 'provider'>): { label: string; note: string } {
+  if (isCopilotAccount(account)) return { label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Claunes writes nothing into it.' }
   if (isCodexAccount(account)) return { label: 'Codex folder', note: 'Holds the login, the history and the pictures Codex writes. Claunes writes nothing into it.' }
   return {
     label: 'Config folder',
@@ -36,24 +42,28 @@ export function folderCard(account: Pick<Account, 'provider'>): { label: string;
 
 /** B13.3: an account in a dropdown. */
 export function accountOptionText(account: Pick<Account, 'label' | 'provider'>): string {
+  if (isCopilotAccount(account)) return `${account.label} · ${COPILOT_TAG}`
   return isCodexAccount(account) ? `${account.label} · Codex` : account.label
 }
 
-export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled'
+export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled' | 'defaultModel' | 'defaultPermissionMode'
 
 /** Slice 68c (B12.6): the fields of the profile form a Codex account has no use for; the model, effort and mode fields show Codex's own choices. */
 export function hiddenProfileFields(provider: AccountProvider): readonly HiddenProfileField[] {
+  if (provider === 'copilot') return ['telemetryEnabled', 'chromeEnabled', 'defaultModel', 'defaultPermissionMode']
   return provider === 'codex' ? ['telemetryEnabled', 'chromeEnabled'] : []
 }
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
 export function providerMoveNote(saved: AccountProvider, selected: AccountProvider, editing: boolean): string | null {
   if (!editing || saved === selected) return null
-  return `Default model and mode were reset: this account uses ${selected === 'codex' ? 'Codex' : 'Claude'}.`
+  return `Default model and mode were reset: this account uses ${selected === 'codex' ? 'Codex' : selected === 'copilot' ? 'Copilot' : 'Claude'}.`
 }
 
 /** B12.3: the option of a profile in the New session dialog. Slice 68c (B12.1): a profile on a Codex account can be chosen too; main reports a Codex login that is gone when the first message runs. */
 export function sessionOption(profile: Pick<Profile, 'name'>, account: Account | undefined, status: AccountStatus | null | undefined): { text: string; disabled: boolean } {
+  // Slice 70b (B12.3, P6): a Copilot profile is listed but cannot start until the Sessions spec; main refuses with the same text.
+  if (isCopilotAccount(account)) return { text: profileRowLabel(profile, account, status), disabled: true }
   const codex = isCodexAccount(account)
   const needsLogin = !codex && account !== undefined && (status?.state ?? account.lastAuthState) === 'needs_login'
   return { text: `${profileRowLabel(profile, account, status)}${needsLogin ? ' (needs login)' : ''}`, disabled: false }
@@ -88,7 +98,7 @@ export function formModelsRequest(accountId: string | null, editingId: string | 
 }
 
 /** The body the profile form sends: today's values as they are (slice 68c: a Codex account also sends its effort and mode). */
-export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults): NewProfile {
+export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults, provider: AccountProvider = 'claude'): NewProfile {
   const body: NewProfile = {
     name: values.name.trim(),
     color: values.color,
@@ -101,6 +111,8 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
     defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
     defaultPermissionMode: values.defaultPermissionMode
   }
+  // Slice 70b (B13.3): Copilot has no defaults yet; main keeps null / 'default' too.
+  if (provider === 'copilot') return { ...body, defaultModel: null, defaultPermissionMode: 'default' }
   // Slice 68c: only a profile on a Codex account sends the Codex defaults; main clears them when a profile moves back to Claude.
   return codex === undefined ? body : { ...body, defaultEffort: codex.defaultEffort, defaultCodexMode: codex.defaultCodexMode }
 }

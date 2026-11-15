@@ -1,6 +1,6 @@
 import { isChatPath } from '../../../shared/chat'
 import type { Account, AccountId, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
-import { CODEX_TAG, isCodexAccount } from '../../../shared/provider'
+import { CODEX_TAG, COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { authStateOf, type SessionFilter } from '../shell/store'
 import { sessionAccountId } from '../spaces/sessionFilter'
 
@@ -48,9 +48,12 @@ const byLabel = (a: Pick<Account, 'label' | 'id'>, b: Pick<Account, 'label' | 'i
 
 const liveAccounts = (accounts: readonly Account[]): Account[] => accounts.filter((a) => a.deletedAt === null).sort(byLabel)
 
+/** Slice 70b (B12.4): the accounts a chat can start on; a Copilot account has no chats until the Sessions spec. */
+const chatAccounts = (accounts: readonly Account[]): Account[] => liveAccounts(accounts).filter((a) => !isCopilotAccount(a))
+
 /** B13: the requested account when live, else the account of the newest chat (by `startedAt`) when live, else the first by label; null with no account. */
 export function preselectAccount(accounts: readonly Account[], summaries: readonly SessionSummary[], chatFolder: string, requested?: AccountId): AccountId | null {
-  const live = liveAccounts(accounts) // slice 68c (B12.1): a Codex account runs a chat now, so it may be preselected, requested or remembered
+  const live = chatAccounts(accounts) // slice 70b: never a Copilot account; slice 68c (B12.1): a Codex account runs a chat now, so it may be preselected, requested or remembered
   if (requested !== undefined && live.some((a) => a.id === requested)) return requested
   const newest = summaries
     .filter((s) => isChatPath(s.projectPath, chatFolder))
@@ -64,13 +67,14 @@ export interface DialogAccount {
   id: AccountId
   text: string
   needsLogin: boolean
-  /** Slice 66 (P11) kept as a field; slice 68c (B12.1): never true now, a Codex account can be chosen. */
+  /** Slice 66 (P11) kept as a field; slice 68c (B12.1): a Codex account can be chosen; slice 70b (B12.4): true for a Copilot account, which has no chats yet. */
   disabled: boolean
 }
 
 /** B13, P16: the options of the account select; the login state is the live status, else the stored one (`NewSessionDialog` rule). */
 export function dialogAccounts(accounts: readonly Account[], authByAccount: Record<AccountId, AccountStatus>): DialogAccount[] {
   return liveAccounts(accounts).map((a) => {
+    if (isCopilotAccount(a)) return { id: a.id, text: `${a.label} · ${COPILOT_TAG}`, needsLogin: false, disabled: true }
     if (isCodexAccount(a)) return { id: a.id, text: `${a.label} · ${CODEX_TAG}`, needsLogin: false, disabled: false }
     const needsLogin = authStateOf(a, authByAccount) === 'needs_login'
     return { id: a.id, text: needsLogin ? `${a.label} (needs login)` : a.label, needsLogin, disabled: false }

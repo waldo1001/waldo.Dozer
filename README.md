@@ -534,6 +534,8 @@ secret-free runtime arguments) and `client.ts` (the one place that imports the S
 `scripts/release.sh` start the bundled runtime on scratch folders with `scripts/check-copilot-runtime.mjs` (the runtime has no `--version`).
 Verified Copilot facts: `docs/COPILOT-FACTS.md`; the cut of the series: `docs/COPILOT-ROADMAP.md`.
 
+Copilot accounts (slice 70): Add account offers `GitHub Copilot`. Log in opens the sign-in page of github.com in your browser, or `Use a code instead` shows a device code to enter at github.com/login/device; the sheet then shows the GitHub login (`@login`) to confirm. The login lives in the account's own folder `accounts/<id>/copilot`; your own `~/.copilot`, `~/.config/gh` and the keychain are never used. A Copilot account is listed in the sidebar with a muted `Copilot` tag; profiles on it and its New session and New chat rows are listed but disabled until Copilot sessions exist. Try it with a scratch home and `CLAUNES_FAKE_COPILOT=1` (login `test-copilot`, device code `FAKE-0000`).
+
 Probe (slice 69b, `scripts/probe-copilot.ts`): `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
 `S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs "$S"` (default mode, no login, no prompt) or, from a normal Terminal by waldo
 only, `node out/probe/copilot.cjs --live "$S"` (signs a scratch home in, runs a few turns, signs out; output also in `$S/probe-copilot-live.txt`).

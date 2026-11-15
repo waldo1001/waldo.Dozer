@@ -1,5 +1,5 @@
 import type { Account, AccountStatus } from '../../../shared/contracts'
-import { isCodexAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { accountSummary } from './summary'
 
 function formatChecked(iso: string | null | undefined): string {
@@ -22,6 +22,7 @@ export interface AccountCardProps {
 export function AccountCard({ account, status, checking, error, onLogin, onLogout, onCheck, loggingOut }: AccountCardProps): React.JSX.Element {
   const summary = accountSummary(status)
   const loggedIn = status?.state === 'logged_in'
+  const copilot = isCopilotAccount(account)
   const checkedAt = status?.checkedAt ?? account.lastAuthCheckedAt
   return (
     <section className="card" aria-label="Login">
@@ -45,15 +46,15 @@ export function AccountCard({ account, status, checking, error, onLogin, onLogou
 
       {summary.kind === 'details' ? (
         <dl className="facts">
-          <dt>Email</dt>
-          <dd>{summary.email ?? <span className="muted">Not reported</span>}</dd>
-          {summary.organization !== null || !isCodexAccount(account) ? (
+          <dt>{copilot ? 'GitHub login' : 'Email'}</dt>
+          <dd>{copilot ? (summary.email ? `@${summary.email}` : <span className="muted">Not reported</span>) : (summary.email ?? <span className="muted">Not reported</span>)}</dd>
+          {!copilot && (summary.organization !== null || !isCodexAccount(account)) ? (
             <>
               <dt>Organization</dt>
               <dd>{summary.organization ?? <span className="muted">Not reported</span>}</dd>
             </>
           ) : null}
-          {summary.subscription ? (
+          {summary.subscription && !copilot ? (
             <>
               <dt>Subscription</dt>
               <dd>{summary.subscription}</dd>

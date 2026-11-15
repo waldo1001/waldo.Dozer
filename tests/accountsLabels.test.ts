@@ -20,6 +20,8 @@ describe('profileRowLabel: "Profile · account label · plan" (decision 62)', ()
     const codex = makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex' })
     expect(profileRowLabel(makeProfile({ name: 'Name' }), codex, status({ subscriptionType: 'go' }))).toBe('Name · Test-Codex · Codex · Go')
     expect(profileRowLabel(makeProfile({ name: 'Name' }), codex, null)).toBe('Name · Test-Codex · Codex')
+    const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', provider: 'copilot' })
+    expect(profileRowLabel(makeProfile({ name: 'Name' }), copilot, null)).toBe('Name · Test-Copilot · Copilot')
     expect(profileRowLabel(makeProfile({ name: 'Name' }), makeAccount({ label: 'Test-Claude', provider: 'claude' }), status({ subscriptionType: 'go' }))).toBe('Name · Test-Claude · Go')
   })
   it('says so when the profile has no live account', () => {

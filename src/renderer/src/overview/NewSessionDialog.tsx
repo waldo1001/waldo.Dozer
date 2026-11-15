@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile } from '../accounts/labels'
 import { sessionOption } from '../accounts/provider'
+import { COPILOT_SESSIONS_NOT_YET } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
@@ -111,6 +112,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
             })}
           </select>
         </label>
+        {live.some((p) => optionOf(p).disabled) ? <p className="muted small">{COPILOT_SESSIONS_NOT_YET}</p> : null}
         <div className="ns-field">
           <span>Project folder</span>
           <div className="ns-path">
