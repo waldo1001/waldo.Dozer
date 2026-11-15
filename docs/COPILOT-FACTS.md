@@ -1,0 +1,349 @@
+# Verified facts: GitHub Copilot (SDK 1.0.34, runtime 1.0.112)
+
+The Copilot counterpart of `docs/SDK-FACTS.md` and `docs/CODEX-FACTS.md` (slice 69). Never build on memory of Copilot: build on a line
+here, or add a probe check first. Everything was gathered on 2026-11-15 by the spec session of slice 69; slice 69b's probe appends its
+results at the end. When the pin changes, rerun `scripts/probe-copilot.ts` (default mode) and re-read what a slice relies on.
+
+## Checked by the spec session itself (2026-11-15)
+
+- [npm] `@github/copilot-sdk-darwin-arm64@1.0.34` holds `prebuilds/darwin-arm64/{copilot-runtime, runtime.node, libOneAuthInterop.dylib,
+  libmsalruntime_arm64.dylib, msal-node-runtime.node}` plus licence files of three bundled libraries (`OneAuthInterop`, `QuickJS`,
+  `rquickjs`). No `LICENSE.md` of GitHub's own.
+- [observed] `copilot-runtime --version` answers `copilot-runtime: unsupported argument '--version'` and `--help` prints nothing usable,
+  run with `env -i` on scratch `HOME`, `COPILOT_HOME`, `COPILOT_CACHE_HOME`: the runtime is a server only, so a version is read with
+  `getStatus()` over the protocol. The scratch `HOME` stayed empty.
+- [npm] `@github/copilot-sdk@1.0.34` `package.json`: `"type": "module"`, `main` `./dist/cjs/index.js`, `exports["."]` has `import` and
+  `require` entries (CJS build in `dist/cjs`), `engines.node` `^20.19.0 || >=22.12.0`, `copilotCliVersion` `1.0.112`, optional
+  dependencies `@github/copilot-sdk-<platform>@1.0.34`.
+- [npm] `dist/generated/rpc.js`: login runs on a session: `session.accounts.login.begin`, `session.accounts.login.advance`,
+  `session.accounts.login.cancel`; server level `account.login` (takes a token), `account.logout`, `account.getCurrentAuth`,
+  `account.getAllUsers`, `account.getQuota`, `models.list`, `ping`.
+- [npm] `rpc.d.ts`: `AuthLoginBeginRequest { kind: 'githubDotCom' | 'proxima' | 'entra', method?: 'web' | 'device-code', mode?, accountId? }`
+  answers `{ flowId, ... first step }`; `AuthLoginAdvanceRequest { flowId, input? }`; a step is one of `open-url { url }`,
+  `device-code { userCode, verificationUri, expiresIn, interval }` (the runtime polls inside one `advance` call), `input-required { prompt }`,
+  `awaiting`, `needs-interaction`, `completed { result }`, `error { message }`. `result.status` is `completed`, `needs-plaintext-consent`
+  ("Persistence needs explicit consent to store the token in plaintext"), `needs-account-selection` or `declined`; "advance with the
+  user's decision to continue". The exact `input` that gives consent is [not verified]: probe L-1.
+- [strings] `runtime.node` holds the names `COPILOT_CACHE_HOME`, `COPILOT_DISABLE_KEYTAR`, `COPILOT_DISABLE_LOGIN_SHELL_ENV`,
+  `COPILOT_TELEMETRY_DISABLED` and `sync-session`. A string shows the name is read, not what it does.
+
+## Research (2026-11-15, a research session of the spec session)
+
+Every fact carries its source:
+
+- **[npm]** read from a tarball fetched with `npm pack` into an empty `mktemp -d` folder (file and line named).
+- **[help]** output of the platform binary `copilot` 1.0.112, run only as `--version`, `--help`, `help <topic>` and `<cmd> --help`
+  under `env -i HOME=<tmp> XDG_CONFIG_HOME=<tmp> XDG_STATE_HOME=<tmp> XDG_CACHE_HOME=<tmp> COPILOT_HOME=<tmp> PATH=/usr/bin:/bin TERM=dumb`.
+  No token in the env, no login, no server mode.
+- **[strings]** `strings` of the native `runtime.node` (in `@github/copilot-sdk-darwin-arm64@1.0.34`); shows a string exists, not how it is used.
+- **[repo]** `github/copilot-sdk` (MIT, default branch, pushed 2026-11-14), read with `gh api`.
+- **[docs]** docs.github.com, read with WebFetch / WebSearch.
+- **[inferred]** concluded, not stated. **[not verified]** could not be read or run.
+
+Quoted help text that contains em dashes is reproduced with a plain hyphen.
+
+Tarball paths below are relative to the package root (`package/`).
+
+## 1. Packaging
+
+### @github/copilot 1.0.112 (launcher)
+- [npm] Files: `LICENSE.md` (2,955 B), `README.md` (8,633), `npm-loader.js` (2,118), `package.json` (1,156). `package.json` L8 `"license": "SEE LICENSE IN LICENSE.md"`,
+  L19-21 `bin.copilot = npm-loader.js`, L22-24 dependency `detect-libc ^2.1.2`, L32-41 optionalDependencies on 8 platform packages
+  (`@github/copilot-darwin-arm64` etc., all `1.0.112`), L30 `buildMetadata.gitCommit "24d885babba"`.
+- [npm] `npm-loader.js` L7: resolves `@github/copilot-${platform}-${arch}` and `spawn`s it with `stdio: "inherit"`, forwarding SIGINT/SIGTERM/SIGHUP/SIGQUIT.
+  So the npm launcher needs Node only to start the native binary (no `engines` field in the launcher `package.json`).
+
+### @github/copilot-darwin-arm64 1.0.112
+- [npm] Files: `copilot` (202,081,472 B, `Mach-O 64-bit executable arm64`), `LICENSE.md` (2,955, identical to the launcher's),
+  `QuickJS.LICENSE.txt` (1,211), `rquickjs.LICENSE.txt` (1,111), `README.md` (383), `package.json` (719; `os: [darwin]`, `cpu: [arm64]`,
+  `exports "." -> ./copilot`).
+- [npm] `README.md`: "This package contains the native executable, which carries the JavaScript bundle and the platform-specific native
+  addons as an embedded asset." It is a single native binary, not node + js; no Node needed at run time.
+- [observed] `codesign -dv`: `Identifier=copilot`, `TeamIdentifier=VEKTX9H2N7`, hardened runtime (`flags=0x10000(runtime)`), timestamp 14 Nov 2026.
+- [observed] Even `--version`/`--help` extract the embedded asset (about 252 MB: `cli-main.js`, `index.js`, `app.js`, `sea-loader.js`,
+  tree-sitter wasm, `prebuilds/` with `cli-native.node`, `copilot-runtime`, `libOneAuthInterop.dylib`, `libmsalruntime_arm64.dylib`,
+  `msal-node-runtime.node`, ripgrep, tgrep, `builtin-skills/`, `definitions/*.agent.yaml`, `plugins/`, `webview/`, `pvrecorder/`, `voice-*.js`)
+  into `$HOME/Library/Caches/copilot/pkg/darwin-arm64/1.0.112/` (XDG_CACHE_HOME was set and ignored on macOS). Nothing was written to
+  `COPILOT_HOME` by `--help`.
+- [help] `copilot help environment`: `COPILOT_CACHE_HOME` "directory for cached data that can be deleted and re-created, such as downloaded
+  CLI versions. Not affected by COPILOT_HOME. Defaults to `~/Library/Caches/copilot` on macOS".
+
+### @github/copilot-sdk 1.0.34 and its platform package
+- [npm] `package.json` L76 `"license": "MIT"`, L71-76 deps pinned exactly: `koffi 3.3.6`, `lossless-json 4.3.3`, `vscode-jsonrpc 10.0.0`,
+  `zod 4.6.7`; L112-114 `engines.node "^20.19.0 || >=22.12.0"`; L9 `copilotCliVersion "1.0.112"`; L121-125 `copilotRuntime.sourceSha
+  24d885babba9...` (same commit as the CLI); L126-135 optionalDependencies `@github/copilot-sdk-<platform>@1.0.34`;
+  L5 repository `github/copilot-agent-runtime` (`src/sdk/nodejs`).
+- [npm] `dist/cliVersion.js`: `COPILOT_CLI_VERSION = "1.0.112"`, `COPILOT_CLI_USE_NPM_PACKAGE = false`. `dist/sdkProtocolVersion.js`: `SDK_PROTOCOL_VERSION = 3`.
+- [npm] The SDK does NOT depend on `@github/copilot`. It ships its own runtime in `@github/copilot-sdk-darwin-arm64@1.0.34`
+  (`license: MIT` in its `package.json`, unpacked 192,901,645 B): `prebuilds/darwin-arm64/copilot-runtime` (470,080 B wrapper, signed
+  `TeamIdentifier=VEKTX9H2N7`), `runtime.node` (131,859,104), `libOneAuthInterop.dylib`, `libmsalruntime_arm64.dylib`, `msal-node-runtime.node`,
+  plus `builtin-skills/`, `definitions/`, `plugins/browser-use`, `plugins/computer-use/computer-use-mcp` and a `Copilot Computer Use.app`,
+  `ripgrep/`, `tgrep/`, `schemas/{api,session-events,lifecycle-diagnostics}.schema.json`. No `LICENSE.md` file is in this package.
+- [npm] `dist/runtimeArtifacts.js` L202-221: resolves `@github/copilot-sdk-${platform}` and returns `prebuilds/<platform>/copilot-runtime`
+  (needs `runtime.node` beside it). The cache copy into `~/Library/Caches/github-copilot-sdk/runtime` (L112-114) is only used when
+  `COPILOT_CLI_USE_NPM_PACKAGE` is true (false here).
+- [npm] `dist/ffiRuntimeHost.js` L2 `import koffi from "koffi"`; it is imported dynamically only for the in-process transport
+  (`dist/client.js` around L3330 `await import("./ffiRuntimeHost.js")`). Stdio mode does not load koffi.
+- [inferred] In a packaged Electron app the `copilot-runtime` + `runtime.node` must be outside the asar (asarUnpack) so they can be spawned.
+
+### Licence (LICENSE.md, identical in launcher and platform package)
+- [npm] Section 1: "GitHub also grants you the right to reproduce and redistribute unmodified copies of the Software as part of an application or service."
+- [npm] Section 2 conditions, quoted: "The Software is distributed only in unmodified form; The Software is redistributed solely as part of an
+  application or service that provides material functionality beyond the Software itself; The Software is not distributed on a standalone
+  basis or as a primary product; You include a copy of this License and retain all applicable copyright, trademark, and attribution notices;
+  and Your application or service is licensed independently of the Software." and "Nothing in this License restricts your choice of license
+  for your application or service, including distribution under an open source license."
+- [npm] Section 3: no modification, no derivative works, no removing notices, no use of GitHub trademarks "except as necessary to identify the Software".
+- [npm] Section 8: use "may require access to GitHub services and is subject to the applicable GitHub Terms of Service and GitHub Copilot terms".
+- Conclusion: bundling the unmodified binary inside Claunes (an app with material extra functionality, its own licence) is allowed, if
+  `LICENSE.md` ships with it. [inferred] The SDK's platform package declares MIT but carries the same runtime; treat the runtime as covered by
+  the CLI licence above (ship its `LICENSE.md`) to be safe. **Open question** for waldo.
+
+## 2. How the SDK talks to the CLI; ACP
+
+- [npm] Transport options (`dist/types.d.ts` L114-245, `RuntimeConnection`): `forStdio({path,args,env})` (default), `forTcp({port,connectionToken,path,args,env})`,
+  `forUri(url,{connectionToken})` (connect to a running server, SDK spawns nothing), `forInProcess()` (experimental, FFI over koffi; "`env` and
+  `workingDirectory` are unsupported").
+- [npm] Spawn (`dist/client.js` L3118-3175): args `[...conn.args, "--headless", "--no-auto-update"]`, then `--log-level <l>` if set, `--stdio`
+  (stdio) or `--port <n>` (tcp, `0`=auto; SDK parses "listening on port N" from stdout), `--auth-token-env COPILOT_SDK_AUTH_TOKEN` when
+  `gitHubToken` is set, `--no-auto-login` when `useLoggedInUser` is false, `--session-idle-timeout <s>` when > 0. `spawn(path, args, {cwd, env})`;
+  a `.js` path is run with Node instead.
+- [npm] Path resolution (`dist/client.js` L703-707, L3120, L3148-3162): `conn.path` ?? `env.COPILOT_CLI_PATH` ?? bundled `copilot-runtime`.
+  README (repo) "The SDKs do not look up `copilot` on your PATH." `--headless` and `--stdio` are not shown in `copilot --help` (hidden flags) [help].
+- [npm] Protocol: `vscode-jsonrpc` `StreamMessageReader`/`StreamMessageWriter` (Content-Length framed JSON-RPC 2.0) over the child's
+  stdout/stdin (`dist/client.js` L17-21, L3434-3440). Handshake `connect` carries the optional token and checks protocol version 3 (`client.d.ts` L370-375).
+- [npm] Environment (`dist/client.js` L3052-3114, `buildRuntimeEnv`): starts from `conn.env ?? options.env ?? process.env` (replaces, not merges),
+  deletes `NODE_DEBUG`; sets `COPILOT_SDK_AUTH_TOKEN` (gitHubToken), `COPILOT_CONNECTION_TOKEN` (tcp), `COPILOT_HOME` (= `baseDirectory`),
+  `COPILOT_DISABLE_KEYTAR=1` only in `mode: "empty"`, `COPILOT_RUNTIME_PROCESS_FILE_LOGGING=1` when not empty mode, OTel vars when `telemetry` set.
+  Secrets therefore travel in env, not argv (fits decision 80); MCP servers travel in the `session.create` JSON-RPC body (`client.js` L1750, `toWireMcpServers` L297).
+- [npm] `mode: "copilot-cli"` (default) = CLI-equivalent ambient features; `"empty"` disables optional features and requires `baseDirectory` or `sessionFs`
+  plus `availableTools` per session (`types.d.ts` L234-246, `client.js` L723-733).
+- [help] `--acp` "Start as Agent Client Protocol server". `copilot help acp`: editors (Zed, JetBrains) run `copilot --acp` over stdio; "It uses the
+  same sign-in as Copilot CLI in a terminal"; optional `_meta["github.com/copilot"].events` subscription delivers runtime events as
+  `github.com/copilot/sessionEvent` notifications (`assistant.turn_start`, `assistant.idle`, `session.idle`).
+- [docs] https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server : ACP is "public preview", `--acp` with `--stdio` or `--port`, stdio default.
+- [docs/issue, not verified on 1.0.112] github/copilot-cli#845 (against 0.0.372) reported `--acp` auto-approving tools without `session/request_permission`.
+
+## 3. SDK surface (dist/*.d.ts)
+
+### CopilotClient options (`types.d.ts` L292-475)
+`entra`, `connection`, `mode`, `workingDirectory`, `baseDirectory` (sets COPILOT_HOME), `builtinPluginDirectories`, `extensionLaunchProvider`,
+`network` (proxy callbacks), `installationConfirmationHandler`, `logLevel` ("none"|"error"|"warning"|"info"|"debug"|"all"), `env`, `gitHubToken`,
+`useLoggedInUser` (default true, false when gitHubToken given; false also ignores COPILOT_GITHUB_TOKEN/GH_TOKEN/GITHUB_TOKEN), `onListModels`,
+`telemetry` (OTel), `onGetTraceContext`, `sessionFs`, `requestHandler`, `onGitHubTelemetry`, `sessionIdleTimeoutSeconds`, `clientInfo`
+(`applicationName`, `applicationVersion`, ...). There is no `cliPath`/`cliArgs`/`autoStart` in 1.0.34: path/args live on `RuntimeConnection`;
+`start()` is called automatically on first create/resume (`client.d.ts` L151).
+
+### CopilotClient methods (`client.d.ts`)
+`start`, `stop` (returns Error[]; session data kept), `forceStop`, `createSession(SessionConfig)`, `resumeSession(id, ResumeSessionConfig)`,
+`ping`, `getStatus` -> `{version, protocolVersion, hostDiagnostics?}`, `getAuthStatus` -> `{isAuthenticated, authType?: "user"|"env"|"gh-cli"|"hmac"|"api-key"|"token", host?, login?, statusMessage?}`,
+`listModels` (cached), `getLastSessionId`, `deleteSession` (permanent), `listSessions(filter?)` -> `SessionMetadata {sessionId, startTime, modifiedTime, summary?, isRemote, context?, clientName?, lastClientName?}`,
+`getSessionMetadata`, `get/setForegroundSessionId` (TUI+server `--ui-server` only), `onLifecycle` (`session.created|deleted|updated|foreground|background`),
+`startAhpHost` (experimental), `rpc` (typed access to all 709 server/session JSON-RPC methods in `generated/rpc.js`), `decisions` (experimental).
+
+### SessionConfig (`types.d.ts` L2424-3204)
+`model`, `reasoningEffort` (string), `reasoningSummary`, `contextTier` ("default"|"long_context"), `allowedModels`, `clientName`,
+`systemMessage` (append | replace | customize with per-section overrides, sections L1069), `tools` (`defineTool`, zod or JSON schema), `availableTools`,
+`excludedTools`, `commands` (CommandDefinition: app-defined slash commands), `toolSearch`, `imageGeneration`, `provider`/`providers`/`models` (BYOK:
+openai, anthropic, azure_openai, ollama, lm_studio, foundry_local, llama_cpp), `onPermissionRequest`, `onUserInputRequest` (ask_user),
+`onElicitationRequest`, `onExitPlanModeRequest`, `onAutoModeSwitchRequest`, `onShellAuthenticationRequest`, `onMcpAuthRequest`, `hooks`
+(preToolUse, preMcpToolCall, postToolUse, postToolUseFailure, userPromptSubmitted/Transformed, sessionStart/End, errorOccurred, agentStop,
+subagentStart/Stop), `workingDirectory`, `additionalDirectories`, `streaming` (default false; true gives `assistant.message_delta` and
+`assistant.reasoning_delta`), `includeSubAgentStreamingEvents`, `mcpServers`, `customAgents`, `defaultAgent`, `agent`, `skillDirectories`,
+`skillProvider`, `agentDirectories`, `hookDirectories`, `pluginDirectories`, `instructionDirectories`, `disabledSkills`, `disabledMcpServers`,
+`sandboxConfig`, `infiniteSessions {enabled=true, backgroundCompactionThreshold=0.80, bufferExhaustionThreshold=0.95}`, `memory`,
+`gitHubToken` / `gitHubTokenProvider` (per-session identity: "This enables multitenancy - different sessions can have different GitHub
+identities", L2971-2981), `permissionMode` ("manual"|"assisted"|"allow-all"), `configDirectory`, `enableConfigDiscovery` (default false),
+`skipCustomInstructions`, `sessionLimits`, `autopilot`, `onEvent`, `featureFlags`, `sessionId`, `name`, `trustWorkingDirectory` ("session"|"user"),
+`cloud`. Resume adds `allowTranscriptRecovery`, `suppressResumeEvent`, `continuePendingWork`, `openCanvases`.
+
+### CopilotSession (`session.d.ts`)
+`send(prompt | MessageOptions)` -> messageId, `sendAndWait(..., timeout)`, `on(handler)`, `getEvents()`, `getRawEvents()`, `disconnect()` (keeps disk
+state), `abort()`, `setModel(model, {reasoningEffort, reasoningSummary, contextTier, ...})`, `setAutoTier`, `setFusionTier`, `setTools`, `log`,
+`setSessionCreationHandler`, `rpc` (session RPC: `session.mode.get/set`, `session.permissions.*`, `session.commands.list/execute/invoke`,
+`session.agent.list/select`, `session.history.compact/rewind/truncate`, `session.mcp.list/enable/disable/listTools`, `session.name.get/set`,
+`session.model.list/switchTo/setReasoningEffort`, `session.quota.get/refresh`, `session.usage.getMetrics`, ...; full list in `generated/rpc.js`).
+`MessageOptions` (`types.d.ts` L3505-3595): `prompt`, `attachments` (file | directory | selection | blob{data base64, mimeType} | extension context),
+`mode` ("enqueue" default | "immediate" steering), `agentMode` ("interactive"|"plan"|"autopilot"|"shell"), `displayPrompt`, `clientTurnId`, `responseSchema`.
+
+### Models (`types.d.ts` L3733-3797)
+`ModelInfo {id, name, provider?, capabilities {supports {vision, reasoningEffort}, limits {max_prompt_tokens?, max_output_tokens?, max_context_window_tokens,
+vision? {supported_media_types, max_prompt_images, max_prompt_image_size}}}, policy? {state, terms}, billing? {multiplier?, tokenPrices?},
+supportedReasoningEfforts?, defaultReasoningEffort?}`. [help] `--reasoning-effort` values: none, minimal, low, medium, high, xhigh, max ("supported
+levels depend on the model"). Concrete model ids: [not verified] (needs a login); help examples mention `gpt-5.6-sol`, `auto`, `fusion`.
+
+### Session events (from `schemas/session-events.schema.json` in the platform package; `generated/session-events.d.ts`)
+Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key types (ephemeral = not written to events.jsonl):
+- conversation: `user.message` (content, attachments, source, agentMode, clientTurnId), `assistant.turn_start` (turnId, model, agentMode),
+  `assistant.message_start`*, `assistant.message_delta`* (messageId, deltaContent, parentToolCallId), `assistant.message` (messageId, model,
+  content, toolRequests, reasoningText, outputTokens), `assistant.reasoning_delta`* (reasoningId, deltaContent), `assistant.reasoning`
+  (reasoningId, content), `assistant.intent`*, `assistant.turn_end`, `assistant.idle`* (aborted), `session.idle`* (aborted, mode), `abort` (reason).
+- tools: `tool.execution_start` (toolCallId, toolName, toolTitle, readOnly, arguments, shellToolInfo, mcpServerName, mcpToolName),
+  `tool.execution_progress`*, `tool.execution_partial_result`*, `tool.shell_output`*, `tool.execution_complete` (toolCallId, success, result, error),
+  `tool.user_requested`, `external_tool.requested/completed`.
+- approvals/questions: `permission.requested` (requestId, permissionRequest, promptRequest, permissionMode, agentMode, riskAssessment),
+  `permission.completed` (result, decisionSource), `user_input.requested`* (question, choices, allowFreeform) / `.completed`*,
+  `elicitation.requested`* / `.completed`*, `exit_plan_mode.requested`* (summary, planContent, actions, recommendedAction) / `.completed`*,
+  `auto_mode_switch.requested`*, `session_limits_exhausted.requested`*.
+- session: `session.start` (sessionId, copilotVersion, selectedModel, reasoningEffort), `session.resume`, `session.error` (errorType, errorCode,
+  message, statusCode), `session.warning`, `session.info`, `session.title_changed`* (title), `session.mode_changed` (previousMode, newMode),
+  `session.permissions_changed`, `session.model_change`, `session.plan_changed`, `session.todos_changed`*, `session.context_changed` (cwd, branch,
+  repository), `session.task_complete`, `session.shutdown` (totalPremiumRequests, totalNanoAiu, modelMetrics, codeChanges), `session.handoff`.
+- compaction/context: `session.compaction_start`, `session.compaction_complete` (pre/postCompactionTokens), `session.truncation`,
+  `session.usage_info`* (tokenLimit, currentTokens, systemTokens, conversationTokens, toolDefinitionsTokens), `session.context_cleared`,
+  `session.snapshot_rewind`*.
+- usage: `assistant.usage`* (model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, cost, aiCreditsStatus),
+  `session.usage_checkpoint` (totalNanoAiu, totalPremiumRequests), `session.usage_record`, `session.quota_observation`* (experimental, provider
+  quota state).
+- subagents: `subagent.started` (toolCallId, agentName, model), `subagent.completed` (totalToolCalls, totalTokens, durationMs), `subagent.failed`,
+  `subagent.selected`, `subagent.deselected`, `subagent.configured`.
+- skills/MCP/hooks: `skill.invoked`, `session.skills_loaded`*, `session.mcp_servers_loaded`*, `session.mcp_server_status_changed`*,
+  `mcp.oauth_required`*, `hook.start`, `hook.end`, `commands.changed`*, `command.execute`*, `session.custom_agents_updated`*.
+- also: workflow.*, session.fusion_*, session.canvas.*, session.schedule_*, `session.binary_asset` (assetId, mimeType, data).
+  (* = ephemeral.)
+
+## 4. Auth
+
+- [help] `copilot login --help`: "The default authentication mode on a local desktop is a web-based browser flow: Copilot opens your browser to
+  authorize and captures the result on a local loopback callback." Device code with `--device-code` (default in SSH/Codespaces/CI/no display);
+  `--with-token` reads a token from stdin; `--host` for GHE.com. "an authentication token will be stored securely in the system credential store.
+  If a credential store is not found or there is an issue using it, the token will be stored in a plain text config file under ~/.copilot/."
+- [docs] https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli : keychain "service name `copilot-cli`";
+  fallback plaintext `~/.copilot/config.json`. Multiple accounts: "You can log in with multiple accounts, and the CLI will remember the last-used
+  account"; `/user list`, `/user switch`.
+- [strings] `runtime.node` contains config keys `authTokens`, `copilotTokens`, `loggedInUsers`, `lastLoggedInUser`, and the setting `storeTokenPlaintext`.
+- [help] settings: `storeTokenPlaintext`: "Store auth token in plaintext (less secure)."
+- Token precedence [help environment]: "`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` (in order of precedence): an authentication token that takes
+  precedence over previously stored credentials." [docs auth page]: env -> keychain OAuth token -> GitHub CLI fallback (`gh auth token`, "lowest
+  priority ... activates only when no other credentials are found").
+- [repo] `docs/auth/authenticate.md` L535-543 SDK priority: explicit `gitHubToken` -> `GITHUB_COPILOT_API_TOKEN`+`COPILOT_API_URL` -> env tokens ->
+  stored OAuth -> `gh auth` credentials.
+- [strings] the runtime spawns `gh auth token` (strings "`gh auth token` process started", "`gh auth token` does not support --user", `--hostname`,
+  `GH_PROMPT_DISABLED`). [inferred] With `PATH` containing `gh` and the user's real `~/.config/gh`, an SDK session without its own login silently
+  falls back to waldo's `gh` account. `useLoggedInUser:false` (`--no-auto-login`) or a scrubbed `GH_CONFIG_DIR`/PATH avoids it.
+- Token types [help login]: "fine-grained personal access tokens (v2 PATs) with the "Copilot Requests" permission, OAuth tokens from the GitHub
+  Copilot CLI app, and OAuth tokens from the GitHub CLI (gh) app. Classic personal access tokens (ghp_) are not supported." [docs] also `ghu_`
+  GitHub App user-to-server via env.
+- Login over RPC [npm `generated/rpc.d.ts`]: `account.login({host, login?, token})` -> `{storedInVault}` (L8888-8913), `account.logout`,
+  `account.getAllUsers`, `account.getCurrentAuth`; interactive flow `session.accounts.login.begin({kind, method: "web"|"device-code"})` and
+  `.advance` returning steps `open-url` / `device-code` / `needs-interaction` (L10131-10148, L45113-45129); all marked `@experimental`.
+- Isolation: `COPILOT_HOME` holds `config.json` (signed-in accounts, `lastLoggedInUser`) and all state [help config]. BUT the keychain entry is
+  per user login under the shared service `copilot-cli` [docs], so two COPILOT_HOMEs share one keychain store; which account a home uses is
+  picked by its own `config.json`. [not verified] whether a keychain entry written from home A is visible/used by home B, and whether a
+  logout in one home deletes the shared keychain item. [inferred] Clean per-account isolation options: (a) `storeTokenPlaintext: true` in the
+  account's own `settings.json` so the token lands in that home's `config.json` (but Claunes may not write settings, decision 62: `copilot`
+  would have to write it, or the user sets it); (b) Claunes holds no token and passes `gitHubToken` per account (would mean Claunes stores a
+  secret, against the current rules); (c) `COPILOT_DISABLE_KEYTAR=1` (set by the SDK in empty mode) [strings]: exact semantics not verified,
+  presumably forces the plaintext path.
+- [help environment] XDG_CONFIG_HOME/XDG_STATE_HOME do not move files; COPILOT_HOME does. "when COPILOT_HOME is unset, the CLI moves their
+  `.copilot` data into `~/.copilot` at startup" (migration only when COPILOT_HOME is unset; Claunes must always set it).
+- [help] `GH_HOST` / `COPILOT_GH_HOST` pick the host; `COPILOT_OFFLINE=true` disables GitHub auth entirely (local provider only).
+
+## 5. Files on disk, telemetry, updates
+
+- [help config "Files and directories"] in `$COPILOT_HOME` (default `~/.copilot`): `settings.json`, `config.json` (CLI-managed: trustedFolders,
+  signed-in accounts, plugins), `mcp-config.json`, `copilot-instructions.md`, `instructions/*.instructions.md`, `agents/`, `skills/`, `hooks/`,
+  `installed-plugins/`, `session-state/<session-id>/` (`events.jsonl`, `workspace.yaml`, `plan.md`, `session.db` SQLite, `checkpoints/`, `files/`),
+  `session-store.db` (index), `logs/process-<timestamp>-<pid>.log` (auto-pruned: older than 7 days, keep newest 50), `permissions-config.json`
+  [help permissions], `mcp-oauth-config/` (MCP OAuth tokens when no keychain) [help mcp], `providers.json` (BYOK) [help environment].
+- [help sessions] "Sessions are kept until you delete them; nothing expires them." "These files are not encrypted".
+- [help sessions] "When you are signed in and your account allows it, session history is synced read-only to your GitHub account. Set
+  `remoteExport` to false to stop, or pass --sync-session=off". [not verified] whether SDK `--headless` sessions sync; the event list has
+  `session.remote_steerable_changed` and SessionMetadata has `isRemote`.
+- Telemetry: `--disable-client-telemetry` / `COPILOT_TELEMETRY_DISABLED=true` "disable Copilot-owned GitHub and Entra authentication telemetry
+  process-wide ... Does not affect independently configured OpenTelemetry, server-side telemetry" [help environment; SDK README L343-352: value
+  must be exactly "true"]. OTel is off unless `COPILOT_OTEL_ENABLED`/`OTEL_EXPORTER_OTLP_ENDPOINT`/`COPILOT_OTEL_FILE_EXPORTER_PATH` is set.
+  `COPILOT_OFFLINE=true` disables all network (needs a local provider).
+- Auto-update: SDK always passes `--no-auto-update` [npm client.js L3123]; `COPILOT_AUTO_UPDATE=false` also stops plugin updates at session start
+  [help environment]; settings `autoUpdate`, `autoUpdatesChannel`.
+- Other ambient behaviour to switch off: `memory` (default true, cross-session fact recall) [help config]; `COPILOT_DISABLE_LOGIN_SHELL_ENV=1`
+  (else it runs `bash -l` to re-read the login shell env) [help environment]; built-in GitHub MCP server (`--disable-builtin-mcps`) [help];
+  `includeCoAuthoredBy` default true; `imageGeneration` default true.
+
+## 6. Permissions
+
+- [help permissions] kinds: `shell(command:*?)`, `write(path?)`, `read(path?)`, `memory`, `<mcp-server>(tool?)`, `url(domain?)`. "Commands it
+  recognizes as read-only run without asking." Deny beats allow, including `--allow-all-tools`/`--yolo`. `--allow-all` = `--yolo` =
+  `--allow-all-tools --allow-all-paths --allow-all-urls`. Paths limited to cwd + temp unless `--add-dir`/`--allow-all-paths`. Saved approvals
+  in `permissions-config.json`; folder trust in `config.json` `trustedFolders`; untrusted folder skips workspace MCP servers and repo hooks.
+- [help] modes: `--mode interactive|plan|autopilot`, `--plan`, `--autopilot`, `--max-autopilot-continues` (default 5); "In autopilot and -p runs, a
+  tool permission request that would prompt is denied." `--no-ask-user` disables the ask_user tool. Permission modes `manual|assisted|allow-all`
+  (`defaultPermissionMode`; "assisted" is an LLM judge, "not a security boundary").
+- [npm] SDK: `PermissionRequest` union (`generated/session-events.d.ts` L1268): shell, write, read, mcp, url, memory, custom-tool, hook,
+  extension-management, workflow, extension-permission-access, extension-env-access. Handler results (`generated/rpc.d.ts` ~L26139-26634):
+  `approve-once`, `approve-for-session`, `approve-for-location`, `approve-permanently`, `approve-read-only-for-session`, `reject` (with feedback),
+  `user-not-available`, plus SDK `no-result`. Without a handler, requests stay pending as `permission.requested` events for
+  `session.permissions.handlePendingPermissionRequest` (`types.d.ts` L2718-2722). `approveAll` export exists.
+- [repo README FAQ] "By default, the SDK exposes the Copilot CLI's first-party tools, similar to running the CLI with `--allow-all`. Tool execution
+  is still governed by each SDK's permission handler".
+- Plan mode over the SDK: `session.mode.set`, `MessageOptions.agentMode`, `onExitPlanModeRequest` / `exit_plan_mode.requested` [npm].
+
+## 7. Usage / quota
+
+- [help billing] "Copilot usage is measured in AI credits, or in premium requests on the legacy billing platform". AI credits = per-token price;
+  premium requests = one per prompt times the model multiplier (also each autopilot continuation). `/usage` shows Plan (% used, used/limit AIC,
+  reset), Session and Weekly rate-limit bars. `--usage-output-file` JSON: `totalNanoAiu` (10^9 nano AIU = 1 AI credit), `totalPremiumRequestCost`,
+  `modelMetrics`, `agentMetrics`.
+- [help limits] rate limits (session, weekly, per model), `--max-ai-credits` session cap (soft, minimum 30), `continueOnAutoMode`.
+- [npm + repo docs/features/usage-and-billing.md] SDK: `client.rpc.account.getQuota({})` -> `quotaSnapshots` keyed by type (`premium_interactions`,
+  `chat`, `completions`), each `{isUnlimitedEntitlement, entitlementRequests (-1 unlimited), usedRequests, usageAllowedWithExhaustedQuota,
+  remainingPercentage, overage, overageAllowedWithExhaustedQuota, resetDate?}` (rpc.d.ts L8815-8880, experimental). Per session:
+  `session.quota.get/refresh/takeWarnings`, `session.usage.getMetrics`, events `assistant.usage`, `session.usage_info`, `session.usage_checkpoint`,
+  `session.quota_observation`. `models.list` has billing multiplier and token prices.
+- [not verified] whether `getQuota` reports AI-credit plans (the snapshot is request-shaped) and whether Session/Weekly rate-limit percentages are
+  reachable over RPC (the CLI /usage shows them; `session.quota.*` result shapes not read in full).
+
+## 8. MCP, instructions, skills, agents, slash commands
+
+- [help mcp] files: `$COPILOT_HOME/mcp-config.json` (user), `.mcp.json` / `.github/mcp.json` (workspace, only when folder trusted),
+  `--additional-mcp-config <json|@file>` per session; precedence user < workspace < plugins < additional. Shape `{"mcpServers": {name:
+  {type:"local"|"stdio", command, args, env, cwd, tools} | {type:"http"|"sse", url, headers, tools}}}`. `.vscode/mcp.json` not read.
+- [npm] SDK `mcpServers: Record<string, MCPStdioServerConfig | MCPHTTPServerConfig>` (`types.d.ts` L1860-1910): stdio `{type?: "local"|"stdio",
+  command, args?, env?, workingDirectory?, tools?, timeout?}`, http `{type: "http"|"sse", url, headers?, tools?, timeout?}`; sent per session over
+  JSON-RPC, no file needed. MCP OAuth via `onMcpAuthRequest`, `mcpOAuthTokenStorage: "persistent"|"in-memory"`.
+- [help config] instructions read from repo root and cwd: `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.claude/rules/**/*.md`,
+  `.github/instructions/**/*.instructions.md`, `.github/copilot-instructions.md`; personal `$COPILOT_HOME/copilot-instructions.md`;
+  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`. `--no-custom-instructions` / SDK `skipCustomInstructions`.
+- [help config] project Claude config is read: `.claude/skills/`, `.claude/agents/`, `.claude/commands/` (slash commands), `CLAUDE.md`,
+  `.claude/CLAUDE.md`, `.claude/rules/`, hooks in `.claude/settings.json` under Claude event names. "Your personal `~/.claude/skills`,
+  `~/.claude/agents` and `~/.claude/settings.json` are not read. Move personal skills to `~/.copilot/skills/` or `~/.agents/skills/`".
+  `.github/skills`, `.github/agents` via `--add-dir` [help]. Extra skill dirs: `skillDirectories` setting, `COPILOT_SKILLS_DIRS`, SDK `skillDirectories`.
+- [npm] SDK custom agents `customAgents: [{name, displayName?, description?, tools?, prompt, mcpServers?, infer?, skills?, model?, reasoningEffort?}]`.
+  Built-in agents ship as `definitions/*.agent.yaml` (code-review, explore, research, rubber-duck, security-review, task).
+- [help commands] interactive slash commands exist (93 lines of help); over the SDK `session.commands.list/execute/invoke` (rpc, experimental)
+  and app-defined `commands` in SessionConfig. [not verified] which built-in slash commands work headless.
+
+## 9. Images, image generation, web
+
+- [repo docs/features/image-input.md] attachments `{type:"file", path(absolute)}` or `{type:"blob", data(base64), mimeType}`; the runtime resizes;
+  model needs `capabilities.supports.vision`.
+- [help] `--attachment <path>` (image or native document) in `-p` mode.
+- [help config] `imageGeneration` "Allow the agent to generate and edit images when image generation is available. Defaults to true";
+  SDK `imageGeneration` config (`types.d.ts` L770) and event `session.binary_asset`. [not verified] which plans/models offer it.
+- [help environment] a `web_fetch` tool exists (`COPILOT_WEB_FETCH_ALLOW_LOCALHOST`); web search is offered via the built-in GitHub MCP server
+  [help mcp]. URL access goes through `url(...)` permissions.
+
+## 10. Terms
+
+- [npm LICENSE.md s.8] use of GitHub services is governed by the GitHub Terms of Service and Copilot terms; the licence covers the binary only.
+- [repo README FAQ] "a GitHub Copilot subscription is required to use the GitHub Copilot SDK, unless you are using BYOK"; "Billing for the GitHub
+  Copilot SDK is based on the same model as the Copilot CLI, with each prompt being counted towards your usage allowance"; the SDK is
+  "generally available". [repo docs/setup/bundled-cli.md] "Best for: Most applications - desktop apps, standalone tools"; "Users authenticate
+  through your app (or use env vars / BYOK)". [repo docs/auth/authenticate.md] "GitHub Signed-in User - Interactive apps where users sign in
+  with GitHub - Copilot subscription required: Yes".
+- [docs] The Copilot Product Specific Terms (Business/Enterprise only) were deprecated 5 March 2026, replaced by the GitHub Generative AI Services
+  Terms; individual plans fall under the GitHub Terms of Service + Acceptable Use Policies. None of the pages read forbids using one's own
+  Copilot subscription through the official SDK in a local app; [not verified] the full text of the Generative AI Services Terms and the AUP
+  (gh.io/aup) were not read.
+
+## Open questions / not verifiable without a login
+
+1. Keychain sharing between two COPILOT_HOMEs (service `copilot-cli`): does home B see home A's token, does logout in A delete it? Probe with
+   two Test homes and two test accounts, or force plaintext storage.
+2. Exact semantics of `COPILOT_DISABLE_KEYTAR=1` and of `storeTokenPlaintext`.
+3. Whether `--headless` SDK sessions sync history to GitHub (`remoteExport`) by default.
+4. Concrete model list, multipliers, reasoning efforts per model, and whether `account.getQuota` covers AI-credit plans and rate-limit bars.
+5. Which built-in slash commands are reachable through `session.commands.*`.
+6. Licence of `@github/copilot-sdk-darwin-arm64` (labelled MIT, contains the closed runtime, no LICENSE.md).
+7. ACP permission behaviour on 1.0.112 (issue #845 was on 0.0.372).
+8. Whether `useLoggedInUser:false` alone stops the `gh auth token` fallback (doc says yes: "Disabling auto-login ... stored credentials or `gh` CLI auth").
