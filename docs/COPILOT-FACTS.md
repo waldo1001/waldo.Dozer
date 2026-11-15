@@ -347,3 +347,37 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
 6. Licence of `@github/copilot-sdk-darwin-arm64` (labelled MIT, contains the closed runtime, no LICENSE.md).
 7. ACP permission behaviour on 1.0.112 (issue #845 was on 0.0.372).
 8. Whether `useLoggedInUser:false` alone stops the `gh auth token` fallback (doc says yes: "Disabling auto-login ... stored credentials or `gh` CLI auth").
+
+## Probe results, default mode (1.0.112, 2026-11-15)
+
+Run by the 69b coder: `node out/probe/copilot.cjs <scratch>` (bundled `--format cjs --no-codeSplitting`, see below), runtime
+`@github/copilot-sdk-darwin-arm64` 1.0.34 on a scratch `HOME`, `COPILOT_HOME` and `COPILOT_CACHE_HOME`, no login, no prompt, the real `PATH`
+(`gh` is installed on this Mac). D-8 (keychain) is live mode only (decision 114).
+
+```
+PASS  D-1  (version 1.0.112 protocol 3)
+PASS  D-2  (arguments: --no-remote-export --headless --no-auto-update --log-level --stdio (--no-remote-export is ours))
+PASS  D-3  (isAuthenticated false)
+PASS  D-4  (getCurrentAuth answered; getAllUsers answered, 0 user(s))
+PASS  D-5  (listModels rejected: Request models.list failed with message:...)
+PASS  D-6  (created; fx connected fx_echo; fx-started.json holds the sha256 of the secret; secret in files: no; secret in command lines: no)
+FAIL  D-7  (scratch home changes: 1 [added .local/state/gh/device-id]; ~/Library/Caches/copilot before present, after present; copilot-home: [installed-plugins, logs, logs/.copilot-log.lock, logs/process-<id>.log, session-state, session-state/.session-operation-locks, session-state/<id>]; cache: [])
+SKIP D-8 keychain is read only in live mode
+PASS  D-9  (stopped in 336 ms; runtime children left: 0)
+```
+
+- [observed, 69b] D-1/D-9: the runtime reports `1.0.112` / protocol `3`; `stop()` ends it in about 340 ms and leaves no child.
+- [observed, 69b] D-2: the runtime's argument names are exactly `--no-remote-export --headless --no-auto-update --log-level error --stdio`.
+- [observed, 69b] D-3: with `gh` on `PATH` (and `GH_CONFIG_DIR` pointing at a missing folder) `getAuthStatus()` is `isAuthenticated: false`.
+- [observed, 69b] D-6: a stdio MCP server in `createSession` (`mcpServers`) starts and lists `fx_echo`; its env secret reached the server (sha256
+  matches) and is in no file under `copilot-home/` or `cache/` and in no command line of the runtime or its children.
+- [observed, 69b] With `COPILOT_CACHE_HOME` set, the cache folder stays empty in default mode and `~/Library/Caches/copilot` is not touched (P14).
+  Under `copilot-home/` the runtime writes `installed-plugins`, `logs/` and `session-state/` (one folder per created session) without a login.
+- [observed, 69b] D-5: `listModels()` without a login is rejected (`Request models.list failed ...`); D-4: `getCurrentAuth` and `getAllUsers` answer, 0 users.
+- [observed, 69b, D-7 fails] After `getAuthStatus()` the scratch `HOME` holds a new file `.local/state/gh/device-id`. Reproduced in
+  isolation (SDK on a scratch HOME): nothing is written after `start()` and `getStatus()`; it appears at the first `getAuthStatus()` only when
+  the real `PATH` holds `gh` (`/opt/homebrew/bin/gh`), and does not appear with `PATH=/usr/bin:/bin`. Setting `XDG_STATE_HOME=<folder>` moves it
+  to `<folder>/gh/device-id` (`GH_CONFIG_DIR` does not). Inference: the runtime runs `gh` for its lowest token fallback and `gh` writes its
+  state file. In the app `HOME` is the real home (`KEPT_ENV_NAMES`), so the same `gh` run would write `~/.local/state/gh/device-id` there.
+- [observed, 69b] The probe must be bundled as CommonJS: `src/main/copilot/runtime.ts` calls `createRequire(__filename)` at module level, which
+  fails in an ES module bundle (`__filename is not defined`), and rolldown needs `--no-codeSplitting` because the SDK has dynamic imports.

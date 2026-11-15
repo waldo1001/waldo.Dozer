@@ -534,6 +534,10 @@ secret-free runtime arguments) and `client.ts` (the one place that imports the S
 `scripts/release.sh` start the bundled runtime on scratch folders with `scripts/check-copilot-runtime.mjs` (the runtime has no `--version`).
 Verified Copilot facts: `docs/COPILOT-FACTS.md`; the cut of the series: `docs/COPILOT-ROADMAP.md`.
 
+Probe (slice 69b, `scripts/probe-copilot.ts`): `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
+`S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs "$S"` (default mode, no login, no prompt) or, from a normal Terminal by waldo
+only, `node out/probe/copilot.cjs --live "$S"` (signs a scratch home in, runs a few turns, signs out; output also in `$S/probe-copilot-live.txt`).
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

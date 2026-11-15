@@ -185,10 +185,10 @@ path, token or server config is ever put on this command line (decision 80): lat
 `scripts/probe-copilot.ts`, bundled as the other probes:
 
 ```
-node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format esm --file out/probe/copilot.mjs
+node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting
 S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX)
-node out/probe/copilot.mjs "$S"                 # default mode: no login, run by the coder
-node out/probe/copilot.mjs --live "$S"          # live mode (M1): waldo, from a normal Terminal
+node out/probe/copilot.cjs "$S"                 # default mode: no login, run by the coder
+node out/probe/copilot.cjs --live "$S"          # live mode (M1): waldo, from a normal Terminal
 ```
 
 It uses the real `src/main/copilot/{runtime,env,args,client}.ts`. Both modes:
@@ -223,6 +223,8 @@ command above (`run` is injected; exit code 44 means absent).
 | D-7 | file names (not content) under `copilot-home/` and `cache/`, top two levels; `diffTrees` of the scratch `home/` before and after; existence of `<real home>/Library/Caches/copilot` before and after | `home/` is unchanged and `~/Library/Caches/copilot` was not created by this run; prints the names | yes |
 | D-8 | `keychainState` before the first start and after D-7 | prints both; PASS when `mdat` did not change | no |
 | D-9 | `stopCopilotClient(client)` | resolves within 10 s and no `copilot-runtime` child of the probe is left (`pgrep -P`) | yes |
+
+D-8 moves out of the default mode (spec session note, 2026-11-15, decision 114): in default mode the probe prints `SKIP D-8 keychain is read only in live mode` and never runs `security`; `keychainState` is used by L-2 and L-11 in live mode, which only waldo runs.
 
 The coder runs default mode until every fatal check passes, then writes the output into `docs/COPILOT-FACTS.md` under
 `## Probe results, default mode (1.0.112, <date>)`, one line per check with its detail. A fatal FAIL that is a fact about Copilot (not a
@@ -408,8 +410,8 @@ unchanged. The coder never runs `--live`, never passes a folder outside the temp
 ### Manual steps for waldo
 
 - **M1 (after 69b landed; blocks the later Copilot specs, P1):** from a normal Terminal in the repo:
-  `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format esm --file out/probe/copilot.mjs`, then
-  `S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.mjs --live "$S"`. Sign in in the browser with the GitHub
+  `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
+  `S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs --live "$S"`. Sign in in the browser with the GitHub
   account whose credits you want to use. Paste the output into a Claunes session; it is recorded in `docs/COPILOT-FACTS.md` under
   `## Probe results, live mode` and the next spec session (Copilot accounts and login) starts from it.
 - **M2 (at the next release):** the release script now fails if the signed Copilot runtime does not start (B1.7). If it fails, the
