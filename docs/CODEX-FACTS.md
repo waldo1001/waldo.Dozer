@@ -352,6 +352,15 @@ the resume answered only the user messages plus the last agent message of each t
 text and no Bash card [observed 0.8.0, Go, waldo's M1]. Claunes now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
 64 MiB (`MAX_LINE_BYTES`) closes the transport, the history then fails with its notice (B8.3) and the next send resumes without a page [by the code, not observed].
 
+Slice 68 follow-up (decision 703), Stop and running commands: `turn/interrupt` ends the turn, not the shell command it started: on a real Go account a
+30-second `for n in $(seq 1 30); do echo $n >> count.txt; sleep 1; done` stopped after about 5 s kept appending until `wc -l count.txt` reached 30, and the
+reopened history showed the command completed with all 30 lines [observed 0.8.1, Go, waldo]. The protocol has `thread/backgroundTerminals/list { threadId,
+cursor?, limit? }` answering `{ data: [{ itemId, processId, command, cwd, osPid, cpuPercent, rssKb }], nextCursor }`, `thread/backgroundTerminals/terminate
+{ threadId, processId }` answering `{ terminated: boolean }` and `thread/backgroundTerminals/clean { threadId }` answering `{}` (its effect is undocumented),
+and a `commandExecution` item has `processId: string | null` [generated types 0.169.0]. Claunes calls list, terminate for each entry and clean after the
+interrupt, and ends the app-server's whole process group when it stops it. Whether a foreground command of a running turn appears in the list, and whether
+`terminate` ends it, is [not verified live]: waldo's `count.txt` test on the next release confirms.
+
 ## Account shapes (generated types, 0.169.0)
 
 Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pinned binary on a scratch home (2026-11-13), except where a probe line is named.

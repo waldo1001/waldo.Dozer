@@ -58,7 +58,7 @@ describe('startCodexServer', () => {
     const child = new FakeChild()
     const spawn = vi.fn(() => child)
     const server = startCodexServer({ binary: '/b/codex', env: ENV, cwd: '/w', spawn: asSpawn(spawn) })
-    expect(spawn).toHaveBeenCalledWith('/b/codex', codexServerArgs(), { env: ENV, cwd: '/w', stdio: ['pipe', 'pipe', 'pipe'] })
+    expect(spawn).toHaveBeenCalledWith('/b/codex', codexServerArgs(), { env: ENV, cwd: '/w', stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     expect(server.pid).toBe(4242)
   })
 

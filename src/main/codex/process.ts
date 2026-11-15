@@ -77,10 +77,32 @@ export function startCodexServer(input: {
   cwd: string
   args?: string[]
   spawn?: typeof nodeSpawn
+  /**
+   * Signals the whole process group of the server (decision 703). Default: `process.kill(-pid, signal)` when the real `spawn` is used, nothing
+   * when a test passes its own `spawn` (a fake pid must never reach a real group).
+   */
+  killGroup?: (pid: number, signal: NodeJS.Signals) => void
 }): CodexServer {
   const env = assertCodexScrubbed(input.env)
   const spawn = input.spawn ?? nodeSpawn
-  const child = spawn(input.binary, input.args ?? codexServerArgs(), { env, cwd: input.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+  // Decision 703: the server leads its own process group, so the commands it starts (its children, and theirs) can be ended with it. Without
+  // this a command Codex started outlived `stop()`: stdin closed, the server exited, `sleep 30` ran on.
+  const child = spawn(input.binary, input.args ?? codexServerArgs(), { env, cwd: input.cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+  const killGroup =
+    input.killGroup ??
+    (input.spawn
+      ? (): void => undefined
+      : (pid: number, signal: NodeJS.Signals): void => {
+          try {
+            process.kill(-pid, signal)
+          } catch {
+            // the group is already gone
+          }
+        })
+  /** Whatever the server left running in its group goes with it. Called once the server has exited, and for the escalation signals. */
+  const endGroup = (signal: NodeJS.Signals): void => {
+    if (child.pid !== undefined) killGroup(child.pid, signal)
+  }
 
   const lineListeners: Array<(line: string) => void> = []
   const closeListeners: Array<(reason: string) => void> = []
@@ -112,8 +134,12 @@ export function startCodexServer(input: {
       const terminate = setTimeout(() => {
         if (exited) return
         child.kill('SIGTERM')
+        endGroup('SIGTERM')
         const kill = setTimeout(() => {
-          if (!exited) child.kill('SIGKILL')
+          if (!exited) {
+            child.kill('SIGKILL')
+            endGroup('SIGKILL')
+          }
         }, STOP_GRACE_MS)
         void exitPromise.then(() => clearTimeout(kill))
       }, STOP_GRACE_MS)
@@ -144,6 +170,7 @@ export function startCodexServer(input: {
   })
   child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
     exited = true
+    endGroup('SIGKILL') // a command the server started and left behind
     resolveExit()
     closeTransport(signal ? `signal ${signal}` : `exit ${code}`)
   })

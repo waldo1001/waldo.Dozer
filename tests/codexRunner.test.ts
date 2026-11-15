@@ -699,6 +699,96 @@ describe('live output of a running command (decision 702)', () => {
   }, 60_000)
 })
 
+describe('Stop ends the commands of the turn (decision 703)', () => {
+  const NOTICE = "Codex may still be running a command. Done stops the session's Codex process."
+  const term = (n: number) => ({ itemId: `c${n}`, processId: `p${n}`, command: `cmd ${n}` })
+  const base = { threadId: 'thr-1', turnId: 'turn-1' }
+  async function working(script: Partial<ThreadScript> = {}) {
+    const r = rig({ script: { hold: true, ...script } })
+    await r.runner.send(text('run it'))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return r
+  }
+  const warnings = (r: { log: { notices: Array<{ level: string; text: string }> } }) => r.log.notices.filter((n) => n.text === NOTICE)
+
+  it('after the interrupt it lists the background terminals, terminates each, then cleans', async () => {
+    const r = await working({ terminals: [term(1), term(2)] })
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1', 'terminate:p2', 'clean'])
+    expect(r.first().threads.terminals).toEqual([])
+    expect(warnings(r)).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('pages through the list', async () => {
+    const r = await working({ terminals: [term(1), term(2), term(3)], terminalPageSize: 1 })
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'list', 'list', 'terminate:p1', 'terminate:p2', 'terminate:p3', 'clean'])
+    await r.runner.close()
+  })
+
+  it('does it also when the interrupt request itself fails', async () => {
+    const r = await working({ terminals: [term(1)], interruptError: true })
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1', 'clean'])
+    expect(r.first().threads.terminals).toEqual([])
+    await r.runner.close()
+  })
+
+  it('a list that fails gives the warning once, and clean still runs', async () => {
+    const r = await working({ terminals: [term(1)], listError: true })
+    await r.runner.stop()
+    expect(warnings(r)).toEqual([{ level: 'warn', text: NOTICE }])
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'clean'])
+    await r.runner.close()
+  })
+
+  it('a terminate that answers false or fails gives the warning once, however many fail', async () => {
+    for (const terminateResult of ['false', 'error'] as const) {
+      const r = await working({ terminals: [term(1), term(2)], terminateResult })
+      await r.runner.stop()
+      expect(warnings(r)).toHaveLength(1)
+      expect(r.first().threads.terminalCalls.filter((c) => c.startsWith('terminate:'))).toEqual(['terminate:p1', 'terminate:p2'])
+      await r.runner.close()
+    }
+  })
+
+  it('a command the runner saw run is terminated by its process id even when the list does not hold it, without a warning', async () => {
+    const r = await working({ terminateResult: 'false' })
+    r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'cx', command: 'for n in 1 2 3; do sleep 1; done', status: 'inProgress', processId: 'px' } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:px', 'clean'])
+    expect(warnings(r)).toHaveLength(0)
+    await r.runner.close()
+  })
+
+  it('a stop with no running turn calls nothing', async () => {
+    const r = rig({ script: { terminals: [term(1)] } })
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1, 'the turn')
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual([])
+    await r.runner.close()
+  })
+
+  it('close terminates what runs before the process is stopped, silently', async () => {
+    const r = await working({ terminals: [term(1)] })
+    await r.runner.close()
+    expect(r.first().threads.terminalCalls).toEqual(['list', 'terminate:p1', 'clean'])
+    expect(r.first().stopped).toBe(true)
+    expect(r.log.notices.filter((n) => n.level === 'warn')).toHaveLength(0)
+  })
+
+  it('close of a session with nothing running asks nothing', async () => {
+    const r = rig()
+    await r.runner.send(text('hello'))
+    await waitFor(() => r.log.results.length === 1, 'the turn')
+    await r.runner.close()
+    expect(r.first().threads.terminalCalls).toEqual([])
+  })
+})
+
 describe('the model of the collaboration mode (FIX round 1)', () => {
   it('collaborationMode is left out when no model is known', async () => {
     const r = rig({ script: { model: '' } })

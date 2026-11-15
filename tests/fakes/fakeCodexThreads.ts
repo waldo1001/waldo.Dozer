@@ -28,6 +28,16 @@ export interface ThreadScript {
    * message and the last agent message of each turn only (release 0.8.0).
    */
   history: Array<{ id: string; items: Array<Record<string, unknown>> }>
+  /** Decision 703: the background terminals the thread has (`thread/backgroundTerminals/list`); `terminate` takes one away. */
+  terminals: Array<{ itemId: string; processId: string; command: string }>
+  /** How many terminals a `list` page holds (0 = all in one page). */
+  terminalPageSize: number
+  /** What `terminate` answers: `ok` (`terminated: true` and the terminal is gone), `false` (`terminated: false`), `error` (an RPC error). */
+  terminateResult: 'ok' | 'false' | 'error'
+  /** `list` answers an RPC error. */
+  listError: boolean
+  /** `turn/interrupt` answers an RPC error (the turn still ends). */
+  interruptError: boolean
 }
 
 export interface ThreadsHandle {
@@ -38,6 +48,10 @@ export interface ThreadsHandle {
   threadResumes: Array<Record<string, unknown>>
   steers: Array<Record<string, unknown>>
   interrupts: Array<Record<string, unknown>>
+  /** Decision 703: what the client asked of the background terminals, in order (`list`, `terminate:<processId>`, `clean`). */
+  terminalCalls: string[]
+  /** The terminals the thread still has. */
+  terminals: Array<{ itemId: string; processId: string; command: string }>
   /** The id of the turn that runs now (`turn-1`, `turn-2`, ...), or null. */
   activeTurnId(): string | null
   /** Completes the running turn with `completed` (or the given status). */
@@ -61,6 +75,11 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     turnStartDelayMs: 0,
     interruptDelayMs: 0,
     history: [],
+    terminals: [],
+    terminalPageSize: 0,
+    terminateResult: 'ok',
+    listError: false,
+    interruptError: false,
     ...script
   }
   const handle: ThreadsHandle = {
@@ -69,6 +88,8 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     threadResumes: [],
     steers: [],
     interrupts: [],
+    terminalCalls: [],
+    terminals: [...config.terminals],
     activeTurnId: () => active,
     finishTurn: (status = 'completed', error) => complete(status, error),
     approve: (kind = 'command', extra = {}) =>
@@ -171,11 +192,37 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
   })
   fake.on('turn/interrupt', async (params) => {
     handle.interrupts.push(params as Record<string, unknown>)
+    handle.terminalCalls.push('interrupt')
     const target = active
     await delay(config.interruptDelayMs)
     later(() => {
       if (active === target) complete('interrupted')
     })
+    if (config.interruptError) throw new RpcError(-32603, 'interrupt failed')
+    return {}
+  })
+  // Decision 703: the background terminals of the thread.
+  fake.on('thread/backgroundTerminals/list', (params) => {
+    handle.terminalCalls.push('list')
+    if (config.listError) throw new RpcError(-32603, 'list failed')
+    const { cursor } = params as { cursor?: string | null }
+    const start = cursor ? Number(cursor) : 0
+    const size = config.terminalPageSize > 0 ? config.terminalPageSize : handle.terminals.length
+    const page = handle.terminals.slice(start, start + size)
+    const next = start + size < handle.terminals.length ? String(start + size) : null
+    return { data: page.map((t) => ({ ...t, cwd: '/tmp/project', osPid: 4242, cpuPercent: 0, rssKb: 1 })), nextCursor: next }
+  })
+  fake.on('thread/backgroundTerminals/terminate', (params) => {
+    const { processId } = params as { processId: string }
+    handle.terminalCalls.push(`terminate:${processId}`)
+    if (config.terminateResult === 'error') throw new RpcError(-32603, 'terminate failed')
+    if (config.terminateResult === 'false') return { terminated: false }
+    const known = handle.terminals.some((t) => t.processId === processId)
+    handle.terminals = handle.terminals.filter((t) => t.processId !== processId)
+    return { terminated: known }
+  })
+  fake.on('thread/backgroundTerminals/clean', () => {
+    handle.terminalCalls.push('clean')
     return {}
   })
   fake.on('model/list', () => ({

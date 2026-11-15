@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
+import { log } from '../platform/log'
 import { claunesHome } from '../platform/paths'
 import type { CodexConnection } from './connection'
 
@@ -12,7 +13,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
- * plan item, `cut-off` leaves half a message and a running command open, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
@@ -73,6 +74,8 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       record: FakeThreadTurn
     }
     let active: FakeTurn | null = null
+    /** Decision 703: the commands that keep running after an interrupt, until `thread/backgroundTerminals/terminate` ends them. */
+    const terminals = new Map<string, { itemId: string; processId: string; command: string }>()
     let serverCount = 0
     const waiting = new Map<number, (result: unknown) => void>()
 
@@ -146,6 +149,14 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'agentMessage', id: messageId, text: '', phase: null } } })
         for (const delta of ["I'll print each number ", 'in sequence, waiting one second between lines.']) emit({ method: 'item/agentMessage/delta', params: { ...at, itemId: messageId, delta } })
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'commandExecution', id: `${turn.id}-run`, command: 'for i in 1 2 3; do echo $i; sleep 1; done', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null } } })
+        await pause(turn, slowMs)
+        if (turn.cancelled) return
+      }
+      if (text.includes('bg-command')) {
+        // A command that outlives an interrupt: it stays in the background terminals until the client terminates it.
+        const item = { type: 'commandExecution', id: `${turn.id}-bg`, command: 'sleep 30 # bg-command', cwd: '/', processId: 'p-bg', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
+        terminals.set('p-bg', { itemId: item.id, processId: 'p-bg', command: item.command })
         await pause(turn, slowMs)
         if (turn.cancelled) return
       }
@@ -242,6 +253,17 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
           say(active, `${active.id}-steer-${++serverCount}`, `Fake Codex took: ${inputText(params).slice(0, 60)}`)
           return
         }
+        case 'thread/backgroundTerminals/list':
+          return emit({ id, result: { data: [...terminals.values()].map((t) => ({ ...t, cwd: '/', osPid: 4242, cpuPercent: 0, rssKb: 1 })), nextCursor: null } })
+        case 'thread/backgroundTerminals/terminate': {
+          const processId = (params as { processId?: string } | null)?.processId ?? ''
+          const known = terminals.delete(processId)
+          if (known) log('info', 'codex-fake', 'background terminal terminated', { processId })
+          return emit({ id, result: { terminated: known } })
+        }
+        case 'thread/backgroundTerminals/clean':
+          terminals.clear()
+          return emit({ id, result: {} })
         case 'turn/interrupt': {
           const turn = active
           emit({ id, result: {} })
