@@ -24,6 +24,8 @@ export interface CopilotAuthDeps {
   log?: typeof defaultLog
   loginTimeoutMs?: number
   checkTimeoutMs?: number
+  /** Slice 70 follow-up (decision 752): the pause between two getAuthStatus calls after a login; tests pass 1. */
+  confirmPollMs?: number
 }
 
 export interface CopilotAuth {
@@ -32,6 +34,9 @@ export interface CopilotAuth {
   startLogin(account: Account, onOutput: (text: string) => void, method?: CopilotLoginMethod): LoginRun
   logout(account: Account): Promise<void>
 }
+
+/** The one text for an answer Claunes cannot read; the login's fresh-runtime fallback compares against it. */
+const NO_USABLE_ANSWER = 'Copilot gave no usable account answer.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
@@ -55,14 +60,14 @@ export function isCopilotSignInUrl(value: unknown): value is string {
 export function copilotStatusOf(answer: unknown, account: Pick<Account, 'lastAccountEmail'>, now: Date): AccountStatus {
   const base = { organization: null, subscriptionType: null, email: null, checkedAt: now.toISOString(), accountChanged: false, warnings: [] as string[] }
   const failed = (warning: string): AccountStatus => ({ ...base, state: 'error', warnings: [warning] })
-  if (!isObject(answer)) return failed('Copilot gave no usable account answer.')
+  if (!isObject(answer)) return failed(NO_USABLE_ANSWER)
   if (answer['isAuthenticated'] !== true) return { ...base, state: 'needs_login' }
   const authType = text(answer['authType'])
   if (authType !== 'user') return failed(`Copilot used a login that is not this account's own (${authType ?? 'none'}). Log out and sign in again.`)
   const host = text(answer['host'])
   if (host !== null && host !== COPILOT_HOST_URL) return failed(`This Copilot folder holds a login for ${host}; only github.com is supported.`)
   const login = text(answer['login'])
-  if (login === null) return failed('Copilot gave no usable account answer.')
+  if (login === null) return failed(NO_USABLE_ANSWER)
   return {
     ...base,
     state: 'logged_in',
@@ -331,11 +336,12 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
                     return read.state === 'logged_in' || read.state === 'error' ? read : failure('The login finished, but Copilot reports no account.')
                   }
                   if (attempt >= COPILOT_CONFIRM_POLLS) break
-                  await call(() => new Promise<void>((resolve) => setTimeout(resolve, COPILOT_CONFIRM_POLL_MS)))
+                  await call(() => new Promise<void>((resolve) => setTimeout(resolve, deps.confirmPollMs ?? COPILOT_CONFIRM_POLL_MS)))
                 }
                 await stopClient()
+                if (killed || cancelRequested) return cancelled() // never open a second runtime once the login was cancelled or the app quits
                 const fresh = await readStatus(account)
-                return fresh.state === 'logged_in' || (fresh.state === 'error' && fresh.warnings[0] !== 'Copilot gave no usable account answer.') ? fresh : failure('The login finished, but Copilot reports no account.')
+                return fresh.state === 'logged_in' || (fresh.state === 'error' && fresh.warnings[0] !== NO_USABLE_ANSWER) ? fresh : failure('The login finished, but Copilot reports no account.')
               }
               if (status === 'needs-account-selection') {
                 await cancelAtCopilot()

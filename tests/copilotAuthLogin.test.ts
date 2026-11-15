@@ -72,7 +72,7 @@ function setup(script: Script = {}, over: { loginTimeoutMs?: number; openUrl?: (
   const open = vi.fn(() => makeClient().client)
   const openUrl = vi.fn(over.openUrl ?? (() => undefined))
   const log = vi.fn()
-  const auth = createCopilotAuth({ open, openUrl, now: () => new Date('2026-11-15T10:00:00.000Z'), log, loginTimeoutMs: over.loginTimeoutMs, env: { CLAUNES_HOME: '/tmp/claunes-test' } })
+  const auth = createCopilotAuth({ open, openUrl, now: () => new Date('2026-11-15T10:00:00.000Z'), log, loginTimeoutMs: over.loginTimeoutMs, confirmPollMs: 1, env: { CLAUNES_HOME: '/tmp/claunes-test' } })
   return { auth, open, openUrl, clients, log }
 }
 
@@ -124,7 +124,8 @@ describe('startLogin, the browser flow (B4)', () => {
     expect(status).toMatchObject({ state: 'logged_in', email: 'waldo' })
     expect(clients[0]!.raw.getAuthStatus).toHaveBeenCalledTimes(9)
     expect(open).toHaveBeenCalledTimes(2)
-    expect(clients[0]!.raw.stop).toHaveBeenCalled()
+    // never two runtimes on one home: the first is stopped before the fresh one is opened
+    expect(clients[0]!.raw.stop.mock.invocationCallOrder[0]!).toBeLessThan(open.mock.invocationCallOrder[1]!)
     expect(clients[1]!.raw.stop).toHaveBeenCalledTimes(1)
   })
 
