@@ -13,6 +13,9 @@ import { runningTerminalService } from './terminal/instance'
 import { createCodexAuth } from './codex/auth'
 import { bundledCodexPath } from './codex/binary'
 import { openCodexConnection, type CodexConnection } from './codex/connection'
+import { createCopilotAuth } from './copilot/auth'
+import { openCopilotClient, type CopilotAccountClient } from './copilot/connection'
+import { bundledCopilotRuntimePath } from './copilot/runtime'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { guardWebContents, mainWindow, setMainWindow } from './platform/mainWindow'
@@ -152,10 +155,21 @@ function main(): void {
       openCodexUrl = () => undefined
       log('warn', 'auth', 'CLAUNES_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
     }
+    // Slice 70, B6: the Copilot login of Copilot accounts. `CLAUNES_FAKE_COPILOT=1` swaps it for a built-in fake: no runtime, no browser, no port.
+    let openCopilot: (account: Account) => CopilotAccountClient = (account) =>
+      openCopilotClient({ account, runtimePath: bundledCopilotRuntimePath(), baseEnv: process.env, loginShellPath: loginShellPathNow(), version: app.getVersion() })
+    let openCopilotUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
+    if (process.env['CLAUNES_FAKE_COPILOT'] === '1') {
+      const { createDevFakeCopilot } = await import('./copilot/devFakeCopilot')
+      openCopilot = createDevFakeCopilot().open
+      openCopilotUrl = () => undefined
+      log('warn', 'auth', 'CLAUNES_FAKE_COPILOT=1: Copilot login and checks use a built-in fake, no runtime, no browser and no port')
+    }
     useCodexConnector(connectCodex) // slice 68: Codex sessions start their app-server the same way (real or fake)
     startAuthService({
       cli,
       codex: createCodexAuth({ connect: connectCodex, openUrl: openCodexUrl, version: app.getVersion() }),
+      copilot: createCopilotAuth({ open: openCopilot, openUrl: openCopilotUrl, env: process.env }),
       accounts: () => getProfileStore().listAccounts(),
       accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
       persist: (accountId, fields) => {

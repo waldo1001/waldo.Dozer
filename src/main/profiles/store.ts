@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path'
 import {
   ACCOUNT_PROVIDERS,
+  type AccountProvider,
   CODEX_MODES,
   PERMISSION_MODES,
   SHARED_ITEMS,
@@ -89,7 +90,12 @@ export class ProfileStore {
       id,
       label: input.label.trim(),
       // Slice 66: a Codex account's folder is its CODEX_HOME; a Claude account's is its CLAUDE_CONFIG_DIR.
-      configDir: provider === 'codex' ? paths.accountCodexHome(id, this.options.env) : paths.accountConfigDir(id, this.options.env),
+      configDir:
+        provider === 'codex'
+          ? paths.accountCodexHome(id, this.options.env)
+          : provider === 'copilot'
+            ? paths.accountCopilotHome(id, this.options.env)
+            : paths.accountConfigDir(id, this.options.env),
       provider,
       lastAccountEmail: null,
       lastAuthState: 'unknown',
@@ -164,6 +170,7 @@ export class ProfileStore {
       deletedAt: null
     }
     this.setCodexDefaults(profile, input)
+    this.setCopilotDefaults(profile)
     this.validateProfile(profile)
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
@@ -285,7 +292,7 @@ export class ProfileStore {
     return doc
   }
 
-  private providerOfAccountId(accountId: AccountId | null): 'claude' | 'codex' {
+  private providerOfAccountId(accountId: AccountId | null): AccountProvider {
     return providerOf(this.data.accounts.find((a) => a.id === accountId && a.deletedAt === null))
   }
 
@@ -304,6 +311,13 @@ export class ProfileStore {
     profile.defaultEffort = values.defaultEffort ?? null
   }
 
+  /** Slice 70 (B2): a profile on a Copilot account stores no model and the plain mode until the Sessions spec adds Copilot defaults. */
+  private setCopilotDefaults(profile: StoredProfile): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'copilot') return
+    profile.defaultModel = null
+    profile.defaultPermissionMode = 'default'
+  }
+
   /**
    * B13.2: a Claude model means nothing to Codex, so a profile that MOVES to a Codex account starts again (no model, no effort, mode
    * `workspace`). A profile that stays on a Codex account keeps what it has and what the update names. Leaving Codex clears effort and
@@ -312,6 +326,13 @@ export class ProfileStore {
   private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
     const was = this.providerOfAccountId(previous.accountId)
     const now = this.providerOfAccountId(next.accountId)
+    // Slice 70 (B2, decision 646): Copilot has no defaults yet. A move to it starts again, and nothing the update says is kept there.
+    if (now === 'copilot') {
+      delete next.defaultCodexMode
+      delete next.defaultEffort
+      this.setCopilotDefaults(next)
+      return
+    }
     if (now === 'codex') {
       if (was !== 'codex') {
         next.defaultModel = null
@@ -323,7 +344,7 @@ export class ProfileStore {
     }
     delete next.defaultCodexMode
     delete next.defaultEffort
-    if (was === 'codex') {
+    if (was === 'codex' || was === 'copilot') {
       next.defaultModel = changes.defaultModel ?? null
       next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
     }

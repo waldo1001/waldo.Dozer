@@ -67,6 +67,8 @@ export interface ShellEnvInput {
  * `CLAUNES_CONFIG_DIR` either, so the shell init has no Claude account to put back).
  */
 export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider }: ShellEnvInput): Record<string, string> {
+  // Slice 70 (B7.8): a Copilot home must never become a CLAUDE_CONFIG_DIR; no env is built at all.
+  if (provider === 'copilot') throw new Error('Terminals for Copilot accounts come with Copilot sessions.')
   const codex = provider === 'codex'
   refuseSourceDir(configDir)
   const env = codex ? buildCodexEnv({ base, codexHome: configDir, loginShellPath }) : buildSessionEnv({ base, configDir, loginShellPath })

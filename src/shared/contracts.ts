@@ -36,7 +36,7 @@ export interface PendingAccountChange {
 export type AccountId = string
 
 /** Slice 66 (decisions 626, 645): the kind of login an account holds. An account with no `provider` is a Claude account. */
-export const ACCOUNT_PROVIDERS = ['claude', 'codex'] as const
+export const ACCOUNT_PROVIDERS = ['claude', 'codex', 'copilot'] as const
 export type AccountProvider = (typeof ACCOUNT_PROVIDERS)[number]
 
 export interface Account {
@@ -49,7 +49,7 @@ export interface Account {
   lastAuthState: AuthState
   lastAuthCheckedAt: IsoDate | null
   pendingAccountChange?: PendingAccountChange | null
-  /** Slice 66: absent means 'claude'. Fixed when the account is created. For 'codex', `configDir` is the account's CODEX_HOME. */
+  /** Slice 66: absent means 'claude'. Fixed when the account is created. For 'codex', `configDir` is the account's CODEX_HOME. For 'copilot', `configDir` is the account's COPILOT_HOME. */
   provider?: AccountProvider
   createdAt: IsoDate
   deletedAt: IsoDate | null
@@ -587,6 +587,8 @@ export interface ClaunesApi {
     cancelLogin(id: AccountId): Promise<void>
     /** Writes a code the browser showed to the stdin of the running login. At most 512 characters, no control characters; throws when no login runs. */
     submitLoginCode(id: AccountId, code: string): Promise<void>
+    /** Copilot only: cancels a running browser login of this account and starts the device-code login; the code arrives as account:auth-output. */
+    loginWithCode(id: AccountId): Promise<AccountStatus>
     logout(id: AccountId): Promise<void>
     acknowledgeAccountChange(id: AccountId): Promise<void>
     /** Decision 63: the MCP servers a profile can select. */

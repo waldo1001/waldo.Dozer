@@ -3,7 +3,7 @@ import { join, sep } from 'node:path'
 import type { AccountPlugin, AvailablePlugin, PluginInstallResult, PluginOptionField, Account } from '../../shared/contracts'
 import type { CliRunner } from '../platform/cli'
 import { log } from '../platform/log'
-import { isCodexAccount } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { buildSessionEnv } from '../profiles/env'
 import { ProfileError } from '../profiles/store'
 import { PLUGIN_ID, readJsonFile } from '../setups/options'
@@ -160,6 +160,8 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
   async function envOf(account: Account): Promise<Record<string, string>> {
     // Slice 66, B7.4: no plugin command ever runs `claude` on a Codex home.
     if (isCodexAccount(account)) throw new ProfileError('Plugins are not available for Codex accounts.')
+    // Slice 70, B7.4: nor on a Copilot home.
+    if (isCopilotAccount(account)) throw new ProfileError('Plugins are not available for Copilot accounts.')
     let loginShellPath: string | undefined
     try {
       loginShellPath = await deps.loginShellPath?.()

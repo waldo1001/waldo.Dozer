@@ -30,7 +30,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { isCodexAccount } from '../../shared/provider'
+import { COPILOT_CHATS_NOT_YET, COPILOT_SESSIONS_NOT_YET, isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedFrom } from '../../shared/nestedSessions'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
@@ -257,6 +257,8 @@ const PERMISSION_FIRST = 'Answer the permission request above first.'
 const EMPTY_TITLE = 'New session'
 const INTERRUPT_TIMEOUT_MS = 3000
 /** Slice 68 (B9.3, B9.6): the texts of what a Codex session does not do (yet). */
+const COPILOT_MODELS_NOTE = 'Copilot models come with Copilot sessions.'
+const copilotModelList = (): ModelList => ({ models: [], source: 'fallback', note: COPILOT_MODELS_NOTE })
 const CODEX_COMMANDS_NOTE = 'The / menu for Codex sessions comes with a later update.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
@@ -661,6 +663,7 @@ export class SessionManager {
   async chatModels(accountId: AccountId): Promise<ModelList> {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
+    if (account && isCopilotAccount(account)) return copilotModelList() // slice 70 (B7.2)
     return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
@@ -678,6 +681,7 @@ export class SessionManager {
       }
       const account = accountId ? this.deps.getAccount(accountId) : undefined
       if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2)
+      if (account && isCopilotAccount(account)) return copilotModelList() // slice 70 (B7.2)
       const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
@@ -751,6 +755,7 @@ export class SessionManager {
       profile = this.deps.getProfile(summary.profileId)
       account = this.accountFor(summary.accountId ?? profile.accountId ?? null, profile.name) // the last line of defence, as in `launch`
       if (isCodexAccount(account)) return false // slice 68 (B9.3): never a list-only Claude process on a Codex account
+      if (isCopilotAccount(account)) return false // slice 70 (B7.2): nor on a Copilot account
     } catch (error) {
       log('debug', 'sessions', 'command list cannot start', { profileId: summary.profileId, reason: error instanceof Error ? error.message : String(error) })
       return false
@@ -1243,6 +1248,7 @@ export class SessionManager {
     const account = this.deps.getAccount(accountId)
     if (!account || account.deletedAt) throw new Error(`The account of profile "${profileName}" no longer exists. Attach another account to the profile.`)
     // Slice 68 (B1.1): a Codex account runs through the Codex runner; the Claude-only callers of this method guard themselves (B9).
+    if (isCopilotAccount(account)) throw new Error(COPILOT_SESSIONS_NOT_YET) // slice 70 (B7.1, P10): until the Sessions spec
     assertNotSourceDir(account.configDir)
     return account
   }
@@ -1251,6 +1257,7 @@ export class SessionManager {
   private accountForChat(accountId: AccountId | null | undefined): Account {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (!account || account.deletedAt) throw new Error('The account of this chat no longer exists.')
+    if (isCopilotAccount(account)) throw new Error(COPILOT_CHATS_NOT_YET) // slice 70 (B7.1)
     assertNotSourceDir(account.configDir)
     return account
   }
@@ -1300,6 +1307,7 @@ export class SessionManager {
     const account = chat ? this.accountForChat(summary.accountId) : this.accountFor(summary.accountId ?? profile?.accountId ?? null, profile?.name ?? summary.profileId) // the last line of defence: every process start goes through here
     // Slice 68 (B9): `launch` starts `claude`; a Codex account never reaches it (the Codex runner has its own start).
     if (isCodexAccount(account)) throw new Error('Codex sessions do not run through Claude Code.')
+    if (isCopilotAccount(account)) throw new Error('Copilot sessions do not run through Claude Code.') // slice 70 (B7.1): a second guard
     live.summary.accountId = account.id
     let loginShellPath: string | undefined
     try {
