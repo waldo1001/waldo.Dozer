@@ -2,7 +2,7 @@
 slice: 69
 title: Copilot foundation: pinned SDK runtime and probe
 parts: 69a, 69b
-owns.69a: src/main/copilot/**, tests/fakes/fakeCopilot.ts, tests/fakes/fakeCopilotRuntime.{mjs,js}, scripts/check-copilot-runtime.mjs, resources/licenses/**, tests/{copilotRuntime,copilotEnv,copilotArgs,copilotClient,copilotFake,copilotRuntimeCheck}.test.ts
+owns.69a: src/main/copilot/**, tests/fakes/fakeCopilot.ts, tests/fakes/fakeCopilotRuntime.js, scripts/check-copilot-runtime.mjs, resources/licenses/**, tests/{copilotRuntime,copilotEnv,copilotArgs,copilotClient,copilotFake,copilotRuntimeCheck}.test.ts
 edits.69a: package.json, package-lock.json, electron-builder.yml, .github/workflows/ci.yml, scripts/release.sh, tests/ciWorkflow.test.ts, src/main/platform/paths.ts, CLAUDE.md, README.md
 owns.69b: scripts/probe-copilot.ts, scripts/probe-copilot-common.ts, tests/probeCopilotCommon.test.ts
 edits.69b: docs/COPILOT-FACTS.md, README.md
@@ -71,6 +71,7 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
 | Without `COPILOT_CACHE_HOME`, the CLI unpacks about 252 MB into `~/Library/Caches/copilot` even for `--help`; `XDG_CACHE_HOME` is ignored on macOS | observed (research, `copilot` 1.0.112) | P14: the cache goes under the Claunes home; D-7 checks the runtime |
 | `COPILOT_TELEMETRY_DISABLED` must be exactly `true` | `copilot help environment`; SDK README | B2.2 |
 | "When you are signed in ... session history is synced read-only to your GitHub account. Set `remoteExport` to false to stop, or pass --sync-session=off" | `copilot help sessions` | P8: `--sync-session=off` in B5; D-2 proves the runtime accepts it |
+| `copilot-runtime` 1.0.112 refuses `--sync-session=off` (`copilot-runtime: unsupported argument '--sync-session=off'`, exit 1) and accepts `--no-remote-export`, `--no-remote` and `--disable-remote-sessions` (the `--no-remote-export` name matches `remoteExport` above) | observed (69a coder, 2026-11-15; scratch `HOME`/`COPILOT_HOME`/`COPILOT_CACHE_HOME`, `env -i`, stdin `/dev/null`, no login) | P8/B5 use `--no-remote-export` (decision 723); that it really stops the sync is checked by M1 (live probe) |
 | The licence of `@github/copilot` (identical in the platform package) allows redistributing unmodified copies "as part of an application or service that provides material functionality beyond the Software itself", with a copy of the licence included | npm (`LICENSE.md` sections 1, 2) | P16 |
 
 ## Behaviour
@@ -90,8 +91,8 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
    - `bundledCopilotRuntimePath()`: `resolveCopilotRuntime((r) => require.resolve(r))` with `createRequire(__filename)`, as `bundledCodexPath()`.
 4. `scripts/check-copilot-runtime.mjs <runtime path>` (plain Node ESM, imports `@github/copilot-sdk` from the repo's `node_modules`): makes
    one temp folder with `home/`, `copilot-home/`, `cache/`, `cwd/`; starts
-   `new CopilotClient({ connection: RuntimeConnection.forStdio({ path, args: ['--sync-session=off'], env: { HOME, PATH: '/usr/bin:/bin', COPILOT_HOME, COPILOT_CACHE_HOME, COPILOT_TELEMETRY_DISABLED: 'true', COPILOT_DISABLE_KEYTAR: '1', COPILOT_DISABLE_LOGIN_SHELL_ENV: '1', COPILOT_AUTO_UPDATE: 'false', GH_CONFIG_DIR: <temp>/no-gh } }), baseDirectory: COPILOT_HOME, workingDirectory: cwd, logLevel: 'error' })`,
-   calls `getStatus()` with a 60 s limit, prints `copilot-runtime <version> protocol <protocolVersion>`, calls `stop()` and exits 0. Any
+   `new CopilotClient({ connection: RuntimeConnection.forStdio({ path, args: ['--no-remote-export'], env: { HOME, PATH: '/usr/bin:/bin', COPILOT_HOME, COPILOT_CACHE_HOME, COPILOT_TELEMETRY_DISABLED: 'true', COPILOT_DISABLE_KEYTAR: '1', COPILOT_DISABLE_LOGIN_SHELL_ENV: '1', COPILOT_AUTO_UPDATE: 'false', GH_CONFIG_DIR: <temp>/no-gh } }), baseDirectory: COPILOT_HOME, workingDirectory: cwd, logLevel: 'error' })`,
+   calls `start()` and then `getStatus()` (the SDK answers `Client not connected` without `start()`) with a 60 s limit, resolves its path argument to an absolute path (the SDK would resolve a relative one against the scratch `cwd`; CI's `$APP` is relative), sets `ELECTRON_RUN_AS_NODE=1` in the runtime's env only when its own env has it (tests under Electron's Node), prints `copilot-runtime <version> protocol <protocolVersion>`, calls `stop()` and exits 0. Any
    error: prints `copilot runtime check failed: <message>` to stderr and exits 1. It never logs in and never sends a prompt.
 5. The licence (P16): `resources/licenses/GitHub-Copilot-LICENSE.md` is the `LICENSE.md` of `@github/copilot@1.0.112`, byte for byte (the
    coder takes it with `npm pack @github/copilot@1.0.112` in a temp folder and copies only that file). `electron-builder.yml` gets
@@ -161,7 +162,7 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
    (`log('warn', 'copilot', 'stop', { count })`, never their text) and not rethrown. Calling it twice for one client returns the same promise.
 4. Logging in this folder never writes an env value, a prompt, a token, a login name or an event's data.
 
-### B4. The fake Copilot (69a, `tests/fakes/fakeCopilot.ts`, `tests/fakes/fakeCopilotRuntime.mjs`)
+### B4. The fake Copilot (69a, `tests/fakes/fakeCopilot.ts`, `tests/fakes/fakeCopilotRuntime.js`)
 
 1. `createFakeCopilot(options?)` returns `{ Client, instances }`: `Client` is a class with the constructor signature of `CopilotClient`
    that `createCopilotClient` takes as `input.Client`. Each instance records its constructor options in `instances[i].options` and
@@ -169,13 +170,13 @@ Details and sources: `docs/COPILOT-FACTS.md`. "npm" = a packed tarball unpacked 
    `{ version: '1.0.112', protocolVersion: 3 }`), `getAuthStatus()` (default `{ isAuthenticated: false }`), `listModels()` (default `[]`),
    `createSession()` / `resumeSession()` (throw `fake: not scripted` unless `options.sessions` provides them), and `calls` (method names in order).
    `options.answers` overrides any of the defaults by method name.
-2. `tests/fakes/fakeCopilotRuntime.mjs`: a Node script that writes `{ argv: process.argv.slice(2), envKeys: Object.keys(process.env).sort(), copilotHome: process.env.COPILOT_HOME }`
-   to the file named by its env `FAKE_RUNTIME_OUT` and exits 3. The SDK runs a `.js`/`.mjs` path with Node (`dist/client.js` L3148-3162),
+2. `tests/fakes/fakeCopilotRuntime.js`: a CommonJS Node script that writes `{ argv: process.argv.slice(2), envKeys: Object.keys(process.env).sort(), copilotHome: process.env.COPILOT_HOME }`
+   to the file named by its env `FAKE_RUNTIME_OUT` and exits 3. The SDK runs only a path ending in `.js` with Node (`isJsFile = endsWith(".js")`, `dist/client.js` L3180-3188); a `.mjs` would be spawned directly and fail,
    so `copilotClient.test.ts` proves what the REAL SDK spawns without a real runtime. Values are not written, only key names.
 
 ### B5. Runtime arguments (69a, `src/main/copilot/args.ts`)
 
-`copilotRuntimeArgs()` returns exactly `['--sync-session=off']` (P8). The SDK appends `--headless`, `--no-auto-update`, `--stdio`.
+`copilotRuntimeArgs()` returns exactly `['--no-remote-export']` (P8). The SDK appends `--headless`, `--no-auto-update`, `--stdio`.
 `copilotArgvExposure(args)` returns the arguments joined by a space; a test fails when it holds anything but this literal. No account,
 path, token or server config is ever put on this command line (decision 80): later slices send configuration in `createSession`.
 
@@ -214,7 +215,7 @@ command above (`run` is injected; exit code 44 means absent).
 | Id | Check | PASS when | Fatal |
 |---|---|---|---|
 | D-1 | `getStatus()` | `version === '1.0.112'` and `protocolVersion === 3`; prints both | yes |
-| D-2 | while D-1's runtime runs: `ps -o args= -p <runtime pid>` (pid from `pgrep -P <probe pid> -f copilot-runtime`) | the arguments after the path are exactly `--sync-session=off --headless --no-auto-update --stdio` in some order; the probe prints only PASS or FAIL and the argument names, never other output | yes |
+| D-2 | while D-1's runtime runs: `ps -o args= -p <runtime pid>` (pid from `pgrep -P <probe pid> -f copilot-runtime`) | the arguments after the path are exactly `--no-remote-export --headless --no-auto-update --stdio` in some order; the probe prints only PASS or FAIL and the argument names, never other output | yes |
 | D-3 | `getAuthStatus()` | `isAuthenticated === false`; on FAIL prints `authType` and `maskLogin(login)` | yes |
 | D-4 | `client.rpc.account.getCurrentAuth()` and `getAllUsers()` | prints whether each answered and the count of users (no names) | no |
 | D-5 | `listModels()` | prints answered or the error message (40 characters) | no |
@@ -225,7 +226,7 @@ command above (`run` is injected; exit code 44 means absent).
 
 The coder runs default mode until every fatal check passes, then writes the output into `docs/COPILOT-FACTS.md` under
 `## Probe results, default mode (1.0.112, <date>)`, one line per check with its detail. A fatal FAIL that is a fact about Copilot (not a
-bug in the probe), such as `--sync-session=off` refused or D-3 authenticated through `gh-cli`, stops 69b with the question in its report;
+bug in the probe), such as `--no-remote-export` refused or D-3 authenticated through `gh-cli`, stops 69b with the question in its report;
 the coder does not work around it.
 
 **Live mode** (M1: waldo, once, from a normal Terminal; one GitHub account, P12). It calls `refuseInSession()` first and prints, before
@@ -335,7 +336,7 @@ here so the later specs can cite them; P16-P19 are about this slice.
 | P5 | Scope of the series | Accounts and login, sessions and plain chat, setup (MCP servers, skills, the `/` menu), usage meter and right panel, history and archive, links and nested sessions, and handover between Copilot accounts. |
 | P6 | Handover | Copilot to Copilot accounts only; never across providers. Its own spec at the end of the series, after a probe. |
 | P7 | Login | The browser flow, like the Codex sheet; the device code (with Copy and `github.com/login/device`) when the probe shows the browser flow does not work headless. |
-| P8 | Defaults switched off | Telemetry (`COPILOT_TELEMETRY_DISABLED=true`) and remote session sync (`--sync-session=off`) on every Copilot process. Cross-session memory and the built-in GitHub MCP server stay on. |
+| P8 | Defaults switched off | Telemetry (`COPILOT_TELEMETRY_DISABLED=true`) and remote session sync (`--no-remote-export`) on every Copilot process. Cross-session memory and the built-in GitHub MCP server stay on. |
 | P9 | Modes | `Ask before changes` (the default), `Accept edits` (Claunes approves writes inside the project folder, shell still asks), `Plan`, `Autopilot` (anything that would ask is denied; each continuation costs a premium request). No assisted mode, never allow-all. |
 | P10 | Approval card | Allow once, Allow for this session, Deny with an optional note sent to Copilot as feedback, Stop. Never approve-for-location or approve-permanently (decision 21). |
 | P11 | Cost in the model picker | Each Copilot model shows its multiplier (`· 0x`, `· 1x`, `· 10x`) when Copilot reports one. |
@@ -351,7 +352,7 @@ here so the later specs can cite them; P16-P19 are about this slice.
 ## Tests (Red first)
 
 69a. Every test uses temp folders and the fake; only `copilotClient.test.ts` spawns a process, and that is `node` running
-`tests/fakes/fakeCopilotRuntime.mjs`.
+`tests/fakes/fakeCopilotRuntime.js`.
 
 - `tests/copilotRuntime.test.ts`: `copilotRuntimePackage('darwin','arm64')` is `@github/copilot-sdk-darwin-arm64`; `('darwin','x64')` and `('linux','arm64')` throw `/Unsupported platform/`.
 - `tests/copilotRuntime.test.ts`: `resolveCopilotRuntime` with a resolver returning `/A.app/Contents/Resources/app.asar/node_modules/@github/copilot-sdk-darwin-arm64/package.json` returns `/A.app/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime`, and the resolver was asked for `@github/copilot-sdk-darwin-arm64/package.json`.
@@ -363,16 +364,16 @@ here so the later specs can cite them; P16-P19 are about this slice.
 - `tests/copilotEnv.test.ts`: `assertCopilotScrubbed` throws `Refusing to start Copilot with COPILOT_DISABLE_KEYTAR=0` for that value, `Refusing to start Copilot without COPILOT_HOME` for a missing and an empty value, and accepts the full result of `buildCopilotEnv`.
 - `tests/copilotEnv.test.ts`: with `homes = [<tmp>/h]`, `assertCopilotHome` throws for `<tmp>/h/.copilot`, `<tmp>/h/.copilot/x`, `<tmp>/h`, `<tmp>/h/.COPILOT`, `<tmp>/h/.config/gh`, `<tmp>/h/Library/Caches/copilot/pkg`, `<tmp>/h/.codex/y`, `<tmp>/h/.claude/y`, and accepts `<tmp>/h/.claunes/accounts/a/copilot`, `<tmp>/h/.claunes/copilot-cache` and `<tmp>/h/.copilot2`.
 - `tests/copilotEnv.test.ts`: a symlink `<tmp>/link` to `<tmp>/h/.copilot` is refused; `buildCopilotEnv` with `cacheHome = <tmp>/h/Library/Caches/copilot` throws.
-- `tests/copilotArgs.test.ts`: `copilotRuntimeArgs()` deep-equals `['--sync-session=off']`, and `copilotArgvExposure` of it equals `--sync-session=off`.
-- `tests/copilotClient.test.ts`: with the fake's `Client`, `createCopilotClient` passes `baseDirectory` = `copilotHome`, `workingDirectory` = `cwd`, `useLoggedInUser: true`, `logLevel: 'error'`, `clientInfo.applicationName: 'claunes-agents'`, a stdio connection with `path`, `args: ['--sync-session=off']` and `env`, and no `gitHubToken`, `env` or `mode` key.
+- `tests/copilotArgs.test.ts`: `copilotRuntimeArgs()` deep-equals `['--no-remote-export']`, and `copilotArgvExposure` of it equals `--no-remote-export`.
+- `tests/copilotClient.test.ts`: with the fake's `Client`, `createCopilotClient` passes `baseDirectory` = `copilotHome`, `workingDirectory` = `cwd`, `useLoggedInUser: true`, `logLevel: 'error'`, `clientInfo.applicationName: 'claunes-agents'`, a stdio connection with `path`, `args: ['--no-remote-export']` and `env`, and no `gitHubToken`, `env` or `mode` key.
 - `tests/copilotClient.test.ts`: `createCopilotClient` throws before constructing when `env` holds `GH_TOKEN`, and when `env.COPILOT_HOME` differs from `copilotHome`.
-- `tests/copilotClient.test.ts`: `createCopilotClient` with the REAL `CopilotClient`, `runtimePath` = `tests/fakes/fakeCopilotRuntime.mjs` and the env of `buildCopilotEnv` on temp folders plus `FAKE_RUNTIME_OUT` (no rule refuses that key): `client.start()` rejects, and the out file shows `argv` containing `--sync-session=off`, `--headless`, `--no-auto-update`, `--stdio`, and neither `--no-auto-login` nor `--auth-token-env`; `envKeys` contains `COPILOT_HOME`, `COPILOT_DISABLE_KEYTAR`, `COPILOT_TELEMETRY_DISABLED` and no `GH_TOKEN`/`GITHUB_TOKEN`; `copilotHome` is the temp home.
+- `tests/copilotClient.test.ts`: `createCopilotClient` with the REAL `CopilotClient`, `runtimePath` = `tests/fakes/fakeCopilotRuntime.js` and the env of `buildCopilotEnv` on temp folders plus `FAKE_RUNTIME_OUT` (no rule refuses that key): `client.start()` rejects, and the out file shows `argv` containing `--no-remote-export`, `--headless`, `--no-auto-update`, `--stdio`, and neither `--no-auto-login` nor `--auth-token-env`; `envKeys` contains `COPILOT_HOME`, `COPILOT_DISABLE_KEYTAR`, `COPILOT_TELEMETRY_DISABLED` and no `GH_TOKEN`/`GITHUB_TOKEN`; `copilotHome` is the temp home.
 - `tests/copilotClient.test.ts`: with fake timers and the fake's `hangOnStop`, `stopCopilotClient` calls `stop`, then `forceStop` after 5000 ms, and resolves; a second call returns the same promise; a `stop` that resolves `[new Error('x')]` resolves without throwing.
 - `tests/copilotFake.test.ts`: the fake's defaults (`getStatus`, `getAuthStatus`, `listModels`), an `answers` override, `calls` order, and `createSession` throwing `fake: not scripted`.
-- `tests/copilotRuntimeCheck.test.ts`: `scripts/check-copilot-runtime.mjs` with the path of `tests/fakes/fakeCopilotRuntime.mjs` exits 1 and prints `copilot runtime check failed:` to stderr (the fake never answers the protocol); the script text holds `COPILOT_DISABLE_KEYTAR: '1'` and `'--sync-session=off'`.
+- `tests/copilotRuntimeCheck.test.ts`: `scripts/check-copilot-runtime.mjs` with the path of `tests/fakes/fakeCopilotRuntime.js` exits 1 and prints `copilot runtime check failed:` to stderr (the fake never answers the protocol); the script text holds `COPILOT_DISABLE_KEYTAR: '1'` and `'--no-remote-export'`.
 - `tests/ciWorkflow.test.ts`: the `ci` text holds `copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime`, `scripts/check-copilot-runtime.mjs` and `GitHub-Copilot-LICENSE.md`; the release script text holds the first two.
 
-If the SDK does not run a `.mjs` path with Node, the coder names the fake `fakeCopilotRuntime.js` (CommonJS, same content) and says so in the report.
+The SDK runs only a `.js` path with Node, so the fake is `fakeCopilotRuntime.js` (CommonJS), not `.mjs` (corrected by the 69a coder). `copilotClient.test.ts` adds `ELECTRON_RUN_AS_NODE=1` to its env: under `npm test` `process.execPath` is Electron, which the SDK uses to run the `.js`; no refusal rule matches that key.
 
 **Mutation (69a)**: in `assertCopilotScrubbed`, exempt `GH_TOKEN` from the `GH_` rule (for example by allowing every key that ends in
 `_TOKEN`). The test "`assertCopilotScrubbed` throws, naming the key, for each of ..." must fail.
@@ -416,7 +417,7 @@ unchanged. The coder never runs `--live`, never passes a folder outside the temp
 
 ## Files
 
-69a owns `src/main/copilot/{runtime,env,args,client}.ts`, `tests/fakes/fakeCopilot.ts`, `tests/fakes/fakeCopilotRuntime.mjs`,
+69a owns `src/main/copilot/{runtime,env,args,client}.ts`, `tests/fakes/fakeCopilot.ts`, `tests/fakes/fakeCopilotRuntime.js`,
 `scripts/check-copilot-runtime.mjs`, `resources/licenses/GitHub-Copilot-LICENSE.md` and the six test files. Its edits, one concern each:
 `package.json` and `package-lock.json` (the two dependencies), `electron-builder.yml` (one `asarUnpack` line, the `extraResources` entry),
 `.github/workflows/ci.yml` (the lines of B1.6 in "Bundle check"), `scripts/release.sh` (the same check after the Codex check),
@@ -438,7 +439,7 @@ updated; `claunes-reviewer` returned LAND; then the part lands on main. 69b's re
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
 - [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.
 - [x] Nothing in the spec needs SDK, runtime or Electron behaviour that `docs/COPILOT-FACTS.md` does not record; what is only read
-  (plaintext store, `--sync-session=off`, the login steps, quota) is a probe check of 69b, and 69a's code depends on none of it beyond
+  (plaintext store, `--no-remote-export`, the login steps, quota) is a probe check of 69b, and 69a's code depends on none of it beyond
   the spawn arguments and env the SDK's own source shows.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, `~/.codex`, `~/.copilot`, `~/.config/gh`, a real account, `/Applications`
   or the running app.
