@@ -398,3 +398,87 @@ PASS  D-7  (scratch home changes: 0; ~/Library/Caches/copilot before present, af
 SKIP D-8 keychain is read only in live mode
 PASS  D-9  (stopped in 340 ms; runtime children left: 0)
 ```
+
+## Probe results, live mode (1.0.112, waldo's GitHub account, 2026-11-15)
+
+M1 of slice 69, run by waldo from Terminal.app. Two runs:
+
+- **Run 1** failed at L-1: the browser and the device-code sign-in both completed with status `needs-plaintext-consent`. The consent
+  input `yes` gave `completed/declined`, and the flow was then over (`accept` and `true` were rejected as advances of a finished flow).
+  Nothing was stored: `config.json` absent, keychain item `copilot-cli` absent, `isAuthenticated` false. The finally-logout errored
+  because no user was stored (expected).
+- **Fix** (spec session, in `scripts/probe-copilot.ts`): the consent input is `allow`, the literal that sits next to
+  `needs-plaintext-consent` in the strings of `runtime.node`; any other input is `declined` and ends the flow, so only one input is
+  tried (override with `CLAUNES_PROBE_CONSENT`). RPC error texts are printed up to 200 characters. The logout signs out every user the
+  home holds by `selectionId` from `account.getAllUsers()`, and says so when there is none.
+- **Run 2** below: every check passed.
+
+What it proves for the series (`docs/COPILOT-ROADMAP.md`):
+
+- **P3 holds** (decision 706): with `COPILOT_DISABLE_KEYTAR=1`, a login ends in `needs-plaintext-consent`; answering `allow` stores it
+  in the home's own `config.json` (538 bytes); the keychain item `copilot-cli` is never created; a second home on the same cache does
+  not see it (L-5); `account.logout({ selectionId })` removes it (`config.json` 538 -> 127 bytes, `isAuthenticated` false).
+- **Login (P7):** the browser flow works headless (`open-url`, then `completed`); the device code also completed in run 1.
+- **Models (L-3):** 29 models, `auto` included. `billing.multiplier` is absent for every model, and `defaultReasoningEffort` is empty:
+  P11 (the multiplier in the picker) has no data from `listModels()`; the Sessions spec must find another source or drop it.
+  Efforts vary per model (`none` to `max`); `claude-haiku-4.5` and `auto` report none. `vision` is true for all but `auto`.
+- **Quota (L-4, L-10):** `premium_interactions` entitlement 20000, used 0, 100% left, not unlimited; `chat` and `completions` unlimited;
+  `resetDate` was the time of the call. `usedRequests` stayed 0 after about ten model calls, so `account.getQuota` did not reflect the
+  turns within the run; `assistant.usage` carries `cost`, `aiCreditsStatus`, `copilotUsage` and `quotaSnapshots` per call.
+- **Turn (L-6):** streaming works (`assistant.message_delta`), `session.title_changed` arrives, `session.usage_info` and
+  `session.usage_checkpoint` arrive. Many `model.*` events are emitted as well.
+- **Approval (L-7):** a file creation asks one `write` request with `diff`, `fileEdits`, `fileName`, `intention`, `newFileContents`,
+  `canOfferSessionApproval`; `approve-once` is accepted and the file is written.
+- **Plan mode (L-8):** `rpc.mode.set` to plan works; `exit_plan_mode.requested` carries `actions` `autopilot`, `interactive`,
+  `exit_only`, plus `planContent`, `recommendedAction`, `summary`; no file changed. The plan run made 6 model calls and ran shell tools.
+- **Image input (L-9):** a `file` attachment of a PNG is understood (`Red.`).
+- **History on disk (L-10):** `session-state/<id>/` holds `events.jsonl`, `workspace.yaml`, `checkpoints/`, `files/`, `research/`, and
+  `plan.md` and `session.db` for the plan session; `.session-operation-locks/` beside them.
+- Not observable here: whether `--no-remote-export` stops the GitHub history sync (decision 723).
+
+```
+L-1 opening the browser for host github.com
+PASS  L-1  (steps web:open-url > web:completed > consent allow:completed/completed; method web; final status completed; consent input allow)
+PASS  L-2  (authType user, login w***, host https://github.com; keychain before absent, after absent, mdat unchanged; config.json exists, 538 bytes; users 1)
+L-3 auto multiplier undefined efforts [] default  vision undefined policy 
+L-3 claude-sonnet-5.5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-sonnet-5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-fable-5.2 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-fable-5.1 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-fable-5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-opus-5.5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-opus-5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-opus-4.8 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-opus-4.8-fast multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-haiku-5.5 multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 claude-haiku-4.5 multiplier undefined efforts [] default  vision true policy enabled
+L-3 gpt-6.1-sol multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-6.1-terra multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy 
+L-3 gpt-6-sol multiplier undefined efforts [none,low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-6-luna multiplier undefined efforts [none,low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-6-astra multiplier undefined efforts [low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-5.6-sol multiplier undefined efforts [none,low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-5.6-terra multiplier undefined efforts [none,low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-5.6-luna multiplier undefined efforts [none,low,medium,high,xhigh,max] default  vision true policy enabled
+L-3 gpt-5.3-codex multiplier undefined efforts [low,medium,high,xhigh] default  vision true policy 
+L-3 mai-code-1.1-flash multiplier undefined efforts [low,medium,high] default  vision true policy enabled
+L-3 gemini-4-carbon multiplier undefined efforts [low,medium,high] default  vision true policy 
+L-3 grok-4.7 multiplier undefined efforts [low,medium,high,xhigh] default  vision true policy 
+L-3 grok-4.6 multiplier undefined efforts [low,medium,high,xhigh] default  vision true policy 
+L-3 kimi-k3 multiplier undefined efforts [low,high,max] default  vision true policy enabled
+L-3 gemini-4-hydrogen multiplier undefined efforts [low,medium,high] default  vision true policy 
+L-4 chat entitlement 0 used 0 remaining% 100 unlimited true reset 2026-11-15T21:08:47.255Z
+L-4 completions entitlement 0 used 0 remaining% 100 unlimited true reset 2026-11-15T21:08:47.255Z
+L-4 premium_interactions entitlement 20000 used 0 remaining% 100 unlimited false reset 2026-11-15T21:08:47.255Z
+PASS  L-5  (home B isAuthenticated false)
+L-6 events assistant.idle=1 assistant.message=1 assistant.message_delta=1 assistant.message_start=1 assistant.streaming_delta=1 assistant.turn_end=1 assistant.turn_start=1 assistant.usage=1 instruction.update=1 model.call_final_result=1 model.call_finished=1 model.call_start=1 model.captured_assignment_context=1 model.message=1 model.messages_snapshot=1 model.model_call_started=1 model.model_call_success=1 model.response=1 model.telemetry=1 model.turn_ended=1 model.turn_started=1 pending_messages.modified=2 session.idle=1 session.mcp_server_status_changed=2 session.mcp_server_tools_loaded=1 session.mcp_servers_loaded=1 session.model_change=1 session.title_changed=1 session.tools_updated=1 session.usage_checkpoint=1 session.usage_info=1 system.message=1 user.message=1; message_delta arrived; text "OK"; usage fields [accounting,aiCreditsStatus,apiCallId,apiEndpoint,availableToolCount,cacheDetailsReported,cacheExpiresAt,cachePolicyTtlSeconds,cacheReadTokens,cacheTtlSeconds,cacheWriteTokens,contentFilterTriggered,copilotUsage,cost,customToolCallCount,duration,finishReason,frontierSource,inferenceGateway,initiator,inputTokens,interTokenLatencyMs,interactionType,isAuto,isByok,maxOutputTokens,maxPromptTokens,model,modelDisplayName,numToolCalls,orphanToolCallCount,outputTokens,outputTtftMs,provider,providerCallId,quotaSnapshots,reasoningEffort,reasoningSummary,reasoningTokens,requestBodyBytes,requestBodyEncoding,requestBodyWireBytes,responseModel,rte,serviceRequestId,timeToFirstTokenMs,toolCounts,toolTokenCount,transport,unmatchedToolResultCount]; title_changed yes; idle true
+L-7 requests [write{canOfferSessionApproval,diff,fileEdits,fileName,intention,kind,newFileContents,toolCallId}]; answers approve-once/reject accepted: yes (turn finished); work/probe.txt exists
+L-8 via rpc.mode.set; requests [exit_plan_mode{actions,planContent,recommendedAction,requestId,summary} actions [autopilot|interactive|exit_only]]; events assistant.idle=1 assistant.intent=1 assistant.message=6 assistant.message_delta=27 assistant.message_start=2 assistant.streaming_delta=307 assistant.tool_call_delta=274 assistant.turn_end=6 assistant.turn_start=6 assistant.usage=6 exit_plan_mode.completed=1 exit_plan_mode.requested=1 instruction.update=2 model.call_final_result=6 model.call_finished=6 model.call_start=6 model.captured_assignment_context=6 model.message=12 model.messages_snapshot=1 model.model_call_started=6 model.model_call_success=6 model.response=1 model.telemetry=6 model.tool_execution=6 model.turn_ended=6 model.turn_started=6 pending_messages.modified=2 sandbox.decision=2 session.background_tasks_changed=6 session.idle=1 session.info=1 session.mcp_server_status_changed=2 session.mcp_server_tools_loaded=1 session.mcp_servers_loaded=1 session.mode_notice_delivered=1 session.model_change=1 session.skills_loaded=1 session.title_changed=1 session.todos_changed=2 session.tools_updated=1 session.usage_checkpoint=1 session.usage_info=6 system.message=1 tool.execution_complete=6 tool.execution_partial_result=4 tool.execution_start=6 tool.shell_output=2 user.message=1; files changed: 0
+L-9 answer "Red."; idle true
+L-10 chat usedRequests 0 -> 0 (change 0)
+L-10 completions usedRequests 0 -> 0 (change 0)
+L-10 premium_interactions usedRequests 0 -> 0 (change 0)
+L-10 session-state: [.session-operation-locks, .session-operation-locks/1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c.lock, .session-operation-locks/5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff.lock, .session-operation-locks/98e8f287-620f-496e-a456-53ef09aed11b.lock, .session-operation-locks/c3540c89-0d71-4b49-883e-8f466fea08e7.lock, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/.workspace-fork.lock, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/checkpoints, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/events.jsonl, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/files, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/research, 1281fd4c-e58e-4e87-9ab1-1e29ea5fd66c/workspace.yaml, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/.workspace-fork.lock, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/checkpoints, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/events.jsonl, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/files, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/research, 5ff3bc5d-ec08-4ae8-9fdd-cfe2e74e3aff/workspace.yaml, 98e8f287-620f-496e-a456-53ef09aed11b, 98e8f287-620f-496e-a456-53ef09aed11b/.workspace-fork.lock, 98e8f287-620f-496e-a456-53ef09aed11b/checkpoints, 98e8f287-620f-496e-a456-53ef09aed11b/events.jsonl, 98e8f287-620f-496e-a456-53ef09aed11b/files, 98e8f287-620f-496e-a456-53ef09aed11b/plan.md, 98e8f287-620f-496e-a456-53ef09aed11b/research, 98e8f287-620f-496e-a456-53ef09aed11b/session.db, 98e8f287-620f-496e-a456-53ef09aed11b/workspace.yaml, c3540c89-0d71-4b49-883e-8f466fea08e7, c3540c89-0d71-4b49-883e-8f466fea08e7/.workspace-fork.lock, c3540c89-0d71-4b49-883e-8f466fea08e7/checkpoints, c3540c89-0d71-4b49-883e-8f466fea08e7/events.jsonl, c3540c89-0d71-4b49-883e-8f466fea08e7/files, c3540c89-0d71-4b49-883e-8f466fea08e7/inuse.84949.hold, c3540c89-0d71-4b49-883e-8f466fea08e7/inuse.84949.lock, c3540c89-0d71-4b49-883e-8f466fea08e7/research, c3540c89-0d71-4b49-883e-8f466fea08e7/workspace.yaml]
+L-11 logout answered
+L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat unchanged
+```

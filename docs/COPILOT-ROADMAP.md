@@ -15,7 +15,7 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 
 | # | Spec | State | Starts from |
 |---|---|---|---|
-| 1 | Foundation: pinned SDK runtime and probe | **slice 69**, written | nothing |
+| 1 | Foundation: pinned SDK runtime and probe | **slice 69**, done; M1 done 2026-11-15 (all checks passed) | nothing |
 | 2 | Copilot accounts and login | not written | 69, M1 |
 | 3 | Copilot sessions and plain chat | not written; may need a session probe first (as Codex slice 67) | 2 |
 | 4 | Copilot setup: MCP servers, instructions, skills, `/` menu | not written | 3 |
@@ -75,7 +75,7 @@ Decided: P4 (a runner beside Codex), P9 (modes: `Ask before changes` the default
 allow-all), P10 (card answers: Allow once, Allow for this session, Deny with an optional note sent as feedback, Stop), P11 (the
 multiplier in the model picker), P8 (memory on).
 
-From the probe: L-3 (models, efforts, multipliers), L-5 (a turn's events), L-6 (an approval and its answers), L-7 (plan mode and
+From the probe: L-3 (models and efforts; NOTE: `listModels()` reports no `billing.multiplier` for any model, so P11 needs another source or a new decision), L-5 (a turn's events), L-6 (an approval and its answers), L-7 (plan mode and
 `exit_plan_mode.requested`), L-8 (image input).
 
 Open: whether a session probe slice comes first (Codex had one, slice 67); the mapping of every session event to a `ChatEvent` (tool

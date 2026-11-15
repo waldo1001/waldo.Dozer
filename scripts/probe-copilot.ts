@@ -33,7 +33,8 @@ const arr = (v: unknown): any[] => (Array.isArray(v) ? v : [])
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const short = (text: string, max = 40): string => (text.length > max ? text.slice(0, max) + '...' : text)
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-const errText = (e: unknown): string => short(e instanceof Error ? e.message : String(e))
+// RPC error messages are not secrets (every printed line still goes through scrub()); 200 characters keep the cause readable.
+const errText = (e: unknown): string => short(e instanceof Error ? e.message : String(e), 200)
 const CALL_MS = 30_000
 
 const argv = process.argv.slice(2)
@@ -366,11 +367,24 @@ async function liveMode(): Promise<void> {
 
   /** One sign-out, whatever the login said: a half-finished flow may have stored something. Prints its result or its error. */
   const logout = async (): Promise<void> => {
+    // Sign out every user this home holds (by selectionId), else the active one; no user means nothing to sign out.
+    let ids: string[] = []
     try {
-      await (client.rpc as any).account.logout({})
-      say('L-11 logout answered')
+      ids = arr(await (client.rpc as any).account.getAllUsers()).map((u) => str(obj(u)['selectionId'])).filter((id) => id !== '')
     } catch (e) {
-      say(`L-11 logout: ${errText(e)}`)
+      say(`L-11 getAllUsers: ${errText(e)}`)
+    }
+    if (ids.length === 0 && !loggedIn) {
+      say('L-11 logout: no user stored in this home, nothing to sign out')
+      return
+    }
+    for (const selectionId of ids.length > 0 ? ids : ['']) {
+      try {
+        await (client.rpc as any).account.logout(selectionId ? { selectionId } : {})
+        say('L-11 logout answered')
+      } catch (e) {
+        say(`L-11 logout: ${errText(e)}`)
+      }
     }
   }
 
@@ -392,7 +406,7 @@ async function liveMode(): Promise<void> {
       const left = (): number => Math.max(1000, deadline - Date.now())
       const begun = await timed(() => sessionA.rpc.accounts.login.begin({ kind: 'githubDotCom', method: m }), left())
       if (begun.outcome !== 'answered') {
-        steps.push(`${m}: begin ${begun.outcome}${begun.error ? ': ' + short(begun.error) : ''}`)
+        steps.push(`${m}: begin ${begun.outcome}${begun.error ? ': ' + short(begun.error, 200) : ''}`)
         return false
       }
       let step = obj(obj(begun.value)['step'])
@@ -400,7 +414,7 @@ async function liveMode(): Promise<void> {
       // A flow that did not finish is cancelled (errors are printed, never thrown), so no port or code stays open.
       const cancel = async (): Promise<void> => {
         const c = await timed(() => sessionA.rpc.accounts.login.cancel({ flowId }), 15_000)
-        steps.push(`${m}: cancel ${c.outcome}${c.error ? ': ' + short(c.error) : ''}`)
+        steps.push(`${m}: cancel ${c.outcome}${c.error ? ': ' + short(c.error, 200) : ''}`)
       }
       while (Date.now() < deadline) {
         const kind = str(step['kind'])
@@ -430,10 +444,12 @@ async function liveMode(): Promise<void> {
             return false
           }
           if (finalStatus === 'needs-plaintext-consent') {
-            for (const input of ['yes', 'accept', 'true']) {
+            // The runtime's own answer is the literal `allow` (strings of runtime.node, next to needs-plaintext-consent); any other
+            // input counts as declined and ends the flow (M1 run 1: `yes` gave completed/declined), so only one input is ever tried.
+            for (const input of [process.env.CLAUNES_PROBE_CONSENT ?? 'allow']) {
               const adv = await timed(() => sessionA.rpc.accounts.login.advance({ flowId, input }), left())
               if (adv.outcome !== 'answered') {
-                steps.push(`consent ${input}: ${adv.outcome === 'rejected' ? 'error ' : ''}${short(adv.error ?? adv.outcome)}`)
+                steps.push(`consent ${input}: ${adv.outcome === 'rejected' ? 'error ' : ''}${short(adv.error ?? adv.outcome, 200)}`)
                 continue
               }
               step = obj(adv.value)
@@ -451,7 +467,7 @@ async function liveMode(): Promise<void> {
         }
         const adv = await timed(() => sessionA.rpc.accounts.login.advance({ flowId }), left())
         if (adv.outcome !== 'answered') {
-          steps.push(`${m}: advance ${adv.outcome}${adv.error ? ': ' + short(adv.error) : ''}`)
+          steps.push(`${m}: advance ${adv.outcome}${adv.error ? ': ' + short(adv.error, 200) : ''}`)
           await cancel()
           return false
         }
