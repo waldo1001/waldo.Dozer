@@ -37,12 +37,12 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-/** P11: only an `https://github.com/` address is ever shown or opened. The host is compared whole: no suffix, no userinfo trick. */
+/** P11: only an `https://github.com/` address (default port) is ever shown or opened. The host is compared whole: no suffix, no userinfo trick. */
 export function isCopilotSignInUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' && url.hostname === COPILOT_AUTH_HOST && url.username === '' && url.password === ''
+    return url.protocol === 'https:' && url.hostname === COPILOT_AUTH_HOST && url.port === '' && url.username === '' && url.password === ''
   } catch {
     return false
   }
@@ -255,7 +255,8 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
           throw new Finished(cancelled())
         }
         const reason = messageOf(outcome.error)
-        throw new Finished(failure(/connection|disposed|closed|EPIPE/i.test(reason) ? 'Copilot stopped during the login.' : `Copilot login failed: ${tail(reason)}`))
+        // Only a client that Claunes itself stopped counts as closed; the SDK exports no closed-connection error to recognise (no message guessing).
+        throw new Finished(failure(stopping !== undefined ? 'Copilot stopped during the login.' : `Copilot login failed: ${tail(reason)}`))
       }
 
       const unsupported = async (warning: string): Promise<never> => {
@@ -342,7 +343,6 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
       }
     }
 
-    log('info', 'auth', 'login started', { accountId: account.id, method })
     const self: { done?: Promise<AccountStatus> } = {}
     const done: Promise<AccountStatus> = (self.done = (async () => {
       let status: AccountStatus
@@ -354,7 +354,6 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
         if (active === slot) active = null
         if (loginOf.get(account.id) === self.done) loginOf.delete(account.id)
       }
-      log('info', 'auth', status.cancelled ? 'login cancelled' : 'login finished', status.cancelled ? { accountId: account.id } : { accountId: account.id, state: status.state })
       return status
     })())
     loginOf.set(account.id, done)

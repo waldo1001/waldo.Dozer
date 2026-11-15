@@ -71,6 +71,8 @@ describe('B7.3 to B7.5: usage, plugins, archive', () => {
     const service = createAccountPlugins({ cli, base: { PATH: '/usr/bin', HOME: '/home/x' }, neutralCwd: join(tmpdir(), 'claunes-copilot-guards-plugin-cwd') })
     await expect(service.available(copilot)).rejects.toThrow('Plugins are not available for Copilot accounts.')
     await expect(service.install(copilot, 'p@m')).rejects.toThrow('Plugins are not available for Copilot accounts.')
+    expect(() => service.plugins(copilot)).toThrow('Plugins are not available for Copilot accounts.')
+    expect(() => service.marketplaces(copilot)).toThrow('Plugins are not available for Copilot accounts.')
     expect(cli.runs).toHaveLength(0)
     expect(cli.starts).toHaveLength(0)
   })

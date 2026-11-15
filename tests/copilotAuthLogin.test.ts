@@ -92,7 +92,6 @@ describe('startLogin, the browser flow (B4)', () => {
     const logged = JSON.stringify(log.mock.calls)
     expect(logged).not.toContain('github.com')
     expect(logged).not.toContain('waldo')
-    expect(log).toHaveBeenCalledWith('info', 'auth', 'login started', expect.objectContaining({ accountId: 'ka' }))
   })
 
   it('declined after allow says the login was not stored', async () => {
@@ -179,6 +178,12 @@ describe('startLogin, timeout and strange steps (B4.9)', () => {
     expect((await withMessage.auth.startLogin(A, vi.fn()).done).warnings).toEqual(['access denied'])
     const without = setup({ advances: [{ kind: 'error', message: '' }] })
     expect((await without.auth.startLogin(A, vi.fn()).done).warnings).toEqual(['The login did not finish.'])
+  })
+
+  it('a rejected call is a plain failure with its text, never "stopped" while Claunes did not stop the client', async () => {
+    const { auth } = setup({ advances: [() => Promise.reject(new Error('Connection is closed.'))] })
+    const status = await auth.startLogin(A, vi.fn()).done
+    expect(status.warnings).toEqual(['Copilot login failed: Connection is closed.'])
   })
 
   it('an awaiting step advances again', async () => {

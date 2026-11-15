@@ -300,9 +300,20 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
     return fields
   }
 
+  /** Slice 70, B7.4: the two readers refuse a Copilot account too, so no caller shows plugins of a Copilot home. */
+  const refuseCopilot = (account: Account): void => {
+    if (isCopilotAccount(account)) throw new ProfileError('Plugins are not available for Copilot accounts.')
+  }
+
   return {
-    plugins,
-    marketplaces,
+    plugins: (account) => {
+      refuseCopilot(account)
+      return plugins(account)
+    },
+    marketplaces: (account) => {
+      refuseCopilot(account)
+      return marketplaces(account)
+    },
 
     async addMarketplace(account, input) {
       const source = parseMarketplaceSource(input)

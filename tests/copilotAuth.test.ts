@@ -125,7 +125,7 @@ describe('check (B3.3 to B3.7)', () => {
 describe('isCopilotSignInUrl (B4.4)', () => {
   it('accepts only https on github.com itself', () => {
     expect(isCopilotSignInUrl('https://github.com/login/oauth/authorize?x=1')).toBe(true)
-    for (const bad of ['http://github.com/x', 'https://github.com.evil.test/x', 'https://evil.test/?u=github.com', 'https://gist.github.com/x', 'file:///x', '', 7]) {
+    for (const bad of ['http://github.com/x', 'https://github.com.evil.test/x', 'https://evil.test/?u=github.com', 'https://gist.github.com/x', 'https://github.com:8443/x', 'file:///x', '', 7]) {
       expect(isCopilotSignInUrl(bad)).toBe(false)
     }
   })
