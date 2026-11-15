@@ -371,7 +371,7 @@ PASS  D-9  (stopped in 336 ms; runtime children left: 0)
 - [observed, 69b] D-3: with `gh` on `PATH` (and `GH_CONFIG_DIR` pointing at a missing folder) `getAuthStatus()` is `isAuthenticated: false`.
 - [observed, 69b] D-6: a stdio MCP server in `createSession` (`mcpServers`) starts and lists `fx_echo`; its env secret reached the server (sha256
   matches) and is in no file under `copilot-home/` or `cache/` and in no command line of the runtime or its children.
-- [observed, 69b] With `COPILOT_CACHE_HOME` set, the cache folder stays empty in default mode and `~/Library/Caches/copilot` is not touched (P14).
+- [observed, 69b] With `COPILOT_CACHE_HOME` set, the cache folder stays empty in default mode and `~/Library/Caches/copilot` was not created by this run (it already existed on this Mac; writes into it were not checked) (P14).
   Under `copilot-home/` the runtime writes `installed-plugins`, `logs/` and `session-state/` (one folder per created session) without a login.
 - [observed, 69b] D-5: `listModels()` without a login is rejected (`Request models.list failed ...`); D-4: `getCurrentAuth` and `getAllUsers` answer, 0 users.
 - [observed, 69b, first run: D-7 failed] After `getAuthStatus()` the scratch `HOME` holds a new file `.local/state/gh/device-id`. Reproduced in

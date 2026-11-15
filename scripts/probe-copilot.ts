@@ -3,10 +3,10 @@
  * run through the real `src/main/copilot/{runtime,env,args,client}.ts` (so it also proves those). The facts land in
  * `docs/COPILOT-FACTS.md`.
  *
- *   node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format esm --file out/probe/copilot.mjs
+ *   node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting
  *   S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX)   # empty (or made by a probe): the probe wipes and rebuilds it
- *   node out/probe/copilot.mjs "$S"                    # DEFAULT MODE: no login, no prompt, run by the coder; from the repo root
- *   node out/probe/copilot.mjs --live "$S"             # LIVE MODE (M1): waldo, once, from a normal Terminal, on his GitHub login
+ *   node out/probe/copilot.cjs "$S"                    # DEFAULT MODE: no login, no prompt, run by the coder; from the repo root
+ *   node out/probe/copilot.cjs --live "$S"             # LIVE MODE (M1): waldo, once, from a normal Terminal, on his GitHub login
  *
  * Both modes run the runtime on a scratch HOME (`<S>/home`), a scratch COPILOT_HOME (`<S>/copilot-home`) and a scratch cache
  * (`<S>/cache`); neither touches the real `~/.copilot`, `~/.config/gh`, `~/Library/Caches/copilot`, `~/.claude`, `~/.claunes` or
@@ -40,7 +40,7 @@ const argv = process.argv.slice(2)
 const live = argv.includes('--live')
 const scratchArg = argv.find((a) => !a.startsWith('--'))
 if (!scratchArg) {
-  console.error('usage: node out/probe/copilot.mjs [--live] <scratch folder under /tmp>')
+  console.error('usage: node out/probe/copilot.cjs [--live] <scratch folder under /tmp>')
   process.exit(2)
 }
 
@@ -312,18 +312,21 @@ interface Turn {
   counts: Record<string, number>
   text: string
   types: Set<string>
+  /** Field names (never values) of the last `assistant.usage` event's data. */
+  usageFields: string[]
   idle: boolean
 }
 
 /** Sends one prompt and waits for `session.idle` (or the limit), recording the count per event type. */
 async function runTurn(session: any, options: Obj, limitMs = 180_000): Promise<Turn> {
-  const turn: Turn = { counts: {}, text: '', types: new Set(), idle: false }
+  const turn: Turn = { counts: {}, text: '', types: new Set(), usageFields: [], idle: false }
   let done: () => void = () => {}
   const finished = new Promise<void>((resolve) => (done = resolve))
   const off = session.on((event: Obj) => {
     const type = str(event['type'])
     turn.counts[type] = (turn.counts[type] ?? 0) + 1
     turn.types.add(type)
+    if (type === 'assistant.usage') turn.usageFields = Object.keys(obj(event['data'])).sort()
     if (type === 'assistant.message') turn.text = str(obj(event['data'])['content'])
     if (type === 'session.idle') {
       turn.idle = true
@@ -358,13 +361,16 @@ async function liveMode(): Promise<void> {
   const keychain: KeychainState[] = [keychainState(realRun)]
   const client = newClient(dirs.copilotHome)
   let loggedIn = false
+  let loginAttempted = false
   let sessionA: any
 
+  /** One sign-out, whatever the login said: a half-finished flow may have stored something. Prints its result or its error. */
   const logout = async (): Promise<void> => {
     try {
       await (client.rpc as any).account.logout({})
+      say('L-11 logout answered')
     } catch (e) {
-      say(`logout: ${errText(e)}`)
+      say(`L-11 logout: ${errText(e)}`)
     }
   }
 
@@ -378,18 +384,25 @@ async function liveMode(): Promise<void> {
     let method = ''
     let finalStatus = ''
     let consent = 'none'
-    const tryLogin = async (m: 'web' | 'device-code'): Promise<boolean> => {
-      let begun: Obj
-      try {
-        begun = obj(await sessionA.rpc.accounts.login.begin({ kind: 'githubDotCom', method: m }))
-      } catch (e) {
-        steps.push(`${m}: begin failed: ${errText(e)}`)
+    const WEB_BUDGET_MS = 10 * 60_000
+    const DEVICE_MIN_MS = 5 * 60_000
+    const tryLogin = async (m: 'web' | 'device-code', budgetMs: number): Promise<boolean> => {
+      loginAttempted = true
+      const deadline = Date.now() + budgetMs
+      const left = (): number => Math.max(1000, deadline - Date.now())
+      const begun = await timed(() => sessionA.rpc.accounts.login.begin({ kind: 'githubDotCom', method: m }), left())
+      if (begun.outcome !== 'answered') {
+        steps.push(`${m}: begin ${begun.outcome}${begun.error ? ': ' + short(begun.error) : ''}`)
         return false
       }
-      let step = obj(begun['step'])
-      const flowId = str(begun['flowId'])
-      const until = Date.now() + 10 * 60_000
-      while (Date.now() < until) {
+      let step = obj(obj(begun.value)['step'])
+      const flowId = str(obj(begun.value)['flowId'])
+      // A flow that did not finish is cancelled (errors are printed, never thrown), so no port or code stays open.
+      const cancel = async (): Promise<void> => {
+        const c = await timed(() => sessionA.rpc.accounts.login.cancel({ flowId }), 15_000)
+        steps.push(`${m}: cancel ${c.outcome}${c.error ? ': ' + short(c.error) : ''}`)
+      }
+      while (Date.now() < deadline) {
         const kind = str(step['kind'])
         steps.push(`${m}:${kind}`)
         if (kind === 'open-url') {
@@ -405,15 +418,27 @@ async function liveMode(): Promise<void> {
           say(`L-1 device code ${str(step['userCode'])} at ${str(step['verificationUri'])}`)
         } else if (kind === 'error') {
           steps.push(`error: ${short(str(step['message']), 80)}`)
+          await cancel()
           return false
         } else if (kind === 'completed') {
           let result = obj(step['result'])
           finalStatus = str(result['status'])
+          if (finalStatus === 'needs-account-selection') {
+            // Printed as a step, never counted as success; only the number of accounts offered, no names.
+            steps.push(`needs-account-selection (${arr(result['accounts']).length} account(s) offered)`)
+            await cancel()
+            return false
+          }
           if (finalStatus === 'needs-plaintext-consent') {
             for (const input of ['yes', 'accept', 'true']) {
-              step = obj(await sessionA.rpc.accounts.login.advance({ flowId, input }))
-              steps.push(`consent ${input}:${str(step['kind'])}`)
+              const adv = await timed(() => sessionA.rpc.accounts.login.advance({ flowId, input }), left())
+              if (adv.outcome !== 'answered') {
+                steps.push(`consent ${input}: ${adv.outcome === 'rejected' ? 'error ' : ''}${short(adv.error ?? adv.outcome)}`)
+                continue
+              }
+              step = obj(adv.value)
               result = obj(step['result'])
+              steps.push(`consent ${input}:${str(step['kind'])}${str(result['status']) ? '/' + str(result['status']) : ''}`)
               if (str(step['kind']) === 'completed' && str(result['status']) === 'completed') {
                 consent = input
                 finalStatus = 'completed'
@@ -421,25 +446,30 @@ async function liveMode(): Promise<void> {
               }
             }
           }
+          if (finalStatus !== 'completed') await cancel()
           return finalStatus === 'completed'
         }
-        try {
-          step = obj(await sessionA.rpc.accounts.login.advance({ flowId }))
-        } catch (e) {
-          steps.push(`advance failed: ${errText(e)}`)
+        const adv = await timed(() => sessionA.rpc.accounts.login.advance({ flowId }), left())
+        if (adv.outcome !== 'answered') {
+          steps.push(`${m}: advance ${adv.outcome}${adv.error ? ': ' + short(adv.error) : ''}`)
+          await cancel()
           return false
         }
+        step = obj(adv.value)
       }
-      steps.push('timeout')
+      steps.push(`${m}: timeout`)
+      await cancel()
       return false
     }
-    loggedIn = await tryLogin('web')
+    const loginStart = Date.now()
+    loggedIn = await tryLogin('web', WEB_BUDGET_MS)
     method = 'web'
     if (!loggedIn) {
       say('L-1 the web flow did not finish; trying the device code')
-      loggedIn = await tryLogin('device-code')
+      loggedIn = await tryLogin('device-code', Math.max(DEVICE_MIN_MS, WEB_BUDGET_MS - (Date.now() - loginStart)))
       method = 'device-code'
     }
+    // Always printed, also when the login failed: the message is the answer we need.
     check('L-1', loggedIn, `steps ${steps.join(' > ')}; method ${loggedIn ? method : 'none'}; final status ${finalStatus || 'none'}; consent input ${consent}`, true)
     if (!loggedIn) return
 
@@ -492,7 +522,17 @@ async function liveMode(): Promise<void> {
 
     // L-6
     const t6 = await runTurn(sessionA, { prompt: 'Reply with the single word OK.' })
-    say(`L-6 events ${countsLine(t6.counts)}; message_delta ${t6.types.has('assistant.message_delta') ? 'arrived' : 'absent'}; text "${short(t6.text)}"; usage ${t6.types.has('assistant.usage') ? 'present' : 'absent'}; title_changed ${t6.types.has('session.title_changed') ? 'yes' : 'not yet'}; idle ${t6.idle}`)
+    let titleSeen = t6.types.has('session.title_changed')
+    if (!titleSeen) {
+      // The title arrives after the turn: wait up to 30 s more for it.
+      const until = Date.now() + 30_000
+      const off = sessionA.on((event: Obj) => {
+        if (str(event['type']) === 'session.title_changed') titleSeen = true
+      })
+      while (!titleSeen && Date.now() < until) await sleep(500)
+      if (typeof off === 'function') off()
+    }
+    say(`L-6 events ${countsLine(t6.counts)}; message_delta ${t6.types.has('assistant.message_delta') ? 'arrived' : 'absent'}; text "${short(t6.text)}"; usage fields [${t6.usageFields.join(',')}]; title_changed ${titleSeen ? 'yes' : 'no within 30 s'}; idle ${t6.idle}`)
 
     // L-7: a permission handler that prints the request kinds.
     const kinds: string[] = []
@@ -560,8 +600,8 @@ async function liveMode(): Promise<void> {
     } else say(`L-10 getQuota ${quota2.outcome}: ${short(quota2.error ?? '', 80)}`)
     say(`L-10 session-state: [${names(join(dirs.copilotHome, 'session-state')).join(', ')}]`)
   } finally {
-    // L-11: always signed out again, also when the run stopped early.
-    if (loggedIn) {
+    // L-11: signed out once whenever a login was attempted (also when the run stopped early or the login failed).
+    if (loginAttempted) {
       const sizeBefore = sizeOf(join(dirs.copilotHome, 'config.json'))
       await logout()
       let authAfter = 'unknown'
