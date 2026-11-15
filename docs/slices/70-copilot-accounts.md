@@ -6,7 +6,7 @@ depends: 69
 owns.70a: src/main/copilot/{auth,connection,devFakeCopilot}.ts, tests/{copilotAuth,copilotAuthLogin,copilotDevFake,accountsProviderCopilot,authServiceCopilot,copilotAccountGuards}.test.ts
 edits.70a: src/shared/contracts.ts, src/shared/provider.ts, src/main/platform/paths.ts, src/main/profiles/{store,accountsApi,delete}.ts, src/main/auth/service.ts, src/main/ipc/accounts.ts, src/main/index.ts, src/main/sessions/manager.ts, src/main/usage/usageRun.ts, src/main/plugins/accountPlugins.ts, src/main/archive/copy/roots.ts, src/main/files/service.ts, src/main/terminal/shellEnv.ts, src/main/overview/titles.ts, docs/COPILOT-FACTS.md
 owns.70b: src/renderer/src/accounts/{CopilotLoginSheet.tsx,copilotLogin.ts}, tests/{accountsProviderCopilotView,copilotLoginModel}.test.ts
-edits.70b: src/renderer/src/accounts/{provider.ts,ProviderTag.tsx,AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,labels.ts,provider.css}, src/renderer/src/profiles/ProfileForm.tsx, src/renderer/src/chats/model.ts, tests/{accountsLabels,chatsModel,accountsProviderView}.test.ts
+edits.70b: src/renderer/src/accounts/{provider.ts,ProviderTag.tsx,AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,labels.ts,provider.css}, src/renderer/src/profiles/ProfileForm.tsx, src/renderer/src/chats/model.ts, src/renderer/src/sidebarActions/model.ts, tests/{accountsLabels,chatsModel,accountsProviderView,sidebarActions}.test.ts
 ---
 
 # Slice 70: Copilot accounts and login

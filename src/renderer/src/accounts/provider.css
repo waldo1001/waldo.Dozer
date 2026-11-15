@@ -19,7 +19,7 @@
 }
 
 /* Slice 70b: the device code of the Copilot login sheet. */
-.device-code {
+.signin-url code.device-code {
   font-family: var(--font-mono);
   font-size: 1.4em;
   letter-spacing: 0.1em;

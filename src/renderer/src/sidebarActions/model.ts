@@ -1,4 +1,5 @@
 import type { Account, AccountId, AccountStatus, Profile } from '../../../shared/contracts'
+import { isCopilotAccount } from '../../../shared/provider'
 import { accountOfProfile } from '../accounts/labels'
 import { authStateOf } from '../shell/store'
 
@@ -13,6 +14,7 @@ export function profileRowActions(profile: Profile, accounts: readonly Account[]
   if (profile.deletedAt !== null) return null
   const account = accountOfProfile(profile, accounts)
   if (!account) return null
+  if (isCopilotAccount(account)) return null // slice 70b, decision 743: no quick action names a Copilot account until Copilot sessions exist
   const state = authStateOf(account, authByAccount)
   if (state === 'needs_login' || state === 'error') return null
   return { profileId: profile.id, accountId: account.id, accountLabel: account.label }

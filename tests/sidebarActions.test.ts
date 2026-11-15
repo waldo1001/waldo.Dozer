@@ -30,6 +30,11 @@ describe('profileRowActions (P4)', () => {
     expect(profileRowActions({ ...p, deletedAt: '2026-11-01T00:00:00.000Z' }, [acc()], {})).toBeNull()
   })
 
+  it('a profile on a Copilot account gets none, whatever its login state (slice 70b, decision 743)', () => {
+    expect(profileRowActions(p, [acc({ provider: 'copilot' })], {})).toBeNull()
+    expect(profileRowActions(p, [acc({ provider: 'copilot', lastAuthState: 'unknown' })], {})).toBeNull()
+  })
+
   it('labels', () => {
     expect(sessionWithLabel('Work')).toBe('New session with Work')
     expect(chatOnLabel('waldo@x')).toBe('New chat on waldo@x')
