@@ -78,6 +78,17 @@ class Finished extends Error {
   }
 }
 
+/** Slice 70 follow-up: how often and how fast the login asks again before it tries a fresh runtime (8 x 250 ms = 2 s). */
+export const COPILOT_CONFIRM_POLLS = 8
+export const COPILOT_CONFIRM_POLL_MS = 250
+
+/** The login is not visible yet: not authenticated, or the folder's own login without its name. Anything else is an answer. */
+export function loginPending(answer: unknown): boolean {
+  if (!isObject(answer)) return true
+  if (answer['isAuthenticated'] !== true) return true
+  return answer['authType'] === 'user' && (typeof answer['login'] !== 'string' || answer['login'] === '')
+}
+
 export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
   const log = deps.log ?? defaultLog
   const now = (): Date => (deps.now ?? (() => new Date()))()
@@ -111,6 +122,11 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
       if (!login) break
       await login.catch(() => undefined)
     }
+    return readStatus(account)
+  }
+
+  /** One short runtime asking getAuthStatus, without waiting for a login (the login itself uses it to confirm on a fresh runtime). */
+  async function readStatus(account: Account): Promise<AccountStatus> {
     let client: CopilotAccountClient
     try {
       client = deps.open(account)
@@ -305,9 +321,21 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
                 break
               }
               if (status === 'completed') {
-                const answer = await call(() => open.getAuthStatus())
-                const read = copilotStatusOf(answer, account, now())
-                return read.state === 'logged_in' ? read : failure('The login finished, but Copilot reports no account.')
+                // M1 of slice 70: right after the flow completes, getAuthStatus on the same runtime may not show the new login yet
+                // (the first attempt failed, the second, on a new runtime, worked). Ask again for a short while, then on a fresh
+                // runtime, which reads the stored login. A login that is not the folder's own is never accepted (decision 735).
+                for (let attempt = 0; ; attempt++) {
+                  const answer = await call(() => open.getAuthStatus())
+                  if (!loginPending(answer)) {
+                    const read = copilotStatusOf(answer, account, now())
+                    return read.state === 'logged_in' || read.state === 'error' ? read : failure('The login finished, but Copilot reports no account.')
+                  }
+                  if (attempt >= COPILOT_CONFIRM_POLLS) break
+                  await call(() => new Promise<void>((resolve) => setTimeout(resolve, COPILOT_CONFIRM_POLL_MS)))
+                }
+                await stopClient()
+                const fresh = await readStatus(account)
+                return fresh.state === 'logged_in' || (fresh.state === 'error' && fresh.warnings[0] !== 'Copilot gave no usable account answer.') ? fresh : failure('The login finished, but Copilot reports no account.')
               }
               if (status === 'needs-account-selection') {
                 await cancelAtCopilot()

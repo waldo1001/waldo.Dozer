@@ -482,3 +482,10 @@ L-10 session-state: [.session-operation-locks, .session-operation-locks/1281fd4c
 L-11 logout answered
 L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat unchanged
 ```
+
+## Manual check, Copilot accounts in the app (slice 70 M1, waldo, 2026-11-15)
+
+- Browser login and device-code login both succeeded on waldo's account, each on the second attempt. The first attempt of each ended
+  with a "no account" message: [inferred] right after the flow's `completed/completed`, `getAuthStatus()` on the same runtime did not yet
+  show the new login, while a new runtime (the second attempt) read the stored login. The exact text of the first attempt was not
+  recorded. Fix (decision 752): ask again for up to 2 s, then on a fresh runtime. To be confirmed by the next M1.

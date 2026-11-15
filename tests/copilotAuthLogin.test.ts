@@ -20,6 +20,8 @@ interface Script {
   /** Answers of `advance`, in order; a function is called and its result awaited. */
   advances?: unknown[]
   authStatus?: unknown
+  /** Per client (in the order they are opened): getAuthStatus answers in order; afterwards `authStatus ?? USER`. */
+  authStatuses?: unknown[][]
   users?: unknown[]
   logoutRejects?: boolean
 }
@@ -36,6 +38,7 @@ function setup(script: Script = {}, over: { loginTimeoutMs?: number; openUrl?: (
   const clients: ScriptedClient[] = []
   function makeClient(): ScriptedClient {
     const queue = [...(script.advances ?? [consent, done])]
+    const statuses = [...(script.authStatuses?.[clients.length] ?? [])]
     const inputs: unknown[] = []
     const login = {
       begin: vi.fn(async () => script.begin ?? { flowId: 'F', step: { kind: 'open-url', url: ADDRESS } }),
@@ -58,7 +61,7 @@ function setup(script: Script = {}, over: { loginTimeoutMs?: number; openUrl?: (
       start: vi.fn(async () => undefined),
       stop: vi.fn(async () => []),
       forceStop: vi.fn(async () => undefined),
-      getAuthStatus: vi.fn(async () => script.authStatus ?? USER),
+      getAuthStatus: vi.fn(async () => (statuses.length > 0 ? statuses.shift() : (script.authStatus ?? USER))),
       createSession: vi.fn(async (_config: unknown) => session),
       rpc: { account: accountRpc }
     }
@@ -104,6 +107,34 @@ describe('startLogin, the browser flow (B4)', () => {
     const { auth } = setup({ authStatus: { isAuthenticated: false } })
     const status = await auth.startLogin(A, vi.fn()).done
     expect(status).toMatchObject({ state: 'error', warnings: ['The login finished, but Copilot reports no account.'] })
+  })
+
+  it('slice 70 M1: a login not visible yet on the same runtime is asked again until it shows (no second runtime)', async () => {
+    const { auth, open, clients } = setup({ authStatuses: [[{ isAuthenticated: false }, { isAuthenticated: true, authType: 'user' }, USER]] })
+    const status = await auth.startLogin(A, vi.fn()).done
+    expect(status).toMatchObject({ state: 'logged_in', email: 'waldo' })
+    expect(clients[0]!.raw.getAuthStatus).toHaveBeenCalledTimes(3)
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it('slice 70 M1: still not visible after the polls, a fresh runtime confirms the stored login', async () => {
+    const notYet = Array.from({ length: 9 }, () => ({ isAuthenticated: false }))
+    const { auth, open, clients } = setup({ authStatuses: [notYet, [USER]] })
+    const status = await auth.startLogin(A, vi.fn()).done
+    expect(status).toMatchObject({ state: 'logged_in', email: 'waldo' })
+    expect(clients[0]!.raw.getAuthStatus).toHaveBeenCalledTimes(9)
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(clients[0]!.raw.stop).toHaveBeenCalled()
+    expect(clients[1]!.raw.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('slice 70 M1: a login that is not the folder own is refused at once, never polled or accepted', async () => {
+    const { auth, open, clients } = setup({ authStatuses: [[{ isAuthenticated: true, authType: 'gh-cli', login: 'someone' }]] })
+    const status = await auth.startLogin(A, vi.fn()).done
+    expect(status.state).toBe('error')
+    expect(status.warnings[0]).toMatch(/not this account's own \(gh-cli\)/)
+    expect(clients[0]!.raw.getAuthStatus).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledTimes(1)
   })
 
   it('needs-account-selection cancels the flow, signs the folder out and gives the P11 text', async () => {
