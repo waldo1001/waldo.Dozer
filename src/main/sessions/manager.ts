@@ -1983,8 +1983,14 @@ export class SessionManager {
         (e) => !((e.type === 'text_delta' || e.type === 'thinking_delta') && e.messageId === event.messageId && (e.parentToolUseId ?? null) === (event.parentToolUseId ?? null))
       )
     }
-    if (event.type === 'tool_result') {
-      // Decision 702: the result of a Codex command replaces the output streamed while it ran, so the log holds the output once.
+    if (event.type === 'tool_output_delta') {
+      // Decision 702: a `replace` event holds the whole output kept so far (its tail): it drops the earlier events of its tool.
+      const tools = this.deltaTools.get(live) ?? new Set<string>()
+      this.deltaTools.set(live, tools)
+      if (event.replace && tools.has(event.toolUseId)) live.events = live.events.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === event.toolUseId))
+      tools.add(event.toolUseId)
+    } else if (event.type === 'tool_result' && this.deltaTools.get(live)?.delete(event.toolUseId)) {
+      // The result of a Codex command replaces the output streamed while it ran, so the log holds the output once.
       live.events = live.events.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === event.toolUseId))
     }
     live.events.push(event)
@@ -1994,6 +2000,9 @@ export class SessionManager {
   private notice(live: LiveSession, level: 'info' | 'warning' | 'error', text: string): void {
     this.append(live, { type: 'notice', level, text, at: this.now().toISOString() })
   }
+
+  /** Decision 702: the tools of a session that have live output in its event log (so a result of another tool costs no pass over the log). */
+  private readonly deltaTools = new WeakMap<LiveSession, Set<string>>()
 
   private lastPublished = new WeakMap<LiveSession, { status: SessionSummary['status']; waitingKind: WaitingKind | null }>()
 

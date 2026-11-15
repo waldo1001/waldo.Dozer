@@ -37,6 +37,11 @@ describe('reduceEvents with live output', () => {
     expect(toolOf([use('c1'), delta('c1', lines(200))], 'c1').liveOutput?.startsWith('… ')).toBe(false)
   })
 
+  it('a replace event starts the output again with its text', () => {
+    const events: ChatEvent[] = [use('c1'), delta('c1', 'old 1\n'), delta('c1', 'old 2\n'), { type: 'tool_output_delta', toolUseId: 'c1', text: 'tail\n', replace: true, at: AT }, delta('c1', 'new\n')]
+    expect(toolOf(events, 'c1').liveOutput).toBe('tail\nnew\n')
+  })
+
   it('the result replaces the live output', () => {
     const tool = toolOf([use('c1'), delta('c1', '1\n'), result('c1', 'final')], 'c1')
     expect(tool.result).toEqual({ content: 'final', isError: false })
@@ -61,6 +66,12 @@ describe('foldEvent', () => {
     log = foldEvent(log, result('c1', 'done'))
     expect(log.filter((e) => e.type === 'tool_output_delta')).toMatchObject([{ toolUseId: 'c2' }])
     expect(log[log.length - 1]).toMatchObject({ type: 'tool_result', toolUseId: 'c1' })
+  })
+
+  it('a replace event drops the earlier output of its tool only', () => {
+    let log: ChatEvent[] = []
+    for (const e of [use('c1'), use('c2'), delta('c1', 'a'), delta('c2', 'b'), { type: 'tool_output_delta', toolUseId: 'c1', text: 'tail', replace: true, at: AT } as ChatEvent]) log = foldEvent(log, e)
+    expect(log.filter((e) => e.type === 'tool_output_delta')).toMatchObject([{ toolUseId: 'c2', text: 'b' }, { toolUseId: 'c1', text: 'tail' }])
   })
 
   it('does not change the log it was given', () => {

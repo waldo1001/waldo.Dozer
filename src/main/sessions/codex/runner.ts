@@ -22,6 +22,8 @@ export interface CodexRunnerDeps {
   /** The app version, sent as `clientInfo.version`. */
   version: string
   now?: () => Date
+  /** The clock of the live-output windows (default: `setTimeout`); tests turn it by hand. */
+  timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
 
 export interface CodexRunner {
@@ -42,6 +44,10 @@ interface ResumeAnswer {
 }
 
 export const REQUEST_TIMEOUT_MS = 30_000
+/** Decision 702: the output of a running command goes out at most once per command in this window ... */
+export const LIVE_OUTPUT_WINDOW_MS = 100
+/** ... and only the last 64 KB of it is ever kept: in the buffer, in the log and over IPC. */
+export const LIVE_OUTPUT_KEEP = 64 * 1024
 export const INTERRUPT_TIMEOUT_MS = 20_000
 export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
@@ -89,6 +95,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   /** What is open in the chat: text and reasoning that streamed without a completed item, tool uses without a result (closed when a turn is cut short). */
   const openText = new Map<string, { type: 'text' | 'thinking'; text: string }>()
   const openTools = new Set<string>()
+  /** Live output of the commands that run: what waits for the next window, what already went out (its tail), the window's timer. */
+  const live = new Map<string, { pending: string; cut: boolean; kept: string; timer: unknown }>()
+  const timers = deps.timers ?? { set: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clear: (handle: unknown): void => clearTimeout(handle as ReturnType<typeof setTimeout>) }
   /** Every tool use shown so far: one announced again (a web search item completes with the query it started without) is not shown twice. */
   const shownTools = new Set<string>()
   let epoch = 0
@@ -117,6 +126,49 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
 
   const modeOf = (): CodexRunMode => host.summary().codexMode ?? 'chat'
 
+  /** Decision 702: sends what waited in the window. More than 64 KB in all is sent once, as its tail, with `replace`, so the log keeps one bounded event. */
+  function flushLive(toolUseId: string): void {
+    const state = live.get(toolUseId)
+    if (!state) return
+    if (state.timer !== undefined) timers.clear(state.timer)
+    state.timer = undefined
+    if (state.pending === '') return
+    const all = state.kept + state.pending
+    const at = now().toISOString()
+    if (state.cut || all.length > LIVE_OUTPUT_KEEP) {
+      state.kept = all.slice(-LIVE_OUTPUT_KEEP)
+      host.append({ type: 'tool_output_delta', toolUseId, text: state.kept, replace: true, at })
+    } else {
+      state.kept = all
+      host.append({ type: 'tool_output_delta', toolUseId, text: state.pending, at })
+    }
+    state.pending = ''
+    state.cut = false
+  }
+
+  function endLive(toolUseId: string): void {
+    flushLive(toolUseId)
+    live.delete(toolUseId)
+  }
+
+  function endAllLive(): void {
+    for (const id of [...live.keys()]) endLive(id)
+  }
+
+  function bufferLive(toolUseId: string, text: string): void {
+    let state = live.get(toolUseId)
+    if (!state) {
+      state = { pending: '', cut: false, kept: '', timer: undefined }
+      live.set(toolUseId, state)
+    }
+    state.pending += text
+    if (state.pending.length > LIVE_OUTPUT_KEEP) {
+      state.pending = state.pending.slice(-LIVE_OUTPUT_KEEP) // a burst bigger than the cap: only its tail is worth sending
+      state.cut = true
+    }
+    if (state.timer === undefined) state.timer = timers.set(() => flushLive(toolUseId), LIVE_OUTPUT_WINDOW_MS)
+  }
+
   /** Every event of a turn goes through here, so what is open is known. */
   function emit(event: ChatEvent): void {
     if (event.type === 'text_delta' || event.type === 'thinking_delta') {
@@ -132,9 +184,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         shownTools.add(id)
       }
     } else if (event.type === 'tool_result') {
+      endLive(event.toolUseId) // what waited goes out first; nothing follows the result
       openTools.delete(event.toolUseId)
     } else if (event.type === 'tool_output_delta') {
-      if (!openTools.has(event.toolUseId)) return // output of a command that is not shown, has its result or was cut short (decision 702)
+      if (openTools.has(event.toolUseId)) bufferLive(event.toolUseId, event.text) // not shown, resulted or cut short: dropped (decision 702)
+      return
     }
     host.append(event)
   }
@@ -145,6 +199,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
    * What Codex still sends for this turn afterwards is dropped (see `onNotification`), so nothing is closed twice.
    */
   function closeOpen(): void {
+    endAllLive() // the output so far is shown before the commands are closed
     const at = now().toISOString()
     const model = host.summary().model ?? lastModel ?? ''
     for (const [messageId, open] of openText) {
@@ -318,6 +373,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     switch (turn.status) {
       case 'completed':
         // Whatever Codex never finished in a completed turn is not open any more: a later Stop must not mark it Stopped.
+        endAllLive()
         openText.clear()
         openTools.clear()
         if (host.summary().usageLimit) host.update({ usageLimit: null }) // decision 90

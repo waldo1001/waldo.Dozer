@@ -152,7 +152,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
         onAssistant(event)
         break
       case 'tool_output_delta':
-        liveOutput.set(event.toolUseId, (liveOutput.get(event.toolUseId) ?? '') + event.text)
+        liveOutput.set(event.toolUseId, event.replace ? event.text : (liveOutput.get(event.toolUseId) ?? '') + event.text)
         break
       case 'tool_result': {
         const result = { content: event.content, isError: event.isError }
@@ -231,8 +231,10 @@ export function lastLines(raw: string): string {
  * own log), so a long command does not keep its output twice. Returns a new array.
  */
 export function foldEvent(log: ChatEvent[], event: ChatEvent): ChatEvent[] {
-  if (event.type !== 'tool_result') return [...log, event]
-  return [...log.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === event.toolUseId)), event]
+  const replaces = event.type === 'tool_result' || (event.type === 'tool_output_delta' && event.replace === true)
+  if (!replaces) return [...log, event]
+  const toolUseId = event.type === 'tool_result' || event.type === 'tool_output_delta' ? event.toolUseId : ''
+  return [...log.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === toolUseId)), event]
 }
 
 /** Plain-data structural equality, for memoizing finished items between renders (the reducer builds fresh objects). */

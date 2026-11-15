@@ -285,14 +285,20 @@ describe('live command output in the event log (decision 702)', () => {
     fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c2', command: 'other', status: 'inProgress' } })
     for (const n of ['1', '2', '3']) fake.notify('item/commandExecution/outputDelta', { ...base, itemId: 'c1', delta: `${n}\n` })
     fake.notify('item/commandExecution/outputDelta', { ...base, itemId: 'c2', delta: 'other\n' })
-    await until(() => h.manager.list().length === 1 && h.manager.events(s.id).filter((e) => e.type === 'tool_output_delta').length === 4, 'the deltas')
+    // One event per command and 100 ms window (c1: 1 2 3 together, c2: its line).
+    await until(() => h.manager.events(s.id).filter((e) => e.type === 'tool_output_delta').length === 2, 'the deltas')
     fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'completed', exitCode: 0, aggregatedOutput: '1\n2\n3\n' } })
     await until(() => h.manager.events(s.id).some((e) => e.type === 'tool_result' && e.toolUseId === 'c1'), 'the result')
     const log = h.manager.events(s.id)
     expect(log.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c1')).toHaveLength(0)
     expect(log.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c2')).toHaveLength(1) // another command still runs
+    // A replace event drops the earlier output of its tool and keeps only itself.
+    const tail = (text: string) => ({ type: 'tool_output_delta' as const, toolUseId: 'c2', text, replace: true, at: '2026-11-15T10:00:00.000Z' })
+    ;(h.manager as unknown as { append(live: unknown, e: unknown): void }).append((h.manager as unknown as { sessions: Map<string, unknown> }).sessions.get(s.id), tail('only this'))
+    const c2 = h.manager.events(s.id).filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c2')
+    expect(c2).toMatchObject([{ text: 'only this', replace: true }])
     // What the window got live is the same stream: the renderer folds it the same way (chatLiveOutput.test.ts).
-    expect(h.sessionEvents(s.id).filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c1')).toHaveLength(3)
+    expect(h.sessionEvents(s.id).filter((e) => e.type === 'tool_output_delta' && e.toolUseId === 'c1')).toMatchObject([{ text: '1\n2\n3\n' }])
   })
 })
 

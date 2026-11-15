@@ -22,6 +22,32 @@ const account: Account = {
   deletedAt: null
 }
 
+/** A clock the test turns by hand: what the runner schedules runs when `fire()` is called. */
+interface ManualTimers {
+  set(fn: () => void, ms: number): number
+  clear(handle: unknown): void
+  fire(): void
+  scheduled(): number
+}
+function manualTimers(): ManualTimers {
+  const waiting = new Map<number, () => void>()
+  let next = 0
+  return {
+    set: (fn) => {
+      next += 1
+      waiting.set(next, fn)
+      return next
+    },
+    clear: (handle) => void waiting.delete(handle as number),
+    fire: () => {
+      const fns = [...waiting.values()]
+      waiting.clear()
+      for (const fn of fns) fn()
+    },
+    scheduled: () => waiting.size
+  }
+}
+
 const text = (value: string): UserInput[] => [{ type: 'text', text: value, text_elements: [] }]
 
 async function waitFor(condition: () => boolean, what = 'condition'): Promise<void> {
@@ -89,7 +115,7 @@ function makeHost(initial: Partial<SessionSummary> = {}) {
   return { host, summary, log }
 }
 
-function rig(options: { summary?: Partial<SessionSummary>; script?: Partial<ThreadScript>; connect?: () => never } = {}) {
+function rig(options: { summary?: Partial<SessionSummary>; script?: Partial<ThreadScript>; connect?: () => never; timers?: ManualTimers } = {}) {
   const h = makeHost(options.summary)
   const fakes: Array<{ fake: FakeCodex; threads: ThreadsHandle; stopped: boolean }> = []
   const runner: CodexRunner = createCodexRunner({
@@ -97,6 +123,7 @@ function rig(options: { summary?: Partial<SessionSummary>; script?: Partial<Thre
     account,
     version: '9.9.9',
     now: () => new Date('2026-11-14T10:00:00.000Z'),
+    ...(options.timers ? { timers: options.timers } : {}),
     connect: () => {
       if (options.connect) return options.connect()
       const fake = createFakeCodex()
@@ -552,21 +579,57 @@ describe('live output of a running command (decision 702)', () => {
   const deltas = (r: { log: { appended: ChatEvent[] } }, id: string) => r.log.appended.filter((e) => e.type === 'tool_output_delta' && e.toolUseId === id)
   const base = { threadId: 'thr-1', turnId: 'turn-1' }
   async function running() {
-    const r = rig({ script: { hold: true } })
+    const timers = manualTimers()
+    const r = rig({ script: { hold: true }, timers })
     await r.runner.send(text('count'))
     await new Promise((resolve) => setTimeout(resolve, 10))
     r.first().fake.notify('item/started', { ...base, startedAtMs: 1, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'inProgress' } })
     await new Promise((resolve) => setTimeout(resolve, 10))
-    return r
+    return { ...r, timers }
   }
-  const out = (r: Awaited<ReturnType<typeof running>>, itemId: string, delta: string) => r.first().fake.notify('item/commandExecution/outputDelta', { ...base, itemId, delta })
+  type Running = Awaited<ReturnType<typeof running>>
+  const out = (r: Running, itemId: string, delta: string) => r.first().fake.notify('item/commandExecution/outputDelta', { ...base, itemId, delta })
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 15))
 
-  it('a command that was shown streams its output', async () => {
+  it('a command that was shown streams its output; the deltas of one 100 ms window arrive as one event', async () => {
     const r = await running()
     out(r, 'c1', '1\n')
     out(r, 'c1', '2\n')
-    await waitFor(() => deltas(r, 'c1').length === 2, 'the deltas')
-    expect(deltas(r, 'c1')).toMatchObject([{ text: '1\n' }, { text: '2\n' }])
+    out(r, 'c1', '3\n')
+    await settle()
+    expect(deltas(r, 'c1')).toHaveLength(0) // not yet: the window is open
+    expect(r.timers.scheduled()).toBe(1)
+    r.timers.fire()
+    expect(deltas(r, 'c1')).toMatchObject([{ text: '1\n2\n3\n' }])
+    await r.runner.close()
+  })
+
+  it('deltas across windows arrive as separate events, in order', async () => {
+    const r = await running()
+    out(r, 'c1', 'a\n')
+    await settle()
+    r.timers.fire()
+    out(r, 'c1', 'b\n')
+    out(r, 'c1', 'c\n')
+    await settle()
+    r.timers.fire()
+    expect(deltas(r, 'c1')).toMatchObject([{ text: 'a\n' }, { text: 'b\nc\n' }])
+    await r.runner.close()
+  })
+
+  it('the result flushes the pending output first, and nothing follows it', async () => {
+    const r = await running()
+    out(r, 'c1', 'pending\n')
+    await settle()
+    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'completed', exitCode: 0, aggregatedOutput: 'pending\n' } })
+    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'c1'), 'the result')
+    const kinds = r.log.appended.filter((e) => (e.type === 'tool_output_delta' || e.type === 'tool_result') && 'toolUseId' in e && e.toolUseId === 'c1').map((e) => e.type)
+    expect(kinds).toEqual(['tool_output_delta', 'tool_result'])
+    out(r, 'c1', 'late\n')
+    await settle()
+    r.timers.fire()
+    expect(deltas(r, 'c1')).toHaveLength(1)
+    expect(r.timers.scheduled()).toBe(0)
     await r.runner.close()
   })
 
@@ -574,32 +637,66 @@ describe('live output of a running command (decision 702)', () => {
     const r = await running()
     out(r, 'nobody', 'x\n')
     out(r, 'c1', 'known\n')
-    await waitFor(() => deltas(r, 'c1').length === 1, 'the known delta')
+    await settle()
+    r.timers.fire()
+    expect(deltas(r, 'c1')).toHaveLength(1)
     expect(deltas(r, 'nobody')).toHaveLength(0)
     await r.runner.close()
   })
 
-  it('output after the result is dropped', async () => {
+  it('Stop shows the output so far before it closes the command, and nothing is emitted after', async () => {
     const r = await running()
-    r.first().fake.notify('item/completed', { ...base, completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'count', status: 'completed', exitCode: 0, aggregatedOutput: '1\n' } })
-    await waitFor(() => r.log.appended.some((e) => e.type === 'tool_result' && e.toolUseId === 'c1'), 'the result')
-    out(r, 'c1', 'late\n')
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(deltas(r, 'c1')).toHaveLength(0)
+    out(r, 'c1', 'before\n')
+    await settle()
+    await r.runner.stop()
+    out(r, 'c1', 'after\n')
+    await settle()
+    r.timers.fire()
+    const mine = r.log.appended.filter((e) => 'toolUseId' in e && e.toolUseId === 'c1').map((e) => (e.type === 'tool_output_delta' ? `delta:${e.text}` : e.type === 'tool_result' ? `result:${e.content}` : e.type))
+    expect(mine).toEqual(['assistant_message', 'delta:before\n', 'result:Stopped.'].filter((x) => x !== 'assistant_message'))
+    expect(r.timers.scheduled()).toBe(0)
     await r.runner.close()
   })
 
-  it('output after Stop is dropped', async () => {
+  it('a completed turn flushes what is pending and leaves nothing scheduled', async () => {
     const r = await running()
-    out(r, 'c1', 'before\n')
-    await waitFor(() => deltas(r, 'c1').length === 1, 'the delta')
-    await r.runner.stop()
-    out(r, 'c1', 'after\n')
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(deltas(r, 'c1')).toHaveLength(1)
-    expect(r.log.appended.filter((e) => e.type === 'tool_result' && e.toolUseId === 'c1')).toMatchObject([{ content: 'Stopped.' }])
+    out(r, 'c1', 'tail\n')
+    await settle()
+    r.first().threads.finishTurn('completed')
+    await waitFor(() => r.log.results.length === 1, 'the turn end')
+    expect(deltas(r, 'c1')).toMatchObject([{ text: 'tail\n' }])
+    expect(r.timers.scheduled()).toBe(0)
     await r.runner.close()
   })
+
+  it('a 20 MB stream is a bounded number of events, and what the log keeps stays bounded', async () => {
+    const r = await running()
+    const chunk = 'x'.repeat(4095) + '\n'
+    let windows = 0
+    let maxKept = 0
+    const keptNow = (): number => {
+      // What the log holds for this tool, as the main process keeps it: a `replace` event drops the earlier ones.
+      let kept = 0
+      for (const e of deltas(r, 'c1')) kept = (e as { replace?: boolean }).replace ? (e as { text: string }).text.length : kept + (e as { text: string }).text.length
+      return kept
+    }
+    for (let i = 0; i < 5120; i++) {
+      out(r, 'c1', chunk)
+      if ((i + 1) % 100 === 0) {
+        await settle()
+        r.timers.fire()
+        windows += 1
+        maxKept = Math.max(maxKept, keptNow())
+      }
+    }
+    await settle()
+    r.timers.fire()
+    maxKept = Math.max(maxKept, keptNow())
+    expect(deltas(r, 'c1').length).toBeLessThanOrEqual(windows + 1)
+    expect(maxKept).toBeLessThanOrEqual(64 * 1024)
+    expect(maxKept).toBeGreaterThan(60 * 1024)
+    await r.runner.close()
+  }, 60_000)
 })
 
 describe('the model of the collaboration mode (FIX round 1)', () => {
