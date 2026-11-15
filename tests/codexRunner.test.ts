@@ -759,6 +759,25 @@ describe('Stop ends the commands of the stopped turn (decision 703)', () => {
     await r.runner.close()
   })
 
+  it('a command whose item completed while its terminal lives on is still ended by a Stop of the same turn', async () => {
+    const r = await working({ terminals: [term(1)] }, [1])
+    r.first().fake.notify('item/completed', { ...turnOf(1), completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'cmd 1', status: 'completed', exitCode: 0, aggregatedOutput: '', processId: 'p1' } })
+    await settle()
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list', 'terminate:p1'])
+    expect(r.first().threads.terminals).toEqual([])
+    await r.runner.close()
+  })
+
+  it('a completed command that the list no longer holds is not terminated by its process id', async () => {
+    const r = await working({}, [1])
+    r.first().fake.notify('item/completed', { ...turnOf(1), completedAtMs: 2, item: { type: 'commandExecution', id: 'c1', command: 'cmd 1', status: 'completed', exitCode: 0, aggregatedOutput: '', processId: 'p1' } })
+    await settle()
+    await r.runner.stop()
+    expect(r.first().threads.terminalCalls).toEqual(['interrupt', 'list'])
+    await r.runner.close()
+  })
+
   it('pages through the list', async () => {
     const r = await working({ terminals: [term(1), term(2), term(3)], terminalPageSize: 1 }, [1, 2, 3])
     await r.runner.stop()

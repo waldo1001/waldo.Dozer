@@ -103,8 +103,12 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const openTools = new Set<string>()
   /** The process id of each running command Codex named at `item/started` (decision 703): what Stop terminates besides the background terminals. */
   const commandProcesses = new Map<string, string>()
-  /** The commands each running turn started (item id to process id): what a Stop of that turn terminates, and nothing else. */
-  const turnCommands = new Map<string, Map<string, string | null>>()
+  /**
+   * The commands each running turn started: what a Stop of that turn terminates, and nothing else. A command stays here until its turn ends, also
+   * after its item completed: Codex may complete the item while the process lives on as a background terminal. `done` commands are matched by
+   * the list only; the others are also tried by process id.
+   */
+  const turnCommands = new Map<string, Map<string, { processId: string | null; done: boolean }>>()
   /** Live output of the commands that run: what waits for the next window, what already went out (its tail), the window's timer. */
   const live = new Map<string, { pending: string; cut: boolean; kept: string; timer: unknown }>()
   const timers = deps.timers ?? { set: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clear: (handle: unknown): void => clearTimeout(handle as ReturnType<typeof setTimeout>) }
@@ -540,12 +544,13 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           if (method === 'item/started') {
             const processId = typeof item['processId'] === 'string' ? item['processId'] : null
             if (processId !== null) commandProcesses.set(item['id'], processId)
-            const own = turnCommands.get(turnOf) ?? new Map<string, string | null>()
-            own.set(item['id'], processId)
+            const own = turnCommands.get(turnOf) ?? new Map<string, { processId: string | null; done: boolean }>()
+            own.set(item['id'], { processId, done: false })
             turnCommands.set(turnOf, own)
           } else {
             commandProcesses.delete(item['id'])
-            turnCommands.get(turnOf)?.delete(item['id'])
+            const known = turnCommands.get(turnOf)?.get(item['id'])
+            if (known) known.done = true
           }
         }
         break
@@ -629,7 +634,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           log('warn', 'codex', 'interrupt failed', { sessionId: host.summary().id, error: messageOf(error) })
         }
         // The interrupt ends the turn, not the shell command it started. This also when the interrupt itself failed.
-        return scope !== undefined && scope.size > 0 ? terminateCommands(p, thread, { itemIds: new Set(scope.keys()), seen: [...scope.values()].flatMap((id) => (id === null ? [] : [id])), clean: false }, INTERRUPT_TIMEOUT_MS) : true
+        return scope !== undefined && scope.size > 0 ? terminateCommands(p, thread, { itemIds: new Set(scope.keys()), seen: [...scope.values()].flatMap((c) => (c.processId === null || c.done ? [] : [c.processId])), clean: false }, INTERRUPT_TIMEOUT_MS) : true
       }
       // The whole clean-up is bounded: past the cap the session goes idle as usual and the user is told.
       let capHandle: unknown
