@@ -642,15 +642,15 @@ export class SessionManager {
    * the file lies inside the account's `generated_images`, a regular file, no link, at most 20 MB, a PNG, JPEG or WebP). The error is always
    * `This picture is no longer available.`; a session that is not Codex's says so first.
    */
-  async pictureFile(id: SessionId, itemId: string): Promise<{ path: string; ext: PictureInfo['ext']; bytes: number }> {
+  async pictureFile(id: SessionId, itemId: string): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number }> {
     const live = this.require(id)
     if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
     await this.codexHistory(live) // a reopened session learns its pictures from its history
     const path = live.codex?.picturePath(itemId)
     const account = this.liveAccountOf(live.summary)
     if (!path || !account) throw new Error(NO_PICTURE)
-    const { ext, bytes } = inspectPicture(path, account.configDir)
-    return { path, ext, bytes }
+    const { real, ext, bytes } = inspectPicture(path, account.configDir)
+    return { path: real, home: account.configDir, ext, bytes } // the real path: a later swap of the path Codex named changes nothing that is revealed, saved or granted
   }
 
   /** Slice 75a (B2): the picture as a data URL, for the window (decision 791). */

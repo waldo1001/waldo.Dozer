@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import * as nodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { openRegular } from '../src/main/files/regular'
 import { MAX_PICTURE_BYTES, NO_PICTURE, createPictureIndex, inspectPicture, pictureSize, readPicture, savePictureCopy } from '../src/main/sessions/codex/pictures'
 
 // Slice 75a, B2 (P3, decisions 791, 792): what may be read of a Codex picture, and how big it is.
@@ -150,7 +152,7 @@ describe('savePictureCopy', () => {
     writeFileSync(inside(), pngOf(16, 16))
     const target = join(outside, 'mine.png')
     const d = dialog(target)
-    const result = await savePictureCopy(inside(), 'png', { env: {}, showSaveDialog: d.showSaveDialog, now: () => new Date(2026, 10, 16, 9, 5, 7) })
+    const result = await savePictureCopy(inside(), 'png', { env: {}, codexHome: home, showSaveDialog: d.showSaveDialog, now: () => new Date(2026, 10, 16, 9, 5, 7) })
     expect(result).toEqual({ saved: true, path: target })
     expect(readFileSync(target)).toEqual(readFileSync(inside()))
     expect(d.seen[0]).toMatchObject({ title: 'Save picture', defaultPath: 'codex-picture-2026-11-16-090507.png', filters: [{ name: 'PNG', extensions: ['png'] }] })
@@ -159,18 +161,80 @@ describe('savePictureCopy', () => {
   it('cancel saves nothing', async () => {
     writeFileSync(inside(), pngOf(16, 16))
     const d = dialog(undefined)
-    expect(await savePictureCopy(inside(), 'png', { env: {}, showSaveDialog: d.showSaveDialog })).toEqual({ saved: false, path: null })
+    expect(await savePictureCopy(inside(), 'png', { env: {}, codexHome: home, showSaveDialog: d.showSaveDialog })).toEqual({ saved: false, path: null })
   })
 
   it('CLAUNES_FAKE_SDK=1 with CLAUNES_FAKE_PICTURE_SAVE stands in for the dialog (smoke only)', async () => {
     writeFileSync(inside(), pngOf(16, 16))
     const target = join(outside, 'smoke.png')
     const d = dialog('/nowhere')
-    const result = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_PICTURE_SAVE: target }, showSaveDialog: d.showSaveDialog })
+    const result = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_PICTURE_SAVE: target }, codexHome: home, showSaveDialog: d.showSaveDialog })
     expect(result).toEqual({ saved: true, path: target })
     expect(existsSync(target)).toBe(true)
     expect(d.seen).toHaveLength(0)
-    const without = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_PICTURE_SAVE: join(outside, 'no.png') }, showSaveDialog: dialog(undefined).showSaveDialog })
+    const without = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_PICTURE_SAVE: join(outside, 'no.png') }, codexHome: home, showSaveDialog: dialog(undefined).showSaveDialog })
     expect(without.saved).toBe(false)
+  })
+})
+
+// FIX round 1 of 75a: what is checked is what is read, and what is saved is what was read from the open file.
+describe('swaps between the check and the use', () => {
+  const OUTSIDE = 'OUTSIDE-SECRET-TEXT'
+
+  it('Save as: a picture swapped for a link to a file outside generated_images during the dialog is refused and nothing of the outside file is written', async () => {
+    writeFileSync(inside(), pngOf(16, 16))
+    const secret = join(outside, 'auth.json')
+    writeFileSync(secret, OUTSIDE)
+    const target = join(outside, 'saved.png')
+    const showSaveDialog = async () => {
+      rmSync(inside()) // after the check, before the save: the picture becomes a link
+      symlinkSync(secret, inside())
+      return { canceled: false, filePath: target }
+    }
+    await expect(savePictureCopy(inside(), 'png', { env: {}, codexHome: home, showSaveDialog })).rejects.toThrow(NO_PICTURE)
+    expect(existsSync(target)).toBe(false)
+    expect(readFileSync(secret, 'utf8')).toBe(OUTSIDE)
+  })
+
+  it('Save as: a picture replaced by another picture (a new file) during the dialog still saves only what is inside, read from the open file', async () => {
+    writeFileSync(inside(), pngOf(16, 16))
+    const target = join(outside, 'saved.png')
+    const swapped = pngOf(32, 32)
+    const showSaveDialog = async () => {
+      writeFileSync(inside(), swapped) // still a picture inside generated_images: allowed, and what is written is exactly that file
+      return { canceled: false, filePath: target }
+    }
+    expect(await savePictureCopy(inside(), 'png', { env: {}, codexHome: home, showSaveDialog })).toEqual({ saved: true, path: target })
+    expect(readFileSync(target)).toEqual(swapped)
+  })
+
+  it('a folder on the way swapped for a link between the check and the open is refused (the file that opens is not the file that was checked)', () => {
+    writeFileSync(inside(), pngOf(16, 16))
+    const elsewhere = join(outside, 'dir')
+    mkdirSync(elsewhere)
+    writeFileSync(join(elsewhere, 'a.png'), pngOf(99, 99))
+    const open = (path: string) => {
+      renameSync(join(home, 'generated_images', 't'), join(home, 'generated_images', 't-moved'))
+      symlinkSync(elsewhere, join(home, 'generated_images', 't'))
+      return openRegular(nodeFs, path)
+    }
+    expect(() => readPicture(inside(), home, { open })).toThrow(NO_PICTURE)
+    expect(() => inspectPicture(inside(), home, { open })).toThrow(NO_PICTURE)
+  })
+
+  it('the same file name but another file after the read (device and inode differ) is refused', () => {
+    writeFileSync(inside(), pngOf(16, 16))
+    let calls = 0
+    const idOf = (path: string): string | null => {
+      calls += 1
+      const st = nodeFs.statSync(path, { bigint: true })
+      return calls === 1 ? `${st.dev}:${st.ino}` : `${st.dev}:${st.ino + 1n}` // the second look (after the read) sees another file
+    }
+    expect(() => readPicture(inside(), home, { idOf })).toThrow(NO_PICTURE)
+  })
+
+  it('without a swap the checks agree (the real path is what inspectPicture reports)', () => {
+    writeFileSync(inside(), pngOf(16, 16))
+    expect(inspectPicture(inside(), home).real).toBe(realpathSync(inside()))
   })
 })

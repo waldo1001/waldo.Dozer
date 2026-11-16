@@ -91,9 +91,10 @@ export function registerSessions(): void {
     picture: async (id, itemId) => sessionManager().picture(parseId(id), parseId(itemId, 'item id')),
     revealPicture: async (id, itemId) => shell.showItemInFolder((await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))).path),
     savePicture: async (id, itemId) => {
-      const { path, ext } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
+      const { path, home, ext } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
       return savePictureCopy(path, ext, {
         env: process.env,
+        codexHome: home,
         showSaveDialog: (options) => {
           const window = BrowserWindow.getFocusedWindow()
           return window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options)

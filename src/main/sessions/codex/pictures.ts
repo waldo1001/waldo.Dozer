@@ -39,9 +39,22 @@ export interface PictureDeps {
   /** One `open` with `O_NOFOLLOW`, as the Files panel does it (`openRegular`). */
   open?: (path: string) => OpenedFile | null
   realpath?: (path: string) => string
+  /** `dev:ino` of the file a path names now, or null when there is none (default: `statSync` with bigint). Tests swap files between the checks with it. */
+  idOf?: (path: string) => string | null
+}
+
+function defaultIdOf(path: string): string | null {
+  try {
+    const st = fs.statSync(path, { bigint: true })
+    return `${st.dev}:${st.ino}`
+  } catch {
+    return null
+  }
 }
 
 export interface PictureInfo {
+  /** The real path of the file that was checked: what to reveal, save and grant, so a later swap of the given path changes nothing. */
+  real: string
   bytes: number
   width: number | null
   height: number | null
@@ -96,14 +109,22 @@ export function pictureSize(head: Uint8Array): { width: number; height: number }
 
 interface Checked {
   file: OpenedFile
+  /** The real path the checks ran on. */
+  real: string
   size: number
   head: Buffer
   ext: PictureInfo['ext']
+  /** Throws `NO_PICTURE` unless the path still is its own real path and names the very file that is open (a folder on the way swapped for a link). */
+  verify(): void
 }
 
 /**
  * B2.2, in order: the real path is inside `realpath(<home>/generated_images)`; a regular file opened with `O_NOFOLLOW` (a link is refused, also one
  * that points inside); at most 20 MB; the bytes say PNG, JPEG or WebP. Any failure closes what was opened and throws `NO_PICTURE`. The caller closes `file`.
+ *
+ * `O_NOFOLLOW` covers only the last component, so a folder on the way can be swapped for a link between the check and the open. After the open
+ * (and, for a caller that reads the whole file, again after the read: `verify`) the path must still be its own real path and name the very file that
+ * is open (as `files/service.ts` `assertSameFile`). Residual, plainly: Node has no `openat`, so a swap out and back inside that window stays possible.
  */
 function openChecked(path: string, codexHome: string, deps: PictureDeps): Checked {
   const realpath = deps.realpath ?? fs.realpathSync
@@ -115,13 +136,25 @@ function openChecked(path: string, codexHome: string, deps: PictureDeps): Checke
     if (!real.startsWith(root + sep)) throw new Error('outside')
     file = open(path)
     if (!file) throw new Error('not a regular file')
+    const opened = file
+    const idOf = deps.idOf ?? defaultIdOf
+    const verify = (): void => {
+      let now: string
+      try {
+        now = realpath(path)
+      } catch {
+        throw new Error('the path changed')
+      }
+      if (now !== real || idOf(real) !== opened.id) throw new Error('not the checked file')
+    }
+    verify()
     const size = file.stat.size
     if (size === 0 || size > MAX_PICTURE_BYTES) throw new Error('size')
     const head = file.read(Math.min(size, HEAD_BYTES), 0)
     const mime = imageMediaType(head)
     const ext = mime ? EXTENSIONS[mime] : undefined
     if (!ext) throw new Error('not a PNG, JPEG or WebP')
-    return { file, size, head, ext }
+    return { file, real, size, head, ext, verify }
   } catch (error) {
     file?.close()
     log('info', 'codex', 'picture refused', { reason: error instanceof Error ? error.message : String(error) }) // never the path or the content
@@ -134,7 +167,7 @@ export function inspectPicture(path: string, codexHome: string, deps: PictureDep
   const checked = openChecked(path, codexHome, deps)
   try {
     const size = pictureSize(checked.head)
-    return { bytes: checked.size, width: size?.width ?? null, height: size?.height ?? null, ext: checked.ext }
+    return { real: checked.real, bytes: checked.size, width: size?.width ?? null, height: size?.height ?? null, ext: checked.ext }
   } finally {
     checked.file.close()
   }
@@ -146,8 +179,24 @@ export function readPicture(path: string, codexHome: string, deps: PictureDeps =
   try {
     const bytes = checked.file.read(checked.size, 0)
     if (bytes.length !== checked.size) throw new Error(NO_PICTURE)
+    checked.verify() // again after the read: what was read is that file
     const size = pictureSize(checked.head)
     return { dataUrl: `data:${MIME[checked.ext]};base64,${bytes.toString('base64')}`, bytes: checked.size, width: size?.width ?? null, height: size?.height ?? null }
+  } catch {
+    throw new Error(NO_PICTURE)
+  } finally {
+    checked.file.close()
+  }
+}
+
+/** All the bytes of a checked picture, read from the open handle and verified after the read. Throws `NO_PICTURE`. */
+function readChecked(path: string, codexHome: string, deps: PictureDeps): Buffer {
+  const checked = openChecked(path, codexHome, deps)
+  try {
+    const bytes = checked.file.read(checked.size, 0)
+    if (bytes.length !== checked.size) throw new Error('short read')
+    checked.verify()
+    return bytes
   } catch {
     throw new Error(NO_PICTURE)
   } finally {
@@ -191,13 +240,20 @@ export function defaultPictureName(now: Date, ext: string): string {
 }
 
 /**
- * B3.2: asks where to put a copy (the dialog asks before it replaces a file) and copies the picture there. Cancel saves nothing. Smoke tests only: with
+ * B3.2: asks where to put a copy (the dialog asks before it replaces a file) and writes the picture there. Cancel saves nothing. Smoke tests only: with
  * CLAUNES_FAKE_SDK=1, CLAUNES_FAKE_PICTURE_SAVE=<absolute path> stands in for the dialog, which cannot be driven from a script.
  */
 export async function savePictureCopy(
   source: string,
   ext: PictureInfo['ext'] | string,
-  deps: { env: NodeJS.ProcessEnv; showSaveDialog: (options: SaveDialogRequest) => Promise<{ canceled: boolean; filePath?: string }>; now?: () => Date }
+  deps: {
+    env: NodeJS.ProcessEnv
+    showSaveDialog: (options: SaveDialogRequest) => Promise<{ canceled: boolean; filePath?: string }>
+    /** The account's Codex home: after the dialog the picture is checked and opened again (all of B2.2), and what is written is read from that handle. */
+    codexHome: string
+    now?: () => Date
+    picture?: PictureDeps
+  }
 ): Promise<{ saved: boolean; path: string | null }> {
   let target: string | undefined
   if (deps.env['CLAUNES_FAKE_SDK'] === '1' && deps.env['CLAUNES_FAKE_PICTURE_SAVE']) {
@@ -213,6 +269,8 @@ export async function savePictureCopy(
     target = result.canceled ? undefined : result.filePath
   }
   if (!target) return { saved: false, path: null }
-  await fs.promises.copyFile(source, target)
+  // Never `copyFile(path)`: the dialog took time, and a copy by path follows a link put in the last component meanwhile.
+  const bytes = readChecked(source, deps.codexHome, deps.picture ?? {})
+  await fs.promises.writeFile(target, bytes)
   return { saved: true, path: target }
 }

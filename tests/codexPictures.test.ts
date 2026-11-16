@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -87,6 +87,24 @@ describe('a Codex picture turn', () => {
     await until(() => h.fakes[0]!.threads.turnStarts.length === 2, 'the second turn')
     const input = h.fakes[0]!.threads.turnStarts[1]!['input'] as Array<{ type: string; path?: string }>
     expect(input.filter((i) => i.type === 'localImage')).toEqual([{ type: 'localImage', path: picked.path }])
+  })
+
+  it('attachPicture grants and returns the real path, so a later swap of the path Codex named changes nothing', async () => {
+    const link = `${home}-link`
+    symlinkSync(home, link) // the account's Codex home is reached through a link
+    try {
+      const linked = { ...codexAccount, configDir: link }
+      const h = codexHarness({ accounts: [linked, claudeAccount], script: { picture: () => ({ ...pictureItem(), savedPath: join(link, 'generated_images', 'thr-1', 'fake-picture.png') }) } })
+      const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'make-picture' })
+      await until(() => h.current(s.id).status === 'idle', 'the picture turn')
+      const picked = await h.manager.attachPicture(s.id, 'ig-1')
+      expect(picked.path).toBe(realpathSync(picturePath()))
+      expect(picked.path.startsWith(link)).toBe(false)
+      expect(isGrantedPath(picked.path)).toBe(true)
+      expect((await h.manager.pictureFile(s.id, 'ig-1')).path).toBe(realpathSync(picturePath()))
+    } finally {
+      rmSync(link, { force: true })
+    }
   })
 
   it('a Claude session throws "This is not a Codex session." for all of them', async () => {

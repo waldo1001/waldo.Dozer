@@ -527,6 +527,8 @@ Setup probe (slice 71, waldo runs it once from a normal Terminal): `S=$(mktemp -
 
 Codex sessions get your MCP servers, CLAUDE.md and skills (slice 73): the profile's ticked servers and the account's servers (stdio and HTTP; SSE is left out with a notice) go into `thread/start`, the shared `CLAUDE.md` becomes the developer instructions (cut at 64 KiB with a notice), the project's `CLAUDE.md` is read where there is no `AGENTS.md`, and `~/.claude/skills` is a skill root; every MCP tool call shows a card (Allow once, Deny, Stop). In the window, `/` in a Codex session lists the skills Codex reports under Your skills, Project skills and Codex skills, and a pick inserts `$name`.
 
+Codex pictures appear inline in the chat; Save as, Reveal in Finder and Use in next message.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and
