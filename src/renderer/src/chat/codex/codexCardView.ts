@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
-export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall']
+export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession']
 
 export function isCodexApproval(toolName: string): boolean {
   return CODEX_APPROVAL_TOOLS.includes(toolName)
@@ -28,6 +28,8 @@ export interface CodexCardView {
   /** Slice 73b: an MCP call card: the tool's description, and its parameters as text (JSON with a 2-space indent, cut to 4,000 characters including the ellipsis); null for the other cards. */
   description: string | null
   params: string | null
+  /** Slice 78b (B3.4): a nested-session start card: the prompt of the child (cut to 4,000 characters including the ellipsis); null for the other cards. */
+  prompt: string | null
   /** Codex's reason, shown below. */
   reason: string | null
   buttons: CodexCardButton[]
@@ -62,6 +64,11 @@ function paramsText(value: unknown): string | null {
   return text.length > MAX_PARAMS_CHARS ? `${text.slice(0, MAX_PARAMS_CHARS - 1)}…` : text
 }
 
+function startTitle(input: Record<string, unknown>): string {
+  const title = asText(input['title'])
+  return title === '' ? 'Codex wants to start a nested session' : `Codex wants to start a nested session "${title}"`
+}
+
 function mcpTitle(input: Record<string, unknown>): string {
   const tool = asText(input['tool'])
   const server = asText(input['server'])
@@ -70,6 +77,21 @@ function mcpTitle(input: Record<string, unknown>): string {
 }
 
 export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'>): CodexCardView {
+  if (request.toolName === 'CodexStartSession') {
+    return {
+      title: startTitle(request.input),
+      command: null,
+      files: [],
+      description: null,
+      params: null,
+      prompt: paramsText(request.input['prompt']),
+      reason: request.decisionReason,
+      buttons: [
+        { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+        { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
+      ]
+    }
+  }
   if (request.toolName === 'CodexMcpCall') {
     return {
       title: mcpTitle(request.input),
@@ -77,6 +99,7 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
       files: [],
       description: asText(request.input['description']) || null,
       params: paramsText(request.input['params']),
+      prompt: null,
       reason: request.decisionReason,
       buttons: [
         { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
@@ -93,6 +116,7 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
     files: fileChange ? filesOf(request.input) : [],
     description: null,
     params: null,
+    prompt: null,
     reason,
     buttons: [
       { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },

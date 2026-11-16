@@ -541,6 +541,8 @@ Codex usage and panel, the window (slice 76b): the Codex account screen shows th
 
 Codex links and nested sessions, main side (slice 78a, decisions 818-827): session links work both ways. A Claude session reads a Codex session (`Codex:` lines, a `Provider:` header, `Picture:` lines; the cross-account notice names `(Codex)` or `(Claude)`), and a Codex session reads and waits for any session it was given a link to, through Claunes' own tools sent as dynamic tools on `thread/start` (a chat and a nested session get read and wait only; if Codex refuses them the thread starts without and says so). A Codex session can start a nested Codex session (a `CodexStartSession` card, then the parent's mode, model and effort); its end notice reaches the Codex parent through the Codex send path. The live call path is built on the generated types and is [not verified live] (`docs/CODEX-FACTS.md`). To try it: a test copy with `CLAUNES_FAKE_CODEX=1`, a message `call-read <link>` or `call-start` in a Codex session.
 
+Codex nested-session start card (slice 78b): the `CodexStartSession` card is a Codex card now, not the generic Claude one: `Codex wants to start a nested session "<title>"`, the child's prompt in a block (cut to 4,000 characters), the reason line naming the Codex mode, and two buttons, `Allow once` and `Deny` (no Stop, no session button). Try it in a test copy with `CLAUNES_FAKE_CODEX=1`: send `call-start` to a Codex session.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and

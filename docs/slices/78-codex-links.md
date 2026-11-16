@@ -171,6 +171,17 @@ Choices taken inside the spec; none contradicts a decision. Everything on the li
 - P-n (review round 1): `startNested` drops the raw answer `answer()` keeps in `codexAnswers` for a Codex card once the tool call settled, so the map does not grow; `sendNotice` for a Codex parent awaits `codexHistory(parent)` first, as `send` does, so a reopened parent shows its earlier conversation before the notice turn.
 - The dev fake Codex answers `call-read <link>` and `call-start` (spec smoke) and records the names of the `dynamicTools` in its `setup-<account id>.json`; `ThreadsHandle.toolCall(tool, args)` in `fakeCodexThreads.ts` sends an `item/tool/call` for tests.
 
+## 78b notes (coder, 2026-11-16)
+
+Choices taken inside the spec; none contradicts a decision. 78b changes no file outside `edits.78b`.
+
+- P-o: `CodexStartSession` joins `CODEX_APPROVAL_TOOLS` (78a P-l), so `MessageList` draws it with `CodexPermissionCard`; the existing test "MessageList takes these ... tool names" in `tests/codexPermissionCard.test.ts` names four tools now.
+- P-p: `CodexCardView` gains `prompt: string | null` (add-only; `null` for the other cards). The prompt shows in a `pre` (class `permission-input codex-params`), cut to 4,000 characters including the ellipsis with the same cutter as MCP params (`MAX_PARAMS_CHARS`); the title uses `input.title`, and without a title reads `Codex wants to start a nested session`.
+- P-q: the reason line is the card's `decisionReason` as 78a built it (it already names the Codex mode, so 78b repeats no mode label; P-f needs no change).
+- P-r: the resolved line shows the answer, the title and the first 120 characters of the prompt (whitespace collapsed).
+- P-s: the `ClaunesLink` tool card of 78a gets no look of its own in 78b (the spec gives it none); it stays the generic tool card.
+- P-t: the mutation (the spec names one for 78a only): `CodexStartSession` removed from `CODEX_APPROVAL_TOOLS`; `tests/codexNestCard.test.ts` "is a Codex approval card" and `tests/codexPermissionCard.test.ts` "MessageList takes these four tool names and no other" fail.
+
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
 - [x] Every file to create or edit is named with its path; every function with its signature.

@@ -76,10 +76,11 @@ describe('codexCardView', () => {
     expect(codexAnsweredLabel({ kind: 'stop' })).toBe('Stopped')
   })
 
-  it('MessageList takes these three tool names and no other', () => {
+  it('MessageList takes these four tool names and no other', () => {
     expect(isCodexApproval('CodexCommand')).toBe(true)
     expect(isCodexApproval('CodexFileChange')).toBe(true)
     expect(isCodexApproval('CodexMcpCall')).toBe(true)
+    expect(isCodexApproval('CodexStartSession')).toBe(true)
     expect(isCodexApproval('Bash')).toBe(false)
     expect(isCodexApproval('AskUserQuestion')).toBe(false)
   })
