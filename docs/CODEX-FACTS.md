@@ -447,3 +447,6 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
 - [inferred] `mcpServerStatus/list` `tools` is read as a map keyed by tool name (an array of names or `{ name }` rows works too); `authStatus` that says not logged
   in (`notLoggedIn`) shows as `needs-auth`. Only `unsupported` was observed (X-9).
 - [inferred] `account/rateLimits/read` answers `{ rateLimits, rateLimitsByLimitId }`; the update carries `rateLimits`. A login with `credits.unlimited` true has no plan limits.
+- A window without `windowDurationMins` is labelled `Usage` (primary) or `Secondary`. The meter's `publishFigures` (shared with the Claude path) now clears
+  `state.unavailable` when figures arrive; before, only a new `fetch` did (arguably a fix). `UsageMeter.ingest` also sets `lastCallAt`, so a `fetch('open')` right after
+  an ingest is skipped by the 60 s rule.

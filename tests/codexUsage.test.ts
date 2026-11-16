@@ -11,6 +11,7 @@ import { createFakeCodex } from './fakes/fakeCodex'
 import { GO_RATE_LIMITS, scriptThreads, type ThreadScript } from './fakes/fakeCodexThreads'
 import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
 import { createCodexAuth } from '../src/main/codex/auth'
+import { codexHandshake, createRpcPeer } from '../src/main/codex/rpc'
 import { codexHarness, until } from './fakes/codexHarness'
 import { createFakeSdk } from './fakes/fakeSdk'
 import { makeAccount } from './fakes/sessionsHarness'
@@ -156,6 +157,20 @@ describe('the meter takes parsed windows', () => {
     meter.dispose()
   })
 
+  it('a fetch(open) right after an ingest is throttled like any recent figure (60 s); a refresh is not skipped', async () => {
+    let asked = 0
+    let clock = 1_000_000
+    const meter = new UsageMeter({ enabled: true, emit: () => undefined, emitStatus: () => undefined, now: () => clock, askWithoutRun: async () => (asked++, { kind: 'windows', windows: [monthly] }) })
+    meter.ingest('x1', [monthly])
+    meter.fetch('x1', 'open')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(asked).toBe(0)
+    clock += 61_000
+    meter.fetch('x1', 'open')
+    await until(() => asked === 1, 'the ask after 60 s')
+    meter.dispose()
+  })
+
   it('ingest of nothing, or while the meter is off, changes nothing', () => {
     const meter = new UsageMeter({ enabled: false, emit: () => undefined, emitStatus: () => undefined })
     meter.ingest('x1', [monthly])
@@ -201,6 +216,16 @@ describe('the dev fake Codex (smoke) answers usage like Go', () => {
       await createCodexAuth({ connect: dev.connect, openUrl: () => undefined, version: '1', log: () => undefined }).startLogin(codex, () => undefined).done
       const first = await run()
       expect(first).toMatchObject({ kind: 'windows', windows: [{ key: 'codex_primary', label: 'Monthly', percent: 2 }] })
+      // One turn through the fake: the used percent of the account rises by one.
+      const connection = dev.connect(codex)
+      const peer = createRpcPeer(connection.transport, { defaultTimeoutMs: 5000 })
+      const completed = new Promise<void>((resolve) => peer.onNotification((method) => method === 'turn/completed' && resolve()))
+      await codexHandshake(peer, { version: '1', experimentalApi: true })
+      const thread = await peer.request<{ thread: { id: string } }>('thread/start', {})
+      await peer.request('turn/start', { threadId: thread.thread.id, input: [{ type: 'text', text: 'hi', text_elements: [] }] })
+      await completed
+      await connection.stop()
+      expect(await run()).toMatchObject({ kind: 'windows', windows: [{ percent: 3 }] })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

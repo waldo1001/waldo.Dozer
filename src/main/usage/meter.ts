@@ -286,7 +286,9 @@ export class UsageMeter implements UsageHooks {
   /** Slice 76a (B1.4): figures a live Codex session reported (`account/rateLimits/updated`); no call, no throttle. */
   ingest(accountId: AccountId, windows: UsageWindow[]): void {
     if (!this.enabled || windows.length === 0) return
-    this.publishFigures(accountId, this.stateOf(accountId), windows)
+    const state = this.stateOf(accountId)
+    state.lastCallAt = this.now() // fresh figures: a `fetch('open')` right after is throttled like any recent figure (the 60 s rule)
+    this.publishFigures(accountId, state, windows)
     this.publishStatus(accountId)
   }
 
