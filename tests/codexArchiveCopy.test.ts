@@ -1,8 +1,8 @@
-import { readFileSync, readdirSync, utimesSync } from 'node:fs'
+import { readFileSync, readdirSync, symlinkSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { compressFinished } from '../src/main/archive/copy/compress'
-import { archiveDirFor, type ArchiveRoot } from '../src/main/archive/copy/copier'
+import { archiveDirFor, copyOne, type ArchiveRoot } from '../src/main/archive/copy/copier'
 import { CODEX_ARCHIVE_DIRS, codexArchivable, codexArchiveDirFor } from '../src/main/archive/copy/codexLayout'
 import { importExisting } from '../src/main/archive/copy/importer'
 import { Manifest } from '../src/main/archive/copy/manifest'
@@ -10,6 +10,8 @@ import { archiveRoots } from '../src/main/archive/copy/roots'
 import { startArchiveWatcher } from '../src/main/archive/copy/watcher'
 import { makeAccount } from './fakes/sessionsHarness'
 import { useScratch, write } from './archiveCopy.helpers'
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // Slice 77a, B1: a Codex home is copied selectively (rollouts and pictures only). Temp folders only; nothing reads ~/.codex.
 const s = useScratch()
@@ -121,6 +123,97 @@ describe('B1: a Codex root copies only rollouts and pictures', () => {
     expect(files).toContain(`codex/sessions/2026/11/16/rollout-2026-11-16T11-00-00-${THREAD}.jsonl.zst`)
     expect(files.some((f) => f.endsWith('.zst.gz'))).toBe(false)
     expect(files).toContain(`codex/sessions/2026/11/16/${ROLLOUT}.gz`)
+  })
+})
+
+describe('review round 1: the archive never follows a symlink, for every root', () => {
+  it('a Codex rollout name that is a symlink to auth.json is not copied (watcher event, copyNow and flush)', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    const home = makeCodexHome(base)
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    const w = startArchiveWatcher({ roots: () => [{ profileId: 'x1', configDir: home, layout: 'codex' }], manifest, archiveRoot: archive, debounceMs: 20, rescanMs: 60_000 })
+    await w.ready
+    await w.flush()
+    const before = listFiles(join(archive, 'x1'))
+    const link = join(home, 'sessions', '2026', '11', '16', 'rollout-2026-11-16T12-00-00-0199aaaa-bbbb-7ccc-8ddd-eeeeffff0009.jsonl')
+    symlinkSync(join(home, 'auth.json'), link)
+    const pic = join(home, 'generated_images', THREAD, 'link.png')
+    symlinkSync(join(home, 'auth.json'), pic)
+    await sleep(400) // the fs event and the debounce
+    await w.copyNow(link)
+    await w.copyNow(pic)
+    await w.rescan()
+    await w.flush()
+    expect(listFiles(join(archive, 'x1'))).toEqual(before)
+    await w.stop()
+  })
+
+  it('a symlinked .jsonl in a Claude projects folder is not copied either', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    const cfg = join(base, 'cfg')
+    write(join(cfg, 'projects', 'slug', 'real.jsonl'), '{"a":1}\n')
+    write(join(base, 'outside.txt'), 'SECRET OUTSIDE\n')
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 20, rescanMs: 60_000 })
+    await w.ready
+    await w.flush()
+    const link = join(cfg, 'projects', 'slug', 'linked.jsonl')
+    symlinkSync(join(base, 'outside.txt'), link)
+    await sleep(400)
+    await w.copyNow(link)
+    await w.flush()
+    expect(listFiles(join(archive, 'p1'))).toEqual(['projects/slug/real.jsonl'])
+    await w.stop()
+  })
+
+  it('copyOne on a symlink skips it and writes nothing', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    write(join(base, 'target.txt'), 'SECRET\n')
+    const link = join(base, 'src', 'a.jsonl')
+    write(join(base, 'src', 'keep'), '')
+    symlinkSync(join(base, 'target.txt'), link)
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    await expect(copyOne(link, join(archive, 'p1'), manifest)).resolves.toEqual({ kind: 'skip' })
+    expect(listFiles(join(archive))).not.toContain('p1/a.jsonl')
+    expect(manifest.sources()).toEqual([])
+  })
+})
+
+describe('review round 1: pictures are never gzipped', () => {
+  it('a picture of the archive (also upper case or versioned) stays plain after the 24 h gzip pass, a rollout is gzipped', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    const home = makeCodexHome(base)
+    write(join(home, 'generated_images', THREAD, 'B.JPG'), Buffer.from([1, 2, 3]))
+    write(join(home, 'generated_images', THREAD, 'c.webp'), Buffer.from([4, 5, 6]))
+    write(join(home, 'generated_images', THREAD, 'd.jpeg'), Buffer.from([7, 8]))
+    const old = new Date('2026-01-01T00:00:00Z')
+    for (const f of ['x.png', 'B.JPG', 'c.webp', 'd.jpeg']) utimesSync(join(home, 'generated_images', THREAD, f), old, old)
+    utimesSync(join(home, 'sessions', '2026', '11', '16', ROLLOUT), old, old)
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    await importExisting({ roots: () => [{ profileId: 'x1', configDir: home, layout: 'codex' }], manifest, archiveRoot: archive })
+    await compressFinished(manifest, 24 * 3600 * 1000, { now: Date.parse('2026-06-01T00:00:00Z') })
+    const files = listFiles(join(archive, 'x1'))
+    for (const f of ['x.png', 'B.JPG', 'c.webp', 'd.jpeg']) expect(files).toContain(`codex/generated_images/${THREAD}/${f}`)
+    expect(files.some((f) => f.endsWith('.gz') && f.includes('generated_images'))).toBe(false)
+    expect(files).toContain(`codex/sessions/2026/11/16/${ROLLOUT}.gz`)
+  })
+
+  it('a picture-named file outside generated_images (a Claude tool result) is still gzipped', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    const cfg = join(base, 'cfg')
+    const f = join(cfg, 'projects', 'slug', 's1', 'tool-results', 'shot.png')
+    write(f, Buffer.from([1, 2, 3, 4]))
+    const old = new Date('2026-01-01T00:00:00Z')
+    utimesSync(f, old, old)
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    await importExisting({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive })
+    await compressFinished(manifest, 24 * 3600 * 1000, { now: Date.parse('2026-06-01T00:00:00Z') })
+    expect(listFiles(join(archive, 'p1'))).toEqual(['projects/slug/s1/tool-results/shot.png.gz'])
   })
 })
 

@@ -75,6 +75,10 @@ describe('locate for a Codex copy', () => {
     expect(locate(arch, `/arch/x1/codex/sessions/2026/11/16/${NAME}.zst`)).toMatchObject({ profileId: 'x1', main: false })
     expect(locate(arch, `/arch/x1/codex/generated_images/${UUID}/a.png`)).toMatchObject({ profileId: 'x1', main: false })
   })
+  it('a versioned .zst copy (.jsonl.v2.zst) belongs to its thread and is never main', () => {
+    expect(locate(arch, `/arch/x1/codex/sessions/2026/11/16/${NAME}.v2.zst`)).toMatchObject({ profileId: 'x1', main: false, sessionId: `codex-${UUID}`, codexThreadId: UUID })
+    expect(locate(arch, `/arch/x1/codex/sessions/2026/11/16/${NAME}.zst`)).toMatchObject({ main: false, sessionId: `codex-${UUID}`, codexThreadId: UUID })
+  })
   it('the Claude layout is unchanged', () => {
     expect(locate(arch, '/arch/p1/projects/slug/s1.jsonl')).toMatchObject({ profileId: 'p1', main: true, sessionId: 's1' })
   })

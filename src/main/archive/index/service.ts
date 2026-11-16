@@ -66,7 +66,7 @@ function locateCodex(parts: string[]): Located | undefined {
   const name = parts[parts.length - 1]!
   let threadId: string | null = null
   if (dir === 'generated_images') threadId = CODEX_UUID.test(parts[3]!) && parts.length >= 5 ? parts[3]! : null
-  else threadId = rolloutThreadId(name.replace(/\.zst$/, ''))
+  else threadId = rolloutThreadId(name.replace(/(?:\.v\d+)?\.zst$/, ''))
   const main = dir !== 'generated_images' && /^rollout-.*\.jsonl(\.gz)?$/.test(name) && threadId !== null
   return { profileId: parts[0]!, main, sessionId: threadId ? `codex-${threadId}` : `codex-file-${name}`, codex: true, ...(threadId ? { codexThreadId: threadId } : {}) }
 }

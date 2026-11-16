@@ -65,7 +65,8 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
   const copy = async (root: ArchiveRoot, sourcePath: string): Promise<void> => {
     try {
       if (!acceptsSource(root, sourcePath)) return // slice 77a: a Codex root copies only rollouts and pictures
-      const st = await fs.stat(sourcePath)
+      // Never follow a link (the walk skips them too): a symlink named like a rollout could point at auth.json.
+      const st = await fs.lstat(sourcePath)
       if (!st.isFile()) return
       const decision = await copyOne(sourcePath, archiveDirFor(archiveRoot, root, sourcePath), manifest)
       if (decision.kind !== 'skip') options.onCopied?.(sourcePath, decision, root)
