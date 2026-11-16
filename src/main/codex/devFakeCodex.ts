@@ -77,15 +77,31 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       // the smoke reads less; the fake still answers
     }
   }
-  /** FIX 1: what the fake writes to disk keeps no secret: of each MCP server only command, args and url stay, env and header values are `<redacted>`. */
+  /**
+   * FIX 1 and 2: what the fake writes to disk keeps no secret. Of each MCP server only: `command` (the program, no args), `argsCount`, the url's origin
+   * (no user, password, path or query; an unparsable url is `<redacted>`) and the env and header KEYS with `<redacted>` values.
+   */
   function redactedConfig(config: unknown): unknown {
     const servers = (config as { mcp_servers?: Record<string, Record<string, unknown>> } | null)?.mcp_servers
     if (!servers || typeof servers !== 'object') return config ?? null
-    const redactMap = (map: unknown): unknown => (map && typeof map === 'object' ? Object.fromEntries(Object.keys(map).map((key) => [key, '<redacted>'])) : map)
+    const redactMap = (map: unknown): unknown => (map && typeof map === 'object' ? Object.fromEntries(Object.keys(map).map((key) => [key, '<redacted>'])) : '<redacted>')
+    const originOf = (url: unknown): string => {
+      try {
+        return new URL(String(url)).origin
+      } catch {
+        return '<redacted>'
+      }
+    }
     const safe: Record<string, unknown> = {}
     for (const [name, server] of Object.entries(servers)) {
       const { command, args, url, env, http_headers: headers } = server ?? {}
-      safe[name] = { ...(command !== undefined ? { command } : {}), ...(args !== undefined ? { args } : {}), ...(url !== undefined ? { url } : {}), ...(env !== undefined ? { env: redactMap(env) } : {}), ...(headers !== undefined ? { http_headers: redactMap(headers) } : {}) }
+      safe[name] = {
+        ...(typeof command === 'string' ? { command } : {}),
+        ...(Array.isArray(args) ? { argsCount: args.length } : {}),
+        ...(url !== undefined ? { url: originOf(url) } : {}),
+        ...(env !== undefined ? { env: redactMap(env) } : {}),
+        ...(headers !== undefined ? { http_headers: redactMap(headers) } : {})
+      }
     }
     return { ...(config as object), mcp_servers: safe }
   }

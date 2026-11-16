@@ -385,7 +385,7 @@ describe('the session manager hands the setup to the runner (B1, B5)', () => {
 })
 
 describe('FIX 1: the dev fake never writes a secret to disk', () => {
-  it('env and header values are redacted in the record; keys, command, args and url stay', async () => {
+  it('the record keeps names, command, the number of args, the url origin and the env and header keys only', async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-redact-')))
     dirs.push(home)
     const dev = createDevFakeCodex({ slowMs: 5, env: { CLAUNES_HOME: home } })
@@ -403,8 +403,9 @@ describe('FIX 1: the dev fake never writes a secret to disk', () => {
     }
     const config = {
       mcp_servers: {
-        fx: { command: 'node', args: ['fx.js'], env: { API_KEY: 'SECRET-ENV-123' } },
-        fxh: { url: 'https://h/mcp', http_headers: { Authorization: 'Bearer SECRET-HDR-456' } }
+        fx: { command: 'node', args: ['srv', '--api-key', 'SECRET-ARG-1'], env: { API_KEY: 'SECRET-ENV-123' } },
+        fxh: { url: 'https://u:SECRET-URL-1@h/mcp?token=SECRET-URL-2', http_headers: { Authorization: 'Bearer SECRET-HDR-456' } },
+        bad: { url: 'not a url with SECRET-URL-3' }
       }
     }
     const runner = createCodexRunner({ host, account, version: '1', connect: dev.connect, setup: () => ({ config, developerInstructions: 'be kind', skillRoots: [], notices: [] }) })
@@ -413,10 +414,12 @@ describe('FIX 1: the dev fake never writes a secret to disk', () => {
     const file = readFileSync(join(home, 'fake-codex', `setup-${account.id}.json`), 'utf8')
     expect(file).not.toContain('SECRET-ENV-123')
     expect(file).not.toContain('SECRET-HDR-456')
+    for (const secret of ['SECRET-ARG-1', 'SECRET-URL-1', 'SECRET-URL-2', 'SECRET-URL-3']) expect(file).not.toContain(secret)
     const recorded = JSON.parse(file) as { config: { mcp_servers: Record<string, unknown> }; developerInstructions: string }
     expect(recorded.config.mcp_servers).toEqual({
-      fx: { command: 'node', args: ['fx.js'], env: { API_KEY: '<redacted>' } },
-      fxh: { url: 'https://h/mcp', http_headers: { Authorization: '<redacted>' } }
+      fx: { command: 'node', argsCount: 3, env: { API_KEY: '<redacted>' } },
+      fxh: { url: 'https://h', http_headers: { Authorization: '<redacted>' } },
+      bad: { url: '<redacted>' }
     })
     expect(recorded.developerInstructions).toBe('be kind')
   })
