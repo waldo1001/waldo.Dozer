@@ -523,6 +523,8 @@ S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --liv
 
 Session probe (slice 67, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-sessions "$S"` (`--only S-7,S-8` reruns single checks; output in `$S/probe-codex-sessions.txt`).
 
+Setup probe (slice 71, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-setup "$S"` (ten checks X-1 to X-10 on MCP elicitations, granular approvals, skills, instructions and an HTTP MCP server; `--only X-1,X-10` reruns single checks; output in `$S/probe-codex-setup.txt`).
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and

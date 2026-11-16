@@ -8,6 +8,8 @@
  *   node out/probe/codex.cjs --live "$S"                # LIVE MODE (M1): waldo, once, from a normal Terminal, on his ChatGPT login
  *   node out/probe/codex.cjs --live-sessions "$S"                 # SESSION PROBE (slice 67): waldo, once, from a normal Terminal
  *   node out/probe/codex.cjs --live-sessions --only S-7,S-8 "$S"  # rerun single checks (P3)
+ *   node out/probe/codex.cjs --live-setup "$S"                    # SETUP PROBE (slice 71): waldo, once, from a normal Terminal
+ *   node out/probe/codex.cjs --live-setup --only X-1,X-10 "$S"    # rerun single checks
  *
  * (`--selftest-signout <S>` is a throwaway check of the Ctrl+C sign-out path, no login: it kills a server with SIGINT, then signs out on a fresh one.)
  *
@@ -27,6 +29,7 @@ import { startCodexServer, type CodexServer } from '../src/main/codex/process'
 import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../src/main/codex/rpc'
 import { checkCodexScratch, maskEmail } from './probe-codex-common'
 import { ONLY_USAGE, parseOnly, runSessionChecks, type SessionCheckId, type SessionContext, type SignOutHandle } from './probe-codex-sessions'
+import { SETUP_ONLY_USAGE, parseSetupOnly, runSetupChecks, type SetupCheckId, type SetupContext } from './probe-codex-setup'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, realResolve, refuseInSession, scrub } from './probe-panel-common'
 
 type Obj = Record<string, unknown>
@@ -40,29 +43,35 @@ const REQUEST_MS = 20_000
 
 const args = process.argv.slice(2)
 const live = args.includes('--live')
-const liveSessions = args.includes('--live-sessions')
+const liveSetup = args.includes('--live-setup')
+// --live-setup wins over --live and --live-sessions (slice 71, B1.5; as P-f of slice 67).
+const liveSessions = args.includes('--live-sessions') && !liveSetup
 const onlyAt = args.indexOf('--only')
 const scratchArg = args.find((a, i) => !a.startsWith('--') && !(onlyAt >= 0 && i === onlyAt + 1))
 
-// The argument check of `--only` runs before the refusal and before anything is created (slice 67, B1.3).
+// The argument check of `--only` runs before the refusal and before anything is created (slice 67, B1.3; slice 71, B1.2).
 let only: SessionCheckId[] | null = null
+let setupOnly: SetupCheckId[] | null = null
 if (onlyAt >= 0) {
+  const usage = liveSetup ? SETUP_ONLY_USAGE : ONLY_USAGE
   try {
-    if (!liveSessions) throw new Error(ONLY_USAGE)
+    if (!liveSessions && !liveSetup) throw new Error(usage)
     const value = args[onlyAt + 1]
-    only = parseOnly(value === undefined || value.startsWith('--') ? '' : value)
+    const list = value === undefined || value.startsWith('--') ? '' : value
+    if (liveSetup) setupOnly = parseSetupOnly(list)
+    else only = parseOnly(list)
   } catch {
-    console.error(ONLY_USAGE)
+    console.error(usage)
     process.exit(2)
   }
 }
 if (!scratchArg) {
-  console.error('usage: node out/probe/codex.cjs [--live | --live-sessions [--only S-1,S-2,...]] <scratch folder under /tmp>')
+  console.error('usage: node out/probe/codex.cjs [--live | --live-sessions [--only S-1,...] | --live-setup [--only X-1,...]] <scratch folder under /tmp>')
   process.exit(2)
 }
 
 // Live modes first: nothing is wiped, set or redirected before a session is refused (they need a normal Terminal, by waldo).
-if (live || liveSessions) {
+if (live || liveSessions || liveSetup) {
   try {
     refuseInSession()
   } catch (e) {
@@ -90,8 +99,8 @@ const binary = resolveCodexBinary((request) => join(process.cwd(), 'node_modules
 const sc = (text: string): string => scrub(text, root)
 const env = (): Record<string, string> => buildCodexEnv({ base: { ...process.env, HOME: home }, codexHome })
 
-if (live || liveSessions) {
-  const liveFile = join(root, liveSessions ? 'probe-codex-sessions.txt' : 'probe-codex-live.txt')
+if (live || liveSessions || liveSetup) {
+  const liveFile = join(root, liveSetup ? 'probe-codex-setup.txt' : liveSessions ? 'probe-codex-sessions.txt' : 'probe-codex-live.txt')
   const original = console.log.bind(console)
   console.log = (...parts: unknown[]): void => {
     original(...parts)
@@ -610,6 +619,22 @@ async function sessionsMode(): Promise<void> {
   await runSessionChecks(ctx)
 }
 
+// ---------------------------------------------------------------- setup probe (slice 71, M1, waldo)
+
+async function setupMode(): Promise<void> {
+  const ctx: SetupContext = {
+    start: (onServerRequest, experimentalApi) => start(onServerRequest, experimentalApi),
+    work,
+    fx,
+    fixture: join(process.cwd(), 'scripts', 'probe-codex-mcp-fixture.mjs'),
+    only: setupOnly,
+    login: (s) => loginChatgpt(s as Started, 'X-0  login'),
+    signOutFor: (get) => createSignOut(() => get() as Started),
+    scrub: sc
+  }
+  await runSetupChecks(ctx)
+}
+
 // ---------------------------------------------------------------- live mode (M1, waldo)
 
 async function liveMode(): Promise<void> {
@@ -821,7 +846,8 @@ async function liveMode(): Promise<void> {
 
 async function main(): Promise<void> {
   try {
-    if (liveSessions) await sessionsMode()
+    if (liveSetup) await setupMode()
+    else if (liveSessions) await sessionsMode()
     else if (live) await liveMode()
     else if (args.includes('--selftest-signout')) await selftestSignout()
     else await defaultMode()
