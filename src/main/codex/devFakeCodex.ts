@@ -27,6 +27,10 @@ import type { CodexConnection } from './connection'
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
  * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
  *
+ * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
+ * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`) and says the answer the same way. The
+ * names of the `dynamicTools` a thread started with are recorded in `setup-<account id>.json` for the smoke.
+ *
  * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
  */
 interface FakeThreadTurn {
@@ -70,9 +74,9 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
   }
 
   /** Slice 73a: what the sessions of an account handed the fake, for the smoke to read. Written after every change; never under the account's config dir. */
-  const handed: Record<string, { config: unknown; developerInstructions: unknown; extraRoots: string[]; skillInputs: unknown[]; starts: number }> = {}
+  const handed: Record<string, { config: unknown; developerInstructions: unknown; extraRoots: string[]; skillInputs: unknown[]; starts: number; dynamicTools: string[] }> = {}
   function handedOf(account: Account): (typeof handed)[string] {
-    return (handed[account.id] ??= { config: null, developerInstructions: null, extraRoots: [], skillInputs: [], starts: 0 })
+    return (handed[account.id] ??= { config: null, developerInstructions: null, extraRoots: [], skillInputs: [], starts: 0, dynamicTools: [] })
   }
   function saveHanded(account: Account): void {
     try {
@@ -307,6 +311,22 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: done } })
         turn.record.items.push({ ...done, completedAtMs: Date.now() })
       }
+      const callRead = /call-read (\S+)/.exec(text)
+      const called = callRead !== null || text.includes('call-start')
+      if (called) {
+        // Slice 78a (B2): a dynamic tool call of Claunes' link tools; the answer comes back as the text of the reply.
+        const tool = callRead ? 'read_session' : 'start_session'
+        const args = callRead ? { link: callRead[1] } : { title: 'Fake nested', prompt: 'Fake nested task' }
+        const item = { type: 'dynamicToolCall', id: `${turn.id}-dyn`, namespace: null, tool, arguments: args, status: 'inProgress', contentItems: null, success: null, durationMs: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
+        const result = (await askClient(turn, 'item/tool/call', { callId: `${turn.id}-call`, namespace: null, tool, arguments: args })) as { contentItems?: Array<{ text?: string }>; success?: boolean } | null
+        if (turn.cancelled || result === null) return complete(turn, 'interrupted')
+        const answerText = (result.contentItems ?? []).map((c) => c.text ?? '').join('\n')
+        const done = { ...item, status: result.success === false ? 'failed' : 'completed', success: result.success ?? null, contentItems: result.contentItems ?? [], durationMs: 5 }
+        emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: done } })
+        turn.record.items.push({ ...done, completedAtMs: Date.now() })
+        say(turn, `${turn.id}-got`, `Fake Codex got: ${answerText.slice(0, 1500)}`)
+      }
       if (text.includes('approve-command')) {
         const answer = (await askClient(turn, 'item/commandExecution/requestApproval', {
           kind: 'command', itemId: `${turn.id}-cmd`, environmentId: null, command: 'echo fake', cwd: '/', reason: 'May I run echo fake?'
@@ -328,7 +348,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         say(turn, `${turn.id}-answer`, `You picked: ${answer.answers?.['q1']?.answers[0] ?? 'nothing'}`)
       } else if (text.includes('plan-please')) {
         say(turn, `${turn.id}-plan`, '1. Look at the folder\n2. Make the change\n3. Check it', 'plan')
-      } else {
+      } else if (!called) {
         say(turn, `${turn.id}-msg`, `Fake Codex reply to: ${text.slice(0, 60)}`)
       }
       if (text.includes('slow')) await pause(turn, slowMs)
@@ -343,8 +363,9 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
 
     /** `thread/start` and `thread/resume`: what the session handed over, as the smoke reads it back. */
     const noteStart = (params: unknown): void => {
-      const given = (params ?? {}) as { config?: unknown; developerInstructions?: unknown }
+      const given = (params ?? {}) as { config?: unknown; developerInstructions?: unknown; dynamicTools?: unknown }
       const record = handedOf(account)
+      if (Array.isArray(given.dynamicTools)) record.dynamicTools = given.dynamicTools.flatMap((t) => (typeof (t as { name?: unknown })?.name === 'string' ? [(t as { name: string }).name] : []))
       record.config = redactedConfig(given.config)
       record.developerInstructions = given.developerInstructions ?? null
       record.starts += 1

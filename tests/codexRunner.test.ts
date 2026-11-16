@@ -999,7 +999,9 @@ describe('B5: server requests', () => {
     const r = rig({ script: { hold: true } })
     await r.runner.send(text('x'))
     await new Promise((resolve) => setTimeout(resolve, 10))
-    await expect(r.first().fake.ask('item/tool/call', {})).rejects.toMatchObject({ code: -32601, message: 'Claunes does not handle item/tool/call.' })
+    // Slice 78a: `item/tool/call` is answered now (a runner without link tools says it knows no tool); anything else is still refused.
+    await expect(r.first().fake.ask('item/tool/call', { tool: 'x', arguments: {} })).resolves.toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool x.' }], success: false })
+    await expect(r.first().fake.ask('item/unknown/request', {})).rejects.toMatchObject({ code: -32601, message: 'Claunes does not handle item/unknown/request.' })
     await r.runner.close()
   })
 

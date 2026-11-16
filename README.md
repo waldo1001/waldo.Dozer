@@ -539,6 +539,8 @@ Codex usage and panel, main side (slice 76a, decisions 799-807): a Codex account
 
 Codex usage and panel, the window (slice 76b): the Codex account screen shows the Usage card (a Monthly window on Go); a Codex session's Overview shows Environment (with a `Model <model> · <effort> · <mode>` line), Context (one bar) and Connectors (your MCP servers and `codex_apps` as ChatGPT, no Reconnect); a Codex chat shows Context and Connectors. To try it: a test copy with `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1 CLAUNES_FAKE_CODEX=1`, a Codex account, one message, then the Panel button.
 
+Codex links and nested sessions, main side (slice 78a, decisions 818-827): session links work both ways. A Claude session reads a Codex session (`Codex:` lines, a `Provider:` header, `Picture:` lines; the cross-account notice names `(Codex)` or `(Claude)`), and a Codex session reads and waits for any session it was given a link to, through Claunes' own tools sent as dynamic tools on `thread/start` (a chat and a nested session get read and wait only; if Codex refuses them the thread starts without and says so). A Codex session can start a nested Codex session (a `CodexStartSession` card, then the parent's mode, model and effort); its end notice reaches the Codex parent through the Codex send path. The live call path is built on the generated types and is [not verified live] (`docs/CODEX-FACTS.md`). To try it: a test copy with `CLAUNES_FAKE_CODEX=1`, a message `call-read <link>` or `call-start` in a Codex session.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and

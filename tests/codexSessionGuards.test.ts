@@ -8,12 +8,10 @@ import { migration011 } from '../src/main/db/migrations/011_codex_session'
 import { makeSessionsRepo } from '../src/main/db/repositories'
 import { TitleService } from '../src/main/overview/titles'
 import { assertCodexScrubbed } from '../src/main/codex/env'
-import { LinkService } from '../src/main/sessionLinks/service'
 import type { HandoverDeps } from '../src/main/sessions/manager'
 import { buildShellEnv } from '../src/main/terminal/shellEnv'
 import { parseAnswer, parseCodexMode, parseEffort, parseNewChatRequest, parseNewSessionRequest } from '../src/main/sessions/validate'
 import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
-import { sessionLinkOf } from '../src/shared/sessionLinks'
 import { createFakeCodex, type FakeCodex } from './fakes/fakeCodex'
 import { scriptThreads, type ThreadScript, type ThreadsHandle } from './fakes/fakeCodexThreads'
 import { createFakeSdk } from './fakes/fakeSdk'
@@ -333,11 +331,11 @@ describe('B9: Claude-only features never run for a Codex session', () => {
     await expect(h.manager.continueOnAccount(fromClaude.id, 'px')).rejects.toThrow('A Codex account cannot take over a session.')
   })
 
-  it('linkSubject is undefined for a Codex session and defined for a Claude one', async () => {
+  it('linkSubject is defined for a Codex session and for a Claude one (slice 78a, B1.1)', async () => {
     const h = codexHarness()
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project' })
     const c = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project' })
-    expect(h.manager.linkSubject(s.id)).toBeUndefined()
+    expect(h.manager.linkSubject(s.id)).toMatchObject({ runningSubagents: 0, accountLabel: 'Test-Codex' })
     expect(h.manager.linkSubject(c.id)).toBeDefined()
   })
 
@@ -363,32 +361,6 @@ describe('B9: Claude-only features never run for a Codex session', () => {
     h.fakes[0]!.fake.notify('thread/name/updated', { threadId: 'thr-1', threadName: 'Again' })
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(h.current(s.id).title).toBe('Mine')
-  })
-})
-
-describe('B9.4: links to a Codex session', () => {
-  it('a read or a wait on one is refused with the later-update text, and never reads its events', async () => {
-    let loaded = 0
-    const codexId = '11111111-1111-4111-8111-111111111111'
-    const goneId = '22222222-2222-4222-8222-222222222222'
-    const service = new LinkService({
-      grants: { has: () => true } as never,
-      subject: () => undefined,
-      isCodexSession: (id) => id === codexId,
-      chain: (id) => [id],
-      loadEvents: async () => {
-        loaded += 1
-        return []
-      },
-      readerBusy: () => true,
-      now: () => 0,
-      sleep: async () => undefined
-    })
-    const expected = { text: 'Links to Codex sessions come with a later update.', isError: true }
-    await expect(service.read('reader', { link: sessionLinkOf(codexId) })).resolves.toEqual(expected)
-    await expect(service.wait('reader', { link: sessionLinkOf(codexId) })).resolves.toEqual(expected)
-    await expect(service.read('reader', { link: sessionLinkOf(goneId) })).resolves.toMatchObject({ text: 'That session no longer exists in Claunes.' })
-    expect(loaded).toBe(0)
   })
 })
 

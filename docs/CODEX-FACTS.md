@@ -463,3 +463,17 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
   calls) is skipped, and so is a line of another shape. Not run against a real rollout: OpenAI says readers must use its own parser and the format still changes,
   so a later probe may refine this (a thread's `thread/read` is what the window shows, decision 638).
 - [inferred] The thread id is the UUID at the end of the file name `rollout-<timestamp>-<thread id>.jsonl`.
+
+## Slice 78a notes (2026-11-16): link tools as dynamic tools [generated types 0.169.0, not verified live]
+
+- [generated types] `DynamicToolSpec = { type: 'function', name, description, inputSchema }`; `thread/start` takes `dynamicTools: DynamicToolSpec[]` (experimental API), `thread/resume`
+  does not. The server request `item/tool/call` has params `{ threadId, turnId, callId, namespace, tool, arguments }` and is answered `{ contentItems: [{ type: 'inputText', text }], success }`.
+  Probe D-10 saw `thread/start` accept `dynamicTools`; a call back was never seen. Everything below the acceptance is therefore [not verified live].
+- [inferred] A `dynamicToolCall` item is read as `{ type: 'dynamicToolCall', id, namespace, tool, arguments, status, contentItems, success, durationMs }`; `success === false` or
+  `status === 'failed'` is an error result, the text is the `text` of the `contentItems`. Not seen live.
+- [inferred] Whether the tools stay available after `thread/resume` (a restart of Claunes, a new process) is unknown; Claunes sends them on `thread/start` only and retries nothing. A
+  resumed thread whose tools are gone simply never calls them.
+- [inferred] Codex may time out a dynamic tool call of its own (a `wait_for_session` of up to 10 minutes); Claunes answers the call when the other session stops. On Stop the call's signal
+  aborts: a wait answers `Wait cancelled.` and a waiting start card is answered as denied, and the turn is interrupted.
+- [inferred] A `thread/start` that answers an RPC error while it carried `dynamicTools` is repeated once without them (an error of the transport or a timeout is not repeated).
+

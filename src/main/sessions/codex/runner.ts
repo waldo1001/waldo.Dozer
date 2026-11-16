@@ -3,11 +3,12 @@ import type { Account, ChatEvent, CommandList, ConnectorView, ContextUsageView, 
 import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import type { CodexConnection } from '../../codex/connection'
-import { codexHandshake, createRpcPeer, type RpcPeer } from '../../codex/rpc'
+import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../../codex/rpc'
 import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
 import { HISTORY_TURNS, historyEvents } from './history'
 import type { CodexHost } from './host'
+import { linkInstruction, linkToolSpecs, type CodexLinks } from './linkTools'
 import { connectorViews, contextView, tokenReport } from './panel'
 import { createPictureIndex, pictureRecorder } from './pictures'
 import { enabledSkills, skillInputs, skillRows, type SkillRef } from './skills'
@@ -34,6 +35,8 @@ export interface CodexRunnerDeps {
   onUsage?: (windows: UsageWindow[]) => void
   /** Slice 76a (B2.3): the MCP servers configured for this session, by where they come from; what `connectors()` lists before the thread exists. */
   configuredServers?: () => { profile: string[]; account: string[] }
+  /** Slice 78a (B2, decision 821): the link tools of this session as dynamic tools of `thread/start`, and what answers their calls. Absent: none (a plain chat of a test, a manager without links). */
+  links?: CodexLinks
   /** The clock of the live-output windows (default: `setTimeout`); tests turn it by hand. */
   timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
@@ -88,6 +91,8 @@ export const INTERRUPT_TIMEOUT_MS = 20_000
 export const MCP_STATUS_TIMEOUT_MS = 20_000
 const MCP_STATUS_PAGES = 10
 export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
+/** Slice 78a (B2.4, decision 822). */
+export const LINK_TOOLS_OFF_NOTICE = "Codex could not load Claunes' session tools; links from this session are off."
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -167,7 +172,16 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const pictures = pictureRecorder(pictureIndex, account.configDir)
   let tail: Promise<void> = Promise.resolve()
 
-  const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch })
+  /** Slice 78a (B2): false once `thread/start` was refused with the tools; a call then is answered as unknown. */
+  let linksOn = deps.links !== undefined
+  /** Slice 78a (B2): a call that waits (`wait_for_session`, a start card) ends with Stop and with the process. */
+  let callAbort = new AbortController()
+  const endCalls = (): void => {
+    callAbort.abort()
+    callAbort = new AbortController()
+  }
+
+  const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch, links: () => (linksOn ? deps.links : undefined), callSignal: () => callAbort.signal })
 
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = tail.then(fn, fn)
@@ -276,6 +290,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   async function dropProcess(): Promise<void> {
     closeOpen()
     epoch += 1
+    endCalls()
     const c = connection
     connection = null
     peer = null
@@ -301,6 +316,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     activeTurnId = null
     queued = []
     epoch += 1
+    endCalls()
     closeOpen() // B4.7: the turn will not finish
     const before = host.summary().status
     safeApply('process_exited')
@@ -346,10 +362,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   }
 
   /** B2.2: `config` and `developerInstructions` go with `thread/start` and `thread/resume`; nothing is written to a file (decision 80). */
-  function setupParams(): Record<string, unknown> {
+  function setupParams(extraInstruction?: string): Record<string, unknown> {
+    const instructions = [setup.developerInstructions, extraInstruction ?? null].filter((text): text is string => text !== null && text !== '').join('\n\n')
     return {
       ...(Object.keys(setup.config).length > 0 ? { config: setup.config } : {}),
-      ...(setup.developerInstructions !== null ? { developerInstructions: setup.developerInstructions } : {})
+      ...(instructions !== '' ? { developerInstructions: instructions } : {})
     }
   }
 
@@ -363,11 +380,34 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     }
     const mode = modeOf()
     const common = { cwd: summary.projectPath, sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy }
-    const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...setupParams(), ...(summary.model ? { model: summary.model } : {}) })
+    const started = await startThread(p, common, summary.model)
     threadId = started.thread.id
     lastModel = typeof started.model === 'string' ? started.model : null
     host.update({ codexThreadId: threadId, model: summary.model ?? null })
     threadReady = true
+  }
+
+  /**
+   * Slice 78a, B2.1 and B2.4 (decisions 821, 822): `thread/start` with the link tools as `dynamicTools` and their sentence in the instructions. When Codex
+   * answers an error to it, the thread starts again without them and the user is told. [Not verified live: probe D-10 only saw the tools accepted.]
+   */
+  async function startThread(p: RpcPeer, common: Record<string, unknown>, model: string | null | undefined): Promise<{ thread: { id: string }; model?: string }> {
+    const withModel = model ? { model } : {}
+    const links = deps.links
+    if (links) {
+      linksOn = true
+      try {
+        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction({ nest: links.nest })), dynamicTools: linkToolSpecs({ nest: links.nest }), ...withModel })
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error
+        log('warn', 'codex', 'thread/start with dynamic tools refused', { error: messageOf(error) })
+      }
+      linksOn = false
+      const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...setupParams(), ...withModel })
+      host.notice('warn', LINK_TOOLS_OFF_NOTICE)
+      return started
+    }
+    return p.request('thread/start', { ...common, ...setupParams(), ...withModel })
   }
 
   /** B8.1: `thread/resume` of the stored thread; with `page` it also answers the latest turns (the history of a reopened session). */
@@ -725,6 +765,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
 
     async stop() {
       epoch += 1 // a card that is answered from now on answers `cancel`
+      endCalls()
       stops += 1
       queued = []
       const p = peer

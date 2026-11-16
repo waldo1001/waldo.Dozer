@@ -83,6 +83,8 @@ export interface ThreadsHandle {
   approve(kind?: 'command' | 'fileChange', extra?: Record<string, unknown>): Promise<unknown>
   /** Sends a `item/tool/requestUserInput` request. */
   ask(questions: Array<Record<string, unknown>>): Promise<unknown>
+  /** Slice 78a: sends a `item/tool/call` (a dynamic tool of Claunes) for the running turn and resolves with what the client answered. */
+  toolCall(tool: string, args: unknown): Promise<unknown>
   /** Slice 76a: the params of every `mcpServerStatus/list`. */
   mcpStatusAsks: Array<Record<string, unknown>>
   /** Slice 77b: the params of every `thread/read`. */
@@ -152,6 +154,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
           })
         : fake.ask('item/fileChange/requestApproval', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'fc-1', startedAtMs: 1, reason: 'Write a.txt', ...extra }),
     ask: (questions) => fake.ask('item/tool/requestUserInput', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'q-1', questions, isBlocking: true, autoResolutionMs: null }),
+    toolCall: (tool, args) => fake.ask('item/tool/call', { threadId: config.threadId, turnId: active ?? 'turn-1', callId: `call-${tool}`, namespace: null, tool, arguments: args }),
     tokenUsage: (total, window) => sendTokenUsage(total, window),
     rateLimitsUpdated: (rateLimits) => fake.notify('account/rateLimits/updated', { rateLimits, rateLimitsByLimitId: null }),
     fail: (info, options = {}) =>

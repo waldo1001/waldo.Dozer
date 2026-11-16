@@ -67,6 +67,8 @@ import { PermissionBroker } from './permissions'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
 import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
 import type { LinkSubject } from '../sessionLinks/view'
+import type { LinkService } from '../sessionLinks/service'
+import { codexModeWords, type CodexLinks } from './codex/linkTools'
 import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
 import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
@@ -126,6 +128,8 @@ export interface SessionLinksPort {
   serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote }): McpSdkServerConfigWithInstance
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
   grantChild(parentId: string, childId: string): void
+  /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
+  service?: Pick<LinkService, 'read' | 'wait' | 'start'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -1194,13 +1198,17 @@ export class SessionManager {
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
     if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
 
+    // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
+    const codexParent = this.isCodexLive(parent)
     const answer = await this.broker.ask(
       parentId,
-      NEST_TOOL,
+      codexParent ? 'CodexStartSession' : NEST_TOOL,
       { title: input.title, prompt: input.prompt },
       {
         signal: signal ?? new AbortController().signal,
-        decisionReason: `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+        decisionReason: codexParent
+          ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
+          : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
       }
     )
     if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
@@ -1209,8 +1217,16 @@ export class SessionManager {
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
       const { summary: p } = parent
+      // Slice 78a (B3.2, decision 824): a Codex child takes the parent's Codex mode, model and effort (decision 586 for Codex); `permissionMode` is never read for Codex.
       const child = await this.startSession(
-        { profileId: p.profileId, projectPath: p.projectPath, accountId: p.accountId ?? undefined, permissionMode: p.permissionMode, firstMessage: `${nestedHeader(from)}\n${prompt}` },
+        {
+          profileId: p.profileId,
+          projectPath: p.projectPath,
+          accountId: p.accountId ?? undefined,
+          permissionMode: p.permissionMode,
+          ...(codexParent ? { codexMode: p.codexMode ?? 'workspace', effort: p.effort ?? null } : {}),
+          firstMessage: `${nestedHeader(from)}\n${prompt}`
+        },
         { title, parentSessionId: parentId, model: p.model, from }
       )
       try {
@@ -1259,7 +1275,7 @@ export class SessionManager {
       const { started } = parent.summary
       if (status === 'working' || status === 'waiting' || (status === 'idle' && parent.handingOver)) parent.pendingNotices.push(text)
       else if (status === 'idle' && started !== false) void this.sendNotice(parent, text)
-      else this.notice(parent, 'info', renderNotSent(child.summary.title, outcome, status, started !== false))
+      else this.notice(parent, 'info', renderNotSent(child.summary.title, outcome, status, started !== false, this.isCodexLive(parent) ? 'Codex' : 'Claude'))
     } catch (error) {
       log('warn', 'sessions', 'telling the parent about a nested session failed', { sessionId: child.summary.id, error: String(error) })
     }
@@ -1270,8 +1286,16 @@ export class SessionManager {
     try {
       const from = this.noticeFrom(text)
       const epoch = parent.handoverEpoch
-      const built = await buildUserMessage(parent.summary.id, text, [])
       const stillIdle = (): boolean => this.statusForNesting(parent) === 'idle' && !parent.handingOver && parent.handoverEpoch === epoch
+      if (this.isCodexLive(parent)) {
+        // Slice 78a (B3.3, decision 825): a Codex parent takes the notice through its own send path: no Claude process, the runner starts the turn.
+        const codexBuilt = await buildCodexInputWithNotes(text, [], { chat: false })
+        if (!stillIdle()) return void parent.pendingNotices.unshift(text)
+        this.beginTurn(parent, text, null, from, codexBuilt.files)
+        await this.sendToCodex(parent, codexBuilt.input)
+        return
+      }
+      const built = await buildUserMessage(parent.summary.id, text, [])
       if (!stillIdle()) return void parent.pendingNotices.unshift(text)
       if (parent.launching || !parent.run) await this.ensureRun(parent)
       if (!stillIdle()) return void parent.pendingNotices.unshift(text)
@@ -1291,7 +1315,7 @@ export class SessionManager {
   private noticeNotSent(parent: LiveSession, text: string): void {
     const parts = splitNotice(text)
     if (!parts) return
-    this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false))
+    this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false, this.isCodexLive(parent) ? 'Codex' : 'Claude'))
   }
 
   /** B17: after a transition of `live`: an idle parent sends the first pending notice; one that is done, stopped or failed turns them all into log lines. */
@@ -1714,7 +1738,8 @@ export class SessionManager {
       for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
         if (!isNew || target.accountId === live.summary.accountId) continue
         const label = (target.accountId ? this.deps.getAccount(target.accountId)?.label : undefined) ?? 'another account'
-        this.notice(live, 'info', `This session can now read "${target.title}" on ${label}. What it reads goes to this session's subscription.`)
+        // Slice 78a (B1.3, decisions 640, 820): the notice names the provider of what is read.
+        this.notice(live, 'info', `This session can now read "${target.title}" on ${label} (${this.isCodexSummary(target) ? 'Codex' : 'Claude'}). What it reads goes to this session's subscription.`)
       }
     } catch (error) {
       log('warn', 'sessions', 'recording session links failed', { sessionId: live.summary.id, error: String(error) })
@@ -1728,15 +1753,16 @@ export class SessionManager {
   linkSubject(id: SessionId): LinkSubject | undefined {
     const live = this.sessions.get(id) ?? this.rehydrate(id)
     if (!live) return undefined
-    if (this.isCodexLive(live)) return undefined // slice 68 (B9.4, P20): links to Codex sessions come with spec 8
+    const codex = this.isCodexLive(live) // slice 78a (B1.1, decision 640): a Codex session is read like any other, and says so
     const summary = { ...live.summary }
     const label = (summary.accountId ? this.deps.getAccount(summary.accountId)?.label : undefined) ?? 'another account'
     return {
       summary,
       accountLabel: label,
       pending: this.broker.pending(id),
-      runningSubagents: live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
-      continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null
+      runningSubagents: codex ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
+      continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null,
+      provider: codex ? 'codex' : 'claude'
     }
   }
 
@@ -1946,12 +1972,6 @@ export class SessionManager {
     return this.isCodexSummary(live.summary)
   }
 
-  /** Slice 68 (P20): used by the session links to refuse a Codex session as a link target. */
-  isCodexSession(id: SessionId): boolean {
-    const live = this.sessions.get(id) ?? this.rehydrate(id)
-    return live ? this.isCodexLive(live) : false
-  }
-
   private codexModels: CodexModels | undefined
 
   /** Slice 68b (B7.1, B7.2, P8): the model list of a Codex account. Never throws; without a Codex connector it is the fallback. */
@@ -1999,9 +2019,37 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.codexSetupFor(live, account),
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
-      configuredServers: () => this.codexConfiguredServers(live, account)
+      configuredServers: () => this.codexConfiguredServers(live, account),
+      links: this.codexLinks(live) // slice 78a (B2)
     })
     return live.codex
+  }
+
+  /**
+   * Slice 78a (B2.1, B2.2): the link tools of a Codex session. A chat gets read and wait only (decision 587), a nested session too (decision 583); the
+   * reader of every call is this session, fixed here as it is in the Claude server, so no tool input can change it.
+   */
+  private codexLinks(live: LiveSession): CodexLinks | undefined {
+    const service = this.deps.sessionLinks?.service
+    if (!service) return undefined
+    const readerId = live.summary.id
+    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId
+    return {
+      nest,
+      call: (tool, args, signal) => {
+        const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
+        switch (tool) {
+          case 'read_session':
+            return service.read(readerId, { link: String(a['link']), before: a['before'] as number | undefined, after: a['after'] as number | undefined, entry: a['entry'] as number | undefined })
+          case 'wait_for_session':
+            return service.wait(readerId, { link: String(a['link']) }, signal)
+          case 'start_session':
+            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']) }, signal)
+          default:
+            return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
+        }
+      }
+    }
   }
 
   /** Slice 76a (B2.3): the MCP servers this session's Codex process starts with, by origin (the account's own, and the profile's). Never throws. */

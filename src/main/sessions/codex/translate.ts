@@ -44,6 +44,10 @@ export interface CodexItem {
   result?: string
   savedPath?: string | null
   revisedPrompt?: string | null
+  /** Slice 78a (B2.5): a `dynamicToolCall` item (generated types 0.169.0, [not verified live]); `tool` is shared with `mcpToolCall`. */
+  arguments?: unknown
+  contentItems?: unknown[] | null
+  success?: boolean | null
 }
 
 export interface Turn {
@@ -85,6 +89,10 @@ export interface ModelListResponse {
   }>
   nextCursor: string | null
 }
+
+/** Slice 78a (B2.5): what the card of a link tool call keeps of its input and of its result. */
+export const DYNAMIC_INPUT_CUT = 300
+export const DYNAMIC_RESULT_CUT = 2_000
 
 /** B11: a command's output and a diff are cut to this many characters. */
 export const OUTPUT_CUT = 20_000
@@ -164,6 +172,18 @@ export function translateItem(item: CodexItem, phase: 'started' | 'completed', c
           at: ctx.at
         }
       ]
+    case 'dynamicToolCall': {
+      // Slice 78a (B2.5): Claunes' own link tools. The card shows the tool and the link or the title (cut to 300 characters), never the prompt.
+      if (phase === 'started') {
+        const args = isObject(item.arguments) ? item.arguments : {}
+        const input: Record<string, unknown> = { tool: str(item.tool) }
+        if (typeof args['link'] === 'string') input['link'] = args['link'].slice(0, DYNAMIC_INPUT_CUT)
+        if (typeof args['title'] === 'string') input['title'] = args['title'].slice(0, DYNAMIC_INPUT_CUT)
+        return [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'ClaunesLink', input }])]
+      }
+      const text = (item.contentItems ?? []).flatMap((part) => (isObject(part) && typeof part['text'] === 'string' ? [part['text']] : [])).join('\n')
+      return [{ type: 'tool_result', toolUseId: item.id, content: cut(text, DYNAMIC_RESULT_CUT), isError: item.success === false || item.status === 'failed', at: ctx.at }]
+    }
     case 'imageGeneration': {
       if (phase !== 'completed') return []
       const savedPath = str(item.savedPath)

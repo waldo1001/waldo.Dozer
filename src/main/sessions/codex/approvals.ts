@@ -2,6 +2,7 @@ import type { PermissionAnswer } from '../../../shared/contracts'
 import { log } from '../../platform/log'
 import { RpcError } from '../../codex/rpc'
 import type { CodexHost } from './host'
+import { answerLinkCall, type CodexLinks } from './linkTools'
 import { cut, kindName, OUTPUT_CUT, type FileUpdateChange, type ToolRequestUserInputParams } from './translate'
 
 /**
@@ -68,6 +69,10 @@ export interface ServerRequestContext {
   fileChanges: Map<string, FileUpdateChange[]>
   /** Counts up on Stop and on close: a card that is answered after one of them answers `cancel`, whatever it says. */
   epoch(): number
+  /** Slice 78a (B2): the link tools of this session, when its thread started with them. */
+  links?: () => CodexLinks | undefined
+  /** Slice 78a (B2): ends a call that waits (Stop, the process ending). */
+  callSignal?: () => AbortSignal
 }
 
 /** What a request for more access asked for, in words: `network`, `folders`, `network and folders`. */
@@ -137,6 +142,9 @@ export function createServerRequestHandler(ctx: ServerRequestContext): (method: 
         })
         return elicitationAnswer(ctx.epoch() !== epoch ? { kind: 'stop' } : answer)
       }
+      case 'item/tool/call':
+        // Slice 78a, B2.2 (decision 821): a dynamic tool of Claunes' own; anything else is answered as unknown, never an RPC error. [Not verified live.]
+        return answerLinkCall(p, ctx.links?.(), ctx.callSignal?.())
       default:
         log('warn', 'codex', 'server request not handled', { method })
         throw new RpcError(-32601, `Claunes does not handle ${method}.`)

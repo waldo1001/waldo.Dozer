@@ -4,7 +4,7 @@ title: Codex links and nested sessions
 parts: 78a, 78b
 depends: 77
 owns.78a: src/main/sessions/codex/linkTools.ts, tests/codexLinkTools.test.ts, tests/codexLinksManager.test.ts
-edits.78a: src/main/sessionLinks/{service,view,instance}.ts, src/main/sessions/codex/{runner,approvals,translate}.ts, src/main/sessions/manager.ts, src/main/sessions/nested/notice.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, tests/codexSessionGuards.test.ts, docs/CODEX-FACTS.md
+edits.78a: src/main/sessionLinks/{service,view,instance}.ts, src/main/sessions/codex/{runner,approvals,translate}.ts, src/main/sessions/manager.ts, src/main/nested/notice.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, tests/codexSessionGuards.test.ts, tests/codexRunner.test.ts, tests/sessionLinksManager.test.ts, docs/CODEX-FACTS.md
 owns.78b: tests/codexNestCard.test.ts
 edits.78b: src/renderer/src/chat/codex/{codexCardView.ts,CodexPermissionCard.tsx}, tests/codexPermissionCard.test.ts
 ---
@@ -150,6 +150,24 @@ report what happens, it may need a fix.
 
 Each part: Red, Green, the mutation (78a), smoke, `STATUS.md` `review`, `claunes-reviewer` LAND, landed. Then the Codex series is complete
 apart from waldo's M1.
+
+## 78a notes (coder, 2026-11-16)
+
+Choices taken inside the spec; none contradicts a decision. Everything on the live call path is [not verified live].
+
+- P-a: the read header shows `Provider: Claude` for a Claude session too (spec: "or Claude"); `LinkSubject.provider` is optional and absent reads as Claude, so other callers and tests keep working.
+- P-b: the cross-account notice names the provider for every target, a Claude one included: `... on <label> (Claude). What it reads ...`. The existing `NOTICE` helper of `tests/sessionLinksManager.test.ts` was updated for it.
+- P-c: a `thread/start` with `dynamicTools` is repeated without them only when Codex answers an RPC error; a transport error or a timeout is thrown as before (a repeat could start a second thread).
+- P-d: the link sentence (`linkInstruction`) joins `developerInstructions` on the `thread/start` that carries the tools only, never on `thread/resume`, and not on the repeat without tools.
+- P-e: `runner.links.call(tool, args, signal)` has a third argument (add-only on the spec's interface): Stop, closing and the end of the process abort the call in flight, so a waiting `wait_for_session` ends (`Wait cancelled.`) and a waiting start card is denied. `SessionLinksPort` gained an optional `service` (the instance already had it) so the manager can call read, wait and start for a Codex reader.
+- P-f: the main process cannot import the renderer's mode labels, so `codexModeWords` (linkTools.ts) repeats them: `Edit in folder`, `Ask before every change`, `Plan`. 78b may read the same strings from the card's `decisionReason`.
+- P-g: a session that may not nest (a chat, a nested session) is not offered `start_session`; if Codex calls it anyway the answer is `Claunes has no tool start_session.`, as is any call in a session whose thread started without the tools.
+- P-h: `CODEX_LINK`, `LinkServiceDeps.isCodexSession` and `SessionManager.isCodexSession` are removed (nothing used them any more). The test `B9.4` of `codexSessionGuards.test.ts` (the refusal) is gone; the guard `linkSubject` now expects a subject.
+- P-i: the spec names `src/main/sessions/nested/notice.ts`; the file is `src/main/nested/notice.ts` (`renderNotSent` gets a fifth argument, `'Claude'` by default; the manager passes `'Codex'` for a Codex parent). Added to `edits.78a`, as are the two existing tests that had to change: `tests/codexRunner.test.ts` (`item/tool/call` is answered now; the method-not-found test uses another method) and `tests/sessionLinksManager.test.ts` (P-b).
+- P-j: the card of a link tool call (`ClaunesLink`) holds `{ tool, link }` or `{ tool, title }`, each cut to 300 characters; the start prompt is not part of it (the start card shows it). The result is cut to 2,000 characters; `success: false` or status `failed` is an error result.
+- P-k: the child of a Codex parent gets `codexMode` and `effort` from the parent summary (`workspace` and `null` when absent) and the parent's `model`; its `permissionMode` stays `default`, as for every Codex session.
+- P-l: until 78b a `CodexStartSession` card has no view of its own in the window (it is a Codex card with an unknown tool name); answering it through `sessions.answer` works, which is how the smoke did it.
+- The dev fake Codex answers `call-read <link>` and `call-start` (spec smoke) and records the names of the `dynamicTools` in its `setup-<account id>.json`; `ThreadsHandle.toolCall(tool, args)` in `fakeCodexThreads.ts` sends an `item/tool/call` for tests.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
