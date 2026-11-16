@@ -31,8 +31,8 @@ describe('the environment line of a Codex session (B4.2, P8)', () => {
     expect(codexModelLine('gpt-x', 'low', 'plan')).toBe('Model gpt-x · low · Plan')
   })
 
-  it('names the defaults when there is no model or effort, and treats a missing mode as workspace', () => {
-    expect(codexModelLine(null, null, null)).toBe('Model default model · default effort · Edit in folder')
+  it('names the defaults (Codex default, default effort) when there is no model or effort, and treats a missing mode as workspace', () => {
+    expect(codexModelLine(null, null, null)).toBe('Model Codex default · default effort · Edit in folder')
   })
 
   it('the Overview of a Codex session shows the line, Context and Connectors, and no note', () => {

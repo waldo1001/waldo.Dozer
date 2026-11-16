@@ -6,7 +6,7 @@ depends: 75
 owns.76a: src/main/sessions/codex/{usage,panel}.ts, tests/codexUsage.test.ts, tests/codexPanel.test.ts
 edits.76a: src/main/usage/{usageRun,meter}.ts, src/main/sessions/codex/runner.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, tests/codexTranslate.test.ts
 owns.76b: src/renderer/src/panel/overview/CodexOverview.tsx, tests/codexOverviewView.test.ts
-edits.76b: src/renderer/src/panel/overview/{OverviewTab.tsx,ConnectorsModel.ts}, src/renderer/src/accounts/provider.ts, src/renderer/src/usage/usageModel.ts, tests/accountsProviderView.test.ts
+edits.76b: src/renderer/src/panel/overview/{OverviewTab.tsx,ConnectorsModel.ts}, src/renderer/src/accounts/provider.ts, src/renderer/src/usage/usageModel.ts, tests/accountsProviderView.test.ts, src/renderer/src/panel/overview/Connectors.tsx, src/renderer/src/chat/codex/codex.css, src/renderer/src/overview/SessionView.tsx
 ---
 
 # Slice 76: Codex usage and right panel
