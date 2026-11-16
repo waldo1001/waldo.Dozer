@@ -44,6 +44,8 @@ export interface ThreadScript {
   skills: unknown
   /** Slice 73a: when set, `skills/extraRoots/set` answers an RPC error with this message. */
   extraRootsError: string | null
+  /** Slice 75a: an `imageGeneration` item (as Codex sends it, `result` included) the turn makes before its message, for the input text; null = no picture. */
+  picture: ((input: string) => Record<string, unknown> | null) | null
 }
 
 export interface ThreadsHandle {
@@ -93,6 +95,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     interruptError: false,
     skills: { data: [] },
     extraRootsError: null,
+    picture: null,
     ...script
   }
   const handle: ThreadsHandle = {
@@ -191,10 +194,16 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     turnCount += 1
     const id = `turn-${turnCount}`
     active = id
-    const text = config.reply(textOf((params as { input?: unknown }).input))
+    const inputText = textOf((params as { input?: unknown }).input)
+    const text = config.reply(inputText)
+    const picture = config.picture?.(inputText) ?? null
     await delay(config.turnStartDelayMs)
     later(() => {
       fake.notify('turn/started', { threadId: config.threadId, turn: turn(id, 'inProgress') })
+      if (picture) {
+        fake.notify('item/started', { threadId: config.threadId, turnId: id, startedAtMs: 1, item: { ...picture, status: 'inProgress', result: '', savedPath: null } })
+        fake.notify('item/completed', { threadId: config.threadId, turnId: id, completedAtMs: 2, item: picture })
+      }
       fake.notify('item/started', { threadId: config.threadId, turnId: id, startedAtMs: 1, item: { type: 'agentMessage', id: `msg-${turnCount}`, text: '', phase: null } })
       fake.notify('item/agentMessage/delta', { threadId: config.threadId, turnId: id, itemId: `msg-${turnCount}`, delta: text })
       fake.notify('item/completed', { threadId: config.threadId, turnId: id, completedAtMs: 2, item: { type: 'agentMessage', id: `msg-${turnCount}`, text, phase: null } })

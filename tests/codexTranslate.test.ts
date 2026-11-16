@@ -99,13 +99,47 @@ describe('translateItem', () => {
     expect(translateItem({ type: 'plan', id: 'p1', text: '1. Do it' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'assistant_message', messageId: 'p1', blocks: [{ type: 'text', text: '1. Do it' }] }])
   })
 
-  it('an imageGeneration item is a notice, a userMessage item gives nothing', () => {
-    expect(translateItem({ type: 'imageGeneration', id: 'g1' } as CodexItem, 'completed', ctx)).toEqual([
-      { type: 'notice', level: 'info', text: 'Codex made a picture. Pictures are shown with a later update.', at: AT }
-    ])
+  it('a userMessage item gives nothing, a contextCompaction item is a notice', () => {
     expect(translateItem({ type: 'userMessage', id: 'u1', content: [] } as CodexItem, 'completed', ctx)).toEqual([])
     expect(translateItem({ type: 'userMessage', id: 'u1', content: [] } as CodexItem, 'started', ctx)).toEqual([])
     expect(translateItem({ type: 'contextCompaction', id: 'k1' } as CodexItem, 'completed', ctx)).toEqual([{ type: 'notice', level: 'info', text: 'Codex compacted the conversation.', at: AT }])
+  })
+})
+
+// Slice 75a, B1 (decision 790): a picture is an event with an id, a size and a prompt; the bytes never travel.
+describe('translateItem: imageGeneration', () => {
+  const BASE64 = 'QUJDREVGRw=='.repeat(500)
+  const picture = { type: 'imageGeneration', id: 'g1', status: 'completed', revisedPrompt: 'A red fox', result: BASE64, savedPath: '/h/generated_images/t/g1.png' } as CodexItem
+
+  it('a completed picture with a savedPath is one codex_picture with its prompt and the size of the file, and no result anywhere', () => {
+    const recorded: Array<[string, string]> = []
+    const pictures = { record: (itemId: string, path: string) => (recorded.push([itemId, path]), { bytes: 70, width: 16, height: 16 }) }
+    const events = translateItem(picture, 'completed', { ...ctx, pictures })
+    expect(events).toEqual([{ type: 'codex_picture', itemId: 'g1', bytes: 70, width: 16, height: 16, prompt: 'A red fox', at: AT }])
+    expect(JSON.stringify(events)).not.toContain('QUJDREVGRw')
+    expect(JSON.stringify(events)).not.toContain('result')
+    expect(recorded).toEqual([['g1', '/h/generated_images/t/g1.png']])
+    expect(translateItem(picture, 'started', { ...ctx, pictures })).toEqual([])
+  })
+
+  it('without a way to read the file the event still comes, with no size; a missing revisedPrompt is null', () => {
+    const { revisedPrompt: _drop, ...bare } = picture as CodexItem & { revisedPrompt?: string }
+    expect(translateItem(bare as CodexItem, 'completed', ctx)).toEqual([{ type: 'codex_picture', itemId: 'g1', bytes: 0, width: null, height: null, prompt: null, at: AT }])
+    expect(translateItem({ ...picture, revisedPrompt: null } as CodexItem, 'completed', ctx)).toMatchObject([{ prompt: null }])
+  })
+
+  it('without a savedPath, or with a status other than completed, it is a warning notice with the reason', () => {
+    const notice = (text: string) => [{ type: 'notice', level: 'warning', text, at: AT }]
+    expect(translateItem({ type: 'imageGeneration', id: 'g2', status: 'completed', result: BASE64 } as CodexItem, 'completed', ctx)).toEqual(notice('Codex could not make the picture: no file was saved.'))
+    expect(translateItem({ type: 'imageGeneration', id: 'g2', status: 'failed', error: { message: 'The prompt was refused.' } } as CodexItem, 'completed', ctx)).toEqual(notice('Codex could not make the picture: The prompt was refused.'))
+    expect(translateItem({ type: 'imageGeneration', id: 'g2', status: 'failed' } as CodexItem, 'completed', ctx)).toEqual(notice('Codex could not make the picture: failed.'))
+    expect(translateItem({ ...picture, status: 'failed' } as CodexItem, 'completed', ctx)).toEqual(notice('Codex could not make the picture: failed.'))
+    expect(JSON.stringify(translateItem({ type: 'imageGeneration', id: 'g2', status: 'failed', result: BASE64 } as CodexItem, 'completed', ctx))).not.toContain('QUJDREVGRw')
+    expect(translateItem({ type: 'imageGeneration', id: 'g2' } as CodexItem, 'started', ctx)).toEqual([])
+  })
+
+  it('the old "later update" notice is gone', () => {
+    expect(JSON.stringify(translateItem({ type: 'imageGeneration', id: 'g3' } as CodexItem, 'completed', ctx))).not.toContain('later update')
   })
 })
 

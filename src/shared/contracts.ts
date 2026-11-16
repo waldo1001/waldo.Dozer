@@ -372,6 +372,8 @@ export type ChatEvent =
   | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
   /** Slice 68 follow-up (decision 702, add-only): Codex only. A piece of the output of a command that still runs; the `tool_result` of the same `toolUseId` replaces them all. */
   | { type: 'tool_output_delta'; toolUseId: string; text: string; /** True: `text` is the whole output kept so far (its tail); it replaces the earlier events of this tool. */ replace?: boolean; at: IsoDate }
+  /** Slice 75 (decision 790, add-only): Codex only. A picture Codex made: its id, size and prompt. The bytes come on request (`sessions.picture`), never in the log. */
+  | { type: 'codex_picture'; itemId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: IsoDate }
   /** Slice 17c (P8): the CLI compacted the context (`system/compact_boundary`). Live only: a restored log does not carry it. */
   | { type: 'compacted'; preTokens: number; postTokens: number | null; at: IsoDate }
 
@@ -639,6 +641,14 @@ export interface ClaunesApi {
     setEffort(id: SessionId, effort: string | null): Promise<void>
     /** Slice 68 (add-only): the mode of a Codex session (not of a chat). Takes effect with the next turn. */
     setCodexMode(id: SessionId, mode: CodexMode): Promise<void>
+    /** Slice 75 (decisions 790-798, add-only): a picture of a Codex session as a data URL, or the error `This picture is no longer available.` */
+    picture(id: SessionId, itemId: string): Promise<{ dataUrl: string; bytes: number; width: number | null; height: number | null }>
+    /** Slice 75: shows the picture's file in the Finder. */
+    revealPicture(id: SessionId, itemId: string): Promise<void>
+    /** Slice 75: asks where to save a copy of the picture and copies it there; `saved` is false when the dialog was cancelled. */
+    savePicture(id: SessionId, itemId: string): Promise<{ saved: boolean; path: string | null }>
+    /** Slice 75 (P4): grants the picture's file and returns it as an attachment for the next message. */
+    attachPicture(id: SessionId, itemId: string): Promise<PickedFile>
     /** Slice 12: the models to offer for a profile (null: no profile chosen yet). The SDK's list once a session ran, else a static fallback. */
     models(profileId: ProfileId | null): Promise<ModelList>
     /** Slice 42: what `/` can run in this session. `opening` is true only when the menu just opened; only then may a list-only process start. */

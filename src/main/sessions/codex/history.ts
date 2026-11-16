@@ -1,4 +1,5 @@
 import type { ChatEvent } from '../../../shared/contracts'
+import type { PictureRecorder } from './pictures'
 import { translateItem, type CodexItem, type Turn } from './translate'
 
 /**
@@ -33,7 +34,7 @@ const atOf = (item: HistoryItem, fallback: string): string => {
  * `turns` oldest first. A user message becomes `user_message`; every other item goes through the same `translateItem` as live, its
  * `started` events and then its `completed` ones. `hasOlder` (the page had a next cursor) puts the notice in front.
  */
-export function historyEvents(turns: Turn[], hasOlder: boolean, ctx: { model: string | null; now?: () => Date }): ChatEvent[] {
+export function historyEvents(turns: Turn[], hasOlder: boolean, ctx: { model: string | null; now?: () => Date; pictures?: PictureRecorder }): ChatEvent[] {
   const fallback = (ctx.now?.() ?? new Date(0)).toISOString()
   const events: ChatEvent[] = []
   if (hasOlder) events.push({ type: 'notice', level: 'info', text: OLDER_NOTICE, at: fallback })
@@ -46,7 +47,8 @@ export function historyEvents(turns: Turn[], hasOlder: boolean, ctx: { model: st
         if (text !== '') events.push({ type: 'user_message', id: item.id, text, attachments: [], at })
         continue
       }
-      events.push(...translateItem(item, 'started', { model: ctx.model, at }), ...translateItem(item, 'completed', { model: ctx.model, at }))
+      const itemCtx = { model: ctx.model, at, ...(ctx.pictures ? { pictures: ctx.pictures } : {}) }
+      events.push(...translateItem(item, 'started', itemCtx), ...translateItem(item, 'completed', itemCtx))
     }
   }
   return events

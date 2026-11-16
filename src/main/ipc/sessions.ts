@@ -1,9 +1,10 @@
 import { statSync } from 'node:fs'
-import { dialog } from 'electron'
+import { BrowserWindow, dialog, shell } from 'electron'
 import { projectsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
 import { chatFolder } from '../sessions/chat'
+import { savePictureCopy } from '../sessions/codex/pictures'
 import { parseAnswer, parseAttachments, parseCodexMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
@@ -86,6 +87,20 @@ export function registerSessions(): void {
     },
     // Slice 45c: a chat has no folder to remember and no profile, so `recordStart` is not called.
     continueChatOnAccount: async (id, accountId) => sessionManager().continueChatOnAccount(parseId(id), parseId(accountId, 'account id')),
+    // Slice 75 (decisions 790-798): a Codex picture; the manager checks the file (`pictureFile`), this layer only holds the Electron calls.
+    picture: async (id, itemId) => sessionManager().picture(parseId(id), parseId(itemId, 'item id')),
+    revealPicture: async (id, itemId) => shell.showItemInFolder((await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))).path),
+    savePicture: async (id, itemId) => {
+      const { path, ext } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
+      return savePictureCopy(path, ext, {
+        env: process.env,
+        showSaveDialog: (options) => {
+          const window = BrowserWindow.getFocusedWindow()
+          return window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options)
+        }
+      })
+    },
+    attachPicture: async (id, itemId) => sessionManager().attachPicture(parseId(id), parseId(itemId, 'item id')),
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {

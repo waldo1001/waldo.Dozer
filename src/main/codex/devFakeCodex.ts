@@ -13,7 +13,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
- * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `make-picture` makes a picture (it only reports the path; see slice 75a), `fail-picture` a picture that was not made, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
  * Slice 73a: it records what a session handed it (the `config` and `developerInstructions` of `thread/start` and `thread/resume`, the extra skill roots,
  * the skill inputs of a turn) in `<CLAUNES_HOME>/fake-codex/setup-<account id>.json` for the smoke, answers `skills/list` from the extra roots (every
@@ -251,6 +251,21 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         await pause(turn, 100)
         if (turn.cancelled) return
         emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: { ...search, query: 'latest node lts' } } })
+      }
+      if (text.includes('make-picture') || text.includes('fail-picture')) {
+        // Slice 75a: a picture. The fake only REPORTS where Codex saved it (`<account Codex home>/generated_images/<thread id>/fake-picture.png`) and writes
+        // nothing there (decisions 62, 63, 69): a smoke places a PNG at that path itself, as Codex would. `fail-picture` is a picture that was not made.
+        const id = `${turn.id}-picture`
+        const failed = text.includes('fail-picture')
+        const base = { type: 'imageGeneration', id, revisedPrompt: 'A fake picture of a fox', result: '', savedPath: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { ...base, status: 'inProgress' } } })
+        await pause(turn, 100)
+        if (turn.cancelled) return
+        const done = failed
+          ? { ...base, status: 'failed', error: { message: 'The fake picture was refused.' } }
+          : { ...base, status: 'completed', result: 'iVBORw0KGgo='.repeat(200), savedPath: join(account.configDir, 'generated_images', turn.threadId, 'fake-picture.png') }
+        emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: done } })
+        turn.record.items.push({ ...done, result: '', completedAtMs: Date.now() })
       }
       if (text.includes('mcp-call')) {
         // Slice 73a: an MCP tool call asks first (CODEX-FACTS X-1); accept runs it, decline fails it, cancel ends the turn.

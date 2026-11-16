@@ -8,6 +8,7 @@ import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
 import { HISTORY_TURNS, historyEvents } from './history'
 import type { CodexHost } from './host'
+import { createPictureIndex, pictureRecorder } from './pictures'
 import { enabledSkills, skillInputs, skillRows, type SkillRef } from './skills'
 import type { CodexSetup } from './setup'
 import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
@@ -38,6 +39,8 @@ export interface CodexRunner {
   stop(): Promise<void>
   /** 68b (B8): the earlier conversation of a reopened session. */
   openHistory(): Promise<ChatEvent[]>
+  /** Slice 75a (B1.3): where Codex saved the picture of an item of this session (live or rebuilt from history), or undefined. */
+  picturePath(itemId: string): string | undefined
   /** Slice 73a (B5): the skills Codex reports for the `/` menu. Never throws; before the process runs it answers a note. */
   skills(): Promise<CommandList>
   /** B4.8: ends the process. Safe twice; the next `send` starts a new one. */
@@ -143,6 +146,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
   const fileChanges = new Map<string, FileUpdateChange[]>()
+  /** Slice 75a (B1.3): the pictures of this session by item id, and what reads their files (the account's Codex home is the only place they may be). */
+  const pictureIndex = createPictureIndex()
+  const pictures = pictureRecorder(pictureIndex, account.configDir)
   let tail: Promise<void> = Promise.resolve()
 
   const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch })
@@ -647,7 +653,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         break
     }
     if (method === 'item/completed' && isObject(params['item']) && typeof params['item']['id'] === 'string') openText.delete(params['item']['id'] as string)
-    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now })) emit(event)
+    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now, pictures })) emit(event)
   }
 
   // ---- the interface ----
@@ -750,7 +756,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           if (stops !== under || peer !== p) return []
           const page = resumed?.initialTurnsPage
           const turns = Array.isArray(page?.data) ? [...page.data].reverse() : []
-          return historyEvents(turns, page?.nextCursor != null, { model: host.summary().model ?? lastModel, now })
+          return historyEvents(turns, page?.nextCursor != null, { model: host.summary().model ?? lastModel, now, pictures })
         } catch (error) {
           if (stops !== under) return []
           await dropProcess()
@@ -758,6 +764,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         }
       })
     },
+
+    picturePath: (itemId) => pictureIndex.get(itemId),
 
     async skills(): Promise<CommandList> {
       const p = peer

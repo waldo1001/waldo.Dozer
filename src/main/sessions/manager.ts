@@ -19,6 +19,7 @@ import {
   type NewChatRequest,
   type NewSessionRequest,
   type PermissionAnswer,
+  type PickedFile,
   type PermissionMode,
   type PermissionRequest,
   type Profile,
@@ -44,11 +45,13 @@ import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
-import { buildUserMessage, type BuiltMessage } from './attachments'
+import { buildUserMessage, inspectPath, type BuiltMessage } from './attachments'
+import { grantPath } from './pickFiles'
 import type { CodexHost } from './codex/host'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
+import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
@@ -632,6 +635,37 @@ export class SessionManager {
     await live.run?.setPermissionMode(mode)
     live.summary.permissionMode = mode
     this.publish(live)
+  }
+
+  /**
+   * Slice 75a (B2.1, B3, decisions 790-798): the file of a picture of this Codex session, after the checks of B2.2 (its item id is in the session's index,
+   * the file lies inside the account's `generated_images`, a regular file, no link, at most 20 MB, a PNG, JPEG or WebP). The error is always
+   * `This picture is no longer available.`; a session that is not Codex's says so first.
+   */
+  async pictureFile(id: SessionId, itemId: string): Promise<{ path: string; ext: PictureInfo['ext']; bytes: number }> {
+    const live = this.require(id)
+    if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
+    await this.codexHistory(live) // a reopened session learns its pictures from its history
+    const path = live.codex?.picturePath(itemId)
+    const account = this.liveAccountOf(live.summary)
+    if (!path || !account) throw new Error(NO_PICTURE)
+    const { ext, bytes } = inspectPicture(path, account.configDir)
+    return { path, ext, bytes }
+  }
+
+  /** Slice 75a (B2): the picture as a data URL, for the window (decision 791). */
+  async picture(id: SessionId, itemId: string): Promise<{ dataUrl: string; bytes: number; width: number | null; height: number | null }> {
+    const { path } = await this.pictureFile(id, itemId)
+    return readPicture(path, this.liveAccountOf(this.require(id).summary)!.configDir)
+  }
+
+  /** Slice 75a (B3.3, P4, decision 793): the picture's file is granted like a picked one and returned as an attachment for the next message. */
+  async attachPicture(id: SessionId, itemId: string): Promise<PickedFile> {
+    const { path } = await this.pictureFile(id, itemId)
+    const inspected = await inspectPath(path)
+    if (!inspected.ok) throw new Error(NO_PICTURE)
+    grantPath(path)
+    return inspected.file
   }
 
   /** Slice 68 (B6.4): the reasoning effort of a Codex session or chat; the next `turn/start` carries it. */
