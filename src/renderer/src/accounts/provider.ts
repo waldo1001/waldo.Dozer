@@ -19,9 +19,10 @@ export const COPILOT_TYPE_HINT = 'A GitHub login for Copilot. It gets its own fo
 
 export type AccountCardKind = 'login' | 'usage' | 'folder' | 'extensions' | 'profiles' | 'delete'
 
-/** B11.2, P3: a Codex account shows only what works today; a Claude account keeps its six cards in today's order. */
+/** B11.2, P3: a Codex account shows only what works today (slice 76b: its Usage card too); a Claude account keeps its six cards in today's order. */
 export function accountCards(account: Pick<Account, 'provider'>): AccountCardKind[] {
-  return isCodexAccount(account) || isCopilotAccount(account) ? ['login', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'folder', 'extensions', 'profiles', 'delete']
+  if (isCodexAccount(account)) return ['login', 'usage', 'folder', 'profiles', 'delete']
+  return isCopilotAccount(account) ? ['login', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'folder', 'extensions', 'profiles', 'delete']
 }
 
 /** B11.1: the line under the label of the account screen. */

@@ -531,6 +531,8 @@ Codex pictures appear inline in the chat; Save as, Reveal in Finder and Use in n
 
 Codex usage and panel, main side (slice 76a, decisions 799-807): a Codex account's usage is read with `account/rateLimits/read` (one short `codex app-server`, Go: one Monthly window) and a running session feeds the meter from `account/rateLimits/updated` (`UsageMeter.ingest`); a Codex session's `panel.context` is the last turn's token total against the model's context window and `panel.connectors` is `mcpServerStatus/list` (`codex_apps` as ChatGPT). The window shows them with 76b.
 
+Codex usage and panel, the window (slice 76b): the Codex account screen shows the Usage card (a Monthly window on Go); a Codex session's Overview shows Environment (with a `Model <model> · <effort> · <mode>` line), Context (one bar) and Connectors (your MCP servers and `codex_apps` as ChatGPT, no Reconnect); a Codex chat shows Context and Connectors. To try it: a test copy with `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1 CLAUNES_FAKE_CODEX=1`, a Codex account, one message, then the Panel button.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and

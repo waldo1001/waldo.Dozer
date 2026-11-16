@@ -293,6 +293,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 accountConfigDir={account?.configDir ?? null}
                 chat={isChat}
                 codex={codex}
+                codexModel={summary.model}
+                codexEffort={summary.effort ?? null}
+                codexMode={summary.codexMode ?? null}
               />
             }
             files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}
