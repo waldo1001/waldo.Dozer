@@ -148,7 +148,22 @@ export function sessionManager(): SessionManager {
     })
     // Slice 49: an account with no live run is asked by a short process that gets no prompt.
     getUsageMeter().setAskWithoutRun((accountId) =>
-      askUsageOnce({ sdk: currentSdk(), claudePath: bundledClaudePath(), getAccount, loginShellPath: getLoginShellPath, runFiles: defaultRunFiles() }, accountId)
+      askUsageOnce(
+        {
+          sdk: currentSdk(),
+          claudePath: bundledClaudePath(),
+          getAccount,
+          loginShellPath: getLoginShellPath,
+          runFiles: defaultRunFiles(),
+          // Slice 76a: a Codex account is asked through a short `codex app-server`; a Copilot account stays refused.
+          connectCodex: (account) => {
+            if (!codexConnector) throw new Error('Codex is not available.')
+            return codexConnector(account)
+          },
+          appVersion: app.getVersion()
+        },
+        accountId
+      )
     )
   }
   return manager

@@ -46,7 +46,16 @@ export interface ThreadScript {
   extraRootsError: string | null
   /** Slice 75a: an `imageGeneration` item (as Codex sends it, `result` included) the turn makes before its message, for the input text; null = no picture. */
   picture: ((input: string) => Record<string, unknown> | null) | null
+  /** Slice 76a: what `account/rateLimits/read` answers as `rateLimits` (default: the Go shape of L-3); null = the logged-out error -32600. */
+  rateLimits: Record<string, unknown> | null
+  /** Slice 76a: when set, every turn sends `thread/tokenUsage/updated` (`last.totalTokens`, `modelContextWindow`) and `account/rateLimits/updated`. */
+  reportUsage: { total: number; window: number; rateLimits?: Record<string, unknown> } | null
+  /** Slice 76a: the servers `mcpServerStatus/list` answers (all `connected`, one tool `<name>_echo`). */
+  mcpServers: string[]
 }
+
+/** The Go snapshot of CODEX-FACTS L-3. */
+export const GO_RATE_LIMITS = { limitId: 'codex', primary: { usedPercent: 2, windowDurationMins: 43200, resetsAt: 1795000000 }, secondary: null, credits: { hasCredits: false, unlimited: false, balance: null }, planType: 'go', rateLimitReachedType: null }
 
 export interface ThreadsHandle {
   /** The params of every `turn/start`, in order. */
@@ -72,6 +81,12 @@ export interface ThreadsHandle {
   approve(kind?: 'command' | 'fileChange', extra?: Record<string, unknown>): Promise<unknown>
   /** Sends a `item/tool/requestUserInput` request. */
   ask(questions: Array<Record<string, unknown>>): Promise<unknown>
+  /** Slice 76a: the params of every `mcpServerStatus/list`. */
+  mcpStatusAsks: Array<Record<string, unknown>>
+  /** Slice 76a: sends `thread/tokenUsage/updated` for the thread, as Codex does after a turn. */
+  tokenUsage(total: number, window: number): void
+  /** Slice 76a: sends `account/rateLimits/updated` with a (sparse) snapshot. */
+  rateLimitsUpdated(rateLimits: Record<string, unknown>): void
   /** Sends an `error` notification. */
   fail(info: unknown, options?: { willRetry?: boolean; message?: string }): void
 }
@@ -96,12 +111,16 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     skills: { data: [] },
     extraRootsError: null,
     picture: null,
+    rateLimits: GO_RATE_LIMITS,
+    reportUsage: null,
+    mcpServers: ['fx', 'codex_apps'],
     ...script
   }
   const handle: ThreadsHandle = {
     turnStarts: [],
     extraRoots: [],
     skillLists: [],
+    mcpStatusAsks: [],
     failSkillsList: () => void (skillsListFails = true),
     threadStarts: [],
     threadResumes: [],
@@ -127,6 +146,8 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
           })
         : fake.ask('item/fileChange/requestApproval', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'fc-1', startedAtMs: 1, reason: 'Write a.txt', ...extra }),
     ask: (questions) => fake.ask('item/tool/requestUserInput', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'q-1', questions, isBlocking: true, autoResolutionMs: null }),
+    tokenUsage: (total, window) => sendTokenUsage(total, window),
+    rateLimitsUpdated: (rateLimits) => fake.notify('account/rateLimits/updated', { rateLimits, rateLimitsByLimitId: null }),
     fail: (info, options = {}) =>
       fake.notify('error', {
         error: { message: options.message ?? 'boom', codexErrorInfo: info, additionalDetails: null, misalignment: null },
@@ -136,6 +157,10 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
       })
   }
 
+  const sendTokenUsage = (total: number, window: number): void => {
+    const breakdown = { totalTokens: total, inputTokens: total - 5, cachedInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 }
+    fake.notify('thread/tokenUsage/updated', { threadId: config.threadId, turnId: active ?? 'turn-1', tokenUsage: { total: breakdown, last: breakdown, modelContextWindow: window } })
+  }
   let skillsListFails = false
   let turnCount = 0
   let active: string | null = null
@@ -207,6 +232,10 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
       fake.notify('item/started', { threadId: config.threadId, turnId: id, startedAtMs: 1, item: { type: 'agentMessage', id: `msg-${turnCount}`, text: '', phase: null } })
       fake.notify('item/agentMessage/delta', { threadId: config.threadId, turnId: id, itemId: `msg-${turnCount}`, delta: text })
       fake.notify('item/completed', { threadId: config.threadId, turnId: id, completedAtMs: 2, item: { type: 'agentMessage', id: `msg-${turnCount}`, text, phase: null } })
+      if (config.reportUsage) {
+        sendTokenUsage(config.reportUsage.total, config.reportUsage.window)
+        fake.notify('account/rateLimits/updated', { rateLimits: config.reportUsage.rateLimits ?? GO_RATE_LIMITS, rateLimitsByLimitId: null })
+      }
       if (!config.hold) complete('completed')
     })
     return { turn: turn(id, 'inProgress') }
@@ -265,6 +294,16 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
       throw new RpcError(-32603, 'skills list failed')
     }
     return config.skills
+  })
+  // Slice 76a: usage (CODEX-FACTS L-3); logged out it fails like the real server (-32600).
+  fake.on('account/rateLimits/read', () => {
+    if (config.rateLimits === null) throw new RpcError(-32600, 'codex account authentication required to read rate limits')
+    return { rateLimits: config.rateLimits, rateLimitsByLimitId: { codex: config.rateLimits } }
+  })
+  // Slice 76a: X-9, the servers of the thread plus the built-in `codex_apps`.
+  fake.on('mcpServerStatus/list', (params) => {
+    handle.mcpStatusAsks.push(params as Record<string, unknown>)
+    return { data: config.mcpServers.map((name) => ({ name, runtimeStatus: 'connected', authStatus: 'unsupported', tools: name === 'codex_apps' ? {} : { [`${name}_echo`]: {} }, toolsError: null, httpOrigin: null })), nextCursor: null }
   })
   fake.on('model/list', () => ({
     data: [

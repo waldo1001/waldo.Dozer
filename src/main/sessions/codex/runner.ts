@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Account, ChatEvent, CommandList } from '../../../shared/contracts'
+import type { Account, ChatEvent, CommandList, ConnectorView, ContextUsageView, UsageWindow } from '../../../shared/contracts'
 import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import type { CodexConnection } from '../../codex/connection'
@@ -8,10 +8,12 @@ import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
 import { HISTORY_TURNS, historyEvents } from './history'
 import type { CodexHost } from './host'
+import { connectorViews, contextView, tokenReport } from './panel'
 import { createPictureIndex, pictureRecorder } from './pictures'
 import { enabledSkills, skillInputs, skillRows, type SkillRef } from './skills'
 import type { CodexSetup } from './setup'
 import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
+import { codexWindows, isUnlimited, mergeRateLimits } from './usage'
 import { translateNotification, type FileUpdateChange, type Turn, type UserInput } from './translate'
 
 /**
@@ -28,6 +30,10 @@ export interface CodexRunnerDeps {
   now?: () => Date
   /** Slice 73a (B1, B2): what this session's process starts with (MCP servers, instructions, skill roots); read once when the process starts. Absent: nothing. */
   setup?: () => CodexSetup
+  /** Slice 76a (B1.4): the usage windows of this account after every `account/rateLimits/updated`, merged into the last snapshot. */
+  onUsage?: (windows: UsageWindow[]) => void
+  /** Slice 76a (B2.3): the MCP servers configured for this session, by where they come from; what `connectors()` lists before the thread exists. */
+  configuredServers?: () => { profile: string[]; account: string[] }
   /** The clock of the live-output windows (default: `setTimeout`); tests turn it by hand. */
   timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
@@ -43,6 +49,10 @@ export interface CodexRunner {
   picturePath(itemId: string): string | undefined
   /** Slice 73a (B5): the skills Codex reports for the `/` menu. Never throws; before the process runs it answers a note. */
   skills(): Promise<CommandList>
+  /** Slice 76a (B2.2): the context of the last turn, `null` before the first token report; kept (not live) after the process ended. */
+  context(): ContextUsageView | null
+  /** Slice 76a (B2.3): the MCP servers of this session; the configured ones as `not_started` while no thread runs. Rejects when Codex cannot answer. */
+  connectors(): Promise<ConnectorView[]>
   /** B4.8: ends the process. Safe twice; the next `send` starts a new one. */
   close(): Promise<void>
 }
@@ -74,6 +84,9 @@ export const LIVE_OUTPUT_WINDOW_MS = 100
 /** ... and only the last 64 KB of it is ever kept: in the buffer, in the log and over IPC. */
 export const LIVE_OUTPUT_KEEP = 64 * 1024
 export const INTERRUPT_TIMEOUT_MS = 20_000
+/** Slice 76a: `mcpServerStatus/list` gets this long (and at most `MCP_STATUS_PAGES` pages). */
+export const MCP_STATUS_TIMEOUT_MS = 20_000
+const MCP_STATUS_PAGES = 10
 export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
 
@@ -145,6 +158,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   /** The `stops` value a `turn/start` was sent under, while its answer is on its way; null otherwise. */
   let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
+  /** Slice 76a: the merged rate-limit snapshot (sparse updates) and the last token report of this thread. */
+  let rateLimits: unknown
+  let tokens: { used: number; max: number; at: string } | null = null
   const fileChanges = new Map<string, FileUpdateChange[]>()
   /** Slice 75a (B1.3): the pictures of this session by item id, and what reads their files (the account's Codex home is the only place they may be). */
   const pictureIndex = createPictureIndex()
@@ -591,9 +607,12 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   function onNotification(_p: RpcPeer, method: string, params: unknown): void {
     if (!isObject(params)) return
     if (method === 'account/rateLimits/updated') {
-      const rateLimits = params['rateLimits']
+      rateLimits = mergeRateLimits(rateLimits, params['rateLimits'])
       const primary = isObject(rateLimits) && isObject(rateLimits['primary']) ? rateLimits['primary'] : undefined
       rateLimitResetsAt = typeof primary?.['resetsAt'] === 'number' ? primary['resetsAt'] : undefined
+      // Decision 801: an unlimited login shows no window; nothing is handed over for it.
+      const windows = isUnlimited(rateLimits) ? [] : codexWindows(rateLimits)
+      if (windows.length > 0) deps.onUsage?.(windows)
       return
     }
     const of = params['threadId']
@@ -604,6 +623,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     // What Codex still sends for a turn we ended is dropped: what was open is closed once, by us (`closeOpen`).
     if (method.startsWith('item/') && typeof params['turnId'] === 'string' && endedByUs.has(params['turnId'])) return
     switch (method) {
+      case 'thread/tokenUsage/updated': {
+        const report = tokenReport(params)
+        if (report) tokens = { ...report, at: now().toISOString() }
+        return
+      }
       case 'turn/started': {
         const turn = params['turn'] as Turn | undefined
         if (!turn || typeof turn.id !== 'string' || finished.has(turn.id) || endedByUs.has(turn.id)) return
@@ -773,6 +797,24 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       const { data, failed } = await listSkills(p)
       if (failed) return { state: 'failed', commands: [] }
       return { state: 'ready', commands: skillRows(data, { user: setup.skillRoots, system: join(account.configDir, 'skills', '.system') }) }
+    },
+
+    context: () => contextView(tokens, peer !== null),
+
+    async connectors() {
+      const configured = deps.configuredServers?.() ?? { profile: [], account: [] }
+      const p = peer
+      if (!p || !threadReady || threadId === null) return connectorViews(null, configured)
+      const thread = threadId
+      const data: unknown[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < MCP_STATUS_PAGES; page++) {
+        const answer: { data?: unknown; nextCursor?: unknown } | null = await p.request('mcpServerStatus/list', { threadId: thread, ...(cursor ? { cursor } : {}) }, { timeoutMs: MCP_STATUS_TIMEOUT_MS })
+        if (Array.isArray(answer?.data)) data.push(...answer.data)
+        cursor = typeof answer?.nextCursor === 'string' && answer.nextCursor !== '' ? answer.nextCursor : null
+        if (!cursor) break
+      }
+      return connectorViews({ data }, configured)
     },
 
     async close() {

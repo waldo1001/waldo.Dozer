@@ -438,3 +438,12 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
   `mcpToolCall` item's `error.message` names a login, for a server it configured itself (not `codex_apps`). [Not observed live: no OAuth server was tried.]
 - `UserInput` has the variants `text`, `image`, `localImage`, `audio`, `localAudio`, `skill { name, path }` and `mention { name, path }`.
 - The elicitation of an MCP call is answered by `{ action: 'accept' | 'decline' | 'cancel', content, _meta }` (X-1); Claunes never offers a remembered approval (X-2).
+
+## Slice 76a notes (2026-11-16)
+
+- [inferred] The context size of a Codex session is `thread/tokenUsage/updated` `tokenUsage.last.totalTokens` (the last turn's total: with the history it sent, so it
+  grows with the conversation; L-5 saw `total` = `last` on the first turn only) against `modelContextWindow` (258,400 in L-5). Not verified that `last` and not `total`
+  is the figure that matches what the model holds; Codex's own compaction figure is not read. Claunes shows one bar and no "until compaction" number.
+- [inferred] `mcpServerStatus/list` `tools` is read as a map keyed by tool name (an array of names or `{ name }` rows works too); `authStatus` that says not logged
+  in (`notLoggedIn`) shows as `needs-auth`. Only `unsupported` was observed (X-9).
+- [inferred] `account/rateLimits/read` answers `{ rateLimits, rateLimitsByLimitId }`; the update carries `rateLimits`. A login with `credits.unlimited` true has no plan limits.

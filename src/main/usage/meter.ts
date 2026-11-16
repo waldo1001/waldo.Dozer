@@ -266,17 +266,35 @@ export class UsageMeter implements UsageHooks {
   }
 
   private handle(accountId: AccountId, state: AccountState, outcome: UsageCallOutcome): void {
-    if (outcome.kind !== 'value') return this.markFailed(accountId, state, outcome.kind === 'timeout' ? 'timeout' : 'failed')
-    const parsed = parseUsage(outcome.value)
-    if (parsed.kind === 'unavailable') {
-      state.unavailable = true
-      return this.clearFigures(accountId, state, 'unavailable')
+    if (outcome.kind === 'failed' || outcome.kind === 'timeout') return this.markFailed(accountId, state, outcome.kind === 'timeout' ? 'timeout' : 'failed')
+    let windows: UsageWindow[]
+    if (outcome.kind === 'windows') {
+      windows = outcome.windows // slice 76a: already parsed (a Codex account)
+    } else {
+      const parsed = parseUsage(outcome.value)
+      if (parsed.kind === 'unavailable') {
+        state.unavailable = true
+        return this.clearFigures(accountId, state, 'unavailable')
+      }
+      if (parsed.kind === 'invalid') return this.markFailed(accountId, state, 'invalid')
+      windows = parsed.windows
     }
-    if (parsed.kind === 'invalid') return this.markFailed(accountId, state, 'invalid')
-    if (parsed.windows.length === 0) return this.markFailed(accountId, state, 'empty')
+    if (windows.length === 0) return this.markFailed(accountId, state, 'empty')
+    this.publishFigures(accountId, state, windows)
+  }
+
+  /** Slice 76a (B1.4): figures a live Codex session reported (`account/rateLimits/updated`); no call, no throttle. */
+  ingest(accountId: AccountId, windows: UsageWindow[]): void {
+    if (!this.enabled || windows.length === 0) return
+    this.publishFigures(accountId, this.stateOf(accountId), windows)
+    this.publishStatus(accountId)
+  }
+
+  private publishFigures(accountId: AccountId, state: AccountState, windows: UsageWindow[]): void {
     const previous = state.usage
-    const usage: AccountUsage = { accountId, windows: parsed.windows, fetchedAt: new Date(this.now()).toISOString(), sessionIds: this.sessionIdsOf(accountId) }
+    const usage: AccountUsage = { accountId, windows, fetchedAt: new Date(this.now()).toISOString(), sessionIds: this.sessionIdsOf(accountId) }
     state.usage = usage
+    state.unavailable = false
     state.lastFailed = false
     if (!previous || !sameWindows(previous.windows, usage.windows)) this.deps.emit({ accountId, usage })
     this.scheduleReset(accountId, state, usage)

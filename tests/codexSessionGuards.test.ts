@@ -310,11 +310,12 @@ describe('B9: Claude-only features never run for a Codex session', () => {
     expect(h.runs).toHaveLength(0)
   })
 
-  it('the panel answers empty and touches no handle', async () => {
+  it('the panel answers from Codex (slice 76a: Context after a report, Connectors from the thread), Tasks stay empty and no handle is touched', async () => {
     const h = codexHarness({ hold: true })
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'x' })
-    await expect(h.manager.panelContext(s.id)).resolves.toBeNull()
-    await expect(h.manager.panelConnectors(s.id)).resolves.toEqual([])
+    await expect(h.manager.panelContext(s.id)).resolves.toBeNull() // no token report yet
+    await until(() => h.fakes[0]?.threads.threadStarts.length === 1, 'the thread')
+    await expect(h.manager.panelConnectors(s.id)).resolves.toMatchObject([{ name: 'fx' }, { name: 'codex_apps', source: 'ChatGPT' }])
     await expect(h.manager.panelTasks(s.id)).resolves.toEqual([])
     await expect(h.manager.panelReconnect(s.id, 'fx')).resolves.toBeUndefined()
     await expect(h.manager.panelStopTask(s.id, 't1')).resolves.toBeUndefined()

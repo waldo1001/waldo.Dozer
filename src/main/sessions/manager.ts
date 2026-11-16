@@ -28,6 +28,7 @@ import {
   type SessionId,
   type SessionSummary,
   type TaskView,
+  type UsageWindow,
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
@@ -50,6 +51,7 @@ import { grantPath } from './pickFiles'
 import type { CodexHost } from './codex/host'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
+import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
 import { codexSetup, type CodexSetup } from './codex/setup'
@@ -106,6 +108,8 @@ export interface UsageHooks {
   runStarted(sessionId: SessionId, accountId: AccountId, run: Pick<SdkQueryHandle, 'usage'>): void
   runEnded(sessionId: SessionId): void
   refresh(accountId: AccountId, reason: UsageRefreshReason): void
+  /** Slice 76a (B1.4): figures a running Codex session reported; no call. */
+  ingest?(accountId: AccountId, windows: UsageWindow[]): void
 }
 
 /** Slice 45c (B22): where a handover goes: a profile (a session) or an account (a chat has no profile). */
@@ -1728,7 +1732,7 @@ export class SessionManager {
    */
   async panelContext(id: SessionId): Promise<ContextUsageView | null> {
     const live = this.require(id)
-    if (this.isCodexLive(live)) return null // slice 68 (B9.5, P10): the Overview for Codex comes with spec 6
+    if (this.isCodexLive(live)) return live.codex?.context() ?? null // slice 76a (B3.1): the last token report of the runner, null before the first
     const stale = (): ContextUsageView | null => (live.lastContext ? { ...live.lastContext, live: false } : null)
     const run = live.run
     if (!run) return stale()
@@ -1745,7 +1749,7 @@ export class SessionManager {
   /** The MCP servers: the SDK's statuses with a process (no `config`), else what is configured for the profile and the account, as `not_started`. */
   async panelConnectors(id: SessionId): Promise<ConnectorView[]> {
     const live = this.require(id)
-    if (this.isCodexLive(live)) return [] // slice 68 (B9.5)
+    if (this.isCodexLive(live)) return this.codexConnectors(live) // slice 76a (B3.2)
     const accountNames = this.accountServerNames(live)
     const run = live.run
     if (!run) {
@@ -1934,8 +1938,42 @@ export class SessionManager {
     if (!connect) throw new Error('Codex is not available.')
     const account = this.liveAccountOf(live.summary)
     if (!account) throw new Error('The account of this session no longer exists.')
-    live.codex = createCodexRunner({ host: this.codexHost(live), account, connect, version: this.deps.appVersion ?? '0.0.0', now: () => this.now(), setup: () => this.codexSetupFor(live, account) })
+    const accountId = account.id
+    live.codex = createCodexRunner({
+      host: this.codexHost(live),
+      account,
+      connect,
+      version: this.deps.appVersion ?? '0.0.0',
+      now: () => this.now(),
+      setup: () => this.codexSetupFor(live, account),
+      onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
+      configuredServers: () => this.codexConfiguredServers(live, account)
+    })
     return live.codex
+  }
+
+  /** Slice 76a (B2.3): the MCP servers this session's Codex process starts with, by origin (the account's own, and the profile's). Never throws. */
+  private codexConfiguredServers(live: LiveSession, account: Account): { profile: string[]; account: string[] } {
+    const accountNames = [...this.accountServerNames(live)]
+    try {
+      const names = Object.keys(this.codexSetupFor(live, account).config.mcp_servers ?? {})
+      return { profile: names.filter((name) => !accountNames.includes(name)), account: names.filter((name) => accountNames.includes(name)) }
+    } catch (error) {
+      log('debug', 'sessions', 'codex configured servers unreadable', { sessionId: live.summary.id, error: String(error) })
+      return { profile: [], account: [] }
+    }
+  }
+
+  /** Slice 76a (B3.2): the runner's answer; before it exists (no message yet) the configured servers, `not_started`. */
+  private async codexConnectors(live: LiveSession): Promise<ConnectorView[]> {
+    const account = this.liveAccountOf(live.summary)
+    if (!live.codex) return connectorViews(null, account ? this.codexConfiguredServers(live, account) : { profile: [], account: [] })
+    try {
+      return await withTimeout(live.codex.connectors(), PANEL_CALL_TIMEOUT_MS * 2, 'mcpServerStatus')
+    } catch (error) {
+      log('debug', 'sessions', 'codex mcp status unavailable', { sessionId: live.summary.id, error: String(error) })
+      throw new Error('The MCP servers could not be read right now.')
+    }
   }
 
   /**

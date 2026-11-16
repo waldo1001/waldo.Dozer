@@ -19,6 +19,10 @@ import type { CodexConnection } from './connection'
  * the skill inputs of a turn) in `<CLAUNES_HOME>/fake-codex/setup-<account id>.json` for the smoke, answers `skills/list` from the extra roots (every
  * `<root>/<name>/SKILL.md`, plus one Codex system skill), and a message with `mcp-call` asks one `mcpServer/elicitation/request` for the tool `fx_echo`.
  *
+ * Slice 76a: it answers `account/rateLimits/read` with the Go shape of CODEX-FACTS L-3 (one 30-day window; -32600 while the account is logged out),
+ * sends `thread/tokenUsage/updated` and `account/rateLimits/updated` when a turn completes (the used percent grows by 1 per turn), and answers
+ * `mcpServerStatus/list` with the servers the thread was started with (names only, from what was handed over) plus the built-in `codex_apps`.
+ *
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
  * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
@@ -77,6 +81,18 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       // the smoke reads less; the fake still answers
     }
   }
+  /** Slice 76a: the fake's usage of an account: the used percent of the monthly window, and the turns of each thread (for the token report). Memory only. */
+  const usedPercent = new Map<string, number>()
+  const resetsAt = Math.floor(Date.now() / 1000) + 30 * 86_400
+  const rateLimitsOf = (account: Account): Record<string, unknown> => ({
+    limitId: 'codex',
+    primary: { usedPercent: usedPercent.get(account.id) ?? 2, windowDurationMins: 43_200, resetsAt },
+    secondary: null,
+    credits: { hasCredits: false, unlimited: false, balance: null },
+    planType: 'go',
+    rateLimitReachedType: null
+  })
+
   /**
    * FIX 1 and 2: what the fake writes to disk keeps no secret. Of each MCP server only: `command` (the program, no args), `argsCount`, the url's origin
    * (no user, password, path or query; an unparsable url is `<redacted>`) and the env and header KEYS with `<redacted>` values.
@@ -194,6 +210,14 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       active = null
       turn.record.status = status
       saveThreads(account)
+      if (status === 'completed') {
+        // Slice 76a: what a real turn reports before it completes (CODEX-FACTS L-5): the token usage of the thread and the rate limits.
+        const total = 14_238 + 1_200 * (threadsOf(account)[turn.threadId]?.length ?? 1)
+        const breakdown = { totalTokens: total, inputTokens: total - 5, cachedInputTokens: 11_264, outputTokens: 5, reasoningOutputTokens: 0 }
+        emit({ method: 'thread/tokenUsage/updated', params: { threadId: turn.threadId, turnId: turn.id, tokenUsage: { total: breakdown, last: breakdown, modelContextWindow: 258_400 } } })
+        usedPercent.set(account.id, (usedPercent.get(account.id) ?? 2) + 1)
+        emit({ method: 'account/rateLimits/updated', params: { rateLimits: rateLimitsOf(account), rateLimitsByLimitId: null } })
+      }
       emit({ method: 'turn/completed', params: { threadId: turn.threadId, turn: fakeTurn(turn.id, status, 12) } })
     }
     const say = (turn: FakeTurn, itemId: string, text: string, type: 'agentMessage' | 'plan' = 'agentMessage'): void => {
@@ -399,6 +423,14 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
           }
           return
         }
+        case 'mcpServerStatus/list': {
+          const servers = (handedOf(account).config as { mcp_servers?: Record<string, unknown> } | null)?.mcp_servers
+          const names = [...Object.keys(servers ?? {}), 'codex_apps']
+          return emit({
+            id,
+            result: { data: names.map((name) => ({ name, runtimeStatus: 'connected', authStatus: 'unsupported', tools: name === 'codex_apps' ? {} : { [`${name}_echo`]: {} }, toolsError: null, httpOrigin: null, pluginId: null })), nextCursor: null }
+          })
+        }
         case 'model/list':
           return emit({
             id,
@@ -434,6 +466,9 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
             emit({ method: 'account/login/completed', params: { loginId: 'fake-login', success: true, error: null, onboardingEntrypoint: null } })
           }, loginMs)
           return
+        case 'account/rateLimits/read':
+          if (!loggedIn.has(account.id)) return emit({ id, error: { code: -32600, message: 'codex account authentication required to read rate limits' } })
+          return emit({ id, result: { rateLimits: rateLimitsOf(account), rateLimitsByLimitId: { codex: rateLimitsOf(account) } } })
         case 'account/login/cancel':
           if (timer) clearTimeout(timer)
           return emit({ id, result: { status: 'canceled' } })
