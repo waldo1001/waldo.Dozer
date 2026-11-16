@@ -14,6 +14,11 @@ export function skillPickText(name: string): string {
   return `${SKILL_SIGIL}${name} `
 }
 
+/** What a menu pick puts in the field: `$name ` in a Codex session, `/name ` otherwise. */
+export function pickText(name: string, codex: boolean): string {
+  return codex ? skillPickText(name) : `/${name} `
+}
+
 const az = (a: CommandRow, b: CommandRow): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 
 /**

@@ -55,7 +55,8 @@ describe('codexCardView', () => {
   it('slice 73b: MCP params are cut to 4,000 characters; missing fields are empty, not a throw', () => {
     const long = codexCardView(request('CodexMcpCall', { server: 's', tool: 't', params: { a: 'x'.repeat(6000) } }))
     expect(long.params).not.toBeNull()
-    expect((long.params ?? '').length).toBeLessThanOrEqual(4001)
+    expect((long.params ?? '').length).toBe(4000)
+    expect((long.params ?? '').endsWith('…')).toBe(true)
     const bare = codexCardView(request('CodexMcpCall', { server: null, tool: null, params: null, description: null, message: null }))
     expect(bare.params).toBeNull()
     expect(bare.description).toBeNull()

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { codexGroups, groupRows, skillPickText } from '../src/renderer/src/chat/codex/codexSkillsMenu'
+import { codexGroups, groupRows, pickText, skillPickText } from '../src/renderer/src/chat/codex/codexSkillsMenu'
 import { SlashMenu } from '../src/renderer/src/chat/SlashMenu'
 import { matchCommands } from '../src/shared/slashCommands'
 import type { CommandRow } from '../src/shared/contracts'
@@ -14,6 +14,13 @@ describe('skillPickText', () => {
   it('a pick inserts $name and a space', () => {
     expect(skillPickText('probe')).toBe('$probe ')
     expect(skillPickText('probe-skill')).toBe('$probe-skill ')
+  })
+})
+
+describe('pickText (what the Composer inserts)', () => {
+  it('a Codex pick is $name, a Claude pick stays /name', () => {
+    expect(pickText('probe', true)).toBe('$probe ')
+    expect(pickText('probe', false)).toBe('/probe ')
   })
 })
 

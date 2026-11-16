@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
-import { codexGroups, SKILL_SIGIL, skillPickText } from './codex/codexSkillsMenu'
+import { codexGroups, pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
 import { caretInCodeBlock, CODE_BLOCK_HINT, enterAction } from './backticks'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
@@ -129,7 +129,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
 
   function pickRow(row: CommandRow): void {
     caretAtEnd.current = true
-    draftStore.setText(draftKey, codex ? skillPickText(row.name) : `/${row.name} `)
+    draftStore.setText(draftKey, pickText(row.name, codex))
   }
 
   function send(): void {

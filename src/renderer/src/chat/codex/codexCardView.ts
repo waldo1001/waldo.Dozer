@@ -25,7 +25,7 @@ export interface CodexCardView {
   command: string | null
   /** A file-change card: each file with its kind and the patch. */
   files: CodexCardFile[]
-  /** Slice 73b: an MCP call card: the tool's description, and its parameters as text (JSON with a 2-space indent, cut to 4,000 characters); null for the other cards. */
+  /** Slice 73b: an MCP call card: the tool's description, and its parameters as text (JSON with a 2-space indent, cut to 4,000 characters including the ellipsis); null for the other cards. */
   description: string | null
   params: string | null
   /** Codex's reason, shown below. */
@@ -59,7 +59,7 @@ function paramsText(value: unknown): string | null {
     }
   }
   if (text === '') return null
-  return text.length > MAX_PARAMS_CHARS ? `${text.slice(0, MAX_PARAMS_CHARS)}…` : text
+  return text.length > MAX_PARAMS_CHARS ? `${text.slice(0, MAX_PARAMS_CHARS - 1)}…` : text
 }
 
 function mcpTitle(input: Record<string, unknown>): string {
