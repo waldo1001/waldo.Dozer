@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_CHECK_IDS, excludedToolNames, matchingFields, parseOnly, runTurn, shellFacts } from '../scripts/probe-copilot-sessions'
+import { SESSION_CHECK_IDS, excludedToolNames, matchingFields, parseOnly, runTurn, shellFacts, signOutFailed } from '../scripts/probe-copilot-sessions'
 
 describe('probe-copilot-sessions: SESSION_CHECK_IDS and parseOnly', () => {
   it('has sixteen ids, S-1 to S-16 in order', () => {
@@ -55,6 +55,22 @@ describe('probe-copilot-sessions: shellFacts', () => {
 
   it('gives null where the output holds nothing to read', () => {
     expect(shellFacts('', bin)).toEqual({ path0IsStub: false, ghIsStub: false, ghExit: null, helperLines: [], ghTokenLength: null, githubTokenLength: null })
+  })
+})
+
+describe('probe-copilot-sessions: signOutFailed (retry on a fresh client)', () => {
+  it('is false for a normal sign-out and for a home without a user', () => {
+    expect(signOutFailed(['L-11 logout answered'])).toBe(false)
+    expect(signOutFailed(['L-11 logout answered', 'L-11 logout answered'])).toBe(false)
+    expect(signOutFailed(['L-11 logout: no user stored in this home, nothing to sign out'])).toBe(false)
+    expect(signOutFailed([])).toBe(false)
+  })
+
+  it('is true when getAllUsers or logout failed, or the client could not be used', () => {
+    expect(signOutFailed(['L-11 getAllUsers: connection closed', 'L-11 logout: connection closed'])).toBe(true)
+    expect(signOutFailed(['L-11 logout answered', 'L-11 logout: Request account.logout failed'])).toBe(true)
+    expect(signOutFailed(['L-11 fresh client: spawn failed'])).toBe(true)
+    expect(signOutFailed(['L-11 Client not connected'])).toBe(true)
   })
 })
 

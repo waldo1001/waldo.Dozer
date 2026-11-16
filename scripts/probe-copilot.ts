@@ -27,7 +27,7 @@ import { createCopilotClient, stopCopilotClient, type CopilotClient } from '../s
 import { buildCopilotEnv, ensureCopilotGhStub } from '../src/main/copilot/env'
 import { PINNED_COPILOT_RUNTIME_VERSION, copilotRuntimePackage } from '../src/main/copilot/runtime'
 import { checkCopilotScratch, keychainState, maskLogin, type KeychainRun, type KeychainState } from './probe-copilot-common'
-import { commandLineOf, countsLine, descendantPids, parseOnly, runSessionChecks, runTurn, treeHolds, type SessionCheckContext, type SessionCheckId } from './probe-copilot-sessions'
+import { commandLineOf, countsLine, descendantPids, parseOnly, runSessionChecks, runTurn, signOutFailed, treeHolds, type SessionCheckContext, type SessionCheckId } from './probe-copilot-sessions'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, refuseInSession, scrub, timed } from './probe-panel-common'
 
 type Obj = Record<string, any>
@@ -440,8 +440,63 @@ async function signOut(client: CopilotClient): Promise<string[]> {
   return lines
 }
 
+const STILL_LOGGED_IN = 'The scratch home still holds your GitHub login: move <S> to the Trash.'
+let interrupted = false
+/** Set by the sessions mode once its sign-out ran (S-16, the `finally` or Ctrl+C), so no second one starts. */
+let signedOut = false
+
+/**
+ * A sign-out on a NEW client: Ctrl+C in a Terminal also interrupts the runtime of every client (same process group), so a client that
+ * existed before the signal talks to a dead runtime. The fresh runtime starts after the signal and survives.
+ */
+async function signOutFresh(): Promise<string[]> {
+  const fresh = newClient(dirs.copilotHome)
+  try {
+    await fresh.start()
+    return await signOut(fresh)
+  } catch (e) {
+    return [`L-11 fresh client: ${errText(e)}`]
+  } finally {
+    await stopCopilotClient(fresh)
+  }
+}
+
+/** `signOut` on `client`; when it reports a failure (or the client is dead), once more on a fresh client; a second failure says where the login is. */
+async function signOutRetried(client: CopilotClient): Promise<string[]> {
+  let lines: string[]
+  try {
+    lines = await signOut(client)
+  } catch (e) {
+    lines = [`L-11 ${errText(e)}`]
+  }
+  if (!signOutFailed(lines)) return lines
+  const again = await signOutFresh()
+  lines.push('L-11 retried on a fresh client', ...again)
+  if (signOutFailed(again)) say(STILL_LOGGED_IN.replace('<S>', root))
+  return lines
+}
+
+/** One Ctrl+C handler for both live modes: sign out on a fresh client (when a login was attempted and no sign-out ran), stop every client, exit. */
+function installInterrupt(): void {
+  process.once('SIGINT', () => {
+    interrupted = true
+    void (async () => {
+      say('Interrupted: signing the scratch home out.')
+      if (loginAttempted && !signedOut) {
+        signedOut = true
+        const lines = await signOutFresh()
+        for (const line of lines) say(line)
+        if (signOutFailed(lines)) say(STILL_LOGGED_IN.replace('<S>', root))
+      }
+      for (const c of clients) await stopCopilotClient(c)
+      process.exit(130)
+    })()
+  })
+}
+
 async function liveMode(): Promise<void> {
   await confirm()
+  installInterrupt()
   const keychain: KeychainState[] = [keychainState(realRun)]
   const client = newClient(dirs.copilotHome)
   let sessionA: any
@@ -585,7 +640,7 @@ async function liveMode(): Promise<void> {
     say(`L-10 session-state: [${names(join(dirs.copilotHome, 'session-state')).join(', ')}]`)
   } finally {
     // L-11: signed out once whenever a login was attempted (also when the run stopped early or the login failed).
-    if (loginAttempted) {
+    if (loginAttempted && !interrupted) {
       const sizeBefore = sizeOf(join(dirs.copilotHome, 'config.json'))
       for (const line of await signOut(client)) say(line)
       let authAfter = 'unknown'
@@ -627,23 +682,17 @@ async function confirmSessions(): Promise<void> {
 async function sessionsMode(): Promise<void> {
   await confirmSessions()
   const first = newClient(dirs.copilotHome)
-  let signedOut = false
-  /** The once-only sign-out of this mode, shared by S-16, the `finally` and Ctrl+C. */
+  /** The once-only sign-out of this mode, shared by S-16 and the `finally` (Ctrl+C has its own handler); retried on a fresh client. */
   const signOutOnce = async (client: CopilotClient): Promise<string[]> => {
+    const lines = await signOutRetried(client)
     signedOut = true
-    return signOut(client)
+    return lines
   }
   const lastResort = async (): Promise<void> => {
-    if (signedOut || !loginAttempted) return
+    if (signedOut || interrupted || !loginAttempted) return
     for (const line of await signOutOnce(clients[clients.length - 1] ?? first)) say(`INFO S-0 sign-out ${line}`)
   }
-  process.once('SIGINT', () => {
-    void (async () => {
-      await lastResort()
-      for (const c of clients) await stopCopilotClient(c)
-      process.exit(130)
-    })()
-  })
+  installInterrupt()
   const ctx: SessionCheckContext = {
     client: first,
     newClient,

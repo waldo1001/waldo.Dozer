@@ -75,6 +75,14 @@ export function shellFacts(
   }
 }
 
+/**
+ * Whether the lines `signOut` returned report a failure (an error from `getAllUsers` or `logout`, or a client that could not be used),
+ * so the sign-out is retried once on a fresh client. `logout answered` and `no user stored` are not failures.
+ */
+export function signOutFailed(lines: string[]): boolean {
+  return lines.some((l) => /^L-11 /.test(l) && !/^L-11 logout answered$/.test(l) && !/^L-11 logout: no user stored/.test(l))
+}
+
 const EXCLUDE = /write|edit|create|shell|bash|powershell|apply/i
 /** S-15: the tool names a read-only chat session excludes (names that write, edit, create, run a shell or apply a patch). */
 export function excludedToolNames(names: string[]): string[] {
@@ -490,7 +498,9 @@ async function s5(run: Run): Promise<void> {
   const session = await open(run, 'S-5', permissionHandler(log, (r) => (str(r['kind']) === 'shell' ? approveForSession(r) : reject())), noPreference())
   let queued = 'not sent'
   const t = await runTurn(session, { prompt: countPrompt(5) }, 180_000, {
-    idles: 2,
+    // One idle is awaited and the turn then settles for 15 s (as S-4): the queued message starts right after it, and a Copilot that
+    // sends a single idle does not hold the run for the full limit.
+    settleMs: 15_000,
     afterSend: async () => {
       try {
         await session.send({ prompt: 'Reply only with QUEUED.', mode: 'enqueue' })
