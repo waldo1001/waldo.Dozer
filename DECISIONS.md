@@ -1029,3 +1029,18 @@ Spec `docs/slices/71-codex-setup-probe.md`.
 | 755 | An HTTP MCP server (slice 71, P2) | Yes: a local HTTP fixture on 127.0.0.1 with a header, check X-10. | Claude MCP servers include HTTP ones; their translation must be seen working. | waldo, 2026-11-16 |
 | 756 | What an accept sends (slice 71, P3) | `content: {}`, `_meta: null`; the probe records `requestedSchema`, `message`, `mode` and `_meta`. | Records what Codex asks for instead of guessing a body. | waldo, 2026-11-16 |
 | 757 | Details proposed by the spec session (slice 71, P4) | The mode name `--live-setup`, `--only` with X ids, the code words and prompts of B3, the skill file of B5, the fixture protocol of B6, the 40 KiB size of X-8, one part, the output file `probe-codex-setup.txt`. | Accepted by waldo at release. | waldo, 2026-11-16 |
+
+## Copilot session probe (slice 72; waldo, 2026-11-16)
+
+Spec `docs/slices/72-copilot-session-probe.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 758 | Order of the Copilot work (slice 72, P1) | A session probe slice first (this one), then the Sessions spec on its results, as Codex (decision 674). | Approvals, Stop, steer and resume were never seen on Copilot (decision 674 for Codex). | waldo, 2026-11-16 |
+| 759 | The cost in the model picker (slice 72, P2) | The probe looks for a per-model multiplier or price (`session.model.list`, `models.listTokenPriceUnits`); if one exists the picker shows it, if none does the picker shows no cost and decision 714 lapses; spend is the usage spec's. | listModels reports no multiplier; nothing invented. | waldo, 2026-11-16 |
+| 760 | gh and credentials in sessions (slice 72, P3) | All off: the refusing gh stays, no `GH_TOKEN`, the runtime's sandbox credential proxy off (no certificate into the keychain), git uses only the user's normal git setup. The probe checks each (S-12, S-13). | Decision 706: no fallback to the user's own GitHub login, in sessions either. | waldo, 2026-11-16 |
+| 761 | Scope of the Sessions spec (slice 72, P4) | Copilot sessions and plain chat in one spec; generated pictures a notice line until a pictures spec. | Same cut as Codex (decision 675). | waldo, 2026-11-16 |
+| 762 | Checks (slice 72, P5) | All sixteen of B4 (about 20-25 premium requests). | Every behaviour the Sessions spec needs in one run. | waldo, 2026-11-16 |
+| 763 | Model of the probe turns (slice 72, P6) | The account's default (no model named); S-7 switches once. | Probes what sessions will use by default. | waldo, 2026-11-16 |
+| 764 | Reruns (slice 72, P7) | `--only S-<n>,...`, as the Codex probe (decision 672). | A slip costs a few requests, not the whole run (decision 672). | waldo, 2026-11-16 |
+| 765 | Details proposed by the spec session, accepted with the release (slice 72, P8) | The prompts, answers and limits of B4; the output lines and file name; the moved login and logout; the keychain is not read in this mode (P3's certificate is checked through processes only); one part. | Exact texts and limits the probe needs. | waldo, 2026-11-16 |
