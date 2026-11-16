@@ -1082,3 +1082,19 @@ Spec `docs/slices/74-copilot-sessions.md`.
 | 787 | Profile moves (slice 74, P14) | As decision 646 with the Copilot mode added. | Decision 646 for Copilot. | waldo, 2026-11-16 |
 | 788 | Details proposed by the spec session, accepted (slice 74, P15) | Every literal text of B1-B13; the login-error rule of B4.6; the deny note box (decision 713); `memory` requests allowed (decision 711 keeps memory on); unknown request kinds denied with a notice; plan approval continues in `Ask before changes`; `/` menu, Overview, handover, links and archive resume refused with "later update" texts; the dev fake triggers; the 300-event history cap; the B5 path rule (resolved, whole segments). | Exact texts and safe defaults the spec needs. | waldo, 2026-11-16 |
 | 789 | A Codex session whose profile was deleted (slice 73, FIX round 1) | No account servers, no instructions, no skills, and the same notice as a Claude session. | One rule for both providers. | waldo, 2026-11-16 |
+
+## Codex pictures (slice 75; spec session's recommendations, accepted in advance by waldo 2026-11-16)
+
+Spec `docs/slices/75-codex-pictures.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 790 | How a picture travels (slice 75, P1) | A new `codex_picture` ChatEvent with id, size and prompt; the bytes only on request. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 791 | Serving the bytes (slice 75, P2) | A data URL per request over IPC (as the Files panel); no custom protocol, no CSP change. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 792 | Checks before reading (slice 75, P3) | Inside the account's `generated_images`, regular file, no symlink, at most 20 MB, PNG/JPEG/WebP signature. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 793 | Picture input (slice 75, P4) | "Use in next message" grants the file and adds it to the draft; it goes as `localImage`. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 794 | Cache (slice 75, P5) | The last 20 data URLs in the window's memory. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 795 | Inline size (slice 75, P6) | At most 512 px wide. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 796 | Enlarge (slice 75, P7) | A click opens a full-size overlay; Escape or a click outside closes it. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 797 | A failed picture (slice 75, P8) | The notice `Codex could not make the picture: <reason>.` | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 798 | Parts (slice 75, P9) | Two, in order: 75a main, 75b the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
