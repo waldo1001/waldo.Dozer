@@ -461,29 +461,56 @@ async function signOutFresh(): Promise<string[]> {
   }
 }
 
+interface SignOutResult {
+  lines: string[]
+  /** The sign-out did not succeed, also after the retry on a fresh client. */
+  failed: boolean
+}
+/** The sign-out in progress (or the last one), so Ctrl+C waits for it instead of starting a second one on the same home. */
+let pendingSignOut: Promise<SignOutResult> | null = null
+function trackSignOut(run: Promise<SignOutResult>): Promise<SignOutResult> {
+  const tracked = run.then(
+    (result) => {
+      signedOut = true
+      return result
+    },
+    (e) => {
+      signedOut = true
+      return { lines: [`L-11 ${errText(e)}`], failed: true }
+    }
+  )
+  pendingSignOut = tracked
+  return tracked
+}
+
 /** `signOut` on `client`; when it reports a failure (or the client is dead), once more on a fresh client; a second failure says where the login is. */
-async function signOutRetried(client: CopilotClient): Promise<string[]> {
+async function signOutRetried(client: CopilotClient): Promise<SignOutResult> {
   let lines: string[]
   try {
     lines = await signOut(client)
   } catch (e) {
     lines = [`L-11 ${errText(e)}`]
   }
-  if (!signOutFailed(lines)) return lines
+  if (!signOutFailed(lines)) return { lines, failed: false }
   const again = await signOutFresh()
   lines.push('L-11 retried on a fresh client', ...again)
-  if (signOutFailed(again)) say(STILL_LOGGED_IN.replace('<S>', root))
-  return lines
+  const failed = signOutFailed(again)
+  if (failed) say(STILL_LOGGED_IN.replace('<S>', root))
+  return { lines, failed }
 }
 
-/** One Ctrl+C handler for both live modes: sign out on a fresh client (when a login was attempted and no sign-out ran), stop every client, exit. */
+/**
+ * One Ctrl+C handler for both live modes. A sign-out already running is awaited (never a second one on the same home); a fresh-client
+ * sign-out starts only when none ran, or the one that ran reported a failure. Then every client is stopped and the process exits (130).
+ */
 function installInterrupt(): void {
   process.once('SIGINT', () => {
     interrupted = true
     void (async () => {
       say('Interrupted: signing the scratch home out.')
-      if (loginAttempted && !signedOut) {
-        signedOut = true
+      let needFresh = loginAttempted && !signedOut
+      if (pendingSignOut) needFresh = (await pendingSignOut).failed
+      if (needFresh) {
         const lines = await signOutFresh()
         for (const line of lines) say(line)
         if (signOutFailed(lines)) say(STILL_LOGGED_IN.replace('<S>', root))
@@ -642,7 +669,7 @@ async function liveMode(): Promise<void> {
     // L-11: signed out once whenever a login was attempted (also when the run stopped early or the login failed).
     if (loginAttempted && !interrupted) {
       const sizeBefore = sizeOf(join(dirs.copilotHome, 'config.json'))
-      for (const line of await signOut(client)) say(line)
+      for (const line of (await trackSignOut(signOut(client).then((lines) => ({ lines, failed: signOutFailed(lines) })))).lines) say(line)
       let authAfter = 'unknown'
       try {
         authAfter = String(obj(await clients[0]?.getAuthStatus())['isAuthenticated'])
@@ -684,9 +711,7 @@ async function sessionsMode(): Promise<void> {
   const first = newClient(dirs.copilotHome)
   /** The once-only sign-out of this mode, shared by S-16 and the `finally` (Ctrl+C has its own handler); retried on a fresh client. */
   const signOutOnce = async (client: CopilotClient): Promise<string[]> => {
-    const lines = await signOutRetried(client)
-    signedOut = true
-    return lines
+    return (await trackSignOut(signOutRetried(client))).lines
   }
   const lastResort = async (): Promise<void> => {
     if (signedOut || interrupted || !loginAttempted) return
