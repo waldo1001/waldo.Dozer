@@ -84,7 +84,7 @@ export function ChatPane({
               }
             }}
           >
-            <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
+            <MessageList view={view} readOnly={readOnly} sessionId={draftKey} onAnswer={onAnswer} />
             {!readOnly && (
               <div className="chat-footer">
                 <div className="chat-column">

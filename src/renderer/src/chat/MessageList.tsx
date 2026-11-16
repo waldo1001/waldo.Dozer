@@ -5,6 +5,7 @@ import { describeAttachment } from './attachments'
 import { formatBytes, formatCost, formatDuration } from './format'
 import { KindIcon } from './KindIcon'
 import type { ChatItem, ChatView } from './model'
+import { CodexPicture } from './codex/CodexPicture'
 import { CodexPermissionCard } from './codex/CodexPermissionCard'
 import { isCodexApproval } from './codex/codexCardView'
 import { PermissionCard } from './PermissionCard'
@@ -20,12 +21,14 @@ import { NestedMessage } from '../nested/NestedMessage'
 interface Props {
   view: ChatView
   readOnly: boolean
+  /** Slice 75b: the live session whose pictures a card may ask for; undefined for replay and fixtures. */
+  sessionId?: string
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
 const NEAR_BOTTOM = 96
 
-function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }): React.JSX.Element | null {
+function ItemView({ item, view, readOnly, sessionId, onAnswer }: Props & { item: ChatItem }): React.JSX.Element | null {
   const live = view.status === 'working' || view.status === 'waiting'
   switch (item.kind) {
     case 'user':
@@ -73,6 +76,8 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
       return <div className={`notice ${item.level}`}>{item.text}</div>
     case 'compacted':
       return <div className="compacted-divider">Context compacted</div>
+    case 'picture':
+      return <CodexPicture item={item} sessionId={readOnly ? null : (sessionId ?? null)} />
     case 'turn': {
       const parts = [formatDuration(item.durationMs), formatCost(item.costUsd)].filter(Boolean).join(' · ')
       return (
@@ -85,7 +90,7 @@ function ItemView({ item, view, readOnly, onAnswer }: Props & { item: ChatItem }
 }
 
 /** Scrolls to the newest content unless the user scrolled up to read. */
-export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Element {
+export function MessageList({ view, readOnly, sessionId, onAnswer }: Props): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
   const jump = useContext(ToolJumpContext)
@@ -116,7 +121,7 @@ export function MessageList({ view, readOnly, onAnswer }: Props): React.JSX.Elem
           {groupTurns(view.items).map((group) => {
             // Keys stay those of the flat list: the index is the item's index in view.items (slice 52).
             const render = (item: ChatItem): React.ReactNode => (
-              <ItemView key={itemKey(item, indexOf.get(item) ?? 0)} item={item} view={view} readOnly={readOnly} onAnswer={onAnswer} />
+              <ItemView key={itemKey(item, indexOf.get(item) ?? 0)} item={item} view={view} readOnly={readOnly} sessionId={sessionId} onAnswer={onAnswer} />
             )
             return group.user ? (
               <TurnGroupView key={group.key} group={{ ...group, user: group.user }} scroller={scroller} renderItem={render} />
