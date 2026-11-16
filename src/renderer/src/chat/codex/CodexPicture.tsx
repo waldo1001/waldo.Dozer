@@ -17,10 +17,12 @@ interface CardProps {
   onReveal: () => void
   onSave: () => void
   onUse: () => void
+  /** Slice 77b: an archive replay has no next message to add the picture to: no "Use in next message". */
+  replay?: boolean
 }
 
 /** Slice 75b (B4.2, B4.3): the card as plain props, so a static render can show every state. */
-export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse }: CardProps): React.JSX.Element {
+export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse, replay = false }: CardProps): React.JSX.Element {
   const caption = captionOf(item.prompt)
   const box = boxSize(item.width, item.height)
   return (
@@ -49,9 +51,11 @@ export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse
         <button type="button" className="btn" onClick={onSave}>
           Save as...
         </button>
-        <button type="button" className="btn" onClick={onUse}>
-          Use in next message
-        </button>
+        {!replay && (
+          <button type="button" className="btn" onClick={onUse}>
+            Use in next message
+          </button>
+        )}
       </div>
       {note && <div className="codex-picture-note">{note}</div>}
     </figure>
@@ -81,7 +85,7 @@ function Overlay({ dataUrl, alt, onClose }: { dataUrl: string; alt: string; onCl
  * Slice 75b: a picture Codex made. `sessionId` is null where the session is not live (an archive replay, a fixture): the bytes cannot be
  * asked for there, so the card says the picture is gone and the buttons only report that.
  */
-export function CodexPicture({ item, sessionId }: { item: PictureItem; sessionId: string | null }): React.JSX.Element {
+export function CodexPicture({ item, sessionId, replay = false }: { item: PictureItem; sessionId: string | null; replay?: boolean }): React.JSX.Element {
   const key = `${sessionId ?? ''}:${item.itemId}`
   const [state, setState] = useState<PictureState>(() => {
     const hit = sessionId === null ? undefined : pictureCache.get(key)
@@ -124,6 +128,7 @@ export function CodexPicture({ item, sessionId }: { item: PictureItem; sessionId
         onReveal={() => run((actions) => actions.reveal())}
         onSave={() => run((actions) => actions.save())}
         onUse={() => run((actions) => actions.use())}
+        replay={replay}
       />
       {enlarged && state.kind === 'ready' && <Overlay dataUrl={state.dataUrl} alt={item.prompt ?? 'A picture Codex made'} onClose={close} />}
     </>

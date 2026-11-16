@@ -6,7 +6,7 @@ depends: 76
 owns.77a: src/main/archive/copy/codexLayout.ts, src/main/archive/index/codexRollout.ts, tests/codexArchiveCopy.test.ts, tests/codexRolloutIndex.test.ts
 edits.77a: src/main/archive/copy/{roots,copier,importer,watcher,service}.ts, src/main/archive/index/{service,indexer}.ts, src/main/db/repositories.ts, src/main/sessions/codex/history.ts, tests/codexAccountGuards.test.ts, tests/copilotAccountGuards.test.ts
 owns.77b: src/main/archive/codexReplay.ts, tests/codexArchiveReplay.test.ts
-edits.77b: src/main/archive/replay.ts, src/main/ipc/archive.ts, src/main/sessions/manager.ts, src/main/sessions/codex/{runner,pictures}.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, src/renderer/src/archive/{model.ts,ArchiveBrowser.tsx}
+edits.77b: src/main/archive/replay.ts, src/main/ipc/archive.ts, src/main/sessions/manager.ts, src/main/sessions/codex/{runner,pictures}.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, src/renderer/src/archive/{model.ts,ArchiveBrowser.tsx}, src/renderer/src/chat/{MessageList.tsx,codex/CodexPicture.tsx}
 ---
 
 # Slice 77: Codex history and archive

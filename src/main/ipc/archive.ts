@@ -4,9 +4,10 @@ import { exportMarkdown, saveExport } from '../archive/export'
 import { getArchiveIndex } from '../archive/index/instance'
 import { search } from '../archive/index/search'
 import { parseSearchQuery } from '../archive/index/validate'
-import { replayEvents } from '../archive/replay'
+import { archiveReplay } from '../archive/replay'
 import { getDb } from '../db'
 import { getProfileStore } from '../profiles/instance'
+import { sessionManager } from '../sessions/singleton'
 import { registerGroup } from './registry'
 
 function parseId(value: unknown, what: string): string {
@@ -17,7 +18,8 @@ function parseId(value: unknown, what: string): string {
 export function registerArchive(): void {
   registerGroup('archive', {
     search: async (query) => search(getDb(), parseSearchQuery(query)),
-    replay: async (sessionId) => replayEvents(getDb(), parseId(sessionId, 'session id')),
+    // Slice 77b: a Codex session is replayed from its thread (`thread/read`), else from its archive copy; every other session from its Claude transcript.
+    replay: async (sessionId) => archiveReplay(getDb(), parseId(sessionId, 'session id'), (summary) => sessionManager().codexArchiveReplay(summary)),
     // The text is not redacted: it is the user's own explicit copy (the confirmation says it can hold secrets).
     exportMarkdown: async (sessionId) => exportMarkdown(getDb(), parseId(sessionId, 'session id'), getProfileStore()),
     saveExport: async (sessionId) =>

@@ -2,9 +2,10 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
-import type { ChatEvent, SessionId } from '../../shared/contracts'
+import type { ChatEvent, SessionId, SessionSummary } from '../../shared/contracts'
 import { parseNestedHeader } from '../../shared/nestedSessions'
 import type { ClaunesDb } from '../db/database'
+import { makeSessionsRepo } from '../db/repositories'
 import { createTranslateContext, translate } from '../sessions/translate'
 
 /**
@@ -194,4 +195,14 @@ export async function replayEvents(cdb: ClaunesDb, sessionId: SessionId, options
   // Keep only conversation lines: api-request blobs and file snapshots are most of the bytes and none of the chat.
   for await (const line of readLines(found.archivePath)) if (CONVERSATION.test(line)) lines.push(line)
   return linesToEvents(lines, options)
+}
+
+/**
+ * Slice 77b (B3.1): `archive.replay`. A row with a Codex thread id goes to `codexRoute` BEFORE the Claude path: the rollout it was indexed from is not a
+ * Claude transcript, and the Claude line filter would give an empty replay (a Codex session Claunes started finds its rollout through `index_state` too).
+ */
+export async function archiveReplay(cdb: ClaunesDb, sessionId: SessionId, codexRoute: (summary: SessionSummary) => Promise<ChatEvent[]>, options: ReplayOptions = {}): Promise<ChatEvent[]> {
+  const summary = makeSessionsRepo(cdb).get(sessionId)
+  if (summary?.codexThreadId) return codexRoute(summary)
+  return replayEvents(cdb, sessionId, options)
 }

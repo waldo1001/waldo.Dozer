@@ -1,4 +1,5 @@
 import { isChatPath } from '../../../shared/chat'
+import { isCodexAccount } from '../../../shared/provider'
 import { projectName } from '../overview/sessionTree'
 import type { Account, ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
 
@@ -77,7 +78,8 @@ export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: read
   const own = hitProfile(hit, profiles)
   const carrier = own ?? [...profiles].filter((p) => p.deletedAt === null && p.accountId === account.id).sort((a, b) => a.name.localeCompare(b.name))[0]
   if (!carrier) return { kind: 'disabled', reason: `No profile uses "${account.label}". Create or attach one to resume this session.` }
-  if (!hit.resumable) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
+  // Slice 77b (B4.3): a Codex conversation resumes through its thread in Codex, not through a plain `.jsonl` of the archive (Codex may have compressed it).
+  if (!hit.resumable && !isCodexAccount(account)) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
   return { kind: 'enabled', profileId: carrier.id, accountId: account.id }
 }
 

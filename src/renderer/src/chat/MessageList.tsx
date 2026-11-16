@@ -22,7 +22,7 @@ import { NestedMessage } from '../nested/NestedMessage'
 interface Props {
   view: ChatView
   readOnly: boolean
-  /** Slice 75b: the live session whose pictures a card may ask for; undefined for replay and fixtures. Replay views (readOnly) get null in the picture card, and fixtures get null through the fixture key (FIXTURE_DRAFT_KEY). */
+  /** Slice 75b: the session whose pictures a card may ask for; undefined for a view without one, and fixtures get null through the fixture key (FIXTURE_DRAFT_KEY). Slice 77b: a replay (readOnly) with an id asks too (the archive view of a Codex session) but never offers "Use in next message". */
   sessionId?: string
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
@@ -78,7 +78,7 @@ function ItemView({ item, view, readOnly, sessionId, onAnswer }: Props & { item:
     case 'compacted':
       return <div className="compacted-divider">Context compacted</div>
     case 'picture':
-      return <CodexPicture item={item} sessionId={readOnly || sessionId === FIXTURE_DRAFT_KEY ? null : (sessionId ?? null)} />
+      return <CodexPicture item={item} sessionId={sessionId === FIXTURE_DRAFT_KEY ? null : (sessionId ?? null)} replay={readOnly} />
     case 'turn': {
       const parts = [formatDuration(item.durationMs), formatCost(item.costUsd)].filter(Boolean).join(' · ')
       return (

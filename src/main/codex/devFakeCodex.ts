@@ -26,6 +26,8 @@ import type { CodexConnection } from './connection'
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
  * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
+ *
+ * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
  */
 interface FakeThreadTurn {
   id: string
@@ -366,6 +368,15 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
           const newestFirst = [...turns].reverse()
           const initialTurnsPage = page ? { data: newestFirst.slice(0, limit).map((t) => ({ ...fakeTurn(t.id, t.status, 12), items: page.itemsView === 'full' ? t.items : summaryItems(t.items) })), nextCursor: newestFirst.length > limit ? 'older' : null } : null
           return emit({ id, result: { thread: { id: threadId }, model: 'fake-codex-model', reasoningEffort: null, collaborationMode: null, initialTurnsPage } })
+        }
+        case 'thread/read': {
+          // Slice 77b: the archive view of a Codex session. A thread the fake never ran has no turns to give: it answers an error, as Codex does for a thread
+          // it does not know, and the archive falls back to its copy of the rollout. Nothing is written (decisions 62, 63, 69).
+          const given = params as { threadId?: string; includeTurns?: boolean } | null
+          const threadId = given?.threadId ?? ''
+          const known = threadsOf(account)[threadId]
+          if (!known) return emit({ id, error: { code: -32600, message: `thread not found: ${threadId}` } })
+          return emit({ id, result: { thread: { id: threadId, model: 'fake-codex-model', turns: given?.includeTurns ? known.map((t) => ({ ...fakeTurn(t.id, t.status, 12), items: t.items })) : [] } } })
         }
         case 'skills/extraRoots/set': {
           const roots = (params as { extraRoots?: unknown } | null)?.extraRoots

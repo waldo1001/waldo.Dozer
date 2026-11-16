@@ -52,6 +52,8 @@ export interface ThreadScript {
   reportUsage: { total: number; window: number; rateLimits?: Record<string, unknown> } | null
   /** Slice 76a: the servers `mcpServerStatus/list` answers (all `connected`, one tool `<name>_echo`). */
   mcpServers: string[]
+  /** Slice 77b: when set, `thread/read` answers an RPC error with this message (a thread Codex cannot read). */
+  readError: string | null
 }
 
 /** The Go snapshot of CODEX-FACTS L-3. */
@@ -83,6 +85,8 @@ export interface ThreadsHandle {
   ask(questions: Array<Record<string, unknown>>): Promise<unknown>
   /** Slice 76a: the params of every `mcpServerStatus/list`. */
   mcpStatusAsks: Array<Record<string, unknown>>
+  /** Slice 77b: the params of every `thread/read`. */
+  threadReads: Array<Record<string, unknown>>
   /** Slice 76a: sends `thread/tokenUsage/updated` for the thread, as Codex does after a turn. */
   tokenUsage(total: number, window: number): void
   /** Slice 76a: sends `account/rateLimits/updated` with a (sparse) snapshot. */
@@ -114,6 +118,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     rateLimits: GO_RATE_LIMITS,
     reportUsage: null,
     mcpServers: ['fx', 'codex_apps'],
+    readError: null,
     ...script
   }
   const handle: ThreadsHandle = {
@@ -121,6 +126,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     extraRoots: [],
     skillLists: [],
     mcpStatusAsks: [],
+    threadReads: [],
     failSkillsList: () => void (skillsListFails = true),
     threadStarts: [],
     threadResumes: [],
@@ -213,6 +219,13 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
         }
       : null
     return { thread: { id: threadId }, ...(config.model === '' ? {} : { model: config.model }), reasoningEffort: null, collaborationMode: null, initialTurnsPage }
+  })
+  // Slice 77b (CODEX-FACTS L-8): `thread/read { threadId, includeTurns: true }` answers `{ thread: { id, turns } }`, the turns oldest first with every item.
+  fake.on('thread/read', (params) => {
+    handle.threadReads.push(params as Record<string, unknown>)
+    if (config.readError !== null) throw new RpcError(-32603, config.readError)
+    const { threadId, includeTurns } = params as { threadId: string; includeTurns?: boolean }
+    return { thread: { id: threadId, turns: includeTurns ? config.history.map((t) => turn(t.id, 'completed', { items: t.items, durationMs: 5 })) : [] } }
   })
   fake.on('turn/start', async (params) => {
     handle.turnStarts.push(params as Record<string, unknown>)

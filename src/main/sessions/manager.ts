@@ -54,6 +54,7 @@ import { codexModelsFallback, createCodexModels, type CodexModels } from './code
 import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
+import { archivePictureCandidates, codexReplay } from '../archive/codexReplay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
@@ -171,6 +172,8 @@ export interface SessionManagerDeps {
   connectCodex?: (account: Account) => CodexConnection
   /** Slice 68: the app version, sent to Codex as `clientInfo.version`. */
   appVersion?: string
+  /** Slice 77b: the archive folder a Codex replay reads when Codex cannot answer. Default: `<CLAUNES_HOME>/archive`. */
+  archiveRoot?: () => string
 }
 
 interface LiveSession {
@@ -273,7 +276,8 @@ const copilotModelList = (): ModelList => ({ models: [], source: 'fallback', not
 const PROFILE_DELETED_NOTICE = 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
-const CODEX_NO_ARCHIVE_RESUME = 'Resuming a Codex session from the archive comes with a later update.'
+/** Slice 77b (B4.1, decision 816): a Codex conversation resumes only with the thread it already has. */
+const CODEX_NO_THREAD = 'This Codex conversation has no thread to resume.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
@@ -362,11 +366,13 @@ export class SessionManager {
     const profile = this.deps.getProfile(request.profileId)
     // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
     // under the account that owns the transcript (the stored summary, else the request, else the profile's account).
-    const storedAccountId = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)?.accountId
-    const account = this.accountFor(storedAccountId ?? request.accountId ?? profile.accountId ?? null, profile.name)
+    const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
+    const account = this.accountFor(stored?.accountId ?? request.accountId ?? profile.accountId ?? null, profile.name)
     // Slice 68 (B6.3): a Codex session has its own mode and effort; `permissionMode` is stored as 'default' and never read.
     const codex = isCodexAccount(account)
-    if (codex && request.resumeSessionId !== undefined) throw new Error(CODEX_NO_ARCHIVE_RESUME)
+    // Slice 77b (B4.1): the new live session keeps the thread of the stored row (an external `codex-<thread id>` row included, under its own id, so nothing is split).
+    const resumeThread = codex && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
+    if (codex && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
     const permissionMode = codex ? 'default' : (request.permissionMode ?? profile.defaultPermissionMode ?? 'default')
     assertOffered(permissionMode)
     // Decision 76: no first message means an empty session. A resume has a transcript and needs something to say.
@@ -394,7 +400,8 @@ export class SessionManager {
       turns: 0,
       ...(empty ? { started: false } : {}),
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
-      ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {})
+      ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
+      ...(resumeThread ? { codexThreadId: resumeThread } : {})
     })
     return this.openLive(live, request, false, nested?.from)
   }
@@ -408,6 +415,9 @@ export class SessionManager {
     const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
     if (stored && !isChatPath(stored.projectPath, folder)) throw new Error('That session is not a chat.')
     const account = this.accountForChat(stored?.accountId ?? request.accountId)
+    // Slice 77b (B4.2): a Codex chat resumes with the thread of its row, as a session does; the gap of slice 68 (a resume started a new thread) is closed.
+    const resumeThread = isCodexAccount(account) && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
+    if (isCodexAccount(account) && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
     const empty = request.firstMessage === undefined
     if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
     const id = request.resumeSessionId ?? randomUUID()
@@ -430,7 +440,8 @@ export class SessionManager {
       endedAt: null,
       turns: 0,
       ...(empty ? { started: false } : {}),
-      ...(isCodexAccount(account) ? { effort: request.effort ?? null } : {}) // slice 68 (P13): a Codex chat has an effort and no mode
+      ...(isCodexAccount(account) ? { effort: request.effort ?? null } : {}), // slice 68 (P13): a Codex chat has an effort and no mode
+      ...(resumeThread ? { codexThreadId: resumeThread } : {})
     })
     return this.openLive(live, request, true)
   }
@@ -474,6 +485,11 @@ export class SessionManager {
       // Slice 68 (B1): no Claude process; the Codex runner starts the thread and the turn. A start error fails the turn, the session stays.
       const built = await buildCodexInputWithNotes(firstMessage, request.attachments ?? [], { chat }) // B7.3: a refused file fails the start before anything exists
       this.sessions.set(id, live)
+      if (request.resumeSessionId !== undefined) {
+        // Slice 77b (B4.1): an archive Resume shows the earlier conversation too (slice 68b, B8); it is read before the first turn begins.
+        live.codexHistoryPending = true
+        await this.codexHistory(live)
+      }
       this.beginTurn(live, firstMessage, null, from, built.files)
       await this.sendToCodex(live, built.input)
       return { ...live.summary }
@@ -646,8 +662,22 @@ export class SessionManager {
    * the file lies inside the account's `generated_images`, a regular file, no link, at most 20 MB, a PNG, JPEG or WebP). The error is always
    * `This picture is no longer available.`; a session that is not Codex's says so first.
    */
-  async pictureFile(id: SessionId, itemId: string): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number }> {
-    const live = this.require(id)
+  async pictureFile(id: SessionId, itemId: string, options: { archive?: boolean } = {}): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number }> {
+    // Slice 77b (B3.3, decision 815): a picture the archive replay of this session showed is read from the account's folder first, then from the archive copy, with
+    // the same checks (decision 792). It needs no live process: an archive view only reads. "Use in next message" asks with `archive: false`.
+    if (options.archive !== false) {
+      const known = this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+      for (const candidate of archivePictureCandidates(id, itemId, known ? this.liveAccountOf(known) : undefined)) {
+        try {
+          const { real, ext, bytes } = inspectPicture(candidate.path, candidate.home)
+          return { path: real, home: candidate.home, ext, bytes }
+        } catch {
+          // the next candidate; a refusal of the last one is `NO_PICTURE` below or from the live route
+        }
+      }
+    }
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    if (!live) throw new Error(this.deps.repository.get(id)?.codexThreadId ? NO_PICTURE : `Unknown session ${id}`)
     if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
     await this.codexHistory(live) // a reopened session learns its pictures from its history
     const path = live.codex?.picturePath(itemId)
@@ -659,17 +689,33 @@ export class SessionManager {
 
   /** Slice 75a (B2): the picture as a data URL, for the window (decision 791). */
   async picture(id: SessionId, itemId: string): Promise<{ dataUrl: string; bytes: number; width: number | null; height: number | null }> {
-    const { path } = await this.pictureFile(id, itemId)
-    return readPicture(path, this.liveAccountOf(this.require(id).summary)!.configDir)
+    const { path, home } = await this.pictureFile(id, itemId)
+    return readPicture(path, home)
   }
 
   /** Slice 75a (B3.3, P4, decision 793): the picture's file is granted like a picked one and returned as an attachment for the next message. */
   async attachPicture(id: SessionId, itemId: string): Promise<PickedFile> {
-    const { path } = await this.pictureFile(id, itemId)
+    const { path } = await this.pictureFile(id, itemId, { archive: false })
     const inspected = await inspectPath(path)
     if (!inspected.ok) throw new Error(NO_PICTURE)
     grantPath(path)
     return inspected.file
+  }
+
+  /**
+   * Slice 77b (B3, decisions 814, 815): the conversation of a Codex session for the archive window, read only: `thread/read` through a short process on
+   * the account, else the archive copy. The pictures it shows are then asked for through `picture` and `pictureFile`.
+   */
+  codexArchiveReplay(summary: SessionSummary): Promise<ChatEvent[]> {
+    const connect = this.deps.connectCodex
+    return codexReplay({
+      summary,
+      account: this.liveAccountOf(summary),
+      ...(connect ? { connect: (account: Account) => connect(account) } : {}),
+      archiveRoot: (this.deps.archiveRoot ?? (() => paths.archive()))(),
+      version: this.deps.appVersion ?? '0.0.0',
+      now: () => this.now()
+    })
   }
 
   /** Slice 68 (B6.4): the reasoning effort of a Codex session or chat; the next `turn/start` carries it. */
