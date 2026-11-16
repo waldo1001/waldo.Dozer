@@ -40,26 +40,29 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 }
 
 function setup(script: Partial<ThreadScript> = {}, hook: (fake: FakeCodex, threads: ThreadsHandle, index: number) => void = () => undefined, connect?: SessionManagerDeps['connectCodex']) {
-  const fakes: Array<{ fake: FakeCodex; threads: ThreadsHandle }> = []
+  const fakes: Array<{ fake: FakeCodex; threads: ThreadsHandle; stopped: boolean }> = []
+  const sleeps = { count: 0 }
   const holder: { manager?: SessionManager } = {}
   const grants = makeLinkGrants(cdb)
-  const links = createSessionLinks({ grants, getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
+  const links = createSessionLinks({ grants, getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now(), sleep: async () => (sleeps.count++, new Promise<void>((resolve) => setTimeout(resolve, 5))) })
   const handover: HandoverDeps = { listProfiles: () => profiles, listAccounts: () => [codex, claude], locate: async () => undefined, copy: async () => ({ bytes: 0, from: 'account', files: [] }) as never }
   const h = createHarness(profiles.map((p) => ({ ...p })), [codex, claude], {
     sessionLinks: links,
     handover,
+    archiveRoot: () => join(dir, 'archive'),
     connectCodex: connect ?? (() => {
       const fake = createFakeCodex()
       const threads = scriptThreads(fake, script)
       hook(fake, threads, fakes.length)
-      fakes.push({ fake, threads })
-      return { transport: fake.transport, stop: async () => void fake.end('exit 0') }
+      const entry = { fake, threads, stopped: false }
+      fakes.push(entry)
+      return { transport: fake.transport, stop: async () => ((entry.stopped = true), void fake.end('exit 0')) }
     })
   })
   holder.manager = h.manager
   const current = (id: string): SessionSummary => h.manager.list().find((s) => s.id === id)!
   const notices = (id: string): string[] => h.events(id).flatMap((e: ChatEvent) => (e.type === 'notice' ? [`${e.level}: ${e.text}`] : []))
-  return { ...h, fakes, links, grants, current, notices }
+  return { ...h, fakes, sleeps, links, grants, current, notices }
 }
 type H = ReturnType<typeof setup>
 
@@ -228,6 +231,178 @@ describe('B3: a nested Codex session from a Codex parent', () => {
     h.fakes[1]!.threads.finishTurn()
     await until(() => h.notices(parent.id).some((n) => n.includes('Not sent to ')), 'the not-sent notice')
     expect(h.notices(parent.id).find((n) => n.includes('Not sent to '))).toContain('Not sent to Codex:')
+  })
+})
+
+describe('P-e: Stop and the end of the process end a call in flight', () => {
+  const cardOf = (h: H, id: string): PermissionRequest | undefined => h.requests(id).at(-1)
+  /** A Claude session that keeps working, and a Codex reader that was given its link and runs a held turn. */
+  async function readerOfWorking(h: H): Promise<{ target: SessionSummary; reader: SessionSummary }> {
+    const target = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'long claude task' })
+    const reader = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: `wait for ${sessionLinkOf(target.id)}` })
+    await until(() => h.fakes[0]?.threads.activeTurnId() !== null, 'the reader turn')
+    return { target, reader }
+  }
+  const text = (answer: unknown): string => (answer as { contentItems: Array<{ text: string }> }).contentItems[0]!.text
+
+  it('Stop during a wait_for_session ends the wait at once with Wait cancelled., before the slow interrupt answer', async () => {
+    const h = setup({ hold: true, interruptDelayMs: 600 })
+    const { target, reader } = await readerOfWorking(h)
+    const call = h.fakes[0]!.threads.toolCall('wait_for_session', { link: sessionLinkOf(target.id) })
+    await until(() => h.sleeps.count >= 2, 'the wait to poll')
+    let stopDone = false
+    const stopping = h.manager.stop(reader.id).then(() => void (stopDone = true))
+    const answer = await call
+    expect(text(answer)).toBe('Wait cancelled.')
+    expect(stopDone).toBe(false) // the abort of the call, not the end of the turn, ended the wait
+    await stopping
+  })
+
+  it('Stop with a pending CodexStartSession card answers the tool with the refusal text and starts no child', async () => {
+    const h = setup({ hold: true })
+    const parent = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'main task' })
+    await until(() => h.fakes[0]?.threads.activeTurnId() !== null, 'the parent turn')
+    const call = h.fakes[0]!.threads.toolCall('start_session', { title: 'Fix', prompt: 'p' })
+    await until(() => cardOf(h, parent.id) !== undefined, 'the start card')
+    await h.manager.stop(parent.id)
+    expect(await call).toEqual({ contentItems: [{ type: 'inputText', text: 'The user did not allow this nested session.' }], success: false })
+    expect(h.manager.list().filter((s) => s.parentSessionId === parent.id)).toHaveLength(0)
+  })
+
+  it('the process ending during a wait ends the wait loop', async () => {
+    const h = setup({ hold: true })
+    const { target } = await readerOfWorking(h)
+    void h.fakes[0]!.threads.toolCall('wait_for_session', { link: sessionLinkOf(target.id) }).catch(() => undefined)
+    await until(() => h.sleeps.count >= 2, 'the wait to poll')
+    h.fakes[0]!.fake.end('crashed')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    const settled = h.sleeps.count
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(h.sleeps.count).toBe(settled) // no poll after the end
+  })
+})
+
+describe('P-m: reading a Codex target that is not open starts no lasting process', () => {
+  const stored = (over: Partial<SessionSummary> = {}): SessionSummary => ({
+    id: '3f2a9c10-1111-4222-8333-444455556666',
+    profileId: 'px',
+    accountId: 'x1',
+    projectPath: '/tmp/project',
+    title: 'Stored Codex work',
+    titleSource: 'manual',
+    origin: 'claunes',
+    status: 'idle',
+    waitingKind: null,
+    unread: false,
+    needsMeSince: null,
+    model: null,
+    permissionMode: 'default',
+    codexMode: 'workspace',
+    codexThreadId: 'thr-1',
+    startedAt: '2026-11-16T09:00:00.000Z',
+    endedAt: null,
+    turns: 1,
+    ...over
+  })
+  const history = [
+    {
+      id: 't1',
+      items: [
+        { type: 'userMessage', id: 'um1', content: [{ type: 'text', text: 'earlier question', text_elements: [] }] },
+        { type: 'agentMessage', id: 'am1', text: 'earlier codex answer', phase: null }
+      ]
+    }
+  ]
+  const hasOpen = (h: H, id: string): boolean => (h.manager as unknown as { sessions: Map<string, unknown> }).sessions.has(id)
+
+  it('a stored target is read through a short thread/read process: its messages come, the process is stopped, and no session is added', async () => {
+    const h = setup({ history })
+    const target = stored()
+    h.repository.upsert(target)
+    const reader = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: `see ${sessionLinkOf(target.id)}` })
+    const read = await h.links.service.read(reader.id, { link: sessionLinkOf(target.id) })
+    expect(read.isError).toBe(false)
+    expect(read.text).toContain('Provider: Codex')
+    expect(read.text).toContain('You: earlier question')
+    expect(read.text).toContain('Codex: earlier codex answer')
+    expect(h.fakes).toHaveLength(1)
+    expect(h.fakes[0]!.stopped).toBe(true)
+    expect(h.fakes[0]!.threads.threadReads).toHaveLength(1)
+    expect(h.fakes[0]!.threads.threadResumes).toHaveLength(0)
+    expect(hasOpen(h, target.id)).toBe(false)
+  })
+
+  it('an open Codex target keeps using its live events and its own process', async () => {
+    const h = setup()
+    const target = await codexSession(h, 'live work')
+    const reader = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: `see ${sessionLinkOf(target.id)}` })
+    const read = await h.links.service.read(reader.id, { link: sessionLinkOf(target.id) })
+    expect(read.text).toContain('Codex: Fake Codex reply to: live work')
+    expect(h.fakes).toHaveLength(1) // no second process for the read
+    expect(h.fakes[0]!.threads.threadReads).toHaveLength(0)
+  })
+
+  it('a stored target whose read fails is read as a notice, never a throw', async () => {
+    const h = setup({ readError: 'thread not found' })
+    const target = stored()
+    h.repository.upsert(target)
+    const reader = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: `see ${sessionLinkOf(target.id)}` })
+    const read = await h.links.service.read(reader.id, { link: sessionLinkOf(target.id) })
+    expect(read.isError).toBe(false)
+    expect(read.text).toContain('Notice (warning): Codex could not load this session')
+    expect(hasOpen(h, target.id)).toBe(false)
+  })
+
+  it('a stored target that never sent has no conversation and starts no process', async () => {
+    const h = setup()
+    const target = stored({ codexThreadId: null, started: false, turns: 0 })
+    h.repository.upsert(target)
+    const reader = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: `see ${sessionLinkOf(target.id)}` })
+    const read = await h.links.service.read(reader.id, { link: sessionLinkOf(target.id) })
+    expect(read.text).toContain('No conversation yet.')
+    expect(h.fakes).toHaveLength(0)
+  })
+})
+
+describe('the answers of start cards do not pile up, and a rehydrated parent gets its history first', () => {
+  const cardOf = (h: H, id: string): PermissionRequest | undefined => h.requests(id).at(-1)
+  const answers = (h: H): number => (h.manager as unknown as { codexAnswers: Map<string, unknown> }).codexAnswers.size
+
+  it('the raw answer of a CodexStartSession card is dropped once the tool call settled (allow and deny)', async () => {
+    const h = setup({ hold: true })
+    const parent = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'main task' })
+    await until(() => h.fakes[0]?.threads.activeTurnId() !== null, 'the parent turn')
+    for (const kind of ['allow_once', 'deny'] as const) {
+      const before = h.requests(parent.id).length
+      const call = h.fakes[0]!.threads.toolCall('start_session', { title: `T-${kind}`, prompt: 'p' })
+      await until(() => h.requests(parent.id).length > before, 'the card')
+      await h.manager.answer(parent.id, cardOf(h, parent.id)!.id, kind === 'deny' ? { kind: 'deny' } : { kind })
+      await call
+      expect(answers(h)).toBe(0)
+    }
+  })
+
+  it('a parent that was closed and is rehydrated reads its history before the notice turn', async () => {
+    const history = [{ id: 'h1', items: [{ type: 'agentMessage', id: 'am0', text: 'before the restart', phase: null }] }]
+    const h = setup({ hold: true, history })
+    const parent = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'main task' })
+    await until(() => h.fakes[0]?.threads.activeTurnId() !== null, 'the parent turn')
+    const call = h.fakes[0]!.threads.toolCall('start_session', { title: 'Fix tests', prompt: 'run' })
+    await until(() => h.requests(parent.id).length > 0, 'the card')
+    await h.manager.answer(parent.id, h.requests(parent.id).at(-1)!.id, { kind: 'allow_once' })
+    await call
+    h.fakes[0]!.threads.finishTurn()
+    await until(() => h.current(parent.id).status === 'idle', 'the parent idle')
+    // The parent leaves memory (an app restart would do the same); its row stays.
+    ;(h.manager as unknown as { sessions: Map<string, unknown> }).sessions.delete(parent.id)
+    h.fakes[1]!.threads.finishTurn()
+    await until(() => h.fakes[2]?.threads.turnStarts.length === 1, 'the notice turn on the new process')
+    expect(h.fakes[2]!.threads.threadResumes[0]).toHaveProperty('initialTurnsPage')
+    const events = h.manager.events(parent.id)
+    const notice = events.findIndex((e) => e.type === 'user_message' && e.text.includes('From nested session'))
+    const old = events.findIndex((e) => e.type === 'assistant_message' && JSON.stringify(e.blocks).includes('before the restart'))
+    expect(old).toBeGreaterThanOrEqual(0)
+    expect(old).toBeLessThan(notice)
   })
 })
 

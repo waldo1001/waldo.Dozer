@@ -476,4 +476,4 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
 - [inferred] Codex may time out a dynamic tool call of its own (a `wait_for_session` of up to 10 minutes); Claunes answers the call when the other session stops. On Stop the call's signal
   aborts: a wait answers `Wait cancelled.` and a waiting start card is answered as denied, and the turn is interrupted.
 - [inferred] A `thread/start` that answers an RPC error while it carried `dynamicTools` is repeated once without them (an error of the transport or a timeout is not repeated).
-
+- [Claunes] A link read of a Codex session that is not open uses the read-only route of slice 77b (a short `thread/read` process on its account, stopped after; the archive copy when that fails), never `thread/resume`: no lasting process starts for the one who reads.

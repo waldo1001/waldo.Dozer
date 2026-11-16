@@ -1200,7 +1200,7 @@ export class SessionManager {
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
     const codexParent = this.isCodexLive(parent)
-    const answer = await this.broker.ask(
+    const asking = this.broker.ask(
       parentId,
       codexParent ? 'CodexStartSession' : NEST_TOOL,
       { title: input.title, prompt: input.prompt },
@@ -1211,6 +1211,14 @@ export class SessionManager {
           : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
       }
     )
+    // `ask` registers the card before it returns: it is the newest of this session. The raw answer `answer()` keeps for a Codex card is dropped once the call settles.
+    const requestId = codexParent ? this.broker.pending(parentId).at(-1)?.id : undefined
+    let answer: Awaited<typeof asking>
+    try {
+      answer = await asking
+    } finally {
+      if (requestId) this.codexAnswers.delete(requestId)
+    }
     if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
 
@@ -1289,6 +1297,7 @@ export class SessionManager {
       const stillIdle = (): boolean => this.statusForNesting(parent) === 'idle' && !parent.handingOver && parent.handoverEpoch === epoch
       if (this.isCodexLive(parent)) {
         // Slice 78a (B3.3, decision 825): a Codex parent takes the notice through its own send path: no Claude process, the runner starts the turn.
+        await this.codexHistory(parent) // as `send` does: a reopened parent shows its earlier conversation before the notice turn
         const codexBuilt = await buildCodexInputWithNotes(text, [], { chat: false })
         if (!stillIdle()) return void parent.pendingNotices.unshift(text)
         this.beginTurn(parent, text, null, from, codexBuilt.files)
@@ -1751,18 +1760,45 @@ export class SessionManager {
    * process, and nothing of its summary changes. Undefined for an unknown session and for one that is not a Claunes session.
    */
   linkSubject(id: SessionId): LinkSubject | undefined {
-    const live = this.sessions.get(id) ?? this.rehydrate(id)
-    if (!live) return undefined
-    const codex = this.isCodexLive(live) // slice 78a (B1.1, decision 640): a Codex session is read like any other, and says so
-    const summary = { ...live.summary }
+    const open = this.sessions.get(id)
+    // Slice 78a (P-m): a Codex session that is not open is read from its stored row: it is not loaded into memory and no process of its own starts.
+    const stored = open ? undefined : this.storedCodex(id)
+    const live = open ?? (stored ? undefined : this.rehydrate(id))
+    if (!live && !stored) return undefined
+    const codex = stored !== undefined || (live !== undefined && this.isCodexLive(live)) // slice 78a (B1.1, decision 640): a Codex session is read like any other, and says so
+    const summary = { ...(live ? live.summary : (stored as SessionSummary)) }
     const label = (summary.accountId ? this.deps.getAccount(summary.accountId)?.label : undefined) ?? 'another account'
     return {
       summary,
       accountLabel: label,
-      pending: this.broker.pending(id),
-      runningSubagents: codex ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
+      pending: live ? this.broker.pending(id) : [],
+      runningSubagents: codex || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
       continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null,
       provider: codex ? 'codex' : 'claude'
+    }
+  }
+
+  /** The stored row of a Claunes session of a Codex account (not open in memory), else undefined. */
+  private storedCodex(id: SessionId): SessionSummary | undefined {
+    if (this.sessions.has(id)) return undefined
+    const stored = this.deps.repository.get(id)
+    return stored && stored.origin === 'claunes' && this.isCodexSummary(stored) ? stored : undefined
+  }
+
+  /**
+   * Slice 78a (P-m): the events a link read shows. An open session (or a Claude one) gives its own, as `loadEvents`. A Codex session that is not open
+   * is read like the archive window does (`codexArchiveReplay`: a short `thread/read` process on its account, stopped after, else the archive copy):
+   * it is not rehydrated and no lasting process starts. A read that fails is one warning notice, never a throw.
+   */
+  async linkEvents(id: SessionId): Promise<ChatEvent[]> {
+    const stored = this.storedCodex(id)
+    if (!stored) return this.loadEvents(id)
+    if (!stored.codexThreadId) return []
+    try {
+      return await this.codexArchiveReplay(stored)
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 300).replace(/\.+$/, '')
+      return [{ type: 'notice', level: 'warning', text: `Codex could not load this session: ${message}.`, at: this.now().toISOString() }]
     }
   }
 
