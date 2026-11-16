@@ -55,6 +55,7 @@ import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
 import { archivePictureCandidates, codexReplay } from '../archive/codexReplay'
+import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
@@ -715,8 +716,9 @@ export class SessionManager {
   /**
    * Slice 77b (B3, decisions 814, 815): the conversation of a Codex session for the archive window, read only: `thread/read` through a short process on
    * the account, else the archive copy. The pictures it shows are then asked for through `picture` and `pictureFile`.
+   * Slice 79: `limits` replaces the window's caps (20,000 events, 50,000 characters of tool output); the export passes none.
    */
-  codexArchiveReplay(summary: SessionSummary): Promise<ChatEvent[]> {
+  codexArchiveReplay(summary: SessionSummary, limits?: ReplayOptions): Promise<ChatEvent[]> {
     const connect = this.deps.connectCodex
     return codexReplay({
       summary,
@@ -724,7 +726,8 @@ export class SessionManager {
       ...(connect ? { connect: (account: Account) => connect(account) } : {}),
       archiveRoot: (this.deps.archiveRoot ?? (() => paths.archive()))(),
       version: this.deps.appVersion ?? '0.0.0',
-      now: () => this.now()
+      now: () => this.now(),
+      ...(limits ? { limits } : {})
     })
   }
 

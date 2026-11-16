@@ -213,7 +213,7 @@ are archived but not indexed, which the empty-result text says.
   with the reason, when Claude Code no longer has the transcript, the account is deleted, no profile uses it or it is `~/.claude` history.
   A session Claunes already knows shows "Open session" instead.
 - **Export Markdown** (`archive.saveExport`: save dialog, then `## You` / `## Claude` sections, tool calls as collapsed
-  `<details>` with their result). The export is faithful, not redacted; the save dialog and the confirmation say it can contain
+  `<details>` with their result). A Codex session (slice 79) is exported through the same read-only route as the window (`thread/read`, else the archive copy), without its limits: `## You` / `## Codex`, a picture as a `Picture: <prompt>` line, a notice (the archive-copy one) as a quoted line. The export is faithful, not redacted; the save dialog and the confirmation say it can contain
   secrets from tool output. The file is written owner-only.
 - The cleanupPeriodDays offer (decision 31) is gone (slices 14a and 14c).
 - **At session end** a finished turn or session copies its transcript at once (`archive/sessionEnd.ts`, fed by the session summaries),

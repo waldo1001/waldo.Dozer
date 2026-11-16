@@ -63,3 +63,12 @@ the archive, Export: the file has `## Codex`, the reply and `Picture: ...`.
 ## M1 (waldo)
 
 Export a real Codex session from the archive and open the file.
+
+## 79 notes (coder)
+
+- P-a: `exportMarkdown` and `saveExport` take the Codex route as a required argument after `profiles` (`saveExport(cdb, id, profiles, codexRoute, deps)`); the existing `saveExport` calls in `archiveBrowser.export.test.ts` pass `async () => []` (a Claude row never calls it). No behaviour of the Claude export changed.
+- P-b: the unlimited limits are one constant, `EXPORT_REPLAY_LIMITS` (`{ maxToolOutput: Infinity, maxEvents: Infinity }`) in `export.ts`, used for the Claude replay and by `ipc/archive.ts` for the Codex route, so a test can assert them.
+- P-c: the agent heading is `Codex` when the row has `codexThreadId` (the same test `archiveReplay` uses to take the Codex route); the account is not looked at.
+- P-d: `fromArchiveCopy` in `codexReplay.ts` cut the copy to a fixed 20,000 messages before `limitEvents`; it now uses `limits.maxEvents` when given (default unchanged), or the export of a long archive copy would be cut silently.
+- P-e: a multi-line picture prompt is joined with spaces into one `Picture:` line; a multi-line notice gets `> ` on every line. A notice before the first message sits between the front matter and the first heading. `toMarkdown` also quotes notices for a Claude export, but the unlimited Claude replay produces none.
+- Smoke: test copy with fake SDK, login and Codex, scratch `CLAUNES_HOME` and `HOME`; `archive.exportMarkdown` through the window bridge (the save dialog cannot be clicked headless). The archive-copy fallback is covered by the unit test only.

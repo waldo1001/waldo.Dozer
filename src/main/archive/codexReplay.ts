@@ -168,7 +168,7 @@ async function newestCopy(archiveHome: string, threadId: string): Promise<string
   return found[0]?.path
 }
 
-async function fromArchiveCopy(summary: SessionSummary, archiveRoot: string, now: () => Date): Promise<ChatEvent[]> {
+async function fromArchiveCopy(summary: SessionSummary, archiveRoot: string, now: () => Date, maxEvents: number): Promise<ChatEvent[]> {
   const home = archiveCodexHome(archiveRoot, summary.accountId)
   const threadId = summary.codexThreadId
   const file = home && threadId ? await newestCopy(home, threadId) : undefined
@@ -177,7 +177,7 @@ async function fromArchiveCopy(summary: SessionSummary, archiveRoot: string, now
   for await (const line of readLines(file)) if (INTERESTING.test(line)) lines.push(line)
   const at = (await fs.stat(file).then((st) => st.mtime, () => now())).toISOString()
   const events: ChatEvent[] = [{ type: 'notice', level: 'info', text: ARCHIVE_COPY_NOTICE, at }]
-  for (const entry of rolloutTexts(lines).entries.slice(0, MAX_EVENTS)) {
+  for (const entry of rolloutTexts(lines).entries.slice(0, maxEvents)) {
     const id = `archive-${events.length}`
     events.push(
       entry.kind === 'user'
@@ -206,5 +206,5 @@ export async function codexReplay(input: CodexReplayInput): Promise<ChatEvent[]>
     }
   }
   entry.paths.clear() // the archive copy has no pictures (B3.2)
-  return limitEvents(await fromArchiveCopy(summary, archiveRoot, now), input.limits)
+  return limitEvents(await fromArchiveCopy(summary, archiveRoot, now, input.limits?.maxEvents ?? MAX_EVENTS), input.limits)
 }

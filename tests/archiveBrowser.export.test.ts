@@ -161,7 +161,7 @@ describe('saveExport', () => {
     const id = seed()
     const target = join(t.dir(), 'out.md')
     const asked: string[] = []
-    const result = await saveExport(t.cdb(), id, profiles, {
+    const result = await saveExport(t.cdb(), id, profiles, async () => [], {
       pickPath: async (name, message) => {
         asked.push(name, message)
         return target
@@ -180,7 +180,7 @@ describe('saveExport', () => {
   it('writes nothing when the dialog is cancelled', async () => {
     const id = seed()
     let wrote = false
-    const result = await saveExport(t.cdb(), id, profiles, {
+    const result = await saveExport(t.cdb(), id, profiles, async () => [], {
       pickPath: async () => undefined,
       writeFile: async () => {
         wrote = true
