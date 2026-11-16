@@ -66,7 +66,18 @@ describe('CodexPermissionCard: CodexStartSession', () => {
     expect(html({ kind: 'allow_once' })).toContain('Allowed once')
     expect(html({ kind: 'deny' })).toContain('Denied')
     expect(html({ kind: 'deny' })).toContain('fix tests')
+    expect(html({ kind: 'deny' })).toContain('Run the tests and fix the failing one.')
     expect(html(null, false)).toContain('Not answered')
     expect(html({ kind: 'deny' })).not.toContain('>Allow once</button>')
+  })
+
+  it('a prompt with markup renders as text', () => {
+    const evil = request({ title: 't', prompt: '<img src=x onerror=alert(1)>' })
+    const render = (answer: PermissionAnswer | null): string =>
+      renderToStaticMarkup(createElement(CodexPermissionCard, { request: evil, answer, active: true, readOnly: false, onAnswer: () => undefined }))
+    for (const out of [render(null), render({ kind: 'deny' })]) {
+      expect(out).toContain('&lt;img')
+      expect(out).not.toContain('<img')
+    }
   })
 })
