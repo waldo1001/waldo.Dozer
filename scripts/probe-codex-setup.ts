@@ -64,6 +64,11 @@ export function elicitationAnswer(accept: boolean): { action: 'accept' | 'declin
   return accept ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null }
 }
 
+/** Replaces every secret value in a text with its label (`<key>`), so a printed line can never hold it. */
+export function redactSecrets(text: string, secrets: ReadonlyArray<{ value: string; label: string }>): string {
+  return secrets.reduce((out, { value, label }) => (value === '' ? out : out.split(value).join(label)), text)
+}
+
 /** One elicitation request for the report (X-1): message, mode, requestedSchema, the keys of `_meta` and `serverName`. */
 export function describeElicitation(params: unknown): string {
   const p = obj(params)
@@ -107,8 +112,11 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
 
   const s = ctx.start(onRequest, true)
   const signOut = ctx.signOutFor(() => s)
+  // Everything printed goes through `out`: the scratch paths and the secrets the probe made (the fixture key, FX_SECRET) never reach the output file.
+  const secrets: Array<{ value: string; label: string }> = []
+  const out = (text: string): string => redactSecrets(ctx.scrub(text), secrets)
   const printLines = (lines: string[]): void => {
-    for (const line of lines) console.log(ctx.scrub(line))
+    for (const line of lines) console.log(out(line))
   }
   let httpFixture: ChildProcess | undefined
   const stopFixture = (): void => {
@@ -181,7 +189,12 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
     const elicitations = (turn: Turn): Array<{ method: string; params: unknown }> => turn.requests().filter((r) => r.method === 'mcpServer/elicitation/request')
     const elicitationLines = (turn: Turn): string[] => elicitations(turn).map((r) => describeElicitation(r.params))
 
-    const fxConfig = (): Obj => ({ config: { mcp_servers: { fx: { command: process.execPath, args: [ctx.fixture, ctx.fx], env: { FX_SECRET: randomBytes(16).toString('hex') } } } } })
+    const fxSecret = (): string => {
+      const value = randomBytes(16).toString('hex')
+      secrets.push({ value, label: '<secret>' })
+      return value
+    }
+    const fxConfig = (): Obj => ({ config: { mcp_servers: { fx: { command: process.execPath, args: [ctx.fixture, ctx.fx], env: { FX_SECRET: fxSecret() } } } } })
     /** The facts of the MCP call of a turn: status, whether the result holds a word, the error. */
     const mcpFacts = (turn: Turn, word: string): string => {
       const calls = items(turn, 'mcpToolCall')
@@ -200,9 +213,11 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
     const ensureX1 = async (): Promise<{ threadId: string; turn: Turn } | undefined> => {
       if (x1 === 'failed') return undefined
       if (x1) return x1
+      x1 = 'failed' // stays so unless the turn completed: no second turn on a thread that may still run, no new thread after a failed try
       const { threadId } = await newThread(folder('X-1'), true, fxConfig())
-      x1 = { threadId, turn: await runTurn(threadId, text(x1Prompt)) }
-      return x1
+      const turn = await runTurn(threadId, text(x1Prompt))
+      if (done(turn)) x1 = { threadId, turn }
+      return x1 === 'failed' ? undefined : x1
     }
 
     // X-4's skill, shared by X-5 and X-6.
@@ -262,7 +277,7 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
           x1 = 'failed'
           const { threadId } = await newThread(folder('X-1'), true, fxConfig())
           const turn = await runTurn(threadId, text(x1Prompt))
-          x1 = { threadId, turn }
+          if (done(turn)) x1 = { threadId, turn }
           return { ok: done(turn), detail: mcpFacts(turn, 'hello'), lines: [...elicitationLines(turn), ...report(turn)] }
         }
       },
@@ -272,7 +287,7 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
           const first = await ensureX1()
           if (!first) return { ok: true, detail: 'skipped: X-1 did not run', lines: [] }
           const turn = await runTurn(first.threadId, text('Call the fx_echo tool again with the text again.'))
-          return { ok: done(turn), detail: `${mcpFacts(turn, 'again')} (0 elicitations: an accept covers later calls)`, lines: [...elicitationLines(turn), ...report(turn)] }
+          return { ok: done(turn), detail: `${mcpFacts(turn, 'again')}${elicitations(turn).length === 0 ? ' (0 elicitations: an accept covers later calls)' : ''}`, lines: [...elicitationLines(turn), ...report(turn)] }
         }
       },
       'X-3': {
@@ -375,6 +390,7 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
           rmSync(dir, { recursive: true, force: true })
           mkdirSync(dir, { recursive: true })
           const key = randomBytes(16).toString('hex')
+          secrets.push({ value: key, label: '<key>' })
           httpFixture = spawn(process.execPath, [join(dirname(ctx.fixture), 'probe-codex-mcp-http-fixture.mjs'), dir], { env: { FXH_KEY: key, PATH: process.env['PATH'] ?? '' }, stdio: ['pipe', 'ignore', 'ignore'] })
           const end = Date.now() + 10_000
           while (!existsSync(join(dir, 'fxh-port.json')) && Date.now() < end) await new Promise((r) => setTimeout(r, 50))
@@ -410,10 +426,10 @@ export async function runSetupChecks(ctx: SetupContext): Promise<void> {
       const label = `${id.padEnd(4)} ${entry.title}`
       try {
         const outcome = await entry.run()
-        check(label, outcome.ok, ctx.scrub(outcome.detail), false)
+        check(label, outcome.ok, out(outcome.detail), false)
         printLines(outcome.lines)
       } catch (e) {
-        check(label, false, ctx.scrub(errText(e)), false)
+        check(label, false, out(errText(e)), false)
       } finally {
         if (id === 'X-10') stopFixture()
       }

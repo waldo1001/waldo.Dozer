@@ -4,7 +4,7 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SETUP_CHECK_IDS, SETUP_ONLY_USAGE, describeElicitation, elicitationAnswer, longInstructions, parseSetupOnly, probeSkillFile } from '../scripts/probe-codex-setup'
+import { SETUP_CHECK_IDS, SETUP_ONLY_USAGE, describeElicitation, elicitationAnswer, longInstructions, parseSetupOnly, probeSkillFile, redactSecrets } from '../scripts/probe-codex-setup'
 
 const FIXTURE = join(process.cwd(), 'scripts', 'probe-codex-mcp-http-fixture.mjs')
 const USAGE = 'usage: --only takes ids X-1 to X-10, comma separated'
@@ -64,6 +64,20 @@ describe('probe-codex-setup: describeElicitation', () => {
   })
 })
 
+describe('probe-codex-setup: redactSecrets', () => {
+  it('replaces the fixture key and the fx secret wherever they occur, so a printed line never holds them', () => {
+    const secrets = [
+      { value: 'abc123key', label: '<key>' },
+      { value: 'sssecret', label: '<secret>' }
+    ]
+    const line = 'error: header X-Probe-Key: abc123key was sent, abc123key again, env FX_SECRET=sssecret'
+    const out = redactSecrets(line, secrets)
+    expect(out).toBe('error: header X-Probe-Key: <key> was sent, <key> again, env FX_SECRET=<secret>')
+    expect(redactSecrets('nothing here', secrets)).toBe('nothing here')
+    expect(redactSecrets('x', [{ value: '', label: '<key>' }])).toBe('x')
+  })
+})
+
 describe('probe-codex-mcp-http-fixture', () => {
   let child: ChildProcess | undefined
   let dir = ''
@@ -82,7 +96,7 @@ describe('probe-codex-mcp-http-fixture', () => {
         res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data, type: String(res.headers['content-type'] ?? '') }))
       })
       req.on('error', reject)
-      req.end(JSON.stringify(body))
+      req.end(typeof body === 'string' ? body : JSON.stringify(body))
     })
   const get = (port: number): Promise<number> =>
     new Promise((resolve, reject) => {
@@ -129,6 +143,13 @@ describe('probe-codex-mcp-http-fixture', () => {
     const unknown = JSON.parse((await post(port, { jsonrpc: '2.0', id: 4, method: 'nope' }, 'k1')).body)
     expect(unknown.error.code).toBe(-32601)
     expect(await get(port)).toBe(405)
+
+    // A body that is not JSON-RPC with a string method (not JSON, a batch, ping) is -32601, never 202.
+    for (const body of ['this is not json', JSON.stringify([{ jsonrpc: '2.0', id: 5, method: 'ping' }]), { jsonrpc: '2.0', id: 6, method: 'ping' }]) {
+      const answer = await post(port, body, 'k1')
+      expect(answer.status).toBe(200)
+      expect(JSON.parse(answer.body).error.code).toBe(-32601)
+    }
 
     const raw = readFileSync(join(dir, 'fxh-calls.json'), 'utf8')
     const lines = raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { method: string; keyOk: boolean })

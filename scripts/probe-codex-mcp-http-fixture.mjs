@@ -30,9 +30,9 @@ const server = createServer((req, res) => {
     let message = {}
     try {
       const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object') message = parsed
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) message = parsed
     } catch {
-      // not JSON: handled as an unknown method below
+      // not JSON: message stays empty and is answered with -32601 below (as a batch is)
     }
     const { id, method, params } = message
     const keyOk = key !== '' && req.headers['x-probe-key'] === key
@@ -41,11 +41,12 @@ const server = createServer((req, res) => {
       res.writeHead(401).end()
       return
     }
-    if (id === undefined || id === null) {
+    // A notification (a string method, no id) gets 202; a body without a string method (not JSON, a batch) is not JSON-RPC for this server.
+    if (typeof method === 'string' && (id === undefined || id === null)) {
       res.writeHead(202).end()
       return
     }
-    const reply = (body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, ...body }))
+    const reply = (body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, ...body }))
     if (method === 'initialize') {
       return reply({
         result: {
@@ -69,7 +70,6 @@ const server = createServer((req, res) => {
       })
     }
     if (method === 'tools/call') return reply({ result: { content: [{ type: 'text', text: String(params?.arguments?.text ?? '') }] } })
-    if (method === 'ping') return reply({ result: {} })
     return reply({ error: { code: -32601, message: 'Method not found' } })
   })
 })
