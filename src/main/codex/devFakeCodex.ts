@@ -77,6 +77,18 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       // the smoke reads less; the fake still answers
     }
   }
+  /** FIX 1: what the fake writes to disk keeps no secret: of each MCP server only command, args and url stay, env and header values are `<redacted>`. */
+  function redactedConfig(config: unknown): unknown {
+    const servers = (config as { mcp_servers?: Record<string, Record<string, unknown>> } | null)?.mcp_servers
+    if (!servers || typeof servers !== 'object') return config ?? null
+    const redactMap = (map: unknown): unknown => (map && typeof map === 'object' ? Object.fromEntries(Object.keys(map).map((key) => [key, '<redacted>'])) : map)
+    const safe: Record<string, unknown> = {}
+    for (const [name, server] of Object.entries(servers)) {
+      const { command, args, url, env, http_headers: headers } = server ?? {}
+      safe[name] = { ...(command !== undefined ? { command } : {}), ...(args !== undefined ? { args } : {}), ...(url !== undefined ? { url } : {}), ...(env !== undefined ? { env: redactMap(env) } : {}), ...(headers !== undefined ? { http_headers: redactMap(headers) } : {}) }
+    }
+    return { ...(config as object), mcp_servers: safe }
+  }
   /** `skills/list` of the fake: the skills under the extra roots (a folder with a `SKILL.md`), then one system skill. */
   function fakeSkills(account: Account, cwd: string, roots: string[]): Record<string, unknown> {
     const skills: Array<Record<string, unknown>> = []
@@ -276,7 +288,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
     const noteStart = (params: unknown): void => {
       const given = (params ?? {}) as { config?: unknown; developerInstructions?: unknown }
       const record = handedOf(account)
-      record.config = given.config ?? null
+      record.config = redactedConfig(given.config)
       record.developerInstructions = given.developerInstructions ?? null
       record.starts += 1
       saveHanded(account)

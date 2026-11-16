@@ -54,6 +54,11 @@ export const REQUEST_TIMEOUT_MS = 30_000
 /** Slice 73a: `skills/extraRoots/set` and `skills/list` get this long. */
 export const SKILLS_TIMEOUT_MS = 20_000
 export const SKILLS_AFTER_FIRST_MESSAGE = 'Skills appear after the first message.'
+interface SkillsListed {
+  data: unknown
+  refs: Array<SkillRef & { description: string }>
+  failed: boolean
+}
 const EMPTY_SETUP: CodexSetup = { config: {}, developerInstructions: null, skillRoots: [], notices: [] }
 /** Decision 703. */
 export const COMMANDS_STILL_RUNNING_NOTICE = "Codex may still be running a command. Done stops the session's Codex process."
@@ -129,7 +134,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const shownTools = new Set<string>()
   /** Slice 73a: what the running process started with, the skills it listed (once per process) and the servers a login notice was shown for. */
   let setup: CodexSetup = EMPTY_SETUP
-  let skillsListed: Promise<{ data: unknown; refs: Array<SkillRef & { description: string }> }> | null = null
+  let skillsListed: Promise<SkillsListed> | null = null
   const loginNoticed = new Set<string>()
   let epoch = 0
   /** Counts the Stops and closes the user asked for (not the drops of a failed start): a send that began before one does not go on. */
@@ -406,35 +411,31 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   // ---- skills (slice 73a, B5) ----
 
   /** `skills/list` of the process, asked once and kept until the process ends; a failure is not kept. */
-  function listSkills(p: RpcPeer): Promise<{ data: unknown; refs: Array<SkillRef & { description: string }> }> {
+  function listSkills(p: RpcPeer): Promise<SkillsListed> {
     if (skillsListed) return skillsListed
-    const asked = p
-      .request<unknown>('skills/list', { cwds: [host.summary().projectPath] }, { timeoutMs: SKILLS_TIMEOUT_MS })
-      .then((data) => ({ data, refs: enabledSkills(data) }))
-    skillsListed = asked
-    asked.catch(() => {
-      if (skillsListed === asked) skillsListed = null
-    })
-    return asked
+    // A failure is kept for the process as an empty list (a hanging list costs one wait, not one per message); the menu says `failed` for it.
+    skillsListed = p.request<unknown>('skills/list', { cwds: [host.summary().projectPath] }, { timeoutMs: SKILLS_TIMEOUT_MS }).then(
+      (data): SkillsListed => ({ data, refs: enabledSkills(data), failed: false }),
+      (error: unknown): SkillsListed => {
+        log('debug', 'codex', 'skills list failed', { error: messageOf(error) })
+        return { data: null, refs: [], failed: true }
+      }
+    )
+    return skillsListed
   }
 
   /** B5.3: the `$name` of a message that names a listed skill adds one skill input after its text. A list that fails leaves the message as it is. */
   async function withSkillInputs(p: RpcPeer, input: UserInput[]): Promise<UserInput[]> {
     const written = input.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n\n')
     if (!written.includes('$')) return input
-    try {
-      const { refs } = await listSkills(p)
-      const items = skillInputs(written, refs)
-      return items.length > 0 ? [...input, ...items] : input
-    } catch (error) {
-      log('info', 'codex', 'skills list for a message failed', { error: messageOf(error) })
-      return input
-    }
+    const { refs } = await listSkills(p)
+    const items = skillInputs(written, refs)
+    return items.length > 0 ? [...input, ...items] : input
   }
 
   /** B7 of the notices: MCP server <name> needs a login (once per server; only servers Claunes configured, not Codex's own). */
   function loginNeeded(server: unknown): void {
-    if (typeof server !== 'string' || loginNoticed.has(server) || !(server in (setup.config.mcp_servers ?? {}))) return
+    if (typeof server !== 'string' || loginNoticed.has(server) || !Object.hasOwn(setup.config.mcp_servers ?? {}, server)) return
     loginNoticed.add(server)
     host.notice('info', `MCP server ${server} needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.`)
   }
@@ -761,13 +762,9 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     async skills(): Promise<CommandList> {
       const p = peer
       if (!p || !threadReady) return { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE }
-      try {
-        const { data } = await listSkills(p)
-        return { state: 'ready', commands: skillRows(data, { user: setup.skillRoots, system: join(account.configDir, 'skills', '.system') }) }
-      } catch (error) {
-        log('debug', 'codex', 'skills list failed', { error: messageOf(error) })
-        return { state: 'failed', commands: [] }
-      }
+      const { data, failed } = await listSkills(p)
+      if (failed) return { state: 'failed', commands: [] }
+      return { state: 'ready', commands: skillRows(data, { user: setup.skillRoots, system: join(account.configDir, 'skills', '.system') }) }
     },
 
     async close() {

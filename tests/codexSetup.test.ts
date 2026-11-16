@@ -383,3 +383,100 @@ describe('the session manager hands the setup to the runner (B1, B5)', () => {
     await expect(r.manager.commands(chat.id, true)).resolves.toEqual({ state: 'ready', commands: [] })
   })
 })
+
+describe('FIX 1: the dev fake never writes a secret to disk', () => {
+  it('env and header values are redacted in the record; keys, command, args and url stay', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-redact-')))
+    dirs.push(home)
+    const dev = createDevFakeCodex({ slowMs: 5, env: { CLAUNES_HOME: home } })
+    const summary = { id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0 } as SessionSummary
+    const host: CodexHost = {
+      summary: () => summary,
+      append: () => undefined,
+      turnResult: (event) => void (summary.status = transition(summary.status, event.success ? 'turn_finished' : 'turn_failed')),
+      apply: (event) => void (summary.status = transition(summary.status, event)),
+      notice: () => undefined,
+      update: (changes) => void Object.assign(summary, changes),
+      requestPermission: () => new Promise<PermissionAnswer>(() => undefined),
+      authFailed: () => undefined,
+      setTitle: () => undefined
+    }
+    const config = {
+      mcp_servers: {
+        fx: { command: 'node', args: ['fx.js'], env: { API_KEY: 'SECRET-ENV-123' } },
+        fxh: { url: 'https://h/mcp', http_headers: { Authorization: 'Bearer SECRET-HDR-456' } }
+      }
+    }
+    const runner = createCodexRunner({ host, account, version: '1', connect: dev.connect, setup: () => ({ config, developerInstructions: 'be kind', skillRoots: [], notices: [] }) })
+    await runner.send(text('hello'))
+    await runner.close()
+    const file = readFileSync(join(home, 'fake-codex', `setup-${account.id}.json`), 'utf8')
+    expect(file).not.toContain('SECRET-ENV-123')
+    expect(file).not.toContain('SECRET-HDR-456')
+    const recorded = JSON.parse(file) as { config: { mcp_servers: Record<string, unknown> }; developerInstructions: string }
+    expect(recorded.config.mcp_servers).toEqual({
+      fx: { command: 'node', args: ['fx.js'], env: { API_KEY: '<redacted>' } },
+      fxh: { url: 'https://h/mcp', http_headers: { Authorization: '<redacted>' } }
+    })
+    expect(recorded.developerInstructions).toBe('be kind')
+  })
+})
+
+describe('FIX 2 and 3: the login notice', () => {
+  const login = (name: string): string => `MCP server ${name} needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.`
+  const completed = (server: string, message: string, id: string): Record<string, unknown> => ({
+    threadId: 'thr-1',
+    turnId: 'turn-1',
+    completedAtMs: 2,
+    item: { type: 'mcpToolCall', id, server, tool: 't', status: 'failed', arguments: {}, appContext: null, result: null, error: { message } }
+  })
+
+  it('an inherited name (constructor, toString) is never a configured server', async () => {
+    const r = rig({ setup: SETUP, script: { hold: true } })
+    await r.runner.send(text('hello'))
+    for (const name of ['constructor', 'toString', '__proto__']) r.first().fake.notify('mcpServer/startupStatus/updated', { threadId: 'thr-1', name, status: 'failed', error: null, failureReason: 'reauthenticationRequired' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(r.log.notices.filter((n) => n.text.includes('needs a login'))).toEqual([])
+    await r.runner.close()
+  })
+
+  it('a completed mcpToolCall whose error says Unauthorized gives the notice once for a configured server, none for codex_apps', async () => {
+    const r = rig({ setup: SETUP, script: { hold: true } })
+    await r.runner.send(text('hello'))
+    const { fake } = r.first()
+    fake.notify('item/completed', completed('fx', 'Unauthorized', 'm1'))
+    fake.notify('item/completed', completed('fx', 'Unauthorized', 'm2'))
+    fake.notify('item/completed', completed('codex_apps', 'Unauthorized', 'm3'))
+    fake.notify('item/completed', completed('fx', 'timed out', 'm4'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(r.log.notices.filter((n) => n.text.includes('needs a login'))).toEqual([{ level: 'info', text: login('fx') }])
+    await r.runner.close()
+  })
+})
+
+describe('FIX 5: a Codex session whose profile was deleted', () => {
+  it('gets no account servers, no instructions, no skills and the Claude path notice', async () => {
+    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+    const source = claudeDir({ claudeMd: 'Say PINEAPPLE\n', skills: true })
+    const threads: ThreadsHandle[] = []
+    const profiles = [makeProfile({ id: 'px', accountId: 'x1', sharedItems: ['CLAUDE.md', 'skills'], mcpServerNames: ['fx'] })]
+    const h = createHarness(profiles, [codexAccount], {
+      setup: { sourceDir: source, prepare: () => '/tmp/x', readJson: () => undefined },
+      readMcpServerConfigs: (names) => Object.fromEntries(names.map((n) => [n, { command: `profile-${n}` }])),
+      readAccountMcpServers: () => ({ acct: { type: 'http', url: 'https://a/mcp' } }),
+      connectCodex: () => {
+        const fake = createFakeCodex()
+        threads.push(scriptThreads(fake))
+        return { transport: fake.transport, stop: async () => fake.end('exit 0') }
+      }
+    })
+    const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project' })
+    profiles.splice(0, profiles.length) // the profile is deleted before the session sends
+    await h.manager.send(s.id, 'hello')
+    for (let i = 0; i < 400 && threads[0]?.threadStarts.length !== 1; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(threads[0]!.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(threads[0]!.extraRoots).toEqual([])
+    const notices = h.events(s.id).filter((e) => e.type === 'notice')
+    expect(notices).toContainEqual(expect.objectContaining({ level: 'info', text: 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.' }))
+  })
+})

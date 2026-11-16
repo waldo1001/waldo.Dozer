@@ -262,6 +262,8 @@ const INTERRUPT_TIMEOUT_MS = 3000
 /** Slice 68 (B9.3, B9.6): the texts of what a Codex session does not do (yet). */
 const COPILOT_MODELS_NOTE = 'Copilot models come with Copilot sessions.'
 const copilotModelList = (): ModelList => ({ models: [], source: 'fallback', note: COPILOT_MODELS_NOTE })
+/** The notice of a session whose profile was deleted (Claude path, and Codex by decision 774). */
+const PROFILE_DELETED_NOTICE = 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
 const CODEX_NO_ARCHIVE_RESUME = 'Resuming a Codex session from the archive comes with a later update.'
@@ -1328,7 +1330,7 @@ export class SessionManager {
       }
     }
     const setup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
-    if (profileGone) this.notice(live, 'info', 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.')
+    if (profileGone) this.notice(live, 'info', PROFILE_DELETED_NOTICE)
     const queue = new PromptQueue()
     const abort = new AbortController()
     const links = this.deps.sessionLinks
@@ -1915,7 +1917,9 @@ export class SessionManager {
       try {
         profile = this.deps.getProfile(summary.profileId)
       } catch (error) {
+        // Decision 774: a deleted profile means the account alone: nothing of the setup, and the notice of the Claude path.
         log('info', 'sessions', 'codex setup without its profile', { sessionId: summary.id, error: String(error) })
+        return { config: {}, developerInstructions: null, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
       }
     }
     return codexSetup({

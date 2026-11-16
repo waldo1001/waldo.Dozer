@@ -145,3 +145,21 @@ describe('runner.skills()', () => {
     await r.runner.close()
   })
 })
+
+describe('FIX 4: a failed skills list is kept for the process', () => {
+  it('the second message with a dollar sign does not ask again; the menu still says failed', async () => {
+    const r = rig()
+    await r.runner.send(text('first'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    r.threads().failSkillsList()
+    await r.runner.send(text('echo $HOME'))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await r.runner.send(text('echo $PATH'))
+    expect(r.threads().skillLists).toHaveLength(1)
+    const turns = r.threads().turnStarts.map((t) => t['input'])
+    expect(turns[1]).toEqual([{ type: 'text', text: 'echo $HOME', text_elements: [] }])
+    await expect(r.runner.skills()).resolves.toEqual({ state: 'failed', commands: [] })
+    expect(r.threads().skillLists).toHaveLength(1)
+    await r.runner.close()
+  })
+})
