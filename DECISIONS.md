@@ -1059,3 +1059,25 @@ Spec `docs/slices/73-codex-setup.md`.
 | 771 | SSE and OAuth servers (slice 73, P6) | SSE left out with a notice; an OAuth server is passed on, with a login hint when Codex reports it needs one. | Codex has no SSE; an OAuth login is not in this spec. | waldo, 2026-11-16 |
 | 772 | Parts (slice 73, P7) | Two, in order: 73a main, 73b the window. | Each part fits one review. | waldo, 2026-11-16 |
 | 773 | Details proposed by the spec session (slice 73, P8) | Every literal text of B1-B6; a Codex chat gets the account's MCP servers only, no instructions, no skills, no menu (as a Claude chat); setup computed once per process; `$<name>` detection adds skill input items; skills listed after the first message; the `group` field. | Accepted by waldo at release. | waldo, 2026-11-16 |
+
+## Copilot sessions and plain chat (slice 74; waldo, 2026-11-16)
+
+Spec `docs/slices/74-copilot-sessions.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 774 | Autopilot (corrects decision 712) (slice 74, P1) | Claunes allows writes and shell commands inside the project folder by itself; anything else (writes outside, URLs, MCP tools) shows the normal card. | The probe showed Autopilot still asks Claunes; denying everything would make it useless. | waldo, 2026-11-16 |
+| 775 | A message while Copilot works (slice 74, P2) | Steer the running turn (`mode: 'immediate'`), as Claude and Codex. | Closest to Claude and Codex (decision 679). | waldo, 2026-11-16 |
+| 776 | Cost in the model picker (slice 74, P3) | One word per model: Copilot's own category when given, else derived from the output price with fixed bands (500 / 1500 / 3000) that agree with every category Copilot gave; `auto` shows `varies`. | listModels has prices, not multipliers; one comparable word per model. | waldo, 2026-11-16 |
+| 777 | Plain chat (slice 74, P4) | Handler rules: reads in the chat folder and web addresses allowed; writes and shell commands denied with a note to Copilot; MCP tools show a card. | No tool names to switch off; every tool use passes the handler. | waldo, 2026-11-16 |
+| 778 | Accept edits (slice 74, P5) | Writes inside the project folder without a card; writes outside, shell, web addresses and MCP tools still show a card. | Same meaning as Claude's acceptEdits. | waldo, 2026-11-16 |
+| 779 | Attachments (slice 74, P6) | Native file attachments by path; a dropped file without a path as data when image or small text, else refused; images refused for a model without vision. | Copilot takes files by path natively. | waldo, 2026-11-16 |
+| 780 | Terminal (slice 74, P7) | As Codex: the account's Copilot env, Claunes' gh stand-in first on PATH, `claude` blocked, no GitHub token. | Decision 683 for Copilot; the gh stand-in stays first. | waldo, 2026-11-16 |
+| 781 | Reads (slice 74, P8) | Reading inside the folder never shows a card, in every mode; reading outside shows a card. | Same as Claude, which reads freely in the project. | waldo, 2026-11-16 |
+| 782 | Profiles (slice 74, P9) | A Copilot profile stores default model, effort and mode. | Decision 686 for Copilot. | waldo, 2026-11-16 |
+| 783 | Parts (slice 74, P10) | Three, in order: 74a runner, 74b chat/models/history/attachments/terminal/profiles, 74c window. | Each part fits one review (decision 690). | waldo, 2026-11-16 |
+| 784 | Scope (slice 74, P11) | Sessions and plain chat (decision 761); pictures a notice line. | Same cut as Codex (decision 675). | waldo, 2026-11-16 |
+| 785 | Title (slice 74, P12) | Copilot's own title unless renamed. | Decision 637 as Codex. | waldo, 2026-11-16 |
+| 786 | History (slice 74, P13) | Rebuilt on reopen from the runtime (resume + its events). | Decision 680 as Codex. | waldo, 2026-11-16 |
+| 787 | Profile moves (slice 74, P14) | As decision 646 with the Copilot mode added. | Decision 646 for Copilot. | waldo, 2026-11-16 |
+| 788 | Details proposed by the spec session, accepted (slice 74, P15) | Every literal text of B1-B13; the login-error rule of B4.6; the deny note box (decision 713); `memory` requests allowed (decision 711 keeps memory on); unknown request kinds denied with a notice; plan approval continues in `Ask before changes`; `/` menu, Overview, handover, links and archive resume refused with "later update" texts; the dev fake triggers; the 300-event history cap; the B5 path rule (resolved, whole segments). | Exact texts and safe defaults the spec needs. | waldo, 2026-11-16 |
