@@ -82,6 +82,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [73 Codex setup](73-codex-setup.md) | 71; released (decisions 766-773); fourth spec of the Codex series; M1 by waldo after 73b | 73a then 73b: `src/main/sessions/codex/{setup,skills,mcpTranslate}.ts`, `src/renderer/src/chat/codex/codexSkillsMenu.ts`; see the spec's frontmatter for one-concern edits |
 | now | [75 Codex pictures](75-codex-pictures.md) | 73; released (decisions 790-798); fifth spec of the Codex series | 75a then 75b: `src/main/sessions/codex/pictures.ts`, `src/renderer/src/chat/codex/{CodexPicture.tsx,pictureView.ts,picture.css}`; see the spec's frontmatter |
 | now | [76 Codex usage and right panel](76-codex-usage-panel.md) | 75; released (decisions 799-807); sixth spec of the Codex series | 76a then 76b: `src/main/sessions/codex/{usage,panel}.ts`, `src/renderer/src/panel/overview/CodexOverview.tsx`; see the spec's frontmatter |
+| now | [77 Codex history and archive](77-codex-archive.md) | 76; released (decisions 808-817); seventh spec of the Codex series | 77a then 77b: `src/main/archive/copy/codexLayout.ts`, `src/main/archive/index/codexRollout.ts`, `src/main/archive/codexReplay.ts`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

@@ -1114,3 +1114,20 @@ Spec `docs/slices/76-codex-usage-panel.md`.
 | 805 | Reconnect (slice 76, P7) | Not offered for Codex (no verified call). | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 806 | Environment (slice 76, P8) | The Claude block plus one line with model, effort and Codex mode. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 807 | Parts (slice 76, P9) | Two, in order: 76a main, 76b the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+
+## Codex history and archive (slice 77; spec session's recommendations, accepted in advance by waldo 2026-11-16)
+
+Spec `docs/slices/77-codex-archive.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 808 | What is copied (slice 77, P1) | Rollouts (`sessions/`, `archived_sessions/`) and pictures (`generated_images/`), byte-exact. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 809 | Never copied (slice 77, P2) | Everything else of a Codex home: login, SQLite, locks, caches, skills, `history.jsonl`. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 810 | `.zst` rollouts (slice 77, P3) | Copied as they are, not indexed. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 811 | Prompt history (slice 77, P4) | `history.jsonl` stays out. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 812 | Search text (slice 77, P5) | User and agent messages from `event_msg` lines, best effort, marked [inferred]. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 813 | Threads made outside Claunes (slice 77, P6) | Indexed as `external` rows with id `codex-<thread id>`, resumable on their account. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 814 | Replay without the account (slice 77, P7) | From the archive copy, messages only, with a notice. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 815 | Pictures in a replay (slice 77, P8) | The account's folder first, then the archive copy, same checks. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 816 | Resume (slice 77, P9) | Keeps the thread id and resumes it; no thread id is refused with a clear text. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 817 | Parts (slice 77, P10) | Two, in order: 77a copy and index, 77b replay, resume and the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
