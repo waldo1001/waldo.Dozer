@@ -1,11 +1,12 @@
 import { promises as fs } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { ClaunesDb } from '../../db/database'
-import { makeArchiveFilesRepo } from '../../db/repositories'
+import { makeArchiveFilesRepo, makeSessionsRepo } from '../../db/repositories'
 import { log } from '../../platform/log'
 import { attributionFor } from '../copy/attribution'
 import type { Manifest, ManifestEntry } from '../copy/manifest'
 import type { ArchiveCopiedEvent } from '../copy/service'
+import { rolloutThreadId } from './codexRollout'
 import { indexFile, resetIndex, sessionIdFor, type IndexOptions } from './indexer'
 
 export interface ArchiveStatus {
@@ -51,6 +52,23 @@ interface Located {
   /** A top-level transcript `<profile>/projects/<slug>/<file>.jsonl[.gz]`, the only kind that is indexed. */
   main: boolean
   sessionId: string
+  /** Slice 77a: set for a copy of a Codex home (`<account>/codex/...`); the thread of a rollout or of a picture folder. */
+  codex?: true
+  codexThreadId?: string
+}
+
+const CODEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Slice 77a (B2.1): `<account>/codex/(sessions|archived_sessions)/.../rollout-*.jsonl[.gz]` is a main file; `.zst` files and pictures are located, not indexed (decision 810). */
+function locateCodex(parts: string[]): Located | undefined {
+  const dir = parts[2]
+  if (parts.length < 4 || (dir !== 'sessions' && dir !== 'archived_sessions' && dir !== 'generated_images')) return undefined
+  const name = parts[parts.length - 1]!
+  let threadId: string | null = null
+  if (dir === 'generated_images') threadId = CODEX_UUID.test(parts[3]!) && parts.length >= 5 ? parts[3]! : null
+  else threadId = rolloutThreadId(name.replace(/\.zst$/, ''))
+  const main = dir !== 'generated_images' && /^rollout-.*\.jsonl(\.gz)?$/.test(name) && threadId !== null
+  return { profileId: parts[0]!, main, sessionId: threadId ? `codex-${threadId}` : `codex-file-${name}`, codex: true, ...(threadId ? { codexThreadId: threadId } : {}) }
 }
 
 /** Where an archive copy lives tells which profile it belongs to (decision 19: it stays searchable after the profile is gone). */
@@ -58,6 +76,7 @@ export function locate(archiveRoot: string, archivePath: string): Located | unde
   const rel = relative(archiveRoot, archivePath)
   if (rel === '' || rel.startsWith('..')) return undefined
   const parts = rel.split(sep)
+  if (parts[1] === 'codex') return locateCodex(parts)
   if (parts.length < 4 || parts[1] !== 'projects') return undefined
   const main = parts.length === 4 && /\.jsonl(\.gz)?$/.test(parts[3]!)
   // Sub-agent and tool-result files belong to the session folder they sit in.
@@ -123,10 +142,12 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
             const where = locate(options.archiveRoot, entry.archivePath)
             if (!where) continue
             const key = `${sourcePath}\0${entry.version}`
-            const sig = signature(entry, where.profileId, where.sessionId)
+            // Slice 77a: a copy of a thread Claunes started is filed under that Claunes session, any other under `codex-<thread id>`.
+            const sessionId = where.codexThreadId ? (makeSessionsRepo(cdb).findByCodexThread(where.codexThreadId)?.id ?? where.sessionId) : where.sessionId
+            const sig = signature(entry, where.profileId, sessionId)
             if (mirrored.get(key) === sig) continue
             repo.upsert({
-              sessionId: where.sessionId, profileId: where.profileId, accountId: where.profileId, sourcePath, archivePath: entry.archivePath, version: entry.version,
+              sessionId, profileId: where.profileId, accountId: where.profileId, sourcePath, archivePath: entry.archivePath, version: entry.version,
               bytesCopied: entry.bytesCopied, sourceSize: entry.sourceSize, sourceMtime: entry.sourceMtime, compressed: entry.compressed,
               copiedAt: entry.copiedAt
             })
@@ -162,7 +183,7 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
         await indexFile(
           options.db(),
           {
-            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId, accountId: where.profileId,
+            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId, accountId: where.profileId, ...(where.codex ? { layout: 'codex' as const } : {}),
             attribution: attributionFor(where.profileId, entry.sourceMtime, manifest!.createdAt, options.accountIds ? new Set(options.accountIds()) : undefined), size: entry.bytesCopied, sourceMtime: entry.sourceMtime
           },
           { ...options.index, shouldStop: () => stopped }

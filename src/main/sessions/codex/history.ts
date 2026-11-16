@@ -4,7 +4,7 @@ import { translateItem, type CodexItem, type Turn } from './translate'
 
 /**
  * Slice 68b, B8 (P6): the earlier conversation of a reopened Codex session, rebuilt from the turns `thread/resume` answers. Pure.
- * Codex's own transcript is the only record (decision 631: Claunes keeps no copy of it), read through the pinned binary.
+ * Codex's own transcript is the record, read through the pinned binary (decision 638; the raw files are also copied into the archive as a backup, decision 808, slice 77).
  */
 export const OLDER_NOTICE = 'Older messages of this Codex session are not shown.'
 export const HISTORY_TURNS = 30

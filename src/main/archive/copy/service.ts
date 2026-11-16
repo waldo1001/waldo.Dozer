@@ -67,7 +67,7 @@ export async function startArchiveCopy(options: ArchiveCopyOptions): Promise<Arc
     roots: options.roots, manifest, archiveRoot, debounceMs: options.debounceMs, rescanMs: options.rescanMs, onCopied: notifyCopied
   })
 
-  const rootsKey = (): string => options.roots().map((r) => `${r.profileId}\0${r.configDir}`).sort().join('\n')
+  const rootsKey = (): string => options.roots().map((r) => `${r.profileId}\0${r.configDir}\0${r.layout ?? ''}`).sort().join('\n')
   const runImport = async (): Promise<ImportResult | undefined> => {
     if (options.roots().length === 0) return undefined
     return importExisting({

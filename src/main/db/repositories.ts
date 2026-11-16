@@ -144,6 +144,14 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       return r ? toSummary(r) : undefined
     },
 
+    /** Slice 77a (decision 813): the session that owns a Codex thread; the Claunes session first, then an indexed `codex-<thread id>` row. */
+    findByCodexThread(threadId: string): SessionSummary | undefined {
+      const r = db
+        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE codex_thread_id = ? ORDER BY CASE origin WHEN 'claunes' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
+        .get(threadId) as SessionRow | undefined
+      return r ? toSummary(r) : undefined
+    },
+
     list(filter: { profileId?: string; status?: SessionStatus } = {}): SessionSummary[] {
       const where: string[] = []
       const params: string[] = []
@@ -342,6 +350,7 @@ export function makeArchiveFilesRepo(cdb: ClaunesDb) {
 export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
   upsert: (...a) => makeSessionsRepo(getDb()).upsert(...a),
   get: (...a) => makeSessionsRepo(getDb()).get(...a),
+  findByCodexThread: (...a) => makeSessionsRepo(getDb()).findByCodexThread(...a),
   list: (...a) => makeSessionsRepo(getDb()).list(...a),
   reparent: (...a) => makeSessionsRepo(getDb()).reparent(...a),
   setStatus: (...a) => makeSessionsRepo(getDb()).setStatus(...a),

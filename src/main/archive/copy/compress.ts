@@ -59,7 +59,8 @@ export async function compressFinished(manifest: Manifest, olderThanMs: number =
 
 async function compressEntry(manifest: Manifest, sourcePath: string, entry: ManifestEntry, options: CompressOptions): Promise<boolean> {
   const plain = entry.archivePath
-  if (entry.compressed || plain.endsWith('.gz')) return false
+  // Slice 77a (decision 810): a Codex `.zst` rollout is already compressed; it stays as it was copied.
+  if (entry.compressed || plain.endsWith('.gz') || plain.endsWith('.zst')) return false
   const before = await fs.lstat(plain).catch(() => undefined)
   if (!before || !before.isFile()) return false
 

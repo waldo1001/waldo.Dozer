@@ -238,6 +238,12 @@ wait for the import line to disappear, open Archive and search. There is no clea
   `CLAUNES_HOME=$(mktemp -d) CLAUNES_ARCHIVE_FIXTURE_ROOT=<a copy of a config dir with projects/> npm run dev` and look
   in `$CLAUNES_HOME/archive`. A scratch `CLAUNES_HOME` never imports the real `~/.claude`; the real app does, once, in
   the background, and labels what predates the install `mixed` (decision 30).
+- Codex archive (slice 77a, decisions 808-813): a Codex account's home is an archive root too (`layout: 'codex'`), but only its rollouts
+  (`sessions/`, `archived_sessions/`) and pictures (`generated_images/`) are copied, byte-exact, to `<archive>/<account id>/codex/...`
+  (`src/main/archive/copy/codexLayout.ts`); the login, SQLite files, locks and `history.jsonl` are never read. A `.zst` rollout is
+  copied and neither gzipped nor indexed. The user and agent texts of a rollout are searchable (`codexRollout.ts`, best effort): a
+  thread Claunes started indexes into its own session, any other thread becomes an `external` row `codex-<thread id>` with its project
+  folder. Try it: run a Codex session in a test copy, then search the Archive for a word of it. Copilot homes stay out.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known

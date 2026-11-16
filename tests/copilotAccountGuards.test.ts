@@ -77,9 +77,12 @@ describe('B7.3 to B7.5: usage, plugins, archive', () => {
     expect(cli.starts).toHaveLength(0)
   })
 
-  it('the archive has the root of a Claude account and none for a Copilot account', () => {
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot])
-    expect(roots.map((r) => r.profileId)).toEqual(['c1'])
+  // Slice 77a: a Codex home became a root (decision 808); a Copilot home stays out (decision 667).
+  it('the archive has the root of a Claude account and the Codex root, and none for a Copilot account', () => {
+    const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot, codex])
+    expect(roots.map((r) => r.profileId)).toEqual(['c1', 'x1'])
+    expect(roots.some((r) => r.configDir === copilot.configDir)).toBe(false)
   })
 })
 

@@ -3,6 +3,7 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { log } from '../../platform/log'
+import { codexArchiveDirFor } from './codexLayout'
 import type { Manifest, ManifestEntry } from './manifest'
 
 export type CopyKind = 'skip' | 'append' | 'new_version' | 'first'
@@ -13,6 +14,8 @@ export interface CopyDecision {
 export interface ArchiveRoot {
   profileId: string
   configDir: string
+  /** Slice 77a: `codex` is a Codex home (rollouts and pictures only, `codexLayout.ts`); absent is a Claude config dir. */
+  layout?: 'claude' | 'codex'
 }
 
 const WINDOW = 4096
@@ -29,8 +32,9 @@ export function decide(sourceSize: number, sourceMtime: string, last?: ManifestE
   return { kind: 'append' }
 }
 
-/** `<archive>/<profileId>/projects/<path of the source's folder below <configDir>/projects>`. */
+/** `<archive>/<profileId>/projects/<path of the source's folder below <configDir>/projects>`; a Codex root maps to `<archive>/<profileId>/codex/...`. */
 export function archiveDirFor(archiveRoot: string, root: ArchiveRoot, sourcePath: string): string {
+  if (root.layout === 'codex') return codexArchiveDirFor(archiveRoot, root, sourcePath)
   const projects = join(root.configDir, 'projects')
   const rel = relative(projects, resolve(sourcePath))
   if (rel === '' || rel.startsWith('..') || resolve(sourcePath).split(sep).includes('..')) {

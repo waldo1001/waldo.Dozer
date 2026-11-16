@@ -5,6 +5,7 @@ import { createGunzip } from 'node:zlib'
 import type { SessionOrigin, SessionSummary, TitleSource } from '../../../shared/contracts'
 import type { ClaunesDb } from '../../db/database'
 import { makeSessionsRepo } from '../../db/repositories'
+import { CodexRolloutParser, rolloutThreadId } from './codexRollout'
 import { TranscriptParser, type ParsedSession } from './parse'
 import { redact } from './redact'
 
@@ -22,6 +23,8 @@ export interface IndexTarget {
   accountId?: string
   /** From `attributionFor(profileId, entry.sourceMtime, manifest.createdAt)`; 'mixed' marks a pre-install import. */
   attribution: 'exact' | 'mixed'
+  /** Slice 77a: `codex` marks a Codex rollout (`codexRollout.ts` reads it; its session is found by thread id, B2.3). Absent is a Claude transcript. */
+  layout?: 'claude' | 'codex'
   /** Uncompressed size of the archive copy (manifest `bytesCopied`). Unknown (omitted) means "run the pass". */
   size?: number
   /** ISO time used as the start of a session whose lines carry no timestamp. */
@@ -124,8 +127,10 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   const sliceMs = options.sliceMs ?? DEFAULT_SLICE_MS
   const yieldFn = options.yield ?? yieldLoop
   const maxLine = options.maxLineBytes ?? DEFAULT_MAX_LINE
-  const sessionId = sessionIdFor(target.archivePath)
   const sessions = makeSessionsRepo(cdb)
+  // Slice 77a (B2.3): a rollout of a thread Claunes knows indexes into that session; an unknown thread is `codex-<thread id>`.
+  const threadId = target.layout === 'codex' ? rolloutThreadId(basename(target.archivePath)) : null
+  const sessionId = threadId !== null ? (sessions.findByCodexThread(threadId)?.id ?? `codex-${threadId}`) : sessionIdFor(target.archivePath)
 
   const state = db.prepare('SELECT bytes_indexed, scanned_bytes, version, ord, next_seq FROM index_state WHERE source_path = ?').get(target.sourcePath) as StateRow | undefined
   if (state && state.version === target.version && target.size !== undefined && state.scanned_bytes >= target.size) {
@@ -169,7 +174,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   let mergeExisting = !fresh
   let titleStored = !fresh // is the title row (seq 0) present in the index?
   let storedTitle = ''
-  const parser = new TranscriptParser()
+  const parser = target.layout === 'codex' ? new CodexRolloutParser() : new TranscriptParser()
   const result: IndexResult = { status: 'indexed', bytesRead: 0, scannedBytes: offset, linesParsed: 0, skippedLines: 0, maxSliceMs: 0, slices: 0 }
 
   const commit = (consumed: number, scanned: number): void => {
@@ -182,7 +187,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
       if (liveRow) {
         title = liveRow.title // the live manager owns this row: only its derived index data is written
       } else {
-        const next = composeSession(sessionId, target, base, delta)
+        const next = composeSession(sessionId, target, base, delta, threadId)
         sessions.upsert(next)
         setAttribution.run(target.attribution, sessionId)
         title = next.title
@@ -318,7 +323,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   return result
 }
 
-function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession): SessionSummary {
+function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession, threadId: string | null = null): SessionSummary {
   let title = base?.title ?? ''
   let titleSource: TitleSource = base?.titleSource ?? 'first_message'
   if (d.customTitle) {
@@ -328,7 +333,7 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
     title = d.aiTitle
     titleSource = 'generated'
   } else if (!title && d.firstPrompt) {
-    title = d.firstPrompt.replace(/\s+/g, ' ').trim().slice(0, 80)
+    title = d.firstPrompt.replace(/\s+/g, ' ').trim().slice(0, threadId !== null ? 60 : 80)
     titleSource = 'first_message'
   }
   title = redact(title)
@@ -353,7 +358,9 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
     permissionMode: base?.permissionMode ?? 'default',
     startedAt,
     endedAt,
-    turns: (base?.turns ?? 0) + d.turns
+    turns: (base?.turns ?? 0) + d.turns,
+    // Slice 77a (decision 813): an external Codex row carries its thread, so it can be resumed on its account.
+    ...(base?.codexThreadId || threadId ? { codexThreadId: base?.codexThreadId ?? threadId! } : {})
   }
 }
 

@@ -450,3 +450,14 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
 - A window without `windowDurationMins` is labelled `Usage` (primary) or `Secondary`. The meter's `publishFigures` (shared with the Claude path) now clears
   `state.unavailable` when figures arrive; before, only a new `fetch` did (arguably a fix). `UsageMeter.ingest` also sets `lastCallAt`, so a `fetch('open')` right after
   an ingest is skipped by the 60 s rule.
+
+## Slice 77a notes (2026-11-16): the archive and the rollout text shape
+
+- [source] Claunes copies only `sessions/**` and `archived_sessions/**` files named `rollout-*.jsonl` or `rollout-*.jsonl.zst`, and `generated_images/**` files named
+  `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, byte-exact, to `<archive>/<account id>/codex/<path below the Codex home>`. Never `auth.json`, SQLite files, locks,
+  `history.jsonl`, `installation_id` or caches. A `.zst` file is copied as it is, not gzipped again and not indexed.
+- [inferred] Search text of a rollout, read best effort from the lines `{ timestamp, type, payload }`: `session_meta` `payload.cwd`; `event_msg` with
+  `payload.type` `user_message` or `agent_message` and `payload.message` (a string). Every other line (`response_item`, `turn_context`, `compacted`, token counts, tool
+  calls) is skipped, and so is a line of another shape. Not run against a real rollout: OpenAI says readers must use its own parser and the format still changes,
+  so a later probe may refine this (a thread's `thread/read` is what the window shows, decision 638).
+- [inferred] The thread id is the UUID at the end of the file name `rollout-<timestamp>-<thread id>.jsonl`.
