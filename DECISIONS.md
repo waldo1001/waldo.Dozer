@@ -1131,3 +1131,20 @@ Spec `docs/slices/77-codex-archive.md`.
 | 815 | Pictures in a replay (slice 77, P8) | The account's folder first, then the archive copy, same checks. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 816 | Resume (slice 77, P9) | Keeps the thread id and resumes it; no thread id is refused with a clear text. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 817 | Parts (slice 77, P10) | Two, in order: 77a copy and index, 77b replay, resume and the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+
+## Codex links and nested sessions (slice 78; spec session's recommendations, accepted in advance by waldo 2026-11-16)
+
+Spec `docs/slices/78-codex-links.md`. waldo waived the live probe: built on generated types, tested afterwards.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 818 | Agent label in a read (slice 78, P1) | `Codex:` for a Codex session, `Claude:` for a Claude one, and a `Provider:` header line. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 819 | A picture in a read (slice 78, P2) | `Picture: <prompt>`. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 820 | The cross-account notice (slice 78, P3) | Names the target's provider in brackets. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 821 | The route for Claunes' tools into Codex (slice 78, P4) | Dynamic tools on `thread/start` (experimental, accepted in probe D-10), answered by the runner. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 822 | When the route fails (slice 78, P5) | Start without them, with a warning notice; no retry after a resume. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 823 | The start card (slice 78, P6) | A Codex card naming the Codex mode; Allow once or Deny. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 824 | The child's settings (slice 78, P7) | The parent's Codex mode, model and effort. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 825 | The done notice (slice 78, P8) | Delivered through the Codex send path; texts say Codex. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 826 | Card buttons (slice 78, P9) | Allow once and Deny only. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 827 | Parts (slice 78, P10) | Two, in order: 78a main, 78b the start card. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
