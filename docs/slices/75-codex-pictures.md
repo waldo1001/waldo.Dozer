@@ -6,7 +6,7 @@ depends: 73
 owns.75a: src/main/sessions/codex/pictures.ts, tests/codexPictures.test.ts, tests/codexPictureFile.test.ts
 edits.75a: src/main/sessions/codex/{translate,runner,history}.ts, src/main/sessions/manager.ts, src/main/sessions/pickFiles.ts, src/main/ipc/sessions.ts, src/main/sessions/validate.ts, src/main/codex/devFakeCodex.ts, tests/fakes/fakeCodexThreads.ts, tests/codexTranslate.test.ts
 owns.75b: src/renderer/src/chat/codex/{CodexPicture.tsx,pictureView.ts,picture.css}, tests/codexPictureView.test.ts
-edits.75b: src/renderer/src/chat/{model.ts,MessageList.tsx}
+edits.75b: src/renderer/src/chat/{model.ts,MessageList.tsx,ChatPane.tsx}
 ---
 
 # Slice 75: Codex pictures

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef } from 'react'
 import type { PermissionAnswer } from '../../../shared/contracts'
 import { AssistantMessage } from './AssistantMessage'
 import { describeAttachment } from './attachments'
+import { FIXTURE_DRAFT_KEY } from './drafts'
 import { formatBytes, formatCost, formatDuration } from './format'
 import { KindIcon } from './KindIcon'
 import type { ChatItem, ChatView } from './model'
@@ -21,7 +22,7 @@ import { NestedMessage } from '../nested/NestedMessage'
 interface Props {
   view: ChatView
   readOnly: boolean
-  /** Slice 75b: the live session whose pictures a card may ask for; undefined for replay and fixtures. */
+  /** Slice 75b: the live session whose pictures a card may ask for; undefined for replay and fixtures. Replay views (readOnly) get null in the picture card, and fixtures get null through the fixture key (FIXTURE_DRAFT_KEY). */
   sessionId?: string
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
@@ -77,7 +78,7 @@ function ItemView({ item, view, readOnly, sessionId, onAnswer }: Props & { item:
     case 'compacted':
       return <div className="compacted-divider">Context compacted</div>
     case 'picture':
-      return <CodexPicture item={item} sessionId={readOnly ? null : (sessionId ?? null)} />
+      return <CodexPicture item={item} sessionId={readOnly || sessionId === FIXTURE_DRAFT_KEY ? null : (sessionId ?? null)} />
     case 'turn': {
       const parts = [formatDuration(item.durationMs), formatCost(item.costUsd)].filter(Boolean).join(' · ')
       return (

@@ -20,7 +20,7 @@ import {
 } from '../src/renderer/src/chat/codex/pictureView'
 import { reduceEvents } from '../src/renderer/src/chat/model'
 import { MessageList } from '../src/renderer/src/chat/MessageList'
-import { draftStore } from '../src/renderer/src/chat/drafts'
+import { FIXTURE_DRAFT_KEY, draftStore } from '../src/renderer/src/chat/drafts'
 
 const T = '2026-11-16T10:00:00.000Z'
 const event = (over: Partial<Extract<ChatEvent, { type: 'codex_picture' }>> = {}): Extract<ChatEvent, { type: 'codex_picture' }> => ({
@@ -192,6 +192,11 @@ describe('MessageList', () => {
     expect(html).toContain('codex-picture')
     expect(html).toContain('This picture is no longer available.')
     expect(html).toContain('A fox')
+  })
+  it('the fixture key counts as no live session', () => {
+    const html = renderToStaticMarkup(createElement(MessageList, { view, readOnly: false, sessionId: FIXTURE_DRAFT_KEY, onAnswer: () => undefined }))
+    expect(html).toContain('This picture is no longer available.')
+    expect(html).not.toContain('Loading picture...')
   })
   it('with a live session id it starts loading', () => {
     const html = renderToStaticMarkup(createElement(MessageList, { view, readOnly: false, sessionId: 's1', onAnswer: () => undefined }))
