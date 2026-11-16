@@ -1148,3 +1148,4 @@ Spec `docs/slices/78-codex-links.md`. waldo waived the live probe: built on gene
 | 825 | The done notice (slice 78, P8) | Delivered through the Codex send path; texts say Codex. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 826 | Card buttons (slice 78, P9) | Allow once and Deny only. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 827 | Parts (slice 78, P10) | Two, in order: 78a main, 78b the start card. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 828 | Archive pictures and symlinks (slice 77, review round) | Codex pictures in the archive are never gzipped; the archive watcher and copier never follow a symlink, for every root. | A gzipped picture saves nothing and the replay reads plain files; the watcher must keep the walk's promise. | waldo (delegated), 2026-11-16 |
