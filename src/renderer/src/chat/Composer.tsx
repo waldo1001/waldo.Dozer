@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
+import { codexGroups, SKILL_SIGIL, skillPickText } from './codex/codexSkillsMenu'
 import { caretInCodeBlock, CODE_BLOCK_HINT, enterAction } from './backticks'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
@@ -29,6 +30,8 @@ interface Props {
   shortcutsActive?: boolean
   /** Slice 45b (B17, P12): false in a plain chat: no `/` menu and no argument hint; the text goes as typed (default true). */
   slashMenu?: boolean
+  /** Slice 73b (B6.2): a Codex session: the menu groups skills by `group` and a pick inserts `$<name> ` (default false). */
+  codex?: boolean
 }
 
 /** Slice 59 (B6): the placeholder of the message field. A waiting question says that writing skips it. */
@@ -43,7 +46,7 @@ export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true }: Props): React.JSX.Element {
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false }: Props): React.JSX.Element {
   const draft = useDraft(draftKey)
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
@@ -58,7 +61,10 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const caretAtEnd = useRef(false)
   const menuOpen = slashMenu && isMenuOpen({ armed, dismissed, blocked, focused, text })
   const commands = useCommands(draftKey, menuOpen)
-  const groups = useMemo(() => matchCommands(commands.commands, slashQuery(text) ?? ''), [commands.commands, text])
+  const groups = useMemo(() => {
+    const matched = matchCommands(commands.commands, slashQuery(text) ?? '')
+    return codex ? codexGroups(matched) : matched
+  }, [commands.commands, text, codex])
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.
   const [caret, setCaret] = useState(0)
@@ -123,7 +129,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
 
   function pickRow(row: CommandRow): void {
     caretAtEnd.current = true
-    draftStore.setText(draftKey, `/${row.name} `)
+    draftStore.setText(draftKey, codex ? skillPickText(row.name) : `/${row.name} `)
   }
 
   function send(): void {
@@ -165,7 +171,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           {attachments.error}
         </div>
       )}
-      {menuOpen && <SlashMenu list={commands} groups={groups} highlight={highlight} onHighlight={setHighlight} onPick={pickRow} />}
+      {menuOpen && <SlashMenu list={commands} groups={groups} highlight={highlight} onHighlight={setHighlight} onPick={pickRow} sigil={codex ? SKILL_SIGIL : '/'} />}
       {hint !== null && <div className="composer-arg-hint">{hint}</div>}
       <div className="composer-field">
         <ComposerMirror text={text} areaRef={area} />

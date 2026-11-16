@@ -60,7 +60,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession, chatFolder } = useOverview()
   // Slice 45b (B15): a plain chat has a panel (Context, Connectors, usage) but no shell, no files and no Run.
   const isChat = isChatPath(summary.projectPath, chatFolder)
-  // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (the `/` menu, Tasks, handover) stay away.
+  // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (Tasks, handover) stay away; the `/` menu lists Codex's skills (slice 73b).
   const codex = isCodexAccount(account)
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
@@ -265,7 +265,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             draftKey={id}
             events={events}
             composerPlaceholder={emptySession ? (isChat ? `Message ${codex ? 'Codex' : 'Claude'}` : `What should ${codex ? 'Codex' : 'Claude'} do?`) : undefined}
-            slashMenu={!isChat && !codex}
+            slashMenu={!isChat}
+            codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
             onSend={(text, attachments) => api.sessions.send(id, text, attachments)}

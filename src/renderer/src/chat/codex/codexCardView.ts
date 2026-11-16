@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
-export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange']
+export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall']
 
 export function isCodexApproval(toolName: string): boolean {
   return CODEX_APPROVAL_TOOLS.includes(toolName)
@@ -25,6 +25,9 @@ export interface CodexCardView {
   command: string | null
   /** A file-change card: each file with its kind and the patch. */
   files: CodexCardFile[]
+  /** Slice 73b: an MCP call card: the tool's description, and its parameters as text (JSON with a 2-space indent, cut to 4,000 characters); null for the other cards. */
+  description: string | null
+  params: string | null
   /** Codex's reason, shown below. */
   reason: string | null
   buttons: CodexCardButton[]
@@ -41,13 +44,55 @@ function filesOf(input: Record<string, unknown>): CodexCardFile[] {
   })
 }
 
+/** Slice 73b (B6.4): the longest parameter text a card shows. */
+export const MAX_PARAMS_CHARS = 4000
+
+function paramsText(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  let text: string
+  if (typeof value === 'string') text = value
+  else {
+    try {
+      text = JSON.stringify(value, null, 2) ?? ''
+    } catch {
+      text = ''
+    }
+  }
+  if (text === '') return null
+  return text.length > MAX_PARAMS_CHARS ? `${text.slice(0, MAX_PARAMS_CHARS)}…` : text
+}
+
+function mcpTitle(input: Record<string, unknown>): string {
+  const tool = asText(input['tool'])
+  const server = asText(input['server'])
+  if (tool === '') return 'Codex wants to use a tool'
+  return server === '' ? `Codex wants to use ${tool}` : `Codex wants to use ${tool} (${server})`
+}
+
 export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'>): CodexCardView {
+  if (request.toolName === 'CodexMcpCall') {
+    return {
+      title: mcpTitle(request.input),
+      command: null,
+      files: [],
+      description: asText(request.input['description']) || null,
+      params: paramsText(request.input['params']),
+      reason: request.decisionReason,
+      buttons: [
+        { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+        { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' },
+        { label: 'Stop', answer: { kind: 'stop' }, tone: 'plain' }
+      ]
+    }
+  }
   const fileChange = request.toolName === 'CodexFileChange'
   const reason = request.decisionReason ?? (asText(request.input['reason']) || null)
   return {
     title: fileChange ? 'Codex wants to change files' : 'Codex wants to run a command',
     command: fileChange ? null : asText(request.input['command']),
     files: fileChange ? filesOf(request.input) : [],
+    description: null,
+    params: null,
     reason,
     buttons: [
       { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },

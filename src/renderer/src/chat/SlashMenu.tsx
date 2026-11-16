@@ -8,10 +8,12 @@ interface Props {
   highlight: number
   onHighlight(index: number): void
   onPick(row: CommandRow): void
+  /** Slice 73b: what a row's name starts with; a Codex session invokes a skill with `$` (default `/`). */
+  sigil?: string
 }
 
-/** Slice 42 (B16, B17): the popover above the composer. A row is one line; clicking picks without taking the focus from the field. */
-export function SlashMenu({ list, groups, highlight, onHighlight, onPick }: Props): React.JSX.Element {
+/** Slice 42 (B16, B17; slice 73b: the sigil and the note of an empty list): the popover above the composer. A row is one line; clicking picks without taking the focus from the field. */
+export function SlashMenu({ list, groups, highlight, onHighlight, onPick, sigil = '/' }: Props): React.JSX.Element {
   const active = useRef<HTMLDivElement>(null)
   useEffect(() => {
     active.current?.scrollIntoView?.({ block: 'nearest' })
@@ -26,7 +28,9 @@ export function SlashMenu({ list, groups, highlight, onHighlight, onPick }: Prop
             ? 'Loading commands…'
             : list.commands.length === 0 && list.state === 'failed'
               ? 'Commands could not be loaded.'
-              : 'No matching commands'}
+              : list.commands.length === 0 && list.note
+                ? list.note
+                : 'No matching commands'}
         </div>
       )}
       <div role="listbox" aria-label="Commands">
@@ -51,7 +55,7 @@ export function SlashMenu({ list, groups, highlight, onHighlight, onPick }: Prop
                     if (own !== highlight) onHighlight(own)
                   }}
                 >
-                  <b className="slash-name">{`/${row.name}`}</b>
+                  <b className="slash-name">{`${sigil}${row.name}`}</b>
                   {row.argumentHint !== '' && <span className="slash-hint">{row.argumentHint}</span>}
                   <span className="slash-desc">{row.description}</span>
                 </div>

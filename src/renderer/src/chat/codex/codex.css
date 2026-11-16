@@ -11,6 +11,12 @@
 .chat .codex-diff {
   white-space: pre;
 }
+.chat .codex-params {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16em;
+  overflow: auto;
+}
 .panel-overview .codex-overview-note {
   margin: 0;
   padding: 12px;
