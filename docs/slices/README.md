@@ -81,6 +81,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [71 Codex setup probe](71-codex-setup-probe.md) | 68; released (decisions 754-757); probe before the Codex Setup spec (roadmap row 4); M1 live run by waldo after landing | `scripts/probe-codex-setup.ts`, `scripts/probe-codex-mcp-http-fixture.mjs`, `tests/probeCodexSetup.test.ts`; edits `scripts/probe-codex.ts` |
 | now | [73 Codex setup](73-codex-setup.md) | 71; released (decisions 766-773); fourth spec of the Codex series; M1 by waldo after 73b | 73a then 73b: `src/main/sessions/codex/{setup,skills,mcpTranslate}.ts`, `src/renderer/src/chat/codex/codexSkillsMenu.ts`; see the spec's frontmatter for one-concern edits |
 | now | [75 Codex pictures](75-codex-pictures.md) | 73; released (decisions 790-798); fifth spec of the Codex series | 75a then 75b: `src/main/sessions/codex/pictures.ts`, `src/renderer/src/chat/codex/{CodexPicture.tsx,pictureView.ts,picture.css}`; see the spec's frontmatter |
+| now | [76 Codex usage and right panel](76-codex-usage-panel.md) | 75; released (decisions 799-807); sixth spec of the Codex series | 76a then 76b: `src/main/sessions/codex/{usage,panel}.ts`, `src/renderer/src/panel/overview/CodexOverview.tsx`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

@@ -1098,3 +1098,19 @@ Spec `docs/slices/75-codex-pictures.md`.
 | 796 | Enlarge (slice 75, P7) | A click opens a full-size overlay; Escape or a click outside closes it. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 797 | A failed picture (slice 75, P8) | The notice `Codex could not make the picture: <reason>.` | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
 | 798 | Parts (slice 75, P9) | Two, in order: 75a main, 75b the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+
+## Codex usage and right panel (slice 76; spec session's recommendations, accepted in advance by waldo 2026-11-16)
+
+Spec `docs/slices/76-codex-usage-panel.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 799 | Window labels (slice 76, P1) | From `windowDurationMins`: 5-hour, Daily, Weekly, Monthly, else `<n>-day` / `<n>-hour`. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 800 | Usage during a session (slice 76, P2) | Merge `account/rateLimits/updated` from the running session; no extra process per turn. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 801 | Credits (slice 76, P3) | Not shown, except an unlimited login reads "This login has no plan limits." | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 802 | 30-day reset timer (slice 76, P4) | Unchanged meter rule (no timer beyond 24.8 days); fetch on open refreshes it. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 803 | Context bar (slice 76, P5) | The last turn's token total against `modelContextWindow`, one bar, no compaction figure. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 804 | Connector states (slice 76, P6) | connected/ready, starting = pending, failed/cancelled = failed, a login need = needs-auth; `codex_apps` shows as source ChatGPT. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 805 | Reconnect (slice 76, P7) | Not offered for Codex (no verified call). | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 806 | Environment (slice 76, P8) | The Claude block plus one line with model, effort and Codex mode. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
+| 807 | Parts (slice 76, P9) | Two, in order: 76a main, 76b the window. | Recommended by the spec session; waldo delegated the choices of specs 5-8. | waldo, 2026-11-16 |
