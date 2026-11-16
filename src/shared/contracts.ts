@@ -134,12 +134,14 @@ export interface Profile {
   accountId?: AccountId | null
   /** Decision 63: user-scope MCP servers (by name, see McpServerOption) passed to each session of this profile. */
   mcpServerNames?: string[]
+  /** Slice 63 (P1, P2): sessions of this profile start with --chrome (the Claude in Chrome extension's browser tools). Absent = off. */
+  chromeEnabled?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled'>>
 
 export interface AccountStatus {
   state: AuthState

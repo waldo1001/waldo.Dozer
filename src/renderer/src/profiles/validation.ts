@@ -11,6 +11,8 @@ export interface ProfileFormValues {
   /** Decision 63: user-scope MCP servers (by name) passed to each session. */
   mcpServerNames: string[]
   telemetryEnabled: boolean
+  /** Slice 63: sessions of the profile start with --chrome. */
+  chromeEnabled: boolean
   defaultModel: string
   defaultPermissionMode: PermissionMode
 }
@@ -25,7 +27,7 @@ export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
 
 /** The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode. */
 export function blankProfileValues(accountId: string | null): ProfileFormValues {
-  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, defaultModel: '', defaultPermissionMode: 'default' }
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, defaultModel: '', defaultPermissionMode: 'default' }
 }
 
 export const NAME_MAX = 40

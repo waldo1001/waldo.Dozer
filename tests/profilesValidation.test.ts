@@ -12,6 +12,7 @@ const values = (overrides: Partial<ProfileFormValues> = {}): ProfileFormValues =
   sharedItems: [...SHARED_ITEMS],
   mcpServerNames: [],
   telemetryEnabled: true,
+  chromeEnabled: false,
   defaultModel: '',
   defaultPermissionMode: 'default',
   ...overrides

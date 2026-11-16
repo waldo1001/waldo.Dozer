@@ -153,6 +153,7 @@ export class ProfileStore {
       defaultModel: input.defaultModel ?? null,
       defaultPermissionMode: input.defaultPermissionMode ?? 'default',
       telemetryEnabled: input.telemetryEnabled ?? true,
+      chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -176,6 +177,7 @@ export class ProfileStore {
     if (changes.defaultModel !== undefined) next.defaultModel = changes.defaultModel
     if (changes.defaultPermissionMode !== undefined) next.defaultPermissionMode = changes.defaultPermissionMode
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
+    if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.validateProfile(next)
@@ -225,6 +227,7 @@ export class ProfileStore {
       defaultModel: p.defaultModel,
       defaultPermissionMode: p.defaultPermissionMode,
       telemetryEnabled: p.telemetryEnabled,
+      chromeEnabled: p.chromeEnabled ?? false,
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,

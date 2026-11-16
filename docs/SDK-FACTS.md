@@ -728,3 +728,74 @@ Run live by waldo on a `Test-*` account in a scratch `CLAUNES_HOME`, `node out/p
 
 - **A user message pushed after a deny without interrupt is answered in the same session, as one `result`** (strict rule, waldo 2026-11-09), verified by slice 59 P-A on 2026-11-10 (CLI 2.1.318, claude-haiku-5-5; message order system, rate_limit_event, assistant, user, system, system, assistant, assistant, result; no second result within 20 s). The text with PINEAPPLE arrived before that one `result`, so the keep-turn path (B4) holds and the first `turn_result` does not idle the session.
 - Probe setup: `refuseReal` resolves a scratch path to its real path (`/tmp/...` becomes `/private/tmp/...`) and the login of an account is stored per path. Log the `Test-*` account in with `CLAUDE_CONFIG_DIR=/private/tmp/...`, or the probe fails with "Not logged in".
+
+## Claude in Chrome (slice 63; read in the bundled CLI 2.1.318 with `strings`, fixture probe without login, 2026-11-11)
+
+Read from `node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude` (2.1.318, minified; names below are the minified ones of
+that build and change with every version). `~/.local/bin/claude` was 2.1.322 on the same day. The live
+points P-A to P-D were run by waldo on 2026-11-12 (`scripts/probe-chrome.ts --live`, in Terminal, bundled CLI 2.1.318, `~/.local/bin/claude`
+2.1.322, two accounts with different emails: account 1 is the one the extension is signed in to, account 2 is another); their results stand
+in the bullets below and in the last one.
+
+- **The flag.** `claude --help`: `--chrome` "Enable Claude in Chrome integration", `--no-chrome` "Disable ...". The SDK has no Chrome
+  option (`sdk.d.ts` 0.3.318 has only `allowClaudeInChromeWithManagedMcp`, a managed setting); `extraArgs: { chrome: null }` gives the bare
+  `--chrome`, already modelled by `argvExposure()` (`src/main/setups/argv.ts`). No secret is in it.
+- **When Chrome is on** (function `PPt`): false when the organization disallows it (`allow_claude_browser_extension`); false when the
+  OAuth token has none of the scopes `user:profile`, `user:office`, `user:ccr_inference` (so never without a claude.ai login, and never
+  for an env-var or setup-token login); then `--chrome` = on, `--no-chrome` = off; then the env `CLAUDE_CODE_ENABLE_CFC` (1 on, 0 off);
+  then `claudeInChromeDefaultEnabled` in the account's `.claude.json` (the "Enabled by default" of `/chrome`), which some session kinds
+  ignore ("a remote or Cowork session connects Chrome at start-up only with --chrome or with CLAUDE_CODE_ENABLE_CFC=1").
+- **Fixture probe (no login), SDK `query()` with `extraArgs: { 'mcp-config': <file>, chrome: null }`, scratch HOME and CLAUDE_CONFIG_DIR,
+  stub `security`:** `init.tools` had no Chrome tool and `init.mcp_servers` was `[]`, with and without `--chrome` (26 tools both times);
+  the turn ended "Not logged in". No manifest was written under the scratch HOME. Consistent with the scope gate above. **Live (P-A, 2026-11-12):** a
+  logged-in SDK (stream-json) session with `extraArgs: { chrome: null }` lists `claude-in-chrome` in `init.mcp_servers` with status `connected`
+  at `init`, 22 `mcp__claude-in-chrome__*` tools in `init.tools` (browser_batch, computer, file_upload, find, form_input, get_page_text,
+  gif_creator, javascript_tool, list_connected_browsers, navigate, read_console_messages, read_network_requests, read_page, resize_window,
+  select_browser, shortcuts_execute, shortcuts_list, switch_browser, tabs_close_mcp, tabs_context_mcp, tabs_create_mcp, upload_image), and
+  `mcpServerStatus()` after the first `result` says `connected` (both runs of account 1).
+- **Each start rewrites the native host** (function `Edt`, `setupClaudeInChrome`, runs whenever Chrome is on for a session): it writes the
+  wrapper `$CLAUDE_CONFIG_DIR/chrome/chrome-native-host` (`#!/bin/sh` ... `exec <cmd> --chrome-native-host`) and the manifest
+  `com.anthropic.claude_code_browser_extension.json` (`path` = that wrapper, origin `chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/`)
+  into the NativeMessagingHosts folder of every Chromium browser it knows (Chrome, Brave, Arc, Chromium, Edge), only when the content
+  differs. `<cmd>` (function `nye`): `~/.local/bin/claude` when the running binary lives in the native installer's versions folder, else
+  the running binary itself (`process.execPath`). So a Claunes session points the ONE global manifest at its account's wrapper and at the
+  bundled binary of the app it runs in; the last session to start wins. A first-time install may open `https://clau.de/chrome/reconnect`
+  in the browser. **Live (P-C, 2026-11-12):** after the runs, the wrapper of each account was `exec <worktree>/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude --chrome-native-host`
+  (before, `~/.local/bin/claude`): the bundled binary of the app that ran the session. The manifest of Chrome, Brave, Arc, Chromium and Edge kept
+  pointing at account 1's wrapper during the runs of account 1 and, after the run of account 2, all five pointed at account 2's wrapper:
+  the last `--chrome` start wins, confirmed.
+- **The bridge is per macOS user, not per account.** The native host listens on `/tmp/claude-mcp-browser-bridge-<user>/<pid>.sock`
+  (folder checked for mode 0700, owner, no symlink); a session's Chrome MCP client lists every `.sock` there. Which account's wrapper the
+  manifest names decides only which binary Chrome launches as the native host.
+- **Pairing did NOT refuse another account (live, P-D, 2026-11-12).** The binary holds refusal codes (`not_signed_in`, `account_mismatch`,
+  `org_mismatch`) and the CLI's help text says to be "logged into claude.ai with the same account as Claude Code", but a session on account 2
+  (another account and another email than the one the extension is signed in to) got `claude-in-chrome` `connected` at `init` and after the first
+  `result`, 22 tools, and its `tabs_context_mcp` call returned a result without an error (492 characters). The earlier reading, that only
+  sessions on the extension's account get working Chrome tools, is false in this run; the refusal codes were not hit. Why is unknown (the
+  extension may pair with any session of the same macOS user while it is signed in); do not state a pairing rule to the user (decision 616).
+- **Version gap.** The native host Chrome runs and the session's binary can differ (2.1.322 versus 2.1.318 here); nothing read shows a
+  version check, but the protocol is internal. **Live (P-B, 2026-11-12): worked in this run, not proven harmless.** `tabs_context_mcp` returned
+  a result without an error (375 and 536 characters). Caveat: after the first `--chrome` start the wrapper of the account ran the bundled binary
+  (P-C), so which binary served as the native host in the later runs is not isolated; a 2.1.318 session against a 2.1.322 native host was not
+  separated from a 2.1.318 session against a 2.1.318 host.
+- **Permissions.** The Chrome tools are MCP tools (`mcp__claude-in-chrome__*`); a session in `bypassPermissions` mode starts the Chrome
+  server with `CLAUDE_CHROME_PERMISSION_MODE=skip_all_permission_checks` (the extension's own per-site prompts are skipped). The CLI marks
+  them with an internal tool category `browser` for hosts; SDK 0.3.318 does not type it. **Live (P-D, 2026-11-12): a Chrome tool call
+  does NOT always reach `canUseTool` in `default` mode.** Of two runs of account 1, `canUseTool` was never called in run 1 (the tool still ran
+  and returned ok) and was called for `mcp__claude-in-chrome__tabs_context_mcp` in run 2: 1 of 2. Why is unknown (decision 617: M2 checks the
+  approval card in the installed app; a missing card there becomes a follow-up slice).
+- **Fixture probe of slice 63a (`scripts/probe-chrome.ts --fixture`, scratch HOME and CLAUDE_CONFIG_DIR, stub `security`, bundled CLI 2.1.318, 2026-11-11).**
+  Two `query()` runs with `extraArgs: { 'mcp-config': <file> }`, the second with `chrome: null` too: both `init.tools` had 23 tools (26 in the
+  first fixture run above; the count differs between runs, the rule does not), no `mcp__claude-in-chrome__*` tool and `init.mcp_servers` `[]`; both
+  turns ended without a login; no wrapper or manifest was written under the scratch HOME or account. This agrees with the scope gate above.
+  The live checks P-A to P-D are recorded in the bullets above (waldo, 2026-11-12, manual step M1).
+- **The model sees the `instructions` of an in-process MCP server (observed, session ef66ae60, Claunes 0.7.15, bundled CLI 2.1.318, 2026-11-12).** The
+  system prompt of a session has a section "MCP Server Instructions" with "## claunes-links" and the `INSTRUCTIONS` text of `src/main/sessionLinks/server.ts` word
+  for word. Slice 64 uses that channel, per launch, to tell a session without Chrome tools that Chrome is off and where to turn it on; `systemPrompt` stays unset. The CLI records the
+  system prompt per conversation (`snapshot`, `sdk.d.ts:2468-2489`), so a resumed conversation keeps the note it started with until it is compacted.
+- **M2 in the installed app (0.7.16, 2026-11-12, waldo).** Approval cards for Chrome tools, by permission mode: in **Ask** (`default`)
+  `mcp__claude-in-chrome__tabs_context_mcp`, the first call of a navigate task, raised a Claunes card ("Claude in Chrome action",
+  Allow once / Allow for this session / Deny), so it reaches `canUseTool`. `mcp__claude-in-chrome__list_connected_browsers` ran without a
+  card in Ask, Accept edits and Auto (three sessions, no saved allow rule in any settings file or the account's `.claude.json`): the CLI
+  lets that call through without asking. In **Auto** the CLI's classifier also let `tabs_context_mcp` through without a card. This settles
+  the open point of decision 617: no follow-up slice is needed; the 1-of-2 result of M1 matches a call the CLI does not ask about.

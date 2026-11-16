@@ -49,6 +49,10 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['telemetryEnabled'] !== 'boolean') throw new ProfileError('"telemetryEnabled" must be true or false.')
     out['telemetryEnabled'] = input['telemetryEnabled']
   }
+  if (input['chromeEnabled'] !== undefined) {
+    if (typeof input['chromeEnabled'] !== 'boolean') throw new ProfileError('"chromeEnabled" must be true or false.')
+    out['chromeEnabled'] = input['chromeEnabled']
+  }
   return out as Partial<NewProfile>
 }
 

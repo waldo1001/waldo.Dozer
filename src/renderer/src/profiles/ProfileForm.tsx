@@ -40,6 +40,7 @@ function initial(profile: Profile | undefined, accountIds: string[], prefill?: P
     sharedItems: profile.sharedItems,
     mcpServerNames: profile.mcpServerNames ?? [],
     telemetryEnabled: profile.telemetryEnabled,
+    chromeEnabled: profile.chromeEnabled ?? false,
     defaultModel: profile.defaultModel ?? '',
     defaultPermissionMode: profile.defaultPermissionMode
   }
@@ -149,6 +150,7 @@ export function ProfileForm({
       sharedItems: values.sharedItems,
       mcpServerNames: values.mcpServerNames,
       telemetryEnabled: values.telemetryEnabled,
+      chromeEnabled: values.chromeEnabled,
       defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
       defaultPermissionMode: values.defaultPermissionMode
     }
@@ -271,6 +273,14 @@ export function ProfileForm({
         <span>
           <span className="label inline">Export telemetry</span>
           <span className="hint block">Off passes a session-level override that stops the export of prompts and tool content configured in shared settings.</span>
+        </span>
+      </label>
+
+      <label className="field row">
+        <input type="checkbox" role="switch" checked={values.chromeEnabled} onChange={(e) => set('chromeEnabled', e.target.checked)} />
+        <span>
+          <span className="label inline">Claude in Chrome</span>
+          <span className="hint block">Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Takes effect when a session starts, and only in the app in /Applications.</span>
         </span>
       </label>
 
