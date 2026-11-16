@@ -398,3 +398,31 @@ Release 0.7.17 (`b288fb2`, notarized), installed in `/Applications`, run by wald
 - The ChatGPT app stays signed in throughout, on a different ChatGPT account than the one in Claunes; `~/.codex/auth.json` is present
   and unchanged (last modified 2026-11-11, before slice 66). Two Codex logins coexist, one per Codex home.
 - Open for a later spec: a Codex profile's row says "shares 6 of 6 items", the Claude setup count, which Codex does not use yet.
+
+## Probe results, setup mode (Go, 2026-11-16)
+
+`node out/probe/codex.cjs --live-setup <scratch>` (slice 71, bundle of `697605b`), run by waldo from Terminal on his ChatGPT Go login:
+X-0 to X-10 all PASS. All of these are [observed 0.169.0, Go].
+
+- X-1 **An MCP tool call asks through `mcpServer/elicitation/request` and an accept runs it.** Params: `message` `Allow the fx MCP server
+  to run tool "fx_echo"?`, `mode` `form`, `requestedSchema` `{"type":"object","properties":{}}`, `serverName` `fx`, `_meta` keys
+  `[codex_approval_kind, persist, tool_description, tool_name, tool_params, tool_params_display]`. The answer `{ action: 'accept',
+  content: {}, _meta: null }` ran the tool: `mcpToolCall` `status: completed`, result `hello`. (A `decline` fails the call, probe S-12.)
+- X-2 **Every call asks again.** A second call on the same thread raised one more elicitation; one accept does not cover later calls.
+  What `_meta.persist` offers (a way to remember an approval) was not shown and is [not verified].
+- X-3 `approvalPolicy: { granular: { ..., mcp_elicitations: false } }` changes nothing: the call still asked and ran after accept.
+- X-4 `skills/extraRoots/set { extraRoots: [<dir>] }` then `skills/list { cwds }`: response `{ data }`; entries carry `name`,
+  `description`, `path` (the `SKILL.md`), `scope` (`user` for an extra root), `enabled`, `pluginId`, some `interface` and
+  `shortDescription`. A Claude-format `SKILL.md` (with `allowed-tools`) is listed. 6 skills in all (the probe skill and Codex's own).
+- X-5, X-6 **A skill runs both ways:** as an input item `{ type: 'skill', name, path }` and as `$probe-skill` in the text; both replies
+  were the skill's code word.
+- X-7 `developerInstructions` and `config.project_doc_fallback_filenames: ['CLAUDE.md']` work together: `instructionSources` lists the
+  project `CLAUDE.md`, and the reply held both code words.
+- X-8 `developerInstructions` of 40 KiB: accepted, no warning, the code word at its end was used.
+- X-9 `mcpServerStatus/list { threadId }`: response `{ data, nextCursor }`; entry keys `[authStatus, httpOrigin, name, pluginId,
+  resourceTemplates, resources, runtimeStatus, serverCapabilities, serverInfo, toolListMeta, tools, toolsError]`; `fx`
+  `runtimeStatus: connected`, `authStatus: unsupported`, tools `[fx_echo]`. **A built-in server `codex_apps` (ChatGPT's connectors)
+  is listed in every thread next to the configured ones.**
+- X-10 **An HTTP MCP server works** as `config.mcp_servers.fxh = { url, http_headers }`: Codex sent `initialize`,
+  `notifications/initialized`, `tools/list`, `tools/call`, each with the header; the call asked one elicitation and returned `hi`;
+  status `connected`, `httpOrigin` set, `authStatus: unsupported`.

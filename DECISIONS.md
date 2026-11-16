@@ -1044,3 +1044,18 @@ Spec `docs/slices/72-copilot-session-probe.md`.
 | 763 | Model of the probe turns (slice 72, P6) | The account's default (no model named); S-7 switches once. | Probes what sessions will use by default. | waldo, 2026-11-16 |
 | 764 | Reruns (slice 72, P7) | `--only S-<n>,...`, as the Codex probe (decision 672). | A slip costs a few requests, not the whole run (decision 672). | waldo, 2026-11-16 |
 | 765 | Details proposed by the spec session, accepted with the release (slice 72, P8) | The prompts, answers and limits of B4; the output lines and file name; the moved login and logout; the keychain is not read in this mode (P3's certificate is checked through processes only); one part. | Exact texts and limits the probe needs. | waldo, 2026-11-16 |
+
+## Codex setup (slice 73; waldo, 2026-11-16)
+
+Spec `docs/slices/73-codex-setup.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 766 | MCP tool calls (slice 73, P1) | A card per call: Allow once, Deny, Stop. No "for the session" (remembering is not verified). | Probe X-1/X-2: every MCP call asks; remembering is not verified. | waldo, 2026-11-16 |
+| 767 | `codex_apps` (slice 73, P2) | Left on as Codex has it; its calls ask through the same card. | Probe X-9: built in; its calls ask like any other. | waldo, 2026-11-16 |
+| 768 | The `/` menu (slice 73, P3) | Every skill Codex reports, grouped `Your skills`, `Project skills`, `Codex skills`; a pick invokes the skill. | Decision 635; probe X-4 to X-6 verified listing and both invocations. | waldo, 2026-11-16 |
+| 769 | Instructions (slice 73, P4) | Both: the shared `~/.claude/CLAUDE.md` as `developerInstructions` (64 KiB cap with a notice) and the project `CLAUDE.md` via the fallback name. | Decision 628; probe X-7/X-8 verified both routes and 40 KiB. | waldo, 2026-11-16 |
+| 770 | Which items (slice 73, P5) | The profile's shared-items ticks and MCP checklist decide for Codex as for Claude; the account's servers always come. | One place controls both providers. | waldo, 2026-11-16 |
+| 771 | SSE and OAuth servers (slice 73, P6) | SSE left out with a notice; an OAuth server is passed on, with a login hint when Codex reports it needs one. | Codex has no SSE; an OAuth login is not in this spec. | waldo, 2026-11-16 |
+| 772 | Parts (slice 73, P7) | Two, in order: 73a main, 73b the window. | Each part fits one review. | waldo, 2026-11-16 |
+| 773 | Details proposed by the spec session (slice 73, P8) | Every literal text of B1-B6; a Codex chat gets the account's MCP servers only, no instructions, no skills, no menu (as a Claude chat); setup computed once per process; `$<name>` detection adds skill input items; skills listed after the first message; the `group` field. | Accepted by waldo at release. | waldo, 2026-11-16 |

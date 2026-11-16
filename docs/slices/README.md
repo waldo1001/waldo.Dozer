@@ -78,6 +78,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [70 Copilot accounts and login](70-copilot-accounts.md) | 69; released (decisions 725-735); second spec of the GitHub Copilot series (`docs/COPILOT-ROADMAP.md`); M1 real login by waldo after 70b | 70a then 70b: `src/main/copilot/{auth,connection,devFakeCopilot}.ts`, `src/renderer/src/accounts/{CopilotLoginSheet.tsx,copilotLogin.ts}`; see the spec's frontmatter for one-concern edits |
 | now | [72 Copilot session probe](72-copilot-session-probe.md) | 70; released (decisions 758-765); probe before the Copilot Sessions spec; M1 live run by waldo after landing | `scripts/probe-copilot-sessions.ts`, `tests/probeCopilotSessions.test.ts`; edits `scripts/probe-copilot.ts` |
 | now | [71 Codex setup probe](71-codex-setup-probe.md) | 68; released (decisions 754-757); probe before the Codex Setup spec (roadmap row 4); M1 live run by waldo after landing | `scripts/probe-codex-setup.ts`, `scripts/probe-codex-mcp-http-fixture.mjs`, `tests/probeCodexSetup.test.ts`; edits `scripts/probe-codex.ts` |
+| now | [73 Codex setup](73-codex-setup.md) | 71; released (decisions 766-773); fourth spec of the Codex series; M1 by waldo after 73b | 73a then 73b: `src/main/sessions/codex/{setup,skills,mcpTranslate}.ts`, `src/renderer/src/chat/codex/codexSkillsMenu.ts`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
