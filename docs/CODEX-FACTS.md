@@ -426,3 +426,15 @@ X-0 to X-10 all PASS. All of these are [observed 0.169.0, Go].
 - X-10 **An HTTP MCP server works** as `config.mcp_servers.fxh = { url, http_headers }`: Codex sent `initialize`,
   `notifications/initialized`, `tools/list`, `tools/call`, each with the header; the call asked one elicitation and returned `hi`;
   status `connected`, `httpOrigin` set, `authStatus: unsupported`.
+
+## Slice 73a notes (generated types of 0.169.0, 2026-11-16)
+
+From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME` (no login), [source 0.169.0]:
+
+- `skills/list` answers `{ data: Array<{ cwd, skills: Array<SkillMetadata>, errors }> }`; `SkillMetadata` is `{ name, description, shortDescription?, interface?,
+  dependencies?, path, scope: 'user' | 'repo' | 'system' | 'admin', enabled, pluginId }`. Params: `{ cwds?, forceReload? }`. `skills/extraRoots/set { extraRoots }`.
+- `mcpServer/startupStatus/updated` params are `{ threadId: string | null, name, status: 'starting' | 'ready' | 'failed' | 'cancelled', error: string | null,
+  failureReason: 'reauthenticationRequired' | null }`. Claunes shows its login notice when `failureReason` is `reauthenticationRequired`, or when a completed
+  `mcpToolCall` item's `error.message` names a login, for a server it configured itself (not `codex_apps`). [Not observed live: no OAuth server was tried.]
+- `UserInput` has the variants `text`, `image`, `localImage`, `audio`, `localAudio`, `skill { name, path }` and `mention { name, path }`.
+- The elicitation of an MCP call is answered by `{ action: 'accept' | 'decline' | 'cancel', content, _meta }` (X-1); Claunes never offers a remembered approval (X-2).

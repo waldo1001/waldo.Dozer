@@ -303,10 +303,10 @@ describe('live command output in the event log (decision 702)', () => {
 })
 
 describe('B9: Claude-only features never run for a Codex session', () => {
-  it('the / menu answers a note and starts no process', async () => {
+  it('the / menu answers a note before the first message and starts no process', async () => {
     const h = codexHarness()
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project' })
-    expect(await h.manager.commands(s.id, true)).toEqual({ state: 'ready', commands: [], note: 'The / menu for Codex sessions comes with a later update.' })
+    expect(await h.manager.commands(s.id, true)).toEqual({ state: 'ready', commands: [], note: 'Skills appear after the first message.' })
     expect(h.runs).toHaveLength(0)
   })
 

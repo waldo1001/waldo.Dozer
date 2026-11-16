@@ -993,15 +993,7 @@ describe('B5: server requests', () => {
     await r.runner.close()
   })
 
-  it('a connector elicitation is declined with a notice', async () => {
-    const r = rig({ script: { hold: true } })
-    await r.runner.send(text('x'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    const answered = r.first().fake.ask('mcpServer/elicitation/request', { threadId: 'thr-1', turnId: 'turn-1', serverName: 'fx', mode: 'form', message: 'ok?', requestedSchema: {}, _meta: null })
-    await expect(answered).resolves.toEqual({ action: 'decline', content: null, _meta: null })
-    expect(r.log.notices).toContainEqual({ level: 'info', text: 'Codex asked for input for a connector; connectors come with a later update.' })
-    await r.runner.close()
-  })
+  // Slice 73a (B4): an MCP elicitation is a card now; see tests/codexMcpApproval.test.ts (decision 689 narrowed).
 
   it('any other server request is a method-not-found error', async () => {
     const r = rig({ script: { hold: true } })

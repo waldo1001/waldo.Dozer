@@ -48,7 +48,8 @@ import { buildUserMessage, type BuiltMessage } from './attachments'
 import type { CodexHost } from './codex/host'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
-import { createCodexRunner, type CodexRunner } from './codex/runner'
+import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
+import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
@@ -216,6 +217,8 @@ interface LiveSession {
   codex: CodexRunner | null
   /** Slice 68b (B8.1): a Codex session read from the database whose conversation is still to be read from Codex (`codexHistory`). */
   codexHistoryPending?: boolean
+  /** Slice 73a (B5): `sessions:commands-changed` was sent once the Codex process listed its skills. */
+  codexSkillsAnnounced?: boolean
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -259,7 +262,6 @@ const INTERRUPT_TIMEOUT_MS = 3000
 /** Slice 68 (B9.3, B9.6): the texts of what a Codex session does not do (yet). */
 const COPILOT_MODELS_NOTE = 'Copilot models come with Copilot sessions.'
 const copilotModelList = (): ModelList => ({ models: [], source: 'fallback', note: COPILOT_MODELS_NOTE })
-const CODEX_COMMANDS_NOTE = 'The / menu for Codex sessions comes with a later update.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
 const CODEX_NO_ARCHIVE_RESUME = 'Resuming a Codex session from the archive comes with a later update.'
@@ -714,7 +716,7 @@ export class SessionManager {
   async commands(id: SessionId, opening: boolean): Promise<CommandList> {
     const live = this.require(id)
     if (this.isChat(live.summary)) return { state: 'ready', commands: [] } // P12: no `/` menu in a chat, and no list-only process either
-    if (this.isCodexLive(live)) return { state: 'ready', commands: [], note: CODEX_COMMANDS_NOTE } // slice 68 (B9.3)
+    if (this.isCodexLive(live)) return live.codex ? live.codex.skills() : { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE } // slice 73a (B5): the skills Codex reports
     const key = this.commandKey(live.summary)
     const catalog = this.commandCatalog
     if (live.run) {
@@ -1896,14 +1898,43 @@ export class SessionManager {
     if (!connect) throw new Error('Codex is not available.')
     const account = this.liveAccountOf(live.summary)
     if (!account) throw new Error('The account of this session no longer exists.')
-    live.codex = createCodexRunner({ host: this.codexHost(live), account, connect, version: this.deps.appVersion ?? '0.0.0', now: () => this.now() })
+    live.codex = createCodexRunner({ host: this.codexHost(live), account, connect, version: this.deps.appVersion ?? '0.0.0', now: () => this.now(), setup: () => this.codexSetupFor(live, account) })
     return live.codex
+  }
+
+  /**
+   * Slice 73a (B1): what a Codex process of this session starts with, read when the process starts: the profile's and the account's MCP servers,
+   * the shared `CLAUDE.md` and the skills folder, by the profile's ticks (P5). A chat gets the account's servers only (P8); a deleted profile
+   * counts as none.
+   */
+  private codexSetupFor(live: LiveSession, account: Account): CodexSetup {
+    const summary = live.summary
+    const chat = this.isChat(summary)
+    let profile: Profile | null = null
+    if (!chat) {
+      try {
+        profile = this.deps.getProfile(summary.profileId)
+      } catch (error) {
+        log('info', 'sessions', 'codex setup without its profile', { sessionId: summary.id, error: String(error) })
+      }
+    }
+    return codexSetup({
+      profile,
+      chat,
+      sourceDir: this.deps.setup.sourceDir,
+      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+    })
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the thread and sends it. A failure ends the turn, never throws. */
   private async sendToCodex(live: LiveSession, input: UserInput[]): Promise<void> {
     try {
       await this.codexRunner(live).send(input)
+      if (!live.codexSkillsAnnounced && !this.isChat(live.summary)) {
+        live.codexSkillsAnnounced = true
+        this.emitCommandsChanged(live.summary) // the menu can list the skills now
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       log('warn', 'sessions', 'codex send failed', { sessionId: live.summary.id, error: message })

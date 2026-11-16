@@ -23,6 +23,13 @@ export function codexDecision(answer: PermissionAnswer): CodexDecision {
   }
 }
 
+/** Slice 73a, B4.2 (P1): the answer of an MCP call card, back to Codex (CODEX-FACTS X-1). Allow once accepts, Stop cancels, anything else declines; never a session grant. */
+export function elicitationAnswer(answer: PermissionAnswer): { action: 'accept' | 'decline' | 'cancel'; content: Record<string, never> | null; _meta: null } {
+  if (answer.kind === 'allow_once') return { action: 'accept', content: {}, _meta: null }
+  if (answer.kind === 'stop') return { action: 'cancel', content: null, _meta: null }
+  return { action: 'decline', content: null, _meta: null }
+}
+
 /** B5.3: the question card's input (`AskUserQuestion`), with the Codex ids kept beside it in order. */
 export function questionInput(params: ToolRequestUserInputParams): Record<string, unknown> {
   return {
@@ -110,9 +117,26 @@ export function createServerRequestHandler(ctx: ServerRequestContext): (method: 
       case 'item/permissions/requestApproval':
         host.notice('info', `Codex asked for more access (${accessWords(p['permissions'])}); Claunes declines this in Codex sessions.`)
         return { permissions: {}, scope: 'turn' }
-      case 'mcpServer/elicitation/request':
-        host.notice('info', 'Codex asked for input for a connector; connectors come with a later update.')
-        return { action: 'decline', content: null, _meta: null }
+      case 'mcpServer/elicitation/request': {
+        // Slice 73a, B4.1: every MCP tool call asks (CODEX-FACTS X-1, X-2), in a session and in a chat. Missing `_meta` fields are null.
+        const meta = isObject(p['_meta']) ? p['_meta'] : {}
+        const orNull = (value: unknown): unknown => (value === undefined ? null : value)
+        const epoch = ctx.epoch()
+        const answer = await host.requestPermission({
+          toolName: 'CodexMcpCall',
+          input: {
+            server: typeof p['serverName'] === 'string' ? p['serverName'] : null,
+            tool: orNull(meta['tool_name']),
+            params: orNull(meta['tool_params_display'] ?? meta['tool_params']),
+            description: orNull(meta['tool_description']),
+            message: typeof p['message'] === 'string' ? p['message'] : null
+          },
+          hasSuggestions: false,
+          blockedPath: null,
+          decisionReason: null
+        })
+        return elicitationAnswer(ctx.epoch() !== epoch ? { kind: 'stop' } : answer)
+      }
       default:
         log('warn', 'codex', 'server request not handled', { method })
         throw new RpcError(-32601, `Claunes does not handle ${method}.`)

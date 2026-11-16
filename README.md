@@ -525,6 +525,8 @@ Session probe (slice 67, waldo runs it once from a normal Terminal): `S=$(mktemp
 
 Setup probe (slice 71, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-setup "$S"` (ten checks X-1 to X-10 on MCP elicitations, granular approvals, skills, instructions and an HTTP MCP server; `--only X-1,X-10` reruns single checks; output in `$S/probe-codex-setup.txt`).
 
+Codex sessions get your MCP servers, CLAUDE.md and skills (slice 73a, the window follows in 73b): the profile's ticked servers and the account's servers (stdio and HTTP; SSE is left out with a notice) go into `thread/start`, the shared `CLAUDE.md` becomes the developer instructions (cut at 64 KiB with a notice), the project's `CLAUDE.md` is read where there is no `AGENTS.md`, and `~/.claude/skills` is a skill root; every MCP tool call shows a card.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and

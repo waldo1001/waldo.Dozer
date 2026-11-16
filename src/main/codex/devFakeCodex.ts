@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
 import { log } from '../platform/log'
@@ -14,6 +14,10 @@ import type { CodexConnection } from './connection'
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
  * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ *
+ * Slice 73a: it records what a session handed it (the `config` and `developerInstructions` of `thread/start` and `thread/resume`, the extra skill roots,
+ * the skill inputs of a turn) in `<CLAUNES_HOME>/fake-codex/setup-<account id>.json` for the smoke, answers `skills/list` from the extra roots (every
+ * `<root>/<name>/SKILL.md`, plus one Codex system skill), and a message with `mcp-call` asks one `mcpServer/elicitation/request` for the tool `fx_echo`.
  *
  * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
@@ -59,7 +63,43 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
     }
   }
 
+  /** Slice 73a: what the sessions of an account handed the fake, for the smoke to read. Written after every change; never under the account's config dir. */
+  const handed: Record<string, { config: unknown; developerInstructions: unknown; extraRoots: string[]; skillInputs: unknown[]; starts: number }> = {}
+  function handedOf(account: Account): (typeof handed)[string] {
+    return (handed[account.id] ??= { config: null, developerInstructions: null, extraRoots: [], skillInputs: [], starts: 0 })
+  }
+  function saveHanded(account: Account): void {
+    try {
+      const file = join(claunesHome(options.env), 'fake-codex', `setup-${account.id}.json`)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify(handedOf(account)))
+    } catch {
+      // the smoke reads less; the fake still answers
+    }
+  }
+  /** `skills/list` of the fake: the skills under the extra roots (a folder with a `SKILL.md`), then one system skill. */
+  function fakeSkills(account: Account, cwd: string, roots: string[]): Record<string, unknown> {
+    const skills: Array<Record<string, unknown>> = []
+    for (const root of roots) {
+      let names: string[] = []
+      try {
+        names = readdirSync(root).sort()
+      } catch {
+        names = []
+      }
+      for (const name of names) {
+        const path = join(root, name, 'SKILL.md')
+        if (!existsSync(path)) continue
+        const description = /^description:\s*(.+)$/m.exec(readFileSync(path, 'utf8'))?.[1] ?? ''
+        skills.push({ name, description, path, scope: 'user', enabled: true, pluginId: null })
+      }
+    }
+    skills.push({ name: 'fake-system-skill', description: 'A skill of Codex itself', path: join(account.configDir, 'skills', '.system', 'fake-system-skill', 'SKILL.md'), scope: 'system', enabled: true, pluginId: null })
+    return { data: [{ cwd, skills, errors: [] }] }
+  }
+
   function connect(account: Account): CodexConnection {
+    let extraRoots: string[] = [] // extra roots live with the process (this connection)
     const lineListeners: Array<(line: string) => void> = []
     const closeListeners: Array<(reason: string) => void> = []
     let closed = false
@@ -184,6 +224,20 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         if (turn.cancelled) return
         emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: { ...search, query: 'latest node lts' } } })
       }
+      if (text.includes('mcp-call')) {
+        // Slice 73a: an MCP tool call asks first (CODEX-FACTS X-1); accept runs it, decline fails it, cancel ends the turn.
+        const answer = (await askClient(turn, 'mcpServer/elicitation/request', {
+          serverName: 'fx', mode: 'form', message: 'Allow the fx MCP server to run tool "fx_echo"?', requestedSchema: { type: 'object', properties: {} },
+          _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session', 'always'], tool_name: 'fx_echo', tool_description: 'Echo a word', tool_params: { word: 'hi' }, tool_params_display: [{ name: 'word', value: 'hi' }] }
+        })) as { action?: string } | null
+        if (turn.cancelled || answer === null || answer.action === 'cancel') return complete(turn, 'interrupted')
+        const ran = answer.action === 'accept'
+        const item = { type: 'mcpToolCall', id: `${turn.id}-mcp`, server: 'fx', tool: 'fx_echo', status: 'inProgress', arguments: { word: 'hi' }, appContext: null, result: null, error: null }
+        emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
+        const done = { ...item, status: ran ? 'completed' : 'failed', result: ran ? { content: [{ type: 'text', text: 'hello' }] } : null, error: ran ? null : { message: 'user cancelled MCP tool call' } }
+        emit({ method: 'item/completed', params: { ...at, completedAtMs: 2, item: done } })
+        turn.record.items.push({ ...done, completedAtMs: Date.now() })
+      }
       if (text.includes('approve-command')) {
         const answer = (await askClient(turn, 'item/commandExecution/requestApproval', {
           kind: 'command', itemId: `${turn.id}-cmd`, environmentId: null, command: 'echo fake', cwd: '/', reason: 'May I run echo fake?'
@@ -218,15 +272,27 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       return items.filter((i) => i['type'] === 'userMessage' || i === lastAgent)
     }
 
+    /** `thread/start` and `thread/resume`: what the session handed over, as the smoke reads it back. */
+    const noteStart = (params: unknown): void => {
+      const given = (params ?? {}) as { config?: unknown; developerInstructions?: unknown }
+      const record = handedOf(account)
+      record.config = given.config ?? null
+      record.developerInstructions = given.developerInstructions ?? null
+      record.starts += 1
+      saveHanded(account)
+    }
+
     const answer = (id: number, method: string, params: unknown): void => {
       switch (method) {
         case 'thread/start': {
           // A new id each time: the memory of the threads outlives the app, so a counter would meet an old thread after a restart.
           const threadId = `fake-thread-${randomUUID().slice(0, 8)}`
+          noteStart(params)
           return void setTimeout(() => emit({ id, result: { thread: { id: threadId }, model: 'fake-codex-model', modelProvider: 'openai', reasoningEffort: null } }), startMs)
         }
         case 'thread/resume': {
           const threadId = (params as { threadId?: string } | null)?.threadId ?? 'fake-thread-0'
+          noteStart(params)
           const page = (params as { initialTurnsPage?: { limit?: number; itemsView?: string } | null } | null)?.initialTurnsPage
           const turns = threadsOf(account)[threadId] ?? []
           const limit = typeof page?.limit === 'number' ? page.limit : 30
@@ -234,9 +300,25 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
           const initialTurnsPage = page ? { data: newestFirst.slice(0, limit).map((t) => ({ ...fakeTurn(t.id, t.status, 12), items: page.itemsView === 'full' ? t.items : summaryItems(t.items) })), nextCursor: newestFirst.length > limit ? 'older' : null } : null
           return emit({ id, result: { thread: { id: threadId }, model: 'fake-codex-model', reasoningEffort: null, collaborationMode: null, initialTurnsPage } })
         }
+        case 'skills/extraRoots/set': {
+          const roots = (params as { extraRoots?: unknown } | null)?.extraRoots
+          extraRoots = Array.isArray(roots) ? roots.filter((r): r is string => typeof r === 'string') : []
+          handedOf(account).extraRoots = extraRoots
+          saveHanded(account)
+          return emit({ id, result: {} })
+        }
+        case 'skills/list': {
+          const cwd = (params as { cwds?: string[] } | null)?.cwds?.[0] ?? '/'
+          return emit({ id, result: fakeSkills(account, cwd, extraRoots) })
+        }
         case 'turn/start': {
           const threadId = (params as { threadId?: string } | null)?.threadId ?? ''
           const userText = inputText(params)
+          const skillItems = ((params as { input?: unknown[] } | null)?.input ?? []).filter((i) => (i as { type?: string }).type === 'skill')
+          if (skillItems.length > 0) {
+            handedOf(account).skillInputs.push(...skillItems)
+            saveHanded(account)
+          }
           const turnId = `fake-turn-${randomUUID().slice(0, 8)}`
           const record: FakeThreadTurn = { id: turnId, status: 'inProgress', items: [{ type: 'userMessage', id: `${turnId}-user`, content: [{ type: 'text', text: userText, text_elements: [] }], completedAtMs: Date.now() }] }
           const turns = (threadsOf(account)[threadId] ??= [])

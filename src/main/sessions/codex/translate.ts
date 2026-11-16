@@ -5,7 +5,7 @@ import type { ChatEvent } from '../../../shared/contracts'
  * written by hand from the generated types of 0.169.0 (`codex app-server generate-ts --experimental`, P21); no generated file is committed.
  */
 
-export type UserInput = { type: 'text'; text: string; text_elements: unknown[] } | { type: 'localImage'; path: string }
+export type UserInput = { type: 'text'; text: string; text_elements: unknown[] } | { type: 'localImage'; path: string } | { type: 'skill'; name: string; path: string } // slice 73a (B5.3): a skill picked with `$name`
 
 export type SandboxPolicy =
   | { type: 'readOnly'; networkAccess: boolean }

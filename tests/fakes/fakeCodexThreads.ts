@@ -40,11 +40,19 @@ export interface ThreadScript {
   listHang: boolean
   /** `turn/interrupt` answers an RPC error (the turn still ends). */
   interruptError: boolean
+  /** Slice 73a: what `skills/list` answers (`{ data: [{ cwd, skills, errors }] }`); default no skills. */
+  skills: unknown
+  /** Slice 73a: when set, `skills/extraRoots/set` answers an RPC error with this message. */
+  extraRootsError: string | null
 }
 
 export interface ThreadsHandle {
   /** The params of every `turn/start`, in order. */
   turnStarts: Array<Record<string, unknown>>
+  /** Slice 73a: the params of every `skills/extraRoots/set` and `skills/list`; `failSkillsList()` makes the next `skills/list` an RPC error. */
+  extraRoots: Array<Record<string, unknown>>
+  skillLists: Array<Record<string, unknown>>
+  failSkillsList(): void
   /** The params of every `thread/start`, `thread/resume`, `turn/steer`, `turn/interrupt`. */
   threadStarts: Array<Record<string, unknown>>
   threadResumes: Array<Record<string, unknown>>
@@ -83,10 +91,15 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
     listError: false,
     listHang: false,
     interruptError: false,
+    skills: { data: [] },
+    extraRootsError: null,
     ...script
   }
   const handle: ThreadsHandle = {
     turnStarts: [],
+    extraRoots: [],
+    skillLists: [],
+    failSkillsList: () => void (skillsListFails = true),
     threadStarts: [],
     threadResumes: [],
     steers: [],
@@ -120,6 +133,7 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
       })
   }
 
+  let skillsListFails = false
   let turnCount = 0
   let active: string | null = null
   const textOf = (input: unknown): string => {
@@ -228,6 +242,20 @@ export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {
   fake.on('thread/backgroundTerminals/clean', () => {
     handle.terminalCalls.push('clean')
     return {}
+  })
+  // Slice 73a: skills (CODEX-FACTS X-4).
+  fake.on('skills/extraRoots/set', (params) => {
+    handle.extraRoots.push(params as Record<string, unknown>)
+    if (config.extraRootsError !== null) throw new RpcError(-32603, config.extraRootsError)
+    return {}
+  })
+  fake.on('skills/list', (params) => {
+    handle.skillLists.push(params as Record<string, unknown>)
+    if (skillsListFails) {
+      skillsListFails = false
+      throw new RpcError(-32603, 'skills list failed')
+    }
+    return config.skills
   })
   fake.on('model/list', () => ({
     data: [

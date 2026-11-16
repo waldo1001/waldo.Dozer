@@ -796,6 +796,8 @@ export interface CommandRow {
   argumentHint: string
   builtin: boolean
   aliases: string[]
+  /** Slice 73 (add-only): a Codex skill's group ('Your skills' | 'Project skills' | 'Codex skills'); the menu groups by it when set. */
+  group?: string
 }
 export type CommandListState = 'ready' | 'loading' | 'failed'
 export interface CommandList {
