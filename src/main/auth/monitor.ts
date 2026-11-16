@@ -14,6 +14,8 @@ export interface AuthMonitorOptions {
   /** The profile store writes the auth fields back to the account. */
   persist: (accountId: AccountId, fields: AuthFieldsToPersist) => void
   interval?: number
+  /** Slice 66, P1: the interval pass checks only the accounts for which this is true (default: every account). The pass at start checks all. */
+  timed?: (account: Account) => boolean
   onError?: (accountId: AccountId, error: unknown) => void
 }
 
@@ -71,7 +73,11 @@ export function startAuthMonitor(options: AuthMonitorOptions): AuthMonitor {
     await Promise.all(live().map(checkOne))
   }
   void checkAll()
-  const timer = setInterval(() => void checkAll(), options.interval ?? AUTH_CHECK_INTERVAL_MS)
+  const checkTimed = async (): Promise<void> => {
+    const timed = options.timed ?? (() => true)
+    await Promise.all(live().filter(timed).map(checkOne))
+  }
+  const timer = setInterval(() => void checkTimed(), options.interval ?? AUTH_CHECK_INTERVAL_MS)
   timer.unref?.()
 
   return {

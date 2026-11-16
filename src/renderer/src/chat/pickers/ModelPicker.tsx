@@ -11,11 +11,13 @@ interface Props {
   style?: 'compact' | 'default'
   disabled?: boolean
   id?: string
+  /** Slice 68c: the hint of the Default entry; a Codex menu says Codex's own default. */
+  defaultHint?: string
 }
 
 /** A menu of the models. The first entry, Default, is `null`. A note says when the list is the static one. */
-export function ModelPicker({ list, value, onChange, style = 'compact', disabled = false, id }: Props): React.JSX.Element {
-  const options = modelOptions(list, value)
+export function ModelPicker({ list, value, onChange, style = 'compact', disabled = false, id, defaultHint }: Props): React.JSX.Element {
+  const options = modelOptions(list, value, defaultHint)
   const selected = selectedModelValue(list, value)
   const select = (
     <select

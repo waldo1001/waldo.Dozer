@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { paramsForMode } from '../src/main/sessions/codex/threadParams'
+import { translateItem, translateNotification, type CodexItem } from '../src/main/sessions/codex/translate'
+
+// Slice 68a, B3.1 and B11: pure functions, no process.
+const AT = '2026-11-14T10:00:00.000Z'
+const ctx = { model: 'm1' as string | null, at: AT }
+const now = (): Date => new Date(AT)
+
+describe('translateNotification', () => {
+  it('an agent message delta is a text delta of that item', () => {
+    expect(translateNotification('item/agentMessage/delta', { threadId: 't', turnId: 'u', itemId: 'i1', delta: 'Hi' }, { model: null, now })).toEqual([
+      { type: 'text_delta', messageId: 'i1', blockIndex: 0, text: 'Hi' }
+    ])
+  })
+
+  it('plan and reasoning deltas are text and thinking deltas', () => {
+    expect(translateNotification('item/plan/delta', { threadId: 't', turnId: 'u', itemId: 'p1', delta: 'Step' }, { model: null, now })).toEqual([{ type: 'text_delta', messageId: 'p1', blockIndex: 0, text: 'Step' }])
+    expect(translateNotification('item/reasoning/summaryTextDelta', { threadId: 't', turnId: 'u', itemId: 'r1', delta: 'Hmm', summaryIndex: 0 }, { model: null, now })).toEqual([
+      { type: 'thinking_delta', messageId: 'r1', blockIndex: 0, text: 'Hmm' }
+    ])
+  })
+
+  it('item/started and item/completed go through translateItem with the time of now()', () => {
+    const events = translateNotification('item/completed', { threadId: 't', turnId: 'u', completedAtMs: 1, item: { type: 'agentMessage', id: 'a1', text: 'Done' } }, { model: 'm1', now })
+    expect(events).toEqual([{ type: 'assistant_message', messageId: 'a1', blocks: [{ type: 'text', text: 'Done' }], model: 'm1', at: AT }])
+  })
+
+  it('the output of a running command is a tool output delta of that item', () => {
+    expect(translateNotification('item/commandExecution/outputDelta', { threadId: 't', turnId: 'u', itemId: 'c1', delta: '1\n' }, { model: null, now })).toEqual([
+      { type: 'tool_output_delta', toolUseId: 'c1', text: '1\n', at: AT }
+    ])
+    expect(translateNotification('item/commandExecution/outputDelta', { threadId: 't', turnId: 'u', itemId: 'c1', delta: '' }, { model: null, now })).toEqual([])
+  })
+
+  it('everything that is not shown gives nothing', () => {
+    for (const method of ['turn/plan/updated', 'turn/diff/updated', 'thread/tokenUsage/updated', 'account/rateLimits/updated', 'mcpServer/startupStatus/updated', 'turn/moderationMetadata', 'warning', 'thread/started', 'nonsense']) {
+      expect(translateNotification(method, {}, { model: null, now })).toEqual([])
+    }
+  })
+})
+
+describe('translateItem', () => {
+  it('a finished command is a tool result, an error when the exit code is not 0', () => {
+    const item = { type: 'commandExecution', id: 'c1', command: 'ls', status: 'completed', exitCode: 1, aggregatedOutput: 'x' } as CodexItem
+    expect(translateItem(item, 'completed', ctx)).toEqual([{ type: 'tool_result', toolUseId: 'c1', content: 'x', isError: true, at: AT }])
+    expect(translateItem({ ...item, exitCode: 0 } as CodexItem, 'completed', ctx)).toMatchObject([{ isError: false }])
+    expect(translateItem({ ...item, exitCode: null, status: 'failed' } as CodexItem, 'completed', ctx)).toMatchObject([{ isError: true }])
+  })
+
+  it('a command output is cut to 20,000 characters', () => {
+    const item = { type: 'commandExecution', id: 'c1', command: 'ls', status: 'completed', exitCode: 0, aggregatedOutput: 'y'.repeat(30_000) } as CodexItem
+    const [event] = translateItem(item, 'completed', ctx)
+    expect(event).toMatchObject({ type: 'tool_result' })
+    expect((event as { content: string }).content).toHaveLength(20_000)
+  })
+
+  it('a started command is a Bash tool use', () => {
+    expect(translateItem({ type: 'commandExecution', id: 'c1', command: 'ls -la', status: 'inProgress' } as CodexItem, 'started', ctx)).toEqual([
+      { type: 'assistant_message', messageId: 'c1', blocks: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'ls -la' } }], model: 'm1', at: AT }
+    ])
+  })
+
+  it('file changes: a tool use with the paths and kinds, a tool result with a line per file and the status', () => {
+    const changes = [
+      { path: '/p/a.txt', kind: { type: 'add' }, diff: '+x' },
+      { path: '/p/b.txt', kind: { type: 'update', move_path: null }, diff: '-a\n+b' }
+    ]
+    const started = translateItem({ type: 'fileChange', id: 'f1', changes, status: 'inProgress' } as CodexItem, 'started', ctx)
+    expect(started).toMatchObject([{ type: 'assistant_message', blocks: [{ type: 'tool_use', id: 'f1', name: 'CodexFileChange', input: { changes: [{ path: '/p/a.txt', kind: 'add' }, { path: '/p/b.txt', kind: 'update' }] } }] }])
+    expect(translateItem({ type: 'fileChange', id: 'f1', changes, status: 'completed' } as CodexItem, 'completed', ctx)).toEqual([
+      { type: 'tool_result', toolUseId: 'f1', content: 'add /p/a.txt\nupdate /p/b.txt\n(completed)', isError: false, at: AT }
+    ])
+    expect(translateItem({ type: 'fileChange', id: 'f1', changes, status: 'failed' } as CodexItem, 'completed', ctx)).toMatchObject([{ isError: true }])
+  })
+
+  it('web search and MCP tool calls', () => {
+    expect(translateItem({ type: 'webSearch', id: 'w1', query: 'claunes' } as CodexItem, 'started', ctx)).toMatchObject([{ blocks: [{ type: 'tool_use', id: 'w1', name: 'WebSearch', input: { query: 'claunes' } }] }])
+    // At completion the card is announced again with the query (the runner drops it when the search started with its query), then the result.
+    expect(translateItem({ type: 'webSearch', id: 'w1', query: 'claunes' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'assistant_message' }, { type: 'tool_result', toolUseId: 'w1', content: 'claunes', isError: false }])
+    expect(translateItem({ type: 'mcpToolCall', id: 'm1', server: 'fx', tool: 'fx_echo', status: 'inProgress' } as CodexItem, 'started', ctx)).toMatchObject([{ blocks: [{ type: 'tool_use', name: 'CodexMcpCall', input: { server: 'fx', tool: 'fx_echo' } }] }])
+    expect(translateItem({ type: 'mcpToolCall', id: 'm1', server: 'fx', tool: 'fx_echo', status: 'failed' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'tool_result', toolUseId: 'm1', isError: true }])
+  })
+
+  it('a web search card appears with the first query Codex has: nothing while it is empty, the query at completion', () => {
+    expect(translateItem({ type: 'webSearch', id: 'w2', query: '' } as CodexItem, 'started', ctx)).toEqual([])
+    expect(translateItem({ type: 'webSearch', id: 'w2', query: 'latest node lts' } as CodexItem, 'completed', ctx)).toMatchObject([
+      { type: 'assistant_message', messageId: 'w2', blocks: [{ type: 'tool_use', id: 'w2', name: 'WebSearch', input: { query: 'latest node lts' } }] },
+      { type: 'tool_result', toolUseId: 'w2', content: 'latest node lts', isError: false }
+    ])
+  })
+
+  it('reasoning: the summary as a thinking block, nothing when it is empty', () => {
+    expect(translateItem({ type: 'reasoning', id: 'r1', summary: ['a', 'b'], content: [] } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'assistant_message', messageId: 'r1', blocks: [{ type: 'thinking', text: 'a\nb' }] }])
+    expect(translateItem({ type: 'reasoning', id: 'r1', summary: [], content: [] } as CodexItem, 'completed', ctx)).toEqual([])
+  })
+
+  it('a plan item is text', () => {
+    expect(translateItem({ type: 'plan', id: 'p1', text: '1. Do it' } as CodexItem, 'completed', ctx)).toMatchObject([{ type: 'assistant_message', messageId: 'p1', blocks: [{ type: 'text', text: '1. Do it' }] }])
+  })
+
+  it('an imageGeneration item is a notice, a userMessage item gives nothing', () => {
+    expect(translateItem({ type: 'imageGeneration', id: 'g1' } as CodexItem, 'completed', ctx)).toEqual([
+      { type: 'notice', level: 'info', text: 'Codex made a picture. Pictures are shown with a later update.', at: AT }
+    ])
+    expect(translateItem({ type: 'userMessage', id: 'u1', content: [] } as CodexItem, 'completed', ctx)).toEqual([])
+    expect(translateItem({ type: 'userMessage', id: 'u1', content: [] } as CodexItem, 'started', ctx)).toEqual([])
+    expect(translateItem({ type: 'contextCompaction', id: 'k1' } as CodexItem, 'completed', ctx)).toEqual([{ type: 'notice', level: 'info', text: 'Codex compacted the conversation.', at: AT }])
+  })
+})
+
+describe('paramsForMode', () => {
+  it('commands never get the network, in any mode', () => {
+    for (const mode of ['workspace', 'readOnly', 'plan', 'chat'] as const) {
+      const { sandboxPolicy } = paramsForMode(mode, 'm', null)
+      expect(sandboxPolicy).toMatchObject({ networkAccess: false })
+    }
+    expect(paramsForMode('workspace', 'm', null).sandboxPolicy).toEqual({ type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false })
+    expect(paramsForMode('readOnly', 'm', null).sandboxPolicy).toEqual({ type: 'readOnly', networkAccess: false })
+  })
+
+  it('plan is a collaboration mode with the model and effort in its settings', () => {
+    expect(paramsForMode('plan', 'm', 'low').collaborationMode).toEqual({ mode: 'plan', settings: { model: 'm', reasoning_effort: 'low', developer_instructions: null } })
+    expect(paramsForMode('workspace', 'm', null).collaborationMode).toEqual({ mode: 'default', settings: { model: 'm', reasoning_effort: null, developer_instructions: null } })
+    expect(paramsForMode('plan', 'm', null).sandboxPolicy).toEqual({ type: 'readOnly', networkAccess: false })
+  })
+
+  it('only a chat never asks; every other mode asks on request', () => {
+    expect(paramsForMode('chat', 'm', null).approvalPolicy).toBe('never')
+    for (const mode of ['workspace', 'readOnly', 'plan'] as const) expect(paramsForMode(mode, 'm', null).approvalPolicy).toBe('on-request')
+  })
+})

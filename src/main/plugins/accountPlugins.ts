@@ -3,7 +3,9 @@ import { join, sep } from 'node:path'
 import type { AccountPlugin, AvailablePlugin, PluginInstallResult, PluginOptionField, Account } from '../../shared/contracts'
 import type { CliRunner } from '../platform/cli'
 import { log } from '../platform/log'
+import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { buildSessionEnv } from '../profiles/env'
+import { ProfileError } from '../profiles/store'
 import { PLUGIN_ID, readJsonFile } from '../setups/options'
 
 /**
@@ -156,6 +158,10 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
   }
 
   async function envOf(account: Account): Promise<Record<string, string>> {
+    // Slice 66, B7.4: no plugin command ever runs `claude` on a Codex home.
+    if (isCodexAccount(account)) throw new ProfileError('Plugins are not available for Codex accounts.')
+    // Slice 70, B7.4: nor on a Copilot home.
+    if (isCopilotAccount(account)) throw new ProfileError('Plugins are not available for Copilot accounts.')
     let loginShellPath: string | undefined
     try {
       loginShellPath = await deps.loginShellPath?.()
@@ -294,9 +300,20 @@ export function createAccountPlugins(deps: AccountPluginsDeps): AccountPluginsSe
     return fields
   }
 
+  /** Slice 70, B7.4: the two readers refuse a Copilot account too, so no caller shows plugins of a Copilot home. */
+  const refuseCopilot = (account: Account): void => {
+    if (isCopilotAccount(account)) throw new ProfileError('Plugins are not available for Copilot accounts.')
+  }
+
   return {
-    plugins,
-    marketplaces,
+    plugins: (account) => {
+      refuseCopilot(account)
+      return plugins(account)
+    },
+    marketplaces: (account) => {
+      refuseCopilot(account)
+      return marketplaces(account)
+    },
 
     async addMarketplace(account, input) {
       const source = parseMarketplaceSource(input)

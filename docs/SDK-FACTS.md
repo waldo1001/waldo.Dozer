@@ -799,3 +799,17 @@ in the bullets below and in the last one.
   card in Ask, Accept edits and Auto (three sessions, no saved allow rule in any settings file or the account's `.claude.json`): the CLI
   lets that call through without asking. In **Auto** the CLI's classifier also let `tabs_context_mcp` through without a card. This settles
   the open point of decision 617: no follow-up slice is needed; the 1-of-2 result of M1 matches a call the CLI does not ask about.
+
+## A config dir under /dev/null (slice 68 follow-up, decision 697)
+
+[observed 2.1.318] Probe by the session, bundled `claude` 2.1.318, a temp `HOME`, no login; whether the keychain was read was not checked: with
+`CLAUDE_CONFIG_DIR=/dev/null/claunes-codex-terminal`, `claude --version` and `claude mcp list` both exit 0 ("No MCP servers configured" for the
+second). Nothing appeared in the temp `HOME`: no `$HOME/.claude` and no `.claude.json` was created. With a normal temp config dir the same command
+writes `.claude.json` there. An interactive `claude` and a login were not probed (decision 114). A Codex session's terminal sets this value so that
+a `claude` typed or scripted there has no real config dir to use.
+
+## Stop and a running Bash command in a Claude session (slice 68 follow-up, decision 703)
+
+- [observed 2026-11-15, waldo, Claunes 0.8.1, Claude Code] A Claude session's Stop (the SDK `interrupt()`) ends its running foreground Bash command (the
+  count file stopped at 6). A `run_in_background` command started by Claude did not outlive the session's Done (waldo's background count test). Nothing
+  changes for Claude sessions.

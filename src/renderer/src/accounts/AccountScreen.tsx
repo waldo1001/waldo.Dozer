@@ -12,6 +12,9 @@ import { RenameAccountSheet } from './AccountSheets'
 import { ExtensionsCard } from './ExtensionsCard'
 import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
+import { accountCards, accountSubtitle, folderCard } from './provider'
+import { ProviderTag } from './ProviderTag'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 
 const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
 
@@ -116,6 +119,24 @@ function DeleteSection({ account }: { account: Account }): React.JSX.Element {
   )
 }
 
+function FolderCard({ account }: { account: Account }): React.JSX.Element {
+  const { label, note } = folderCard(account)
+  return (
+    <section className="card" aria-label="Where it lives">
+      <div className="card-head">
+        <h3>Folder</h3>
+      </div>
+      <dl className="facts">
+        <dt>{label}</dt>
+        <dd>
+          <code>{tilde(account.configDir)}</code>
+        </dd>
+      </dl>
+      <p className="muted small">{note}</p>
+    </section>
+  )
+}
+
 export function AccountScreen({ accountId }: { accountId: string }): React.JSX.Element {
   const { state, accountById, checkNow, refresh, openLogin } = useShell()
   const account = accountById(accountId)
@@ -139,9 +160,11 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
   }
 
   // The live status may have been missed while the window was loading; ask once when an account is opened.
+  // A Codex or Copilot account is never checked on a timer (P1, P8), so opening its screen always asks (B11.4, slice 70b B11.3).
+  const codex = isCodexAccount(account) || isCopilotAccount(account)
   useEffect(() => {
     setError(null)
-    if (!hasStatus) void check()
+    if (codex || !hasStatus) void check()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId])
 
@@ -178,8 +201,11 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
     <div className="screen">
       <header className="screen-head">
         <div className="screen-title">
-          <h1>{account.label}</h1>
-          <p className="muted">Account · one Claude login, shared by the profiles that use it</p>
+          <h1>
+            {account.label}
+            <ProviderTag account={account} />
+          </h1>
+          <p className="muted">{accountSubtitle(account)}</p>
         </div>
         <button className="button" onClick={() => setRenaming(true)}>
           Rename
@@ -200,32 +226,34 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
         </section>
       ) : null}
 
-      <AccountCard
-        account={live}
-        status={status}
-        checking={checking}
-        error={error}
-        onLogin={() => openLogin(account.id)}
-        onLogout={() => void logout()}
-        onCheck={() => void check()}
-        loggingOut={loggingOut}
-      />
-      <UsageCard account={account} />
-      <section className="card" aria-label="Where it lives">
-        <div className="card-head">
-          <h3>Folder</h3>
-        </div>
-        <dl className="facts">
-          <dt>Config folder</dt>
-          <dd>
-            <code>{tilde(account.configDir)}</code>
-          </dd>
-        </dl>
-        <p className="muted small">Holds the login, the transcripts and the plugins you install here (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile.</p>
-      </section>
-      <ExtensionsCard account={account} />
-      <AttachedProfiles account={account} />
-      <DeleteSection account={account} />
+      {accountCards(account).map((kind) => {
+        switch (kind) {
+          case 'login':
+            return (
+              <AccountCard
+                key={kind}
+                account={live}
+                status={status}
+                checking={checking}
+                error={error}
+                onLogin={() => openLogin(account.id)}
+                onLogout={() => void logout()}
+                onCheck={() => void check()}
+                loggingOut={loggingOut}
+              />
+            )
+          case 'usage':
+            return <UsageCard key={kind} account={account} />
+          case 'folder':
+            return <FolderCard key={kind} account={account} />
+          case 'extensions':
+            return <ExtensionsCard key={kind} account={account} />
+          case 'profiles':
+            return <AttachedProfiles key={kind} account={account} />
+          case 'delete':
+            return <DeleteSection key={kind} account={account} />
+        }
+      })}
     </div>
   )
 }

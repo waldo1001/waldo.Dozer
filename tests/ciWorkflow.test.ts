@@ -8,6 +8,7 @@ const root = resolve(__dirname, '..')
 const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
 const ciX64 = readFileSync(resolve(root, '.github/workflows/ci-x64.yml'), 'utf8')
 const release = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
+const releaseScript = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
 
 describe('ci.yml', () => {
@@ -48,6 +49,21 @@ describe('ci.yml', () => {
   it('uses no GitHub-hosted macOS runner in either workflow', () => {
     expect(code(ci)).not.toContain('macos-15')
     expect(code(release)).not.toContain('macos-15')
+  })
+
+  it('runs the bundled Codex on a fresh CODEX_HOME, here and in the release script (slice 65)', () => {
+    for (const text of [ci, releaseScript]) {
+      expect(text).toContain('codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex')
+      expect(text).toContain('CODEX_HOME=$(mktemp -d)')
+    }
+  })
+
+  it('checks the bundled Copilot runtime over the protocol and its licence, here and in the release script (slice 69)', () => {
+    for (const text of [ci, releaseScript]) {
+      expect(text).toContain('copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime')
+      expect(text).toContain('scripts/check-copilot-runtime.mjs')
+    }
+    expect(ci).toContain('GitHub-Copilot-LICENSE.md')
   })
 
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {

@@ -52,11 +52,11 @@ export interface SessionEnvInput {
   appBundlePath?: string
 }
 
-const KEPT = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TERM', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME']
+export const KEPT_ENV_NAMES: readonly string[] = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TERM', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME']
 
 export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath }: SessionEnvInput): Record<string, string> {
   const env: Record<string, string> = {}
-  for (const key of KEPT) {
+  for (const key of KEPT_ENV_NAMES) {
     const value = base[key]
     if (value !== undefined) env[key] = value
   }

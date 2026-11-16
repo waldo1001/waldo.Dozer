@@ -1,5 +1,6 @@
 import type { AuthState, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
+import { ProviderTag } from '../accounts/ProviderTag'
 import { useShell } from './ShellProvider'
 import type { SidebarSectionId } from './sidebarSections'
 import { authStateOf, sortedAccounts, sortedProfiles } from './store'
@@ -77,7 +78,10 @@ export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.
                     >
                       <ProfileIcon profile={profile} />
                       <span className="row-text">
-                        <span className="profile-name">{profile.name}</span>
+                        <span className="profile-name">
+                          {profile.name}
+                          <ProviderTag account={account} />
+                        </span>
                         <span className="row-sub">{account ? account.label : 'no account'}</span>
                       </span>
                       {account ? <AuthBadge state={authStateOf(account, state.authByAccount)} /> : <span className="badge-pill warn">no account</span>}
@@ -116,7 +120,10 @@ export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.
                       aria-current={account.id === accountId ? 'page' : undefined}
                     >
                       <span className="row-text">
-                        <span className="profile-name">{account.label}</span>
+                        <span className="profile-name">
+                          {account.label}
+                          <ProviderTag account={account} />
+                        </span>
                         {meta ? <span className="row-sub">{meta}</span> : null}
                       </span>
                       {account.pendingAccountChange ? <span className="badge-pill warn" title="The login behind this account changed">changed</span> : null}

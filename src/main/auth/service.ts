@@ -1,5 +1,8 @@
 import type { Account, AccountId, AccountStatus, ProfileId } from '../../shared/contracts'
 import { log as defaultLog } from '../platform/log'
+import { isCodexAccount, isCopilotAccount, providerOf } from '../../shared/provider'
+import type { CodexAuth } from '../codex/auth'
+import type { CopilotAuth, CopilotLoginMethod } from '../copilot/auth'
 import { cliRunner, type CliRunner } from '../platform/cli'
 import { buildSessionEnv } from '../profiles/env'
 import { logout, startLogin, validateLoginCode, type LoginRun } from './login'
@@ -20,6 +23,10 @@ export interface AuthServiceOptions {
    */
   accountOfProfile?: (profileId: ProfileId) => AccountId | null | undefined
   cli?: CliRunner
+  /** Slice 66: the Codex login of a Codex account. Without it, a Codex account's login, logout and check refuse with `Codex is not available.` */
+  codex?: CodexAuth
+  /** Slice 70: the Copilot login of a Copilot account. Without it, a Copilot account's login, logout and check refuse with `Copilot is not available.` */
+  copilot?: CopilotAuth
   baseEnv?: NodeJS.ProcessEnv
   /** PATH of the user's login shell. */
   loginShellPath?: () => string | undefined
@@ -29,8 +36,11 @@ export interface AuthServiceOptions {
 
 export interface AuthService {
   status(accountId: AccountId): Promise<AccountStatus>
-  /** One login per account: while one runs, every call returns that same promise and starts no process. */
-  login(accountId: AccountId): Promise<AccountStatus>
+  /**
+   * One login per account: while one runs, every call returns that same promise and starts no process. Slice 70: `method` is for a Copilot
+   * account; `device-code` while its browser login runs cancels that one (it resolves `cancelled: true`) and starts the code login.
+   */
+  login(accountId: AccountId, options?: { method?: CopilotLoginMethod }): Promise<AccountStatus>
   /**
    * Kills the running login (SIGTERM, SIGKILL after 3 s) and resolves once it is gone. The pending `login` resolves with
    * `cancelled: true` and the last known state; nothing is recorded. Does nothing when no login runs.
@@ -61,6 +71,14 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     env: buildSessionEnv({ base: options.baseEnv ?? process.env, configDir: account.configDir, loginShellPath: options.loginShellPath?.() }),
     settingsWarnings: () => settingsWarnings(account.configDir)
   })
+  const codexOf = (): CodexAuth => {
+    if (!options.codex) throw new Error('Codex is not available.')
+    return options.codex
+  }
+  const copilotOf = (): CopilotAuth => {
+    if (!options.copilot) throw new Error('Copilot is not available.')
+    return options.copilot
+  }
   const findLive = (accountId: AccountId): Account | undefined => options.accounts().find((a) => a.id === accountId && a.deletedAt === null)
   const find = (accountId: AccountId): Account => {
     const account = findLive(accountId)
@@ -75,9 +93,12 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
 
   const monitor: AuthMonitor = startAuthMonitor({
     accounts: options.accounts,
+    // Slice 66, P1 and slice 70, P1: only a Claude account is checked on the timer; every other check of a Codex or Copilot account still goes through here.
+    timed: (account) => providerOf(account) === 'claude',
     check: (account) => {
-      log('debug', 'auth', 'claude auth status', { accountId: account.id })
-      const pending = checkAccount(account, deps(account))
+      const provider = providerOf(account)
+      log('debug', 'auth', provider === 'claude' ? 'claude auth status' : `${provider} auth check`, { accountId: account.id })
+      const pending = provider === 'codex' ? codexOf().check(account) : provider === 'copilot' ? copilotOf().check(account) : checkAccount(account, deps(account))
       // Unforced accounts get the promise untouched (no extra tick); forced ones never flip back to logged_in by a check.
       return forced.has(account.id) ? pending.then((status) => (status.state === 'logged_in' ? { ...status, state: 'needs_login' as const } : status)) : pending
     },
@@ -87,9 +108,9 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     onError: (accountId, error) => log('warn', 'auth', 'status check failed', { accountId, error: error instanceof Error ? error.message : String(error) })
   })
 
-  const logins = new Map<AccountId, { run: LoginRun; promise: Promise<AccountStatus> }>()
+  const logins = new Map<AccountId, { run: LoginRun; promise: Promise<AccountStatus>; method: CopilotLoginMethod }>()
 
-  return {
+  const service: AuthService = {
     async status(accountId) {
       const account = find(accountId)
       const status = await monitor.recheck(account.id)
@@ -97,17 +118,32 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       return status
     },
     // Not async: a second caller must get the very same promise, and the check-and-set below must not yield in between.
-    login(accountId) {
+    login(accountId, loginOptions) {
       let account: Account
       try {
         account = find(accountId)
       } catch (error) {
         return Promise.reject(error)
       }
+      const copilot = isCopilotAccount(account)
+      if (loginOptions?.method === 'device-code' && !copilot) return Promise.reject(new Error('Only a Copilot login takes a device code.'))
+      const method: CopilotLoginMethod = copilot ? (loginOptions?.method ?? 'web') : 'web'
       const running = logins.get(account.id)
-      if (running) return running.promise
+      if (running && (!copilot || loginOptions?.method === undefined || running.method === method)) return running.promise
+      if (running) {
+        // Slice 70 (B5.3): another way to sign in on the same Copilot account: the running login ends first (it resolves `cancelled: true`).
+        log('info', 'auth', 'login cancel requested', { accountId })
+        running.run.cancel()
+        return running.promise.catch(() => undefined).then(() => service.login(accountId, loginOptions))
+      }
       log('info', 'auth', 'login started', { accountId })
-      const run = startLogin(account, deps(account), (text) => options.emitOutput(account.id, text))
+      let run: LoginRun
+      try {
+        const emit = (text: string): void => options.emitOutput(account.id, text)
+        run = isCodexAccount(account) ? codexOf().startLogin(account, emit) : copilot ? copilotOf().startLogin(account, emit, method) : startLogin(account, deps(account), emit)
+      } catch (error) {
+        return Promise.reject(error)
+      }
       const promise = run.done
         .then((status) => {
           if (status.cancelled) {
@@ -124,7 +160,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
         .finally(() => {
           if (logins.get(account.id)?.run === run) logins.delete(account.id)
         })
-      logins.set(account.id, { run, promise })
+      logins.set(account.id, { run, promise, method })
       return promise
     },
     async cancelLogin(accountId) {
@@ -146,7 +182,9 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     async logout(accountId) {
       const account = find(accountId)
       log('info', 'auth', 'logout', { accountId })
-      await logout(account, deps(account))
+      if (isCodexAccount(account)) await codexOf().logout(account)
+      else if (isCopilotAccount(account)) await copilotOf().logout(account)
+      else await logout(account, deps(account))
       // The user left that account on purpose (decision 17, "wrong account"): forget it so the next login is not flagged.
       monitor.record(
         account,
@@ -179,4 +217,5 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       for (const { run } of logins.values()) run.kill()
     }
   }
+  return service
 }

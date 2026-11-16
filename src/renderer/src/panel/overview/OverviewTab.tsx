@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { projectName } from '../../overview/sessionTree'
 import { Connectors } from './Connectors'
 import { Context } from './Context'
+import '../../chat/codex/codex.css'
 
 export interface OverviewTabProps {
   sessionId: SessionId
@@ -16,14 +17,18 @@ export interface OverviewTabProps {
   accountConfigDir: string | null
   /** Slice 45b (B16): a chat has no folder; Environment is not drawn and the environment is not asked for. */
   chat?: boolean
+  /** Slice 68c (B12.5, P10): a Codex session or chat shows one note until the Overview of spec 6; nothing is asked of main. */
+  codex?: boolean
 }
+
+export const CODEX_OVERVIEW_NOTE = 'Context and connectors for Codex sessions come with a later update.'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
 /**
  * Slice 17b: the Overview tab: Environment (folder, branch, profile, account), then slice 17c's Context and Connectors, each a `<details open>`. The branch is read again each time the tab is shown (it mounts) and after every turn.
  */
-export function OverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false }: OverviewTabProps): React.JSX.Element {
+function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false }: Omit<OverviewTabProps, 'codex'>): React.JSX.Element {
   const [branch, setBranch] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
@@ -107,4 +112,16 @@ export function OverviewTab({ sessionId, projectPath, profileName, accountLabel,
       <Connectors sessionId={sessionId} configDir={accountConfigDir} account={accountEmail} />
     </div>
   )
+}
+
+/** The Overview tab of the right panel; a Codex session or chat gets only the note (slice 68c, B12.5). */
+export function OverviewTab({ codex = false, ...props }: OverviewTabProps): React.JSX.Element {
+  if (codex) {
+    return (
+      <div className="panel-overview">
+        <p className="codex-overview-note muted">{CODEX_OVERVIEW_NOTE}</p>
+      </div>
+    )
+  }
+  return <ClaudeOverviewTab {...props} />
 }

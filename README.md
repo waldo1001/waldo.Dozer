@@ -489,6 +489,65 @@ Signed local build, notarized when credentials are given:
 scripts/release.sh "Developer ID Application: Dynex (92A2K3Q7NH)" [notarytool-keychain-profile]
 ```
 
+## Codex (slice 65, decisions 623-653)
+
+Claunes now bundles a pinned OpenAI Codex binary next to the Claude one: `@openai/codex-darwin-arm64` 0.169.0, the whole package
+unpacked from the asar (about 376 MB; the app grows to about 1 GB). Nothing is visible in the app yet: no Codex accounts, login or
+sessions. What exists is the foundation in `src/main/codex/`: `binary.ts` (the pinned path), `env.ts` (`buildCodexEnv`: its own
+`CODEX_HOME`, credentials scrubbed, the real `~/.codex` and `~/.claude` refused), `startArgs.ts` (the fixed, secret-free arguments of
+`codex app-server`), `rpc.ts` (a JSON-RPC peer over stdio) and `process.ts` (the child process), plus the fake `tests/fakes/fakeCodex.ts`.
+CI and `scripts/release.sh` run the bundled `codex --version` on a fresh `CODEX_HOME`. Verified Codex facts: `docs/CODEX-FACTS.md`;
+the cut of the series: `docs/CODEX-ROADMAP.md`.
+
+Slice 66a (decisions 654-669): a Codex account (`Account.provider: 'codex'`, its Codex home `accounts/<id>/codex`) can be created, checked, logged
+in through the browser and logged out by the main process (`src/main/codex/{connection,auth,devFakeCodex}.ts`, a short `codex app-server` per
+job); it cannot run anything yet: a session or chat on it is refused, it is no handover target, no plugin or usage run starts on it, the archive
+skips it and `~/.codex` is locked in the file panel. Smoke with `CLAUNES_FAKE_CODEX=1` (no process, browser or port).
+
+Slice 66b is the window for it: Add account asks the Type (`Claude` or `Codex (ChatGPT)`; the profile form's inline `Add account…` too), a Codex account
+or a profile on one carries a muted `Codex` tag (sidebar, account screen), its screen has only the Login, Folder, Profiles and Delete cards and always
+checks on open, and `Log in` opens the Codex sheet (warning, address with Copy, then confirm `That's right` / `Wrong account, log out`). The profile form
+hides telemetry, Chrome, model and mode on a Codex account (until 68c, which shows them again for Codex). In the New session and New chat dialogs a Codex row was listed but disabled until 68c, with
+`Codex sessions are not available yet.` / `Codex chats are not available yet.`. To try it: run a test copy with `CLAUNES_FAKE_CODEX=1`, add an account of type Codex.
+
+Codex sessions and chats run in Claunes; pictures, setup and usage follow.
+
+The probe `scripts/probe-codex.ts` (part 65b) checks what the pinned Codex does without a login (default mode, results in
+`docs/CODEX-FACTS.md`) and has a live mode that waldo runs once on his ChatGPT login. Both run on a scratch `HOME` and `CODEX_HOME`:
+
+```
+node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
+S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs "$S"           # default mode, no login
+S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live "$S"     # live mode (M1), from a normal Terminal
+```
+
+Session probe (slice 67, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-sessions "$S"` (`--only S-7,S-8` reruns single checks; output in `$S/probe-codex-sessions.txt`).
+
+## GitHub Copilot (slice 69)
+
+Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and
+`@github/copilot-sdk-darwin-arm64` (runtime 1.0.112), the platform package unpacked from the asar (about 193 MB more). GitHub's licence
+ships in `Contents/Resources/licenses/`. Nothing is visible in the app yet: no Copilot accounts, login or sessions. What exists is the
+foundation in `src/main/copilot/`: `runtime.ts` (the pinned path), `env.ts` (`buildCopilotEnv`: its own `COPILOT_HOME` and cache, plain-text
+login, telemetry off, every GitHub credential scrubbed, the real `~/.copilot`, `~/.config/gh` and Copilot cache refused), `args.ts` (the fixed,
+secret-free runtime arguments) and `client.ts` (the one place that imports the SDK), plus the fake `tests/fakes/fakeCopilot.ts`. CI and
+`scripts/release.sh` start the bundled runtime on scratch folders with `scripts/check-copilot-runtime.mjs` (the runtime has no `--version`).
+Verified Copilot facts: `docs/COPILOT-FACTS.md`; the cut of the series: `docs/COPILOT-ROADMAP.md`.
+
+Copilot accounts (slice 70): Add account offers `GitHub Copilot`. Log in opens the sign-in page of github.com in your browser, or `Use a code instead` shows a device code to enter at github.com/login/device; the sheet then shows the GitHub login (`@login`) to confirm. The login lives in the account's own folder `accounts/<id>/copilot`; your own `~/.copilot`, `~/.config/gh` and the keychain are never used. A Copilot account is listed in the sidebar with a muted `Copilot` tag; profiles on it and its New session and New chat rows are listed but disabled until Copilot sessions exist. Try it with a scratch home and `CLAUNES_FAKE_COPILOT=1` (login `test-copilot`, device code `FAKE-0000`).
+
+Probe (slice 69b, `scripts/probe-copilot.ts`): `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
+`S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs "$S"` (default mode, no login, no prompt) or, from a normal Terminal by waldo
+only, `node out/probe/copilot.cjs --live "$S"` (signs a scratch home in, runs a few turns, signs out; output also in `$S/probe-copilot-live.txt`).
+
+Copilot accounts (slice 70a, main process): the main process knows a third account type, `copilot` (its own `COPILOT_HOME` under
+`accounts/<id>/copilot`, written by Copilot itself). `src/main/copilot/connection.ts` opens one short runtime per check or login,
+`auth.ts` checks the login with `getAuthStatus` (a login that is not the folder's own, or not on github.com, is an error, never
+`logged_in`), signs in through the browser or a device code (the consent is answered `allow`, only `https://github.com` addresses are
+opened), and signs out every user of the folder; only one Copilot login runs at a time. A Copilot account cannot run anything yet: sessions,
+chats, models, plugins, usage, titles, the archive and the Terminal refuse or skip it, and `~/.copilot` and `~/.config/gh` are locked in the
+file panel. `CLAUNES_FAKE_COPILOT=1` swaps the runtime for a built-in fake (login `test-copilot`) for smoke runs. The window for it comes with 70b.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

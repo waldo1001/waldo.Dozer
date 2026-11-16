@@ -3,9 +3,11 @@ import { isChatPath } from '../../../shared/chat'
 import type { PathRef } from '../../../shared/chatPaths'
 import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
-import { reduceEvents } from '../chat/model'
+import { foldEvent, reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
+import { codexModeMenu } from '../chat/codex/codexModes'
+import { EffortPicker } from '../chat/codex/EffortPicker'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
@@ -20,6 +22,7 @@ import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
+import { isCodexAccount } from '../../../shared/provider'
 import { UsagePanelButton } from '../usage/UsagePanelButton'
 import { UsageSection } from '../usage/UsageSection'
 import { figures } from '../usage/usageModel'
@@ -57,6 +60,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession, chatFolder } = useOverview()
   // Slice 45b (B15): a plain chat has a panel (Context, Connectors, usage) but no shell, no files and no Run.
   const isChat = isChatPath(summary.projectPath, chatFolder)
+  // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (the `/` menu, Tasks, handover) stay away.
+  const codex = isCodexAccount(account)
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
@@ -72,7 +77,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     let ready = false
     setEvents([])
     const off = api.on('session:event', ({ sessionId, event }) => {
-      if (sessionId === id && ready) setEvents((current) => [...current, event])
+      if (sessionId === id && ready) setEvents((current) => foldEvent(current, event))
     })
     void api.sessions.events(id).then((snapshot) => {
       setEvents(snapshot)
@@ -148,7 +153,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
   const handover = handoverButtonState(summary, isChat)
-  const showHandover = summary.origin === 'claunes' // 45c: a chat continues on another account too
+  const showHandover = summary.origin === 'claunes' && !codex // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4)
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -193,9 +198,25 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             )}
           </div>
           <div className="sv-pickers">
-            {!isChat && summary.permissionMode === 'plan' && <span className="plan-chip">Plan</span>}
-            <ModelPicker list={models} value={summary.model} onChange={(model) => void api.sessions.setModel(id, model).catch(report)} />
-            {!isChat && <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />}
+            {!isChat && (codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
+            <ModelPicker
+              list={models}
+              value={summary.model}
+              defaultHint={codex ? "Codex's own default model" : undefined}
+              onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
+            />
+            {codex && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
+            {!isChat &&
+              (codex ? (
+                <ModePicker
+                  mode={summary.codexMode ?? 'workspace'}
+                  options={codexModeMenu()}
+                  label="Codex mode"
+                  onChange={(mode) => void api.sessions.setCodexMode(id, mode).catch(report)}
+                />
+              ) : (
+                <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
+              ))}
           </div>
         </div>
         {showHandover && (
@@ -243,8 +264,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             key={id}
             draftKey={id}
             events={events}
-            composerPlaceholder={emptySession ? (isChat ? 'Message Claude' : 'What should Claude do?') : undefined}
-            slashMenu={!isChat}
+            composerPlaceholder={emptySession ? (isChat ? `Message ${codex ? 'Codex' : 'Claude'}` : `What should ${codex ? 'Codex' : 'Claude'} do?`) : undefined}
+            slashMenu={!isChat && !codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
             onSend={(text, attachments) => api.sessions.send(id, text, attachments)}
@@ -259,7 +280,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           <RightPanel
             controller={panel}
             tabs={isChat ? CHAT_PANEL_TABS : undefined}
-            tasks={isChat ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
+            tasks={isChat || codex ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={
               <OverviewTab
@@ -270,6 +291,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 accountEmail={account?.lastAccountEmail ?? null}
                 accountConfigDir={account?.configDir ?? null}
                 chat={isChat}
+                codex={codex}
               />
             }
             files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}

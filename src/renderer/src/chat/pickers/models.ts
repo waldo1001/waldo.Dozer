@@ -23,8 +23,8 @@ export function selectedModelValue(list: ModelList | null, current: string | nul
 }
 
 /** Default first, then the models; a current value that no row covers is kept, so it is never silently dropped. */
-export function modelOptions(list: ModelList | null, current: string | null): ModelMenuEntry[] {
-  const entries: ModelMenuEntry[] = [{ value: null, label: 'Default', hint: "Claude Code's own default model" }]
+export function modelOptions(list: ModelList | null, current: string | null, defaultHint = "Claude Code's own default model"): ModelMenuEntry[] {
+  const entries: ModelMenuEntry[] = [{ value: null, label: 'Default', hint: defaultHint }]
   for (const model of list?.models ?? []) entries.push({ value: model.value, label: model.displayName, hint: model.description })
   if (current !== null && !findRow(list, current)) entries.push({ value: current, label: `${current} (current)`, hint: 'Not in the list of models' })
   return entries

@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
+  ACCOUNT_PROVIDERS,
+  type AccountProvider,
+  CODEX_MODES,
   PERMISSION_MODES,
   SHARED_ITEMS,
   type Account,
@@ -12,6 +15,7 @@ import {
   type ProfileId,
   type SharedItem
 } from '../../shared/contracts'
+import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { applyLinks, inspectPath, planLinks } from './links'
@@ -26,7 +30,7 @@ export class ProfileError extends Error {
 }
 
 /** What `updateAccount` accepts: the label plus the auth fields the auth monitor writes back. */
-export type AccountChanges = Partial<NewAccount> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
+export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
 
 /** What `update` accepts: the editable fields. Auth state lives on the account now (decision 62). */
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
@@ -81,10 +85,18 @@ export class ProfileStore {
 
   createAccount(input: NewAccount): Account {
     const id = randomUUID()
+    const provider = input.provider ?? 'claude'
     const account: Account = {
       id,
       label: input.label.trim(),
-      configDir: paths.accountConfigDir(id, this.options.env),
+      // Slice 66: a Codex account's folder is its CODEX_HOME; a Claude account's is its CLAUDE_CONFIG_DIR.
+      configDir:
+        provider === 'codex'
+          ? paths.accountCodexHome(id, this.options.env)
+          : provider === 'copilot'
+            ? paths.accountCopilotHome(id, this.options.env)
+            : paths.accountConfigDir(id, this.options.env),
+      provider,
       lastAccountEmail: null,
       lastAuthState: 'unknown',
       lastAuthCheckedAt: null,
@@ -95,7 +107,7 @@ export class ProfileStore {
     this.validateAccount(account)
     this.data.accounts.push(account)
     this.persist(() => this.data.accounts.pop())
-    // Empty and bare: `claude` writes the login, transcripts and .claude.json here; Claunes writes nothing else (decision 62).
+    // Empty and bare: `claude` (or `codex`) writes the login and the history here; Claunes writes nothing else (decisions 62, 63).
     mkdirSync(account.configDir, { recursive: true })
     return this.getAccount(id)!
   }
@@ -157,6 +169,8 @@ export class ProfileStore {
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
+    this.setCodexDefaults(profile, input)
+    this.setCopilotDefaults(profile)
     this.validateProfile(profile)
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
@@ -176,10 +190,13 @@ export class ProfileStore {
     if (changes.mcpServerNames !== undefined) next.mcpServerNames = normalizeServerNames(changes.mcpServerNames)
     if (changes.defaultModel !== undefined) next.defaultModel = changes.defaultModel
     if (changes.defaultPermissionMode !== undefined) next.defaultPermissionMode = changes.defaultPermissionMode
+    if (changes.defaultCodexMode !== undefined) next.defaultCodexMode = changes.defaultCodexMode
+    if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
+    this.applyProviderMove(previous, next, changes)
     this.validateProfile(next)
     this.data.profiles[index] = next
     this.persist(() => (this.data.profiles[index] = previous))
@@ -226,6 +243,7 @@ export class ProfileStore {
       sharedItems: [...p.sharedItems],
       defaultModel: p.defaultModel,
       defaultPermissionMode: p.defaultPermissionMode,
+      ...(this.providerOfAccountId(p.accountId) === 'codex' ? { defaultCodexMode: p.defaultCodexMode ?? 'workspace', defaultEffort: p.defaultEffort ?? null } : {}), // slice 68b (B13)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
       lastAccountEmail: account?.lastAccountEmail ?? null,
@@ -274,7 +292,66 @@ export class ProfileStore {
     return doc
   }
 
+  private providerOfAccountId(accountId: AccountId | null): AccountProvider {
+    return providerOf(this.data.accounts.find((a) => a.id === accountId && a.deletedAt === null))
+  }
+
+  /**
+   * Decision 646, slice 68b (B13): Codex has no Claude mode, so a profile on a Codex account always stores `default` there. Its own defaults
+   * (model, effort, Codex mode) are the values given; a Claude account has no Codex defaults.
+   */
+  private setCodexDefaults(profile: StoredProfile, values: { defaultCodexMode?: StoredProfile['defaultCodexMode']; defaultEffort?: string | null }): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'codex') {
+      delete profile.defaultCodexMode
+      delete profile.defaultEffort
+      return
+    }
+    profile.defaultPermissionMode = 'default'
+    profile.defaultCodexMode = values.defaultCodexMode ?? 'workspace'
+    profile.defaultEffort = values.defaultEffort ?? null
+  }
+
+  /** Slice 70 (B2): a profile on a Copilot account stores no model and the plain mode until the Sessions spec adds Copilot defaults. */
+  private setCopilotDefaults(profile: StoredProfile): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'copilot') return
+    profile.defaultModel = null
+    profile.defaultPermissionMode = 'default'
+  }
+
+  /**
+   * B13.2: a Claude model means nothing to Codex, so a profile that MOVES to a Codex account starts again (no model, no effort, mode
+   * `workspace`). A profile that stays on a Codex account keeps what it has and what the update names. Leaving Codex clears effort and
+   * Codex mode and stores the model and the Claude mode the same update names (decision 646, unchanged).
+   */
+  private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
+    const was = this.providerOfAccountId(previous.accountId)
+    const now = this.providerOfAccountId(next.accountId)
+    // Slice 70 (B2, decision 646): Copilot has no defaults yet. A move to it starts again, and nothing the update says is kept there.
+    if (now === 'copilot') {
+      delete next.defaultCodexMode
+      delete next.defaultEffort
+      this.setCopilotDefaults(next)
+      return
+    }
+    if (now === 'codex') {
+      if (was !== 'codex') {
+        next.defaultModel = null
+        next.defaultEffort = null
+        next.defaultCodexMode = 'workspace'
+      }
+      this.setCodexDefaults(next, next)
+      return
+    }
+    delete next.defaultCodexMode
+    delete next.defaultEffort
+    if (was === 'codex' || was === 'copilot') {
+      next.defaultModel = changes.defaultModel ?? null
+      next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
+    }
+  }
+
   private validateAccount(account: Account): void {
+    if (account.provider !== undefined && !(ACCOUNT_PROVIDERS as readonly string[]).includes(account.provider)) throw new ProfileError('Unknown account type.')
     const label = account.label
     if (label.length < 1 || label.length > NAME_MAX) throw new ProfileError(`An account label needs 1 to ${NAME_MAX} characters.`)
     const others = this.data.accounts.filter((a) => a.deletedAt === null && a.id !== account.id)
@@ -289,6 +366,7 @@ export class ProfileStore {
     if (!COLOR.test(profile.color)) throw new ProfileError('The color must look like #336699.')
     if ([...segmenter.segment(profile.icon)].length !== 1) throw new ProfileError('The icon must be one emoji or one letter.')
     if (!(PERMISSION_MODES as readonly string[]).includes(profile.defaultPermissionMode)) throw new ProfileError('Unknown permission mode.')
+    if (profile.defaultCodexMode !== undefined && !(CODEX_MODES as readonly string[]).includes(profile.defaultCodexMode)) throw new ProfileError('Unknown Codex mode.')
     for (const item of profile.sharedItems) {
       if (!(SHARED_ITEMS as readonly string[]).includes(item as SharedItem)) throw new ProfileError(`"${String(item)}" cannot be shared.`)
     }

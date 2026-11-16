@@ -1,4 +1,4 @@
-import type { AccountId, ClaunesApi, McpServerOption } from '../../shared/contracts'
+import { ACCOUNT_PROVIDERS, type AccountId, type AccountProvider, type ClaunesApi, type McpServerOption } from '../../shared/contracts'
 import type { AuthService } from '../auth/service'
 import { validateLoginCode } from '../auth/login'
 import { deleteAccount } from './delete'
@@ -20,7 +20,7 @@ const parseId = (value: unknown): string => {
   return value
 }
 
-/** The renderer is untrusted: only the label is taken from the input. */
+/** The renderer is untrusted: only the label (and, for a new account, the type) is taken from the input. */
 function parseLabel(input: unknown): string {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new ProfileError('Invalid account data.')
   const label = (input as Record<string, unknown>)['label']
@@ -28,16 +28,29 @@ function parseLabel(input: unknown): string {
   return label
 }
 
+/** Slice 66, 70: the type of a new account. Absent means Claude; anything but a known type is refused. */
+function parseProvider(input: unknown): AccountProvider | undefined {
+  const provider = (input as Record<string, unknown>)['provider']
+  if (provider === undefined) return undefined
+  if (typeof provider !== 'string' || !(ACCOUNT_PROVIDERS as readonly string[]).includes(provider)) throw new ProfileError('Unknown account type.')
+  return provider as AccountProvider
+}
+
 /** The handlers of `api.accounts` (decision 62), free of Electron so tests can drive them. */
 export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts'] {
   const { store } = deps
   return {
     list: async () => store.listAccounts(),
-    create: async (input) => store.createAccount({ label: parseLabel(input) }),
+    create: async (input) => {
+      const label = parseLabel(input)
+      const provider = parseProvider(input)
+      return store.createAccount({ label, ...(provider ? { provider } : {}) })
+    },
     update: async (id, changes) => store.updateAccount(parseId(id), { label: parseLabel(changes) }),
     delete: async (id) => deleteAccount(parseId(id), { store, isBusy: deps.isBusy, trash: deps.trash, env: deps.env }),
     status: async (id) => deps.auth().status(parseId(id)),
     login: async (id) => deps.auth().login(parseId(id)),
+    loginWithCode: async (id) => deps.auth().login(parseId(id), { method: 'device-code' }),
     cancelLogin: async (id) => deps.auth().cancelLogin(parseId(id)),
     submitLoginCode: async (id, code) => deps.auth().submitLoginCode(parseId(id), validateLoginCode(code)),
     logout: async (id) => deps.auth().logout(parseId(id)),

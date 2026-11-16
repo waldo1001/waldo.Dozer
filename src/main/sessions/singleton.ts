@@ -7,6 +7,7 @@ import { TitleService } from '../overview/titles'
 import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import type { CodexConnection } from '../codex/connection'
 import { updatesAllowed } from '../updates/version'
 import { getProfileStore } from '../profiles/instance'
 import { readAccountServerConfigs } from '../mcp/accountServers'
@@ -34,12 +35,18 @@ const getAccount = (id: AccountId): Account | undefined => getProfileStore().get
 
 let manager: SessionManager | undefined
 let sdkOverride: SdkClient | undefined
+let codexConnector: ((account: Account) => CodexConnection) | undefined
 const summaryListeners = new Set<(summary: SessionSummary) => void>()
 const taskListeners = new Set<(payload: ClaunesEvents['session:tasks']) => void>()
 
 /** Slice 08: the dev fake SDK (CLAUNES_FAKE_SDK=1) replaces the real one before the first session starts. */
 export function useSdkClient(client: SdkClient): void {
   sdkOverride = client
+}
+
+/** Slice 68: how a Codex session reaches its `codex app-server` (the real one or the dev fake); set at start-up, before the first session. */
+export function useCodexConnector(connect: (account: Account) => CodexConnection): void {
+  codexConnector = connect
 }
 
 export function currentSdk(): SdkClient {
@@ -112,6 +119,12 @@ export function sessionManager(): SessionManager {
       // Slice 63 (P5): only the packaged copy in /Applications passes --chrome, the one rule of the auto-update (slice 50).
       chromeAllowed: updatesAllowed({ isPackaged: app.isPackaged, exePath: process.execPath, env: process.env }),
       onTurnFinished: (info) => titles.onTurnFinished(info),
+      // Slice 68: Codex sessions run through the Codex runner; the connector is set by `index.ts` (real or fake).
+      connectCodex: (account) => {
+        if (!codexConnector) throw new Error('Codex is not available.')
+        return codexConnector(account)
+      },
+      appVersion: app.getVersion(),
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
       usage: getUsageMeter(),
       // Slice 48: read-only links between sessions; the manager is reached lazily, as `titles` does.

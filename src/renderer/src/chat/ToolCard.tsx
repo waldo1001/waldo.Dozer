@@ -44,12 +44,13 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
   // Slice 17c, T10: a card on the path of a jump from the Tasks section starts open (a nested card is mounted by its parent opening), and the target scrolls itself into view.
   const jump = useContext(ToolJumpContext)
   const role = jumpRole(jump, block.id)
-  const [open, setOpen] = useState(role !== 'none')
+  // `manual` is the user's own choice; until there is one, a running card with output opens by itself and closes with its result (decision 702).
+  const [manual, setManual] = useState<boolean | null>(role !== 'none' ? true : null)
   const [flash, setFlash] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const seq = jump?.seq
   useEffect(() => {
-    if (role !== 'none') setOpen(true)
+    if (role !== 'none') setManual(true)
   }, [seq, role])
   useEffect(() => {
     if (role !== 'target') return
@@ -67,6 +68,8 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
   const filePath = openPath ? pathFromToolInput(block.name, block.input) : null
   const head = toolCardHead(block.name, block.input)
   const state = block.result === null ? (live ? 'running' : 'unknown') : block.result.isError ? 'error' : 'ok'
+  const liveOutput = block.result === null && live && block.liveOutput ? block.liveOutput : null
+  const open = manual ?? liveOutput !== null
   const hasEdits = editPairs(block.name, block.input).length > 0
   const steps = block.children.length
   return (
@@ -75,7 +78,7 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
       data-tool-id={block.id}
       className={`tool-card ${state}${head.kind === 'plain' ? '' : ` tool-${head.kind}`}${flash ? ' tool-jump' : ''}`}
     >
-      <button type="button" className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="tool-head" aria-expanded={open} onClick={() => setManual(!open)}>
         <span className="chevron" aria-hidden="true" />
         <span className="tool-name">{head.name}</span>
         {openPath && filePath ? (
@@ -112,6 +115,12 @@ export function ToolCard({ block, live, children }: { block: ToolBlock; live: bo
             <>
               <div className="tool-label">Input</div>
               <pre>{JSON.stringify(block.input, null, 2)}</pre>
+            </>
+          )}
+          {liveOutput !== null && (
+            <>
+              <div className="tool-label">Output</div>
+              <pre className="tool-live">{liveOutput}</pre>
             </>
           )}
           {block.result && (

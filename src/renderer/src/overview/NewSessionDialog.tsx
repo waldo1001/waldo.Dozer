@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
-import { accountOfProfile, profileRowLabel } from '../accounts/labels'
+import { accountOfProfile } from '../accounts/labels'
+import { sessionOption } from '../accounts/provider'
+import { COPILOT_SESSIONS_NOT_YET } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
@@ -25,7 +27,13 @@ export interface NewSessionDialogProps {
 /** Profile and project folder (recent list, typed path or picker). Decision 76: Start opens an empty chat; the first prompt is typed there. */
 export function NewSessionDialog({ profiles, accounts, authByAccount, initialProfileId, initialProjectPath, rememberedProfiles = {}, pinnedProfiles = {}, onStarted, onClose }: NewSessionDialogProps): React.JSX.Element {
   const live = profiles
-  const context = useMemo(() => ({ startableIds: live.map((p) => p.id), remembered: rememberedProfiles, pinned: pinnedProfiles }), [live, rememberedProfiles, pinnedProfiles])
+  // Slice 68c (B12.1): a profile on a Codex account is listed and startable like any other.
+  const optionOf = (p: Profile): { text: string; disabled: boolean } => {
+    const account = accountOfProfile(p, accounts)
+    return sessionOption(p, account, authByAccount[account?.id ?? ''])
+  }
+  const startableIds = useMemo(() => live.filter((p) => !optionOf(p).disabled).map((p) => p.id), [live, accounts])
+  const context = useMemo(() => ({ startableIds, remembered: rememberedProfiles, pinned: pinnedProfiles }), [startableIds, rememberedProfiles, pinnedProfiles])
   const [prefill, setPrefill] = useState(() => initialPrefill({ ...context, initialProfileId, initialProjectPath }))
   const { profileId, projectPath } = prefill
   const setProfileId = (id: string): void => setPrefill((current) => chooseProfile(current, id))
@@ -54,12 +62,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
     setPrefill((current) => reconcileProfile(current, context))
   }, [context])
 
-  const profile = live.find((p) => p.id === profileId)
-  const optionText = (p: Profile): string => {
-    const account = accountOfProfile(p, accounts)
-    const needsLogin = account !== undefined && (authByAccount[account.id]?.state ?? account.lastAuthState) === 'needs_login'
-    return `${profileRowLabel(p, account, authByAccount[account?.id ?? ''])}${needsLogin ? ' (needs login)' : ''}`
-  }
+  const profile = live.find((p) => p.id === profileId && startableIds.includes(p.id))
   const canPin = profile !== undefined && folder.startsWith('/')
   const ready = canPin && !busy
 
@@ -99,13 +102,17 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
         <label className="ns-field">
           <span>Profile</span>
           <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-            {live.map((p) => (
-              <option key={p.id} value={p.id}>
-                {optionText(p)}
-              </option>
-            ))}
+            {live.map((p) => {
+              const option = optionOf(p)
+              return (
+                <option key={p.id} value={p.id} disabled={option.disabled}>
+                  {option.text}
+                </option>
+              )
+            })}
           </select>
         </label>
+        {live.some((p) => optionOf(p).disabled) ? <p className="muted small">{COPILOT_SESSIONS_NOT_YET}</p> : null}
         <div className="ns-field">
           <span>Project folder</span>
           <div className="ns-path">

@@ -1,14 +1,15 @@
 import type { Account, AccountId, HandoverTarget, Profile } from '../../shared/contracts'
+import { providerOf } from '../../shared/provider'
 
 const byText = (a: string, b: string): number => a.localeCompare(b, 'en', { sensitivity: 'base' })
 
 /**
  * Decision 90, B7: the profiles a session can continue on. One entry per live profile whose account is live, logged in and
- * not the session's own account, sorted by account label, then profile name, then profile id. `~/.claude` is no account
+ * not the session's own account, and a Claude account (decision 639: no handover with Codex), sorted by account label, then profile name, then profile id. `~/.claude` is no account
  * (decision 65), so it can never be in the list. Pure.
  */
 export function handoverTargets(profiles: Profile[], accounts: Account[], sourceAccountId: AccountId | null | undefined): HandoverTarget[] {
-  const live = new Map(accounts.filter((a) => a.deletedAt === null && a.lastAuthState === 'logged_in').map((a) => [a.id, a]))
+  const live = new Map(accounts.filter((a) => a.deletedAt === null && a.lastAuthState === 'logged_in' && providerOf(a) === 'claude').map((a) => [a.id, a]))
   const entries: { profile: Profile; account: Account }[] = []
   for (const profile of profiles) {
     if (profile.deletedAt !== null || !profile.accountId || profile.accountId === sourceAccountId) continue
@@ -25,7 +26,7 @@ export function handoverTargets(profiles: Profile[], accounts: Account[], source
  */
 export function chatHandoverTargets(accounts: readonly Account[], sourceAccountId: AccountId | null | undefined): AccountId[] {
   return accounts
-    .filter((a) => a.deletedAt === null && a.lastAuthState === 'logged_in' && a.id !== sourceAccountId)
+    .filter((a) => a.deletedAt === null && a.lastAuthState === 'logged_in' && providerOf(a) === 'claude' && a.id !== sourceAccountId)
     .sort((a, b) => byText(a.label, b.label) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((a) => a.id)
 }

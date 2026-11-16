@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountId, AccountStatus, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { dialogAccounts, preselectAccount } from './model'
+import { COPILOT_CHATS_NOT_YET } from '../../../shared/provider'
 
 export interface NewChatDialogProps {
   accounts: Account[]
@@ -28,7 +29,7 @@ export function NewChatDialog({ accounts, authByAccount, summaries, chatFolder, 
   const fallback = useMemo(() => preselectAccount(accounts, summaries, chatFolder, requestedAccountId), [accounts, summaries, chatFolder, requestedAccountId])
   const accountId = picked !== null && options.some((o) => o.id === picked) ? picked : fallback
   const current = options.find((o) => o.id === accountId)
-  const ready = current !== undefined && !current.needsLogin && !busy
+  const ready = current !== undefined && !current.needsLogin && !current.disabled && !busy
 
   useEffect(() => select.current?.focus(), [])
 
@@ -67,16 +68,19 @@ export function NewChatDialog({ accounts, authByAccount, summaries, chatFolder, 
         {options.length === 0 ? (
           <p className="ns-error">There is no account yet. Add one first.</p>
         ) : (
-          <label className="ns-field">
-            <span>Account</span>
-            <select ref={select} value={accountId ?? ''} onChange={(e) => setPicked(e.target.value)}>
-              {options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.text}
-                </option>
-              ))}
-            </select>
-          </label>
+          <>
+            <label className="ns-field">
+              <span>Account</span>
+              <select ref={select} value={accountId ?? ''} onChange={(e) => setPicked(e.target.value)}>
+                {options.map((o) => (
+                  <option key={o.id} value={o.id} disabled={o.disabled}>
+                    {o.text}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {options.some((o) => o.disabled) ? <p className="muted small">{COPILOT_CHATS_NOT_YET}</p> : null}
+          </>
         )}
         {error && <p className="ns-error">{error}</p>}
         <div className="ov-actions">

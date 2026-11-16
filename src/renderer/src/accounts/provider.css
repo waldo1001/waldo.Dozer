@@ -1,0 +1,26 @@
+/* Slice 66b: the muted `Codex` tag after the name of a Codex account or a profile on one (decision 645). */
+.provider-tag {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.provider-types {
+  display: flex;
+  gap: 16px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.provider-types .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Slice 70b: the device code of the Copilot login sheet. */
+.signin-url code.device-code {
+  font-family: var(--font-mono);
+  font-size: 1.4em;
+  letter-spacing: 0.1em;
+}

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { appSettings } from './appSettings/instance'
@@ -10,6 +10,12 @@ import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
 import { endShellsOnQuit } from './terminal/quit'
 import { runningTerminalService } from './terminal/instance'
+import { createCodexAuth } from './codex/auth'
+import { bundledCodexPath } from './codex/binary'
+import { openCodexConnection, type CodexConnection } from './codex/connection'
+import { createCopilotAuth } from './copilot/auth'
+import { openCopilotClient, type CopilotAccountClient } from './copilot/connection'
+import { bundledCopilotRuntimePath } from './copilot/runtime'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
 import { guardWebContents, mainWindow, setMainWindow } from './platform/mainWindow'
@@ -18,7 +24,7 @@ import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 import { startOverview } from './overview/runtime'
-import { onSessionSummary, useSdkClient } from './sessions/singleton'
+import { onSessionSummary, useCodexConnector, useSdkClient } from './sessions/singleton'
 import { createSessionEndCopier, findTranscript } from './archive/sessionEnd'
 import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
@@ -28,6 +34,7 @@ import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
+import type { Account } from '../shared/contracts'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
 
@@ -138,8 +145,31 @@ function main(): void {
       cli = createFakeLoginCli(cliRunner)
       log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
     }
+    // Slice 66, B6: the Codex login of Codex accounts. `CLAUNES_FAKE_CODEX=1` swaps it for a built-in fake: no Codex process, no browser, no port 1455. The fake keeps thread history under <CLAUNES_HOME>/fake-codex, never in a Codex home.
+    let connectCodex: (account: Account) => CodexConnection = (account) =>
+      openCodexConnection({ account, binary: bundledCodexPath(), baseEnv: process.env, loginShellPath: loginShellPathNow() })
+    let openCodexUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
+    if (process.env['CLAUNES_FAKE_CODEX'] === '1') {
+      const { createDevFakeCodex } = await import('./codex/devFakeCodex')
+      connectCodex = createDevFakeCodex().connect
+      openCodexUrl = () => undefined
+      log('warn', 'auth', 'CLAUNES_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
+    }
+    // Slice 70, B6: the Copilot login of Copilot accounts. `CLAUNES_FAKE_COPILOT=1` swaps it for a built-in fake: no runtime, no browser, no port.
+    let openCopilot: (account: Account) => CopilotAccountClient = (account) =>
+      openCopilotClient({ account, runtimePath: bundledCopilotRuntimePath(), baseEnv: process.env, loginShellPath: loginShellPathNow(), version: app.getVersion() })
+    let openCopilotUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
+    if (process.env['CLAUNES_FAKE_COPILOT'] === '1') {
+      const { createDevFakeCopilot } = await import('./copilot/devFakeCopilot')
+      openCopilot = createDevFakeCopilot().open
+      openCopilotUrl = () => undefined
+      log('warn', 'auth', 'CLAUNES_FAKE_COPILOT=1: Copilot login and checks use a built-in fake, no runtime, no browser and no port')
+    }
+    useCodexConnector(connectCodex) // slice 68: Codex sessions start their app-server the same way (real or fake)
     startAuthService({
       cli,
+      codex: createCodexAuth({ connect: connectCodex, openUrl: openCodexUrl, version: app.getVersion() }),
+      copilot: createCopilotAuth({ open: openCopilot, openUrl: openCopilotUrl, env: process.env }),
       accounts: () => getProfileStore().listAccounts(),
       accountOfProfile: (profileId) => getProfileStore().get(profileId)?.accountId,
       persist: (accountId, fields) => {

@@ -20,6 +20,8 @@ export type ViewBlock =
       input: Record<string, unknown>
       result: { content: string; isError: boolean } | null
       children: ChatItem[]
+      /** Decision 702: the last 200 lines a Codex command printed while it runs (set only while there is no result). */
+      liveOutput?: string
     }
 
 export interface ChatView {
@@ -54,6 +56,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
   const streamed = new Map<string, Map<number, ViewBlock>>()
   const tools = new Map<string, ToolBlock>()
   const earlyResults = new Map<string, { content: string; isError: boolean }>()
+  const liveOutput = new Map<string, string>()
   const permissions = new Map<string, Extract<ChatItem, { kind: 'permission' }>>()
   let status: SessionStatus = 'idle'
   let waitingKind: WaitingKind | null = null
@@ -148,6 +151,9 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
       case 'assistant_message':
         onAssistant(event)
         break
+      case 'tool_output_delta':
+        liveOutput.set(event.toolUseId, event.replace ? event.text : (liveOutput.get(event.toolUseId) ?? '') + event.text)
+        break
       case 'tool_result': {
         const result = { content: event.content, isError: event.isError }
         const tool = tools.get(event.toolUseId)
@@ -191,6 +197,11 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
     }
   }
 
+  for (const [id, raw] of liveOutput) {
+    const tool = tools.get(id)
+    if (tool && tool.result === null) tool.liveOutput = lastLines(raw)
+  }
+
   let pending: PermissionRequest | null = null
   if (!ENDED.has(status)) {
     for (const item of permissions.values()) {
@@ -201,6 +212,29 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
     }
   }
   return { items, status, waitingKind, pending }
+}
+
+/** Decision 702: how many lines of a running command's output a card shows. */
+export const LIVE_OUTPUT_LINES = 200
+
+/** The last 200 lines of `raw`; a cut puts `… (earlier output not shown)` first. */
+export function lastLines(raw: string): string {
+  const lines = raw.split('\n')
+  const trailing = lines[lines.length - 1] === ''
+  const body = trailing ? lines.slice(0, -1) : lines
+  if (body.length <= LIVE_OUTPUT_LINES) return raw
+  return `… (earlier output not shown)\n${body.slice(-LIVE_OUTPUT_LINES).join('\n')}${trailing ? '\n' : ''}`
+}
+
+/**
+ * Appends a live event to the log the window keeps. The result of a command replaces the output streamed for it (as the main process does in its
+ * own log), so a long command does not keep its output twice. Returns a new array.
+ */
+export function foldEvent(log: ChatEvent[], event: ChatEvent): ChatEvent[] {
+  const replaces = event.type === 'tool_result' || (event.type === 'tool_output_delta' && event.replace === true)
+  if (!replaces) return [...log, event]
+  const toolUseId = event.type === 'tool_result' || event.type === 'tool_output_delta' ? event.toolUseId : ''
+  return [...log.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === toolUseId)), event]
 }
 
 /** Plain-data structural equality, for memoizing finished items between renders (the reducer builds fresh objects). */

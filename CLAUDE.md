@@ -31,6 +31,8 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.
 - Parallel sessions: stay inside your slice's files; shared files only as the slices README allows.
+- The real ~/.codex belongs to the ChatGPT app (decision 624): no sessions, no login, no logout and no file read on it. Codex runs only on a home that buildCodexEnv() accepted, and tests and probes use a scratch CODEX_HOME. Verified Codex facts live in docs/CODEX-FACTS.md.
+- The real ~/.copilot and the keychain item copilot-cli belong to GitHub's own Copilot CLI (slice 69): no sessions, no login, no logout and no file read on them, and no fallback to your gh login. Copilot runs only on a home that buildCopilotEnv() accepted, with its login stored in plain text in that home; tests and probes use a scratch COPILOT_HOME. Verified Copilot facts live in docs/COPILOT-FACTS.md.
 
 ## Working on Claunes from inside Claunes
 

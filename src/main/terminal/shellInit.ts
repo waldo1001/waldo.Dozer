@@ -14,6 +14,39 @@ const UNSET_NAMES = SCRUBBED_ENV_NAMES.join(' ')
 const PREFIXES = SCRUBBED_ENV_PREFIXES.filter((prefix) => prefix !== 'CLAUDE_CONFIG_DIR')
 const ZSH_PREFIX_NAMES = PREFIXES.map((prefix) => '${(k)parameters[(I)' + prefix + '*]}').join(' ')
 const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).join(' ')
+/**
+ * Slice 68 (P9, decisions 95 and 624): a Codex terminal puts its account back the same way, from `CLAUNES_CODEX_HOME`: OPENAI_* and every
+ * CODEX_* except CODEX_HOME go, and CODEX_HOME is the account's again. Claude terminals have no CLAUNES_CODEX_HOME and run none of it.
+ */
+const CODEX_NO_CLAUDE = 'This terminal belongs to a Codex session; claude does not run here.'
+/** Decision 696 (decisions 65 and 95): `claude` runs nothing in a Codex terminal. An rc alias is removed and the function put back each time. */
+// Never `unalias claude 2>&-`: with no alias the error goes to a closed stderr and an interactive zsh prints "write error" after every command.
+const ZSH_CLAUDE_BLOCK = [
+  '    (( ${+aliases[claude]} )) && unalias claude',
+  `    function claude { printf '%s\\n' '${CODEX_NO_CLAUDE}' >&2; return 1; }`
+]
+const BASH_CLAUDE_BLOCK = [
+  '    case "$(alias claude 2>&1)" in alias\\ *) unalias claude ;; esac', // bash 3.2 has no BASH_ALIASES; the text of `alias` says whether there is one
+  `    function claude { printf '%s\\n' '${CODEX_NO_CLAUDE}' >&2; return 1; }`
+]
+const ZSH_CODEX_ENFORCE = [
+  '  if [[ -n "$CLAUNES_CODEX_HOME" ]]; then',
+  '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
+  '    local _claunes_c',
+  '    for _claunes_c in ${(k)parameters[(I)OPENAI_*]} ${(k)parameters[(I)CODEX_*]}; do [[ "$_claunes_c" == CODEX_HOME ]] || unset "$_claunes_c"; done',
+  ...ZSH_CLAUDE_BLOCK,
+  '  fi'
+]
+const BASH_CODEX_ENFORCE = [
+  '  if [ -n "$CLAUNES_CODEX_HOME" ]; then',
+  '    export CODEX_HOME="$CLAUNES_CODEX_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_CODEX_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
+  '    local _claunes_c',
+  '    for _claunes_c in $(compgen -v OPENAI_) $(compgen -v CODEX_); do [ "$_claunes_c" = CODEX_HOME ] || unset "$_claunes_c"; done',
+  ...BASH_CLAUDE_BLOCK,
+  '  fi'
+]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
 
 /** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
@@ -22,20 +55,24 @@ const zshChain = (file: string): string =>
 
 const zshEnforce = [
   '_claunes_enforce() {',
-  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  // Slice 68: a Codex terminal has no CLAUNES_CONFIG_DIR, so there is no Claude account to put back (and none may be set).
+  '  if [[ -n "$CLAUNES_CONFIG_DIR" ]]; then export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"; else unset CLAUDE_CONFIG_DIR; fi',
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...ZSH_CODEX_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
 
 const bashEnforce = [
   '_claunes_enforce() {',
-  '  export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"',
+  // Slice 68: a Codex terminal has no CLAUNES_CONFIG_DIR, so there is no Claude account to put back (and none may be set).
+  '  if [[ -n "$CLAUNES_CONFIG_DIR" ]]; then export CLAUDE_CONFIG_DIR="$CLAUNES_CONFIG_DIR"; else unset CLAUDE_CONFIG_DIR; fi',
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...BASH_CODEX_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
@@ -57,6 +94,8 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
   const zshenv = [
     HEADER,
     'typeset -rx CLAUNES_CONFIG_DIR',
+    '[[ -n "$CLAUNES_CODEX_HOME" ]] && typeset -rx CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
+    '[[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ]] && typeset -rx CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
     '_claunes_init="$ZDOTDIR"',
     'ZDOTDIR="$HOME"',
     '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
@@ -97,6 +136,8 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     'fi',
     ...(noHistory ? BASH_NO_HISTORY : []),
     'readonly CLAUNES_CONFIG_DIR',
+    '[ -n "$CLAUNES_CODEX_HOME" ] && readonly CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
+    '[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ] && readonly CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
     'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',

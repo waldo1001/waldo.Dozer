@@ -1,0 +1,71 @@
+import { useState } from 'react'
+import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
+import { codexAnsweredLabel, codexCardView } from './codexCardView'
+import './codex.css'
+
+interface Props {
+  request: PermissionRequest
+  answer: PermissionAnswer | null
+  /** False once the session stopped running: an unanswered card can no longer be answered. */
+  active: boolean
+  readOnly: boolean
+  onAnswer: (requestId: string, answer: PermissionAnswer) => void
+}
+
+/** Slice 68c, B12.4: the card for a Codex command or file-change approval. Four buttons, no note box (Codex receives no text with a decline, P18). */
+export function CodexPermissionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
+  const [changes, setChanges] = useState(false)
+  const view = codexCardView(request)
+
+  if (answer !== null || !active || readOnly) {
+    const tone = answer === null ? 'muted' : answer.kind === 'deny' || answer.kind === 'stop' ? 'denied' : 'allowed'
+    const summary = view.command ?? view.files.map((f) => f.path).join(', ')
+    return (
+      <div className={`permission resolved codex-card ${tone}`}>
+        <span className="permission-state">{answer !== null ? codexAnsweredLabel(answer) : 'Not answered'}</span>
+        <span className="permission-tool">{view.title}</span>
+        <span className="permission-summary">{summary}</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="permission pending codex-card" role="group" aria-label={view.title}>
+      <div className="permission-title">{view.title}</div>
+      {view.command !== null && <pre className="permission-command">{view.command}</pre>}
+      {view.files.length > 0 && (
+        <ul className="codex-files">
+          {view.files.map((file, index) => (
+            <li key={`${file.path}:${index}`}>
+              <code>{file.path}</code> <span className="muted small">{file.kind}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {view.files.some((f) => f.diff !== '') && (
+        <>
+          <button type="button" className="disclosure small" aria-expanded={changes} onClick={() => setChanges(!changes)}>
+            <span className="chevron" aria-hidden="true" />
+            <span>Show changes</span>
+          </button>
+          {changes && (
+            <pre className="permission-input codex-diff">
+              {view.files
+                .filter((f) => f.diff !== '')
+                .map((f) => `${f.path}\n${f.diff}`)
+                .join('\n\n')}
+            </pre>
+          )}
+        </>
+      )}
+      {view.reason && <div className="permission-note">{view.reason}</div>}
+      <div className="permission-actions">
+        {view.buttons.map((button) => (
+          <button key={button.label} type="button" className={`btn${button.tone === 'plain' ? '' : ` ${button.tone}`}`} onClick={() => onAnswer(request.id, button.answer)}>
+            {button.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

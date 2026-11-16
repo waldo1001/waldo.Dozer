@@ -1,0 +1,240 @@
+/**
+ * Slice 68a, B10.1: the thread and turn half of a scripted `codex app-server`, on top of `createFakeCodex`. It answers `thread/start`
+ * (thread id `thr-1`, model `fake-codex-model`), `thread/resume`, `turn/start`, `turn/steer`, `turn/interrupt` and `model/list`, and sends
+ * what a real turn sends: `turn/started`, one `agentMessage` with deltas, `turn/completed`. Notifications go out after the answer, as the
+ * real server's do.
+ */
+import { RpcError } from '../../src/main/codex/rpc'
+import type { FakeCodex } from './fakeCodex'
+
+export interface ThreadScript {
+  threadId: string
+  model: string
+  /** The text of the agent message for a turn that started with `input`. */
+  reply: (input: string) => string
+  /** true: a turn stays running until `finishTurn()` (steer and Stop tests); false: it completes at once. */
+  hold: boolean
+  /** true: `turn/steer` answers an error (the turn is not steerable). */
+  refuseSteer: boolean
+  /** Milliseconds `thread/start` and `thread/resume` take to answer (a slow start, FIX round 1 of 68a). */
+  threadDelayMs: number
+  /** Milliseconds `turn/start` takes to answer; the request is recorded and the turn exists at once, its notifications follow the answer. */
+  turnStartDelayMs: number
+  /** Milliseconds `turn/interrupt` takes to answer; the turn it names ends interrupted after the answer, unless a newer turn runs by then. */
+  interruptDelayMs: number
+  /**
+   * The turns Codex has stored for the thread, oldest first, with every item. `thread/resume` with an `initialTurnsPage` answers them newest
+   * first, like Codex: with `itemsView: 'full'` every item, otherwise (absent, `summary`) the summary view of a real Codex, which is the user
+   * message and the last agent message of each turn only (release 0.8.0).
+   */
+  history: Array<{ id: string; items: Array<Record<string, unknown>> }>
+  /** Decision 703: the background terminals the thread has (`thread/backgroundTerminals/list`); `terminate` takes one away. */
+  terminals: Array<{ itemId: string; processId: string; command: string }>
+  /** How many terminals a `list` page holds (0 = all in one page). */
+  terminalPageSize: number
+  /** What `terminate` answers: `ok` (`terminated: true` and the terminal is gone), `false` (`terminated: false`), `error` (an RPC error). */
+  terminateResult: 'ok' | 'false' | 'error'
+  /** `list` answers an RPC error. */
+  listError: boolean
+  /** `list` never answers (a Codex that hangs). */
+  listHang: boolean
+  /** `turn/interrupt` answers an RPC error (the turn still ends). */
+  interruptError: boolean
+}
+
+export interface ThreadsHandle {
+  /** The params of every `turn/start`, in order. */
+  turnStarts: Array<Record<string, unknown>>
+  /** The params of every `thread/start`, `thread/resume`, `turn/steer`, `turn/interrupt`. */
+  threadStarts: Array<Record<string, unknown>>
+  threadResumes: Array<Record<string, unknown>>
+  steers: Array<Record<string, unknown>>
+  interrupts: Array<Record<string, unknown>>
+  /** Decision 703: what the client asked of the background terminals, in order (`list`, `terminate:<processId>`, `clean`). */
+  terminalCalls: string[]
+  /** The terminals the thread still has. */
+  terminals: Array<{ itemId: string; processId: string; command: string }>
+  /** The id of the turn that runs now (`turn-1`, `turn-2`, ...), or null. */
+  activeTurnId(): string | null
+  /** Completes the running turn with `completed` (or the given status). */
+  finishTurn(status?: 'completed' | 'failed' | 'interrupted', error?: { message: string }): void
+  /** Sends a command approval request (`echo fake`) and resolves with what the client answered. */
+  approve(kind?: 'command' | 'fileChange', extra?: Record<string, unknown>): Promise<unknown>
+  /** Sends a `item/tool/requestUserInput` request. */
+  ask(questions: Array<Record<string, unknown>>): Promise<unknown>
+  /** Sends an `error` notification. */
+  fail(info: unknown, options?: { willRetry?: boolean; message?: string }): void
+}
+
+export function scriptThreads(fake: FakeCodex, script: Partial<ThreadScript> = {}): ThreadsHandle {
+  const config: ThreadScript = {
+    threadId: 'thr-1',
+    model: 'fake-codex-model',
+    reply: (input) => `Fake Codex reply to: ${input.slice(0, 60)}`,
+    hold: false,
+    refuseSteer: false,
+    threadDelayMs: 0,
+    turnStartDelayMs: 0,
+    interruptDelayMs: 0,
+    history: [],
+    terminals: [],
+    terminalPageSize: 0,
+    terminateResult: 'ok',
+    listError: false,
+    listHang: false,
+    interruptError: false,
+    ...script
+  }
+  const handle: ThreadsHandle = {
+    turnStarts: [],
+    threadStarts: [],
+    threadResumes: [],
+    steers: [],
+    interrupts: [],
+    terminalCalls: [],
+    terminals: [...config.terminals],
+    activeTurnId: () => active,
+    finishTurn: (status = 'completed', error) => complete(status, error),
+    approve: (kind = 'command', extra = {}) =>
+      kind === 'command'
+        ? fake.ask('item/commandExecution/requestApproval', {
+            kind: 'command',
+            threadId: config.threadId,
+            turnId: active ?? 'turn-1',
+            itemId: 'cmd-1',
+            startedAtMs: 1,
+            environmentId: null,
+            command: 'echo fake',
+            cwd: '/tmp/project',
+            reason: 'May I run echo fake?',
+            ...extra
+          })
+        : fake.ask('item/fileChange/requestApproval', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'fc-1', startedAtMs: 1, reason: 'Write a.txt', ...extra }),
+    ask: (questions) => fake.ask('item/tool/requestUserInput', { threadId: config.threadId, turnId: active ?? 'turn-1', itemId: 'q-1', questions, isBlocking: true, autoResolutionMs: null }),
+    fail: (info, options = {}) =>
+      fake.notify('error', {
+        error: { message: options.message ?? 'boom', codexErrorInfo: info, additionalDetails: null, misalignment: null },
+        willRetry: options.willRetry ?? false,
+        threadId: config.threadId,
+        turnId: active ?? 'turn-1'
+      })
+  }
+
+  let turnCount = 0
+  let active: string | null = null
+  const textOf = (input: unknown): string => {
+    const items = Array.isArray(input) ? (input as Array<{ type?: string; text?: string }>) : []
+    return items.filter((i) => i.type === 'text').map((i) => i.text ?? '').join('\n\n')
+  }
+  const turn = (id: string, status: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id,
+    rootTurnId: null,
+    items: [],
+    itemsView: 'full',
+    status,
+    error: null,
+    startedAt: 1,
+    completedAt: null,
+    durationMs: null,
+    ...extra
+  })
+  const later = (fn: () => void): void => void setTimeout(fn, 0)
+
+  function complete(status: 'completed' | 'failed' | 'interrupted', error?: { message: string }): void {
+    if (active === null) return
+    const id = active
+    active = null
+    fake.notify('turn/completed', { threadId: config.threadId, turn: turn(id, status, { durationMs: 12, error: error ? { message: error.message, codexErrorInfo: null, additionalDetails: null, misalignment: null } : null }) })
+  }
+
+  const delay = (ms: number): Promise<void> => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve())
+  fake.on('thread/start', async (params) => {
+    handle.threadStarts.push(params as Record<string, unknown>)
+    await delay(config.threadDelayMs)
+    return { thread: { id: config.threadId }, ...(config.model === '' ? {} : { model: config.model }), modelProvider: 'openai', reasoningEffort: null }
+  })
+  fake.on('thread/resume', async (params) => {
+    handle.threadResumes.push(params as Record<string, unknown>)
+    await delay(config.threadDelayMs)
+    const threadId = (params as { threadId: string }).threadId
+    const page = (params as { initialTurnsPage?: { limit?: number; itemsView?: string } | null }).initialTurnsPage
+    const limit = typeof page?.limit === 'number' ? page.limit : 30
+    const newestFirst = [...config.history].reverse()
+    const summarise = (items: Array<Record<string, unknown>>): Array<Record<string, unknown>> => {
+      const lastAgent = [...items].reverse().find((i) => i['type'] === 'agentMessage')
+      return items.filter((i) => i['type'] === 'userMessage' || i === lastAgent)
+    }
+    const initialTurnsPage = page
+      ? {
+          data: newestFirst.slice(0, limit).map((t) => turn(t.id, 'completed', { items: page.itemsView === 'full' ? t.items : summarise(t.items), itemsView: page.itemsView === 'full' ? 'full' : 'summary', durationMs: 5 })),
+          nextCursor: newestFirst.length > limit ? 'older' : null
+        }
+      : null
+    return { thread: { id: threadId }, ...(config.model === '' ? {} : { model: config.model }), reasoningEffort: null, collaborationMode: null, initialTurnsPage }
+  })
+  fake.on('turn/start', async (params) => {
+    handle.turnStarts.push(params as Record<string, unknown>)
+    turnCount += 1
+    const id = `turn-${turnCount}`
+    active = id
+    const text = config.reply(textOf((params as { input?: unknown }).input))
+    await delay(config.turnStartDelayMs)
+    later(() => {
+      fake.notify('turn/started', { threadId: config.threadId, turn: turn(id, 'inProgress') })
+      fake.notify('item/started', { threadId: config.threadId, turnId: id, startedAtMs: 1, item: { type: 'agentMessage', id: `msg-${turnCount}`, text: '', phase: null } })
+      fake.notify('item/agentMessage/delta', { threadId: config.threadId, turnId: id, itemId: `msg-${turnCount}`, delta: text })
+      fake.notify('item/completed', { threadId: config.threadId, turnId: id, completedAtMs: 2, item: { type: 'agentMessage', id: `msg-${turnCount}`, text, phase: null } })
+      if (!config.hold) complete('completed')
+    })
+    return { turn: turn(id, 'inProgress') }
+  })
+  fake.on('turn/steer', (params) => {
+    handle.steers.push(params as Record<string, unknown>)
+    if (config.refuseSteer) throw new RpcError(-32600, 'activeTurnNotSteerable')
+    return { turnId: active }
+  })
+  fake.on('turn/interrupt', async (params) => {
+    handle.interrupts.push(params as Record<string, unknown>)
+    handle.terminalCalls.push('interrupt')
+    const target = active
+    await delay(config.interruptDelayMs)
+    later(() => {
+      if (active === target) complete('interrupted')
+    })
+    if (config.interruptError) throw new RpcError(-32603, 'interrupt failed')
+    return {}
+  })
+  // Decision 703: the background terminals of the thread.
+  fake.on('thread/backgroundTerminals/list', (params) => {
+    handle.terminalCalls.push('list')
+    if (config.listError) throw new RpcError(-32603, 'list failed')
+    if (config.listHang) return new Promise(() => undefined)
+    const { cursor } = params as { cursor?: string | null }
+    const start = cursor ? Number(cursor) : 0
+    const size = config.terminalPageSize > 0 ? config.terminalPageSize : handle.terminals.length
+    const page = handle.terminals.slice(start, start + size)
+    const next = start + size < handle.terminals.length ? String(start + size) : null
+    return { data: page.map((t) => ({ ...t, cwd: '/tmp/project', osPid: 4242, cpuPercent: 0, rssKb: 1 })), nextCursor: next }
+  })
+  fake.on('thread/backgroundTerminals/terminate', (params) => {
+    const { processId } = params as { processId: string }
+    handle.terminalCalls.push(`terminate:${processId}`)
+    if (config.terminateResult === 'error') throw new RpcError(-32603, 'terminate failed')
+    if (config.terminateResult === 'false') return { terminated: false }
+    const known = handle.terminals.some((t) => t.processId === processId)
+    handle.terminals = handle.terminals.filter((t) => t.processId !== processId)
+    return { terminated: known }
+  })
+  fake.on('thread/backgroundTerminals/clean', () => {
+    handle.terminalCalls.push('clean')
+    return {}
+  })
+  fake.on('model/list', () => ({
+    data: [
+      { id: 'fake-codex-model', model: 'fake-codex-model', displayName: 'Fake Codex', description: 'The fake default', hidden: false, isDefault: true, defaultReasoningEffort: 'medium', inputModalities: ['text'], supportedReasoningEfforts: [{ reasoningEffort: 'low', description: 'Fast' }, { reasoningEffort: 'medium', description: 'Balanced' }, { reasoningEffort: 'high', description: 'Deep' }] },
+      { id: 'fake-codex-small', model: 'fake-codex-small', displayName: 'Fake Codex Small', description: 'A smaller fake', hidden: false, isDefault: false, defaultReasoningEffort: 'low', inputModalities: ['text'], supportedReasoningEfforts: [{ reasoningEffort: 'low', description: 'Fast' }, { reasoningEffort: 'medium', description: 'Balanced' }, { reasoningEffort: 'high', description: 'Deep' }] }
+    ],
+    nextCursor: null
+  }))
+  return handle
+}
