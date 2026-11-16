@@ -3,7 +3,7 @@ import type { Account } from '../../shared/contracts'
 import { isCopilotAccount } from '../../shared/provider'
 import { paths } from '../platform/paths'
 import { createCopilotClient, type CopilotClient, type CopilotClientInput } from './client'
-import { buildCopilotEnv } from './env'
+import { buildCopilotEnv, ensureCopilotGhStub } from './env'
 
 /** The client methods of a check, a login and a logout (slice 70, B3, B4). Tests and the dev fake supply plain objects of this shape. */
 export type CopilotAccountClient = Pick<CopilotClient, 'start' | 'stop' | 'forceStop' | 'getAuthStatus' | 'createSession' | 'rpc'>
@@ -37,11 +37,13 @@ export function openCopilotClient(input: OpenCopilotClientInput): CopilotAccount
   const cacheHome = paths.copilotCacheHome(env)
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   mkdirSync(cacheHome, { recursive: true, mode: 0o700 })
+  const binDir = paths.copilotBin(env)
+  ensureCopilotGhStub(binDir) // decision 753: no gh fallback to the user's own token
   return createCopilotClient({
     runtimePath: input.runtimePath,
     copilotHome: account.configDir,
     cwd,
-    env: buildCopilotEnv({ base: input.baseEnv, copilotHome: account.configDir, cacheHome, loginShellPath: input.loginShellPath }),
+    env: buildCopilotEnv({ base: input.baseEnv, copilotHome: account.configDir, cacheHome, loginShellPath: input.loginShellPath, binDir }),
     version: input.version,
     Client: input.Client
   })

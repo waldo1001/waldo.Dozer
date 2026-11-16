@@ -489,3 +489,10 @@ L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat 
   with a "no account" message: [inferred] right after the flow's `completed/completed`, `getAuthStatus()` on the same runtime did not yet
   show the new login, while a new runtime (the second attempt) read the stored login. The exact text of the first attempt was not
   recorded. Fix (decision 752): ask again for up to 2 s, then on a fresh runtime. To be confirmed by the next M1.
+- Update (2026-11-16, second M1 run with decision 752): the first attempt's message was
+  `Copilot used a login that is not this account's own (gh-cli). Log out and sign in again.`, so the cause was not timing.
+  [strings] `runtime.node` holds `gh auth token`, `--user`, `--hostname`, "`gh auth token` does not support --user; validating a store token"
+  and "`gh` was not found on the search path": after a login the runtime asks `gh auth token --user <login>`; in the app HOME is the real
+  home, so gh reaches the user's keychain token by user name (the probes ran with a scratch HOME and never could). A fresh runtime used the
+  stored login (`authType user`). Fix: decision 753 (a refusing `gh` stand-in first on the PATH). Which token the first attempt stored in
+  the folder is not known: log out and sign in again after the fix.

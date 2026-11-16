@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { loginHomes, resolveDeep } from '../platform/homeGuard'
 import {
@@ -25,6 +25,8 @@ export interface CopilotEnvInput {
   appBundlePath?: string
   /** Login homes to protect; defaults to loginHomes(). Tests pass a temp folder. */
   homes?: string[]
+  /** Decision 753: put first on PATH; holds Claunes' refusing `gh` stand-in (`ensureCopilotGhStub`). */
+  binDir?: string
 }
 
 /** Switches, in this order: telemetry off (P8), no keychain (P3), no login-shell re-read (P15), no auto update, no gh prompts. */
@@ -43,7 +45,10 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
     if (value !== undefined) env[key] = value
   }
   const path = input.loginShellPath ?? input.base['PATH']
-  if (path) env['PATH'] = path
+  // Decision 753: after a login the runtime runs `gh auth token --user <login>`, and with the real HOME gh reads the user's own token from
+  // the keychain. Claunes' stand-in comes first on the PATH, so that call (and every other gh call) fails and the real gh is never reached.
+  const searchPath = [input.binDir, path].filter((part): part is string => typeof part === 'string' && part !== '').join(':')
+  if (searchPath) env['PATH'] = searchPath
   const homes = input.homes ?? loginHomes()
   assertCopilotHome(input.copilotHome, homes)
   assertCopilotHome(input.cacheHome, homes)
@@ -101,4 +106,22 @@ export function assertCopilotHome(folder: string, homes: string[], realpath: (pa
       if (overlaps) throw new Error(`Refusing to run Copilot on ${folder}: ${realFolder} is not a Claunes Copilot folder`)
     }
   }
+}
+
+/** Decision 753: the whole `gh` stand-in. It runs nothing, reads nothing and always fails. */
+export const COPILOT_GH_STUB = '#!/bin/sh\necho "gh is not available in Claunes Copilot processes (decision 753)." >&2\nexit 127\n'
+
+/** Makes `<binDir>/gh` (0755, in a 0700 folder of Claunes' own home, never an account folder) and rewrites it when its content differs. */
+export function ensureCopilotGhStub(binDir: string): string {
+  mkdirSync(binDir, { recursive: true, mode: 0o700 })
+  const file = join(binDir, 'gh')
+  let current: string | null = null
+  try {
+    current = readFileSync(file, 'utf8')
+  } catch {
+    current = null
+  }
+  if (current !== COPILOT_GH_STUB) writeFileSync(file, COPILOT_GH_STUB, { mode: 0o755 })
+  chmodSync(file, 0o755)
+  return file
 }
