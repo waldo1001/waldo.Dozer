@@ -144,6 +144,17 @@ describe('Codex Markdown export (slice 79)', () => {
     expect(h.fakes.every((f) => f.stopped)).toBe(true)
   })
 
+  it('the archive copy with more than 20,000 messages is exported whole: the last message is there and there is no limit notice', async () => {
+    const archiveRoot = fresh()
+    const lines = [rollout.split('\n')[0]!]
+    for (let i = 0; i < 20_002; i++) lines.push(JSON.stringify({ timestamp: '2026-11-16T10:00:01.000Z', type: 'event_msg', payload: { type: 'user_message', message: `copy-m${i}` } }))
+    put(join(archiveRoot, 'x1', 'codex', 'sessions', '2026', '11', '16', NAME), lines.join('\n') + '\n')
+    const { id, route } = setup([claudeAccount], [], archiveRoot)
+    const text = await exportMarkdown(db.cdb(), id, profiles, route)
+    expect(text).toContain('copy-m20001')
+    expect(text).not.toContain('Only the first')
+  })
+
   it('a Claude row never takes the Codex route', async () => {
     const id = '77777777-7777-4777-8777-777777777777'
     db.cdb().db.prepare(
@@ -169,6 +180,21 @@ describe('toMarkdown: the agent name, pictures and notices', () => {
     const text = toMarkdown(events, meta, 'Codex')
     expect(text).toContain('---\n\n> line one\n> line two\n\n## You\n\nq\n\n## Codex\n\na\n\nPicture: A fox in snow\n\nPicture\n')
     expect(text).not.toContain('## Claude')
+  })
+
+  it('a picture prompt or a notice with bare CR, CRLF or other whitespace runs cannot fake a heading or a line', () => {
+    const text = toMarkdown(
+      [
+        { type: 'user_message', id: 'u', text: 'q', attachments: [], at },
+        { type: 'codex_picture', itemId: 'i', bytes: 1, width: 1, height: 1, prompt: 'A fox\r## Codex\r\n## You\u2028x', at },
+        { type: 'notice', level: 'info', text: 'a\rb\r\nc', at }
+      ],
+      meta,
+      'Codex'
+    )
+    expect(text).toContain('\nPicture: A fox ## Codex ## You x\n')
+    expect(text).toContain('\n> a\n> b\n> c\n')
+    expect(text).not.toMatch(/\r/)
   })
 
   it('stays ## Claude by default', () => {

@@ -87,9 +87,9 @@ export function toMarkdown(events: ChatEvent[], meta: ExportMeta, agentName: 'Cl
       }
     } else if (event.type === 'codex_picture') {
       heading(agentName)
-      out.push('', event.prompt ? `Picture: ${event.prompt.replace(/\s*\n\s*/g, ' ').trim()}` : 'Picture')
+      out.push('', event.prompt ? `Picture: ${event.prompt.replace(/\s+/g, ' ').trim()}` : 'Picture')
     } else if (event.type === 'notice') {
-      out.push('', ...event.text.split('\n').map((line) => `> ${line}`))
+      out.push('', ...event.text.split(/\r\n|\r|\n/).map((line) => `> ${line}`))
     }
   }
   return out.join('\n') + '\n'
