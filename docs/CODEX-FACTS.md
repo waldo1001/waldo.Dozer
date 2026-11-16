@@ -268,6 +268,8 @@ later Codex specs are written against Go (roadmap gate met).** All of these are 
 - L-8 `thread/read { includeTurns: true }` on thread A: 2 turns, 5 items; `thread/turns/list` on the same thread: 2 turns, 4 items (one
   item fewer, cause not checked). The rollout is `CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread id>.jsonl`, below the
   Codex home; line types `session_meta` 1, `event_msg` 13, `response_item` 13, `world_state` 1, `turn_context` 2, `token_usage_record` 3.
+  [inferred, slice 77b] The answer is `{ thread: { id, model?, turns } }` with `turns` oldest first and every item of each turn; the probe counted turns and items
+  (L-8) but did not record their order or whether `itemsView` is `full`. The archive replay (`codexReplay`) assumes both; confirm in the 0.8.4 M1.
 - L-9 `account/rateLimits/read` after the three turns, including the picture: `primary.usedPercent` unchanged (still 2). A few small
   turns do not move the monthly percentage visibly.
 - L-10 `account/logout` then `account/read`: `account` null and `auth.json` removed from the scratch Codex home.

@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { gzipSync } from 'node:zlib'
-import { ARCHIVE_COPY_NOTICE, NO_ARCHIVE_COPY, archiveCopyPath, codexReplay, forgetArchivePictures } from '../src/main/archive/codexReplay'
+import { ARCHIVE_COPY_NOTICE, NO_ARCHIVE_COPY, archiveCopyPath, archivePictureCandidates, codexReplay, forgetArchivePictures } from '../src/main/archive/codexReplay'
 import { archiveReplay } from '../src/main/archive/replay'
 import type { CodexConnection } from '../src/main/codex/connection'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -108,6 +108,31 @@ describe('codexReplay: thread/read', () => {
     expect(f.threads()[0]!.threadReads).toEqual([{ threadId: THREAD, includeTurns: true }])
     expect(f.threads()[0]!.threadResumes).toEqual([]) // a read never resumes (resume would load the thread into a process)
     expect(f.stopped()).toBe(1)
+  })
+})
+
+describe('codexReplay: the limits of the Claude replay', () => {
+  const command = (id: string, output: string): Record<string, unknown> => ({ type: 'commandExecution', id, command: 'ls', status: 'completed', exitCode: 0, aggregatedOutput: output, startedAtMs: 1, completedAtMs: 2 })
+
+  it('cuts a long tool output and keeps only the first events, with the same notice as the Claude replay', async () => {
+    const turns = [turn('t1', [user('u1', 'one'), agent('a1', 'two'), user('u2', 'three'), agent('a2', 'four'), user('u3', 'five')])]
+    const f = fakeConnect({ history: turns })
+    const events = await codexReplay({ summary: summaryOf(), account: codexAccount, connect: f.connect, archiveRoot: fresh(), limits: { maxEvents: 3 } })
+    expect(events.map((e) => e.type)).toEqual(['user_message', 'assistant_message', 'user_message', 'notice'])
+    expect(events[3]).toMatchObject({ type: 'notice', level: 'info', text: 'Only the first 3 events are shown (2 more). Export the session for the whole transcript.' })
+
+    const tool = fakeConnect({ history: [turn('t1', [command('c1', 'x'.repeat(100))])] })
+    const cut = await codexReplay({ summary: summaryOf(), account: codexAccount, connect: tool.connect, archiveRoot: fresh(), limits: { maxToolOutput: 10 } })
+    const result = cut.find((e) => e.type === 'tool_result')
+    expect(result).toMatchObject({ type: 'tool_result', content: `${'x'.repeat(10)}\n… 90 more characters not shown here (the archive copy has them)` })
+  })
+
+  it('applies the default of the Claude replay (20,000 events) when no limits are given', async () => {
+    const items = Array.from({ length: 20_001 }, (_, i) => user(`u${i}`, `m${i}`))
+    const f = fakeConnect({ history: [turn('t1', items)] })
+    const events = await codexReplay({ summary: summaryOf(), account: codexAccount, connect: f.connect, archiveRoot: fresh() })
+    expect(events).toHaveLength(20_001)
+    expect(events[20_000]).toMatchObject({ type: 'notice', text: 'Only the first 20,000 events are shown (1 more). Export the session for the whole transcript.' })
   })
 })
 
@@ -335,6 +360,47 @@ describe('pictures of an archive view', () => {
     put(join(archiveRoot, 'x1', 'codex', 'generated_images', THREAD, 'fox.png'), PNG)
     await h.manager.codexArchiveReplay(summaryOf({ id }))
     await expect(h.manager.attachPicture(id, 'img-1')).rejects.toThrow()
+  })
+
+  it('a claunes-origin Codex row whose picture is gone from both roots is refused without starting a second Codex process, also when the memory dropped the session', async () => {
+    const { h, id } = setup((home) => join(home, 'generated_images', THREAD, 'fox.png'))
+    h.repository.upsert(summaryOf({ id, origin: 'claunes', projectPath: '/tmp/project' }))
+    await h.manager.codexArchiveReplay(summaryOf({ id, origin: 'claunes' }))
+    const started = h.fakes.length // the replay's own short process
+    for (const dropped of [false, true]) {
+      if (dropped) forgetArchivePictures(id)
+      await expect(h.manager.picture(id, 'img-1')).rejects.toThrow(NO_PICTURE)
+      await expect(h.manager.pictureFile(id, 'img-1')).rejects.toThrow(NO_PICTURE)
+      await expect(h.manager.attachPicture(id, 'img-1')).rejects.toThrow(NO_PICTURE)
+      expect(h.fakes).toHaveLength(started) // an archive view only reads: no rehydrate, no openHistory
+    }
+  })
+
+  it('a Claude account is never started as Codex and its folder is never a picture candidate', async () => {
+    const claudeHome = fresh()
+    const archiveRoot = fresh()
+    const noConnect = (): CodexConnection => {
+      throw new Error('codex must not start on a Claude account')
+    }
+    put(join(archiveRoot, 'c1', 'codex', 'sessions', NAME), rolloutText('q', 'a'))
+    const row = summaryOf({ id: 'row-on-claude', accountId: 'c1' })
+    const events = await codexReplay({ summary: row, account: { ...claudeAccount, configDir: claudeHome }, connect: noConnect, archiveRoot })
+    expect(textsOf(events)).toEqual([`notice: ${ARCHIVE_COPY_NOTICE}`, 'user: q', 'assistant: a'])
+    // the candidates of a remembered picture never name the folder of a Claude account
+    const f = fakeConnect({ history: [turn('t1', [picture('img-1', join(claudeHome, 'generated_images', THREAD, 'fox.png'))])] })
+    await codexReplay({ summary: summaryOf({ id: 'row-cand', accountId: 'x1' }), account: codexAccount, connect: f.connect, archiveRoot })
+    expect(archivePictureCandidates('row-cand', 'img-1', { ...claudeAccount, configDir: claudeHome }).map((c) => c.home)).toEqual([join(archiveRoot, 'x1', 'codex')])
+    expect(archivePictureCandidates('row-cand', 'img-1', codexAccount).map((c) => c.home)).toEqual([codexAccount.configDir, join(archiveRoot, 'x1', 'codex')])
+  })
+
+  it('the manager passes no Claude account to the replay: no Codex process, no read of its folder', async () => {
+    const claudeHome = fresh()
+    const archiveRoot = fresh()
+    put(join(archiveRoot, 'c1', 'codex', 'sessions', NAME), rolloutText('q', 'a'))
+    const h = codexHarness({ accounts: [codexAccount, { ...claudeAccount, configDir: claudeHome }], script: { history: HISTORY }, extra: { archiveRoot: () => archiveRoot } })
+    const events = await h.manager.codexArchiveReplay(summaryOf({ id: 'row-on-claude-2', accountId: 'c1' }))
+    expect(textsOf(events)).toEqual([`notice: ${ARCHIVE_COPY_NOTICE}`, 'user: q', 'assistant: a'])
+    expect(h.fakes).toHaveLength(0)
   })
 
   it('archiveCopyPath maps a saved path into the archive copy only when it lies below a generated_images folder without dots', () => {

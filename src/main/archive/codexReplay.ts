@@ -8,7 +8,8 @@ import { historyEvents } from '../sessions/codex/history'
 import { inspectPicture, type PictureRecorder } from '../sessions/codex/pictures'
 import type { Turn } from '../sessions/codex/translate'
 import { rolloutTexts, rolloutThreadId } from './index/codexRollout'
-import { readLines } from './replay'
+import { isCodexAccount } from '../../shared/provider'
+import { limitEvents, readLines, type ReplayOptions } from './replay'
 
 /**
  * Slice 77b (decisions 814, 815, 638): the replay of a Codex conversation in the archive. READ ONLY: nothing is written into the archive or into a
@@ -43,6 +44,8 @@ export interface CodexReplayInput {
   /** The app version, sent as `clientInfo.version`. */
   version?: string
   now?: () => Date
+  /** The limits of the Claude replay by default (`REPLAY_MAX_TOOL_OUTPUT`, `REPLAY_MAX_EVENTS`); tests pass smaller ones. */
+  limits?: ReplayOptions
 }
 
 // ---- pictures ----
@@ -89,7 +92,7 @@ export function archivePictureCandidates(sessionId: string, itemId: string, acco
   const saved = entry?.paths.get(itemId)
   if (!entry || saved === undefined) return []
   const out: Array<{ path: string; home: string }> = []
-  if (account) out.push({ path: saved, home: account.configDir })
+  if (account && isCodexAccount(account)) out.push({ path: saved, home: account.configDir })
   const home = archiveCodexHome(entry.archiveRoot, entry.accountId)
   const copy = home ? archiveCopyPath(home, saved) : null
   if (home && copy) out.push({ path: copy, home })
@@ -187,7 +190,9 @@ async function fromArchiveCopy(summary: SessionSummary, archiveRoot: string, now
 
 /** B3: the conversation of a Codex session as chat events. Throws `NO_ARCHIVE_COPY` when neither Codex nor the archive has it. */
 export async function codexReplay(input: CodexReplayInput): Promise<ChatEvent[]> {
-  const { summary, account, connect, archiveRoot } = input
+  const { summary, connect, archiveRoot } = input
+  // Only a Codex account is ever started or read: the folder of a Claude account is its config dir (decisions 62, 65). Anything else is the archive copy.
+  const account = input.account && isCodexAccount(input.account) ? input.account : undefined
   const now = input.now ?? ((): Date => new Date())
   const threadId = summary.codexThreadId
   if (!threadId) throw new Error('This session has no Codex thread.')
@@ -195,11 +200,11 @@ export async function codexReplay(input: CodexReplayInput): Promise<ChatEvent[]>
   if (account && connect) {
     try {
       const { turns, model } = await readThread(account, connect, threadId, input.version ?? '0.0.0')
-      return historyEvents(turns, false, { model: summary.model ?? model, now, pictures: recorderFor(summary.id, account, entry) })
+      return limitEvents(historyEvents(turns, false, { model: summary.model ?? model, now, pictures: recorderFor(summary.id, account, entry) }), input.limits)
     } catch (error) {
       log('info', 'archive', 'thread/read failed, using the archive copy', { sessionId: summary.id, error: error instanceof Error ? error.message : String(error) })
     }
   }
   entry.paths.clear() // the archive copy has no pictures (B3.2)
-  return fromArchiveCopy(summary, archiveRoot, now)
+  return limitEvents(await fromArchiveCopy(summary, archiveRoot, now), input.limits)
 }

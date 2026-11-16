@@ -159,6 +159,18 @@ a picture from it shows there too.
 
 Each part: Red, Green, the mutation (77a), smoke, `STATUS.md` `review`, `claunes-reviewer` LAND, landed.
 
+## 77b notes (choices the coder took; for waldo to overrule)
+
+- P-a: a picture request of an archive view resolves item ids from the saved paths the last `archive.replay` of that session saw (memory, 20 sessions); without a replay it is refused. A session that is not open in this run is never rehydrated for a picture (that started a second `codex app-server`); it reads only.
+- P-b: the archive-copy fallback gives every event the mtime of the archive file as `at` (`rolloutTexts` has no times).
+- P-c: `thread/read` is assumed to answer `thread.turns` oldest first with every item ([inferred] in CODEX-FACTS L-8; confirm in the 0.8.4 M1).
+- P-d: the archive Resume form ignores `resumable` for a Codex account (Codex reads its own thread; the plain `.jsonl` may have been compressed).
+- P-e: `chat/MessageList.tsx` and `chat/codex/CodexPicture.tsx` are edited (a replay with a session id asks for pictures; no "Use in next message" there), so they are in `edits.77b`.
+- P-f: `SessionManagerDeps.archiveRoot` (default `paths.archive()`) and the public `codexArchiveReplay` are added to the manager.
+- P-g: Markdown Export of a Codex session still goes through `replayEvents` (empty); routing it is a follow-up.
+- P-h: a Claunes-started Codex session needs no rollout to replay: `thread/read` answers.
+- P-i (review round 1): the Codex replay applies the Claude replay's limits (`REPLAY_MAX_EVENTS` 20,000, `REPLAY_MAX_TOOL_OUTPUT` 50,000) with the same notice; only a Codex account is ever started or read (a Claude account's row with a thread id shows its archive copy).
+
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
 - [x] Every file to create or edit is named with its path; every function with its signature.

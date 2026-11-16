@@ -129,10 +129,26 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     }
   }
 
-  if (dropped > 0) {
-    const shown = maxEvents.toLocaleString('en-US')
-    events.push({ type: 'notice', level: 'info', text: `Only the first ${shown} events are shown (${dropped.toLocaleString('en-US')} more). Export the session for the whole transcript.`, at: lastAt })
+  if (dropped > 0) events.push(droppedNotice(maxEvents, dropped, lastAt))
+  return events
+}
+
+function droppedNotice(maxEvents: number, dropped: number, at: string): ChatEvent {
+  const shown = maxEvents.toLocaleString('en-US')
+  return { type: 'notice', level: 'info', text: `Only the first ${shown} events are shown (${dropped.toLocaleString('en-US')} more). Export the session for the whole transcript.`, at }
+}
+
+/** Slice 77b: the limits of `linesToEvents` for events that did not come from lines (a Codex replay): long tool results cut, events past the maximum replaced by one notice. */
+export function limitEvents(input: ChatEvent[], options: ReplayOptions = {}): ChatEvent[] {
+  const maxTool = options.maxToolOutput ?? REPLAY_MAX_TOOL_OUTPUT
+  const maxEvents = options.maxEvents ?? REPLAY_MAX_EVENTS
+  const events: ChatEvent[] = []
+  let dropped = 0
+  for (const event of input) {
+    if (events.length >= maxEvents) dropped++
+    else events.push(event.type === 'tool_result' ? { ...event, content: cut(event.content, maxTool) } : event)
   }
+  if (dropped > 0) events.push(droppedNotice(maxEvents, dropped, ('at' in (events[events.length - 1] ?? {}) ? (events[events.length - 1] as { at: string }).at : new Date(0).toISOString())))
   return events
 }
 

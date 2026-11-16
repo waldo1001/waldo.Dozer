@@ -667,7 +667,7 @@ export class SessionManager {
     // the same checks (decision 792). It needs no live process: an archive view only reads. "Use in next message" asks with `archive: false`.
     if (options.archive !== false) {
       const known = this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
-      for (const candidate of archivePictureCandidates(id, itemId, known ? this.liveAccountOf(known) : undefined)) {
+      for (const candidate of archivePictureCandidates(id, itemId, known && this.isCodexSummary(known) ? this.liveAccountOf(known) : undefined)) {
         try {
           const { real, ext, bytes } = inspectPicture(candidate.path, candidate.home)
           return { path: real, home: candidate.home, ext, bytes }
@@ -676,8 +676,14 @@ export class SessionManager {
         }
       }
     }
-    const live = this.sessions.get(id) ?? this.rehydrate(id)
-    if (!live) throw new Error(this.deps.repository.get(id)?.codexThreadId ? NO_PICTURE : `Unknown session ${id}`)
+    // Only a session that is open in this run has a runner to ask. A stored one is never rehydrated here: that would start a second `codex app-server`
+    // (`codexHistory`) and leave it connected, and an archive view only reads (the review of 77b).
+    const live = this.sessions.get(id)
+    if (!live) {
+      const stored = this.deps.repository.get(id)
+      if (!stored) throw new Error(`Unknown session ${id}`)
+      throw new Error(this.isCodexSummary(stored) ? NO_PICTURE : 'This is not a Codex session.')
+    }
     if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
     await this.codexHistory(live) // a reopened session learns its pictures from its history
     const path = live.codex?.picturePath(itemId)
@@ -710,7 +716,7 @@ export class SessionManager {
     const connect = this.deps.connectCodex
     return codexReplay({
       summary,
-      account: this.liveAccountOf(summary),
+      account: ((account) => (account && isCodexAccount(account) ? account : undefined))(this.liveAccountOf(summary)), // never a Claude account
       ...(connect ? { connect: (account: Account) => connect(account) } : {}),
       archiveRoot: (this.deps.archiveRoot ?? (() => paths.archive()))(),
       version: this.deps.appVersion ?? '0.0.0',
