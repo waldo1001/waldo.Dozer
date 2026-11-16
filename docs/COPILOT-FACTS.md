@@ -497,3 +497,5 @@ L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat 
   way (not verified how gh's keychain lookup depends on HOME); since decision 753 the probe uses the same stand-in. A fresh runtime used the
   stored login (`authType user`). Fix: decision 753 (a refusing `gh` stand-in first on the PATH). Which token the first attempt stored in
   the folder is not known: log out and sign in again after the fix.
+- Confirmed (waldo, 2026-11-16, build a315965 with decision 753): after a log out, the browser login succeeds on the first attempt and
+  shows `@waldo1001`, `github.com`. The gh stand-in closes the fallback; decision 752's short re-ask stays as a harmless guard.
