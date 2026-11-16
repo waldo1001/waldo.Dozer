@@ -541,6 +541,10 @@ Copilot accounts (slice 70): Add account offers `GitHub Copilot`. Log in opens t
 Probe (slice 69b, `scripts/probe-copilot.ts`): `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
 `S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs "$S"` (default mode, no login, no prompt) or, from a normal Terminal by waldo
 only, `node out/probe/copilot.cjs --live "$S"` (signs a scratch home in, runs a few turns, signs out; output also in `$S/probe-copilot-live.txt`).
+Session probe (slice 72, `scripts/probe-copilot-sessions.ts`): from a normal Terminal by waldo only, `node out/probe/copilot.cjs --live-sessions "$S"` signs a
+scratch home in, runs sixteen short session checks (approvals, Stop, a message while Copilot works, resume, model switch, cost sources, Autopilot, a question,
+an MCP tool, gh and credentials in the shell, the sandbox, live shell output, a read-only chat session, a turn after sign-out; about 20-25 premium requests) and
+signs out; `--only S-3,S-7` reruns single checks; output also in `$S/probe-copilot-sessions.txt`. From inside a Claunes session it refuses.
 
 Copilot accounts (slice 70a, main process): the main process knows a third account type, `copilot` (its own `COPILOT_HOME` under
 `accounts/<id>/copilot`, written by Copilot itself). `src/main/copilot/connection.ts` opens one short runtime per check or login,
