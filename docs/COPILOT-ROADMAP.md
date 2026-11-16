@@ -17,8 +17,8 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 |---|---|---|---|
 | 1 | Foundation: pinned SDK runtime and probe | **slice 69**, done; M1 done 2026-11-15 (all checks passed) | nothing |
 | 2 | Copilot accounts and login | **slice 70**, done; M1 done 2026-11-16 | 69, M1 |
-| 3a | Copilot session probe | **slice 72**, written; M1 by waldo gates row 3 | 2 |
-| 3 | Copilot sessions and plain chat | not written; waits for slice 72's live run | 2, 3a |
+| 3a | Copilot session probe | **slice 72**, done; M1 done 2026-11-16 (all sixteen checks) | 2 |
+| 3 | Copilot sessions and plain chat | not written; facts in `docs/COPILOT-FACTS.md`, session mode | 2, 3a |
 | 4 | Copilot setup: MCP servers, instructions, skills, `/` menu | not written | 3 |
 | 5 | Copilot usage meter and right panel | not written | 3 |
 | 6 | Copilot history and archive | not written | 3 |
