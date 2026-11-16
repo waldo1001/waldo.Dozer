@@ -22,7 +22,7 @@ import { createInterface } from 'node:readline'
 import { deflateSync } from 'node:zlib'
 import { copilotRuntimeArgs } from '../src/main/copilot/args'
 import { createCopilotClient, stopCopilotClient, type CopilotClient } from '../src/main/copilot/client'
-import { buildCopilotEnv } from '../src/main/copilot/env'
+import { buildCopilotEnv, ensureCopilotGhStub } from '../src/main/copilot/env'
 import { PINNED_COPILOT_RUNTIME_VERSION, copilotRuntimePackage } from '../src/main/copilot/runtime'
 import { checkCopilotScratch, keychainState, maskLogin, type KeychainRun, type KeychainState } from './probe-copilot-common'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, refuseInSession, scrub, timed } from './probe-panel-common'
@@ -91,7 +91,10 @@ const fixturePath = join(repo, 'scripts', 'probe-codex-mcp-fixture.mjs')
 const realCacheDir = join(homedir(), 'Library', 'Caches', 'copilot')
 
 function envFor(copilotHome: string): Record<string, string> {
-  return buildCopilotEnv({ base: { HOME: dirs.home, PATH: process.env['PATH'], LANG: 'en_US.UTF-8' }, copilotHome, cacheHome: dirs.cache })
+  // Decision 753: the same refusing gh stand-in the app uses, first on the PATH (the runtime asks gh for the user's token after a login).
+  const binDir = join(root, 'copilot-bin')
+  ensureCopilotGhStub(binDir)
+  return buildCopilotEnv({ base: { HOME: dirs.home, PATH: process.env['PATH'], LANG: 'en_US.UTF-8' }, copilotHome, cacheHome: dirs.cache, binDir })
 }
 const clients: CopilotClient[] = []
 function newClient(copilotHome: string): CopilotClient {

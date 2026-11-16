@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -64,5 +64,33 @@ describe('the gh stand-in (decision 753)', () => {
     openCopilotClient({ account, runtimePath: '/x/copilot-runtime', baseEnv: { HOME: root, PATH: '/usr/bin' }, version: '0.0.0', env: { CLAUNES_HOME: root }, Client })
     expect(readFileSync(join(root, 'copilot-bin', 'gh'), 'utf8')).toBe(COPILOT_GH_STUB)
     expect(seen.env?.['PATH']?.split(':')[0]).toBe(join(root, 'copilot-bin'))
+  })
+})
+
+describe('the gh stand-in refuses what it must not write through (decision 753, review)', () => {
+  it('a gh that is a symlink is refused and its target is left untouched', () => {
+    const root = temp()
+    const bin = join(root, 'copilot-bin')
+    const real = join(root, 'real-bin')
+    mkdirSync(bin)
+    mkdirSync(real)
+    realGhIn(real)
+    symlinkSync(join(real, 'gh'), join(bin, 'gh'))
+    expect(() => ensureCopilotGhStub(bin)).toThrow(/is not Claunes' gh stand-in/)
+    expect(readFileSync(join(real, 'gh'), 'utf8')).toContain('REAL-TOKEN')
+  })
+
+  it('an existing copilot-bin folder is set to 0700', () => {
+    const bin = join(temp(), 'copilot-bin')
+    mkdirSync(bin, { mode: 0o755 })
+    ensureCopilotGhStub(bin)
+    expect(statSync(bin).mode & 0o777).toBe(0o700)
+  })
+
+  it('a binDir with a colon is refused, so the stand-in can never lose its first place on PATH', () => {
+    const root = temp()
+    const home = join(root, 'accounts', 'a', 'copilot')
+    mkdirSync(home, { recursive: true })
+    expect(() => buildCopilotEnv({ base: { HOME: root }, copilotHome: home, cacheHome: join(root, 'cache'), loginShellPath: '/usr/bin', binDir: '/tmp/a:b', homes: [join(root, 'h')] })).toThrow(/cannot go on PATH/)
   })
 })

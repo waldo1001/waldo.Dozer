@@ -493,6 +493,7 @@ L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat 
   `Copilot used a login that is not this account's own (gh-cli). Log out and sign in again.`, so the cause was not timing.
   [strings] `runtime.node` holds `gh auth token`, `--user`, `--hostname`, "`gh auth token` does not support --user; validating a store token"
   and "`gh` was not found on the search path": after a login the runtime asks `gh auth token --user <login>`; in the app HOME is the real
-  home, so gh reaches the user's keychain token by user name (the probes ran with a scratch HOME and never could). A fresh runtime used the
+  home, so gh reaches the user's keychain token by user name. [inferred] the probes ran with a scratch HOME and did not get a gh login that
+  way (not verified how gh's keychain lookup depends on HOME); since decision 753 the probe uses the same stand-in. A fresh runtime used the
   stored login (`authType user`). Fix: decision 753 (a refusing `gh` stand-in first on the PATH). Which token the first attempt stored in
   the folder is not known: log out and sign in again after the fix.

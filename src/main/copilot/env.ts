@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { loginHomes, resolveDeep } from '../platform/homeGuard'
 import {
@@ -47,6 +47,7 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
   const path = input.loginShellPath ?? input.base['PATH']
   // Decision 753: after a login the runtime runs `gh auth token --user <login>`, and with the real HOME gh reads the user's own token from
   // the keychain. Claunes' stand-in comes first on the PATH, so that call (and every other gh call) fails and the real gh is never reached.
+  if (input.binDir !== undefined && (input.binDir.includes(':') || input.binDir === '')) throw new Error(`Refusing to start Copilot: the gh stand-in folder ${input.binDir} cannot go on PATH`)
   const searchPath = [input.binDir, path].filter((part): part is string => typeof part === 'string' && part !== '').join(':')
   if (searchPath) env['PATH'] = searchPath
   const homes = input.homes ?? loginHomes()
@@ -114,7 +115,17 @@ export const COPILOT_GH_STUB = '#!/bin/sh\necho "gh is not available in Claunes 
 /** Makes `<binDir>/gh` (0755, in a 0700 folder of Claunes' own home, never an account folder) and rewrites it when its content differs. */
 export function ensureCopilotGhStub(binDir: string): string {
   mkdirSync(binDir, { recursive: true, mode: 0o700 })
+  chmodSync(binDir, 0o700)
   const file = join(binDir, 'gh')
+  // Never follow a link: a `gh` that is a symlink (to the real gh, say) or anything but a regular file is refused, never written through.
+  let kind: 'missing' | 'file' | 'other' = 'missing'
+  try {
+    const stat = lstatSync(file)
+    kind = stat.isFile() && !stat.isSymbolicLink() ? 'file' : 'other'
+  } catch {
+    kind = 'missing'
+  }
+  if (kind === 'other') throw new Error(`Refusing to start Copilot: ${file} is not Claunes' gh stand-in`)
   let current: string | null = null
   try {
     current = readFileSync(file, 'utf8')

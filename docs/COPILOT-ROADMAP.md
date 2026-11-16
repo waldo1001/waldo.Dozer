@@ -86,6 +86,11 @@ the Terminal tab's shell for a Copilot session (as decisions 683, 696, 697); att
 chat's tools (read only, no shell); `user_input.requested` as a question card; elicitation and MCP OAuth requests; image generation
 (`session.binary_asset`) as a notice until pictures come; titles (`session.title_changed`).
 
+Also open for spec 3 (review of decision 753): the runtime has more gh and credential machinery that matters once sessions run tools: a
+`!gh auth git-credential` helper for clones, a sandbox option that injects `GH_TOKEN`, a credential-proxy CA added to
+`Library/Keychains/login.keychain-db` through `/usr/bin/security`, and agent shells that may rebuild PATH from the login shell (which
+would put Homebrew's gh ahead of `copilot-bin`). Each needs a rule before Copilot sessions ship.
+
 ### 4. Copilot setup
 
 Decided: P5 (in the series).
