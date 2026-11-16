@@ -1018,3 +1018,14 @@ Spec `docs/slices/70-copilot-accounts.md`.
 | 751 | Chat preselection skips Copilot (slice 70b) | `preselectAccount` chooses from a list without Copilot accounts; `dialogAccounts` lists them disabled. | B12.4: a disabled account must never be preselected. | the coder, accepted by the reviewer, 2026-11-15 |
 | 752 | Confirming a new Copilot login (slice 70 follow-up, M1) | After the sign-in completes, Claunes asks getAuthStatus again for up to 2 seconds (8 x 250 ms) while the new login is not visible yet, then once on a fresh runtime, which reads the stored login. A login that is not the folder's own (authType other than user, another host) is refused at once, as decision 735. | waldo's M1: both first attempts said the login finished but Copilot reported no account; the second attempt, on a new runtime, worked. The probe asked a moment later and never saw it. | the session, 2026-11-15 |
 | 753 | No gh in Copilot processes (slice 70 follow-up, M1) | Claunes puts its own refusing `gh` stand-in (`<CLAUNES_HOME>/copilot-bin/gh`: prints "gh is not available in Claunes Copilot processes (decision 753)." and exits 127) first on the PATH of every Copilot process, so the runtime's `gh auth token --user <login>` and every other gh call fail and the real gh is never reached. The rest of the PATH (Homebrew and so on) is unchanged. | waldo's M1: the first login of each attempt reported `authType gh-cli`: after a login the runtime asks gh for that user's token, and with the real HOME gh reads it from the keychain. Decision 706 forbids any fallback to the user's own gh login. waldo chose "no gh at all"; a stand-in keeps the other tools of gh's folder. | waldo, 2026-11-16 |
+
+## Codex setup probe (slice 71; waldo, 2026-11-16)
+
+Spec `docs/slices/71-codex-setup-probe.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 754 | Which checks (slice 71, P1) | All nine of X-1 to X-9. | The Codex Setup spec needs every MCP, skill and instruction fact in one run. | waldo, 2026-11-16 |
+| 755 | An HTTP MCP server (slice 71, P2) | Yes: a local HTTP fixture on 127.0.0.1 with a header, check X-10. | Claude MCP servers include HTTP ones; their translation must be seen working. | waldo, 2026-11-16 |
+| 756 | What an accept sends (slice 71, P3) | `content: {}`, `_meta: null`; the probe records `requestedSchema`, `message`, `mode` and `_meta`. | Records what Codex asks for instead of guessing a body. | waldo, 2026-11-16 |
+| 757 | Details proposed by the spec session (slice 71, P4) | The mode name `--live-setup`, `--only` with X ids, the code words and prompts of B3, the skill file of B5, the fixture protocol of B6, the 40 KiB size of X-8, one part, the output file `probe-codex-setup.txt`. | Accepted by waldo at release. | waldo, 2026-11-16 |
