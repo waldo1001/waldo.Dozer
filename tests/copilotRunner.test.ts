@@ -556,6 +556,19 @@ describe('slice 83a, B2: the link tools of the session', () => {
     expect(other.notices.some((n) => n.text === LINK_TOOLS_OFF_NOTICE)).toBe(false)
   })
 
+  it('the retry without tools keeps the setup system message (the shared CLAUDE.md) and drops only the tools and the link instruction', async () => {
+    const setup = (): CopilotSetup => ({ session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false, systemMessage: { mode: 'append', content: 'SHARED' } }, skillRoots: [], notices: [] })
+    const r = rig({ links: links(true), setup })
+    r.fake.rejectTools(Object.assign(new Error('bad tools'), { code: -32602 }))
+    await r.runner.send('hello', [])
+    await until(() => r.results.length === 1, 'the turn')
+    const config = r.fake.sessions[0]!.config
+    expect(config['systemMessage']).toEqual({ mode: 'append', content: 'SHARED' })
+    expect(config).not.toHaveProperty('tools')
+    expect(config['enableConfigDiscovery']).toBe(false)
+    expect(config).not.toHaveProperty('trustWorkingDirectory')
+  })
+
   it('the retry without tools of a resume keeps enableConfigDiscovery false and the stored id', async () => {
     const r = rig({ links: links(true) })
     await r.runner.send('one', [])
