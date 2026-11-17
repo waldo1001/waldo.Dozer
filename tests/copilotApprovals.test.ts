@@ -216,4 +216,12 @@ describe('custom-tool request of the image generation tool (slice 85 FIX, decisi
   it('any other custom tool is still denied with the unhandled text', () => {
     expect(policies(() => ({ kind: 'custom-tool', toolName: 'other_tool' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
   })
+
+  it('the tool name must match exactly: another case, a longer or padded name and a missing name are denied', () => {
+    const denied = MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' }))
+    for (const toolName of ['Image_Generation', 'image_generation_x', ' image_generation']) {
+      expect(policies(() => ({ kind: 'custom-tool', toolName }))).toEqual(denied)
+    }
+    expect(policies(() => ({ kind: 'custom-tool' }))).toEqual(denied)
+  })
 })

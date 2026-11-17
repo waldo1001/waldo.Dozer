@@ -15,12 +15,13 @@ describe('probe-copilot-image helpers', () => {
     expect(imageToolNames({ tools: [{ name: 'view' }, { name: 'image_generation' }, { name: 'bash' }] })).toEqual(['image_generation'])
     expect(imageToolNames({})).toEqual([])
   })
-  it('never approves a shell, a write, an MCP call, a URL or a custom tool other than image_generation', () => {
-    for (const kind of ['shell', 'write', 'mcp', 'url']) expect(mayApprove({ kind })).toBe(false)
+  it('approves only a read, memory and the image_generation custom tool, never a shell, a write, an MCP call, a URL, a path, a hook, an unknown kind or another custom tool', () => {
+    for (const kind of ['shell', 'write', 'mcp', 'url', 'path', 'hook', 'something-new', '']) expect(mayApprove({ kind })).toBe(false)
     expect(mayApprove({ kind: 'custom-tool', toolName: 'other_tool' })).toBe(false)
     expect(mayApprove({ kind: 'custom-tool' })).toBe(false)
     expect(mayApprove({ kind: 'custom-tool', toolName: 'image_generation' })).toBe(true)
     expect(mayApprove({ kind: 'read' })).toBe(true)
+    expect(mayApprove({ kind: 'memory' })).toBe(true)
   })
   it('counts the inline image contents of a tool result, never their data', () => {
     expect(imageContentCount({ result: { contents: [{ type: 'image', data: 'x' }, { type: 'text', text: 'y' }, { type: 'image', data: 'z' }] } })).toBe(2)

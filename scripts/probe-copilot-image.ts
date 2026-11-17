@@ -8,7 +8,7 @@
  *
  * I-1 `models.list`: the image model(s), their availability and operations.
  * I-2 `tools.list`: whether a tool named like image generation is among the built-in tools.
- * I-3 a session with `imageGeneration: { enabled: true }` asked for a picture: tool names called, picture assets, inline image contents, permission kinds, errors; it approves only a read, memory and the `image_generation` custom tool.
+ * I-3 a session with `imageGeneration: { enabled: true }` asked for a picture: tool names called, picture assets, inline image contents, permission kinds, errors; it approves only a read, memory and the `image_generation` custom tool (an allow-list).
  */
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -46,10 +46,10 @@ export function imageToolNames(list: unknown): string[] {
     .filter((name) => /image/i.test(name))
 }
 
-/** What the probe approves in I-3: a read, a memory request and the image generation tool; never a shell, a write, an MCP call, a URL or any other custom tool (pure; tested). */
+/** What the probe approves in I-3, an allow-list: a read, a memory request and the image generation tool (custom-tool, exact name). Everything else is rejected: a shell, a write, an MCP call, a URL, a path, a hook, any other custom tool and any kind not named here (pure; tested). */
 export function mayApprove(request: { kind: string; toolName?: string }): boolean {
   if (request.kind === 'custom-tool') return request.toolName === IMAGE_TOOL
-  return !['shell', 'write', 'mcp', 'url'].includes(request.kind)
+  return request.kind === 'read' || request.kind === 'memory'
 }
 
 /** The number of inline image items in the result of a tool.execution_complete event's data; the data itself is never read (pure; tested). */
