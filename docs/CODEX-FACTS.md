@@ -268,6 +268,8 @@ later Codex specs are written against Go (roadmap gate met).** All of these are 
 - L-8 `thread/read { includeTurns: true }` on thread A: 2 turns, 5 items; `thread/turns/list` on the same thread: 2 turns, 4 items (one
   item fewer, cause not checked). The rollout is `CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread id>.jsonl`, below the
   Codex home; line types `session_meta` 1, `event_msg` 13, `response_item` 13, `world_state` 1, `turn_context` 2, `token_usage_record` 3.
+  [inferred, slice 77b] The answer is `{ thread: { id, model?, turns } }` with `turns` oldest first and every item of each turn; the probe counted turns and items
+  (L-8) but did not record their order or whether `itemsView` is `full`. The archive replay (`codexReplay`) assumes both; confirm in the 0.8.4 M1.
 - L-9 `account/rateLimits/read` after the three turns, including the picture: `primary.usedPercent` unchanged (still 2). A few small
   turns do not move the monthly percentage visibly.
 - L-10 `account/logout` then `account/read`: `account` null and `auth.json` removed from the scratch Codex home.
@@ -398,3 +400,80 @@ Release 0.7.17 (`b288fb2`, notarized), installed in `/Applications`, run by wald
 - The ChatGPT app stays signed in throughout, on a different ChatGPT account than the one in Claunes; `~/.codex/auth.json` is present
   and unchanged (last modified 2026-11-11, before slice 66). Two Codex logins coexist, one per Codex home.
 - Open for a later spec: a Codex profile's row says "shares 6 of 6 items", the Claude setup count, which Codex does not use yet.
+
+## Probe results, setup mode (Go, 2026-11-16)
+
+`node out/probe/codex.cjs --live-setup <scratch>` (slice 71, bundle of `697605b`), run by waldo from Terminal on his ChatGPT Go login:
+X-0 to X-10 all PASS. All of these are [observed 0.169.0, Go].
+
+- X-1 **An MCP tool call asks through `mcpServer/elicitation/request` and an accept runs it.** Params: `message` `Allow the fx MCP server
+  to run tool "fx_echo"?`, `mode` `form`, `requestedSchema` `{"type":"object","properties":{}}`, `serverName` `fx`, `_meta` keys
+  `[codex_approval_kind, persist, tool_description, tool_name, tool_params, tool_params_display]`. The answer `{ action: 'accept',
+  content: {}, _meta: null }` ran the tool: `mcpToolCall` `status: completed`, result `hello`. (A `decline` fails the call, probe S-12.)
+- X-2 **Every call asks again.** A second call on the same thread raised one more elicitation; one accept does not cover later calls.
+  What `_meta.persist` offers (a way to remember an approval) was not shown and is [not verified].
+- X-3 `approvalPolicy: { granular: { ..., mcp_elicitations: false } }` changes nothing: the call still asked and ran after accept.
+- X-4 `skills/extraRoots/set { extraRoots: [<dir>] }` then `skills/list { cwds }`: response `{ data }`; entries carry `name`,
+  `description`, `path` (the `SKILL.md`), `scope` (`user` for an extra root), `enabled`, `pluginId`, some `interface` and
+  `shortDescription`. A Claude-format `SKILL.md` (with `allowed-tools`) is listed. 6 skills in all (the probe skill and Codex's own).
+- X-5, X-6 **A skill runs both ways:** as an input item `{ type: 'skill', name, path }` and as `$probe-skill` in the text; both replies
+  were the skill's code word.
+- X-7 `developerInstructions` and `config.project_doc_fallback_filenames: ['CLAUDE.md']` work together: `instructionSources` lists the
+  project `CLAUDE.md`, and the reply held both code words.
+- X-8 `developerInstructions` of 40 KiB: accepted, no warning, the code word at its end was used.
+- X-9 `mcpServerStatus/list { threadId }`: response `{ data, nextCursor }`; entry keys `[authStatus, httpOrigin, name, pluginId,
+  resourceTemplates, resources, runtimeStatus, serverCapabilities, serverInfo, toolListMeta, tools, toolsError]`; `fx`
+  `runtimeStatus: connected`, `authStatus: unsupported`, tools `[fx_echo]`. **A built-in server `codex_apps` (ChatGPT's connectors)
+  is listed in every thread next to the configured ones.**
+- X-10 **An HTTP MCP server works** as `config.mcp_servers.fxh = { url, http_headers }`: Codex sent `initialize`,
+  `notifications/initialized`, `tools/list`, `tools/call`, each with the header; the call asked one elicitation and returned `hi`;
+  status `connected`, `httpOrigin` set, `authStatus: unsupported`.
+
+## Slice 73a notes (generated types of 0.169.0, 2026-11-16)
+
+From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME` (no login), [source 0.169.0]:
+
+- `skills/list` answers `{ data: Array<{ cwd, skills: Array<SkillMetadata>, errors }> }`; `SkillMetadata` is `{ name, description, shortDescription?, interface?,
+  dependencies?, path, scope: 'user' | 'repo' | 'system' | 'admin', enabled, pluginId }`. Params: `{ cwds?, forceReload? }`. `skills/extraRoots/set { extraRoots }`.
+- `mcpServer/startupStatus/updated` params are `{ threadId: string | null, name, status: 'starting' | 'ready' | 'failed' | 'cancelled', error: string | null,
+  failureReason: 'reauthenticationRequired' | null }`. Claunes shows its login notice when `failureReason` is `reauthenticationRequired`, or when a completed
+  `mcpToolCall` item's `error.message` names a login, for a server it configured itself (not `codex_apps`). [Not observed live: no OAuth server was tried.]
+- `UserInput` has the variants `text`, `image`, `localImage`, `audio`, `localAudio`, `skill { name, path }` and `mention { name, path }`.
+- The elicitation of an MCP call is answered by `{ action: 'accept' | 'decline' | 'cancel', content, _meta }` (X-1); Claunes never offers a remembered approval (X-2).
+
+## Slice 76a notes (2026-11-16)
+
+- [inferred] The context size of a Codex session is `thread/tokenUsage/updated` `tokenUsage.last.totalTokens` (the last turn's total: with the history it sent, so it
+  grows with the conversation; L-5 saw `total` = `last` on the first turn only) against `modelContextWindow` (258,400 in L-5). Not verified that `last` and not `total`
+  is the figure that matches what the model holds; Codex's own compaction figure is not read. Claunes shows one bar and no "until compaction" number.
+- [inferred] `mcpServerStatus/list` `tools` is read as a map keyed by tool name (an array of names or `{ name }` rows works too); `authStatus` that says not logged
+  in (`notLoggedIn`) shows as `needs-auth`. Only `unsupported` was observed (X-9).
+- [inferred] `account/rateLimits/read` answers `{ rateLimits, rateLimitsByLimitId }`; the update carries `rateLimits`. A login with `credits.unlimited` true has no plan limits.
+- A window without `windowDurationMins` is labelled `Usage` (primary) or `Secondary`. The meter's `publishFigures` (shared with the Claude path) now clears
+  `state.unavailable` when figures arrive; before, only a new `fetch` did (arguably a fix). `UsageMeter.ingest` also sets `lastCallAt`, so a `fetch('open')` right after
+  an ingest is skipped by the 60 s rule.
+
+## Slice 77a notes (2026-11-16): the archive and the rollout text shape
+
+- [source] Claunes copies only `sessions/**` and `archived_sessions/**` files named `rollout-*.jsonl` or `rollout-*.jsonl.zst`, and `generated_images/**` files named
+  `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, byte-exact, to `<archive>/<account id>/codex/<path below the Codex home>`. Never `auth.json`, SQLite files, locks,
+  `history.jsonl`, `installation_id` or caches. A `.zst` file is copied as it is, not gzipped again and not indexed.
+- [inferred] Search text of a rollout, read best effort from the lines `{ timestamp, type, payload }`: `session_meta` `payload.cwd`; `event_msg` with
+  `payload.type` `user_message` or `agent_message` and `payload.message` (a string). Every other line (`response_item`, `turn_context`, `compacted`, token counts, tool
+  calls) is skipped, and so is a line of another shape. Not run against a real rollout: OpenAI says readers must use its own parser and the format still changes,
+  so a later probe may refine this (a thread's `thread/read` is what the window shows, decision 638).
+- [inferred] The thread id is the UUID at the end of the file name `rollout-<timestamp>-<thread id>.jsonl`.
+
+## Slice 78a notes (2026-11-16): link tools as dynamic tools [generated types 0.169.0, not verified live]
+
+- [generated types] `DynamicToolSpec = { type: 'function', name, description, inputSchema }`; `thread/start` takes `dynamicTools: DynamicToolSpec[]` (experimental API), `thread/resume`
+  does not. The server request `item/tool/call` has params `{ threadId, turnId, callId, namespace, tool, arguments }` and is answered `{ contentItems: [{ type: 'inputText', text }], success }`.
+  Probe D-10 saw `thread/start` accept `dynamicTools`; a call back was never seen. Everything below the acceptance is therefore [not verified live].
+- [inferred] A `dynamicToolCall` item is read as `{ type: 'dynamicToolCall', id, namespace, tool, arguments, status, contentItems, success, durationMs }`; `success === false` or
+  `status === 'failed'` is an error result, the text is the `text` of the `contentItems`. Not seen live.
+- [inferred] Whether the tools stay available after `thread/resume` (a restart of Claunes, a new process) is unknown; Claunes sends them on `thread/start` only and retries nothing. A
+  resumed thread whose tools are gone simply never calls them.
+- [inferred] Codex may time out a dynamic tool call of its own (a `wait_for_session` of up to 10 minutes); Claunes answers the call when the other session stops. On Stop the call's signal
+  aborts: a wait answers `Wait cancelled.` and a waiting start card is answered as denied, and the turn is interrupted.
+- [inferred] A `thread/start` that answers an RPC error while it carried `dynamicTools` is repeated once without them (an error of the transport or a timeout is not repeated).
+- [Claunes] A link read of a Codex session that is not open uses the read-only route of slice 77b (a short `thread/read` process on its account, stopped after; the archive copy when that fails), never `thread/resume`: no lasting process starts for the one who reads.

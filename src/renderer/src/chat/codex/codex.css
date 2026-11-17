@@ -11,9 +11,14 @@
 .chat .codex-diff {
   white-space: pre;
 }
-.panel-overview .codex-overview-note {
-  margin: 0;
-  padding: 12px;
-  font-size: 13px;
+.chat .codex-params {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16em;
+  overflow: auto;
+}
+.panel-overview .po-model-line {
+  margin: 6px 0 0;
+  font-size: 12px;
   color: var(--muted);
 }

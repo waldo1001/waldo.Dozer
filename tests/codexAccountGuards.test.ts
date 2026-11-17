@@ -72,9 +72,11 @@ describe('B7.4: plugins', () => {
 })
 
 describe('B7.5: the archive', () => {
-  it('has the root of a Claude account and none for a Codex account', () => {
+  // Slice 77a (decision 808): a Codex home is an archive root with its own layout (rollouts and pictures only, tests/codexArchiveCopy.test.ts).
+  it('has the root of a Claude account and, since slice 77a, the Codex root with its own layout', () => {
     const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, codex])
-    expect(roots.map((r) => r.profileId)).toEqual(['c1'])
+    expect(roots.map((r) => r.profileId)).toEqual(['c1', 'x1'])
+    expect(roots.map((r) => r.layout)).toEqual([undefined, 'codex'])
   })
 })
 

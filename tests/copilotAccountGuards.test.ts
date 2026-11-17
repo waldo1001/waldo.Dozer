@@ -20,10 +20,10 @@ const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/
 const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude', lastAuthState: 'logged_in' })
 
 describe('B7.1: sessions and chats', () => {
-  it('start and startChat refuse a Copilot account with the not-yet texts and start nothing', async () => {
-    const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot])
-    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p', firstMessage: 'hi' })).rejects.toThrow('Copilot sessions are not available yet.')
-    await expect(h.manager.startChat({ accountId: 'k1' })).rejects.toThrow('Copilot chats are not available yet.')
+  it('start and startChat no longer refuse a Copilot account (slice 74a, B1): they start the Copilot runner and no Claude process', async () => {
+    const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot], { openCopilot: () => { throw new Error('not reached by this test') } })
+    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p' })).resolves.toMatchObject({ accountId: 'k1', copilotMode: 'ask' })
+    await expect(h.manager.startChat({ accountId: 'k1' })).resolves.toMatchObject({ accountId: 'k1' })
     expect(h.runs).toHaveLength(0)
   })
 
@@ -33,10 +33,10 @@ describe('B7.1: sessions and chats', () => {
     expect(h.runs).toHaveLength(1)
   })
 
-  it('chatModels and modelsFor answer the note and start nothing', async () => {
+  it('chatModels and modelsFor start no Claude process; without a Copilot opener they answer the fallback note (slice 74b, B10.1)', async () => {
     const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot])
-    expect(await h.manager.chatModels('k1')).toEqual({ models: [], source: 'fallback', note: 'Copilot models come with Copilot sessions.' })
-    expect(await h.manager.modelsFor('p1')).toEqual({ models: [], source: 'fallback', note: 'Copilot models come with Copilot sessions.' })
+    expect(await h.manager.chatModels('k1')).toEqual({ models: [], source: 'fallback', note: 'Copilot default (the model list could not be read)' })
+    expect(await h.manager.modelsFor('p1')).toEqual({ models: [], source: 'fallback', note: 'Copilot default (the model list could not be read)' })
     expect(h.runs).toHaveLength(0)
   })
 })
@@ -77,9 +77,12 @@ describe('B7.3 to B7.5: usage, plugins, archive', () => {
     expect(cli.starts).toHaveLength(0)
   })
 
-  it('the archive has the root of a Claude account and none for a Copilot account', () => {
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot])
-    expect(roots.map((r) => r.profileId)).toEqual(['c1'])
+  // Slice 80a: a Copilot home became a root too (decision 667 narrowed again), with its own layout.
+  it('the archive has the root of a Claude account, the Copilot root (layout copilot) and the Codex root', () => {
+    const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot, codex])
+    expect(roots.map((r) => r.profileId)).toEqual(['c1', copilot.id, 'x1'])
+    expect(roots.find((r) => r.configDir === copilot.configDir)).toEqual({ profileId: copilot.id, configDir: copilot.configDir, layout: 'copilot' })
   })
 })
 
@@ -126,9 +129,17 @@ describe('B7.6: the file panel and ~/.copilot, ~/.config/gh', () => {
 })
 
 describe('B7.8: the Terminal shell', () => {
-  it('throws for a Copilot account before any env is built', () => {
-    expect(() =>
-      buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x' }, configDir: copilot.configDir, initDir: '/tmp/claunes-test/init', shellName: 'zsh', provider: 'copilot' })
-    ).toThrow('Terminals for Copilot accounts come with Copilot sessions.')
+  it('is no longer refused (slice 74b, B11.3): a Copilot account gets the Copilot env, never a CLAUDE_CONFIG_DIR of its own folder', () => {
+    const home = mkdtempSync(join(tmpdir(), 'claunes-copilot-guards-shell-'))
+    try {
+      const folder = join(home, 'accounts', 'k1', 'copilot')
+      mkdirSync(folder, { recursive: true })
+      const env = buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x', CLAUNES_HOME: home }, configDir: folder, initDir: join(home, 'init'), shellName: 'zsh', provider: 'copilot' })
+      expect(env['COPILOT_HOME']).toBe(folder)
+      expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-copilot-terminal')
+      expect(Object.values(env)).not.toContain(folder.replace(/copilot$/, 'claude'))
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })

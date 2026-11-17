@@ -1,10 +1,11 @@
 import { statSync } from 'node:fs'
-import { dialog } from 'electron'
+import { BrowserWindow, dialog, shell } from 'electron'
 import { projectsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
 import { chatFolder } from '../sessions/chat'
-import { parseAnswer, parseAttachments, parseCodexMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
+import { savePictureCopy } from '../sessions/codex/pictures'
+import { parseAnswer, parseAttachments, parseCodexMode, parseCopilotMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
 import { spacesService } from '../spaces/instance'
@@ -50,6 +51,7 @@ export function registerSessions(): void {
     // Slice 68: the effort and the mode of a Codex session; the next turn carries them.
     setEffort: async (id, effort) => sessionManager().setEffort(parseId(id), parseEffort(effort)),
     setCodexMode: async (id, mode) => sessionManager().setCodexMode(parseId(id), parseCodexMode(mode)),
+    setCopilotMode: async (id, mode) => sessionManager().setCopilotMode(parseId(id), parseCopilotMode(mode)),
     models: async (profileId) => sessionManager().modelsFor(profileId === null || profileId === undefined ? null : parseId(profileId, 'profile id')),
     commands: async (id, opening) => sessionManager().commands(parseId(id), opening === true),
     events: async (id) => sessionManager().loadEvents(parseId(id)),
@@ -86,6 +88,23 @@ export function registerSessions(): void {
     },
     // Slice 45c: a chat has no folder to remember and no profile, so `recordStart` is not called.
     continueChatOnAccount: async (id, accountId) => sessionManager().continueChatOnAccount(parseId(id), parseId(accountId, 'account id')),
+    // Slice 75 (decisions 790-798): a Codex picture; the manager checks the file (`pictureFile`), this layer only holds the Electron calls.
+    picture: async (id, itemId) => sessionManager().picture(parseId(id), parseId(itemId, 'item id')),
+    revealPicture: async (id, itemId) => shell.showItemInFolder((await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))).path),
+    savePicture: async (id, itemId) => {
+      const { path, home, ext, root, prefix } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
+      return savePictureCopy(path, ext, {
+        env: process.env,
+        codexHome: home,
+        ...(root ? { picture: { root } } : {}), // slice 85a (B3.3): a Copilot picture is checked inside its own folder
+        ...(prefix ? { prefix } : {}),
+        showSaveDialog: (options) => {
+          const window = BrowserWindow.getFocusedWindow()
+          return window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options)
+        }
+      })
+    },
+    attachPicture: async (id, itemId) => sessionManager().attachPicture(parseId(id), parseId(itemId, 'item id')),
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {

@@ -2,9 +2,10 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
-import type { ChatEvent, SessionId } from '../../shared/contracts'
+import type { ChatEvent, SessionId, SessionSummary } from '../../shared/contracts'
 import { parseNestedHeader } from '../../shared/nestedSessions'
 import type { ClaunesDb } from '../db/database'
+import { makeSessionsRepo } from '../db/repositories'
 import { createTranslateContext, translate } from '../sessions/translate'
 
 /**
@@ -128,10 +129,26 @@ export function linesToEvents(lines: Iterable<string>, options: ReplayOptions = 
     }
   }
 
-  if (dropped > 0) {
-    const shown = maxEvents.toLocaleString('en-US')
-    events.push({ type: 'notice', level: 'info', text: `Only the first ${shown} events are shown (${dropped.toLocaleString('en-US')} more). Export the session for the whole transcript.`, at: lastAt })
+  if (dropped > 0) events.push(droppedNotice(maxEvents, dropped, lastAt))
+  return events
+}
+
+function droppedNotice(maxEvents: number, dropped: number, at: string): ChatEvent {
+  const shown = maxEvents.toLocaleString('en-US')
+  return { type: 'notice', level: 'info', text: `Only the first ${shown} events are shown (${dropped.toLocaleString('en-US')} more). Export the session for the whole transcript.`, at }
+}
+
+/** Slice 77b: the limits of `linesToEvents` for events that did not come from lines (a Codex replay): long tool results cut, events past the maximum replaced by one notice. */
+export function limitEvents(input: ChatEvent[], options: ReplayOptions = {}): ChatEvent[] {
+  const maxTool = options.maxToolOutput ?? REPLAY_MAX_TOOL_OUTPUT
+  const maxEvents = options.maxEvents ?? REPLAY_MAX_EVENTS
+  const events: ChatEvent[] = []
+  let dropped = 0
+  for (const event of input) {
+    if (events.length >= maxEvents) dropped++
+    else events.push(event.type === 'tool_result' ? { ...event, content: cut(event.content, maxTool) } : event)
   }
+  if (dropped > 0) events.push(droppedNotice(maxEvents, dropped, ('at' in (events[events.length - 1] ?? {}) ? (events[events.length - 1] as { at: string }).at : new Date(0).toISOString())))
   return events
 }
 
@@ -194,4 +211,28 @@ export async function replayEvents(cdb: ClaunesDb, sessionId: SessionId, options
   // Keep only conversation lines: api-request blobs and file snapshots are most of the bytes and none of the chat.
   for await (const line of readLines(found.archivePath)) if (CONVERSATION.test(line)) lines.push(line)
   return linesToEvents(lines, options)
+}
+
+/**
+ * Slice 77b (B3.1): `archive.replay`. A row with a Codex thread id goes to `codexRoute` BEFORE the Claude path: the rollout it was indexed from is not a
+ * Claude transcript, and the Claude line filter would give an empty replay (a Codex session Claunes started finds its rollout through `index_state` too).
+ */
+/** Slice 80b (B3.1): the read-only Copilot route of the archive window: the conversation of a Copilot row, from its folder or its archive copy. */
+export type CopilotRoute = (summary: SessionSummary) => Promise<ChatEvent[]>
+
+export async function archiveReplay(
+  cdb: ClaunesDb,
+  sessionId: SessionId,
+  codexRoute: (summary: SessionSummary) => Promise<ChatEvent[]>,
+  options: ReplayOptions = {},
+  copilotRoute?: CopilotRoute
+): Promise<ChatEvent[]> {
+  const summary = makeSessionsRepo(cdb).get(sessionId)
+  if (summary?.codexThreadId) return codexRoute(summary)
+  // Slice 80b (B3.1): a Copilot row goes to its route too, before the Claude path: `events.jsonl` is not a Claude transcript.
+  if (summary?.copilotSessionId) {
+    if (!copilotRoute) throw new Error('Copilot sessions are not readable here.')
+    return copilotRoute(summary)
+  }
+  return replayEvents(cdb, sessionId, options)
 }

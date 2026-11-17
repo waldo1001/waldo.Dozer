@@ -1,7 +1,8 @@
-import { watch, promises as fs, type FSWatcher } from 'node:fs'
+import { existsSync, watch, promises as fs, type FSWatcher } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { log } from '../../platform/log'
 import { paths } from '../../platform/paths'
+import { acceptsSource, sourceDirsOf } from './codexLayout'
 import { archiveDirFor, copyOne, decide, type ArchiveRoot, type CopyDecision } from './copier'
 import { isInside } from './importer'
 import type { Manifest } from './manifest'
@@ -63,7 +64,9 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
 
   const copy = async (root: ArchiveRoot, sourcePath: string): Promise<void> => {
     try {
-      const st = await fs.stat(sourcePath)
+      if (!acceptsSource(root, sourcePath)) return // slice 77a: a Codex root copies only rollouts and pictures
+      // Never follow a link (the walk skips them too): a symlink named like a rollout could point at auth.json.
+      const st = await fs.lstat(sourcePath)
       if (!st.isFile()) return
       const decision = await copyOne(sourcePath, archiveDirFor(archiveRoot, root, sourcePath), manifest)
       if (decision.kind !== 'skip') options.onCopied?.(sourcePath, decision, root)
@@ -74,7 +77,7 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
   }
 
   const schedule = (root: ArchiveRoot, sourcePath: string, delayMs = debounceMs): void => {
-    if (stopped) return
+    if (stopped || !acceptsSource(root, sourcePath)) return
     const now = Date.now()
     const existing = pending.get(sourcePath)
     const firstAt = existing?.firstAt ?? now
@@ -87,23 +90,25 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
     pending.set(sourcePath, { root, timer, firstAt })
   }
 
-  const attach = (root: ArchiveRoot): void => {
-    const projects = join(root.configDir, 'projects')
+  /** One watcher per source folder: `projects` of a Claude root, `sessions`, `archived_sessions` and `generated_images` of a Codex root. */
+  const attach = (root: ArchiveRoot, dir: string): void => {
+    // A Codex home has no `generated_images` until a picture is made, a Copilot home no `session-state` until a first session (slice 80a): not an error, and tried again on the next rescan.
+    if ((root.layout === 'codex' || root.layout === 'copilot') && !existsSync(dir)) return
     try {
-      const watcher = watch(projects, { recursive: true, persistent: false }, (_event, filename) => {
+      const watcher = watch(dir, { recursive: true, persistent: false }, (_event, filename) => {
         if (!filename) return
         const name = filename.toString()
         if (name.split('/').includes('..')) return
-        schedule(root, join(projects, name))
+        schedule(root, join(dir, name))
       })
       watcher.on('error', (error) => {
         log('warn', 'archive', 'watcher error, will re-attach on the next rescan', { configDir: root.configDir, error: String(error) })
         watcher.close()
-        watchers.delete(resolve(root.configDir))
+        watchers.delete(resolve(dir))
       })
-      watchers.set(resolve(root.configDir), { watcher, root })
+      watchers.set(resolve(dir), { watcher, root })
     } catch (error) {
-      log('warn', 'archive', 'cannot watch projects folder yet', { configDir: root.configDir, error: String(error) })
+      log('warn', 'archive', 'cannot watch the source folder yet', { configDir: root.configDir, error: String(error) })
     }
   }
 
@@ -116,7 +121,7 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
       }
       return true
     })
-    const wanted = new Set(roots.map((r) => resolve(r.configDir)))
+    const wanted = new Set(roots.flatMap((r) => sourceDirsOf(r).map((d) => resolve(d))))
     for (const [key, entry] of watchers) {
       if (!wanted.has(key)) {
         entry.watcher.close()
@@ -124,15 +129,18 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
       }
     }
     for (const root of roots) {
-      if (!watchers.has(resolve(root.configDir))) attach(root)
-      // Sweep: known files that changed, and unknown files written since the watcher started (the import covers the rest).
-      for (const file of await walkFiles(join(root.configDir, 'projects'))) {
-        if (stopped) return
-        const last = manifest.last(file.path)
-        const changed = last
-          ? decide(file.size, new Date(file.mtimeMs).toISOString(), last).kind !== 'skip'
-          : file.mtimeMs >= startedAt - 2 * rescanMs
-        if (changed) schedule(root, file.path, 0)
+      for (const dir of sourceDirsOf(root)) {
+        if (!watchers.has(resolve(dir))) attach(root, dir)
+        // Sweep: known files that changed, and unknown files written since the watcher started (the import covers the rest).
+        for (const file of await walkFiles(dir)) {
+          if (stopped) return
+          if (!acceptsSource(root, file.path)) continue
+          const last = manifest.last(file.path)
+          const changed = last
+            ? decide(file.size, new Date(file.mtimeMs).toISOString(), last).kind !== 'skip'
+            : file.mtimeMs >= startedAt - 2 * rescanMs
+          if (changed) schedule(root, file.path, 0)
+        }
       }
     }
   }
@@ -161,8 +169,8 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
     flush,
     copyNow: async (sourcePath) => {
       const key = resolve(sourcePath)
-      const known = [...watchers.values()].find((w) => isInside(join(w.root.configDir, 'projects'), key))
-      const root = known?.root ?? options.roots().find((r) => isInside(join(r.configDir, 'projects'), key))
+      const known = [...watchers.values()].find((w) => sourceDirsOf(w.root).some((d) => isInside(d, key)))
+      const root = known?.root ?? options.roots().find((r) => sourceDirsOf(r).some((d) => isInside(d, key)))
       if (!root) return
       const p = pending.get(sourcePath)
       if (p) {

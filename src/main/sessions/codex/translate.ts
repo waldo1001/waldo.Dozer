@@ -1,11 +1,12 @@
 import type { ChatEvent } from '../../../shared/contracts'
+import type { PictureRecorder } from './pictures'
 
 /**
  * Slice 68a, B11 (decisions 675-695): what Codex sends, as chat events. Pure. The wire types below are the narrow subset this slice reads,
  * written by hand from the generated types of 0.169.0 (`codex app-server generate-ts --experimental`, P21); no generated file is committed.
  */
 
-export type UserInput = { type: 'text'; text: string; text_elements: unknown[] } | { type: 'localImage'; path: string }
+export type UserInput = { type: 'text'; text: string; text_elements: unknown[] } | { type: 'localImage'; path: string } | { type: 'skill'; name: string; path: string } // slice 73a (B5.3): a skill picked with `$name`
 
 export type SandboxPolicy =
   | { type: 'readOnly'; networkAccess: boolean }
@@ -39,6 +40,14 @@ export interface CodexItem {
   server?: string
   tool?: string
   error?: { message?: string } | null
+  /** Slice 75a: an `imageGeneration` item. `result` is base64 of the whole picture: it is never read, and never leaves `translateItem`. */
+  result?: string
+  savedPath?: string | null
+  revisedPrompt?: string | null
+  /** Slice 78a (B2.5): a `dynamicToolCall` item (generated types 0.169.0, [not verified live]); `tool` is shared with `mcpToolCall`. */
+  arguments?: unknown
+  contentItems?: unknown[] | null
+  success?: boolean | null
 }
 
 export interface Turn {
@@ -81,10 +90,15 @@ export interface ModelListResponse {
   nextCursor: string | null
 }
 
+/** Slice 78a (B2.5): what the card of a link tool call keeps of its input and of its result. */
+export const DYNAMIC_INPUT_CUT = 300
+export const DYNAMIC_RESULT_CUT = 2_000
+
 /** B11: a command's output and a diff are cut to this many characters. */
 export const OUTPUT_CUT = 20_000
 
-export const IMAGE_NOTICE = 'Codex made a picture. Pictures are shown with a later update.'
+/** Slice 75a (decision 797): the notice of a picture that was not made; `<reason>` is the error, else the status. */
+export const pictureFailedNotice = (reason: string): string => `Codex could not make the picture: ${reason.replace(/\s+/g, ' ').trim().slice(0, 300).replace(/\.+$/, '')}.`
 export const COMPACTION_NOTICE = 'Codex compacted the conversation.'
 
 export function cut(text: string, limit = OUTPUT_CUT): string {
@@ -102,6 +116,8 @@ export function kindName(kind: FileChangeKind | undefined): string {
 interface ItemContext {
   model: string | null
   at: string
+  /** Slice 75a (B1.3): remembers where each picture is and reads its size from the file. Absent: the event comes with no size. */
+  pictures?: PictureRecorder
 }
 
 function assistant(item: CodexItem, ctx: ItemContext, blocks: Extract<ChatEvent, { type: 'assistant_message' }>['blocks']): ChatEvent {
@@ -156,8 +172,29 @@ export function translateItem(item: CodexItem, phase: 'started' | 'completed', c
           at: ctx.at
         }
       ]
-    case 'imageGeneration':
-      return phase === 'completed' ? [{ type: 'notice', level: 'info', text: IMAGE_NOTICE, at: ctx.at }] : []
+    case 'dynamicToolCall': {
+      // Slice 78a (B2.5): Claunes' own link tools. The card shows the tool and the link or the title (cut to 300 characters), never the prompt.
+      if (phase === 'started') {
+        const args = isObject(item.arguments) ? item.arguments : {}
+        const input: Record<string, unknown> = { tool: str(item.tool) }
+        if (typeof args['link'] === 'string') input['link'] = args['link'].slice(0, DYNAMIC_INPUT_CUT)
+        if (typeof args['title'] === 'string') input['title'] = args['title'].slice(0, DYNAMIC_INPUT_CUT)
+        return [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'ClaunesLink', input }])]
+      }
+      const text = (item.contentItems ?? []).flatMap((part) => (isObject(part) && typeof part['text'] === 'string' ? [part['text']] : [])).join('\n')
+      return [{ type: 'tool_result', toolUseId: item.id, content: cut(text, DYNAMIC_RESULT_CUT), isError: item.success === false || item.status === 'failed', at: ctx.at }]
+    }
+    case 'imageGeneration': {
+      if (phase !== 'completed') return []
+      const savedPath = str(item.savedPath)
+      if (item.status !== 'completed' || savedPath === '') {
+        const reason = item.error?.message || (item.status !== 'completed' && item.status ? item.status : 'no file was saved')
+        return [{ type: 'notice', level: 'warning', text: pictureFailedNotice(reason), at: ctx.at }]
+      }
+      // B1.2: the size comes from the file, never from `result` (base64 of the whole picture, dropped here).
+      const size = ctx.pictures?.record(item.id, savedPath) ?? { bytes: 0, width: null, height: null }
+      return [{ type: 'codex_picture', itemId: item.id, bytes: size.bytes, width: size.width, height: size.height, prompt: typeof item.revisedPrompt === 'string' ? item.revisedPrompt : null, at: ctx.at }]
+    }
     case 'contextCompaction':
       return phase === 'completed' ? [{ type: 'notice', level: 'info', text: COMPACTION_NOTICE, at: ctx.at }] : []
     default:
@@ -166,7 +203,7 @@ export function translateItem(item: CodexItem, phase: 'started' | 'completed', c
 }
 
 /** B11 for a notification. `thread/name/updated` and the turn and error notifications are the runner's; here they give nothing. */
-export function translateNotification(method: string, params: unknown, ctx: { model: string | null; now: () => Date }): ChatEvent[] {
+export function translateNotification(method: string, params: unknown, ctx: { model: string | null; now: () => Date; pictures?: PictureRecorder }): ChatEvent[] {
   if (!isObject(params)) return []
   switch (method) {
     case 'item/agentMessage/delta':
@@ -180,7 +217,7 @@ export function translateNotification(method: string, params: unknown, ctx: { mo
     case 'item/started':
     case 'item/completed':
       return isObject(params['item'])
-        ? translateItem(params['item'] as unknown as CodexItem, method === 'item/started' ? 'started' : 'completed', { model: ctx.model, at: ctx.now().toISOString() })
+        ? translateItem(params['item'] as unknown as CodexItem, method === 'item/started' ? 'started' : 'completed', { model: ctx.model, at: ctx.now().toISOString(), ...(ctx.pictures ? { pictures: ctx.pictures } : {}) })
         : []
     default:
       return []

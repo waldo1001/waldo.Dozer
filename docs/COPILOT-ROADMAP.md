@@ -16,13 +16,18 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 | # | Spec | State | Starts from |
 |---|---|---|---|
 | 1 | Foundation: pinned SDK runtime and probe | **slice 69**, done; M1 done 2026-11-15 (all checks passed) | nothing |
-| 2 | Copilot accounts and login | not written | 69, M1 |
-| 3 | Copilot sessions and plain chat | not written; may need a session probe first (as Codex slice 67) | 2 |
-| 4 | Copilot setup: MCP servers, instructions, skills, `/` menu | not written | 3 |
-| 5 | Copilot usage meter and right panel | not written | 3 |
-| 6 | Copilot history and archive | not written | 3 |
-| 7 | Copilot links and nested sessions | not written | 3 |
-| 8 | Copilot handover between Copilot accounts | not written | 3, 6 |
+| 2 | Copilot accounts and login | **slice 70**, done; M1 done 2026-11-16 | 69, M1 |
+| 3a | Copilot session probe | **slice 72**, done; M1 done 2026-11-16 (all sixteen checks) | 2 |
+<<<<<<< Updated upstream
+| 3 | Copilot sessions and plain chat | **slice 74**, released; 74a done | 2, 3a |
+| 4 | Copilot setup: MCP servers, instructions, skills, `/` menu | **slice 82**, released | 3 |
+| 5 | Copilot usage meter and right panel | **slice 81**, released | 3 |
+| 6 | Copilot history and archive | **slice 80**, released | 3 |
+| 7 | Copilot links and nested sessions | **slice 83**, released | 3, 6 |
+| 8 | Copilot handover between Copilot accounts | **slice 84**, released: a new session on the target carries the conversation as text, no copy into a Copilot home | 3, 6 |
+=======
+| 9 | Copilot pictures (parity with Codex slice 75; export is in slice 80) | **slice 85**, released | 3, 6 |
+>>>>>>> Stashed changes
 
 **Gate (P1):** specs 2 to 8 are written only after `docs/COPILOT-FACTS.md` holds `## Probe results, live mode`. If the probe shows that
 the plaintext store of P3 does not work (the login lands in the keychain item `copilot-cli`, or the consent step cannot be answered), the
@@ -125,7 +130,7 @@ holds the token); the search index; Resume from the archive on a Copilot account
 
 ### 7. Copilot links and nested sessions
 
-Decided: P5 (in the series), decision 650 for Codex (reads across providers allowed, with the notice naming the provider).
+Decided: P5 (in the series), decision 640 for Codex (reads across providers allowed, with the notice naming the provider).
 
 Open: the route for Claunes' own tools (SDK `tools` defined in the session, or the local MCP server Claunes already runs); nested sessions
 started by a Copilot parent; a Claude or Codex parent's child is never Copilot unless a later decision says so.

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountId, AccountStatus, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { dialogAccounts, preselectAccount } from './model'
-import { COPILOT_CHATS_NOT_YET } from '../../../shared/provider'
 
 export interface NewChatDialogProps {
   accounts: Account[]
@@ -79,7 +78,6 @@ export function NewChatDialog({ accounts, authByAccount, summaries, chatFolder, 
                 ))}
               </select>
             </label>
-            {options.some((o) => o.disabled) ? <p className="muted small">{COPILOT_CHATS_NOT_YET}</p> : null}
           </>
         )}
         {error && <p className="ns-error">{error}</p>}

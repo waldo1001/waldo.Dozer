@@ -2,6 +2,7 @@ import { accessSync, constants, realpathSync } from 'node:fs'
 import { basename, isAbsolute, resolve, sep } from 'node:path'
 import type { AccountProvider } from '../../shared/contracts'
 import { assertCodexScrubbed, buildCodexEnv, CODEX_TERMINAL_CLAUDE_DIR } from '../codex/env'
+import { assertCopilotScrubbed, buildCopilotEnv, COPILOT_TERMINAL_CLAUDE_DIR, ensureCopilotGhStub } from '../copilot/env'
 import { assertScrubbed, buildSessionEnv } from '../profiles/env'
 import { paths } from '../platform/paths'
 import { assertNotSourceDir } from '../sessions/manager'
@@ -57,7 +58,7 @@ export interface ShellEnvInput {
   loginShellPath?: string
   initDir: string
   shellName: ShellName
-  /** Slice 68 (P9): a Codex account's shell has `CODEX_HOME` and no Claude config dir. Absent = Claude. */
+  /** Slice 68 (P9): a Codex account's shell has `CODEX_HOME` and no Claude config dir. Slice 74b (P7): a Copilot account's has `COPILOT_HOME`. Absent = Claude. */
   provider?: AccountProvider
 }
 
@@ -67,17 +68,34 @@ export interface ShellEnvInput {
  * `CLAUNES_CONFIG_DIR` either, so the shell init has no Claude account to put back).
  */
 export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider }: ShellEnvInput): Record<string, string> {
-  // Slice 70 (B7.8): a Copilot home must never become a CLAUDE_CONFIG_DIR; no env is built at all.
-  if (provider === 'copilot') throw new Error('Terminals for Copilot accounts come with Copilot sessions.')
   const codex = provider === 'codex'
+  const copilot = provider === 'copilot'
   refuseSourceDir(configDir)
-  const env = codex ? buildCodexEnv({ base, codexHome: configDir, loginShellPath }) : buildSessionEnv({ base, configDir, loginShellPath })
+  // Slice 74b (B11.3, P7): a Copilot home never becomes a CLAUDE_CONFIG_DIR. Its env is the runtime's (`buildCopilotEnv`: the account's COPILOT_HOME,
+  // no GitHub token) with the gh stand-in first on PATH (decision 753); the stand-in is made before it is named.
+  let binDir: string | undefined
+  if (copilot) {
+    binDir = paths.copilotBin(base)
+    ensureCopilotGhStub(binDir)
+  }
+  const env = copilot
+    ? buildCopilotEnv({ base, copilotHome: configDir, cacheHome: paths.copilotCacheHome(base), loginShellPath, binDir })
+    : codex
+      ? buildCodexEnv({ base, codexHome: configDir, loginShellPath })
+      : buildSessionEnv({ base, configDir, loginShellPath })
   env['TERM'] = 'xterm-256color'
   env['COLORTERM'] = 'truecolor'
   env['TERM_PROGRAM'] = 'ClaunesAgents'
   env['CLAUNES_TERMINAL'] = '1'
   if (codex) env['CLAUNES_CODEX_HOME'] = configDir // the shell init puts CODEX_HOME back from this after the rc files (fix round 1)
-  if (codex) {
+  if (copilot) {
+    // The shell init puts COPILOT_HOME and the stand-in folder back from these after the rc files (as for Codex).
+    env['CLAUNES_COPILOT_HOME'] = configDir
+    env['CLAUNES_COPILOT_BIN'] = binDir!
+    // Decision 697, as for Codex: `claude` in this shell can never reach a real config dir.
+    env['CLAUDE_CONFIG_DIR'] = COPILOT_TERMINAL_CLAUDE_DIR
+    env['CLAUNES_COPILOT_NO_CLAUDE_DIR'] = COPILOT_TERMINAL_CLAUDE_DIR
+  } else if (codex) {
     // Decision 697: `claude` in this shell can never reach a real config dir; the init puts it back from the read-only copy every prompt.
     env['CLAUDE_CONFIG_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
     env['CLAUNES_CODEX_NO_CLAUDE_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
@@ -85,5 +103,5 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
   else env['CLAUNES_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
-  return codex ? assertCodexScrubbed(env) : assertScrubbed(env)
+  return copilot ? assertCopilotScrubbed(env) : codex ? assertCodexScrubbed(env) : assertScrubbed(env)
 }

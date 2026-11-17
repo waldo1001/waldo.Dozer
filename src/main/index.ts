@@ -24,7 +24,7 @@ import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
 import { archiveRoots } from './archive/copy/roots'
 import { startArchiveCopy, type ArchiveCopyHandle } from './archive/copy/service'
 import { startOverview } from './overview/runtime'
-import { onSessionSummary, useCodexConnector, useSdkClient } from './sessions/singleton'
+import { onSessionSummary, useCodexConnector, useCopilotOpener, useSdkClient } from './sessions/singleton'
 import { createSessionEndCopier, findTranscript } from './archive/sessionEnd'
 import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
@@ -166,6 +166,7 @@ function main(): void {
       log('warn', 'auth', 'CLAUNES_FAKE_COPILOT=1: Copilot login and checks use a built-in fake, no runtime, no browser and no port')
     }
     useCodexConnector(connectCodex) // slice 68: Codex sessions start their app-server the same way (real or fake)
+    useCopilotOpener(openCopilot) // slice 74a: Copilot sessions open their runtime client the same way (real or fake)
     startAuthService({
       cli,
       codex: createCodexAuth({ connect: connectCodex, openUrl: openCodexUrl, version: app.getVersion() }),

@@ -23,7 +23,12 @@ export interface LinkSubject {
   pending: PermissionRequest[]
   runningSubagents: number
   continuedAs: string | null
+  /** Slice 78a (B1.2, decision 818), slice 83a (B1.2): who wrote the agent text. Absent reads as Claude (the other tests and callers). */
+  provider?: 'claude' | 'codex' | 'copilot'
 }
+
+/** Slice 78a (B1.2): the name the read gives the agent of a session. */
+const agentOf = (subject: Pick<LinkSubject, 'provider'>): 'Claude' | 'Codex' | 'Copilot' => (subject.provider === 'codex' ? 'Codex' : subject.provider === 'copilot' ? 'Copilot' : 'Claude')
 
 interface Entry {
   /** The index of the event in the log: the number the reader sees and passes as `entry`, `before` or `after`. */
@@ -46,7 +51,7 @@ function cutTail(text: string, max: number, index: number, full: boolean): strin
 const parentOf = (event: ChatEvent): string | null | undefined => ('parentToolUseId' in event ? event.parentToolUseId : undefined)
 
 /** B5: numbered entries of the top-level events. `full` leaves the cuts out (for `entry=`). */
-function buildEntries(events: readonly ChatEvent[], full: boolean): Entry[] {
+function buildEntries(events: readonly ChatEvent[], full: boolean, agent: 'Claude' | 'Codex' | 'Copilot'): Entry[] {
   const completed = new Set<string>()
   let lastDelta = -1
   events.forEach((event, i) => {
@@ -75,7 +80,7 @@ function buildEntries(events: readonly ChatEvent[], full: boolean): Entry[] {
       case 'assistant_message': {
         const parts: string[] = []
         const texts = event.blocks.flatMap((b) => (b.type === 'text' && b.text.length > 0 ? [redact(b.text)] : []))
-        if (texts.length > 0) parts.push(`Claude: ${texts.join('\n')}`)
+        if (texts.length > 0) parts.push(`${agent}: ${texts.join('\n')}`)
         for (const block of event.blocks) {
           if (block.type === 'tool_use') parts.push(`Tool ${block.name} (${block.id}): ${cutHead(redact(JSON.stringify(block.input)), TOOL_INPUT_MAX, i, full)}`)
         }
@@ -95,9 +100,13 @@ function buildEntries(events: readonly ChatEvent[], full: boolean): Entry[] {
         // Only the last top-level message, and only while its assistant_message has not come.
         if (i !== lastDelta || completed.has(event.messageId)) break
         const joined = events.flatMap((e) => (e.type === 'text_delta' && !parentOf(e) && e.messageId === event.messageId ? [e.text] : [])).join('')
-        add(i, [`Claude (still writing): ${cutTail(redact(joined), TEXT_MAX, i, full)}`])
+        add(i, [`${agent} (still writing): ${cutTail(redact(joined), TEXT_MAX, i, full)}`])
         break
       }
+      case 'codex_picture':
+        // Slice 78a (B1.2, decision 819): the picture itself never crosses; its prompt does, masked and cut like a text.
+        add(i, [`Picture: ${event.prompt ? cutHead(redact(oneLine(event.prompt)), TEXT_MAX, i, full) : 'no prompt'}`])
+        break
       default:
         break
     }
@@ -140,6 +149,7 @@ function headerLines(subject: LinkSubject): string[] {
     `Session: "${oneLine(redact(summary.title))}"`,
     `Link: ${sessionLinkOf(summary.id)}`,
     `Account: ${subject.accountLabel}`,
+    `Provider: ${agentOf(subject)}`,
     `Folder: ${summary.projectPath}`,
     `Model: ${summary.model ?? 'default'}`,
     `Status: ${statusLine(summary, subject.pending)}`,
@@ -154,13 +164,13 @@ function headerLines(subject: LinkSubject): string[] {
 /** B7-B8: the read. `{ error }` only for an `entry` that does not exist. */
 export function renderRead(subject: LinkSubject, events: readonly ChatEvent[], query: { before?: number; after?: number; entry?: number }): { text: string } | { error: string } {
   if (query.entry !== undefined) {
-    const entry = buildEntries(events, true).find((e) => e.index === query.entry)
+    const entry = buildEntries(events, true, agentOf(subject)).find((e) => e.index === query.entry)
     if (!entry) return { error: `There is no entry ${query.entry} in that session.` }
     const budget = READ_MAX_CHARS - FIRST_LINE.length - 1
     const body = entry.text.length <= budget ? entry.text : entry.text.slice(0, budget - marker(entry.text.length, entry.index).length) + marker(entry.text.length, entry.index)
     return { text: `${FIRST_LINE}\n${body}` }
   }
-  const entries = buildEntries(events, false)
+  const entries = buildEntries(events, false, agentOf(subject))
   const head = `${headerLines(subject).join('\n')}\n---\n`
   const newest = entries.at(-1)
   let pool = entries
@@ -202,7 +212,7 @@ export function renderWait(subject: LinkSubject, events: readonly ChatEvent[], r
     const text = event.blocks.flatMap((b) => (b.type === 'text' && b.text.length > 0 ? [b.text] : [])).join('\n')
     if (text.length === 0) continue
     const safe = redact(text)
-    lines.push(`Last from Claude: ${safe.length > TEXT_MAX ? safe.slice(0, TEXT_MAX) + '…' : safe}`)
+    lines.push(`Last from ${agentOf(subject)}: ${safe.length > TEXT_MAX ? safe.slice(0, TEXT_MAX) + '…' : safe}`)
     break
   }
   lines.push('Read the rest with read_session.')

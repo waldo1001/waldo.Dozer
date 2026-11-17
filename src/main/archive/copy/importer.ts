@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { log } from '../../platform/log'
+import { acceptsSource, sourceDirsOf } from './codexLayout'
 import { archiveDirFor, copyOne, decide, type ArchiveRoot, type CopyDecision } from './copier'
 import type { Manifest } from './manifest'
 import { walkFiles } from './walk'
@@ -47,7 +48,7 @@ const tick = () => new Promise<void>((r) => setImmediate(r))
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /**
- * Copy everything under every `<configDir>/projects` that the manifest does not know, and bring files that
+ * Copy everything under every `<configDir>/projects` (a Codex home: its rollouts and pictures) that the manifest does not know, and bring files that
  * changed while the app was off up to date. Lowest priority: yields between files and waits while `idle()` is
  * false. Resumable: the manifest is the checkpoint (saved every 25 files and at the end). Oldest files first.
  */
@@ -62,7 +63,10 @@ export async function importExisting(options: ImportOptions): Promise<ImportResu
       log('error', 'archive', 'archive root is inside a config dir, root skipped', { profileId: root.profileId })
       continue
     }
-    for (const file of await walkFiles(join(root.configDir, 'projects'))) work.push({ root, path: file.path, mtimeMs: file.mtimeMs })
+    // Slice 77a: a Codex root walks its three folders and takes only rollouts and pictures; a Claude root takes everything below `projects`.
+    for (const dir of sourceDirsOf(root)) {
+      for (const file of await walkFiles(dir)) if (acceptsSource(root, file.path)) work.push({ root, path: file.path, mtimeMs: file.mtimeMs })
+    }
   }
   work.sort((a, b) => a.mtimeMs - b.mtimeMs)
 

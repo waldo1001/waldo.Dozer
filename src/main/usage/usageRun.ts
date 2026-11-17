@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
-import type { Account, AccountId } from '../../shared/contracts'
+import type { Account, AccountId, UsageWindow } from '../../shared/contracts'
 import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
+import type { CodexConnection } from '../codex/connection'
+import type { CopilotAccountClient } from '../copilot/connection'
 import { log } from '../platform/log'
 import { chatFolder } from '../sessions/chat'
+import { askCodexUsage } from '../sessions/codex/usage'
+import { askCopilotUsage, COPILOT_USAGE_TIMEOUT_MS } from '../sessions/copilot/usage'
 import { PromptQueue } from '../sessions/input'
 import type { SdkClient, SdkQueryHandle } from '../sessions/sdkClient'
 import { sessionSetupOptions } from '../setups/options'
@@ -12,7 +16,8 @@ import type { RunFiles } from '../setups/runFiles'
 /** Slice 49, P12: the whole runless ask, start included, may take this long. */
 export const USAGE_ONLY_TIMEOUT_MS = 20_000
 
-export type UsageCallOutcome = { kind: 'value'; value: unknown } | { kind: 'failed' } | { kind: 'timeout' }
+/** Slice 76a (B1.3): `windows` is already parsed (a Codex account's `account/rateLimits/read`); the meter does not run `parseUsage` on it. */
+export type UsageCallOutcome = { kind: 'value'; value: unknown } | { kind: 'windows'; windows: UsageWindow[] } | { kind: 'failed' } | { kind: 'timeout' }
 
 export interface UsageRunDeps {
   sdk: SdkClient
@@ -23,6 +28,12 @@ export interface UsageRunDeps {
   timeoutMs?: number
   /** Default: `chatFolder()`, a folder of Claunes' own. */
   cwd?: () => string
+  /** Slice 76a (B1.2): one short `codex app-server` per ask of a Codex account. Without it a Codex account is `failed` and nothing starts. */
+  connectCodex?: (account: Account) => CodexConnection
+  /** Slice 81a (B1.4): one short Copilot runtime per ask of a Copilot account. Without it a Copilot account is `failed` and nothing starts. */
+  openCopilot?: (account: Account) => CopilotAccountClient
+  /** The app version, sent to Codex as `clientInfo.version`. */
+  appVersion?: string
 }
 
 /**
@@ -33,7 +44,19 @@ export interface UsageRunDeps {
 export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Promise<UsageCallOutcome> {
   const startedAt = Date.now()
   const account = deps.getAccount(accountId)
-  // Slice 66, B7.3 and slice 70, B7.3: a Codex or Copilot account has no `claude` login to ask; nothing is started for it.
+  // Slice 76a (B1.2): a Codex account is asked through a short `codex app-server`, never through `claude`.
+  if (account && !account.deletedAt && isCodexAccount(account) && deps.connectCodex) {
+    const outcome = await askCodexUsage(deps.connectCodex, account, deps.appVersion ?? '0.0.0', deps.timeoutMs)
+    log('debug', 'usage', 'runless usage ask', { accountId, outcome: outcome.kind, ms: Date.now() - startedAt })
+    return outcome
+  }
+  // Slice 81a (B1.4): a Copilot account is asked through a short Copilot runtime, never through `claude`.
+  if (account && !account.deletedAt && isCopilotAccount(account) && deps.openCopilot) {
+    const outcome = await askCopilotUsage(deps.openCopilot, account, deps.timeoutMs ?? COPILOT_USAGE_TIMEOUT_MS)
+    log('debug', 'usage', 'runless usage ask', { accountId, outcome: outcome.kind, ms: Date.now() - startedAt })
+    return outcome
+  }
+  // Slice 66, B7.3 and slice 70, B7.3: a Copilot account (and a Codex account without a connector) has no `claude` login to ask; nothing is started for it.
   if (!account || account.deletedAt || isCodexAccount(account) || isCopilotAccount(account)) {
     log('debug', 'usage', 'runless usage ask', { accountId, outcome: 'failed', ms: 0 })
     return { kind: 'failed' }

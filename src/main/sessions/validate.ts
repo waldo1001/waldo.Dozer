@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { CODEX_MODES, PERMISSION_MODES, type AttachmentKind, type CodexMode, type FileAttachment, type NewChatRequest, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
+import { CODEX_MODES, COPILOT_MODES, PERMISSION_MODES, type AttachmentKind, type CodexMode, type CopilotMode, type FileAttachment, type NewChatRequest, type NewSessionRequest, type PermissionAnswer, type PermissionMode, type SendAttachment } from '../../shared/contracts'
 
 /** The renderer is untrusted input: every argument of api.sessions.* passes through here before it reaches the manager. */
 
@@ -41,6 +41,12 @@ export function parseMode(value: unknown): PermissionMode {
 export function parseCodexMode(value: unknown): CodexMode {
   if (typeof value !== 'string' || !(CODEX_MODES as readonly string[]).includes(value)) throw new Error('Unknown Codex mode.')
   return value as CodexMode
+}
+
+/** Slice 74a (B6.5): the mode of a Copilot session. */
+export function parseCopilotMode(value: unknown): CopilotMode {
+  if (typeof value !== 'string' || !(COPILOT_MODES as readonly string[]).includes(value)) throw new Error('Unknown Copilot mode.')
+  return value as CopilotMode
 }
 
 /** Slice 68 (B6.5): the reasoning effort of a Codex session or chat: null (the model's default) or 1-20 lowercase letters. */
@@ -105,6 +111,7 @@ export function parseNewSessionRequest(value: unknown, isGranted?: (path: string
   if (value['accountId'] !== undefined) request.accountId = parseId(value['accountId'], 'account id')
   if (value['codexMode'] !== undefined) request.codexMode = parseCodexMode(value['codexMode'])
   if (value['effort'] !== undefined) request.effort = parseEffort(value['effort'])
+  if (value['copilotMode'] !== undefined) request.copilotMode = parseCopilotMode(value['copilotMode'])
   return request
 }
 

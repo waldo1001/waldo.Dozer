@@ -57,7 +57,7 @@ async function idleSession(h: ReturnType<typeof setup>, profileId: string, first
   return s
 }
 
-const NOTICE = (title: string, label: string): string => `This session can now read "${title}" on ${label}. What it reads goes to this session's subscription.`
+const NOTICE = (title: string, label: string): string => `This session can now read "${title}" on ${label} (Claude). What it reads goes to this session's subscription.`
 
 describe('recording links (B2-B4)', () => {
   it('a typed link to a session on another account adds the grant and one notice with the exact text', async () => {

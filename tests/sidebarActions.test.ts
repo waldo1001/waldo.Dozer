@@ -30,9 +30,10 @@ describe('profileRowActions (P4)', () => {
     expect(profileRowActions({ ...p, deletedAt: '2026-11-01T00:00:00.000Z' }, [acc()], {})).toBeNull()
   })
 
-  it('a profile on a Copilot account gets none, whatever its login state (slice 70b, decision 743)', () => {
-    expect(profileRowActions(p, [acc({ provider: 'copilot' })], {})).toBeNull()
-    expect(profileRowActions(p, [acc({ provider: 'copilot', lastAuthState: 'unknown' })], {})).toBeNull()
+  it('a profile on a Copilot account gets its quick actions like any other; the login rule is the same (slice 74c, decision 743 lapses)', () => {
+    expect(profileRowActions(p, [acc({ provider: 'copilot' })], {})).toEqual({ profileId: 'p', accountId: 'a', accountLabel: 'waldo@x' })
+    expect(profileRowActions(p, [acc({ provider: 'copilot', lastAuthState: 'unknown' })], {})).not.toBeNull()
+    expect(profileRowActions(p, [acc({ provider: 'copilot' })], status('needs_login'))).toBeNull()
   })
 
   it('labels', () => {

@@ -320,6 +320,20 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
 - [help] `--attachment <path>` (image or native document) in `-p` mode.
 - [help config] `imageGeneration` "Allow the agent to generate and edit images when image generation is available. Defaults to true";
   SDK `imageGeneration` config (`types.d.ts` L770) and event `session.binary_asset`. [not verified] which plans/models offer it.
+- Slice 85a (2026-11-17), read from `npm pack @github/copilot-sdk@1.0.34`:
+  - [npm] `SessionConfig.imageGeneration?: ImageGenerationConfig` ("Image generation opt-in. Re-supply after runtime restart.", experimental,
+    `dist/types.d.ts:2566-2570`); `ImageGenerationConfig { enabled?, watermark?, saveToDisk? }` (`:766-796`). `enabled`: false disables it, omission defaults
+    to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
+    line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
+    Claunes sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
+  - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
+    (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
+    may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
+  - [inferred] from `strings` of `runtime.node`: the tool is named `image_generation` (decision 922). Claunes shows a picture only from an asset or result
+    during a call of that name (decision 920), writes the bytes itself under `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/` (decision 921) and
+    logs one `picture asset` line per asset (type, mime type, byte length, tool name, shown), never the data.
+  - [not verified] whether the live event stream carries `session.binary_asset` for a generated picture or only the result's inline bytes (both are handled);
+    whether Copilot also writes `session-state/<id>/images/`; which plans or models may generate; whether image generation asks a permission. M1 of slice 85.
 - [help environment] a `web_fetch` tool exists (`COPILOT_WEB_FETCH_ALLOW_LOCALHOST`); web search is offered via the built-in GitHub MCP server
   [help mcp]. URL access goes through `url(...)` permissions.
 
@@ -425,6 +439,7 @@ What it proves for the series (`docs/COPILOT-ROADMAP.md`):
 - **Quota (L-4, L-10):** `premium_interactions` entitlement 20000, used 0, 100% left, not unlimited; `chat` and `completions` unlimited;
   `resetDate` was the time of the call. `usedRequests` stayed 0 after about ten model calls, so `account.getQuota` did not reflect the
   turns within the run; `assistant.usage` carries `cost`, `aiCreditsStatus`, `copilotUsage` and `quotaSnapshots` per call.
+  Slice 81a (from L-4 and the SDK types, not seen live): a reset date at or within 60 s of the call is not shown (P2), and the session's credit total is `session.usage_checkpoint.totalNanoAiu` / 10^9; `mcp.list` and `mcp.listTools` are read defensively until waldo's M1.
 - **Turn (L-6):** streaming works (`assistant.message_delta`), `session.title_changed` arrives, `session.usage_info` and
   `session.usage_checkpoint` arrive. Many `model.*` events are emitted as well.
 - **Approval (L-7):** a file creation asks one `write` request with `diff`, `fileEdits`, `fileName`, `intention`, `newFileContents`,
@@ -497,3 +512,178 @@ L-11 isAuthenticated false; config.json 538 -> 127 bytes; keychain absent, mdat 
   way (not verified how gh's keychain lookup depends on HOME); since decision 753 the probe uses the same stand-in. A fresh runtime used the
   stored login (`authType user`). Fix: decision 753 (a refusing `gh` stand-in first on the PATH). Which token the first attempt stored in
   the folder is not known: log out and sign in again after the fix.
+- Confirmed (waldo, 2026-11-16, build a315965 with decision 753): after a log out, the browser login succeeds on the first attempt and
+  shows `@waldo1001`, `github.com`. The gh stand-in closes the fallback; decision 752's short re-ask stays as a harmless guard.
+
+## Probe results, session mode (1.0.112, waldo's GitHub account, 2026-11-16)
+
+M1 of slice 72, run by waldo from Terminal.app, all sixteen checks, default model. No check failed. What it settles for the Sessions spec:
+
+- **Approvals (S-1, S-2):** `approve-for-session` with `approval { kind: 'write' }` covers later writes in the same session (turn 2 asked
+  nothing); a write request's `fileName` is absolute. `reject` with `feedback` reaches the model (it replied `REFUSED`, no file).
+- **Stop (S-3):** `session.abort()` resolves in milliseconds; `session.idle` follows with `aborted: true` and an `abort` event; the
+  running `sleep` child is gone 3 s later.
+- **A message while Copilot works (S-4, S-5):** `send({ mode: 'immediate' })` steers the running turn (the reply was `STEERED`, one
+  idle); `send({ mode: 'enqueue' })` runs after the current work (`QUEUED` came after the counting, one idle).
+- **Resume (S-6):** a new runtime on the same home resumes by session id with the history (`getEvents()` gave 11 events incl.
+  `session.resume` and `session.shutdown`), remembers the conversation, and the stored login is `authType user`.
+- **Models (S-7, S-8):** `session.model.list` lists 27 models (`auto` first) with `billing.token_prices` (`default` and `long_context`:
+  input, output, cache read, cache write prices, unit `ai_credits` per `models.listTokenPriceUnits`) and for some a
+  `model_picker_price_category` (`low`, `medium`, `high`, `very_high`); `modelPriceCategories` sits beside the list. `auto` has no price
+  (it routed to `gpt-6-luna` in S-7). `setModel(id, { reasoningEffort })` answers; the effort shows in `assistant.usage.reasoningEffort`,
+  not in `assistant.turn_start`. Each model call reported `assistant.usage.cost` 1 with `aiCreditsStatus` `complete`. So decision 714
+  has a source (decision 759): per-model prices and a price category, not a multiplier.
+- **Autopilot (S-9):** with `agentMode: 'autopilot'` the permission handler WAS asked (one `write`); rejecting it left both files
+  uncreated in one turn. No `session_limits_exhausted` or `auto_mode_switch` request. Autopilot does not bypass Claunes' handler.
+- **Questions (S-10):** `onUserInputRequest` gets `question`, `choices` (`Red`, `Blue`), `allowFreeform: true`; the answer reaches the model.
+- **MCP (S-11):** a `mcp` permission request carries `args`, `readOnly`, `serverName`, `toolName`, `toolTitle`, `toolCallId`; the
+  server's secret reached no file and no command line.
+- **gh and credentials (S-12, S-13):** in a session's shell the first PATH entry and `gh` are Claunes' stand-in (exit 127);
+  `GH_TOKEN`/`GITHUB_TOKEN` empty; git's credential helper is the user's own `osxkeychain` (the normal git setup, decision 760); sandbox
+  enforcement not required, not blocked; no credential-proxy process.
+- **Live shell output (S-14):** `tool.shell_output` (`sequence`, `stream`, `text`, `toolCallId`) and `tool.execution_partial_result`
+  (`partialOutput`, `toolCallId`) arrive while the command runs (first output about 2 s before `tool.execution_complete`).
+- **Read-only chat (S-15):** `session.tools.getCurrentMetadata` returned no tool list, so no tool was excluded; the probe's handler
+  rejected the one `read` request, so the chat could not even read. Open for the Sessions spec: the tool names (another source, e.g.
+  `session.tools_updated` or `getBuiltinDescriptors`) and whether a chat restricts tools or only answers requests.
+- **After sign-out (S-16):** `send` still answers; a `session.error` with `errorType` `query` and message
+  `Execution failed: InvalidArg, No GitHub OAuth token or Copilot HMAC key provided` comes instead of a reply (no status code);
+  `getAuthStatus` is not authenticated on the same and on a new client.
+
+```
+L-1 opening the browser for host github.com
+INFO S-0 sign-in steps web:open-url > web:completed > consent allow:completed/completed; method web; final status completed; consent input allow
+INFO S-1 write requests turn 1 1; turn 2 0; fileName absolute yes; canOfferSessionApproval true; a.txt exists yes; b.txt exists yes; requests write:approve-for-session; idle true/true
+PASS S-1
+INFO S-2 c.txt exists no; answer contains REFUSED yes; requests write:reject; idle true
+PASS S-2
+INFO S-3 abort() resolved in 3 ms; abort to idle 4 ms; session.idle aborted true; abort event yes; sleep child still running 3 s later no; events abort=1 agent.interrupted=1 assistant.idle=1 assistant.message=1 assistant.streaming_delta=20 assistant.tool_call_delta=19 assistant.turn_end=1 assistant.turn_start=1 assistant.usage=1 instruction.update=1 model.call_final_result=1 model.call_finished=1 model.call_start=1 model.captured_assignment_context=1 model.message=1 model.model_call_started=1 model.model_call_success=1 model.telemetry=1 model.turn_ended=1 model.turn_failed=1 model.turn_started=1 pending_messages.modified=4 session.background_tasks_changed=1 session.idle=1 session.info=1 session.managed_settings_resolved=1 session.mcp_server_status_changed=2 session.mcp_server_tools_loaded=1 session.mcp_servers_loaded=1 session.model_change=1 session.skills_loaded=1 session.start=1 session.title_changed=1 session.tools_updated=1 session.usage_checkpoint=1 session.usage_info=1 system.message=1 tool.execution_start=1 user.message=1
+DONE S-3
+INFO S-4 send (immediate) answered; a message contains STEERED yes; final text contains STEERED yes; assistant.turn_start 3; session.idle 1; events assistant.idle=1 assistant.message=3 assistant.message_delta=1 assistant.message_start=1 assistant.streaming_delta=25 assistant.tool_call_delta=22 assistant.turn_end=3 assistant.turn_start=3 assistant.usage=3 instruction.update=1 model.call_final_result=3 model.call_finished=3 model.call_start=3 model.captured_assignment_context=3 model.message=5 model.messages_snapshot=1 model.model_call_started=3 model.model_call_success=3 model.response=1 model.telemetry=3 model.tool_execution=2 model.turn_ended=3 model.turn_started=3 pending_messages.modified=5 sandbox.decision=1 session.background_tasks_changed=6 session.idle=1 session.managed_settings_resolved=1 session.mcp_server_status_changed=2 session.mcp_server_tools_loaded=1 session.mcp_servers_loaded=1 session.model_change=1 session.skills_loaded=1 session.start=1 session.title_changed=1 session.tools_updated=1 session.usage_checkpoint=1 session.usage_info=3 system.message=1 tool.execution_complete=2 tool.execution_partial_result=2 tool.execution_start=2 tool.shell_output=2 user.message=2
+DONE S-4
+INFO S-5 send (enqueue) answered; QUEUED after the counting finished yes; user.message 2; session.idle 1; events assistant.idle=1 assistant.message=3 assistant.message_delta=17 assistant.message_start=2 assistant.streaming_delta=39 assistant.tool_call_delta=21 assistant.turn_end=3 assistant.turn_start=3 assistant.usage=3 instruction.update=1 model.call_final_result=3 model.call_finished=3 model.call_start=3 model.captured_assignment_context=3 model.message=4 model.messages_snapshot=2 model.model_call_started=3 model.model_call_success=3 model.response=2 model.telemetry=3 model.tool_execution=1 model.turn_ended=3 model.turn_started=3 pending_messages.modified=4 sandbox.decision=1 session.background_tasks_changed=3 session.idle=1 session.managed_settings_resolved=1 session.mcp_server_status_changed=2 session.mcp_server_tools_loaded=1 session.mcp_servers_loaded=2 session.model_change=1 session.skills_loaded=1 session.start=1 session.title_changed=1 session.tools_updated=2 session.usage_checkpoint=1 session.usage_info=3 system.message=2 tool.execution_complete=1 tool.execution_partial_result=6 tool.execution_start=1 tool.shell_output=5 user.message=2
+DONE S-5
+INFO S-6 first turn idle true; getEvents 11 event(s): assistant.message=1 assistant.turn_end=1 assistant.turn_start=1 instruction.update=1 session.model_change=1 session.resume=1 session.shutdown=1 session.start=1 session.usage_checkpoint=1 system.message=1 user.message=1; answer contains PELICAN yes; getAuthStatus authType user; isAuthenticated true
+PASS S-6
+INFO S-7 models auto,claude-sonnet-5.5,claude-sonnet-5,claude-fable-5.2,claude-fable-5.1,claude-fable-5,claude-opus-5.5,claude-opus-5,claude-opus-4.8,claude-opus-4.8-fast,claude-haiku-5.5,claude-haiku-4.5,gpt-6.1-sol,gpt-6.1-terra,gpt-6-sol,gpt-6-luna,gpt-6-astra,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.3-codex,mai-code-1.1-flash,gemini-4-carbon,grok-4.7,grok-4.6,kimi-k3,gemini-4-hydrogen; fields per model billing,capabilities,id,info_messages,is_chat_default,is_chat_fallback,model_picker_category,model_picker_enabled,model_picker_price_category,name,object,policy,preview,provider,supported_endpoints,vendor,version,warning_text; current before unknown; switch setModel(auto, low) answered; current after auto; session.model_change fields contextTier,newModel,reasoningEffort,source; assistant.usage.model gpt-6-luna; reasoningEffort assistant.turn_start:absent,assistant.usage:medium
+DONE S-7
+INFO S-8 model auto fields none
+INFO S-8 model claude-sonnet-5.5 fields billing.token_prices.default.cache_read_price=10 billing.token_prices.default.cache_write_1h_price=400 billing.token_prices.default.cache_write_price=250 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1000 billing.token_prices.long_context.cache_read_price=10 billing.token_prices.long_context.cache_write_1h_price=400 billing.token_prices.long_context.cache_write_price=250
+INFO S-8 model claude-sonnet-5 fields billing.token_prices.default.cache_read_price=20 billing.token_prices.default.cache_write_1h_price=400 billing.token_prices.default.cache_write_price=250 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1000 billing.token_prices.long_context.cache_read_price=20 billing.token_prices.long_context.cache_write_1h_price=400 billing.token_prices.long_context.cache_write_price=250
+INFO S-8 model claude-fable-5.2 fields billing.token_prices.default.cache_read_price=20 billing.token_prices.default.cache_write_1h_price=1600 billing.token_prices.default.cache_write_price=1000 billing.token_prices.default.input_price=800 billing.token_prices.default.output_price=4000 model_picker_price_category=very_high
+INFO S-8 model claude-fable-5.1 fields billing.token_prices.default.cache_read_price=25 billing.token_prices.default.cache_write_1h_price=2000 billing.token_prices.default.cache_write_price=1250 billing.token_prices.default.input_price=1000 billing.token_prices.default.output_price=5000 billing.token_prices.long_context.cache_read_price=25 billing.token_prices.long_context.cache_write_1h_price=2000 billing.token_prices.long_context.cache_write_price=1250
+INFO S-8 model claude-fable-5 fields billing.token_prices.default.cache_read_price=100 billing.token_prices.default.cache_write_1h_price=2000 billing.token_prices.default.cache_write_price=1250 billing.token_prices.default.input_price=1000 billing.token_prices.default.output_price=5000 billing.token_prices.long_context.cache_read_price=100 billing.token_prices.long_context.cache_write_1h_price=2000 billing.token_prices.long_context.cache_write_price=1250
+INFO S-8 model claude-opus-5.5 fields billing.token_prices.default.cache_read_price=20 billing.token_prices.default.cache_write_1h_price=800 billing.token_prices.default.cache_write_price=500 billing.token_prices.default.input_price=400 billing.token_prices.default.output_price=2000 billing.token_prices.long_context.cache_read_price=20 billing.token_prices.long_context.cache_write_1h_price=800 billing.token_prices.long_context.cache_write_price=500
+INFO S-8 model claude-opus-5 fields billing.token_prices.default.cache_read_price=50 billing.token_prices.default.cache_write_1h_price=1000 billing.token_prices.default.cache_write_price=625 billing.token_prices.default.input_price=500 billing.token_prices.default.output_price=2500 billing.token_prices.long_context.cache_read_price=50 billing.token_prices.long_context.cache_write_1h_price=1000 billing.token_prices.long_context.cache_write_price=625
+INFO S-8 model claude-opus-4.8 fields billing.token_prices.default.cache_read_price=50 billing.token_prices.default.cache_write_1h_price=1000 billing.token_prices.default.cache_write_price=625 billing.token_prices.default.input_price=500 billing.token_prices.default.output_price=2500 billing.token_prices.long_context.cache_read_price=50 billing.token_prices.long_context.cache_write_1h_price=1000 billing.token_prices.long_context.cache_write_price=625
+INFO S-8 model claude-opus-4.8-fast fields billing.token_prices.default.cache_read_price=100 billing.token_prices.default.cache_write_1h_price=2000 billing.token_prices.default.cache_write_price=1250 billing.token_prices.default.input_price=1000 billing.token_prices.default.output_price=5000 billing.token_prices.long_context.cache_read_price=100 billing.token_prices.long_context.cache_write_1h_price=2000 billing.token_prices.long_context.cache_write_price=1250
+INFO S-8 model claude-haiku-5.5 fields billing.token_prices.default.cache_read_price=1 billing.token_prices.default.cache_write_1h_price=20 billing.token_prices.default.cache_write_price=12.5 billing.token_prices.default.input_price=10 billing.token_prices.default.output_price=50 billing.token_prices.long_context.cache_read_price=5 billing.token_prices.long_context.cache_write_1h_price=100 billing.token_prices.long_context.cache_write_price=62.5
+INFO S-8 model claude-haiku-4.5 fields billing.token_prices.default.cache_read_price=10 billing.token_prices.default.cache_write_price=125 billing.token_prices.default.input_price=100 billing.token_prices.default.output_price=500 model_picker_price_category=low
+INFO S-8 model gpt-6.1-sol fields billing.token_prices.default.cache_read_price=10 billing.token_prices.default.cache_write_price=250 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1000 billing.token_prices.long_context.cache_read_price=20 billing.token_prices.long_context.cache_write_price=500 billing.token_prices.long_context.input_price=400 billing.token_prices.long_context.output_price=1500
+INFO S-8 model gpt-6.1-terra fields billing.token_prices.default.cache_read_price=5 billing.token_prices.default.cache_write_price=125 billing.token_prices.default.input_price=100 billing.token_prices.default.output_price=500 billing.token_prices.long_context.cache_read_price=10 billing.token_prices.long_context.cache_write_price=250 billing.token_prices.long_context.input_price=200 billing.token_prices.long_context.output_price=750
+INFO S-8 model gpt-6-sol fields billing.token_prices.default.cache_read_price=20 billing.token_prices.default.cache_write_price=250 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1000 billing.token_prices.long_context.cache_read_price=40 billing.token_prices.long_context.cache_write_price=500 billing.token_prices.long_context.input_price=400 billing.token_prices.long_context.output_price=1500
+INFO S-8 model gpt-6-luna fields billing.token_prices.default.cache_read_price=1 billing.token_prices.default.cache_write_price=12.5 billing.token_prices.default.input_price=10 billing.token_prices.default.output_price=50 billing.token_prices.long_context.cache_read_price=2 billing.token_prices.long_context.cache_write_price=25 billing.token_prices.long_context.input_price=20 billing.token_prices.long_context.output_price=75
+INFO S-8 model gpt-6-astra fields billing.token_prices.default.cache_read_price=100 billing.token_prices.default.cache_write_price=1250 billing.token_prices.default.input_price=1000 billing.token_prices.default.output_price=5000 billing.token_prices.long_context.cache_read_price=200 billing.token_prices.long_context.cache_write_price=2500 billing.token_prices.long_context.input_price=2000 billing.token_prices.long_context.output_price=7500
+INFO S-8 model gpt-5.6-sol fields billing.token_prices.default.cache_read_price=40 billing.token_prices.default.cache_write_price=500 billing.token_prices.default.input_price=400 billing.token_prices.default.output_price=2000 billing.token_prices.long_context.cache_read_price=80 billing.token_prices.long_context.cache_write_price=1000 billing.token_prices.long_context.input_price=800 billing.token_prices.long_context.output_price=3000
+INFO S-8 model gpt-5.6-terra fields billing.token_prices.default.cache_read_price=20 billing.token_prices.default.cache_write_price=250 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1200 billing.token_prices.long_context.cache_read_price=40 billing.token_prices.long_context.cache_write_price=500 billing.token_prices.long_context.input_price=400 billing.token_prices.long_context.output_price=1800
+INFO S-8 model gpt-5.6-luna fields billing.token_prices.default.cache_read_price=2 billing.token_prices.default.cache_write_price=25 billing.token_prices.default.input_price=20 billing.token_prices.default.output_price=120 billing.token_prices.long_context.cache_read_price=4 billing.token_prices.long_context.cache_write_price=50 billing.token_prices.long_context.input_price=40 billing.token_prices.long_context.output_price=180
+INFO S-8 model gpt-5.3-codex fields billing.token_prices.default.cache_read_price=17.5 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=175 billing.token_prices.default.output_price=1400 model_picker_price_category=medium
+INFO S-8 model mai-code-1.1-flash fields billing.token_prices.default.cache_read_price=2 billing.token_prices.default.cache_write_price=25 billing.token_prices.default.input_price=20 billing.token_prices.default.output_price=120 model_picker_price_category=low
+INFO S-8 model gemini-4-carbon fields billing.token_prices.default.cache_read_price=10 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=1000 billing.token_prices.long_context.cache_read_price=10 billing.token_prices.long_context.cache_write_price=0 billing.token_prices.long_context.input_price=200 billing.token_prices.long_context.output_price=1000
+INFO S-8 model grok-4.7 fields billing.token_prices.default.cache_read_price=50 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=600 billing.token_prices.long_context.cache_read_price=100 billing.token_prices.long_context.cache_write_price=0 billing.token_prices.long_context.input_price=400 billing.token_prices.long_context.output_price=1200
+INFO S-8 model grok-4.6 fields billing.token_prices.default.cache_read_price=50 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=200 billing.token_prices.default.output_price=600 billing.token_prices.long_context.cache_read_price=100 billing.token_prices.long_context.cache_write_price=0 billing.token_prices.long_context.input_price=400 billing.token_prices.long_context.output_price=1200
+INFO S-8 model kimi-k3 fields billing.token_prices.default.cache_read_price=30 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=300 billing.token_prices.default.output_price=1500 model_picker_price_category=medium
+INFO S-8 model gemini-4-hydrogen fields billing.token_prices.default.cache_read_price=7.5 billing.token_prices.default.cache_write_price=0 billing.token_prices.default.input_price=150 billing.token_prices.default.output_price=750 model_picker_price_category=medium
+INFO S-8 listTokenPriceUnits 26 unit(s) [{"modelId":"claude-sonnet-5.5","unit":"ai_credits"},{"modelId":"claude-sonnet-5","unit":"ai_credits"},{"modelId":"claude-fable-5.2","unit":"ai_credits"},{"mode...; session.model.list outside the list modelPriceCategories[0].priceCategory=medium modelPriceCategories[1].priceCategory=medium modelPriceCategories[2].priceCategory=very_high modelPriceCategories[3].priceCategory=very_high modelPriceCategories[4].priceCategory=very_high modelPriceCategories[5].priceCategory=high modelPriceCategories[6].priceCategory=high modelPriceCategories[7].priceCategory=high; S-1 usage cost 1 aiCreditsStatus complete | cost 1 aiCreditsStatus complete | cost 1 aiCreditsStatus complete | cost 1 aiCreditsStatus complete; multiplier source models.listTokenPriceUnits (units only), session.model.list price (26 model(s)), session.model.list outside list, assistant.usage.cost (after a turn)
+DONE S-8
+INFO S-9 permission requests that reached the handler 1; requests write:reject; e.txt exists no; f.txt exists no; assistant.turn_start 1; session.usage_checkpoint fields accountingSnapshot,modelCacheState,promptCacheBreakState,providerModelMetrics,totalNanoAiu,totalPremiumRequests,usageAccountingWatermarks; session_limits_exhausted.requested 0; auto_mode_switch.requested 0; idle true
+DONE S-9
+INFO S-10 questions asked 1; question "Do you prefer red or blue?"; choices ["Red","Blue"]; allowFreeform true; user_input.requested events 1; answer contains BLUE yes; idle true
+DONE S-10
+INFO S-11 mcp request fields args,kind,readOnly,serverName,toolCallId,toolName,toolTitle; tool.execution_start fx/fx_echo; answer contains hello yes; fx-started.json holds the sha256 of the secret; secret in files no; secret in command lines no; requests mcp:approve-once
+PASS S-11
+INFO S-12 PATH0 is the stand-in folder yes; command -v gh is the stand-in yes; gh exit 127; credential helper lines "osxkeychain"; GH_TOKEN length 0; GITHUB_TOKEN length 0; credential-proxy process during the shell no; requests shell:approve-once; idle true
+PASS S-12
+INFO S-13 enforcement status required false, blocked false; credential-proxy process no
+PASS S-13
+INFO S-14 tool.shell_output 3; tool.execution_partial_result 4; shell_output fields sequence,stream,text,toolCallId; partial_result fields partialOutput,toolCallId; first output to execution_complete 2015 ms; requests none; idle true
+DONE S-14
+INFO S-15 tools none listed; excluded none; answer contains HERON no; g.txt exists no; permission requests 1; requests read:reject; idle true
+PASS S-15
+INFO S-16 sign-out L-11 logout answered
+INFO S-16 same client send answered; session.error errorType query errorCode none statusCode none "Execution failed: InvalidArg, No GitHub OAuth token or Copilot HMAC key provided"; idle true; answer ""
+INFO S-16 isAuthenticated after sign-out false (same client), false (new client)
+INFO S-16 new client send answered; session.error errorType query errorCode none statusCode none "Execution failed: InvalidArg, No GitHub OAuth token or Copilot HMAC key provided"; idle true; answer ""
+PASS S-16
+```
+
+## Archive of a Copilot home (slice 80a, 2026-11-17)
+
+- [inferred] Each line of `<home>/session-state/<id>/events.jsonl` is one persisted event of the shape in `schemas/session-events.schema.json`
+  (`{ id, parentId, timestamp, type, data, ephemeral?, checkpoint? }`). No file in the SDK documents the line format of the file, and
+  `grep` of the SDK and the platform package found no reader of it. `src/main/archive/index/copilotEvents.ts` reads only `session.start`,
+  `session.context_changed`, `user.message`, `assistant.message`, `tool.execution_start` and `tool.execution_complete`, skips every line it does not
+  recognise (never fatal), and skips lines with `ephemeral` or `checkpoint` true. If the archive finds nothing in a real session, a line of its
+  `events.jsonl` (no secrets) corrects this (M1 of `docs/slices/80-copilot-archive.md`).
+- The archive copies, byte-exact and only from `session-state/<id>/`: `events.jsonl`, `workspace.yaml`, `plan.md`, and every regular file below
+  `checkpoints/`, `files/`, `research/`. It never copies `config.json`, settings, logs, `session-store.db`, MCP or OAuth files, `session.db*`, locks,
+  holds, dot files or symlinks. Layout: `<archive>/<account id>/copilot/session-state/<id>/...`.
+
+## Setup surface (SDK 1.0.34 types, slice 82b, 2026-11-17)
+
+Read in `node_modules/@github/copilot-sdk/dist` (the paths below are under it); nothing here was run against a runtime (the checks C-1 to C-11 of
+`scripts/probe-copilot-setup.ts` are waldo's M1a).
+
+- `mcpServers: Record<string, MCPServerConfig>`; stdio `{ type?: 'local' | 'stdio', command, args?, env?, workingDirectory?, tools?, timeout? }`,
+  remote `{ type: 'http' | 'sse', url, headers?, tools?, timeout? }` (`types.d.ts:1860-1910`, `:2859`). Claunes sends `type`, `command`, `args`, `env`,
+  `url`, `headers` only.
+- `createSession` and `resumeSession` both send `mcpServers`, `systemMessage`, `skillDirectories`, `mcpOAuthTokenStorage`, `enableConfigDiscovery` in the
+  JSON-RPC body (`client.js:1780-1842` create, `:2140-2234` resume); MCP `env` values go with `envValueMode: 'direct'`. Nothing on argv, nothing in a file.
+- `mcpOAuthTokenStorage?: 'persistent' | 'in-memory'`: persistent is the OS keychain; the SDK sends the field only as given (`types.d.ts:2843-2849`,
+  `client.js:1824`). Claunes always sends `'in-memory'`.
+- `onMcpAuthRequest(request { requestId, serverName, serverUrl, reason }, { sessionId })` may return `{ kind: 'cancelled' }`, a token or null
+  (`types.d.ts:2129-2175`, `:2727`). Claunes always answers `cancelled`.
+- `systemMessage: { mode?: 'append', content? }` is "Additional instructions appended after SDK-managed sections" (`types.d.ts:1110-1155`, `:2557`).
+- `enableConfigDiscovery` "Enables runtime discovery of supported configuration", default false; `skillDirectories` are "Available without
+  `enableConfigDiscovery`" (`types.d.ts:2487-2493`, `:2877-2884`). `trustWorkingDirectory?: 'session' | 'user'` "Grants trust to the canonical working
+  directory during session creation ... Not available on resume" (`types.d.ts:3138-3148`, `:2105`). Claunes (P18) sends `enableConfigDiscovery: false`
+  explicitly on create and resume and never `trustWorkingDirectory`.
+- `session.rpc.skills.list(): { skills: Skill[] }`, `Skill { name, commandName?, description, source, userInvocable, enabled, path?, ... }`, `source` one of
+  `project`, `inherited`, `personal-copilot`, `personal-agents`, `plugin`, `custom`, `builtin`, `sdk`, `mcp` (`generated/rpc.d.ts:45836-45871`, `:35863-35910`).
+- `session.rpc.commands.list({ includeBuiltins?, includeSkills?, includeClientCommands? })` returns `SlashCommandInfo { name, aliases?, description, kind:
+  'builtin' | 'skill' | 'client', ... }` (`generated/rpc.d.ts:46624-46636`, `:13713-13760`).
+- `session.rpc.commands.invoke({ name, input? })` returns `text`, `agent-prompt { prompt, displayPrompt, mode?, notice? }`, `completed`, `select-subcommand`,
+  `add-timeline-entry`, `show-dialog`, ... (`generated/rpc.d.ts:46637-46643`, `:13877-13893`); `send` takes `displayPrompt` (`types.d.ts:3566-3569`).
+- [not verified] whether `send('/name ...')` runs a skill or a built-in, whether `commands.invoke` starts the turn by itself, whether reads of a skill's own
+  files ask the permission handler, whether project `CLAUDE.md`, `AGENTS.md`, skills, hooks and `.mcp.json` load headless: C-1 to C-9 of 82a. 82b is safe
+  for each outcome: a `user.message` during an invoke means the runtime started the turn (nothing more is sent), a built-in name is refused before it is sent,
+  reads inside the skill roots never show a card.
+
+## Custom tools (SDK 1.0.34, npm types)
+
+[npm, not verified live] Read in `node_modules/@github/copilot-sdk/dist` (slice 83a, 2026-11-17); no call of a custom tool was ever seen from a runtime.
+waldo's M1 of slice 83 is the first live call.
+
+- `SessionConfigBase.tools?: Tool[]`: "Tools without a handler are declaration-only"; `ResumeSessionConfig extends SessionConfigBase`, so `resumeSession`
+  takes `tools` too (`types.d.ts:2494-2498`, `:3167`). Claunes sends the same tools on create and on resume.
+- `Tool { name, title?, description?, parameters?: ZodSchema | Record<string, unknown> (raw JSON schema), handler?, overridesBuiltInTool?, skipPermission?,
+  defer?: 'auto' | 'never' }` (`types.d.ts:677-760`). Claunes builds plain objects with a JSON schema, `skipPermission: true`, no `defer`.
+- `ToolHandler(args, invocation)`; `ToolInvocation { sessionId, toolCallId, toolName, arguments, signal?: AbortSignal }`; the signal is "Aborted when the
+  runtime completes this request or the session disconnects" (`types.d.ts:613-651`). Claunes ends a call on this signal and on its own (Stop, close, end of runtime).
+- The handler's result is a `string` or `ToolResultObject { textResultForLlm, resultType: 'success' | 'failure' | 'rejected' | 'denied' | 'timeout', error? }`;
+  a thrown handler is answered as an error (`types.d.ts:544-564`; `session.js:1192-1285`). Claunes answers `success` or `failure` and never throws.
+- The SDK registers the handlers per session (`registerTools`: create `client.js:1688`, resume `:2063`) and runs the matching one on the broadcast event
+  `external_tool.requested { requestId, toolCallId, toolName, arguments }`, answering with `session.rpc.tools.handlePendingToolCall` (`session.js:1065-1086`,
+  `:1432-1456`). Claunes never handles that event itself.
+- A runtime permission request `{ kind: 'custom-tool', toolName, toolDescription, args?, skipPermission?, toolCallId? }` exists; `skipPermission` "When
+  true, the tool can execute without a permission prompt" (`generated/session-events.d.ts:12101-12126`, `types.d.ts:689-692`). Claunes also allows a
+  `custom-tool` request of its three link tools in every mode, and still refuses every other custom tool.
+- A name that clashes with a built-in tool makes the runtime return an error unless `overridesBuiltInTool` (`types.d.ts:684-688`); `read_session`,
+  `wait_for_session` and `start_session` appear nowhere in the runtime package.
+- `systemMessage: { mode?: 'append', content? }` appends after the SDK's own sections (`types.d.ts:1110-1116`, `:1155`). Claunes appends its link sentence after the
+  shared `CLAUDE.md` text of the setup (slice 82b), never instead of it.
+- A JSON-RPC error answer (`ResponseError`, numeric `code`) is imported from vscode-jsonrpc and not exported by the SDK (`session.js:2-6`): [inferred] a
+  rejection with a numeric `code` is such an answer. Claunes then repeats the create or resume once without `tools`.
+- Not verified live: whether a custom tool call shows as `tool.execution_start`/`tool.execution_complete` with the bare `toolName`; whether the runtime caps the
+  time of a custom tool (a wait is up to 10 minutes); whether a `defer: 'auto'` tool is found by the model; whether `skipPermission` keeps every `custom-tool`
+  request away.

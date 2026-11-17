@@ -15,7 +15,8 @@ export function isGrantedPath(path: string): boolean {
   return granted.has(path)
 }
 
-function grant(path: string): void {
+/** Slice 75a (P4): the path of a Codex picture is granted like a picked file, so the window can attach it to the next message. */
+export function grantPath(path: string): void {
   if (granted.size >= MAX_GRANTS) granted.delete(granted.values().next().value as string) // oldest first
   granted.add(path)
 }
@@ -43,7 +44,7 @@ export async function pickFiles({ env, showOpenDialog }: PickFilesDeps): Promise
   for (const path of chosen) {
     const inspected = await inspectPath(path)
     if (!inspected.ok) continue
-    grant(path)
+    grantPath(path)
     files.push(inspected.file)
   }
   return files

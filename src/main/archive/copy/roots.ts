@@ -26,9 +26,12 @@ export function archiveRoots(
 ): ArchiveRoot[] {
   const roots: ArchiveRoot[] = []
   try {
-    // Slice 66, B7.5: a Codex home has its own layout; the History spec adds it. Until then it is not an archive root.
-    // Slice 70, B7.5: a Copilot home is left out the same way.
-    for (const a of accounts()) if (!isCodexAccount(a) && !isCopilotAccount(a)) roots.push({ profileId: a.id, configDir: a.configDir })
+    // Slice 77a (decision 808): a Codex home is a root with its own layout (rollouts and pictures only). Slice 80a (decision 667 narrowed again):
+    // a Copilot home is a root too, with its own layout (the conversation files of `session-state/<id>/` only).
+    for (const a of accounts()) {
+      if (isCopilotAccount(a)) roots.push({ profileId: a.id, configDir: a.configDir, layout: 'copilot' })
+      else roots.push(isCodexAccount(a) ? { profileId: a.id, configDir: a.configDir, layout: 'codex' } : { profileId: a.id, configDir: a.configDir })
+    }
   } catch {
     // A broken account list must never stop the archive; try again on the next rescan.
   }

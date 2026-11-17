@@ -53,7 +53,7 @@ describe('a Copilot account (B1)', () => {
 })
 
 describe('a profile that moves to or from Copilot (B2)', () => {
-  it('moving a Claude profile to Copilot resets model and mode and keeps everything else', () => {
+  it('moving a Claude profile to Copilot resets model and mode (the Copilot mode starts at ask, slice 74b) and keeps everything else', () => {
     const s = store()
     const claude = s.createAccount({ label: 'Test-Claude' })
     const copilot = s.createAccount({ label: 'Test-Copilot', provider: 'copilot' })
@@ -73,18 +73,19 @@ describe('a profile that moves to or from Copilot (B2)', () => {
     const moved = s.update(p.id, { accountId: copilot.id })
     expect(moved.defaultModel).toBeNull()
     expect(moved.defaultCodexMode).toBeUndefined()
-    expect(moved.defaultEffort).toBeUndefined()
+    expect(moved.defaultEffort).toBeNull() // slice 74b (B11.4): Copilot has an effort of its own, starting at the model's default
+    expect(moved.defaultCopilotMode).toBe('ask')
     expect(moved.defaultPermissionMode).toBe('default')
   })
 
-  it('on a Copilot account the update cannot set model or mode', () => {
+  it('on a Copilot account the Claude permission mode stays default; the model is stored (slice 74b, P9)', () => {
     const s = store()
     const copilot = s.createAccount({ label: 'Test-Copilot', provider: 'copilot' })
-    const p = s.create({ ...base, name: 'Test-P', accountId: copilot.id, defaultModel: 'opus', defaultPermissionMode: 'plan' })
-    expect(p.defaultModel).toBeNull()
+    const p = s.create({ ...base, name: 'Test-P', accountId: copilot.id, defaultModel: 'gpt-x', defaultPermissionMode: 'plan' })
+    expect(p.defaultModel).toBe('gpt-x')
     expect(p.defaultPermissionMode).toBe('default')
-    const same = s.update(p.id, { defaultModel: 'opus', defaultPermissionMode: 'plan' })
-    expect(same.defaultModel).toBeNull()
+    const same = s.update(p.id, { defaultModel: 'gpt-y', defaultPermissionMode: 'plan' })
+    expect(same.defaultModel).toBe('gpt-y')
     expect(same.defaultPermissionMode).toBe('default')
   })
 

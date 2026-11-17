@@ -22,6 +22,13 @@ export interface CompressResult {
   failed: number
 }
 
+/** An archive copy `<archive>/<account>/codex/generated_images/.../<name>.png|jpg|jpeg|webp` (also `.v<n>.`): a gzipped picture saves nothing and the replay reads plain files. */
+const CODEX_PICTURE = /[\\/]codex[\\/]generated_images[\\/].*\.(?:png|jpe?g|webp)$/i
+
+/** Slice 80a (P3): a copy of a Copilot session folder; only the folder's own `events.jsonl` (also `events.v<n>.jsonl`) is gzipped, every other Copilot copy (also a file named so below `files/`) stays plain. */
+const COPILOT_COPY = /[\\/]copilot[\\/]session-state[\\/]/
+const COPILOT_EVENTS = /[\\/]copilot[\\/]session-state[\\/][^\\/]+[\\/]events(?:\.v\d+)?\.jsonl$/
+
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
@@ -59,7 +66,9 @@ export async function compressFinished(manifest: Manifest, olderThanMs: number =
 
 async function compressEntry(manifest: Manifest, sourcePath: string, entry: ManifestEntry, options: CompressOptions): Promise<boolean> {
   const plain = entry.archivePath
-  if (entry.compressed || plain.endsWith('.gz')) return false
+  // Slice 77a (decision 810): a Codex `.zst` rollout is already compressed; it stays as it was copied. Review round: so does a Codex picture.
+  if (entry.compressed || plain.endsWith('.gz') || plain.endsWith('.zst') || CODEX_PICTURE.test(plain)) return false
+  if (COPILOT_COPY.test(plain) && !COPILOT_EVENTS.test(plain)) return false
   const before = await fs.lstat(plain).catch(() => undefined)
   if (!before || !before.isFile()) return false
 

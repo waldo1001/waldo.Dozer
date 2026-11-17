@@ -58,3 +58,31 @@ describe('chatHandoverTargets (45c, B21)', () => {
     expect(chatHandoverTargets([], 'S')).toEqual([])
   })
 })
+
+describe('handoverTargets and chatHandoverTargets with a provider (slice 84a, B1)', () => {
+  const accounts = [
+    makeAccount({ id: 'CS', label: 'Copilot source', provider: 'copilot' }),
+    makeAccount({ id: 'C1', label: 'Copilot one', provider: 'copilot' }),
+    makeAccount({ id: 'C2', label: 'Copilot out', provider: 'copilot', lastAuthState: 'needs_login' }),
+    makeAccount({ id: 'CL', label: 'Claude', provider: 'claude' }),
+    makeAccount({ id: 'CX', label: 'Codex', provider: 'codex' })
+  ]
+  const profiles = [
+    makeProfile({ id: 'pcs', name: 'On source', accountId: 'CS' }),
+    makeProfile({ id: 'pc1', name: 'On one', accountId: 'C1' }),
+    makeProfile({ id: 'pc2', name: 'On logged out', accountId: 'C2' }),
+    makeProfile({ id: 'pcl', name: 'On Claude', accountId: 'CL' }),
+    makeProfile({ id: 'pcx', name: 'On Codex', accountId: 'CX' })
+  ]
+
+  it('copilot lists only the logged-in Copilot accounts other than the source', () => {
+    expect(handoverTargets(profiles, accounts, 'CS', 'copilot')).toEqual([{ profileId: 'pc1', accountId: 'C1' }])
+    expect(chatHandoverTargets(accounts, 'CS', 'copilot')).toEqual(['C1'])
+  })
+
+  it('without the argument the Claude list is unchanged: no Copilot and no Codex account', () => {
+    expect(handoverTargets(profiles, accounts, 'CS')).toEqual([{ profileId: 'pcl', accountId: 'CL' }])
+    expect(chatHandoverTargets(accounts, 'CS')).toEqual(['CL'])
+    expect(handoverTargets(profiles, accounts, 'CS', 'claude')).toEqual([{ profileId: 'pcl', accountId: 'CL' }])
+  })
+})

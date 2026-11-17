@@ -19,8 +19,6 @@ export interface LinkServiceDeps {
   readerBusy(readerId: string): boolean
   now(): number
   sleep(ms: number): Promise<void>
-  /** Slice 68 (P20): true for a Codex session; links to one are refused until spec 8. Absent where it is not wired. */
-  isCodexSession?(id: string): boolean
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
 }
@@ -33,7 +31,6 @@ const NOT_A_LINK = 'That is not a session link. A link looks like claunes://sess
 const OWN_LINK = 'That link is this session itself.'
 const NO_ACCESS = "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
 const GONE = 'That session no longer exists in Claunes.'
-export const CODEX_LINK = 'Links to Codex sessions come with a later update.'
 
 export class LinkService {
   constructor(private readonly deps: LinkServiceDeps) {}
@@ -55,7 +52,6 @@ export class LinkService {
   async read(readerId: string, input: { link: string; before?: number; after?: number; entry?: number }): Promise<LinkResult> {
     const checked = this.check(readerId, input.link)
     if ('text' in checked) return checked
-    if (this.deps.isCodexSession?.(checked.id)) return refuse(CODEX_LINK)
     const subject = this.deps.subject(checked.id)
     if (!subject) return refuse(GONE)
     if ([input.before, input.after, input.entry].filter((v) => v !== undefined).length > 1) return refuse('Use only one of before, after and entry.')
@@ -67,7 +63,6 @@ export class LinkService {
   async wait(readerId: string, input: { link: string }, signal?: AbortSignal): Promise<LinkResult> {
     const checked = this.check(readerId, input.link)
     if ('text' in checked) return checked
-    if (this.deps.isCodexSession?.(checked.id)) return refuse(CODEX_LINK)
     const started = this.deps.now()
     for (;;) {
       if (!this.deps.readerBusy(readerId) || signal?.aborted) return { text: 'Wait cancelled.', isError: false }

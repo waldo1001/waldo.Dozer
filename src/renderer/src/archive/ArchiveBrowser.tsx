@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, ArchiveHit, ArchiveProgress, ChatEvent, Profile } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
 import { api } from '../lib/api'
+import { ProviderTag } from '../accounts/ProviderTag'
 import { useOverview } from '../overview/OverviewProvider'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { archiveFolderLabel, EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
+import { archiveFolderLabel, EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccount, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
 import './archive.css'
 
 const NOOP = (): void => undefined
@@ -129,7 +130,8 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
           <div className="ar-title">{hit.title || 'Untitled'}</div>
           <div className="muted small">
             <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}
-            {accountLabel} · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
+            {accountLabel}
+            <ProviderTag account={hitAccount(hit, accounts)} /> · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
             {hit.attribution === 'mixed' && (
               <span className="ar-badge" title="Imported from before Claunes existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
                 mixed account
@@ -305,7 +307,8 @@ export function ArchiveBrowser(): React.JSX.Element {
                 <button className={hit.sessionId === selectedId ? 'ar-hit selected' : 'ar-hit'} onClick={() => setSelectedId(hit.sessionId)}>
                   <span className="ar-hit-title">{hit.title || 'Untitled'}</span>
                   <span className="ar-hit-meta muted small">
-                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)} · {archiveFolderLabel(hit.projectPath, chatFolder)} · {dateText(hit.startedAt)}
+                    <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)}
+                    <ProviderTag account={hitAccount(hit, accounts)} /> · {archiveFolderLabel(hit.projectPath, chatFolder)} · {dateText(hit.startedAt)}
                   </span>
                   <Snippet text={hit.snippet} />
                 </button>

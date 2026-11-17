@@ -1,4 +1,5 @@
 import { isChatPath } from '../../../shared/chat'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { projectName } from '../overview/sessionTree'
 import type { Account, ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
 
@@ -46,6 +47,12 @@ export function hitProfile(hit: Pick<ArchiveHit, 'profileId'>, profiles: readonl
   return hit.profileId ? profiles.find((p) => p.id === hit.profileId && p.deletedAt === null) : undefined
 }
 
+/** Slice 80b (P9): the live account behind a hit, for its provider tag; undefined for `~/.claude` history and for a deleted or unknown account (no tag then). */
+export function hitAccount(hit: Pick<ArchiveHit, 'accountId'>, accounts: readonly Account[]): Account | undefined {
+  if (!hit.accountId || hit.accountId === CLAUDE_HOME_ROOT) return undefined
+  return accounts.find((a) => a.id === hit.accountId && a.deletedAt === null)
+}
+
 /** What to call the login behind a hit. */
 export function hitAccountLabel(hit: Pick<ArchiveHit, 'accountId'>, accounts: readonly Account[]): string {
   if (hit.accountId === CLAUDE_HOME_ROOT) return '~/.claude history'
@@ -53,6 +60,8 @@ export function hitAccountLabel(hit: Pick<ArchiveHit, 'accountId'>, accounts: re
 }
 
 const NO_TRANSCRIPT_REASON = 'Claude Code no longer has this transcript (it was cleaned up). The archive copy is read-only.'
+/** Slice 80b (B6.2): a Copilot hit is resumable while its `events.jsonl` is still in the account's home. */
+export const NO_COPILOT_SESSION_REASON = 'Copilot no longer has this session (its folder was deleted). The archive copy is read-only.'
 
 /** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. */
 export function archiveFolderLabel(path: string, chatFolder: string): string {
@@ -71,13 +80,14 @@ export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: read
   if (!account) return { kind: 'disabled', reason: 'The account this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }
   // Slice 45b (B20): a chat has no profile; it resumes as a chat on the account that owns its transcript.
   if (isChatPath(hit.projectPath, chatFolder)) {
-    if (!hit.resumable) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
+    if (!hit.resumable) return { kind: 'disabled', reason: isCopilotAccount(account) ? NO_COPILOT_SESSION_REASON : NO_TRANSCRIPT_REASON }
     return { kind: 'enabled', profileId: '', accountId: account.id, chat: true }
   }
   const own = hitProfile(hit, profiles)
   const carrier = own ?? [...profiles].filter((p) => p.deletedAt === null && p.accountId === account.id).sort((a, b) => a.name.localeCompare(b.name))[0]
   if (!carrier) return { kind: 'disabled', reason: `No profile uses "${account.label}". Create or attach one to resume this session.` }
-  if (!hit.resumable) return { kind: 'disabled', reason: NO_TRANSCRIPT_REASON }
+  // Slice 77b (B4.3): a Codex conversation resumes through its thread in Codex, not through a plain `.jsonl` of the archive (Codex may have compressed it).
+  if (!hit.resumable && !isCodexAccount(account)) return { kind: 'disabled', reason: isCopilotAccount(account) ? NO_COPILOT_SESSION_REASON : NO_TRANSCRIPT_REASON }
   return { kind: 'enabled', profileId: carrier.id, accountId: account.id }
 }
 

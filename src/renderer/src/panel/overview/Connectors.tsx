@@ -11,11 +11,13 @@ interface Props {
   configDir: string | null
   /** The session's account as shown in Environment, named in the claude.ai hint; `null` when unknown. */
   account?: string | null
+  /** Slice 76b: a Codex session: no Reconnect, no claude.ai button, a hint that names no claude command. */
+  codex?: boolean
 }
 
-function Hint({ row, configDir, account }: { row: ConnectorView; configDir: string | null; account: string | null }): React.JSX.Element | null {
+function Hint({ row, configDir, account, codex }: { row: ConnectorView; configDir: string | null; account: string | null; codex: boolean }): React.JSX.Element | null {
   // Without a known account dir there are no commands to show, so even an account server gets the plain text.
-  const hint = connectorHint(row, configDir, account)
+  const hint = connectorHint(row, configDir, account, codex)
   if (hint === null) return null
   if (typeof hint === 'string') return <p className="cn-hint">{hint}</p>
   return (
@@ -32,7 +34,7 @@ function Hint({ row, configDir, account }: { row: ConnectorView; configDir: stri
  * The Connectors section (slice 17c): the state of the session's MCP servers, a Reconnect where it helps, a hint for a server that asks for a
  * login. Refreshes with Context, after each action, and every 5 s (at most 12 times) while a row is connecting.
  */
-export function Connectors({ sessionId, configDir, account = null }: Props): React.JSX.Element {
+export function Connectors({ sessionId, configDir, account = null, codex = false }: Props): React.JSX.Element {
   const [rows, setRows] = useState<ConnectorView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -122,20 +124,20 @@ export function Connectors({ sessionId, configDir, account = null }: Props): Rea
                   </span>
                   <span className="cn-state">{STATE_LABEL[row.state]}</span>
                 </button>
-                {isClaudeAiLogin(row) && (
+                {!codex && isClaudeAiLogin(row) && (
                   // window.open never makes an app window: guardWebContents hands http(s) to the system browser.
                   <button type="button" className="po-button" onClick={() => window.open(CLAUDE_AI_CONNECTORS_URL, '_blank')}>
                     Open claude.ai
                   </button>
                 )}
-                {canReconnect(row) && (
+                {canReconnect(row, codex) && (
                   <button type="button" className="po-button" disabled={busy.has(row.name)} onClick={() => reconnect(row.name)}>
                     Reconnect
                   </button>
                 )}
               </div>
               {rowErrors[row.name] && <div className="po-error">{rowErrors[row.name]}</div>}
-              <Hint row={row} configDir={configDir} account={account} />
+              <Hint row={row} configDir={configDir} account={account} codex={codex} />
               {expanded && (
                 <div className="cn-detail">
                   {row.source && <div className="cn-source">Source: {row.source}</div>}

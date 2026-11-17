@@ -34,6 +34,8 @@ export interface ChatPaneProps {
   toolJump?: ToolJump | null
   /** Slice 45b (B17, P12): false in a plain chat; passed on to the composer (default true). */
   slashMenu?: boolean
+  /** Slice 73b: a Codex session; passed on to the composer (skills grouped, a pick inserts `$name`; default false). */
+  codex?: boolean
 }
 
 /**
@@ -53,7 +55,8 @@ export function ChatPane({
   shortcutsActive,
   onOpenPath,
   toolJump,
-  slashMenu = true
+  slashMenu = true,
+  codex = false
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments(draftKey)
@@ -81,7 +84,7 @@ export function ChatPane({
               }
             }}
           >
-            <MessageList view={view} readOnly={readOnly} onAnswer={onAnswer} />
+            <MessageList view={view} readOnly={readOnly} sessionId={draftKey} onAnswer={onAnswer} />
             {!readOnly && (
               <div className="chat-footer">
                 <div className="chat-column">
@@ -96,6 +99,7 @@ export function ChatPane({
                     autoFocus={autoFocusComposer}
                     shortcutsActive={shortcutsActive}
                     slashMenu={slashMenu}
+                    codex={codex}
                   />
                 </div>
               </div>

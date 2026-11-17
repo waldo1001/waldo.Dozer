@@ -213,7 +213,7 @@ are archived but not indexed, which the empty-result text says.
   with the reason, when Claude Code no longer has the transcript, the account is deleted, no profile uses it or it is `~/.claude` history.
   A session Claunes already knows shows "Open session" instead.
 - **Export Markdown** (`archive.saveExport`: save dialog, then `## You` / `## Claude` sections, tool calls as collapsed
-  `<details>` with their result). The export is faithful, not redacted; the save dialog and the confirmation say it can contain
+  `<details>` with their result). A Codex session (slice 79) is exported through the same read-only route as the window (`thread/read`, else the archive copy), without its limits: `## You` / `## Codex`, a picture as a `Picture: <prompt>` line, a notice (the archive-copy one) as a quoted line. The export is faithful, not redacted; the save dialog and the confirmation say it can contain
   secrets from tool output. The file is written owner-only.
 - The cleanupPeriodDays offer (decision 31) is gone (slices 14a and 14c).
 - **At session end** a finished turn or session copies its transcript at once (`archive/sessionEnd.ts`, fed by the session summaries),
@@ -238,6 +238,27 @@ wait for the import line to disappear, open Archive and search. There is no clea
   `CLAUNES_HOME=$(mktemp -d) CLAUNES_ARCHIVE_FIXTURE_ROOT=<a copy of a config dir with projects/> npm run dev` and look
   in `$CLAUNES_HOME/archive`. A scratch `CLAUNES_HOME` never imports the real `~/.claude`; the real app does, once, in
   the background, and labels what predates the install `mixed` (decision 30).
+- Codex archive (slice 77a, decisions 808-813): a Codex account's home is an archive root too (`layout: 'codex'`), but only its rollouts
+  (`sessions/`, `archived_sessions/`) and pictures (`generated_images/`) are copied, byte-exact, to `<archive>/<account id>/codex/...`
+  (`src/main/archive/copy/codexLayout.ts`); the login, SQLite files, locks and `history.jsonl` are never read. A `.zst` rollout is
+  copied and neither gzipped nor indexed, and pictures are never gzipped; the archive copier never follows a symlink (any root). The user and agent texts of a rollout are searchable (`codexRollout.ts`, best effort): a
+  thread Claunes started indexes into its own session, any other thread becomes an `external` row `codex-<thread id>` with its project
+  folder. Try it: run a Codex session in a test copy, then search the Archive for a word of it.
+- Copilot archive (slice 80a, decisions 845-856): a Copilot account's home is an archive root too (`layout: 'copilot'`), but only the conversation
+  files of `session-state/<id>/` are copied, byte-exact, to `<archive>/<account id>/copilot/session-state/<id>/` (`events.jsonl`, `workspace.yaml`, `plan.md`,
+  `checkpoints/`, `files/`, `research/`; `src/main/archive/copy/copilotLayout.ts`); `config.json`, logs, `session-store.db`, `session.db*`, locks and
+  holds are never read, and only `events.jsonl` is gzipped. Its user and assistant messages, tool inputs and outputs are searchable (`copilotEvents.ts`,
+  [inferred] line shape): a session Claunes started indexes into its own row, any other becomes an `external` row `copilot-<session id>`.
+  Slice 80b: the Archive shows a Copilot session read-only from the files, never through a runtime (`src/main/archive/copilotReplay.ts`: the account's own
+  `events.jsonl`, else the newest archive copy, through `historyEvents` without its 300-event cap), Export writes `## Copilot` Markdown, the `Copilot` tag sits
+  after the account, and Resume keeps the Copilot session id and continues it while its `events.jsonl` is still in the account's home (else: `Copilot no longer
+  has this session, so it cannot be resumed.`; nothing is copied back into a Copilot home). Try it: run a Copilot session in a test copy, search the Archive for a
+  word of it, open it, export it, resume it.
+- Copilot setup (slice 82b): Copilot sessions get your MCP servers, the shared CLAUDE.md and your skills; built-in `/` commands never run. Details in the GitHub Copilot section below.
+- Copilot `/` menu (slice 82c): in a Copilot session, typing `/` lists `Your skills`, `Project skills` and `Copilot skills`; a pick inserts `/name `. A Copilot chat has no menu; Claude menus are unchanged.
+- Copilot links and nested sessions (slice 83a, main process; the start card comes with 83b): a Claude, Codex or Copilot session reads and waits for a Copilot session through its link (`Copilot:` lines, `(Copilot)` in the cross-account notice, a closed one from its files), and a Copilot session gets `read_session` and `wait_for_session` as SDK tools and `start_session` for a nested Copilot session. Not verified live: waldo's M1 is the first real call.
+  Slice 83b: the `CopilotStartSession` card is a Copilot card (`Copilot wants to start a nested session "<title>"`, the child's prompt in a block cut to 4,000 characters, the reason naming the Copilot mode, only `Allow once` and `Deny`). Try it in a test copy with `CLAUNES_FAKE_COPILOT=1`: send `call-start` to a Copilot session.
+- Copilot handover (slice 84a, main process; slice 84b, the window: the "Continue on another account…" button is back on a Claunes Copilot session or chat, and its dialog says the conversation goes as text with the first message, with its own archive line, warning, empty-list text and `Starting…`; Claude and Codex dialogs are unchanged, Codex has no button): a Copilot session or chat continues on another Copilot account as a NEW session whose first message carries the earlier conversation as text (`<claunes-handover>`, up to 120,000 characters, read only from the source's `events.jsonl`, else the archive copy); nothing is written into either Copilot home. Claude and Codex handover is unchanged, and a Copilot conversation never goes to a non-Copilot account. `node out/probe/copilot.cjs --live-handover` (H-1 to H-3) is waldo's to run once. To try it with the dev fake: `CLAUNES_FAKE_COPILOT=1`, two Copilot accounts, `sessions.continueOnAccount` through the bridge.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known
@@ -523,6 +544,20 @@ S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --liv
 
 Session probe (slice 67, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-sessions "$S"` (`--only S-7,S-8` reruns single checks; output in `$S/probe-codex-sessions.txt`).
 
+Setup probe (slice 71, waldo runs it once from a normal Terminal): `S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX) && node out/probe/codex.cjs --live-setup "$S"` (ten checks X-1 to X-10 on MCP elicitations, granular approvals, skills, instructions and an HTTP MCP server; `--only X-1,X-10` reruns single checks; output in `$S/probe-codex-setup.txt`).
+
+Codex sessions get your MCP servers, CLAUDE.md and skills (slice 73): the profile's ticked servers and the account's servers (stdio and HTTP; SSE is left out with a notice) go into `thread/start`, the shared `CLAUDE.md` becomes the developer instructions (cut at 64 KiB with a notice), the project's `CLAUDE.md` is read where there is no `AGENTS.md`, and `~/.claude/skills` is a skill root; every MCP tool call shows a card (Allow once, Deny, Stop). In the window, `/` in a Codex session lists the skills Codex reports under Your skills, Project skills and Codex skills, and a pick inserts `$name`.
+
+Codex pictures appear inline in the chat; Save as, Reveal in Finder and Use in next message.
+
+Codex usage and panel, main side (slice 76a, decisions 799-807): a Codex account's usage is read with `account/rateLimits/read` (one short `codex app-server`, Go: one Monthly window) and a running session feeds the meter from `account/rateLimits/updated` (`UsageMeter.ingest`); a Codex session's `panel.context` is the last turn's token total against the model's context window and `panel.connectors` is `mcpServerStatus/list` (`codex_apps` as ChatGPT). The window shows them with 76b.
+
+Codex usage and panel, the window (slice 76b): the Codex account screen shows the Usage card (a Monthly window on Go); a Codex session's Overview shows Environment (with a `Model <model> · <effort> · <mode>` line), Context (one bar) and Connectors (your MCP servers and `codex_apps` as ChatGPT, no Reconnect); a Codex chat shows Context and Connectors. To try it: a test copy with `CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1 CLAUNES_FAKE_CODEX=1`, a Codex account, one message, then the Panel button.
+
+Codex links and nested sessions, main side (slice 78a, decisions 818-827): session links work both ways. A Claude session reads a Codex session (`Codex:` lines, a `Provider:` header, `Picture:` lines; the cross-account notice names `(Codex)` or `(Claude)`), and a Codex session reads and waits for any session it was given a link to, through Claunes' own tools sent as dynamic tools on `thread/start` (a chat and a nested session get read and wait only; if Codex refuses them the thread starts without and says so). A Codex session can start a nested Codex session (a `CodexStartSession` card, then the parent's mode, model and effort); its end notice reaches the Codex parent through the Codex send path. The live call path is built on the generated types and is [not verified live] (`docs/CODEX-FACTS.md`). To try it: a test copy with `CLAUNES_FAKE_CODEX=1`, a message `call-read <link>` or `call-start` in a Codex session.
+
+Codex nested-session start card (slice 78b): the `CodexStartSession` card is a Codex card now, not the generic Claude one: `Codex wants to start a nested session "<title>"`, the child's prompt in a block (cut to 4,000 characters), the reason line naming the Codex mode, and two buttons, `Allow once` and `Deny` (no Stop, no session button). Try it in a test copy with `CLAUNES_FAKE_CODEX=1`: send `call-start` to a Codex session.
+
 ## GitHub Copilot (slice 69)
 
 Claunes now bundles the pinned GitHub Copilot SDK and its runtime next to the Claude and Codex binaries: `@github/copilot-sdk` 1.0.34 and
@@ -539,6 +574,15 @@ Copilot accounts (slice 70): Add account offers `GitHub Copilot`. Log in opens t
 Probe (slice 69b, `scripts/probe-copilot.ts`): `node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting`, then
 `S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX) && node out/probe/copilot.cjs "$S"` (default mode, no login, no prompt) or, from a normal Terminal by waldo
 only, `node out/probe/copilot.cjs --live "$S"` (signs a scratch home in, runs a few turns, signs out; output also in `$S/probe-copilot-live.txt`).
+Session probe (slice 72, `scripts/probe-copilot-sessions.ts`): from a normal Terminal by waldo only, `node out/probe/copilot.cjs --live-sessions "$S"` signs a
+scratch home in, runs sixteen short session checks (approvals, Stop, a message while Copilot works, resume, model switch, cost sources, Autopilot, a question,
+an MCP tool, gh and credentials in the shell, the sandbox, live shell output, a read-only chat session, a turn after sign-out; about 20-25 premium requests) and
+signs out; `--only S-3,S-7` reruns single checks; output also in `$S/probe-copilot-sessions.txt`. From inside a Claunes session it refuses.
+Setup probe (slice 82a, `scripts/probe-copilot-setup.ts`): from a normal Terminal by waldo only, `node out/probe/copilot.cjs --live-setup "$S"` signs a scratch home in,
+runs eleven setup checks (MCP servers over stdio and HTTP, an OAuth server, the shared instructions as a system message, project instructions and hooks, skills,
+a skill through `commands.invoke` and a typed `/name`, a built-in command, a resume, secrets in files and command lines; about 7-10 premium requests) and signs
+out; `--only C-1,C-4` reruns single checks; output also in `$S/probe-copilot-setup.txt`. Every session of it sends `enableConfigDiscovery: false` and never
+`trustWorkingDirectory`. From inside a Claunes session it refuses.
 
 Copilot accounts (slice 70a, main process): the main process knows a third account type, `copilot` (its own `COPILOT_HOME` under
 `accounts/<id>/copilot`, written by Copilot itself). `src/main/copilot/connection.ts` opens one short runtime per check or login,
@@ -547,6 +591,38 @@ Copilot accounts (slice 70a, main process): the main process knows a third accou
 opened), and signs out every user of the folder; only one Copilot login runs at a time. A Copilot account cannot run anything yet: sessions,
 chats, models, plugins, usage, titles, the archive and the Terminal refuse or skip it, and `~/.copilot` and `~/.config/gh` are locked in the
 file panel. `CLAUNES_FAKE_COPILOT=1` swaps the runtime for a built-in fake (login `test-copilot`) for smoke runs. The window for it comes with 70b.
+
+Copilot sessions (slice 74a, main process): a session on a profile of a Copilot account, and a chat on a Copilot account, now run through
+`src/main/sessions/copilot/` (`runner.ts`: one runtime client and one SDK session per Claunes session, streamed answers, commands and file changes with
+live output, approval and question cards, Plan and Autopilot, Stop, a message that steers the running turn, login and limit errors; `approvals.ts`: what
+Copilot may do by itself per mode, Autopilot and Accept edits only inside the project folder; `translate.ts`; migration 012 stores `copilot_session_id`
+and `copilot_mode`). The window still lists them as unavailable until 74c; try the main process with a scratch home, `CLAUNES_FAKE_COPILOT=1` and
+`window.claunes.sessions.start({ profileId, projectPath, firstMessage })` (keywords for the fake: `write-file`, `approve-command`, `ask-question`,
+`plan-please`, `count-live`).
+
+Copilot chat, models, history, files and terminal (slice 74b, main process): a chat on a Copilot account runs read-only in the chat folder (reads in the
+folder and web addresses pass, writes and commands are refused with a note to Copilot); `sessions.models` and `chatModels` list the account's models from one
+short runtime with a cost word each (`low` to `very high`, `auto` varies); a reopened session shows its conversation again (`resumeSession` and `getEvents`,
+the newest 300 events); a file goes to a session's Copilot by its path (a dropped file without a path as data when it is a picture or a small text; a chat inlines text files and sends
+pictures as data, and refuses other files; a picture is refused for a model that does not read pictures); the Terminal tab opens a shell on the account's own `COPILOT_HOME` where `gh` is Claunes' refusing
+stand-in and `claude` says it does not run there; a profile on a Copilot account stores its model, effort and mode. Try it with a scratch home and
+`CLAUNES_FAKE_COPILOT=1`: `window.claunes.sessions.chatModels(accountId)`, then `startChat({ accountId, firstMessage: 'write-file please' })`.
+
+Copilot window (slice 74c): a profile of a Copilot account is listed and startable in New session, an account in New chat, and the profile row has its quick
+actions again. A Copilot session has a mode menu (`Ask before changes`, `Accept edits`, `Plan`, `Autopilot`), an Effort menu and a model menu whose models end in a cost
+word (`Fake Copilot Large · very high`); a chat has no mode menu. A Copilot approval card names what Copilot wants (read, change a file with `Show changes`, run a
+command, open a web address, use a connector tool), offers `Allow for the session` only for a file change or a command Copilot offered it for, and `Deny` opens a
+note box (`Tell Copilot why (optional)`) whose text reaches Copilot. The right panel's Overview shows Context, Connectors and the model line (slice 81b); there is no
+`/` menu, handover button or Tasks block. The profile form on a Copilot account shows Default model (with cost words), Default effort and Default mode. Try it with a
+test copy and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, start a session on its profile, send `approve-command please` and `write-file please`.
+
+Copilot usage and right panel (slice 81a, main process): a Copilot account's plan usage is one window, `Premium requests`, the percent used from `account.getQuota`'s `premium_interactions` (a reset date shows only when it lies more than a minute ahead; `chat` and `completions` are not shown). An idle account is asked by one short Copilot runtime (30 s), a running session asks on its own client when it starts and after each turn, at most once a minute, and feeds the usage meter. A session's `panel.context` is one bar from the last `session.usage_info` (System, Tools, Conversation, Other, Free) with `aiCreditsUsed` from `session.usage_checkpoint`; `panel.connectors` lists the session's MCP servers from `session.mcp.list` with their tools, and is empty before the first message. The window for it comes with 81b. Try it with a scratch home and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, `usage.fetch(id, 'refresh')` then `usage.status(id)` shows 3 percent; start a session, send `hello`, then `panel.context` has `aiCreditsUsed` 1.25 and `panel.connectors` lists `github` and `fake-broken`.
+
+Copilot usage and right panel (slice 81b, the window): the Copilot account screen shows the Usage card with one row `Premium requests` (the percent and, when GitHub gives a real one, the reset) and the right panel's ring says `Premium`. A Copilot session's or chat's Overview shows Context (one bar: System, Tools, Conversation, Free) with the line `AI credits used in this session: <n>`, and Connectors (the session's MCP servers, their state, source and tools) without a Reconnect button; a session's Environment ends with `Model <model or Copilot default> · <effort or default effort> · <mode>`. Try it with a test copy and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, open its screen (`Premium requests`, `3%`), start a session on its profile, send `hello` and open the Overview tab of the right panel (`AI credits used in this session: 1.25`, `github` connected, `fake-broken` failed).
+
+Copilot setup (slice 82b, main process, decisions 869-886): Copilot sessions get your MCP servers, the shared CLAUDE.md and your skills; built-in `/` commands never run. A Copilot session starts with the profile's ticked MCP servers and the account's (the account wins a name clash; stdio, HTTP and SSE), sent over the pipe with `createSession` and `resumeSession` and written nowhere (`src/main/sessions/copilot/{setup,mcpTranslate}.ts`); the shared `~/.claude/CLAUDE.md` goes in as appended instructions (64 KiB, cut at a line end with a notice) and `~/.claude/skills` as a skill folder, both by the profile's ticks; a chat gets the account's servers only. Every session sends `enableConfigDiscovery: false` and never `trustWorkingDirectory`, so a cloned repo's `.mcp.json` and hooks are not loaded by Claunes' choice. A server that needs an OAuth login gets a hint (`MCP server <name> needs a login, which Claunes cannot do for Copilot yet; its tools will fail until then.`); tokens stay in memory. The `/` menu data lists the skills Copilot reports (`Your skills`, `Project skills`, `Copilot skills`); typing a listed skill runs it through `commands.invoke`, and Copilot's own commands (`/logout`, `/allow-all`, ... a fixed deny set, always, decision 955) are refused with a notice and never sent. Copilot reads a skill's own files without a card. Try it with a test copy and `CLAUNES_FAKE_COPILOT=1` and a scratch `HOME` holding `.claude/CLAUDE.md` and `.claude/skills/probe-skill/SKILL.md`: send `hello`, read `<CLAUNES_HOME>/fake-copilot/setup-<account id>.json`, then send `/probe-skill go`, `/logout` and `mcp-login`. The window part (the menu itself) is slice 82c.
+
+Copilot pictures (slice 85a, main process, decisions 918-931): image generation is switched on for every Copilot session and chat (`imageGeneration: { enabled: true }`, on create and resume). A picture Copilot makes becomes a `copilot_picture` event; Claunes writes it itself to `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/<sha256>.<ext>` (never into a Copilot home), and `sessions.picture`, `revealPicture`, `savePicture` (`copilot-picture-<time>.<ext>`) and `attachPicture` serve it; a reopened session, the archive replay (which writes a missing picture once) and the Markdown export (`Picture: <prompt>`) show it too. The window (slice 85b) shows it like a Codex picture: inline with its prompt as caption and size line, a click to enlarge, Reveal in Finder, Save as and Use in next message (not in the archive view); the alt text says `A picture Copilot made` when there is no prompt. Try it in a test copy with `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, start a session on its profile and send `make-picture` (and `echo-attachment` to see an attached picture is not shown again).
 
 ## Docs
 

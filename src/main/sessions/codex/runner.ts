@@ -1,13 +1,20 @@
-import type { Account, ChatEvent } from '../../../shared/contracts'
+import { join } from 'node:path'
+import type { Account, ChatEvent, CommandList, ConnectorView, ContextUsageView, UsageWindow } from '../../../shared/contracts'
 import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import type { CodexConnection } from '../../codex/connection'
-import { codexHandshake, createRpcPeer, type RpcPeer } from '../../codex/rpc'
+import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../../codex/rpc'
 import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
 import { HISTORY_TURNS, historyEvents } from './history'
 import type { CodexHost } from './host'
+import { linkInstruction, linkToolSpecs, type CodexLinks } from './linkTools'
+import { connectorViews, contextView, tokenReport } from './panel'
+import { createPictureIndex, pictureRecorder } from './pictures'
+import { enabledSkills, skillInputs, skillRows, type SkillRef } from './skills'
+import type { CodexSetup } from './setup'
 import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
+import { codexWindows, isUnlimited, mergeRateLimits } from './usage'
 import { translateNotification, type FileUpdateChange, type Turn, type UserInput } from './translate'
 
 /**
@@ -22,6 +29,14 @@ export interface CodexRunnerDeps {
   /** The app version, sent as `clientInfo.version`. */
   version: string
   now?: () => Date
+  /** Slice 73a (B1, B2): what this session's process starts with (MCP servers, instructions, skill roots); read once when the process starts. Absent: nothing. */
+  setup?: () => CodexSetup
+  /** Slice 76a (B1.4): the usage windows of this account after every `account/rateLimits/updated`, merged into the last snapshot. */
+  onUsage?: (windows: UsageWindow[]) => void
+  /** Slice 76a (B2.3): the MCP servers configured for this session, by where they come from; what `connectors()` lists before the thread exists. */
+  configuredServers?: () => { profile: string[]; account: string[] }
+  /** Slice 78a (B2, decision 821): the link tools of this session as dynamic tools of `thread/start`, and what answers their calls. Absent: none (a plain chat of a test, a manager without links). */
+  links?: CodexLinks
   /** The clock of the live-output windows (default: `setTimeout`); tests turn it by hand. */
   timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
@@ -33,6 +48,14 @@ export interface CodexRunner {
   stop(): Promise<void>
   /** 68b (B8): the earlier conversation of a reopened session. */
   openHistory(): Promise<ChatEvent[]>
+  /** Slice 75a (B1.3): where Codex saved the picture of an item of this session (live or rebuilt from history), or undefined. */
+  picturePath(itemId: string): string | undefined
+  /** Slice 73a (B5): the skills Codex reports for the `/` menu. Never throws; before the process runs it answers a note. */
+  skills(): Promise<CommandList>
+  /** Slice 76a (B2.2): the context of the last turn, `null` before the first token report; kept (not live) after the process ended. */
+  context(): ContextUsageView | null
+  /** Slice 76a (B2.3): the MCP servers of this session; the configured ones as `not_started` while no thread runs. Rejects when Codex cannot answer. */
+  connectors(): Promise<ConnectorView[]>
   /** B4.8: ends the process. Safe twice; the next `send` starts a new one. */
   close(): Promise<void>
 }
@@ -44,6 +67,15 @@ interface ResumeAnswer {
 }
 
 export const REQUEST_TIMEOUT_MS = 30_000
+/** Slice 73a: `skills/extraRoots/set` and `skills/list` get this long. */
+export const SKILLS_TIMEOUT_MS = 20_000
+export const SKILLS_AFTER_FIRST_MESSAGE = 'Skills appear after the first message.'
+interface SkillsListed {
+  data: unknown
+  refs: Array<SkillRef & { description: string }>
+  failed: boolean
+}
+const EMPTY_SETUP: CodexSetup = { config: {}, developerInstructions: null, skillRoots: [], notices: [] }
 /** Decision 703. */
 export const COMMANDS_STILL_RUNNING_NOTICE = "Codex may still be running a command. Done stops the session's Codex process."
 /** Decision 703: the whole clean-up of a Stop (interrupt, list pages, terminates) ends after this long; the session goes idle and the notice is shown. */
@@ -55,11 +87,18 @@ export const LIVE_OUTPUT_WINDOW_MS = 100
 /** ... and only the last 64 KB of it is ever kept: in the buffer, in the log and over IPC. */
 export const LIVE_OUTPUT_KEEP = 64 * 1024
 export const INTERRUPT_TIMEOUT_MS = 20_000
+/** Slice 76a: `mcpServerStatus/list` gets this long (and at most `MCP_STATUS_PAGES` pages). */
+export const MCP_STATUS_TIMEOUT_MS = 20_000
+const MCP_STATUS_PAGES = 10
 export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
+/** Slice 78a (B2.4, decision 822). */
+export const LINK_TOOLS_OFF_NOTICE = "Codex could not load Claunes' session tools; links from this session are off."
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+/** An `mcpToolCall` error that names a login. */
+const AUTH_ERROR = /oauth|auth(?:entication|orization|orisation)?\b|log ?in\b|unauthori[sz]ed|\b401\b/i
 const first300 = (text: string): string => text.slice(0, 300)
 
 /** P21: `unauthorized`, or HTTP 401 inside one of the three connection infos. */
@@ -114,16 +153,35 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   const timers = deps.timers ?? { set: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clear: (handle: unknown): void => clearTimeout(handle as ReturnType<typeof setTimeout>) }
   /** Every tool use shown so far: one announced again (a web search item completes with the query it started without) is not shown twice. */
   const shownTools = new Set<string>()
+  /** Slice 73a: what the running process started with, the skills it listed (once per process) and the servers a login notice was shown for. */
+  let setup: CodexSetup = EMPTY_SETUP
+  let skillsListed: Promise<SkillsListed> | null = null
+  const loginNoticed = new Set<string>()
   let epoch = 0
   /** Counts the Stops and closes the user asked for (not the drops of a failed start): a send that began before one does not go on. */
   let stops = 0
   /** The `stops` value a `turn/start` was sent under, while its answer is on its way; null otherwise. */
   let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
+  /** Slice 76a: the merged rate-limit snapshot (sparse updates) and the last token report of this thread. */
+  let rateLimits: unknown
+  let tokens: { used: number; max: number; at: string } | null = null
   const fileChanges = new Map<string, FileUpdateChange[]>()
+  /** Slice 75a (B1.3): the pictures of this session by item id, and what reads their files (the account's Codex home is the only place they may be). */
+  const pictureIndex = createPictureIndex()
+  const pictures = pictureRecorder(pictureIndex, account.configDir)
   let tail: Promise<void> = Promise.resolve()
 
-  const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch })
+  /** Slice 78a (B2): false once `thread/start` was refused with the tools; a call then is answered as unknown. */
+  let linksOn = deps.links !== undefined
+  /** Slice 78a (B2): a call that waits (`wait_for_session`, a start card) ends with Stop and with the process. */
+  let callAbort = new AbortController()
+  const endCalls = (): void => {
+    callAbort.abort()
+    callAbort = new AbortController()
+  }
+
+  const handleServerRequest = createServerRequestHandler({ host, fileChanges, epoch: () => epoch, links: () => (linksOn ? deps.links : undefined), callSignal: () => callAbort.signal })
 
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const run = tail.then(fn, fn)
@@ -232,10 +290,12 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   async function dropProcess(): Promise<void> {
     closeOpen()
     epoch += 1
+    endCalls()
     const c = connection
     connection = null
     peer = null
     threadReady = false
+    skillsListed = null
     activeTurnId = null
     queued = []
     if (c) {
@@ -252,9 +312,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     connection = null
     peer = null
     threadReady = false
+    skillsListed = null
     activeTurnId = null
     queued = []
     epoch += 1
+    endCalls()
     closeOpen() // B4.7: the turn will not finish
     const before = host.summary().status
     safeApply('process_exited')
@@ -279,7 +341,33 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       await dropProcess()
       throw error
     }
+    await applySetup(p)
     return p
+  }
+
+  /**
+   * Slice 73a, B2.1 and B2.3: the setup is read once per process; its notices come once, and the skill roots are handed over before the first thread.
+   * A failure of the roots is a notice, never an end of the session.
+   */
+  async function applySetup(p: RpcPeer): Promise<void> {
+    setup = deps.setup ? deps.setup() : EMPTY_SETUP
+    for (const notice of setup.notices) host.notice(notice.level === 'warning' ? 'warn' : 'info', notice.text)
+    if (setup.skillRoots.length === 0) return
+    try {
+      await p.request('skills/extraRoots/set', { extraRoots: setup.skillRoots }, { timeoutMs: SKILLS_TIMEOUT_MS })
+    } catch (error) {
+      log('warn', 'codex', 'setting the skill roots failed', { error: messageOf(error) })
+      host.notice('warn', `Codex could not load your skills: ${first300(messageOf(error)).replace(/\.+$/, '')}.`)
+    }
+  }
+
+  /** B2.2: `config` and `developerInstructions` go with `thread/start` and `thread/resume`; nothing is written to a file (decision 80). */
+  function setupParams(extraInstruction?: string): Record<string, unknown> {
+    const instructions = [setup.developerInstructions, extraInstruction ?? null].filter((text): text is string => text !== null && text !== '').join('\n\n')
+    return {
+      ...(Object.keys(setup.config).length > 0 ? { config: setup.config } : {}),
+      ...(instructions !== '' ? { developerInstructions: instructions } : {})
+    }
   }
 
   /** B3.2 and B8.1: `thread/start` for a new session, `thread/resume` for a stored thread. The row is stored before the first turn starts. */
@@ -292,11 +380,34 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     }
     const mode = modeOf()
     const common = { cwd: summary.projectPath, sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy }
-    const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...(summary.model ? { model: summary.model } : {}) })
+    const started = await startThread(p, common, summary.model)
     threadId = started.thread.id
     lastModel = typeof started.model === 'string' ? started.model : null
     host.update({ codexThreadId: threadId, model: summary.model ?? null })
     threadReady = true
+  }
+
+  /**
+   * Slice 78a, B2.1 and B2.4 (decisions 821, 822): `thread/start` with the link tools as `dynamicTools` and their sentence in the instructions. When Codex
+   * answers an error to it, the thread starts again without them and the user is told. [Not verified live: probe D-10 only saw the tools accepted.]
+   */
+  async function startThread(p: RpcPeer, common: Record<string, unknown>, model: string | null | undefined): Promise<{ thread: { id: string }; model?: string }> {
+    const withModel = model ? { model } : {}
+    const links = deps.links
+    if (links) {
+      linksOn = true
+      try {
+        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction({ nest: links.nest })), dynamicTools: linkToolSpecs({ nest: links.nest }), ...withModel })
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error
+        log('warn', 'codex', 'thread/start with dynamic tools refused', { error: messageOf(error) })
+      }
+      linksOn = false
+      const started = await p.request<{ thread: { id: string }; model?: string }>('thread/start', { ...common, ...setupParams(), ...withModel })
+      host.notice('warn', LINK_TOOLS_OFF_NOTICE)
+      return started
+    }
+    return p.request('thread/start', { ...common, ...setupParams(), ...withModel })
   }
 
   /** B8.1: `thread/resume` of the stored thread; with `page` it also answers the latest turns (the history of a reopened session). */
@@ -309,6 +420,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       cwd: summary.projectPath,
       sandbox: sandboxModeFor(mode),
       approvalPolicy: paramsForMode(mode, '', null).approvalPolicy,
+      ...setupParams(),
       ...(page ? { initialTurnsPage: page } : {})
     })
     lastModel = typeof resumed?.model === 'string' ? resumed.model : lastModel
@@ -356,6 +468,38 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       }
     }
     return ok
+  }
+
+  // ---- skills (slice 73a, B5) ----
+
+  /** `skills/list` of the process, asked once and kept until the process ends; a failure is not kept. */
+  function listSkills(p: RpcPeer): Promise<SkillsListed> {
+    if (skillsListed) return skillsListed
+    // A failure is kept for the process as an empty list (a hanging list costs one wait, not one per message); the menu says `failed` for it.
+    skillsListed = p.request<unknown>('skills/list', { cwds: [host.summary().projectPath] }, { timeoutMs: SKILLS_TIMEOUT_MS }).then(
+      (data): SkillsListed => ({ data, refs: enabledSkills(data), failed: false }),
+      (error: unknown): SkillsListed => {
+        log('debug', 'codex', 'skills list failed', { error: messageOf(error) })
+        return { data: null, refs: [], failed: true }
+      }
+    )
+    return skillsListed
+  }
+
+  /** B5.3: the `$name` of a message that names a listed skill adds one skill input after its text. A list that fails leaves the message as it is. */
+  async function withSkillInputs(p: RpcPeer, input: UserInput[]): Promise<UserInput[]> {
+    const written = input.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n\n')
+    if (!written.includes('$')) return input
+    const { refs } = await listSkills(p)
+    const items = skillInputs(written, refs)
+    return items.length > 0 ? [...input, ...items] : input
+  }
+
+  /** B7 of the notices: MCP server <name> needs a login (once per server; only servers Claunes configured, not Codex's own). */
+  function loginNeeded(server: unknown): void {
+    if (typeof server !== 'string' || loginNoticed.has(server) || !Object.hasOwn(setup.config.mcp_servers ?? {}, server)) return
+    loginNoticed.add(server)
+    host.notice('info', `MCP server ${server} needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.`)
   }
 
   // ---- turns ----
@@ -503,9 +647,12 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   function onNotification(_p: RpcPeer, method: string, params: unknown): void {
     if (!isObject(params)) return
     if (method === 'account/rateLimits/updated') {
-      const rateLimits = params['rateLimits']
+      rateLimits = mergeRateLimits(rateLimits, params['rateLimits'])
       const primary = isObject(rateLimits) && isObject(rateLimits['primary']) ? rateLimits['primary'] : undefined
       rateLimitResetsAt = typeof primary?.['resetsAt'] === 'number' ? primary['resetsAt'] : undefined
+      // Decision 801: an unlimited login shows no window; nothing is handed over for it.
+      const windows = isUnlimited(rateLimits) ? [] : codexWindows(rateLimits)
+      if (windows.length > 0) deps.onUsage?.(windows)
       return
     }
     const of = params['threadId']
@@ -516,6 +663,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     // What Codex still sends for a turn we ended is dropped: what was open is closed once, by us (`closeOpen`).
     if (method.startsWith('item/') && typeof params['turnId'] === 'string' && endedByUs.has(params['turnId'])) return
     switch (method) {
+      case 'thread/tokenUsage/updated': {
+        const report = tokenReport(params)
+        if (report) tokens = { ...report, at: now().toISOString() }
+        return
+      }
       case 'turn/started': {
         const turn = params['turn'] as Turn | undefined
         if (!turn || typeof turn.id !== 'string' || finished.has(turn.id) || endedByUs.has(turn.id)) return
@@ -529,6 +681,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       case 'error':
         onError(params)
         return
+      case 'mcpServer/startupStatus/updated': {
+        // CODEX-FACTS (generated types 0.169.0): `{ threadId, name, status, error, failureReason }`; `reauthenticationRequired` is the login case.
+        if (params['failureReason'] === 'reauthenticationRequired') loginNeeded(params['name'])
+        return
+      }
       case 'thread/name/updated':
         if (typeof params['threadName'] === 'string' && params['threadName'] !== '') host.setTitle(params['threadName'])
         return
@@ -539,6 +696,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       case 'item/completed': {
         const item = params['item']
         if (isObject(item) && item['type'] === 'fileChange') recordChanges(item['id'], item['changes'])
+        if (method === 'item/completed' && isObject(item) && item['type'] === 'mcpToolCall' && isObject(item['error']) && AUTH_ERROR.test(String(item['error']['message'] ?? ''))) loginNeeded(item['server'])
         if (isObject(item) && item['type'] === 'commandExecution' && typeof item['id'] === 'string') {
           const turnOf = typeof params['turnId'] === 'string' ? params['turnId'] : ''
           if (method === 'item/started') {
@@ -559,7 +717,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
         break
     }
     if (method === 'item/completed' && isObject(params['item']) && typeof params['item']['id'] === 'string') openText.delete(params['item']['id'] as string)
-    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now })) emit(event)
+    for (const event of translateNotification(method, params, { model: host.summary().model ?? lastModel, now, pictures })) emit(event)
   }
 
   // ---- the interface ----
@@ -583,6 +741,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           return
         }
         if (stops !== under) return
+        input = await withSkillInputs(p, input)
+        if (stops !== under) return
         if (activeTurnId !== null) {
           try {
             await p.request('turn/steer', { threadId, input, expectedTurnId: activeTurnId })
@@ -605,6 +765,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
 
     async stop() {
       epoch += 1 // a card that is answered from now on answers `cancel`
+      endCalls()
       stops += 1
       queued = []
       const p = peer
@@ -660,13 +821,41 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
           if (stops !== under || peer !== p) return []
           const page = resumed?.initialTurnsPage
           const turns = Array.isArray(page?.data) ? [...page.data].reverse() : []
-          return historyEvents(turns, page?.nextCursor != null, { model: host.summary().model ?? lastModel, now })
+          return historyEvents(turns, page?.nextCursor != null, { model: host.summary().model ?? lastModel, now, pictures })
         } catch (error) {
           if (stops !== under) return []
           await dropProcess()
           return [{ type: 'notice', level: 'warning', text: `Codex could not load this session: ${first300(messageOf(error)).replace(/\.+$/, '')}.`, at: now().toISOString() }]
         }
       })
+    },
+
+    picturePath: (itemId) => pictureIndex.get(itemId),
+
+    async skills(): Promise<CommandList> {
+      const p = peer
+      if (!p || !threadReady) return { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE }
+      const { data, failed } = await listSkills(p)
+      if (failed) return { state: 'failed', commands: [] }
+      return { state: 'ready', commands: skillRows(data, { user: setup.skillRoots, system: join(account.configDir, 'skills', '.system') }) }
+    },
+
+    context: () => contextView(tokens, peer !== null),
+
+    async connectors() {
+      const configured = deps.configuredServers?.() ?? { profile: [], account: [] }
+      const p = peer
+      if (!p || !threadReady || threadId === null) return connectorViews(null, configured)
+      const thread = threadId
+      const data: unknown[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < MCP_STATUS_PAGES; page++) {
+        const answer: { data?: unknown; nextCursor?: unknown } | null = await p.request('mcpServerStatus/list', { threadId: thread, ...(cursor ? { cursor } : {}) }, { timeoutMs: MCP_STATUS_TIMEOUT_MS })
+        if (Array.isArray(answer?.data)) data.push(...answer.data)
+        cursor = typeof answer?.nextCursor === 'string' && answer.nextCursor !== '' ? answer.nextCursor : null
+        if (!cursor) break
+      }
+      return connectorViews({ data }, configured)
     },
 
     async close() {

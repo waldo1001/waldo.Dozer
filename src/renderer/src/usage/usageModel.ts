@@ -43,6 +43,7 @@ export function statusWord(percent: number): string | null {
 export function usageLabel(window: UsageWindow): string {
   if (window.key === 'five_hour') return '5-hour'
   if (window.key === 'seven_day') return 'Weekly'
+  if (window.key === 'copilot_premium') return 'Premium requests'
   return window.label
 }
 

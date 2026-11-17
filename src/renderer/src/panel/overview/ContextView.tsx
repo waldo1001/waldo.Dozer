@@ -1,5 +1,6 @@
 import type { ContextUsageView } from '../../../../shared/contracts'
 import { contextColor } from './contextColors'
+import { creditsLine } from './CopilotOverview'
 import { formatTokens } from './ContextFormat'
 import './Context.css'
 
@@ -51,6 +52,7 @@ export function ContextView({ view }: { view: ContextUsageView | null }): React.
         </>
       )}
       {view.untilAutoCompact !== null && <div className="ctx-foot">{formatTokens(view.untilAutoCompact)} until auto-compact</div>}
+      {typeof view.aiCreditsUsed === 'number' && <div className="ctx-foot">{creditsLine(view.aiCreditsUsed)}</div>}
       {view.mcpTools.length > 0 && (
         <details className="ctx-more">
           <summary>MCP tools</summary>

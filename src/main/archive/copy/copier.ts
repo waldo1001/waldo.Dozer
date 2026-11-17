@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, promises as fs } from 'node:fs'
+import { constants as fsConstants, promises as fs } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { log } from '../../platform/log'
+import { codexArchiveDirFor } from './codexLayout'
+import { copilotArchiveDirFor } from './copilotLayout'
 import type { Manifest, ManifestEntry } from './manifest'
 
 export type CopyKind = 'skip' | 'append' | 'new_version' | 'first'
@@ -13,7 +15,12 @@ export interface CopyDecision {
 export interface ArchiveRoot {
   profileId: string
   configDir: string
+  /** Slice 77a: `codex` is a Codex home (rollouts and pictures only, `codexLayout.ts`); slice 80a: `copilot` is a Copilot home (session folders only, `copilotLayout.ts`); absent is a Claude config dir. */
+  layout?: 'claude' | 'codex' | 'copilot'
 }
+
+/** Open flags that refuse a symlink at the last path segment: the archive never follows a link, for every root. */
+const READ_NOFOLLOW = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW
 
 const WINDOW = 4096
 const CHUNK = 1024 * 1024
@@ -29,8 +36,10 @@ export function decide(sourceSize: number, sourceMtime: string, last?: ManifestE
   return { kind: 'append' }
 }
 
-/** `<archive>/<profileId>/projects/<path of the source's folder below <configDir>/projects>`. */
+/** `<archive>/<profileId>/projects/<path of the source's folder below <configDir>/projects>`; a Codex root maps to `<archive>/<profileId>/codex/...`, a Copilot root to `<archive>/<profileId>/copilot/...`. */
 export function archiveDirFor(archiveRoot: string, root: ArchiveRoot, sourcePath: string): string {
+  if (root.layout === 'codex') return codexArchiveDirFor(archiveRoot, root, sourcePath)
+  if (root.layout === 'copilot') return copilotArchiveDirFor(archiveRoot, root, sourcePath)
   const projects = join(root.configDir, 'projects')
   const rel = relative(projects, resolve(sourcePath))
   if (rel === '' || rel.startsWith('..') || resolve(sourcePath).split(sep).includes('..')) {
@@ -78,7 +87,7 @@ async function regularSize(path: string): Promise<number | undefined> {
 }
 
 async function readWindow(path: string, position: number, length: number): Promise<Buffer> {
-  const handle = await fs.open(path, 'r')
+  const handle = await fs.open(path, READ_NOFOLLOW)
   try {
     const buffer = Buffer.alloc(length)
     const { bytesRead } = await handle.read(buffer, 0, length, position)
@@ -115,11 +124,11 @@ export async function hashStream(stream: Readable): Promise<{ sha256: string; by
 /** The first `length` bytes of both files are identical. */
 async function sameBytes(archivePath: string, sourcePath: string, length: number): Promise<boolean> {
   if (length === 0) return true
-  const range = { start: 0, end: length - 1 }
-  const [a, b] = await Promise.all([
-    hashStream(createReadStream(archivePath, range)),
-    hashStream(createReadStream(sourcePath, range))
-  ])
+  const hashPrefix = async (path: string): Promise<{ sha256: string; bytes: number }> => {
+    const handle = await fs.open(path, READ_NOFOLLOW)
+    return hashStream(handle.createReadStream({ start: 0, end: length - 1 })) // closes the handle when the stream ends
+  }
+  const [a, b] = await Promise.all([hashPrefix(archivePath), hashPrefix(sourcePath)])
   return a.bytes === length && a.bytes === b.bytes && a.sha256 === b.sha256
 }
 
@@ -128,7 +137,7 @@ async function sameBytes(archivePath: string, sourcePath: string, length: number
  * number of bytes written. Data is flushed to disk before the caller records it in the manifest.
  */
 async function copyRange(sourcePath: string, dest: string, start: number, end: number, flag: 'wx' | 'a'): Promise<number> {
-  const src = await fs.open(sourcePath, 'r')
+  const src = await fs.open(sourcePath, READ_NOFOLLOW)
   try {
     const out = await fs.open(dest, flag)
     try {
@@ -166,7 +175,7 @@ export function copyOne(sourcePath: string, archiveDir: string, manifest: Manife
 
 async function copyLocked(sourcePath: string, archiveDir: string, manifest: Manifest, options: CopyOptions): Promise<CopyDecision> {
   const now = options.now ?? (() => new Date())
-  const st = await fs.stat(sourcePath)
+  const st = await fs.lstat(sourcePath) // a symlink is never copied (it could point at a login file)
   if (!st.isFile()) return { kind: 'skip' }
   const name = basename(sourcePath)
   const mtime = new Date(st.mtimeMs).toISOString()
