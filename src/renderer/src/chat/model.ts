@@ -1,4 +1,5 @@
 import { pictureItem } from './codex/pictureView'
+import { copilotPictureItem } from './copilot/copilotPicture'
 import type { NestedFrom } from '../../../shared/nestedSessions'
 import type { AttachmentNote, ChatEvent, PermissionAnswer, PermissionRequest, SessionStatus, WaitingKind } from '../../../shared/contracts'
 
@@ -11,7 +12,7 @@ export type ChatItem =
   /** Slice 17c (P8): the CLI compacted the context here. Live only. */
   | { kind: 'compacted'; at: string }
   /** Slice 75b (B4.1): a picture Codex made; the bytes come on request (`sessions.picture`). */
-  | { kind: 'picture'; itemId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: string }
+  | { kind: 'picture'; itemId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: string; /** Slice 85b: set for a Copilot picture (the alt text); a Codex picture has none. */ maker?: 'Copilot' }
 
 export type ViewBlock =
   | { type: 'text'; text: string }
@@ -197,6 +198,9 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
         break
       case 'codex_picture':
         items.push(pictureItem(event))
+        break
+      case 'copilot_picture':
+        items.push(copilotPictureItem(event))
         break
       default:
         break // session_init and event types added later are not shown

@@ -29,7 +29,7 @@ export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse
     <figure className="codex-picture">
       {state.kind === 'ready' ? (
         <button type="button" className="codex-picture-open" onClick={onOpen} title="Show full size" aria-label="Show the picture full size">
-          <img className="codex-picture-img" src={state.dataUrl} alt={item.prompt ?? 'A picture Codex made'} />
+          <img className="codex-picture-img" src={state.dataUrl} alt={item.prompt ?? `A picture ${item.maker ?? 'Codex'} made`} />
         </button>
       ) : state.kind === 'loading' ? (
         <div className="codex-picture-box" style={{ width: box.width, height: box.height }}>
@@ -130,7 +130,7 @@ export function CodexPicture({ item, sessionId, replay = false }: { item: Pictur
         onUse={() => run((actions) => actions.use())}
         replay={replay}
       />
-      {enlarged && state.kind === 'ready' && <Overlay dataUrl={state.dataUrl} alt={item.prompt ?? 'A picture Codex made'} onClose={close} />}
+      {enlarged && state.kind === 'ready' && <Overlay dataUrl={state.dataUrl} alt={item.prompt ?? `A picture ${item.maker ?? 'Codex'} made`} onClose={close} />}
     </>
   )
 }
