@@ -51,7 +51,10 @@ import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, inspectPath, type BuiltMessage } from './attachments'
 import { grantPath } from './pickFiles'
 import type { CodexHost } from './codex/host'
+import { buildCopilotSendWithNotes, type CopilotSend } from './copilot/attachments'
+import { copilotRunMode } from './copilot/chat'
 import type { CopilotHost } from './copilot/host'
+import { copilotModelsFallback, createCopilotModels, type CopilotModels } from './copilot/models'
 import { createCopilotRunner, type CopilotRunner } from './copilot/runner'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
@@ -285,8 +288,6 @@ const PERMISSION_FIRST = 'Answer the permission request above first.'
 const EMPTY_TITLE = 'New session'
 const INTERRUPT_TIMEOUT_MS = 3000
 /** Slice 68 (B9.3, B9.6): the texts of what a Codex session does not do (yet). */
-const COPILOT_MODELS_NOTE = 'Copilot models come with Copilot sessions.'
-const copilotModelList = (): ModelList => ({ models: [], source: 'fallback', note: COPILOT_MODELS_NOTE })
 /** The notice of a session whose profile was deleted (Claude path, and Codex by decision 789). */
 const PROFILE_DELETED_NOTICE = 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
@@ -299,7 +300,6 @@ const COPILOT_NO_TARGET = 'Copilot accounts cannot be a handover target yet.'
 const COPILOT_NO_HANDOVER = 'Copilot sessions cannot continue on another account yet.'
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
-const COPILOT_NO_ATTACHMENTS = 'Attachments for Copilot sessions come with a later update.'
 const COPILOT_COMMANDS_NOTE = 'The / menu for Copilot sessions comes with a later update.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
@@ -362,6 +362,7 @@ export class SessionManager {
   async loadEvents(id: SessionId): Promise<ChatEvent[]> {
     const live = this.sessions.get(id) ?? this.rehydrate(id)
     if (live) await this.codexHistory(live) // slice 68b (B8): a reopened Codex session reads its conversation from Codex
+    if (live) await this.copilotHistory(live) // slice 74b (B8): a reopened Copilot session reads its conversation from Copilot
     await live?.history
     return [...(live?.events ?? [])]
   }
@@ -525,10 +526,10 @@ export class SessionManager {
     }
     if (this.isCopilotLive(live)) {
       // Slice 74a (B1): no Claude process; the Copilot runner starts the client, the session and the turn. A start error fails the turn.
-      if ((request.attachments ?? []).length > 0) throw new Error(COPILOT_NO_ATTACHMENTS) // slice 74b brings the file attachments
+      const built = await this.buildCopilotSend(live, firstMessage, request.attachments ?? [], chat) // slice 74b (B11.2): a refused file fails the start before anything exists
       this.sessions.set(id, live)
-      this.beginTurn(live, firstMessage, null, from)
-      await this.sendToCopilot(live, firstMessage, [])
+      this.beginTurn(live, firstMessage, null, from, built.files)
+      await this.sendToCopilot(live, built.prompt, built.attachments)
       return { ...live.summary }
     }
     const first = await buildUserMessage(id, firstMessage, request.attachments ?? [], chat ? { inlineOnly: true } : {})
@@ -574,11 +575,12 @@ export class SessionManager {
     }
     const epoch = live.handoverEpoch
     if (codex) await this.codexHistory(live) // slice 68b (B8): the earlier conversation of a reopened Codex session comes first
+    if (copilot) await this.copilotHistory(live) // slice 74b (B8): and of a reopened Copilot session
     await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
     const chat = this.isChat(live.summary)
-    if (copilot && attachments.length > 0) throw new Error(COPILOT_NO_ATTACHMENTS) // slice 74b brings the file attachments
     const built = codex || copilot ? null : await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
     const codexBuilt = codex ? await buildCodexInputWithNotes(text, attachments, { chat }) : null // slice 68b (B7.3): a refused file fails the send here, before anything changes
+    const copilotBuilt = copilot ? await this.buildCopilotSend(live, text, attachments, chat) : null // slice 74b (B11.2): the same for a Copilot file or picture
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     if (skip) {
       // Slice 59 (B4): decline the questions (deny without interrupt, the turn keeps running), then send as from `working`.
@@ -606,8 +608,8 @@ export class SessionManager {
     }
     if (copilot) {
       delete live.summary.started // a Copilot session will exist (absent = started)
-      this.beginTurn(live, text, null)
-      await this.sendToCopilot(live, text, [])
+      this.beginTurn(live, text, null, undefined, copilotBuilt!.files)
+      await this.sendToCopilot(live, copilotBuilt!.prompt, copilotBuilt!.attachments)
       return
     }
     this.beginTurn(live, text, built!)
@@ -817,7 +819,7 @@ export class SessionManager {
   async chatModels(accountId: AccountId): Promise<ModelList> {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
-    if (account && isCopilotAccount(account)) return copilotModelList() // slice 70 (B7.2)
+    if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1): a short `listModels` start, cached per account
     return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
@@ -835,7 +837,7 @@ export class SessionManager {
       }
       const account = accountId ? this.deps.getAccount(accountId) : undefined
       if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2)
-      if (account && isCopilotAccount(account)) return copilotModelList() // slice 70 (B7.2)
+      if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1)
       const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
@@ -2125,6 +2127,53 @@ export class SessionManager {
     return task
   }
 
+  private copilotModels: CopilotModels | undefined
+
+  /** Slice 74b (B10.1, B10.3): the model service of Copilot accounts: one short client per account, the list cached until the app quits. */
+  private copilotModelService(): CopilotModels | undefined {
+    const open = this.deps.openCopilot
+    if (!open) return undefined
+    this.copilotModels ??= createCopilotModels({ open: (a) => open(a) })
+    return this.copilotModels
+  }
+
+  /** Never throws; without a Copilot opener it is the fallback note. */
+  private copilotModelList(account: Account): Promise<ModelList> {
+    return this.copilotModelService()?.list(account) ?? Promise.resolve(copilotModelsFallback())
+  }
+
+  /**
+   * Slice 74b (B11.2): the prompt, files and chips of a Copilot message. The model is asked about pictures only when a file comes with the
+   * message, so a plain message never starts a client for the list. Throws, before anything changes, for a file Copilot cannot be given.
+   */
+  private async buildCopilotSend(live: LiveSession, text: string, attachments: SendAttachment[], chat: boolean): Promise<CopilotSend> {
+    const account = attachments.length > 0 ? this.liveAccountOf(live.summary) : undefined
+    const vision = account ? ((await this.copilotModelService()?.supportsVision(account, live.summary.model)) ?? true) : true
+    return buildCopilotSendWithNotes(text, attachments, { chat, vision })
+  }
+
+  /**
+   * Slice 74b (B8): the earlier conversation of a Copilot session read from the database. It is read once, when the session is opened or written
+   * to: `resumeSession` and `getEvents` through the session's own runner, whose client then stays for its next message. Never throws.
+   */
+  private copilotHistory(live: LiveSession): Promise<void> {
+    if (!live.copilotHistoryPending) return live.history ?? Promise.resolve()
+    live.copilotHistoryPending = false
+    const task = (async (): Promise<void> => {
+      let events: ChatEvent[]
+      try {
+        events = await this.copilotRunner(live).openHistory()
+      } catch (error) {
+        const message = (error instanceof Error ? error.message : String(error)).slice(0, 300).replace(/\.+$/, '')
+        events = [{ type: 'notice', level: 'warning', text: `Copilot could not load this session: ${message}.`, at: this.now().toISOString() }]
+      }
+      live.fromHistory = new Set(events)
+      live.events = [...events, ...live.events]
+    })()
+    live.history = task
+    return task
+  }
+
   /** B1.4: the runner of a Codex session, made on first use; its process starts with the first message. */
   private codexRunner(live: LiveSession): CodexRunner {
     if (live.codex) return live.codex
@@ -2254,7 +2303,7 @@ export class SessionManager {
       account,
       open,
       folder: live.summary.projectPath,
-      run: () => (chat ? 'chat' : (live.summary.copilotMode ?? 'ask')),
+      run: () => copilotRunMode(live.summary, chat),
       now: () => this.now()
     })
     return live.copilot
@@ -2455,7 +2504,12 @@ export class SessionManager {
       if (stored.codexThreadId && stored.started !== false) live.codexHistoryPending = true
       return live
     }
-    if (this.isCopilotLive(live)) return live // slice 74a: its history is Copilot's, not a Claude transcript (slice 74b, B8, reads it with `resumeSession`)
+    if (this.isCopilotLive(live)) {
+      // Slice 74a: its history is Copilot's, not a Claude transcript. Slice 74b (B8.1): read with `resumeSession` and `getEvents` when the
+      // session is opened; a session that never sent (no Copilot session) opens empty.
+      if (stored.copilotSessionId && stored.started !== false) live.copilotHistoryPending = true
+      return live
+    }
     if (this.deps.loadHistory) {
       // Slice 29, B4: the earlier conversation comes from the transcript (account first, then archive).
       if (stored.started === false) {

@@ -19,6 +19,13 @@ const BASH_PREFIX_NAMES = PREFIXES.map((prefix) => `$(compgen -v ${prefix})`).jo
  * CODEX_* except CODEX_HOME go, and CODEX_HOME is the account's again. Claude terminals have no CLAUNES_CODEX_HOME and run none of it.
  */
 const CODEX_NO_CLAUDE = 'This terminal belongs to a Codex session; claude does not run here.'
+/**
+ * Slice 74b (P7, decisions 697 and 753): a Copilot terminal puts its account back from `CLAUNES_COPILOT_HOME` and `CLAUNES_COPILOT_BIN` (both
+ * read-only): COPILOT_HOME is the account's again, the gh stand-in folder is first on PATH again, and a GitHub token an rc file exported is gone.
+ * `claude` runs nothing there, as in a Codex terminal. Claude and Codex terminals have neither name and run none of it.
+ */
+const COPILOT_NO_CLAUDE = 'This terminal belongs to a Copilot session; claude does not run here.'
+const GITHUB_TOKEN_NAMES = 'GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN COPILOT_GITHUB_TOKEN'
 /** Decision 696 (decisions 65 and 95): `claude` runs nothing in a Codex terminal. An rc alias is removed and the function put back each time. */
 // Never `unalias claude 2>&-`: with no alias the error goes to a closed stderr and an interactive zsh prints "write error" after every command.
 const ZSH_CLAUDE_BLOCK = [
@@ -47,6 +54,32 @@ const BASH_CODEX_ENFORCE = [
   ...BASH_CLAUDE_BLOCK,
   '  fi'
 ]
+const zshCopilotClaude = [
+  '    (( ${+aliases[claude]} )) && unalias claude',
+  `    function claude { printf '%s\\n' '${COPILOT_NO_CLAUDE}' >&2; return 1; }`
+]
+const bashCopilotClaude = [
+  '    case "$(alias claude 2>&1)" in alias\\ *) unalias claude ;; esac',
+  `    function claude { printf '%s\\n' '${COPILOT_NO_CLAUDE}' >&2; return 1; }`
+]
+const ZSH_COPILOT_ENFORCE = [
+  '  if [[ -n "$CLAUNES_COPILOT_HOME" ]]; then',
+  '    export COPILOT_HOME="$CLAUNES_COPILOT_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_COPILOT_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
+  '    [[ "${PATH%%:*}" == "$CLAUNES_COPILOT_BIN" ]] || export PATH="$CLAUNES_COPILOT_BIN:$PATH" # decision 753: the gh stand-in always wins',
+  `    unset ${GITHUB_TOKEN_NAMES}`,
+  ...zshCopilotClaude,
+  '  fi'
+]
+const BASH_COPILOT_ENFORCE = [
+  '  if [ -n "$CLAUNES_COPILOT_HOME" ]; then',
+  '    export COPILOT_HOME="$CLAUNES_COPILOT_HOME"',
+  '    export CLAUDE_CONFIG_DIR="$CLAUNES_COPILOT_NO_CLAUDE_DIR" # decision 697: from the env, the init files hold no path',
+  '    [ "${PATH%%:*}" = "$CLAUNES_COPILOT_BIN" ] || export PATH="$CLAUNES_COPILOT_BIN:$PATH" # decision 753: the gh stand-in always wins',
+  `    unset ${GITHUB_TOKEN_NAMES}`,
+  ...bashCopilotClaude,
+  '  fi'
+]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
 
 /** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
@@ -61,6 +94,7 @@ const zshEnforce = [
   '  local _claunes_v',
   `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
   ...ZSH_CODEX_ENFORCE,
+  ...ZSH_COPILOT_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
@@ -73,6 +107,7 @@ const bashEnforce = [
   '  local _claunes_v',
   `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
   ...BASH_CODEX_ENFORCE,
+  ...BASH_COPILOT_ENFORCE,
   '}',
   `_claunes_prompt() { ${MARKER_PRINTF}; }`
 ].join('\n')
@@ -96,6 +131,9 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     'typeset -rx CLAUNES_CONFIG_DIR',
     '[[ -n "$CLAUNES_CODEX_HOME" ]] && typeset -rx CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
     '[[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ]] && typeset -rx CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
+    '[[ -n "$CLAUNES_COPILOT_HOME" ]] && typeset -rx CLAUNES_COPILOT_HOME', // a Copilot terminal only (slice 74b)
+    '[[ -n "$CLAUNES_COPILOT_BIN" ]] && typeset -rx CLAUNES_COPILOT_BIN',
+    '[[ -n "$CLAUNES_COPILOT_NO_CLAUDE_DIR" ]] && typeset -rx CLAUNES_COPILOT_NO_CLAUDE_DIR',
     '_claunes_init="$ZDOTDIR"',
     'ZDOTDIR="$HOME"',
     '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
@@ -138,6 +176,9 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     'readonly CLAUNES_CONFIG_DIR',
     '[ -n "$CLAUNES_CODEX_HOME" ] && readonly CLAUNES_CODEX_HOME', // a Codex terminal only (slice 68)
     '[ -n "$CLAUNES_CODEX_NO_CLAUDE_DIR" ] && readonly CLAUNES_CODEX_NO_CLAUDE_DIR', // a Codex terminal only (decision 697)
+    '[ -n "$CLAUNES_COPILOT_HOME" ] && readonly CLAUNES_COPILOT_HOME', // a Copilot terminal only (slice 74b)
+    '[ -n "$CLAUNES_COPILOT_BIN" ] && readonly CLAUNES_COPILOT_BIN',
+    '[ -n "$CLAUNES_COPILOT_NO_CLAUDE_DIR" ] && readonly CLAUNES_COPILOT_NO_CLAUDE_DIR',
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
     'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',

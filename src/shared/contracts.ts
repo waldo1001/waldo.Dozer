@@ -161,7 +161,7 @@ export interface Profile {
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'defaultCodexMode' | 'defaultEffort'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState

@@ -107,9 +107,9 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
     expect(h.runs).toHaveLength(1)
   })
 
-  it('attachments are refused until the attachments part lands, before anything starts', async () => {
+  it('a file Copilot cannot be given is refused before anything starts (slice 74b, B11.2 replaces the 74a refusal of every attachment)', async () => {
     const h = copilotHarness()
-    await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', attachments: [{ name: 'a.png', kind: 'image', dataUrl: 'data:image/png;base64,AAAA' }] })).rejects.toThrow('Attachments for Copilot sessions come with a later update.')
+    await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', attachments: [{ name: 'a.png', kind: 'image', dataUrl: 'data:image/png;base64,AAAA' }] })).rejects.toThrow('a.png has no path on disk; save it first and attach the file.')
     expect(h.fake.opened).toBe(0)
   })
 })

@@ -580,6 +580,14 @@ and `copilot_mode`). The window still lists them as unavailable until 74c; try t
 `window.claunes.sessions.start({ profileId, projectPath, firstMessage })` (keywords for the fake: `write-file`, `approve-command`, `ask-question`,
 `plan-please`, `count-live`).
 
+Copilot chat, models, history, files and terminal (slice 74b, main process): a chat on a Copilot account runs read-only in the chat folder (reads in the
+folder and web addresses pass, writes and commands are refused with a note to Copilot); `sessions.models` and `chatModels` list the account's models from one
+short runtime with a cost word each (`low` to `very high`, `auto` varies); a reopened session shows its conversation again (`resumeSession` and `getEvents`,
+the newest 300 events); a file goes to a session's Copilot by its path (a dropped file without a path as data when it is a picture or a small text; a chat inlines text files and sends
+pictures as data, and refuses other files; a picture is refused for a model that does not read pictures); the Terminal tab opens a shell on the account's own `COPILOT_HOME` where `gh` is Claunes' refusing
+stand-in and `claude` says it does not run there; a profile on a Copilot account stores its model, effort and mode. Try it with a scratch home and
+`CLAUNES_FAKE_COPILOT=1`: `window.claunes.sessions.chatModels(accountId)`, then `startChat({ accountId, firstMessage: 'write-file please' })`.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

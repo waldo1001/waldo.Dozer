@@ -5,6 +5,7 @@ import { stopCopilotClient } from '../../copilot/client'
 import type { CopilotAccountClient } from '../../copilot/connection'
 import { log } from '../../platform/log'
 import { copilotAnswer, copilotPolicy, isInside, outsidePaths, unhandledText } from './approvals'
+import { historyEvents } from './history'
 import type { CopilotHost } from './host'
 import { agentModeFor, type CopilotRunMode } from './modes'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
@@ -31,7 +32,10 @@ export interface CopilotRunner {
   send(prompt: string, attachments: unknown[]): Promise<void>
   /** B4.4: `abort()` of the running turn; cards that wait are answered `reject`. The manager applies `interrupt` itself. */
   stop(): Promise<void>
-  /** Slice 74b (B8): the earlier conversation of a reopened session. Slice 74a: nothing is read. */
+  /**
+   * Slice 74b (B8): the earlier conversation of a reopened session: a client, `resumeSession` with the stored id, `getEvents()`. The client and
+   * the session stay for the next message. A failure leaves nothing open and answers the notice (the next send resumes again, B8.2).
+   */
   openHistory(): Promise<ChatEvent[]>
   /** B4.9: ends the turn, the SDK session and the client. Safe twice; the next `send` starts a new client. */
   close(): Promise<void>
@@ -555,8 +559,21 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       return stopTurn(false)
     },
 
-    async openHistory() {
-      return []
+    openHistory() {
+      const under = stops
+      return serial(async (): Promise<ChatEvent[]> => {
+        if (stops !== under || session || !host.summary().copilotSessionId) return [] // a session that never sent has nothing to read
+        try {
+          const s = await ensureSession()
+          const events = await s.getEvents()
+          if (stops !== under || session !== s) return []
+          return historyEvents(events as never, { model: host.summary().model ?? null, now })
+        } catch (error) {
+          if (stops !== under) return []
+          await dropClient()
+          return [{ type: 'notice', level: 'warning', text: `Copilot could not load this session: ${noDot(first300(messageOf(error)))}.`, at: now().toISOString() }]
+        }
+      })
     },
 
     async close() {

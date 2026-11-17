@@ -64,12 +64,19 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
   return assertCopilotScrubbed(env)
 }
 
+/**
+ * Slice 74b (B11.3, decision 697 as for Codex): the CLAUDE_CONFIG_DIR of a Copilot session's terminal. It lies under /dev/null, so no `claude` can
+ * write there or fall back to `~/.claude`. It is the one CLAUDE_CONFIG_DIR a Copilot environment may hold, and only with exactly this value.
+ */
+export const COPILOT_TERMINAL_CLAUDE_DIR = '/dev/null/claunes-copilot-terminal'
+
 const ALLOWED_COPILOT_KEYS = new Set(['COPILOT_HOME', 'COPILOT_CACHE_HOME', ...Object.keys(COPILOT_FIXED_ENV)])
 const ALLOWED_GH_KEYS = new Set(['GH_CONFIG_DIR', 'GH_PROMPT_DISABLED'])
 
 /** Throws when a credential, a provider selector or a nested-session marker slipped in, a switch changed, or COPILOT_HOME is missing. */
 export function assertCopilotScrubbed(env: Record<string, string>): Record<string, string> {
   for (const key of Object.keys(env)) {
+    if (key === 'CLAUDE_CONFIG_DIR' && env[key] === COPILOT_TERMINAL_CLAUDE_DIR) continue // decision 697: exactly this value
     const refused =
       (key.startsWith('COPILOT_') && !ALLOWED_COPILOT_KEYS.has(key)) ||
       (key.startsWith('GH_') && !ALLOWED_GH_KEYS.has(key)) ||

@@ -33,10 +33,10 @@ describe('B7.1: sessions and chats', () => {
     expect(h.runs).toHaveLength(1)
   })
 
-  it('chatModels and modelsFor answer the note and start nothing', async () => {
+  it('chatModels and modelsFor start no Claude process; without a Copilot opener they answer the fallback note (slice 74b, B10.1)', async () => {
     const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot])
-    expect(await h.manager.chatModels('k1')).toEqual({ models: [], source: 'fallback', note: 'Copilot models come with Copilot sessions.' })
-    expect(await h.manager.modelsFor('p1')).toEqual({ models: [], source: 'fallback', note: 'Copilot models come with Copilot sessions.' })
+    expect(await h.manager.chatModels('k1')).toEqual({ models: [], source: 'fallback', note: 'Copilot default (the model list could not be read)' })
+    expect(await h.manager.modelsFor('p1')).toEqual({ models: [], source: 'fallback', note: 'Copilot default (the model list could not be read)' })
     expect(h.runs).toHaveLength(0)
   })
 })
@@ -129,9 +129,17 @@ describe('B7.6: the file panel and ~/.copilot, ~/.config/gh', () => {
 })
 
 describe('B7.8: the Terminal shell', () => {
-  it('throws for a Copilot account before any env is built', () => {
-    expect(() =>
-      buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x' }, configDir: copilot.configDir, initDir: '/tmp/claunes-test/init', shellName: 'zsh', provider: 'copilot' })
-    ).toThrow('Terminals for Copilot accounts come with Copilot sessions.')
+  it('is no longer refused (slice 74b, B11.3): a Copilot account gets the Copilot env, never a CLAUDE_CONFIG_DIR of its own folder', () => {
+    const home = mkdtempSync(join(tmpdir(), 'claunes-copilot-guards-shell-'))
+    try {
+      const folder = join(home, 'accounts', 'k1', 'copilot')
+      mkdirSync(folder, { recursive: true })
+      const env = buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x', CLAUNES_HOME: home }, configDir: folder, initDir: join(home, 'init'), shellName: 'zsh', provider: 'copilot' })
+      expect(env['COPILOT_HOME']).toBe(folder)
+      expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-copilot-terminal')
+      expect(Object.values(env)).not.toContain(folder.replace(/copilot$/, 'claude'))
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })

@@ -21,6 +21,8 @@ export interface StoredProfile {
   /** Slice 68b (B13): Codex profiles only; absent in a file written before it. */
   defaultCodexMode?: Profile['defaultCodexMode']
   defaultEffort?: string | null
+  /** Slice 74b (B11.4): Copilot profiles only; absent in a file written before it. */
+  defaultCopilotMode?: Profile['defaultCopilotMode']
   telemetryEnabled: boolean
   /** Slice 63: absent in a file written before it; reads as off. */
   chromeEnabled?: boolean

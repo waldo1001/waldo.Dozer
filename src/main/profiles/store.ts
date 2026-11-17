@@ -5,6 +5,7 @@ import {
   ACCOUNT_PROVIDERS,
   type AccountProvider,
   CODEX_MODES,
+  COPILOT_MODES,
   PERMISSION_MODES,
   SHARED_ITEMS,
   type Account,
@@ -170,7 +171,7 @@ export class ProfileStore {
       deletedAt: null
     }
     this.setCodexDefaults(profile, input)
-    this.setCopilotDefaults(profile)
+    this.setCopilotDefaults(profile, input)
     this.validateProfile(profile)
     this.data.profiles.push(profile)
     this.persist(() => this.data.profiles.pop())
@@ -191,6 +192,7 @@ export class ProfileStore {
     if (changes.defaultModel !== undefined) next.defaultModel = changes.defaultModel
     if (changes.defaultPermissionMode !== undefined) next.defaultPermissionMode = changes.defaultPermissionMode
     if (changes.defaultCodexMode !== undefined) next.defaultCodexMode = changes.defaultCodexMode
+    if (changes.defaultCopilotMode !== undefined) next.defaultCopilotMode = changes.defaultCopilotMode
     if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
@@ -244,6 +246,7 @@ export class ProfileStore {
       defaultModel: p.defaultModel,
       defaultPermissionMode: p.defaultPermissionMode,
       ...(this.providerOfAccountId(p.accountId) === 'codex' ? { defaultCodexMode: p.defaultCodexMode ?? 'workspace', defaultEffort: p.defaultEffort ?? null } : {}), // slice 68b (B13)
+      ...(this.providerOfAccountId(p.accountId) === 'copilot' ? { defaultCopilotMode: p.defaultCopilotMode ?? 'ask', defaultEffort: p.defaultEffort ?? null } : {}), // slice 74b (B11.4)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
       lastAccountEmail: account?.lastAccountEmail ?? null,
@@ -311,11 +314,18 @@ export class ProfileStore {
     profile.defaultEffort = values.defaultEffort ?? null
   }
 
-  /** Slice 70 (B2): a profile on a Copilot account stores no model and the plain mode until the Sessions spec adds Copilot defaults. */
-  private setCopilotDefaults(profile: StoredProfile): void {
-    if (this.providerOfAccountId(profile.accountId) !== 'copilot') return
-    profile.defaultModel = null
+  /**
+   * Slice 74b (B11.4, P9): a profile on a Copilot account stores its model, effort and Copilot mode (the values given; mode `ask` and no effort
+   * when none is); the Claude mode is always `default`. A Claude or Codex account has no Copilot mode.
+   */
+  private setCopilotDefaults(profile: StoredProfile, values: { defaultCopilotMode?: StoredProfile['defaultCopilotMode']; defaultEffort?: string | null }): void {
+    if (this.providerOfAccountId(profile.accountId) !== 'copilot') {
+      delete profile.defaultCopilotMode
+      return
+    }
     profile.defaultPermissionMode = 'default'
+    profile.defaultCopilotMode = values.defaultCopilotMode ?? 'ask'
+    profile.defaultEffort = values.defaultEffort ?? null
   }
 
   /**
@@ -326,14 +336,20 @@ export class ProfileStore {
   private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
     const was = this.providerOfAccountId(previous.accountId)
     const now = this.providerOfAccountId(next.accountId)
-    // Slice 70 (B2, decision 646): Copilot has no defaults yet. A move to it starts again, and nothing the update says is kept there.
+    // Decision 646, slice 74b (B11.4, P14): a profile that MOVES to a Copilot account starts again (no model, no effort, mode `ask`); one that
+    // stays keeps what it has and what the update names. A Codex mode means nothing there.
     if (now === 'copilot') {
       delete next.defaultCodexMode
-      delete next.defaultEffort
-      this.setCopilotDefaults(next)
+      if (was !== 'copilot') {
+        next.defaultModel = null
+        next.defaultEffort = null
+        next.defaultCopilotMode = 'ask'
+      }
+      this.setCopilotDefaults(next, next)
       return
     }
     if (now === 'codex') {
+      delete next.defaultCopilotMode
       if (was !== 'codex') {
         next.defaultModel = null
         next.defaultEffort = null
@@ -344,6 +360,7 @@ export class ProfileStore {
     }
     delete next.defaultCodexMode
     delete next.defaultEffort
+    delete next.defaultCopilotMode
     if (was === 'codex' || was === 'copilot') {
       next.defaultModel = changes.defaultModel ?? null
       next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
@@ -367,6 +384,7 @@ export class ProfileStore {
     if ([...segmenter.segment(profile.icon)].length !== 1) throw new ProfileError('The icon must be one emoji or one letter.')
     if (!(PERMISSION_MODES as readonly string[]).includes(profile.defaultPermissionMode)) throw new ProfileError('Unknown permission mode.')
     if (profile.defaultCodexMode !== undefined && !(CODEX_MODES as readonly string[]).includes(profile.defaultCodexMode)) throw new ProfileError('Unknown Codex mode.')
+    if (profile.defaultCopilotMode !== undefined && !(COPILOT_MODES as readonly string[]).includes(profile.defaultCopilotMode)) throw new ProfileError('Unknown Copilot mode.')
     for (const item of profile.sharedItems) {
       if (!(SHARED_ITEMS as readonly string[]).includes(item as SharedItem)) throw new ProfileError(`"${String(item)}" cannot be shared.`)
     }

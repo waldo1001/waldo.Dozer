@@ -4,7 +4,7 @@ import { getProfileStore } from '../profiles/instance'
 import { ProfileError } from '../profiles/store'
 import { moveToTrash } from '../profiles/trash'
 import { isProfileBusy } from '../sessions/busy'
-import { parseCodexMode, parseEffort } from '../sessions/validate'
+import { parseCodexMode, parseCopilotMode, parseEffort } from '../sessions/validate'
 import { registerGroup } from './registry'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -50,6 +50,7 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
   try {
     if (input['defaultCodexMode'] !== undefined) out['defaultCodexMode'] = parseCodexMode(input['defaultCodexMode'])
     if (input['defaultEffort'] !== undefined) out['defaultEffort'] = parseEffort(input['defaultEffort'])
+    if (input['defaultCopilotMode'] !== undefined) out['defaultCopilotMode'] = parseCopilotMode(input['defaultCopilotMode']) // slice 74b (B11.4): the defaults of a Copilot profile
   } catch (error) {
     throw new ProfileError(error instanceof Error ? error.message : 'Invalid profile data.')
   }

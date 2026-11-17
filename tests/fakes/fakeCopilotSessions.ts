@@ -51,17 +51,25 @@ export interface FakeCopilotSessions {
   /** `start()` rejects with this error. */
   failStart(error: Error): void
   crashAll(): void
+  /** Slice 74b (B13): what `resumeSession(id)` reads with `getEvents()`: the events the runtime kept of that session. */
+  history: Map<string, FakeEvent[]>
+  /** `resumeSession` rejects with this error (once). */
+  failResume(error: Error): void
+  /** What `listModels()` answers (default: none). */
+  models: unknown[]
 }
 
 export function createFakeCopilotSessions(options: FakeSessionOptions = {}): FakeCopilotSessions {
   const sessions: FakeSession[] = []
   const clientCalls: string[] = []
   let startError: Error | undefined
+  let resumeError: Error | undefined
   let counter = 0
+  const history = new Map<string, FakeEvent[]>()
 
   function makeSession(config: Record<string, unknown>, id?: string): FakeSession {
     const handlers = new Set<FakeHandler>()
-    const events: FakeEvent[] = []
+    const events: FakeEvent[] = id ? [...(history.get(id) ?? [])] : []
     let sendError: Error | undefined
     let crashed = false
     const state = { calls: [] as FakeSession['calls'] }
@@ -169,9 +177,14 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     },
     resumeSession: async (id: string, config: Record<string, unknown>): Promise<FakeSession> => {
       clientCalls.push('resumeSession')
+      if (resumeError) {
+        const error = resumeError
+        resumeError = undefined
+        throw error
+      }
       return makeSession(config, id)
     },
-    listModels: async () => [],
+    listModels: async () => fake.models,
     rpc: {}
   }
 
@@ -179,7 +192,7 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     client: clientObject as unknown as CopilotAccountClient,
     open: () => {
       fake.opened += 1
-      return fake.client
+      return Object.create(fake.client) as CopilotAccountClient // one object per open, as a real client is (stopCopilotClient keeps one stop per client object)
     },
     opened: 0,
     started: 0,
@@ -191,7 +204,12 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     },
     crashAll: () => {
       for (const session of sessions) session.crash()
-    }
+    },
+    history,
+    failResume: (error) => {
+      resumeError = error
+    },
+    models: []
   }
   return fake
 }
