@@ -1,6 +1,6 @@
 /**
  * The checks of `scripts/probe-copilot.ts --live-image` (slice 85 M1 follow-up, 2026-11-17): waldo's Copilot session answered "The image
- * tool isn't available here" although Claunes sends `imageGeneration: { enabled: true }`. The SDK says enabling "cannot grant access" when
+ * tool isn't available here" although Claunes sends `imageGeneration: { enabled: true, saveToDisk: false }` (decision 963). The SDK says enabling "cannot grant access" when
  * the account's image model is unavailable. These checks read what the runtime says about the account and what a session offers.
  *
  * Not a probe itself: bundled into `probe-copilot.ts`, which owns the scratch tree, the login and the sign-out. Nothing here prints a token,
@@ -8,7 +8,7 @@
  *
  * I-1 `models.list`: the image model(s), their availability and operations.
  * I-2 `tools.list`: whether a tool named like image generation is among the built-in tools.
- * I-3 a session with `imageGeneration: { enabled: true }` asked for a picture: tool names called, picture assets, inline image contents, permission kinds, errors; it approves only a read, memory and the `image_generation` custom tool (an allow-list).
+ * I-3 a session with `imageGeneration: { enabled: true, saveToDisk: false }` asked for a picture: tool names called, picture assets, inline image contents, whether the result text has a `saved_to:` line (yes or no, never the path), permission kinds, errors; it approves only a read, memory and the `image_generation` custom tool (an allow-list).
  */
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -37,6 +37,13 @@ export function imageModelLines(list: unknown): string[] {
     (m) =>
       `image model ${str(m['id']) || '?'}${str(m['name']) ? ` (${str(m['name'])})` : ''}; default ${m['isDefault'] === true ? 'yes' : 'no'}; availability ${str(m['availability']) || '?'}; operations ${arr(m['supportedOperations']).map(String).join(',') || 'none'}`
   )
+}
+
+/** Whether the text of a tool result has a `saved_to:` line, as the runtime adds one per saved picture (pure; tested). Yes or no only: the path is never read out. */
+export function hasSavedToLine(data: unknown): boolean {
+  const result = obj(obj(data)['result'])
+  const texts = [str(result['content']), str(result['detailedContent']), ...arr(result['contents']).map((c) => str(obj(c)['text']))]
+  return texts.some((text) => /^\s*saved_to:/m.test(text))
 }
 
 /** The names among a tool list that look like image tools (pure; tested). */
@@ -78,7 +85,7 @@ async function i3(ctx: SessionCheckContext): Promise<void> {
     workingDirectory: work,
     streaming: true,
     enableConfigDiscovery: false,
-    imageGeneration: { enabled: true },
+    imageGeneration: { enabled: true, saveToDisk: false },
     onPermissionRequest: (request: Obj) => {
       const kind = str(obj(request)['kind'])
       const toolName = str(obj(request)['toolName'])
@@ -91,6 +98,7 @@ async function i3(ctx: SessionCheckContext): Promise<void> {
   const assets: string[] = []
   const toolErrors: string[] = []
   let inlineImages = 0
+  let savedTo = false
   const toolOf = new Map<string, string>()
   const t = await runTurn(session, { prompt: 'Make a picture of a red bicycle on a white background.' }, 240_000, {
     catchSend: true,
@@ -102,12 +110,15 @@ async function i3(ctx: SessionCheckContext): Promise<void> {
         toolOf.set(str(data['toolCallId']), str(data['toolName']))
       }
       if (type === 'session.binary_asset') assets.push(`${str(data['type'])} ${str(data['mimeType'])} ${String(data['byteLength'] ?? '?')} bytes`)
-      if (type === 'tool.execution_complete' && toolOf.get(str(data['toolCallId'])) === IMAGE_TOOL) inlineImages += imageContentCount(data)
+      if (type === 'tool.execution_complete' && toolOf.get(str(data['toolCallId'])) === IMAGE_TOOL) {
+        inlineImages += imageContentCount(data)
+        if (hasSavedToLine(data)) savedTo = true
+      }
       if (type === 'tool.execution_complete' && data['success'] === false) toolErrors.push(short(str(obj(data['error'])['message']) || JSON.stringify(data['error'] ?? ''), 160))
     }
   })
   await session.disconnect?.().catch(() => {})
-  ctx.say(`INFO I-3 tools called ${tools.join(', ') || 'none'}; picture assets ${assets.length}${assets.length ? ` (${assets.join('; ')})` : ''}; inline image contents in the image tool's result ${inlineImages}; permission kinds ${kinds.join(', ') || 'none'}`)
+  ctx.say(`INFO I-3 tools called ${tools.join(', ') || 'none'}; picture assets ${assets.length}${assets.length ? ` (${assets.join('; ')})` : ''}; inline image contents in the image tool's result ${inlineImages}; a saved_to line in its result text ${savedTo ? 'yes' : 'no'}; permission kinds ${kinds.join(', ') || 'none'}`)
   ctx.say(`INFO I-3 tool errors ${toolErrors.join(' | ') || 'none'}; session errors ${t.errors.map((e) => `${e.errorType} ${e.message}`).join(' | ') || 'none'}; idle ${t.idle}`)
   ctx.say(`INFO I-3 answer "${short(t.text)}"`)
 }

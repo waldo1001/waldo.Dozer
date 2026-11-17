@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageContentCount, imageModelLines, imageToolNames, mayApprove } from '../scripts/probe-copilot-image'
+import { hasSavedToLine, imageContentCount, imageModelLines, imageToolNames, mayApprove } from '../scripts/probe-copilot-image'
 import { liveModeConflict } from '../scripts/probe-copilot-handover'
 
 describe('probe-copilot-image helpers', () => {
@@ -27,6 +27,12 @@ describe('probe-copilot-image helpers', () => {
     expect(imageContentCount({ result: { contents: [{ type: 'image', data: 'x' }, { type: 'text', text: 'y' }, { type: 'image', data: 'z' }] } })).toBe(2)
     expect(imageContentCount({ result: {} })).toBe(0)
     expect(imageContentCount({})).toBe(0)
+  })
+  it('says whether the result text has a saved_to line, yes or no only', () => {
+    expect(hasSavedToLine({ result: { content: 'Generated 1 image.\nsaved_to: /x/images/image-1.png' } })).toBe(true)
+    expect(hasSavedToLine({ result: { contents: [{ type: 'text', text: 'saved_to: /y.png' }] } })).toBe(true)
+    expect(hasSavedToLine({ result: { content: 'Generated 1 image.' } })).toBe(false)
+    expect(hasSavedToLine({})).toBe(false)
   })
   it('counts --live-image as a live mode', () => {
     expect(liveModeConflict(['--live-image', '--live-setup'])).toBe(true)
