@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { createCopilotRunner } from '../src/main/sessions/copilot/runner'
 import type { CopilotHost } from '../src/main/sessions/copilot/host'
 import { historyEvents } from '../src/main/sessions/copilot/history'
 import { translateCopilotEvent, type CopilotEvent } from '../src/main/sessions/copilot/translate'
+import { NO_PICTURE, savePictureCopy } from '../src/main/sessions/codex/pictures'
 import { isGrantedPath } from '../src/main/sessions/pickFiles'
 import type { Account, ChatEvent, SessionSummary } from '../src/shared/contracts'
 import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
@@ -214,7 +215,7 @@ describe('a Copilot picture turn in the manager (B3, B4, B7)', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(await h.manager.picture(s.id, PICTURE_ID)).toEqual({ dataUrl: `data:image/png;base64,${PNG.toString('base64')}`, bytes: PNG.length, width: 16, height: 16 })
     const located = await h.manager.pictureFile(s.id, PICTURE_ID)
-    expect(located).toMatchObject({ prefix: 'copilot', ext: 'png', bytes: PNG.length, root: pictureDir(copilotSessionId) })
+    expect(located).toMatchObject({ prefix: 'copilot', ext: 'png', bytes: PNG.length, root: join(home, 'pictures', 'k1') })
     expect(located.path.startsWith(join(home, 'pictures', 'k1') + '/')).toBe(true)
     expect(log.filter((e) => e.type === 'notice' && /picture/i.test(e.text))).toEqual([])
   })
@@ -238,6 +239,30 @@ describe('a Copilot picture turn in the manager (B3, B4, B7)', () => {
     await expect(h.manager.pictureFile(s.id, '../../x')).rejects.toThrow('This picture is no longer available.')
     const c = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
     for (const call of [() => h.manager.picture(c.id, 'ig-1'), () => h.manager.pictureFile(c.id, 'ig-1'), () => h.manager.attachPicture(c.id, 'ig-1')]) await expect(call()).rejects.toThrow('This is not a Codex session.')
+  })
+
+  it('a session folder that is a link to somewhere else is refused by picture, pictureFile, attachPicture and the save check', async () => {
+    const h = setup()
+    const s = await pictureSession(h)
+    const located = await h.manager.pictureFile(s.id, PICTURE_ID)
+    const folder = pictureDir(h.current(s.id).copilotSessionId!)
+    const elsewhere = join(dir, 'elsewhere')
+    mkdirSync(elsewhere)
+    renameSync(folder, join(elsewhere, 'sess'))
+    symlinkSync(join(elsewhere, 'sess'), folder) // the PNG is still valid, but now lies outside the account's picture folder
+    for (const call of [() => h.manager.picture(s.id, PICTURE_ID), () => h.manager.pictureFile(s.id, PICTURE_ID), () => h.manager.attachPicture(s.id, PICTURE_ID)]) await expect(call()).rejects.toThrow('This picture is no longer available.')
+    const save = savePictureCopy(located.path, 'png', { env: {}, codexHome: located.home, picture: { root: located.root! }, prefix: 'copilot', showSaveDialog: async () => ({ canceled: false, filePath: join(dir, 'saved.png') }) })
+    await expect(save).rejects.toThrow(NO_PICTURE)
+    expect(existsSync(join(dir, 'saved.png'))).toBe(false)
+  })
+
+  it('finding the extension logs no refusal for the extensions that do not exist', async () => {
+    const h = setup()
+    const s = await pictureSession(h)
+    logged.length = 0
+    await h.manager.picture(s.id, PICTURE_ID)
+    await expect(h.manager.picture(s.id, 'e'.repeat(64))).rejects.toThrow('This picture is no longer available.')
+    expect(logged.filter((l) => l.message === 'picture refused')).toEqual([])
   })
 
   it('a chat shows the picture too', async () => {
@@ -380,6 +405,30 @@ describe('the archive replay and the export of a Copilot picture (B6)', () => {
     expect(readFileSync(join(pictureDir(ID), `${PICTURE_ID}.png`)).equals(PNG)).toBe(true)
     expect(snapshot(archive)).toEqual(archiveBefore)
     expect(existsSync(join(dir, 'gone'))).toBe(false)
+  })
+
+  it('an existing account Copilot home keeps its file list and mtimes through a replay of its own events.jsonl that rebuilds a missing picture', async () => {
+    const configDir = join(dir, 'k1home')
+    const folder = join(configDir, 'session-state', ID)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(configDir, 'config.json'), '{}')
+    writeFileSync(join(folder, 'inuse.1.lock'), 'x')
+    writeFileSync(
+      join(folder, 'events.jsonl'),
+      [
+        line(1, 'user.message', { content: 'make-picture', messageId: 'u1' }),
+        line(2, 'tool.execution_start', { toolCallId: 'fake-picture', toolName: 'image_generation', arguments: { prompt: 'A small red square' } }),
+        line(3, 'session.binary_asset', { assetId: 'sha256:x', byteLength: PNG.length, data: FAKE_PICTURE_PNG_BASE64, mimeType: 'image/png', type: 'image' })
+      ].join('\n') + '\n'
+    )
+    const archive = join(dir, 'archive-empty')
+    mkdirSync(archive)
+    const before = tree(configDir)
+    const own = await copilotReplay({ summary: row(), account: { ...account(), configDir }, archiveRoot: archive })
+    expect(pictureEvents(own)).toHaveLength(1)
+    expect(existsSync(join(pictureDir(ID), `${PICTURE_ID}.png`))).toBe(true)
+    expect(tree(configDir)).toEqual(before)
+    expect(readdirSync(archive)).toEqual([])
   })
 
   it('toMarkdown writes Picture: <prompt> under the agent heading, Picture without one, and neither bytes nor a path', () => {

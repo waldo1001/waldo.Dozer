@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { lstatSync, realpathSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -787,14 +787,22 @@ export class SessionManager {
   /** Slice 85a (B3.1): the Copilot route of `pictureFile`. Every refusal is `NO_PICTURE`. */
   private copilotPictureFile(summary: SessionSummary, itemId: string): { path: string; home: string; ext: PictureInfo['ext']; bytes: number; root: string; prefix: 'copilot' } {
     const accountId = summary.accountId
-    const dir = PICTURE_ID.test(itemId) && accountId && SESSION_DIR.test(accountId) ? copilotPictureDir(paths.copilotPictures(accountId), summary.copilotSessionId) : null
-    if (!dir) throw new Error(NO_PICTURE)
+    const valid = PICTURE_ID.test(itemId) && accountId && SESSION_DIR.test(accountId)
+    const root = valid ? paths.copilotPictures(accountId) : null // the ACCOUNT's folder is the root of every check: a session folder that is a link out is refused
+    const dir = root ? copilotPictureDir(root, summary.copilotSessionId) : null
+    if (!root || !dir) throw new Error(NO_PICTURE)
     for (const ext of ['png', 'jpg', 'webp']) {
+      const path = join(dir, `${itemId}.${ext}`)
       try {
-        const { real, bytes, ext: found } = inspectPicture(join(dir, `${itemId}.${ext}`), '', { root: dir })
-        return { path: real, home: dir, ext: found, bytes, root: dir, prefix: 'copilot' }
+        lstatSync(path) // only a name that exists is checked, so a missing extension logs no refusal
       } catch {
-        // the next extension
+        continue
+      }
+      try {
+        const { real, bytes, ext: found } = inspectPicture(path, '', { root })
+        return { path: real, home: root, ext: found, bytes, root, prefix: 'copilot' }
+      } catch {
+        // refused (a link, a wrong type, too big): the next extension
       }
     }
     throw new Error(NO_PICTURE)
