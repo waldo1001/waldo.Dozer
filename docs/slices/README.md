@@ -86,6 +86,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [78 Codex links and nested sessions](78-codex-links.md) | 77; released (decisions 818-827); last spec of the Codex series | 78a then 78b: `src/main/sessions/codex/linkTools.ts`, the start card; see the spec's frontmatter |
 | now | [79 Codex Markdown Export](79-codex-export.md) | 78; released (decisions 829-832); follow-up of 77b P-g | 79: `src/main/archive/export.ts`; see the spec's frontmatter |
 | now | [80 Copilot history and archive](80-copilot-archive.md) | 74; not approved yet; sixth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 6) | 80a then 80b: `src/main/archive/copy/copilotLayout.ts`, `src/main/archive/index/copilotEvents.ts`, `src/main/archive/copilotReplay.ts`; see the spec's frontmatter |
+| now | [81 Copilot usage and right panel](81-copilot-usage.md) | 74; not approved yet (P1-P12 under waldo's standing instruction of 2026-11-17); fifth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 5); M1 by waldo after 81b | 81a then 81b: `src/main/sessions/copilot/{usage,panel}.ts`, `src/renderer/src/panel/overview/CopilotOverview.tsx`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
