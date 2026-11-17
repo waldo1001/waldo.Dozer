@@ -1,4 +1,4 @@
-import type { Account, ChatEvent, PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
+import type { Account, ChatEvent, ConnectorView, ContextUsageView, PermissionAnswer, PermissionRequest, UsageWindow } from '../../../shared/contracts'
 import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import { stopCopilotClient } from '../../copilot/client'
@@ -8,7 +8,9 @@ import { copilotAnswer, copilotPolicy, isInside, outsidePaths, unhandledText } f
 import { historyEvents } from './history'
 import type { CopilotHost } from './host'
 import { agentModeFor, type CopilotRunMode } from './modes'
+import { copilotConnectorViews, copilotContextView, creditsOf, usageInfoOf, withTools, type CopilotContextInfo } from './panel'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
+import { COPILOT_QUOTA_MIN_INTERVAL_MS, copilotWindows, isUnlimitedQuota } from './usage'
 
 /**
  * Slice 74a, B3 to B5 (decisions 704 to 724, 774 to 788): one Copilot session's runtime client, its SDK session and its turns, beside the
@@ -25,6 +27,8 @@ export interface CopilotRunnerDeps {
   /** The mode a turn runs as, read at send time and for every request. */
   run: () => CopilotRunMode
   now?: () => Date
+  /** Slice 81a (B2.1): the plan windows of a quota check of the running session; the manager feeds the usage meter with them (decision 800). */
+  onUsage?: (windows: UsageWindow[]) => void
 }
 
 export interface CopilotRunner {
@@ -37,6 +41,10 @@ export interface CopilotRunner {
    * the session stay for the next message. A failure leaves nothing open and answers the notice (the next send resumes again, B8.2).
    */
   openHistory(): Promise<ChatEvent[]>
+  /** Slice 81a (B3.8): the last context report of the session, `live` while its SDK session exists; `null` before the first report of a run. */
+  context(): ContextUsageView | null
+  /** Slice 81a (B3.9): the session's MCP servers with their tools; `[]` while there is no SDK session; throws when they cannot be read. */
+  connectors(): Promise<ConnectorView[]>
   /** B4.9: ends the turn, the SDK session and the client. Safe twice; the next `send` starts a new client. */
   close(): Promise<void>
 }
@@ -44,6 +52,12 @@ export interface CopilotRunner {
 type Session = Awaited<ReturnType<CopilotAccountClient['createSession']>>
 type SessionConfig = Parameters<CopilotAccountClient['createSession']>[0]
 type Request = Record<string, unknown>
+
+/** Slice 81a (B2.2): the quota check of a running session may take this long. */
+export const QUOTA_CHECK_CAP_MS = 20_000
+/** Slice 81a (B3.9): one panel call (`mcp.list`, and all the `mcp.listTools` together) may take this long. */
+export const PANEL_MCP_CAP_MS = 10_000
+export const MCP_UNREADABLE = 'The MCP servers could not be read right now.'
 
 /** B4.4: `abort()` gets this long. */
 export const ABORT_TIMEOUT_MS = 20_000
@@ -103,6 +117,11 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   /** Stops whose aborted `session.idle` has not come yet: that idle ends nothing. */
   let abortsPending = 0
   const cancels = new Set<() => void>()
+  /** Slice 81a (B3.6): the last context report and the last credit total of this runner; they outlive the SDK session. */
+  let contextInfo: CopilotContextInfo | null = null
+  let credits: number | null = null
+  /** Slice 81a (B2.2): when the last quota check started (`now()` in ms), or null. */
+  let lastQuotaAt: number | null = null
   let tail: Promise<void> = Promise.resolve()
 
   /** What is open in the chat: text and reasoning that streamed without a completed message, tool uses without a result. */
@@ -301,6 +320,40 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     return { approved: false, feedback: answer.kind === 'deny' && answer.note ? answer.note : KEEP_PLANNING }
   }
 
+  // ---- usage and panel data (slice 81a) ----
+
+  /**
+   * B2.2: asks `account.getQuota` on the session's own client and hands a window to `onUsage`. Not awaited by the turn; never throws; at most once
+   * a minute. An unlimited answer, an empty list, an error and the cap do nothing.
+   */
+  function checkQuota(): void {
+    const onUsage = deps.onUsage
+    const c = client
+    if (!onUsage || !c) return
+    const at = now().getTime()
+    if (lastQuotaAt !== null && at - lastQuotaAt < COPILOT_QUOTA_MIN_INTERVAL_MS) return
+    lastQuotaAt = at
+    void (async (): Promise<void> => {
+      try {
+        const answer = await withCap(Promise.resolve(c.rpc.account.getQuota({})), QUOTA_CHECK_CAP_MS)
+        if (answer === 'cap' || isUnlimitedQuota(answer)) return
+        const windows = copilotWindows(answer, now().getTime())
+        if (windows.length > 0) onUsage(windows)
+      } catch (error) {
+        log('debug', 'copilot', 'quota check failed', { sessionId: host.summary().id, error: messageOf(error) })
+      }
+    })()
+  }
+
+  /** B3.6, B3.7: what the context bar and the credits line need, from the events before they are translated. */
+  function readUsageEvent(event: { type: string; data?: unknown; timestamp?: string }): void {
+    if (event.type === 'session.usage_info') {
+      contextInfo = usageInfoOf(event.data, event.timestamp ?? now().toISOString()) ?? contextInfo
+    } else if (event.type === 'session.usage_checkpoint') {
+      credits = creditsOf(event.data) ?? credits
+    }
+  }
+
   // ---- the client and its session ----
 
   function sessionConfig(): SessionConfig {
@@ -348,6 +401,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       if (session === created) onEvent(event)
     }) as never)
     if (summary.copilotSessionId !== created.sessionId) host.update({ copilotSessionId: created.sessionId }) // stored before the first send
+    checkQuota() // slice 81a (B2.3): once for a new SDK session
     return created
   }
 
@@ -380,6 +434,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     }
     if (!busy) return
     busy = false
+    checkQuota() // slice 81a (B2.3): once at every idle that ends a turn
     endAllLive()
     openText.clear()
     openTools.clear()
@@ -419,6 +474,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   }
 
   function onEvent(event: CopilotEvent): void {
+    readUsageEvent(event) // slice 81a (B3.6): before `translateCopilotEvent`, which drops these types
     const data = isObject(event.data) ? event.data : {}
     switch (event.type) {
       case 'session.idle':
@@ -567,6 +623,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
           const s = await ensureSession()
           const events = await s.getEvents()
           if (stops !== under || session !== s) return []
+          for (const stored of events as Array<{ type: string; data?: unknown; timestamp?: string }>) if (stored.type === 'session.usage_checkpoint') credits = creditsOf(stored.data) ?? credits // slice 81a (B3.7)
           return historyEvents(events as never, { model: host.summary().model ?? null, now })
         } catch (error) {
           if (stops !== under) return []
@@ -574,6 +631,39 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
           return [{ type: 'notice', level: 'warning', text: `Copilot could not load this session: ${noDot(first300(messageOf(error)))}.`, at: now().toISOString() }]
         }
       })
+    },
+
+    context() {
+      return copilotContextView(contextInfo, credits, session !== null)
+    },
+
+    async connectors() {
+      const s = session
+      if (!s) return []
+      try {
+        const list = await withCap(Promise.resolve(s.rpc.mcp.list()), PANEL_MCP_CAP_MS)
+        if (list === 'cap') throw new Error('mcp.list did not answer')
+        const rows = copilotConnectorViews(list)
+        const names = new Map<string, string[]>()
+        const tools = Promise.all(
+          rows
+            .filter((row) => row.state === 'connected')
+            .map(async (row) => {
+              try {
+                const answer: unknown = await s.rpc.mcp.listTools({ serverName: row.name })
+                const listed = isObject(answer) && Array.isArray(answer['tools']) ? answer['tools'] : []
+                names.set(row.name, listed.flatMap((tool) => (isObject(tool) && typeof tool['name'] === 'string' ? [tool['name']] : [])))
+              } catch (error) {
+                log('debug', 'copilot', 'mcp tools unavailable', { sessionId: host.summary().id, server: row.name, error: messageOf(error) })
+              }
+            })
+        )
+        await withCap(tools, PANEL_MCP_CAP_MS) // a server that misses the cap keeps the tools that came in time
+        return withTools(rows, new Map(names))
+      } catch (error) {
+        log('debug', 'copilot', 'mcp list unavailable', { sessionId: host.summary().id, error: messageOf(error) })
+        throw new Error(MCP_UNREADABLE)
+      }
     },
 
     async close() {

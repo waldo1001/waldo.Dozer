@@ -121,12 +121,12 @@ describe('a Copilot session read from the database', () => {
       ['user', 'hello'],
       ['assistant', [{ type: 'text', text: 'Fake Copilot reply to: hello' }]]
     ])
-    expect(r.fake.clientCalls.slice(r.clientCallsBefore)).toEqual(['start', 'resumeSession'])
+    expect(r.fake.clientCalls.slice(r.clientCallsBefore).filter((c) => c !== 'getQuota')).toEqual(['start', 'resumeSession']) // slice 81a: the session's quota check is not the subject here
     expect(r.fake.sessions.at(-1)!.sessionId).toBe(r.copilotSessionId)
     expect(r.fake.sessions.at(-1)!.config).toMatchObject({ workingDirectory: '/tmp/p', streaming: true, model: 'fake-copilot-small' })
     // opened twice reads once
     await r.second.manager.loadEvents(r.id)
-    expect(r.fake.clientCalls.slice(r.clientCallsBefore)).toEqual(['start', 'resumeSession'])
+    expect(r.fake.clientCalls.slice(r.clientCallsBefore).filter((c) => c !== 'getQuota')).toEqual(['start', 'resumeSession']) // slice 81a: the session's quota check is not the subject here
   })
 
   it('the next message goes into the session that was resumed for the history: no second resume', async () => {
@@ -134,7 +134,7 @@ describe('a Copilot session read from the database', () => {
     await r.second.manager.loadEvents(r.id)
     await r.second.manager.send(r.id, 'and now')
     await until(() => r.second.manager.list().find((s) => s.id === r.id)?.turns === 2, 'the second turn')
-    expect(r.fake.clientCalls.slice(r.clientCallsBefore)).toEqual(['start', 'resumeSession'])
+    expect(r.fake.clientCalls.slice(r.clientCallsBefore).filter((c) => c !== 'getQuota')).toEqual(['start', 'resumeSession']) // slice 81a: the session's quota check is not the subject here
     expect(r.fake.sessions.at(-1)!.sent).toHaveLength(1)
     const texts = (await r.second.manager.loadEvents(r.id)).flatMap((e) => (e.type === 'user_message' ? [e.text] : []))
     expect(texts).toEqual(['hello', 'and now'])
@@ -146,7 +146,7 @@ describe('a Copilot session read from the database', () => {
     await until(() => r.second.manager.list().find((s) => s.id === r.id)?.turns === 2, 'the second turn')
     const texts = (await r.second.manager.loadEvents(r.id)).flatMap((e) => (e.type === 'user_message' ? [e.text] : []))
     expect(texts).toEqual(['hello', 'cold send'])
-    expect(r.fake.clientCalls.slice(r.clientCallsBefore)).toEqual(['start', 'resumeSession'])
+    expect(r.fake.clientCalls.slice(r.clientCallsBefore).filter((c) => c !== 'getQuota')).toEqual(['start', 'resumeSession']) // slice 81a: the session's quota check is not the subject here
   })
 
   it('a resume error shows the notice, never throws, and the next send tries again (B8.2)', async () => {

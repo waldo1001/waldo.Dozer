@@ -901,6 +901,8 @@ export interface ContextUsageView {
   at: IsoDate
   /** False for a snapshot kept from before (no process, or the call failed). */
   live: boolean
+  /** Slice 81: the AI credits a Copilot session used so far (`session.usage_checkpoint.totalNanoAiu`); absent for Claude and Codex. */
+  aiCreditsUsed?: number
 }
 /** Slice 17c. The server's `config` (env values, headers) is not carried. */
 export interface ConnectorView {

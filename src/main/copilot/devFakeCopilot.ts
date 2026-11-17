@@ -49,7 +49,12 @@ export function createDevFakeCopilot(options: { loginMs?: number; env?: NodeJS.P
       },
       cancel: async () => stopWaiting()
     }
-    const session = { rpc: { accounts: { login } } }
+    /** The scripted session with the login RPCs added beside its `mcp` RPCs (slice 81a: both live under `rpc`). */
+    const withLogin = (scripted: unknown): unknown => {
+      const target = scripted as { rpc?: Record<string, unknown> }
+      target.rpc = { ...target.rpc, accounts: { login } }
+      return target
+    }
     const sessionsOf = (config: Record<string, unknown>, id?: string): unknown => createFakeSession(account, config, options.env, id)
     const client = {
       start: async () => undefined,
@@ -60,11 +65,16 @@ export function createDevFakeCopilot(options: { loginMs?: number; env?: NodeJS.P
       forceStop: async () => undefined,
       getAuthStatus: async () => (loggedIn.has(account.id) ? { isAuthenticated: true, authType: 'user', host: 'https://github.com', login: 'test-copilot' } : { isAuthenticated: false }),
       // The login RPCs and, for a session, the scripted turns of slice 74a (B13.2): one object answers both.
-      createSession: async (config: Record<string, unknown> = {}) => Object.assign(sessionsOf(config) as object, session),
-      resumeSession: async (id: string, config: Record<string, unknown> = {}) => Object.assign(sessionsOf(config, id) as object, session),
+      createSession: async (config: Record<string, unknown> = {}) => withLogin(sessionsOf(config)),
+      resumeSession: async (id: string, config: Record<string, unknown> = {}) => withLogin(sessionsOf(config, id)),
       listModels: async () => FAKE_MODELS,
       rpc: {
         account: {
+          // Slice 81a (B6.2): the quota of the probe's shape (docs/COPILOT-FACTS.md, L-4), for a logged-in account only.
+          getQuota: async () => {
+            if (!loggedIn.has(account.id)) throw new Error('Not signed in to Copilot.')
+            return fakeQuota()
+          },
           getAllUsers: async () => (loggedIn.has(account.id) ? [{ selectionId: 'fake-user' }] : []),
           logout: async () => {
             loggedIn.delete(account.id)
@@ -77,6 +87,17 @@ export function createDevFakeCopilot(options: { loginMs?: number; env?: NodeJS.P
   }
 
   return { open }
+}
+
+/** Slice 81a (B6.2): 97 % of 300 premium requests left, the reset at the first of next month (UTC), chat unlimited. */
+function fakeQuota(now: Date = new Date()): unknown {
+  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString()
+  return {
+    quotaSnapshots: {
+      premium_interactions: { isUnlimitedEntitlement: false, entitlementRequests: 300, usedRequests: 9, usageAllowedWithExhaustedQuota: false, remainingPercentage: 97, overage: 0, overageAllowedWithExhaustedQuota: false, resetDate: reset },
+      chat: { isUnlimitedEntitlement: true, entitlementRequests: -1, usedRequests: 0, usageAllowedWithExhaustedQuota: true, remainingPercentage: 100, overage: 0, overageAllowedWithExhaustedQuota: false }
+    }
+  }
 }
 
 /** Slice 74a (B13.2), slice 74b (B10): two models with a small and a large output price, and efforts. */
@@ -110,6 +131,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
   let counter = events.length
   let aborted = false
   let running = false
+  let turns = events.filter((e) => e.type === 'user.message').length // slice 81a (B6.2): the turns this session object has run, for the usage figures
   let wake: (() => void) | undefined
 
   const remember = (): void => {
@@ -205,6 +227,16 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     },
     async disconnect(): Promise<void> {
       handlers.clear()
+    },
+    // Slice 81a (B6.2): the MCP servers of a session.
+    rpc: {
+      mcp: {
+        list: async () => ({ servers: [{ name: 'github', status: 'connected', source: 'builtin' }, { name: 'fake-broken', status: 'failed', source: 'user', error: 'fake failure' }] }),
+        listTools: async (params: { serverName: string }) => {
+          if (params.serverName !== 'github') throw new Error(`Server ${params.serverName} is not connected`)
+          return { tools: [{ name: 'get_me' }, { name: 'search_code' }] }
+        }
+      }
     }
   }
 
@@ -217,6 +249,12 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
       emit('session.error', { errorType: 'query', message: error instanceof Error ? error.message : String(error) })
     } finally {
       running = false
+      if (!aborted) {
+        // Slice 81a (B6.2): what the real runtime reports before it goes idle: the context size and the credits of the session so far.
+        turns += 1
+        emit('session.usage_info', { currentTokens: 10000 + 2000 * turns, tokenLimit: 128000, systemTokens: 4000, toolDefinitionsTokens: 3000, conversationTokens: 3000 + 2000 * turns, messagesLength: 2 * turns })
+        emit('session.usage_checkpoint', { totalNanoAiu: 1_250_000_000 * turns })
+      }
       remember()
       emit('session.idle', aborted ? { aborted: true } : {})
       remember()

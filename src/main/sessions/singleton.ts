@@ -167,10 +167,14 @@ export function sessionManager(): SessionManager {
           getAccount,
           loginShellPath: getLoginShellPath,
           runFiles: defaultRunFiles(),
-          // Slice 76a: a Codex account is asked through a short `codex app-server`; a Copilot account stays refused.
+          // Slice 76a: a Codex account is asked through a short `codex app-server`; slice 81a: a Copilot account through a short Copilot runtime.
           connectCodex: (account) => {
             if (!codexConnector) throw new Error('Codex is not available.')
             return codexConnector(account)
+          },
+          openCopilot: (account) => {
+            if (!copilotOpener) throw new Error('Copilot is not available.')
+            return copilotOpener(account)
           },
           appVersion: app.getVersion()
         },

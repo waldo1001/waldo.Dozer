@@ -425,6 +425,7 @@ What it proves for the series (`docs/COPILOT-ROADMAP.md`):
 - **Quota (L-4, L-10):** `premium_interactions` entitlement 20000, used 0, 100% left, not unlimited; `chat` and `completions` unlimited;
   `resetDate` was the time of the call. `usedRequests` stayed 0 after about ten model calls, so `account.getQuota` did not reflect the
   turns within the run; `assistant.usage` carries `cost`, `aiCreditsStatus`, `copilotUsage` and `quotaSnapshots` per call.
+  Slice 81a (from L-4 and the SDK types, not seen live): a reset date at or within 60 s of the call is not shown (P2), and the session's credit total is `session.usage_checkpoint.totalNanoAiu` / 10^9; `mcp.list` and `mcp.listTools` are read defensively until waldo's M1.
 - **Turn (L-6):** streaming works (`assistant.message_delta`), `session.title_changed` arrives, `session.usage_info` and
   `session.usage_checkpoint` arrive. Many `model.*` events are emitted as well.
 - **Approval (L-7):** a file creation asks one `write` request with `diff`, `fileEdits`, `fileName`, `intention`, `newFileContents`,

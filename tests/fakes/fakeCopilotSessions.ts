@@ -13,6 +13,10 @@ export interface FakeSessionOptions {
   reply?: (prompt: string) => string
   /** `send` never ends the turn by itself: the test ends it with `idle()`. */
   hold?: boolean
+  /** Slice 81a (B6.1): the answer of `client.rpc.account.getQuota` (an `Error` value makes it reject). Default: an unmetered answer with no snapshots. */
+  quota?: unknown
+  /** Slice 81a (B6.1): what a session's `rpc.mcp.list` answers, the tool names `rpc.mcp.listTools` answers per server, and `fail` makes `list` reject. */
+  mcp?: { list?: unknown; tools?: Record<string, string[]>; fail?: boolean }
 }
 
 export interface FakeSession {
@@ -46,7 +50,7 @@ export interface FakeCopilotSessions {
   started: number
   stopped: number
   sessions: FakeSession[]
-  /** The calls of the client in order: `start`, `createSession`, `resumeSession`, `stop`. */
+  /** The calls of the client in order: `start`, `createSession`, `resumeSession`, `getQuota`, `stop`. */
   clientCalls: string[]
   /** `start()` rejects with this error. */
   failStart(error: Error): void
@@ -148,6 +152,21 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     api['setModel'] = async (...args: unknown[]): Promise<void> => {
       record('setModel', args)
     }
+    api['rpc'] = {
+      mcp: {
+        list: async (): Promise<unknown> => {
+          record('mcp.list', [])
+          if (options.mcp?.fail) throw new Error('mcp list failed')
+          return options.mcp?.list ?? { servers: [] }
+        },
+        listTools: async (params: { serverName: string }): Promise<unknown> => {
+          record('mcp.listTools', [params])
+          const names = options.mcp?.tools?.[params.serverName]
+          if (!names) throw new Error(`Server ${params.serverName} is not connected`)
+          return { tools: names.map((name) => ({ name })) }
+        }
+      }
+    }
     api['disconnect'] = async (): Promise<void> => {
       record('disconnect', [])
       session.disconnected = true
@@ -185,7 +204,16 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
       return makeSession(config, id)
     },
     listModels: async () => fake.models,
-    rpc: {}
+    rpc: {
+      account: {
+        getQuota: async (params: unknown): Promise<unknown> => {
+          clientCalls.push('getQuota')
+          if (options.quota instanceof Error) throw options.quota
+          void params
+          return options.quota ?? { quotaSnapshots: {} }
+        }
+      }
+    }
   }
 
   const fake: FakeCopilotSessions = {

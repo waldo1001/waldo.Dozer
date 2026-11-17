@@ -596,6 +596,8 @@ note box (`Tell Copilot why (optional)`) whose text reaches Copilot. The right p
 `/` menu, handover button or Tasks block. The profile form on a Copilot account shows Default model (with cost words), Default effort and Default mode. Try it with a
 test copy and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, start a session on its profile, send `approve-command please` and `write-file please`.
 
+Copilot usage and right panel (slice 81a, main process): a Copilot account's plan usage is one window, `Premium requests`, the percent used from `account.getQuota`'s `premium_interactions` (a reset date shows only when it lies more than a minute ahead; `chat` and `completions` are not shown). An idle account is asked by one short Copilot runtime (30 s), a running session asks on its own client when it starts and after each turn, at most once a minute, and feeds the usage meter. A session's `panel.context` is one bar from the last `session.usage_info` (System, Tools, Conversation, Other, Free) with `aiCreditsUsed` from `session.usage_checkpoint`; `panel.connectors` lists the session's MCP servers from `session.mcp.list` with their tools, and is empty before the first message. The window for it comes with 81b. Try it with a scratch home and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, `usage.fetch(id, 'refresh')` then `usage.status(id)` shows 3 percent; start a session, send `hello`, then `panel.context` has `aiCreditsUsed` 1.25 and `panel.connectors` lists `github` and `fake-broken`.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

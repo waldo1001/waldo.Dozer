@@ -1916,7 +1916,7 @@ export class SessionManager {
    */
   async panelContext(id: SessionId): Promise<ContextUsageView | null> {
     const live = this.require(id)
-    if (this.isCopilotLive(live)) return null // slice 74a (B9.4): the Overview for Copilot comes with spec 6
+    if (this.isCopilotLive(live)) return live.copilot?.context() ?? null // slice 81a (B4.2): the last report of the runner, null before the first
     if (this.isCodexLive(live)) return live.codex?.context() ?? null // slice 76a (B3.1): the last token report of the runner, null before the first
     const stale = (): ContextUsageView | null => (live.lastContext ? { ...live.lastContext, live: false } : null)
     const run = live.run
@@ -1934,7 +1934,7 @@ export class SessionManager {
   /** The MCP servers: the SDK's statuses with a process (no `config`), else what is configured for the profile and the account, as `not_started`. */
   async panelConnectors(id: SessionId): Promise<ConnectorView[]> {
     const live = this.require(id)
-    if (this.isCopilotLive(live)) return [] // slice 74a (B9.4)
+    if (this.isCopilotLive(live)) return live.copilot ? live.copilot.connectors() : [] // slice 81a (B4.3): none before the first message
     if (this.isCodexLive(live)) return this.codexConnectors(live) // slice 76a (B3.2)
     const accountNames = this.accountServerNames(live)
     const run = live.run
@@ -2298,13 +2298,15 @@ export class SessionManager {
     const account = this.liveAccountOf(live.summary)
     if (!account) throw new Error('The account of this session no longer exists.')
     const chat = this.isChat(live.summary)
+    const accountId = account.id
     live.copilot = createCopilotRunner({
       host: this.copilotHost(live),
       account,
       open,
       folder: live.summary.projectPath,
       run: () => copilotRunMode(live.summary, chat),
-      now: () => this.now()
+      now: () => this.now(),
+      onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)) // slice 81a (B4.1)
     })
     return live.copilot
   }
