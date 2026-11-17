@@ -90,6 +90,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [82 Copilot setup: MCP servers, instructions, skills and the / menu](82-copilot-setup.md) | 74; not released (P1-P17 accepted under waldo's standing instruction of 2026-11-17); fifth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 4); M1a probe run and M1b by waldo | 82a, 82b, 82c in order: `scripts/probe-copilot-setup.ts`, `src/main/sessions/copilot/{setup,mcpTranslate,skills}.ts`, `src/renderer/src/chat/copilot/copilotSkillsMenu.ts`; see the spec's frontmatter for one-concern edits |
 | now | [83 Copilot links and nested sessions](83-copilot-links.md) | 74, 80; not approved yet; seventh spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 7) | 83a then 83b: `src/main/sessions/copilot/linkTools.ts`, the `CopilotStartSession` card; see the spec's frontmatter |
 | now | [84 Copilot handover between Copilot accounts](84-copilot-handover.md) | 74, 80; not approved yet; last spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 8) | 84a then 84b: `src/main/handover/copilot.ts`, `scripts/probe-copilot-handover.ts`; see the spec's frontmatter |
+| now | [85 Copilot pictures](85-copilot-pictures.md) | 74, 80; not approved yet; the Copilot counterpart of 75 and of 79's picture line (80 already exports Copilot sessions) | 85a then 85b: `src/main/sessions/copilot/pictures.ts`, `src/renderer/src/chat/copilot/copilotPicture.ts`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
