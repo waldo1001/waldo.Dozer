@@ -26,11 +26,6 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 | 7 | Copilot links and nested sessions | **slice 83**, released | 3, 6 |
 | 8 | Copilot handover between Copilot accounts | **slice 84**, released: a new session on the target carries the conversation as text, no copy into a Copilot home | 3, 6 |
 =======
-| 3 | Copilot sessions and plain chat | not written; facts in `docs/COPILOT-FACTS.md`, session mode | 2, 3a |
-| 4 | Copilot setup: MCP servers, instructions, skills, `/` menu | not written | 3 |
-| 5 | Copilot usage meter and right panel | not written | 3 |
-| 6 | Copilot history and archive | not written | 3 |
-| 7 | Copilot links and nested sessions | not written | 3 |
 | 9 | Copilot pictures (parity with Codex slice 75; export is in slice 80) | **slice 85**, released | 3, 6 |
 >>>>>>> Stashed changes
 
