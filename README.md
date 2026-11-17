@@ -588,6 +588,14 @@ pictures as data, and refuses other files; a picture is refused for a model that
 stand-in and `claude` says it does not run there; a profile on a Copilot account stores its model, effort and mode. Try it with a scratch home and
 `CLAUNES_FAKE_COPILOT=1`: `window.claunes.sessions.chatModels(accountId)`, then `startChat({ accountId, firstMessage: 'write-file please' })`.
 
+Copilot window (slice 74c): a profile of a Copilot account is listed and startable in New session, an account in New chat, and the profile row has its quick
+actions again. A Copilot session has a mode menu (`Ask before changes`, `Accept edits`, `Plan`, `Autopilot`), an Effort menu and a model menu whose models end in a cost
+word (`Fake Copilot Large · very high`); a chat has no mode menu. A Copilot approval card names what Copilot wants (read, change a file with `Show changes`, run a
+command, open a web address, use a connector tool), offers `Allow for the session` only for a file change or a command Copilot offered it for, and `Deny` opens a
+note box (`Tell Copilot why (optional)`) whose text reaches Copilot. The right panel's Overview says Context and connectors come with a later update; there is no
+`/` menu, handover button or Tasks block. The profile form on a Copilot account shows Default model (with cost words), Default effort and Default mode. Try it with a
+test copy and `CLAUNES_FAKE_COPILOT=1`: log a `Test-Copilot` account in, start a session on its profile, send `approve-command please` and `write-file please`.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

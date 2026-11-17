@@ -9,6 +9,8 @@ import type { ChatItem, ChatView } from './model'
 import { CodexPicture } from './codex/CodexPicture'
 import { CodexPermissionCard } from './codex/CodexPermissionCard'
 import { isCodexApproval } from './codex/codexCardView'
+import { CopilotPermissionCard } from './copilot/CopilotPermissionCard'
+import { isCopilotApproval } from './copilot/copilotCardView'
 import { PermissionCard } from './PermissionCard'
 import { TurnGroupView } from './PinnedPrompt'
 import { groupTurns } from './pinnedTurns'
@@ -69,6 +71,8 @@ function ItemView({ item, view, readOnly, sessionId, onAnswer }: Props & { item:
         <PlanCard request={item.request} answer={item.answer} items={view.items} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       ) : isCodexApproval(item.request.toolName) ? (
         <CodexPermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
+      ) : isCopilotApproval(item.request.toolName) ? (
+        <CopilotPermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       ) : (
         <PermissionCard request={item.request} answer={item.answer} active={active} readOnly={readOnly} onAnswer={onAnswer} />
       )

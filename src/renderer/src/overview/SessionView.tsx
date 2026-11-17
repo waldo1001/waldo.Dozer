@@ -8,6 +8,7 @@ import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { codexModeMenu } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
+import { copilotModeMenu } from '../chat/copilot/copilotModes'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
@@ -22,7 +23,7 @@ import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
-import { isCodexAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { UsagePanelButton } from '../usage/UsagePanelButton'
 import { UsageSection } from '../usage/UsageSection'
 import { figures } from '../usage/usageModel'
@@ -62,6 +63,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const isChat = isChatPath(summary.projectPath, chatFolder)
   // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (Tasks, handover) stay away; the `/` menu lists Codex's skills (slice 73b).
   const codex = isCodexAccount(account)
+  // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks, no handover, no `/` menu.
+  const copilot = isCopilotAccount(account)
+  const providerName = copilot ? 'Copilot' : codex ? 'Codex' : 'Claude'
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
@@ -153,7 +157,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
   const handover = handoverButtonState(summary, isChat)
-  const showHandover = summary.origin === 'claunes' && !codex // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4)
+  const showHandover = summary.origin === 'claunes' && !codex && !copilot // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4)
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -198,16 +202,23 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             )}
           </div>
           <div className="sv-pickers">
-            {!isChat && (codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
+            {!isChat && (copilot ? (summary.copilotMode ?? 'ask') === 'plan' : codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
             <ModelPicker
               list={models}
               value={summary.model}
-              defaultHint={codex ? "Codex's own default model" : undefined}
+              defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined}
               onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
             />
-            {codex && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
+            {(codex || copilot) && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
             {!isChat &&
-              (codex ? (
+              (copilot ? (
+                <ModePicker
+                  mode={summary.copilotMode ?? 'ask'}
+                  options={copilotModeMenu()}
+                  label="Copilot mode"
+                  onChange={(mode) => void api.sessions.setCopilotMode(id, mode).catch(report)}
+                />
+              ) : codex ? (
                 <ModePicker
                   mode={summary.codexMode ?? 'workspace'}
                   options={codexModeMenu()}
@@ -264,8 +275,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             key={id}
             draftKey={id}
             events={events}
-            composerPlaceholder={emptySession ? (isChat ? `Message ${codex ? 'Codex' : 'Claude'}` : `What should ${codex ? 'Codex' : 'Claude'} do?`) : undefined}
-            slashMenu={!isChat}
+            composerPlaceholder={emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
+            slashMenu={!isChat && !copilot}
             codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
@@ -281,7 +292,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           <RightPanel
             controller={panel}
             tabs={isChat ? CHAT_PANEL_TABS : undefined}
-            tasks={isChat || codex ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
+            tasks={isChat || codex || copilot ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={
               <OverviewTab
@@ -296,6 +307,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 codexModel={summary.model}
                 codexEffort={summary.effort ?? null}
                 codexMode={summary.codexMode ?? null}
+                copilot={copilot}
               />
             }
             files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}

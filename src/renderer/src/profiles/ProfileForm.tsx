@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type CodexMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
-import { BLANK_CODEX_DEFAULTS, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults } from '../accounts/provider'
+import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
+import { COPILOT_MODE_OPTIONS } from '../chat/copilot/copilotModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
 import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { useModels } from '../chat/pickers/useModels'
@@ -32,6 +33,11 @@ export const ITEM_LABELS: Record<SharedItem, string> = {
 }
 
 const ADD_ACCOUNT = '__add__'
+
+/** Slice 74c (B12.6): the Copilot defaults a profile has, else the blank ones. */
+function initialCopilot(profile: Profile | undefined): CopilotDefaults {
+  return { defaultEffort: profile?.defaultEffort ?? null, defaultCopilotMode: profile?.defaultCopilotMode ?? BLANK_COPILOT_DEFAULTS.defaultCopilotMode }
+}
 
 /** Slice 68c (B12.6): the Codex defaults a profile has, else the blank ones. */
 function initialCodex(profile: Profile | undefined): CodexDefaults {
@@ -114,6 +120,7 @@ export function ProfileForm({
   const accounts = useMemo(() => sortedAccounts(state.accounts), [state.accounts])
   const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, accounts.map((a) => a.id), prefill))
   const [codex, setCodex] = useState<CodexDefaults>(() => initialCodex(profile))
+  const [copilot, setCopilot] = useState<CopilotDefaults>(() => initialCopilot(profile))
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -129,6 +136,7 @@ export function ProfileForm({
   const moveNote = providerMoveNote(providerSaved, providerOfForm, profile !== undefined)
   // Slice 68c (FIX 1): the list is that of the account selected in the form, saved or not, never that of the saved profile's account.
   const codexForm = providerOfForm === 'codex'
+  const copilotForm = providerOfForm === 'copilot'
   const modelsAsk = formModelsRequest(values.accountId, editingId)
   const models = useModels(modelsAsk.profileId, null, modelsAsk.chatAccountId)
   const errors = useMemo(() => validateProfileForm(values, state.profiles, state.accounts, editingId), [values, state.profiles, state.accounts, editingId])
@@ -137,9 +145,10 @@ export function ProfileForm({
 
   /** Slice 68c (decision 698): choosing an account of the other provider starts the model, effort and modes again. */
   function selectAccount(accountId: string | null, provider: AccountProvider): void {
-    const next = resetForProviderChange(providerOfForm, provider, { ...values, accountId }, codex)
+    const next = resetForProviderChange(providerOfForm, provider, { ...values, accountId }, codex, copilot)
     setValues(next.values)
     setCodex(next.codex)
+    setCopilot(next.copilot)
   }
 
   async function addAccount(): Promise<void> {
@@ -169,7 +178,7 @@ export function ProfileForm({
     if (Object.keys(errors).length > 0 || saving) return
     setSaving(true)
     setFailure(null)
-    const body = profileSaveBody(values, codexForm ? codex : undefined, providerOfForm)
+    const body = profileSaveBody(values, codexForm ? codex : undefined, providerOfForm, copilot)
     try {
       const saved = profile ? await api.profiles.update(profile.id, body) : await api.profiles.create(body)
       await refresh()
@@ -323,14 +332,19 @@ export function ProfileForm({
             style="default"
             list={models}
             value={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()}
-            defaultHint={codexForm ? "Codex's own default model" : undefined}
+            defaultHint={codexForm ? "Codex's own default model" : copilotForm ? "Copilot's own default model" : undefined}
             onChange={(model) => {
               set('defaultModel', model ?? '')
               if (codexForm) setCodex((c) => ({ ...c, defaultEffort: null })) // the effort belongs to the model
+              if (copilotForm) setCopilot((c) => ({ ...c, defaultEffort: null }))
             }}
           />
           <span className="hint">
-            {codexForm ? "Default is Codex's own choice for this account. You can change the model of a running session from its header." : "Default is Claude Code's own choice. You can change the model of a running session from its header."}
+            {codexForm
+              ? "Default is Codex's own choice for this account. You can change the model of a running session from its header."
+              : copilotForm
+                ? "Default is Copilot's own choice for this account. You can change the model of a running session from its header."
+                : "Default is Claude Code's own choice. You can change the model of a running session from its header."}
           </span>
         </div>
       ) : null}
@@ -354,6 +368,27 @@ export function ProfileForm({
               ))}
             </select>
             <span className="hint">{CODEX_MODE_OPTIONS.find((m) => m.value === codex.defaultCodexMode)?.hint}</span>
+          </label>
+        </>
+      ) : copilotForm ? (
+        <>
+          <div className="field">
+            <label className="label" htmlFor="default-effort">
+              Default effort
+            </label>
+            <EffortPicker id="default-effort" style="default" list={models} model={values.defaultModel.trim() === '' ? null : values.defaultModel.trim()} value={copilot.defaultEffort} onChange={(effort) => setCopilot((c) => ({ ...c, defaultEffort: effort }))} />
+            <span className="hint">How much Copilot thinks before it answers. Default is the model's own choice.</span>
+          </div>
+          <label className="field">
+            <span className="label">Default mode</span>
+            <select value={copilot.defaultCopilotMode} onChange={(e) => setCopilot((c) => ({ ...c, defaultCopilotMode: e.target.value as CopilotMode }))}>
+              {COPILOT_MODE_OPTIONS.map((mode) => (
+                <option key={mode.value} value={mode.value} title={mode.hint}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+            <span className="hint">{COPILOT_MODE_OPTIONS.find((m) => m.value === copilot.defaultCopilotMode)?.hint}</span>
           </label>
         </>
       ) : !hidden.includes('defaultPermissionMode') ? (

@@ -1,4 +1,4 @@
-import type { Account, AccountProvider, AccountStatus, CodexMode, NewProfile, Profile } from '../../../shared/contracts'
+import type { Account, AccountProvider, AccountStatus, CodexMode, CopilotMode, NewProfile, Profile } from '../../../shared/contracts'
 import { COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import type { ProfileFormValues } from '../profiles/validation'
 import { profileRowLabel } from './labels'
@@ -49,10 +49,9 @@ export function accountOptionText(account: Pick<Account, 'label' | 'provider'>):
 
 export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled' | 'defaultModel' | 'defaultPermissionMode'
 
-/** Slice 68c (B12.6): the fields of the profile form a Codex account has no use for; the model, effort and mode fields show Codex's own choices. */
+/** Slice 68c (B12.6; slice 74c, B12.6: Copilot too): the fields of the profile form a Codex or Copilot account has no use for; the model, effort and mode fields show the provider's own choices. */
 export function hiddenProfileFields(provider: AccountProvider): readonly HiddenProfileField[] {
-  if (provider === 'copilot') return ['telemetryEnabled', 'chromeEnabled', 'defaultModel', 'defaultPermissionMode']
-  return provider === 'codex' ? ['telemetryEnabled', 'chromeEnabled'] : []
+  return provider === 'codex' || provider === 'copilot' ? ['telemetryEnabled', 'chromeEnabled'] : []
 }
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
@@ -61,12 +60,10 @@ export function providerMoveNote(saved: AccountProvider, selected: AccountProvid
   return `Default model and mode were reset: this account uses ${selected === 'codex' ? 'Codex' : selected === 'copilot' ? 'Copilot' : 'Claude'}.`
 }
 
-/** B12.3: the option of a profile in the New session dialog. Slice 68c (B12.1): a profile on a Codex account can be chosen too; main reports a Codex login that is gone when the first message runs. */
+/** B12.3: the option of a profile in the New session dialog. Slice 68c (B12.1): a profile on a Codex account can be chosen too; slice 74c (B12.1): so can one on a Copilot account. Main reports a login that is gone when the first message runs. */
 export function sessionOption(profile: Pick<Profile, 'name'>, account: Account | undefined, status: AccountStatus | null | undefined): { text: string; disabled: boolean } {
-  // Slice 70b (B12.3, P6): a Copilot profile is listed but cannot start until the Sessions spec; main refuses with the same text.
-  if (isCopilotAccount(account)) return { text: profileRowLabel(profile, account, status), disabled: true }
-  const codex = isCodexAccount(account)
-  const needsLogin = !codex && account !== undefined && (status?.state ?? account.lastAuthState) === 'needs_login'
+  const ownLogin = isCodexAccount(account) || isCopilotAccount(account) // no Claude login to wait for
+  const needsLogin = !ownLogin && account !== undefined && (status?.state ?? account.lastAuthState) === 'needs_login'
   return { text: `${profileRowLabel(profile, account, status)}${needsLogin ? ' (needs login)' : ''}`, disabled: false }
 }
 
@@ -79,13 +76,28 @@ export interface CodexDefaults {
 
 export const BLANK_CODEX_DEFAULTS: CodexDefaults = { defaultEffort: null, defaultCodexMode: 'workspace' }
 
+/** Slice 74c (B12.6): what the profile form holds for a Copilot account beside `ProfileFormValues` (whose `defaultModel` is the Copilot model there). */
+export interface CopilotDefaults {
+  /** null = the model's default. */
+  defaultEffort: string | null
+  defaultCopilotMode: CopilotMode
+}
+
+export const BLANK_COPILOT_DEFAULTS: CopilotDefaults = { defaultEffort: null, defaultCopilotMode: 'ask' }
+
 /**
  * Slice 68c, decision 698: a model name of one provider means nothing to the other, so when the selected account changes provider the model,
- * the Claude mode, the effort and the Codex mode start again. The same provider (another account of it) keeps everything.
+ * the Claude mode, the effort and the Codex and Copilot modes start again (slice 74c). The same provider (another account of it) keeps everything.
  */
-export function resetForProviderChange(from: AccountProvider, to: AccountProvider, values: ProfileFormValues, codex: CodexDefaults): { values: ProfileFormValues; codex: CodexDefaults } {
-  if (from === to) return { values, codex }
-  return { values: { ...values, defaultModel: '', defaultPermissionMode: 'default' }, codex: { ...BLANK_CODEX_DEFAULTS } }
+export function resetForProviderChange(
+  from: AccountProvider,
+  to: AccountProvider,
+  values: ProfileFormValues,
+  codex: CodexDefaults,
+  copilot: CopilotDefaults = BLANK_COPILOT_DEFAULTS
+): { values: ProfileFormValues; codex: CodexDefaults; copilot: CopilotDefaults } {
+  if (from === to) return { values, codex, copilot }
+  return { values: { ...values, defaultModel: '', defaultPermissionMode: 'default' }, codex: { ...BLANK_CODEX_DEFAULTS }, copilot: { ...BLANK_COPILOT_DEFAULTS } }
 }
 
 /**
@@ -98,8 +110,8 @@ export function formModelsRequest(accountId: string | null, editingId: string | 
   return { profileId: editingId, chatAccountId: null }
 }
 
-/** The body the profile form sends: today's values as they are (slice 68c: a Codex account also sends its effort and mode). */
-export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults, provider: AccountProvider = 'claude'): NewProfile {
+/** The body the profile form sends: today's values as they are (slice 68c: a Codex account also sends its effort and mode; slice 74c: so does a Copilot account). */
+export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults, provider: AccountProvider = 'claude', copilot: CopilotDefaults = BLANK_COPILOT_DEFAULTS): NewProfile {
   const body: NewProfile = {
     name: values.name.trim(),
     color: values.color,
@@ -112,8 +124,8 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
     defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
     defaultPermissionMode: values.defaultPermissionMode
   }
-  // Slice 70b (B13.3): Copilot has no defaults yet; main keeps null / 'default' too.
-  if (provider === 'copilot') return { ...body, defaultModel: null, defaultPermissionMode: 'default' }
+  // Slice 74c (B12.6, decision 938): a Copilot profile stores its model, effort and mode; the Claude mode stays 'default'.
+  if (provider === 'copilot') return { ...body, defaultPermissionMode: 'default', defaultEffort: copilot.defaultEffort, defaultCopilotMode: copilot.defaultCopilotMode }
   // Slice 68c: only a profile on a Codex account sends the Codex defaults; main clears them when a profile moves back to Claude.
   return codex === undefined ? body : { ...body, defaultEffort: codex.defaultEffort, defaultCodexMode: codex.defaultCodexMode }
 }
