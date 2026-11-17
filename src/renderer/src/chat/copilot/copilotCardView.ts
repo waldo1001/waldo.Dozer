@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 74c, B12.4 (decisions 713, 788, 834): the Copilot approval card as data, so its texts and answers are testable without a DOM. */
-export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest']
+export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession']
 
 export function isCopilotApproval(toolName: string): boolean {
   return COPILOT_APPROVAL_TOOLS.includes(toolName)
@@ -15,7 +15,10 @@ export interface CopilotCardButton {
   opensNote?: true
 }
 
-export type CopilotRequestKind = 'read' | 'write' | 'shell' | 'url' | 'mcp'
+export type CopilotRequestKind = 'read' | 'write' | 'shell' | 'url' | 'mcp' | 'start'
+
+/** Slice 83b (B3.6): the longest prompt a nested-session start card shows, including the ellipsis. */
+export const MAX_START_PROMPT_CHARS = 4000
 
 export interface CopilotCardView {
   kind: CopilotRequestKind
@@ -26,6 +29,8 @@ export interface CopilotCardView {
   diff: string | null
   /** A connector tool: its arguments as JSON text (already cut by main); null for the other kinds and for none. */
   detail: string | null
+  /** Slice 83b: a nested-session start card: the prompt of the child (cut to 4,000 characters including the ellipsis); null for the other cards and for none. */
+  prompt: string | null
   /** Copilot's intention, shown below. */
   reason: string | null
   buttons: CopilotCardButton[]
@@ -44,11 +49,32 @@ const TITLES: Record<CopilotRequestKind, string> = {
   write: 'Copilot wants to change a file',
   shell: 'Copilot wants to run a command',
   url: 'Copilot wants to open a web address',
-  mcp: 'Copilot wants to use a connector tool'
+  mcp: 'Copilot wants to use a connector tool',
+  start: 'Copilot wants to start a nested session'
+}
+
+/** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once and Deny only (no session button, no note box, no Stop). */
+function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>): CopilotCardView {
+  const title = asText(request.input['title'])
+  const prompt = asText(request.input['prompt'])
+  return {
+    kind: 'start',
+    title: title === '' ? TITLES.start : `${TITLES.start} "${title}"`,
+    shown: '',
+    diff: null,
+    detail: null,
+    prompt: prompt === '' ? null : prompt.length > MAX_START_PROMPT_CHARS ? `${prompt.slice(0, MAX_START_PROMPT_CHARS - 1)}…` : prompt,
+    reason: request.decisionReason,
+    buttons: [
+      { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+      { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
+    ]
+  }
 }
 
 /** What the card shows of one request; the session button only for a write or a command Copilot offered it for (decision 834). */
-export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>): CopilotCardView {
+export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'> & { toolName?: string }): CopilotCardView {
+  if (request.toolName === 'CopilotStartSession') return startView(request)
   const input = request.input
   const kind = kindOf(input)
   const offered = input['canOfferSession'] === true
@@ -70,7 +96,7 @@ export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'deci
     buttons.push({ label: kind === 'write' ? 'Allow file changes for the session' : 'Allow this command for the session', answer: { kind: 'allow_session' }, tone: 'plain' })
   }
   buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger', opensNote: true }, { label: 'Stop', answer: { kind: 'stop' }, tone: 'plain' })
-  return { kind, title: TITLES[kind], shown, diff, detail, reason: request.decisionReason, buttons }
+  return { kind, title: TITLES[kind], shown, diff, detail, prompt: null, reason: request.decisionReason, buttons }
 }
 
 /** The answer of the note box: the trimmed text as `deny.note` (decision 713), a plain deny when there is none. */

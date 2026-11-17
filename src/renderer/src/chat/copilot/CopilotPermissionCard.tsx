@@ -12,7 +12,7 @@ interface Props {
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
-/** Slice 74c, B12.4: the card for a Copilot read, file change, command, web address or connector tool. Deny opens a note box that reaches Copilot (decision 713). */
+/** Slice 74c, B12.4: the card for a Copilot read, file change, command, web address or connector tool. Deny opens a note box that reaches Copilot (decision 713). Slice 83b: and the start of a nested session: two buttons, no note box. */
 export function CopilotPermissionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
   const [changes, setChanges] = useState(false)
   const [denying, setDenying] = useState(false)
@@ -25,7 +25,7 @@ export function CopilotPermissionCard({ request, answer, active, readOnly, onAns
       <div className={`permission resolved copilot-card ${tone}`}>
         <span className="permission-state">{answer !== null ? copilotAnsweredLabel(answer) : 'Not answered'}</span>
         <span className="permission-tool">{view.title}</span>
-        <span className="permission-summary">{view.shown.replace(/\s+/g, ' ').slice(0, 120)}</span>
+        <span className="permission-summary">{(view.prompt ?? view.shown).replace(/\s+/g, ' ').slice(0, 120)}</span>
       </div>
     )
   }
@@ -34,6 +34,7 @@ export function CopilotPermissionCard({ request, answer, active, readOnly, onAns
     <div className="permission pending copilot-card" role="group" aria-label={view.title}>
       <div className="permission-title">{view.title}</div>
       {view.shown !== '' && <pre className="permission-command">{view.shown}</pre>}
+      {view.prompt !== null && <pre className="permission-input copilot-params">{view.prompt}</pre>}
       {view.detail !== null && <pre className="permission-input copilot-params">{view.detail}</pre>}
       {view.diff !== null && view.diff !== '' && (
         <>

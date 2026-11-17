@@ -86,8 +86,9 @@ describe('copilotCardView', () => {
     expect(copilotAnsweredLabel({ kind: 'stop' })).toBe('Stopped')
   })
 
-  it('MessageList takes the tool name CopilotRequest and no other', () => {
+  it('MessageList takes the tool names CopilotRequest and CopilotStartSession and no other', () => {
     expect(isCopilotApproval('CopilotRequest')).toBe(true)
+    expect(isCopilotApproval('CopilotStartSession')).toBe(true)
     expect(isCopilotApproval('CodexCommand')).toBe(false)
     expect(isCopilotApproval('AskUserQuestion')).toBe(false)
     expect(isCopilotApproval('Bash')).toBe(false)
