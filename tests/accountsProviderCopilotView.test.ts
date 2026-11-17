@@ -16,8 +16,8 @@ describe('the Add account choices and the cards (B9, B11)', () => {
     expect(COPILOT_TYPE_HINT).toBe('A GitHub login for Copilot. It gets its own folder; your own Copilot CLI and gh login are not touched.')
   })
 
-  it('a Copilot account has the cards Login, Folder, Profiles, Delete and the texts of B11', () => {
-    expect(accountCards(copilot)).toEqual(['login', 'folder', 'profiles', 'delete'])
+  it('a Copilot account has the cards Login, Usage, Folder, Profiles, Delete and the texts of B11', () => {
+    expect(accountCards(copilot)).toEqual(['login', 'usage', 'folder', 'profiles', 'delete'])
     expect(accountSubtitle(copilot)).toBe('Account · one GitHub login for Copilot, shared by the profiles that use it')
     expect(folderCard(copilot)).toEqual({ label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Claunes writes nothing into it.' })
   })
