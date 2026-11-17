@@ -9,6 +9,9 @@ results at the end. When the pin changes, rerun `scripts/probe-copilot.ts` (defa
 - [npm] `@github/copilot-sdk-darwin-arm64@1.0.34` holds `prebuilds/darwin-arm64/{copilot-runtime, runtime.node, libOneAuthInterop.dylib,
   libmsalruntime_arm64.dylib, msal-node-runtime.node}` plus licence files of three bundled libraries (`OneAuthInterop`, `QuickJS`,
   `rquickjs`). No `LICENSE.md` of GitHub's own.
+- [npm] `@github/copilot-sdk-darwin-x64@1.0.34` (2026-11-17, `lipo -archs`: `copilot-runtime`, `runtime.node` are x86_64) has the same files under
+  `prebuilds/darwin-x64/`, with `libmsalruntime_x64.dylib` instead of `libmsalruntime_arm64.dylib`. The SDK lists both packages as exact optional
+  dependencies; the root `package.json` pins both as `optionalDependencies` (decision 963).
 - [observed] `copilot-runtime --version` answers `copilot-runtime: unsupported argument '--version'` and `--help` prints nothing usable,
   run with `env -i` on scratch `HOME`, `COPILOT_HOME`, `COPILOT_CACHE_HOME`: the runtime is a server only, so a version is read with
   `getStatus()` over the protocol. The scratch `HOME` stayed empty.

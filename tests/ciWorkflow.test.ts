@@ -51,19 +51,30 @@ describe('ci.yml', () => {
     expect(code(release)).not.toContain('macos-15')
   })
 
-  it('runs the bundled Codex on a fresh CODEX_HOME, here and in the release script (slice 65)', () => {
-    for (const text of [ci, releaseScript]) {
-      expect(text).toContain('codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex')
-      expect(text).toContain('CODEX_HOME=$(mktemp -d)')
-    }
+  it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 963)', () => {
+    expect(ci).toContain('codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex')
+    expect(ciX64).toContain('codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex')
+    // The release script serves both arches (it signs the x64 app on the arm64 Mac): the path is built from the arch table.
+    expect(releaseScript).toContain('@openai/$CODEX_PKG/vendor/$CODEX_TARGET/bin/codex')
+    for (const s of ['codex-darwin-arm64 CODEX_TARGET=aarch64-apple-darwin', 'codex-darwin-x64 CODEX_TARGET=x86_64-apple-darwin']) expect(releaseScript).toContain(s)
+    for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('CODEX_HOME=$(mktemp -d)')
   })
 
-  it('checks the bundled Copilot runtime over the protocol and its licence, here and in the release script (slice 69)', () => {
-    for (const text of [ci, releaseScript]) {
-      expect(text).toContain('copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime')
-      expect(text).toContain('scripts/check-copilot-runtime.mjs')
-    }
-    expect(ci).toContain('GitHub-Copilot-LICENSE.md')
+  it('checks the bundled Copilot runtime over the protocol and its licence, here, in ci-x64 and in the release script (slice 69, decision 963)', () => {
+    expect(ci).toContain('copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime')
+    expect(ciX64).toContain('copilot-sdk-darwin-x64/prebuilds/darwin-x64/copilot-runtime')
+    expect(releaseScript).toContain('@github/$COPILOT_PKG/prebuilds/$COPILOT_DIR/copilot-runtime')
+    for (const s of ['copilot-sdk-darwin-arm64 COPILOT_DIR=darwin-arm64', 'copilot-sdk-darwin-x64 COPILOT_DIR=darwin-x64']) expect(releaseScript).toContain(s)
+    for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('scripts/check-copilot-runtime.mjs')
+    for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('GitHub-Copilot-LICENSE.md')
+  })
+
+  it('takes the wanted Codex version from package.json in the release script, and skips starting x64 binaries only without Rosetta', () => {
+    // The signing Mac installs only its own arch's optional packages, so node_modules cannot name the version of the other arch.
+    expect(releaseScript).toContain("require('./package.json').optionalDependencies['@openai/$CODEX_PKG']")
+    expect(releaseScript).not.toContain('./node_modules/@openai/')
+    expect(releaseScript).toContain('arch -x86_64 /usr/bin/true')
+    expect(releaseScript).toContain('skipped starting the bundled Codex and Copilot')
   })
 
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {

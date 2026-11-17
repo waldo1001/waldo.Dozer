@@ -64,20 +64,33 @@ else
 fi
 
 codesign --verify --deep --strict --verbose=2 "$APP"
+# The Codex and Copilot runtimes of the app's own arch (decision 963). The wanted versions come from package.json and the SDK, not from
+# node_modules: the signing Mac installs only its own arch's optional packages, and it also signs the x64 app (--prepackaged).
+case "$ARCH" in
+  arm64) CODEX_PKG=codex-darwin-arm64 CODEX_TARGET=aarch64-apple-darwin COPILOT_PKG=copilot-sdk-darwin-arm64 COPILOT_DIR=darwin-arm64 ;;
+  x64) CODEX_PKG=codex-darwin-x64 CODEX_TARGET=x86_64-apple-darwin COPILOT_PKG=copilot-sdk-darwin-x64 COPILOT_DIR=darwin-x64 ;;
+esac
+# Starting a binary needs a host that runs its arch: an arm64 Mac starts x64 binaries only with Rosetta.
+RUN_BINARIES=1
+if [ "$ARCH" = "x64" ] && [ "$(uname -m)" != "x86_64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then RUN_BINARIES=0; fi
 # Slice 65: the Developer ID signed Codex binary must still start under the hardened runtime (CODEX_HOME on a fresh folder).
-CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
+CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/$CODEX_PKG/vendor/$CODEX_TARGET/bin/codex"
 test -x "$CODEX"
-WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-package.json').version")
-GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version) || GOT_CODEX=""
-echo "bundled Codex: $GOT_CODEX (pinned $WANT_CODEX)"
-case "$GOT_CODEX" in *"$WANT_CODEX"*) ;; *) echo "signed Codex binary does not run or is not $WANT_CODEX"; exit 1 ;; esac
-COPILOT_RT="$APP/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime"
+COPILOT_RT="$APP/Contents/Resources/app.asar.unpacked/node_modules/@github/$COPILOT_PKG/prebuilds/$COPILOT_DIR/copilot-runtime"
 test -x "$COPILOT_RT"
 test -f "$APP/Contents/Resources/licenses/GitHub-Copilot-LICENSE.md"
-WANT_COPILOT=$(node -p "require('./node_modules/@github/copilot-sdk/package.json').copilotCliVersion")
-GOT_COPILOT=$(node scripts/check-copilot-runtime.mjs "$COPILOT_RT") || GOT_COPILOT=""
-echo "bundled Copilot: $GOT_COPILOT (pinned $WANT_COPILOT)"
-case "$GOT_COPILOT" in *"copilot-runtime $WANT_COPILOT "*) ;; *) echo "signed Copilot runtime does not run or is not $WANT_COPILOT"; exit 1 ;; esac
+if [ "$RUN_BINARIES" = "1" ]; then
+  WANT_CODEX=$(node -p "require('./package.json').optionalDependencies['@openai/$CODEX_PKG'].split('@').pop().replace(/-darwin-.*/, '')")
+  GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version) || GOT_CODEX=""
+  echo "bundled Codex: $GOT_CODEX (pinned $WANT_CODEX)"
+  case "$GOT_CODEX" in *"$WANT_CODEX"*) ;; *) echo "signed Codex binary does not run or is not $WANT_CODEX"; exit 1 ;; esac
+  WANT_COPILOT=$(node -p "require('./node_modules/@github/copilot-sdk/package.json').copilotCliVersion")
+  GOT_COPILOT=$(node scripts/check-copilot-runtime.mjs "$COPILOT_RT") || GOT_COPILOT=""
+  echo "bundled Copilot: $GOT_COPILOT (pinned $WANT_COPILOT)"
+  case "$GOT_COPILOT" in *"copilot-runtime $WANT_COPILOT "*) ;; *) echo "signed Copilot runtime does not run or is not $WANT_COPILOT"; exit 1 ;; esac
+else
+  echo "skipped starting the bundled Codex and Copilot: this Mac cannot run $ARCH binaries (no Rosetta); ci-x64 starts them on the unsigned app"
+fi
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "signed: $ZIP"
