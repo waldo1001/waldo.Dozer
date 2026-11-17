@@ -4,6 +4,7 @@
   "private": true,
   "description": "One window for several Claude accounts: chat-first Claude Code sessions, a Needs me queue and a permanent archive.",
   "author": "waldo",
+  "license": "MIT",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
