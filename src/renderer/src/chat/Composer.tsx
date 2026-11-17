@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
-import { codexGroups, pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
+import { pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
+import { menuGroups } from './copilot/copilotSkillsMenu'
 import { caretInCodeBlock, CODE_BLOCK_HINT, enterAction } from './backticks'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
@@ -63,7 +64,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const commands = useCommands(draftKey, menuOpen)
   const groups = useMemo(() => {
     const matched = matchCommands(commands.commands, slashQuery(text) ?? '')
-    return codex ? codexGroups(matched) : matched
+    return menuGroups(matched, codex)
   }, [commands.commands, text, codex])
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.

@@ -255,6 +255,7 @@ wait for the import line to disappear, open Archive and search. There is no clea
   has this session, so it cannot be resumed.`; nothing is copied back into a Copilot home). Try it: run a Copilot session in a test copy, search the Archive for a
   word of it, open it, export it, resume it.
 - Copilot setup (slice 82b): Copilot sessions get your MCP servers, the shared CLAUDE.md and your skills; built-in `/` commands never run. Details in the GitHub Copilot section below.
+- Copilot `/` menu (slice 82c): in a Copilot session, typing `/` lists `Your skills`, `Project skills` and `Copilot skills`; a pick inserts `/name `. A Copilot chat has no menu; Claude menus are unchanged.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known

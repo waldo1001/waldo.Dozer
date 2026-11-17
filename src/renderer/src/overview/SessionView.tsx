@@ -63,7 +63,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const isChat = isChatPath(summary.projectPath, chatFolder)
   // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (Tasks, handover) stay away; the `/` menu lists Codex's skills (slice 73b).
   const codex = isCodexAccount(account)
-  // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks, no handover, no `/` menu.
+  // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks, no handover; the `/` menu is on for a session (slice 82c).
   const copilot = isCopilotAccount(account)
   const providerName = copilot ? 'Copilot' : codex ? 'Codex' : 'Claude'
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
@@ -276,7 +276,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             draftKey={id}
             events={events}
             composerPlaceholder={emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
-            slashMenu={!isChat && !copilot}
+            slashMenu={!isChat}
             codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}
