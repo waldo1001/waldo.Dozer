@@ -1,0 +1,106 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { SETUP_CHECK_IDS, fillerInstructions, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
+
+const ALL = Array.from({ length: 11 }, (_, i) => `C-${i + 1}`)
+
+describe('probe-copilot-setup: SETUP_CHECK_IDS and parseSetupOnly', () => {
+  it('has eleven ids, C-1 to C-11 in order', () => {
+    expect([...SETUP_CHECK_IDS]).toEqual(ALL)
+  })
+
+  it('parseSetupOnly(undefined) is all eleven ids', () => {
+    expect(parseSetupOnly(undefined)).toEqual(ALL)
+  })
+
+  it('parseSetupOnly sorts by number and drops duplicates', () => {
+    expect(parseSetupOnly('C-4,C-1')).toEqual(['C-1', 'C-4'])
+    expect(parseSetupOnly('C-10,C-2,C-10')).toEqual(['C-2', 'C-10'])
+  })
+
+  it('parseSetupOnly is invalid for an unknown id, a session id, an empty value or a stray word', () => {
+    expect(parseSetupOnly('C-12')).toBe('invalid')
+    expect(parseSetupOnly('S-1')).toBe('invalid')
+    expect(parseSetupOnly('')).toBe('invalid')
+    expect(parseSetupOnly('C-1,x')).toBe('invalid')
+  })
+})
+
+describe('probe-copilot-setup: fillerInstructions', () => {
+  it('is at least the asked bytes, ends with the last line, and every other line is a filler line', () => {
+    const text = fillerInstructions(61_440, 'LAST')
+    expect(Buffer.byteLength(text)).toBeGreaterThanOrEqual(61_440)
+    expect(text.endsWith('LAST')).toBe(true)
+    const lines = text.split('\n')
+    expect(lines.at(-1)).toBe('LAST')
+    for (const line of lines.slice(0, -1)) expect(line).toMatch(/^Filler line \d+\.$/)
+  })
+})
+
+describe('probe-copilot-setup: skillRootOf', () => {
+  const roots = { skills: '/tmp/S/skills-root', project: '/tmp/S/work/C-6' }
+
+  it('says skills-root for a skill under the skills root', () => {
+    expect(skillRootOf('/tmp/S/skills-root/probe-skill/SKILL.md', roots)).toBe('skills-root')
+  })
+
+  it('says project for a skill under the project folder', () => {
+    expect(skillRootOf('/tmp/S/work/C-6/.claude/skills/x/SKILL.md', roots)).toBe('project')
+  })
+
+  it('says other for a folder that only starts with the same characters, and for no path', () => {
+    expect(skillRootOf('/tmp/S/skills-root-x/a', roots)).toBe('other')
+    expect(skillRootOf('/tmp/S/work/C-61/.claude/skills/x/SKILL.md', roots)).toBe('other')
+    expect(skillRootOf('', roots)).toBe('other')
+  })
+})
+
+describe('probe-copilot --live-setup refuses a wrong command line before anything is created', () => {
+  // The probe is bundled like waldo runs it (into out/, gitignored) and started with the argument errors that are checked before the
+  // in-session refusal and before the scratch tree: nothing is created and no login is touched.
+  const USAGE = 'usage: node out/probe/copilot.cjs [--live | --live-sessions [--only S-1,S-3] | --live-setup [--only C-1,C-3]] <scratch folder under /tmp>'
+  const bundle = join(process.cwd(), 'out', 'probe', `test-copilot-setup-${process.pid}.cjs`)
+  let tmp: string
+  const run = (...args: string[]) => spawnSync(process.execPath, [bundle, ...args, tmp], { cwd: tmp, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30_000 })
+
+  beforeAll(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'claunes-copilot-setup-test-'))
+    mkdirSync(join(process.cwd(), 'out', 'probe'), { recursive: true })
+    const built = spawnSync(join(process.cwd(), 'node_modules', '.bin', 'rolldown'), ['scripts/probe-copilot.ts', '--platform', 'node', '--format', 'cjs', '--file', bundle, '--no-codeSplitting'], { encoding: 'utf8' })
+    expect(built.status).toBe(0)
+  }, 120_000)
+  afterAll(() => {
+    rmSync(bundle, { force: true })
+    rmSync(tmp, { recursive: true, force: true })
+  })
+
+  it('--live-setup with --live exits 2 with the usage line and creates nothing', () => {
+    const out = run('--live-setup', '--live')
+    expect(out.status).toBe(2)
+    expect(out.stderr).toContain(USAGE)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+
+  it('--live-setup with --live-sessions exits 2 with the usage line', () => {
+    const out = run('--live-setup', '--live-sessions')
+    expect(out.status).toBe(2)
+    expect(out.stderr).toContain(USAGE)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+
+  it('--live-setup --only C-99 exits 2 with the usage line and creates nothing', () => {
+    const out = run('--live-setup', '--only', 'C-99')
+    expect(out.status).toBe(2)
+    expect(out.stderr).toContain(USAGE)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+
+  it('--live-sessions --only C-1 and --live-setup --only S-1 are usage errors (each mode takes its own ids)', () => {
+    expect(run('--live-sessions', '--only', 'C-1').status).toBe(2)
+    expect(run('--live-setup', '--only', 'S-1').status).toBe(2)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+})

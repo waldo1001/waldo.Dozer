@@ -569,6 +569,11 @@ Session probe (slice 72, `scripts/probe-copilot-sessions.ts`): from a normal Ter
 scratch home in, runs sixteen short session checks (approvals, Stop, a message while Copilot works, resume, model switch, cost sources, Autopilot, a question,
 an MCP tool, gh and credentials in the shell, the sandbox, live shell output, a read-only chat session, a turn after sign-out; about 20-25 premium requests) and
 signs out; `--only S-3,S-7` reruns single checks; output also in `$S/probe-copilot-sessions.txt`. From inside a Claunes session it refuses.
+Setup probe (slice 82a, `scripts/probe-copilot-setup.ts`): from a normal Terminal by waldo only, `node out/probe/copilot.cjs --live-setup "$S"` signs a scratch home in,
+runs eleven setup checks (MCP servers over stdio and HTTP, an OAuth server, the shared instructions as a system message, project instructions and hooks, skills,
+a skill through `commands.invoke` and a typed `/name`, a built-in command, a resume, secrets in files and command lines; about 7-10 premium requests) and signs
+out; `--only C-1,C-4` reruns single checks; output also in `$S/probe-copilot-setup.txt`. Every session of it sends `enableConfigDiscovery: false` and never
+`trustWorkingDirectory`. From inside a Claunes session it refuses.
 
 Copilot accounts (slice 70a, main process): the main process knows a third account type, `copilot` (its own `COPILOT_HOME` under
 `accounts/<id>/copilot`, written by Copilot itself). `src/main/copilot/connection.ts` opens one short runtime per check or login,
