@@ -126,7 +126,7 @@ holds the token); the search index; Resume from the archive on a Copilot account
 
 ### 7. Copilot links and nested sessions
 
-Decided: P5 (in the series), decision 650 for Codex (reads across providers allowed, with the notice naming the provider).
+Decided: P5 (in the series), decision 640 for Codex (reads across providers allowed, with the notice naming the provider).
 
 Open: the route for Claunes' own tools (SDK `tools` defined in the session, or the local MCP server Claunes already runs); nested sessions
 started by a Copilot parent; a Claude or Codex parent's child is never Copilot unless a later decision says so.
