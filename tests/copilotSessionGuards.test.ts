@@ -289,14 +289,20 @@ describe('B6: modes, model and effort', () => {
 })
 
 describe('B9: what a Copilot session does not do yet', () => {
-  it('the / menu answers its note and the panel is empty', async () => {
+  it('the / menu answers the skills note before the first message and the panel is empty', async () => {
     const h = copilotHarness()
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p' })
-    expect(await h.manager.commands(started.id, true)).toEqual({ state: 'ready', commands: [], note: 'The / menu for Copilot sessions comes with a later update.' })
+    expect(await h.manager.commands(started.id, true)).toEqual({ state: 'ready', commands: [], note: 'Skills appear after the first message.' })
     expect(await h.manager.panelContext(started.id)).toBeNull()
     expect(await h.manager.panelConnectors(started.id)).toEqual([])
     expect(await h.manager.panelTasks(started.id)).toEqual([])
     expect(h.runs).toHaveLength(0)
+  })
+
+  it('a Copilot chat still has no / menu', async () => {
+    const h = copilotHarness()
+    const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'hi chat' })
+    expect(await h.manager.commands(chat.id, true)).toEqual({ state: 'ready', commands: [] })
   })
 
   it('handover rejects for a Copilot session (a Copilot account is never a target: tests/copilotAccountGuards.test.ts)', async () => {

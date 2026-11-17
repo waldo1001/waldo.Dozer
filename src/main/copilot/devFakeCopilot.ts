@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
 import { claunesHome } from '../platform/paths'
@@ -114,7 +114,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output. Nothing runs and no file is written. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(claunesHome(env), 'fake-copilot', `${account.id}.json`)
@@ -126,6 +126,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     }
   }
   const sessionId = resumeId ?? `fake-copilot-${Math.random().toString(36).slice(2, 10)}`
+  writeSetupFile(account, config, env)
   const events: FakeEvent[] = resumeId ? (readMemory()[resumeId] ?? []) : []
   const handlers = new Set<Handler>()
   let counter = events.length
@@ -174,6 +175,11 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     if (prompt.includes('write-file') && !aborted) {
       const answer = await call<{ kind: string; feedback?: string }>('onPermissionRequest', { kind: 'write', fileName: join(folder, 'fake.txt'), diff: '+fake', newFileContents: 'fake', canOfferSessionApproval: true, intention: 'Write fake.txt' })
       if (answer.kind === 'reject') refused = answer.feedback ?? 'no reason given'
+    }
+    if (prompt.includes('mcp-login') && !aborted) {
+      const servers = isRecord(config['mcpServers']) ? Object.entries(config['mcpServers']) : []
+      const remote = servers.find(([, server]) => isRecord(server) && (server['type'] === 'http' || server['type'] === 'sse'))
+      await call('onMcpAuthRequest', { requestId: 'fake-oauth', serverName: remote ? remote[0] : 'fake-oauth', serverUrl: 'http://127.0.0.1/fake', reason: 'initial' })
     }
     if (prompt.includes('ask-question') && !aborted) await call('onUserInputRequest', { question: 'Which color?', choices: ['Red', 'Blue'], allowFreeform: true })
     if (prompt.includes('plan-please') && !aborted) await call('onExitPlanModeRequest', { summary: 'The fake plan', planContent: '1. Do the fake thing', actions: ['interactive', 'autopilot', 'exit_only'], recommendedAction: 'interactive' })
@@ -228,8 +234,16 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     async disconnect(): Promise<void> {
       handlers.clear()
     },
-    // Slice 81a (B6.2): the MCP servers of a session.
+    // Slice 81a (B6.2): the MCP servers of a session. Slice 82b (B6.2): its skills and slash commands.
     rpc: {
+      skills: { list: async () => ({ skills: fakeSkills(config) }) },
+      commands: {
+        list: async () => ({ commands: FAKE_BUILTINS }),
+        invoke: async (params: { name: string; input?: string }) => {
+          const input = params.input ?? ''
+          return { kind: 'agent-prompt', prompt: `Use the skill ${params.name}: ${input}`, displayPrompt: `/${params.name} ${input}`.trim() }
+        }
+      },
       mcp: {
         list: async () => ({ servers: [{ name: 'github', status: 'connected', source: 'builtin' }, { name: 'fake-broken', status: 'failed', source: 'user', error: 'fake failure' }] }),
         listTools: async (params: { serverName: string }) => {
@@ -262,4 +276,49 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
   }
 
   return session
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Slice 82b (B6.2): the built-in commands of the fake: `logout` and `allow-all` (alias `yolo`). */
+const FAKE_BUILTINS = [
+  { name: 'logout', description: 'Fake logout.', kind: 'builtin', allowDuringAgentExecution: false },
+  { name: 'allow-all', aliases: ['yolo'], description: 'Fake allow all.', kind: 'builtin', allowDuringAgentExecution: false }
+]
+
+/** Slice 82b (B6.2): every `<dir>/<name>/SKILL.md` of the config's `skillDirectories` (custom, enabled, user-invocable), and one built-in skill. */
+function fakeSkills(config: Record<string, unknown>): unknown[] {
+  const dirs = Array.isArray(config['skillDirectories']) ? config['skillDirectories'].filter((d): d is string => typeof d === 'string') : []
+  const skills: unknown[] = []
+  for (const dir of dirs) {
+    let names: string[] = []
+    try {
+      names = readdirSync(dir).sort()
+    } catch {
+      names = []
+    }
+    for (const name of names) {
+      const path = join(dir, name, 'SKILL.md')
+      if (existsSync(path)) skills.push({ name, description: 'Fake skill.', source: 'custom', userInvocable: true, enabled: true, path })
+    }
+  }
+  skills.push({ name: 'fake-builtin-skill', description: 'Fake skill.', source: 'builtin', userInvocable: true, enabled: true })
+  return skills
+}
+
+/**
+ * Slice 82b (B6.2): what the session was created or resumed with, for the smoke: `<CLAUNES_HOME>/fake-copilot/setup-<account id>.json` with the
+ * server names and types, the size of the instructions and the skill folders. No env, no header and no instruction text. Best effort.
+ */
+function writeSetupFile(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined): void {
+  try {
+    const servers = isRecord(config['mcpServers']) ? Object.entries(config['mcpServers']).map(([name, server]) => ({ name, type: isRecord(server) ? String(server['type'] ?? '') : '' })) : []
+    const message = config['systemMessage']
+    const content = isRecord(message) && typeof message['content'] === 'string' ? message['content'] : null
+    const file = join(claunesHome(env), 'fake-copilot', `setup-${account.id}.json`)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify({ mcpServers: servers, ...(content !== null ? { systemMessageBytes: Buffer.byteLength(content) } : {}), skillDirectories: Array.isArray(config['skillDirectories']) ? config['skillDirectories'] : [] }))
+  } catch {
+    // the fake's setup record is best effort
+  }
 }

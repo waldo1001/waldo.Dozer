@@ -83,19 +83,20 @@ export function outsidePaths(request: Request, folder: string, realpath?: (p: st
 
 /**
  * B5.1: the policy of one request. `folder` is the session's project folder or the chat folder. Autopilot (P1) and Accept edits (P5) allow
- * inside the folder only; a chat (P4) reads in its folder and fetches web addresses, and refuses writes and commands with a note to Copilot.
+ * inside the folder only; a read inside one of `readRoots` (the session's skill roots, slice 82b P13) is allowed in every mode; a chat (P4) reads in its folder and fetches web addresses, and refuses writes and commands with a note to Copilot.
  */
-export function copilotPolicy(mode: CopilotRunMode, request: Request, folder: string, realpath?: (p: string) => string): CopilotPolicy {
-  const policy = basePolicy(mode, request, folder, realpath)
+export function copilotPolicy(mode: CopilotRunMode, request: Request, folder: string, realpath?: (p: string) => string, readRoots: readonly string[] = []): CopilotPolicy {
+  const policy = basePolicy(mode, request, folder, realpath, readRoots)
   // The SDK marks a request that managed policy wants a person to answer: the host never approves it by itself, whatever the mode says.
   return policy === 'allow' && request['managedApprovalRequired'] === true ? 'card' : policy
 }
 
-function basePolicy(mode: CopilotRunMode, request: Request, folder: string, realpath?: (p: string) => string): CopilotPolicy {
+function basePolicy(mode: CopilotRunMode, request: Request, folder: string, realpath: ((p: string) => string) | undefined, readRoots: readonly string[]): CopilotPolicy {
   const kind = str(request['kind'])
   switch (kind) {
     case 'read':
       if (isInside(pathOf(request), folder, realpath)) return 'allow' // P8: a read inside the folder never shows a card
+      if (readRoots.some((root) => isInside(pathOf(request), root, realpath))) return 'allow' // slice 82b (P13): nor a read inside a skill root, in every mode
       return mode === 'chat' ? { deny: CHAT_READ_DENIED } : 'card'
     case 'write':
       if (mode === 'chat') return { deny: CHAT_WRITE_DENIED }

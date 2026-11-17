@@ -56,6 +56,8 @@ import { copilotRunMode } from './copilot/chat'
 import type { CopilotHost } from './copilot/host'
 import { copilotModelsFallback, createCopilotModels, type CopilotModels } from './copilot/models'
 import { createCopilotRunner, type CopilotRunner } from './copilot/runner'
+import { copilotSetup, type CopilotSetup } from './copilot/setup'
+import { SKILLS_AFTER_FIRST_MESSAGE_COPILOT } from './copilot/skills'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
 import { connectorViews } from './codex/panel'
@@ -248,6 +250,8 @@ interface LiveSession {
   copilot: CopilotRunner | null
   /** Slice 74b (B8.1): a Copilot session read from the database whose conversation is still to be read from Copilot. */
   copilotHistoryPending?: boolean
+  /** Slice 82b (B4.6): `sessions:commands-changed` was sent once the first Copilot message went out (the menu can list the skills now). */
+  copilotSkillsAnnounced?: boolean
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -302,7 +306,6 @@ const COPILOT_NO_TARGET = 'Copilot accounts cannot be a handover target yet.'
 const COPILOT_NO_HANDOVER = 'Copilot sessions cannot continue on another account yet.'
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
-const COPILOT_COMMANDS_NOTE = 'The / menu for Copilot sessions comes with a later update.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
@@ -905,7 +908,7 @@ export class SessionManager {
     const live = this.require(id)
     if (this.isChat(live.summary)) return { state: 'ready', commands: [] } // P12: no `/` menu in a chat, and no list-only process either
     if (this.isCodexLive(live)) return live.codex ? live.codex.skills() : { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE } // slice 73a (B5): the skills Codex reports
-    if (this.isCopilotLive(live)) return { state: 'ready', commands: [], note: COPILOT_COMMANDS_NOTE } // slice 74a (B9.2)
+    if (this.isCopilotLive(live)) return live.copilot ? live.copilot.skills() : { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE_COPILOT } // slice 82b (B4.6): the skills Copilot reports
     const key = this.commandKey(live.summary)
     const catalog = this.commandCatalog
     if (live.run) {
@@ -2340,15 +2343,46 @@ export class SessionManager {
       folder: live.summary.projectPath,
       run: () => copilotRunMode(live.summary, chat),
       now: () => this.now(),
+      setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)) // slice 81a (B4.1)
     })
     return live.copilot
+  }
+
+  /**
+   * Slice 82b (B1.6): what a Copilot client of this session starts with, read when the client starts (P14): the profile's and the account's MCP
+   * servers, the shared `CLAUDE.md` and the skills folder, by the profile's ticks. A chat gets the account's servers only (P9); a deleted profile
+   * counts as none (decision 789).
+   */
+  private copilotSetupFor(live: LiveSession, account: Account): CopilotSetup {
+    const summary = live.summary
+    const chat = this.isChat(summary)
+    let profile: Profile | null = null
+    if (!chat) {
+      try {
+        profile = this.deps.getProfile(summary.profileId)
+      } catch (error) {
+        log('info', 'sessions', 'copilot setup without its profile', { sessionId: summary.id, error: String(error) })
+        return { session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
+      }
+    }
+    return copilotSetup({
+      profile,
+      chat,
+      sourceDir: this.deps.setup.sourceDir,
+      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+    })
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the session and sends it. A failure ends the turn, never throws. */
   private async sendToCopilot(live: LiveSession, prompt: string, attachments: unknown[]): Promise<void> {
     try {
       await this.copilotRunner(live).send(prompt, attachments)
+      if (!live.copilotSkillsAnnounced && !this.isChat(live.summary)) {
+        live.copilotSkillsAnnounced = true
+        this.emitCommandsChanged(live.summary) // slice 82b (B4.6): the menu can list the skills now
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       log('warn', 'sessions', 'copilot send failed', { sessionId: live.summary.id, error: message })

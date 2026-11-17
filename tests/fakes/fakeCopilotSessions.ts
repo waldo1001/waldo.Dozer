@@ -17,6 +17,13 @@ export interface FakeSessionOptions {
   quota?: unknown
   /** Slice 81a (B6.1): what a session's `rpc.mcp.list` answers, the tool names `rpc.mcp.listTools` answers per server, and `fail` makes `list` reject. */
   mcp?: { list?: unknown; tools?: Record<string, string[]>; fail?: boolean }
+  /** Slice 82b (B6.1): what `rpc.skills.list` answers (default `{ skills: [] }`); `failSkills` makes it reject (read at call time, so a test can clear it). */
+  skills?: unknown
+  failSkills?: Error
+  /** Slice 82b (B6.1): what `rpc.commands.list` answers (the built-ins; default `{ commands: [] }`); an `Error` value makes it reject. */
+  builtins?: unknown
+  /** Slice 82b (B6.1): what `rpc.commands.invoke` answers (default an `agent-prompt` for the skill); may emit events itself. */
+  invoke?: (params: { name: string; input?: string }) => unknown
 }
 
 export interface FakeSession {
@@ -153,6 +160,26 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
       record('setModel', args)
     }
     api['rpc'] = {
+      skills: {
+        list: async (): Promise<unknown> => {
+          record('skills.list', [])
+          if (options.failSkills) throw options.failSkills
+          return options.skills ?? { skills: [] }
+        }
+      },
+      commands: {
+        list: async (params: unknown): Promise<unknown> => {
+          record('commands.list', [params])
+          if (options.builtins instanceof Error) throw options.builtins
+          return options.builtins ?? { commands: [] }
+        },
+        invoke: async (params: { name: string; input?: string }): Promise<unknown> => {
+          record('commands.invoke', [params])
+          if (options.invoke) return options.invoke(params)
+          const input = params.input ?? ''
+          return { kind: 'agent-prompt', prompt: `Use the skill ${params.name}: ${input}`, displayPrompt: `/${params.name} ${input}`.trim() }
+        }
+      },
       mcp: {
         list: async (): Promise<unknown> => {
           record('mcp.list', [])

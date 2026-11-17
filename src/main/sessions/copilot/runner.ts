@@ -1,4 +1,4 @@
-import type { Account, ChatEvent, ConnectorView, ContextUsageView, PermissionAnswer, PermissionRequest, UsageWindow } from '../../../shared/contracts'
+import type { Account, ChatEvent, CommandList, ConnectorView, ContextUsageView, PermissionAnswer, PermissionRequest, UsageWindow } from '../../../shared/contracts'
 import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import { stopCopilotClient } from '../../copilot/client'
@@ -9,6 +9,8 @@ import { historyEvents } from './history'
 import type { CopilotHost } from './host'
 import { agentModeFor, type CopilotRunMode } from './modes'
 import { copilotConnectorViews, copilotContextView, creditsOf, usageInfoOf, withTools, type CopilotContextInfo } from './panel'
+import type { CopilotSetup } from './setup'
+import { builtinNames, builtinRefusedText, copilotSkillRows, needsWindowText, oauthHintText, SKILLS_AFTER_FIRST_MESSAGE_COPILOT, slashOf } from './skills'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
 import { COPILOT_QUOTA_MIN_INTERVAL_MS, copilotWindows, isUnlimitedQuota } from './usage'
 
@@ -27,6 +29,11 @@ export interface CopilotRunnerDeps {
   /** The mode a turn runs as, read at send time and for every request. */
   run: () => CopilotRunMode
   now?: () => Date
+  /**
+   * Slice 82b (B3.1, P14): the setup of a session (MCP servers, shared instructions, skill folders), read once per client start. Optional so
+   * a runner without a manager (tests) runs with the defaults: in-memory OAuth, no config discovery, nothing else.
+   */
+  setup?: () => CopilotSetup
   /** Slice 81a (B2.1): the plan windows of a quota check of the running session; the manager feeds the usage meter with them (decision 800). */
   onUsage?: (windows: UsageWindow[]) => void
 }
@@ -45,6 +52,11 @@ export interface CopilotRunner {
   context(): ContextUsageView | null
   /** Slice 81a (B3.9): the session's MCP servers with their tools; `[]` while there is no SDK session; throws when they cannot be read. */
   connectors(): Promise<ConnectorView[]>
+  /**
+   * Slice 82b (B4.2): the skills Copilot reports as rows of the `/` menu; the note before the first message; kept per SDK session. A failure
+   * answers `state: 'failed'` and is asked again next time.
+   */
+  skills(): Promise<CommandList>
   /** B4.9: ends the turn, the SDK session and the client. Safe twice; the next `send` starts a new client. */
   close(): Promise<void>
 }
@@ -85,6 +97,11 @@ const CONNECTION_GONE = /connection (is )?(closed|lost|disposed)|disconnected|no
 const LIMIT_WORDS = /quota|rate_limit/i
 const LOGIN_ERROR = /No GitHub OAuth token/i
 const REJECT = { kind: 'reject' } as const
+/** Slice 82b (B4.2, B4.3, B4.5): `skills.list`, the built-in `commands.list` and `commands.invoke` may each take this long. */
+export const SLASH_CALL_CAP_MS = 20_000
+/** Slice 82b (B4.5): a `text` result of a skill is cut to this many characters. */
+const SLASH_TEXT_CUT = 20_000
+const DEFAULT_SETUP: CopilotSetup = { session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [] }
 
 function withCap<T>(promise: Promise<T>, ms: number): Promise<T | 'cap'> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -123,6 +140,17 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   /** Slice 81a (B2.2): when the last quota check started (`now()` in ms), or null. */
   let lastQuotaAt: number | null = null
   let tail: Promise<void> = Promise.resolve()
+  /** Slice 82b (B3.4): the setup the SDK session runs with, until `dropClient`/`runtimeEnded`; its `skillRoots` feed the read policy (B5). */
+  let current: CopilotSetup | null = null
+  /** Slice 82b (B4.2, B4.3): what `skills.list` and the built-in `commands.list` answered, kept per SDK session. */
+  let skillsKept: CommandList | null = null
+  let builtinsKept: Set<string> | null = null
+  /** Slice 82b (B3.3): the servers whose login hint was already shown (once per server per runner). */
+  const oauthNoticed = new Set<string>()
+  /** Slice 82b (B4.5): a `commands.invoke` is in flight; a `user.message` meanwhile means the runtime started the turn itself. */
+  let invoking = false
+  let startedByRuntime = false
+  let slashMessages = 0
 
   /** What is open in the chat: text and reasoning that streamed without a completed message, tool uses without a result. */
   const openText = new Map<string, { type: 'text' | 'thinking'; text: string }>()
@@ -280,7 +308,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
 
   async function onPermission(request: Request): Promise<Record<string, unknown>> {
     const kind = str(request['kind'])
-    const policy = copilotPolicy(deps.run(), request, deps.folder)
+    const policy = copilotPolicy(deps.run(), request, deps.folder, undefined, current?.skillRoots ?? [])
     if (policy === 'allow') return { kind: 'approve-once' }
     if (typeof policy === 'object') {
       if (policy.deny === unhandledText(kind)) host.notice('info', policy.deny)
@@ -356,16 +384,36 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
 
   // ---- the client and its session ----
 
-  function sessionConfig(): SessionConfig {
+  /** B3.3 (P3): never a login, never a token, never an address opened; the hint is shown once per server. */
+  async function onMcpAuth(request: Request): Promise<{ kind: 'cancelled' }> {
+    const name = str(request['serverName'])
+    if (!oauthNoticed.has(name)) {
+      oauthNoticed.add(name)
+      host.notice('info', oauthHintText(name))
+    }
+    return { kind: 'cancelled' }
+  }
+
+  /**
+   * B3.1, P18: the setup first, then the runner's own fields, so a setup can never replace a handler; `enableConfigDiscovery: false` is sent
+   * explicitly on create and on resume, and `trustWorkingDirectory` never (a cloned repo's `.mcp.json` and hooks stay unloaded).
+   */
+  function sessionConfig(setup: CopilotSetup): SessionConfig {
     const summary = host.summary()
+    const fromSetup: Record<string, unknown> = { ...setup.session }
+    delete fromSetup['trustWorkingDirectory']
     return {
+      ...fromSetup,
       workingDirectory: deps.folder,
       streaming: true,
       ...(summary.model ? { model: summary.model } : {}),
       ...(summary.effort ? { reasoningEffort: summary.effort } : {}),
       onPermissionRequest: (request: unknown) => onPermission(isObject(request) ? request : {}),
       onUserInputRequest: (request: unknown) => onUserInput(isObject(request) ? request : {}),
-      onExitPlanModeRequest: (request: unknown) => onExitPlan(isObject(request) ? request : {})
+      onExitPlanModeRequest: (request: unknown) => onExitPlan(isObject(request) ? request : {}),
+      onMcpAuthRequest: (request: unknown) => onMcpAuth(isObject(request) ? request : {}),
+      mcpOAuthTokenStorage: 'in-memory',
+      enableConfigDiscovery: false
     } as unknown as SessionConfig
   }
 
@@ -373,6 +421,9 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     const c = client
     client = null
     session = null
+    current = null
+    skillsKept = null
+    builtinsKept = null
     unsubscribe?.()
     unsubscribe = null
     if (c) await stopCopilotClient(c)
@@ -381,12 +432,13 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   /** B1.3, B3.2, B8.1: the client starts with the first message; the SDK session is created, or resumed when its id is stored. */
   async function ensureSession(): Promise<Session> {
     if (session) return session
+    const setup = deps.setup ? deps.setup() : DEFAULT_SETUP // B3.1: once per client, before the client opens; a throw fails the start
     const opened = deps.open(account)
     client = opened
     let created: Session
     try {
       await opened.start()
-      const config = sessionConfig()
+      const config = sessionConfig(setup)
       const stored = host.summary().copilotSessionId
       created = stored ? await opened.resumeSession(stored, config as never) : await opened.createSession(config)
     } catch (error) {
@@ -394,6 +446,9 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       throw error
     }
     session = created
+    current = setup
+    skillsKept = null
+    builtinsKept = null
     abortsPending = 0
     const summary = host.summary()
     applied = { model: summary.model ?? null, effort: summary.effort ?? null }
@@ -401,6 +456,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       if (session === created) onEvent(event)
     }) as never)
     if (summary.copilotSessionId !== created.sessionId) host.update({ copilotSessionId: created.sessionId }) // stored before the first send
+    for (const notice of setup.notices) host.notice(notice.level, notice.text) // B3.2: once per client start, after the session exists
     checkQuota() // slice 81a (B2.3): once for a new SDK session
     return created
   }
@@ -474,6 +530,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   }
 
   function onEvent(event: CopilotEvent): void {
+    if (invoking && event.type === 'user.message') startedByRuntime = true // slice 82b (B4.5)
     readUsageEvent(event) // slice 81a (B3.6): before `translateCopilotEvent`, which drops these types
     const data = isObject(event.data) ? event.data : {}
     switch (event.type) {
@@ -506,6 +563,9 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     const c = client
     client = null
     session = null
+    current = null
+    skillsKept = null
+    builtinsKept = null
     unsubscribe?.()
     unsubscribe = null
     if (c) void stopCopilotClient(c)
@@ -525,10 +585,156 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     turnResult(false, [message])
   }
 
-  /** B3.3, B4.1, B4.2. */
+  // ---- skills and slash messages (slice 82b, B4) ----
+
+  /** B4.2: the rows of `skills.list`, kept per SDK session; a failure or the cap is `failed` and not kept. */
+  async function listSkills(s: Session): Promise<CommandList> {
+    if (skillsKept && session === s) return skillsKept
+    try {
+      const data: unknown = await withCap(Promise.resolve(s.rpc.skills.list()), SLASH_CALL_CAP_MS)
+      if (data === 'cap') throw new Error('skills.list did not answer')
+      const list: CommandList = { state: 'ready', commands: copilotSkillRows(data, current?.skillRoots ?? []) }
+      if (session === s) skillsKept = list
+      return list
+    } catch (error) {
+      log('debug', 'copilot', 'skills unavailable', { sessionId: host.summary().id, error: messageOf(error) })
+      return { state: 'failed', commands: [] }
+    }
+  }
+
+  /** B4.3: the names of Copilot's built-in commands, kept per SDK session; null when they cannot be read (asked again next time). */
+  async function listBuiltins(s: Session): Promise<Set<string> | null> {
+    if (builtinsKept && session === s) return builtinsKept
+    try {
+      const data: unknown = await withCap(Promise.resolve(s.rpc.commands.list({ includeBuiltins: true, includeSkills: false, includeClientCommands: false })), SLASH_CALL_CAP_MS)
+      if (data === 'cap') throw new Error('commands.list did not answer')
+      const names = builtinNames(data)
+      if (session === s) builtinsKept = names
+      return names
+    } catch (error) {
+      log('debug', 'copilot', 'built-in commands unavailable', { sessionId: host.summary().id, error: messageOf(error) })
+      return null
+    }
+  }
+
+  type Route = { kind: 'skill'; name: string } | { kind: 'builtin' } | { kind: 'plain' }
+
+  /**
+   * B4.5: what a slash message is. A built-in name (or an alias) is refused even when a skill carries the same name, so a built-in never
+   * reaches `commands.invoke` (P12). A name that is no row is refused while the built-in list cannot be read.
+   */
+  async function classify(s: Session, typed: string): Promise<Route> {
+    const lower = typed.toLowerCase()
+    const [list, builtins] = await Promise.all([listSkills(s), listBuiltins(s)])
+    if (builtins?.has(lower)) return { kind: 'builtin' }
+    const row = list.commands.find((r) => r.name.toLowerCase() === lower)
+    if (row) return { kind: 'skill', name: row.name }
+    return builtins ? { kind: 'plain' } : { kind: 'builtin' }
+  }
+
+  /** A turn that ends without a `session.idle` (nothing was sent): the slash paths of B4.5. */
+  function endLocalTurn(success: boolean, errors: string[]): void {
+    busy = false
+    turnResult(success, errors, Math.max(0, now().getTime() - turnStartedAt))
+  }
+
+  function beginTurn(): void {
+    busy = true
+    turnStartedAt = now().getTime()
+    turnErrors = []
+    authNoticed = false
+    limitNoticed = false
+  }
+
+  /**
+   * B4.5: `commands.invoke` of a listed skill on an idle session, the turn already begun. true: the turn is handled (sent, ended, started by the
+   * runtime, stopped or the runtime ended); false: send the typed text as plain text.
+   */
+  async function invokeSkill(s: Session, name: string, input: string, typed: string, extra: Record<string, unknown>, under: number): Promise<boolean> {
+    startedByRuntime = false
+    invoking = true
+    let result: unknown
+    try {
+      result = await withCap(Promise.resolve(s.rpc.commands.invoke({ name, ...(input !== '' ? { input } : {}) })), SLASH_CALL_CAP_MS)
+    } catch (error) {
+      invoking = false
+      if (stops !== under) return true
+      if (CONNECTION_GONE.test(messageOf(error))) {
+        busy = false
+        runtimeEnded()
+        return true
+      }
+      log('debug', 'copilot', 'invoke failed', { sessionId: host.summary().id, error: messageOf(error) })
+      return false
+    }
+    invoking = false
+    if (stops !== under) return true
+    if (startedByRuntime) return true // the runtime started the turn by itself: nothing more is sent
+    if (result === 'cap') {
+      log('debug', 'copilot', 'invoke did not answer', { sessionId: host.summary().id })
+      return false
+    }
+    const r = isObject(result) ? result : {}
+    switch (str(r['kind'])) {
+      case 'agent-prompt': {
+        const prompt = str(r['prompt'])
+        if (prompt === '') return false
+        const notice = str(r['notice'])
+        if (notice !== '') host.notice('info', `Copilot: ${first300(notice)}`)
+        await sendTurn(s, { prompt, displayPrompt: str(r['displayPrompt']) || typed, ...extra, agentMode: agentModeFor(deps.run()) }, under) // the result's mode is ignored: Claunes' mode holds
+        return true
+      }
+      case 'text': {
+        const text = str(r['text'])
+        emit({ type: 'assistant_message', messageId: `copilot-slash-${++slashMessages}`, blocks: [{ type: 'text', text: text.length > SLASH_TEXT_CUT ? `${text.slice(0, SLASH_TEXT_CUT)}\n... (cut)` : text }], model: host.summary().model ?? '', at: now().toISOString() })
+        endLocalTurn(true, [])
+        return true
+      }
+      case 'completed': {
+        const message = str(r['message'])
+        host.notice('info', message !== '' ? `Copilot: ${first300(message)}` : `Copilot ran /${name}.`)
+        endLocalTurn(true, [])
+        return true
+      }
+      default: {
+        const text = needsWindowText(name)
+        host.notice('info', text)
+        endLocalTurn(false, [text])
+        return true
+      }
+    }
+  }
+
+  /** The send of a turn that began: a failure ends it. */
+  async function sendTurn(s: Session, message: Record<string, unknown>, under: number): Promise<void> {
+    try {
+      await s.send(message as never)
+    } catch (error) {
+      if (stops !== under) {
+        log('info', 'copilot', 'send failed after Stop', { error: messageOf(error) })
+        return
+      }
+      busy = false
+      if (CONNECTION_GONE.test(messageOf(error))) return runtimeEnded()
+      turnStartFailed(error)
+    }
+  }
+
+  /** B3.3, B4.1, B4.2, B4.5. */
   async function deliver(s: Session, prompt: string, attachments: unknown[], under: number): Promise<void> {
     const extra = attachments.length > 0 ? { attachments } : {}
+    const slash = slashOf(prompt)
+    const route: Route | null = slash ? await classify(s, slash.name) : null
+    if (stops !== under) return
+    if (slash && route?.kind === 'builtin') {
+      // P12: Copilot's own commands never run from Claunes (they can sign out, switch the user or allow everything).
+      const text = builtinRefusedText(slash.name)
+      host.notice('info', text)
+      if (!busy) turnResult(false, [text]) // an idle session's turn ends; a running turn goes on
+      return
+    }
     if (busy) {
+      // A listed skill is steering text while a turn runs, never invoked (74 B4.1).
       try {
         await s.send({ prompt, ...extra, mode: 'immediate' } as never)
       } catch (error) {
@@ -546,22 +752,10 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     }
     await applyModel(s)
     if (stops !== under) return
-    busy = true
-    turnStartedAt = now().getTime()
-    turnErrors = []
-    authNoticed = false
-    limitNoticed = false
-    try {
-      await s.send({ prompt, ...extra, agentMode: agentModeFor(deps.run()) } as never)
-    } catch (error) {
-      if (stops !== under) {
-        log('info', 'copilot', 'send failed after Stop', { error: messageOf(error) })
-        return
-      }
-      busy = false
-      if (CONNECTION_GONE.test(messageOf(error))) return runtimeEnded()
-      turnStartFailed(error)
-    }
+    beginTurn()
+    if (slash && route?.kind === 'skill' && (await invokeSkill(s, route.name, slash.input, prompt, extra, under))) return
+    if (stops !== under) return
+    await sendTurn(s, { prompt, ...extra, agentMode: agentModeFor(deps.run()) }, under)
   }
 
   /** B4.4: Stop. `applyInterrupt` is for a Stop answered on a card: nobody else applies `interrupt` then. */
@@ -631,6 +825,11 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
           return [{ type: 'notice', level: 'warning', text: `Copilot could not load this session: ${noDot(first300(messageOf(error)))}.`, at: now().toISOString() }]
         }
       })
+    },
+
+    async skills() {
+      if (!session) return { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE_COPILOT }
+      return listSkills(session)
     },
 
     context() {

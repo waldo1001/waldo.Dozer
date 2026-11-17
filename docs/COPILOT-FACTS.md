@@ -614,3 +614,33 @@ PASS S-16
 - The archive copies, byte-exact and only from `session-state/<id>/`: `events.jsonl`, `workspace.yaml`, `plan.md`, and every regular file below
   `checkpoints/`, `files/`, `research/`. It never copies `config.json`, settings, logs, `session-store.db`, MCP or OAuth files, `session.db*`, locks,
   holds, dot files or symlinks. Layout: `<archive>/<account id>/copilot/session-state/<id>/...`.
+
+## Setup surface (SDK 1.0.34 types, slice 82b, 2026-11-17)
+
+Read in `node_modules/@github/copilot-sdk/dist` (the paths below are under it); nothing here was run against a runtime (the checks C-1 to C-11 of
+`scripts/probe-copilot-setup.ts` are waldo's M1a).
+
+- `mcpServers: Record<string, MCPServerConfig>`; stdio `{ type?: 'local' | 'stdio', command, args?, env?, workingDirectory?, tools?, timeout? }`,
+  remote `{ type: 'http' | 'sse', url, headers?, tools?, timeout? }` (`types.d.ts:1860-1910`, `:2859`). Claunes sends `type`, `command`, `args`, `env`,
+  `url`, `headers` only.
+- `createSession` and `resumeSession` both send `mcpServers`, `systemMessage`, `skillDirectories`, `mcpOAuthTokenStorage`, `enableConfigDiscovery` in the
+  JSON-RPC body (`client.js:1780-1842` create, `:2140-2234` resume); MCP `env` values go with `envValueMode: 'direct'`. Nothing on argv, nothing in a file.
+- `mcpOAuthTokenStorage?: 'persistent' | 'in-memory'`: persistent is the OS keychain; the SDK sends the field only as given (`types.d.ts:2843-2849`,
+  `client.js:1824`). Claunes always sends `'in-memory'`.
+- `onMcpAuthRequest(request { requestId, serverName, serverUrl, reason }, { sessionId })` may return `{ kind: 'cancelled' }`, a token or null
+  (`types.d.ts:2129-2175`, `:2727`). Claunes always answers `cancelled`.
+- `systemMessage: { mode?: 'append', content? }` is "Additional instructions appended after SDK-managed sections" (`types.d.ts:1110-1155`, `:2557`).
+- `enableConfigDiscovery` "Enables runtime discovery of supported configuration", default false; `skillDirectories` are "Available without
+  `enableConfigDiscovery`" (`types.d.ts:2487-2493`, `:2877-2884`). `trustWorkingDirectory?: 'session' | 'user'` "Grants trust to the canonical working
+  directory during session creation ... Not available on resume" (`types.d.ts:3138-3148`, `:2105`). Claunes (P18) sends `enableConfigDiscovery: false`
+  explicitly on create and resume and never `trustWorkingDirectory`.
+- `session.rpc.skills.list(): { skills: Skill[] }`, `Skill { name, commandName?, description, source, userInvocable, enabled, path?, ... }`, `source` one of
+  `project`, `inherited`, `personal-copilot`, `personal-agents`, `plugin`, `custom`, `builtin`, `sdk`, `mcp` (`generated/rpc.d.ts:45836-45871`, `:35863-35910`).
+- `session.rpc.commands.list({ includeBuiltins?, includeSkills?, includeClientCommands? })` returns `SlashCommandInfo { name, aliases?, description, kind:
+  'builtin' | 'skill' | 'client', ... }` (`generated/rpc.d.ts:46624-46636`, `:13713-13760`).
+- `session.rpc.commands.invoke({ name, input? })` returns `text`, `agent-prompt { prompt, displayPrompt, mode?, notice? }`, `completed`, `select-subcommand`,
+  `add-timeline-entry`, `show-dialog`, ... (`generated/rpc.d.ts:46637-46643`, `:13877-13893`); `send` takes `displayPrompt` (`types.d.ts:3566-3569`).
+- [not verified] whether `send('/name ...')` runs a skill or a built-in, whether `commands.invoke` starts the turn by itself, whether reads of a skill's own
+  files ask the permission handler, whether project `CLAUDE.md`, `AGENTS.md`, skills, hooks and `.mcp.json` load headless: C-1 to C-9 of 82a. 82b is safe
+  for each outcome: a `user.message` during an invoke means the runtime started the turn (nothing more is sent), a built-in name is refused before it is sent,
+  reads inside the skill roots never show a card.
