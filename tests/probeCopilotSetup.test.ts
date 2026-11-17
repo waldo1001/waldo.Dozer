@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { SETUP_CHECK_IDS, fillerInstructions, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
+import { SETUP_CHECK_IDS, fillerInstructions, maskSecrets, mayApproveMcp, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
 
 const ALL = Array.from({ length: 11 }, (_, i) => `C-${i + 1}`)
 
@@ -55,6 +55,26 @@ describe('probe-copilot-setup: skillRootOf', () => {
     expect(skillRootOf('/tmp/S/skills-root-x/a', roots)).toBe('other')
     expect(skillRootOf('/tmp/S/work/C-61/.claude/skills/x/SKILL.md', roots)).toBe('other')
     expect(skillRootOf('', roots)).toBe('other')
+  })
+})
+
+describe('probe-copilot-setup: mayApproveMcp (P12)', () => {
+  it('approves the two fixture servers only; the built-in github server, the project server and anything else are rejected', () => {
+    expect(mayApproveMcp('fx')).toBe(true)
+    expect(mayApproveMcp('fxh')).toBe(true)
+    for (const name of ['github', 'fxp', 'fxo', 'fx2', 'FX', '', undefined, 3]) expect(mayApproveMcp(name)).toBe(false)
+  })
+})
+
+describe('probe-copilot-setup: maskSecrets', () => {
+  it('replaces every occurrence of each secret with <secret> and leaves other text alone', () => {
+    const line = 'INFO C-9 a abc123def456 b abc123def456 c ZZ99 ok'
+    expect(maskSecrets(line, ['abc123def456', 'ZZ99'])).toBe('INFO C-9 a <secret> b <secret> c <secret> ok')
+    expect(maskSecrets('nothing here', ['abc'])).toBe('nothing here')
+  })
+
+  it('ignores an empty secret (it would split every character)', () => {
+    expect(maskSecrets('abc', [''])).toBe('abc')
   })
 })
 

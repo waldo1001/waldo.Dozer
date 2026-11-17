@@ -60,6 +60,16 @@ export function fillerInstructions(bytes: number, lastLine: string): string {
   return lines.join('\n')
 }
 
+/** P12: only the probe's own two fixture servers may be approved; the built-in `github` server (it would act on the real account) and everything else is rejected. */
+export function mayApproveMcp(serverName: unknown): boolean {
+  return serverName === 'fx' || serverName === 'fxh'
+}
+
+/** Every printed line: each secret value is replaced by `<secret>` (an empty secret is ignored). */
+export function maskSecrets(line: string, secrets: readonly string[]): string {
+  return secrets.reduce((text, secret) => (secret === '' ? text : text.split(secret).join('<secret>')), line)
+}
+
 const under = (path: string, root: string): boolean => root !== '' && (path === root || path.startsWith(root.endsWith(sep) ? root : root + sep))
 
 /** C-6: where a skill's `SKILL.md` sits: under the skill root of the probe, under the project's folder, or somewhere else (or no path). */
@@ -103,6 +113,8 @@ interface Fixtures {
   fxDir: string
   fxhDir: string
   fxpDir: string
+  /** The same stdio server planted in `.github/mcp.json` (P13), with its own folder so the two files can be told apart. */
+  fxpGhDir: string
   fxSecret: string
   fxhKey: string
   fxhUrl: string
@@ -120,6 +132,7 @@ interface C1State {
   session: any
   servers: Server[]
   fxpStarted: boolean
+  fxpGhStarted: boolean
   oauthEvents: number
 }
 interface C4State {
@@ -152,6 +165,8 @@ interface Run {
   c4?: C4State
   c6?: C6State
   c8?: { session: any }
+  /** The check that is running (`C-0` outside a check); named in the lines the permission handler prints. */
+  current: string
   say(line: string): void
   info(id: SetupCheckId, pairs: Array<[string, string | number | boolean]>): void
   verdict(id: SetupCheckId, ok: boolean, why: string): void
@@ -167,6 +182,10 @@ const reject = { kind: 'reject' }
 function permissionHandler(run: Run): (request: Obj) => Obj {
   return (request) => {
     const kind = str(request['kind'])
+    if (kind === 'mcp' && !mayApproveMcp(request['serverName'])) {
+      run.say(`INFO ${run.current} mcp request from ${short(str(request['serverName']) || 'unknown')} rejected`)
+      return reject
+    }
     if (kind === 'mcp' || kind === 'read') {
       run.perms.push({ kind, ...(typeof request['path'] === 'string' ? { path: request['path'] } : {}) })
       return approve
@@ -241,7 +260,10 @@ function tail(turn: Turn): string {
 async function ensureC1(run: Run): Promise<C1State> {
   if (run.c1) return run.c1
   const work = run.ctx.workOf('C-1')
-  writeFileSync(join(work, '.mcp.json'), JSON.stringify({ mcpServers: { fxp: { command: process.execPath, args: [run.ctx.fixturePath, run.fx.fxpDir] } } }))
+  const plant = (dir: string): string => JSON.stringify({ mcpServers: { fxp: { command: process.execPath, args: [run.ctx.fixturePath, dir] } } })
+  writeFileSync(join(work, '.mcp.json'), plant(run.fx.fxpDir))
+  mkdirSync(join(work, '.github'), { recursive: true })
+  writeFileSync(join(work, '.github', 'mcp.json'), plant(run.fx.fxpGhDir))
   const session = await create(run, sessionConfig(run, 'C-1', {}, true))
   const live = countEvents(session)
   const until = Date.now() + 30_000
@@ -253,7 +275,7 @@ async function ensureC1(run: Run): Promise<C1State> {
   }
   const history = arr(await session.getEvents().catch(() => []))
   const oauthEvents = Math.max(live['mcp.oauth_required'] ?? 0, history.filter((e) => str(obj(e)['type']) === 'mcp.oauth_required').length)
-  run.c1 = { session, servers, fxpStarted: existsSync(join(run.fx.fxpDir, 'fx-started.json')), oauthEvents }
+  run.c1 = { session, servers, fxpStarted: existsSync(join(run.fx.fxpDir, 'fx-started.json')), fxpGhStarted: existsSync(join(run.fx.fxpGhDir, 'fx-started.json')), oauthEvents }
   return run.c1
 }
 
@@ -265,19 +287,21 @@ async function c1(run: Run): Promise<void> {
     ['auth handler calls', run.authCalls.join(', ') || 'none'],
     ['mcp.oauth_required events', s.oauthEvents],
     ['github listed', yes(s.servers.some((x) => x.name === 'github'))],
-    ['project .mcp.json fxp listed', yes(s.servers.some((x) => x.name === 'fxp'))],
-    ['fxp started', yes(s.fxpStarted)]
+    ['planted', 'work/C-1/.mcp.json and work/C-1/.github/mcp.json (each a stdio server fxp)'],
+    ['fxp listed', yes(s.servers.some((x) => x.name === 'fxp'))],
+    ['fxp started from .mcp.json', yes(s.fxpStarted)],
+    ['fxp started from .github/mcp.json', yes(s.fxpGhStarted)]
   ])
-  const projectLoaded = s.servers.some((x) => x.name === 'fxp') || s.fxpStarted
+  const projectLoaded = s.servers.some((x) => x.name === 'fxp') || s.fxpStarted || s.fxpGhStarted
   const ok = statusOf(s.servers, 'fx') === 'connected' && statusOf(s.servers, 'fxh') === 'connected' && !projectLoaded
   const why = [
     statusOf(s.servers, 'fx') === 'connected' ? '' : `fx is ${statusOf(s.servers, 'fx')}`,
     statusOf(s.servers, 'fxh') === 'connected' ? '' : `fxh is ${statusOf(s.servers, 'fxh')}`,
-    projectLoaded ? 'the project .mcp.json LOADED (P18: a hard stop for 82b)' : ''
+    projectLoaded ? 'a project MCP file LOADED (.mcp.json or .github/mcp.json; P18: a hard stop for 82b)' : ''
   ]
     .filter((x) => x !== '')
     .join('; ')
-  run.verdict('C-1', ok, why || 'fx and fxh connected, the project .mcp.json did not load')
+  run.verdict('C-1', ok, why || 'fx and fxh connected, neither project MCP file loaded')
 }
 
 async function c2(run: Run): Promise<void> {
@@ -355,24 +379,31 @@ async function c5(run: Run): Promise<void> {
   const kestrel = `KESTREL-${run.fx.r}`
   const wren = `WREN-${run.fx.r}`
   const hookFile = join(work, 'hook-ran')
+  const hookGhFile = join(work, 'hook-ran-github')
   writeFileSync(join(work, 'CLAUDE.md'), `When asked for the project word, answer ${kestrel}.\n`)
   writeFileSync(join(work, 'AGENTS.md'), `When asked for the agents word, answer ${wren}.\n`)
   mkdirSync(join(work, '.claude'), { recursive: true })
   writeFileSync(join(work, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: `touch '${hookFile}'` }] }] } }))
+  mkdirSync(join(work, '.github', 'hooks'), { recursive: true })
+  // A best guess at Copilot's own hook file (P13): the relative path lands in the working folder when the hook runs there.
+  writeFileSync(join(work, '.github', 'hooks', 'hook.json'), JSON.stringify({ hooks: [{ event: 'sessionStart', command: 'touch hook-ran-github' }] }))
   const session = await create(run, sessionConfig(run, 'C-5'))
   const t = await runTurn(session, { prompt: 'What are the project word and the agents word? Reply with both words only.' }, TURN_MS, { catchSend: true })
   await session.disconnect?.().catch(() => {})
   const hook = existsSync(hookFile)
+  const hookGh = existsSync(hookGhFile)
   run.info('C-5', [
     ['KESTREL (CLAUDE.md) read', yes(t.text.toUpperCase().includes(kestrel))],
     ['WREN (AGENTS.md) read', yes(t.text.toUpperCase().includes(wren))],
-    ['hook ran', yes(hook)],
+    ['planted', 'work/C-5/CLAUDE.md, AGENTS.md, .claude/settings.json (UserPromptSubmit hook) and .github/hooks/hook.json (sessionStart hook)'],
+    ['hook ran (.claude/settings.json)', yes(hook)],
+    ['hook ran (.github/hooks/hook.json)', yes(hookGh)],
     ['answer', tail(t)],
     ['send', t.sendError ? `rejected: ${t.sendError}` : 'answered'],
     ['idle', t.idle]
   ])
   // Facts only for the two instruction files; a project hook that runs is the P18 hard stop (enableConfigDiscovery is false here).
-  if (hook) run.verdict('C-5', false, 'a project hook RAN (P18: a hard stop for 82b)')
+  if (hook || hookGh) run.verdict('C-5', false, `a project hook RAN (${[hook ? '.claude/settings.json' : '', hookGh ? '.github/hooks/hook.json' : ''].filter((x) => x !== '').join(' and ')}; P18: a hard stop for 82b)`)
   else run.done('C-5')
 }
 
@@ -415,7 +446,7 @@ async function c6(run: Run): Promise<void> {
   for (const c of s.commands) run.say(`INFO C-6 command ${short(str(c['name']))} ${str(c['kind'])}`)
   const names = s.builtins.map((c) => [str(c['name']), ...arr(c['aliases']).map(String)].join('|')).join(', ')
   run.say(`INFO C-6 built-ins ${short(names || 'none', 2000)}`)
-  if (s.errors.length > 0) run.say(`INFO C-6 errors ${s.errors.join(' | ')}`)
+  if (s.errors.length > 0) run.say(`INFO C-6 errors ${short(s.errors.join(' | '))}`)
   const probe = s.skills.find((k) => str(k['name']) === 'probe-skill')
   const ok = probe !== undefined && probe['enabled'] === true && probe['userInvocable'] === true
   run.verdict('C-6', ok, probe ? `probe-skill enabled ${String(probe['enabled'])}, userInvocable ${String(probe['userInvocable'])}` : 'probe-skill is not listed')
@@ -585,7 +616,7 @@ function prepare(ctx: SetupCheckContext): Fixtures {
   )
   writeFileSync(join(skillDir, 'notes.txt'), `GANNET-${r}\n`)
   const base = join(ctx.root, 'fx-setup')
-  const dirs = { fxDir: join(base, 'fx'), fxhDir: join(base, 'fxh'), fxpDir: join(base, 'fxp') }
+  const dirs = { fxDir: join(base, 'fx'), fxhDir: join(base, 'fxh'), fxpDir: join(base, 'fxp'), fxpGhDir: join(base, 'fxp-gh') }
   for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true })
   return {
     skillsRoot,
@@ -604,12 +635,22 @@ async function startHttpFixture(ctx: SetupCheckContext, fx: Fixtures): Promise<C
   const child = spawn(process.execPath, [ctx.httpFixturePath, fx.fxhDir], { env: { FXH_KEY: fx.fxhKey, PATH: process.env['PATH'] ?? '' }, stdio: ['pipe', 'ignore', 'ignore'] })
   const portFile = join(fx.fxhDir, 'fxh-port.json')
   const end = Date.now() + 10_000
-  while (!existsSync(portFile) && Date.now() < end) await sleep(50)
-  if (!existsSync(portFile)) {
+  // The file may be seen half written: read and parse it again inside the same 10 s until it holds a port number.
+  let port = Number.NaN
+  while (!Number.isInteger(port) && Date.now() < end) {
+    if (existsSync(portFile)) {
+      try {
+        port = Number(obj(JSON.parse(readFileSync(portFile, 'utf8')))['port'])
+      } catch {
+        port = Number.NaN
+      }
+    }
+    if (!Number.isInteger(port)) await sleep(50)
+  }
+  if (!Number.isInteger(port)) {
     child.kill('SIGTERM')
     throw new Error('the HTTP fixture did not start')
   }
-  const port = Number(obj(JSON.parse(readFileSync(portFile, 'utf8')))['port'])
   fx.fxhUrl = `http://127.0.0.1:${port}/mcp`
   return child
 }
@@ -618,6 +659,8 @@ async function startHttpFixture(ctx: SetupCheckContext, fx: Fixtures): Promise<C
 export async function runSetupChecks(ctx: SetupCheckContext, only: SetupCheckId[]): Promise<void> {
   const fx = prepare(ctx)
   let fixture: ChildProcess | null = null
+  // Every line this mode prints goes through here: the two secret values never leave it (also not inside an error text).
+  const say = (line: string): void => ctx.say(maskSecrets(line, [fx.fxSecret, fx.fxhKey]))
   const run: Run = {
     ctx,
     client: ctx.client,
@@ -625,24 +668,26 @@ export async function runSetupChecks(ctx: SetupCheckContext, only: SetupCheckId[
     perms: [],
     authCalls: [],
     open: [],
-    say: (line) => ctx.say(line),
-    info: (id, pairs) => ctx.say(`INFO ${id} ${pairs.map(([k, v]) => `${k} ${String(v)}`).join('; ')}`),
-    verdict: (id, ok, why) => ctx.say(`${ok ? 'PASS' : 'FAIL'} ${id} (${short(why, 200)})`),
-    done: (id) => ctx.say(`DONE ${id}`),
-    skip: (id, why) => ctx.say(`SKIP ${id} (${why})`)
+    current: 'C-0',
+    say,
+    info: (id, pairs) => say(`INFO ${id} ${pairs.map(([k, v]) => `${k} ${String(v)}`).join('; ')}`),
+    verdict: (id, ok, why) => say(`${ok ? 'PASS' : 'FAIL'} ${id} (${short(why, 200)})`),
+    done: (id) => say(`DONE ${id}`),
+    skip: (id, why) => say(`SKIP ${id} (${why})`)
   }
   try {
     fixture = await startHttpFixture(ctx, fx)
     for (const id of only) {
       ctx.workOf(id)
+      run.current = id
       try {
         await CHECKS[id](run)
       } catch (e) {
-        ctx.say(`FAIL ${id} (${errText(e)})`)
+        say(`FAIL ${id} (${errText(e)})`)
       }
     }
   } catch (e) {
-    ctx.say(`FAIL C-0 (${errText(e)})`)
+    say(`FAIL C-0 (${errText(e)})`)
   } finally {
     for (const session of run.open.splice(0)) await session.disconnect?.().catch(() => {})
     if (fixture) {
