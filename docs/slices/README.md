@@ -87,6 +87,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [79 Codex Markdown Export](79-codex-export.md) | 78; released (decisions 829-832); follow-up of 77b P-g | 79: `src/main/archive/export.ts`; see the spec's frontmatter |
 | now | [80 Copilot history and archive](80-copilot-archive.md) | 74; not approved yet; sixth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 6) | 80a then 80b: `src/main/archive/copy/copilotLayout.ts`, `src/main/archive/index/copilotEvents.ts`, `src/main/archive/copilotReplay.ts`; see the spec's frontmatter |
 | now | [81 Copilot usage and right panel](81-copilot-usage.md) | 74; not approved yet (P1-P12 under waldo's standing instruction of 2026-11-17); fifth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 5); M1 by waldo after 81b | 81a then 81b: `src/main/sessions/copilot/{usage,panel}.ts`, `src/renderer/src/panel/overview/CopilotOverview.tsx`; see the spec's frontmatter |
+| now | [82 Copilot setup: MCP servers, instructions, skills and the / menu](82-copilot-setup.md) | 74; not released (P1-P17 accepted under waldo's standing instruction of 2026-11-17); fifth spec of the Copilot series (`docs/COPILOT-ROADMAP.md`, row 4); M1a probe run and M1b by waldo | 82a, 82b, 82c in order: `scripts/probe-copilot-setup.ts`, `src/main/sessions/copilot/{setup,mcpTranslate,skills}.ts`, `src/renderer/src/chat/copilot/copilotSkillsMenu.ts`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
