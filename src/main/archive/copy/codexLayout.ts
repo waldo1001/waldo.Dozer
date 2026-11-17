@@ -1,5 +1,6 @@
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { ArchiveRoot } from './copier'
+import { copilotAcceptsSource, copilotSourceDirs } from './copilotLayout'
 
 /**
  * Slice 77a (decisions 808, 809, 810, 811): what the archive copies of a Codex home, and where it puts it. Pure: no I/O.
@@ -42,14 +43,16 @@ export function codexArchiveDirFor(archiveRoot: string, root: ArchiveRoot, sourc
   return join(archiveRoot, root.profileId, 'codex', dirRel)
 }
 
-/** The folders the copier walks and watches for a root: `<configDir>/projects` for Claude, the three Codex folders for Codex. */
+/** The folders the copier walks and watches for a root: `<configDir>/projects` for Claude, the three Codex folders for Codex, `session-state` for Copilot (slice 80a). */
 export function sourceDirsOf(root: ArchiveRoot): string[] {
+  if (root.layout === 'copilot') return copilotSourceDirs(root)
   if (root.layout === 'codex') return CODEX_ARCHIVE_DIRS.map((d) => join(root.configDir, d))
   return [join(root.configDir, 'projects')]
 }
 
-/** True when the copier may copy `sourcePath` for this root: any file below `projects` (Claude), a rollout or picture (Codex). */
+/** True when the copier may copy `sourcePath` for this root: any file below `projects` (Claude), a rollout or picture (Codex), a conversation file of a session folder (Copilot). */
 export function acceptsSource(root: ArchiveRoot, sourcePath: string): boolean {
+  if (root.layout === 'copilot') return copilotAcceptsSource(root, sourcePath)
   if (root.layout !== 'codex') return true
   const rel = belowHome(root, sourcePath)
   return rel !== undefined && codexArchivable(rel)

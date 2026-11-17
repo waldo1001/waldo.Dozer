@@ -92,8 +92,8 @@ export function startArchiveWatcher(options: WatcherOptions): ArchiveWatcher {
 
   /** One watcher per source folder: `projects` of a Claude root, `sessions`, `archived_sessions` and `generated_images` of a Codex root. */
   const attach = (root: ArchiveRoot, dir: string): void => {
-    // A Codex home has no `generated_images` until a picture is made: not an error, and tried again on the next rescan.
-    if (root.layout === 'codex' && !existsSync(dir)) return
+    // A Codex home has no `generated_images` until a picture is made, a Copilot home no `session-state` until a first session (slice 80a): not an error, and tried again on the next rescan.
+    if ((root.layout === 'codex' || root.layout === 'copilot') && !existsSync(dir)) return
     try {
       const watcher = watch(dir, { recursive: true, persistent: false }, (_event, filename) => {
         if (!filename) return

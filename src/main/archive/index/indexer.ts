@@ -1,11 +1,13 @@
 import { createReadStream, promises as fs } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { createGunzip } from 'node:zlib'
 import type { SessionOrigin, SessionSummary, TitleSource } from '../../../shared/contracts'
 import type { ClaunesDb } from '../../db/database'
 import { makeSessionsRepo } from '../../db/repositories'
+import { SESSION_DIR } from '../copy/copilotLayout'
 import { CodexRolloutParser, rolloutThreadId } from './codexRollout'
+import { CopilotEventsParser } from './copilotEvents'
 import { TranscriptParser, type ParsedSession } from './parse'
 import { redact } from './redact'
 
@@ -23,8 +25,8 @@ export interface IndexTarget {
   accountId?: string
   /** From `attributionFor(profileId, entry.sourceMtime, manifest.createdAt)`; 'mixed' marks a pre-install import. */
   attribution: 'exact' | 'mixed'
-  /** Slice 77a: `codex` marks a Codex rollout (`codexRollout.ts` reads it; its session is found by thread id, B2.3). Absent is a Claude transcript. */
-  layout?: 'claude' | 'codex'
+  /** Slice 77a: `codex` marks a Codex rollout (`codexRollout.ts` reads it; its session is found by thread id, B2.3); slice 80a: `copilot` marks the `events.jsonl` of a Copilot session folder (`copilotEvents.ts`; its session is found by Copilot session id). Absent is a Claude transcript. */
+  layout?: 'claude' | 'codex' | 'copilot'
   /** Uncompressed size of the archive copy (manifest `bytesCopied`). Unknown (omitted) means "run the pass". */
   size?: number
   /** ISO time used as the start of a session whose lines carry no timestamp. */
@@ -130,7 +132,15 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   const sessions = makeSessionsRepo(cdb)
   // Slice 77a (B2.3): a rollout of a thread Claunes knows indexes into that session; an unknown thread is `codex-<thread id>`.
   const threadId = target.layout === 'codex' ? rolloutThreadId(basename(target.archivePath)) : null
-  const sessionId = threadId !== null ? (sessions.findByCodexThread(threadId)?.id ?? `codex-${threadId}`) : sessionIdFor(target.archivePath)
+  // Slice 80a (B2.3): the same for the events.jsonl of a Copilot session folder (the folder name is the Copilot session id).
+  const folder = target.layout === 'copilot' ? basename(dirname(target.archivePath)) : ''
+  const copilotId = folder !== '' && SESSION_DIR.test(folder) ? folder : null
+  const sessionId =
+    threadId !== null
+      ? (sessions.findByCodexThread(threadId)?.id ?? `codex-${threadId}`)
+      : copilotId !== null
+        ? (sessions.findByCopilotSession(copilotId)?.id ?? `copilot-${copilotId}`)
+        : sessionIdFor(target.archivePath)
 
   const state = db.prepare('SELECT bytes_indexed, scanned_bytes, version, ord, next_seq FROM index_state WHERE source_path = ?').get(target.sourcePath) as StateRow | undefined
   if (state && state.version === target.version && target.size !== undefined && state.scanned_bytes >= target.size) {
@@ -174,7 +184,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   let mergeExisting = !fresh
   let titleStored = !fresh // is the title row (seq 0) present in the index?
   let storedTitle = ''
-  const parser = target.layout === 'codex' ? new CodexRolloutParser() : new TranscriptParser()
+  const parser = target.layout === 'codex' ? new CodexRolloutParser() : target.layout === 'copilot' ? new CopilotEventsParser() : new TranscriptParser()
   const result: IndexResult = { status: 'indexed', bytesRead: 0, scannedBytes: offset, linesParsed: 0, skippedLines: 0, maxSliceMs: 0, slices: 0 }
 
   const commit = (consumed: number, scanned: number): void => {
@@ -187,7 +197,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
       if (liveRow) {
         title = liveRow.title // the live manager owns this row: only its derived index data is written
       } else {
-        const next = composeSession(sessionId, target, base, delta, threadId)
+        const next = composeSession(sessionId, target, base, delta, threadId, copilotId)
         sessions.upsert(next)
         setAttribution.run(target.attribution, sessionId)
         title = next.title
@@ -323,7 +333,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   return result
 }
 
-function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession, threadId: string | null = null): SessionSummary {
+function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession, threadId: string | null = null, copilotId: string | null = null): SessionSummary {
   let title = base?.title ?? ''
   let titleSource: TitleSource = base?.titleSource ?? 'first_message'
   if (d.customTitle) {
@@ -333,7 +343,7 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
     title = d.aiTitle
     titleSource = 'generated'
   } else if (!title && d.firstPrompt) {
-    title = d.firstPrompt.replace(/\s+/g, ' ').trim().slice(0, threadId !== null ? 60 : 80)
+    title = d.firstPrompt.replace(/\s+/g, ' ').trim().slice(0, threadId !== null || copilotId !== null ? 60 : 80)
     titleSource = 'first_message'
   }
   title = redact(title)
@@ -360,7 +370,9 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
     endedAt,
     turns: (base?.turns ?? 0) + d.turns,
     // Slice 77a (decision 813): an external Codex row carries its thread, so it can be resumed on its account.
-    ...(base?.codexThreadId || threadId ? { codexThreadId: base?.codexThreadId ?? threadId! } : {})
+    ...(base?.codexThreadId || threadId ? { codexThreadId: base?.codexThreadId ?? threadId! } : {}),
+    // Slice 80a (P6): an external Copilot row carries its session id, so it can be resumed on its account.
+    ...(base?.copilotSessionId || copilotId ? { copilotSessionId: base?.copilotSessionId ?? copilotId! } : {})
   }
 }
 

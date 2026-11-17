@@ -243,7 +243,13 @@ wait for the import line to disappear, open Archive and search. There is no clea
   (`src/main/archive/copy/codexLayout.ts`); the login, SQLite files, locks and `history.jsonl` are never read. A `.zst` rollout is
   copied and neither gzipped nor indexed, and pictures are never gzipped; the archive copier never follows a symlink (any root). The user and agent texts of a rollout are searchable (`codexRollout.ts`, best effort): a
   thread Claunes started indexes into its own session, any other thread becomes an `external` row `codex-<thread id>` with its project
-  folder. Try it: run a Codex session in a test copy, then search the Archive for a word of it. Copilot homes stay out.
+  folder. Try it: run a Codex session in a test copy, then search the Archive for a word of it.
+- Copilot archive (slice 80a, decisions 845-856): a Copilot account's home is an archive root too (`layout: 'copilot'`), but only the conversation
+  files of `session-state/<id>/` are copied, byte-exact, to `<archive>/<account id>/copilot/session-state/<id>/` (`events.jsonl`, `workspace.yaml`, `plan.md`,
+  `checkpoints/`, `files/`, `research/`; `src/main/archive/copy/copilotLayout.ts`); `config.json`, logs, `session-store.db`, `session.db*`, locks and
+  holds are never read, and only `events.jsonl` is gzipped. Its user and assistant messages, tool inputs and outputs are searchable (`copilotEvents.ts`,
+  [inferred] line shape): a session Claunes started indexes into its own row, any other becomes an `external` row `copilot-<session id>`. Replay, resume,
+  export and the `Copilot` tag in the Archive come with 80b. Try it: run a Copilot session in a test copy, then search the Archive for a word of it.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known

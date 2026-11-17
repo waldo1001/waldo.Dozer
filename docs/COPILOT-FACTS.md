@@ -602,3 +602,15 @@ INFO S-16 isAuthenticated after sign-out false (same client), false (new client)
 INFO S-16 new client send answered; session.error errorType query errorCode none statusCode none "Execution failed: InvalidArg, No GitHub OAuth token or Copilot HMAC key provided"; idle true; answer ""
 PASS S-16
 ```
+
+## Archive of a Copilot home (slice 80a, 2026-11-17)
+
+- [inferred] Each line of `<home>/session-state/<id>/events.jsonl` is one persisted event of the shape in `schemas/session-events.schema.json`
+  (`{ id, parentId, timestamp, type, data, ephemeral?, checkpoint? }`). No file in the SDK documents the line format of the file, and
+  `grep` of the SDK and the platform package found no reader of it. `src/main/archive/index/copilotEvents.ts` reads only `session.start`,
+  `session.context_changed`, `user.message`, `assistant.message`, `tool.execution_start` and `tool.execution_complete`, skips every line it does not
+  recognise (never fatal), and skips lines with `ephemeral` or `checkpoint` true. If the archive finds nothing in a real session, a line of its
+  `events.jsonl` (no secrets) corrects this (M1 of `docs/slices/80-copilot-archive.md`).
+- The archive copies, byte-exact and only from `session-state/<id>/`: `events.jsonl`, `workspace.yaml`, `plan.md`, and every regular file below
+  `checkpoints/`, `files/`, `research/`. It never copies `config.json`, settings, logs, `session-store.db`, MCP or OAuth files, `session.db*`, locks,
+  holds, dot files or symlinks. Layout: `<archive>/<account id>/copilot/session-state/<id>/...`.

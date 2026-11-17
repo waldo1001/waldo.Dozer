@@ -160,6 +160,14 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       return r ? toSummary(r) : undefined
     },
 
+    /** Slice 80a (B2.3): the session that owns a Copilot session id; the Claunes session first, then an indexed `copilot-<id>` row. */
+    findByCopilotSession(copilotSessionId: string): SessionSummary | undefined {
+      const r = db
+        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE copilot_session_id = ? ORDER BY CASE origin WHEN 'claunes' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
+        .get(copilotSessionId) as SessionRow | undefined
+      return r ? toSummary(r) : undefined
+    },
+
     list(filter: { profileId?: string; status?: SessionStatus } = {}): SessionSummary[] {
       const where: string[] = []
       const params: string[] = []
@@ -359,6 +367,7 @@ export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
   upsert: (...a) => makeSessionsRepo(getDb()).upsert(...a),
   get: (...a) => makeSessionsRepo(getDb()).get(...a),
   findByCodexThread: (...a) => makeSessionsRepo(getDb()).findByCodexThread(...a),
+  findByCopilotSession: (...a) => makeSessionsRepo(getDb()).findByCopilotSession(...a),
   list: (...a) => makeSessionsRepo(getDb()).list(...a),
   reparent: (...a) => makeSessionsRepo(getDb()).reparent(...a),
   setStatus: (...a) => makeSessionsRepo(getDb()).setStatus(...a),

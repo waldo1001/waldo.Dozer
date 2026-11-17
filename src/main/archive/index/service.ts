@@ -7,6 +7,8 @@ import { attributionFor } from '../copy/attribution'
 import type { Manifest, ManifestEntry } from '../copy/manifest'
 import type { ArchiveCopiedEvent } from '../copy/service'
 import { rolloutThreadId } from './codexRollout'
+import { EVENTS_FILE } from './copilotEvents'
+import { SESSION_DIR } from '../copy/copilotLayout'
 import { indexFile, resetIndex, sessionIdFor, type IndexOptions } from './indexer'
 
 export interface ArchiveStatus {
@@ -55,6 +57,9 @@ interface Located {
   /** Slice 77a: set for a copy of a Codex home (`<account>/codex/...`); the thread of a rollout or of a picture folder. */
   codex?: true
   codexThreadId?: string
+  /** Slice 80a: set for a copy of a Copilot home (`<account>/copilot/session-state/<id>/...`); the session id of the folder. */
+  copilot?: true
+  copilotSessionId?: string
 }
 
 const CODEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -71,12 +76,20 @@ function locateCodex(parts: string[]): Located | undefined {
   return { profileId: parts[0]!, main, sessionId: threadId ? `codex-${threadId}` : `codex-file-${name}`, codex: true, ...(threadId ? { codexThreadId: threadId } : {}) }
 }
 
+/** Slice 80a (B2.1): `<account>/copilot/session-state/<id>/<name>`; `events[.v<n>].jsonl[.gz]` directly in the folder is the main file, every other file of the folder is located (it belongs to the session) and not indexed. */
+function locateCopilot(parts: string[]): Located | undefined {
+  if (parts.length < 5 || parts[2] !== 'session-state' || !SESSION_DIR.test(parts[3]!)) return undefined
+  const id = parts[3]!
+  return { profileId: parts[0]!, main: parts.length === 5 && EVENTS_FILE.test(parts[4]!), sessionId: `copilot-${id}`, copilot: true, copilotSessionId: id }
+}
+
 /** Where an archive copy lives tells which profile it belongs to (decision 19: it stays searchable after the profile is gone). */
 export function locate(archiveRoot: string, archivePath: string): Located | undefined {
   const rel = relative(archiveRoot, archivePath)
   if (rel === '' || rel.startsWith('..')) return undefined
   const parts = rel.split(sep)
   if (parts[1] === 'codex') return locateCodex(parts)
+  if (parts[1] === 'copilot') return locateCopilot(parts)
   if (parts.length < 4 || parts[1] !== 'projects') return undefined
   const main = parts.length === 4 && /\.jsonl(\.gz)?$/.test(parts[3]!)
   // Sub-agent and tool-result files belong to the session folder they sit in.
@@ -143,7 +156,12 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
             if (!where) continue
             const key = `${sourcePath}\0${entry.version}`
             // Slice 77a: a copy of a thread Claunes started is filed under that Claunes session, any other under `codex-<thread id>`.
-            const sessionId = where.codexThreadId ? (makeSessionsRepo(cdb).findByCodexThread(where.codexThreadId)?.id ?? where.sessionId) : where.sessionId
+            // Slice 80a: the same for a Copilot session folder (`copilot-<id>` when Claunes has no session for it).
+            const sessionId = where.codexThreadId
+              ? (makeSessionsRepo(cdb).findByCodexThread(where.codexThreadId)?.id ?? where.sessionId)
+              : where.copilotSessionId
+                ? (makeSessionsRepo(cdb).findByCopilotSession(where.copilotSessionId)?.id ?? where.sessionId)
+                : where.sessionId
             const sig = signature(entry, where.profileId, sessionId)
             if (mirrored.get(key) === sig) continue
             repo.upsert({
@@ -183,7 +201,7 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
         await indexFile(
           options.db(),
           {
-            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId, accountId: where.profileId, ...(where.codex ? { layout: 'codex' as const } : {}),
+            archivePath: entry.archivePath, sourcePath, version: entry.version, profileId: where.profileId, accountId: where.profileId, ...(where.codex ? { layout: 'codex' as const } : where.copilot ? { layout: 'copilot' as const } : {}),
             attribution: attributionFor(where.profileId, entry.sourceMtime, manifest!.createdAt, options.accountIds ? new Set(options.accountIds()) : undefined), size: entry.bytesCopied, sourceMtime: entry.sourceMtime
           },
           { ...options.index, shouldStop: () => stopped }
