@@ -48,7 +48,7 @@ export function splitNotice(text: string): { title: string; outcome: string } | 
 }
 
 /** B15: the info notice of a parent that cannot take the message. `interrupted` reads stopped, `error` failed, an unstarted session done. */
-export function renderNotSent(childTitle: string, outcome: string, parentStatus: SessionStatus, started: boolean, provider: 'Claude' | 'Codex' = 'Claude'): string {
+export function renderNotSent(childTitle: string, outcome: string, parentStatus: SessionStatus, started: boolean, provider: 'Claude' | 'Codex' | 'Copilot' = 'Claude'): string {
   const word = !started ? 'done' : parentStatus === 'interrupted' ? 'stopped' : parentStatus === 'error' ? 'failed' : 'done'
   return `Nested session "${childTitle}" ${outcome}. Not sent to ${provider}: this session is ${word}.`
 }

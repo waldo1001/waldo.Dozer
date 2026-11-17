@@ -5,13 +5,15 @@ import { stopCopilotClient } from '../../copilot/client'
 import type { CopilotAccountClient } from '../../copilot/connection'
 import { log } from '../../platform/log'
 import { copilotAnswer, copilotPolicy, isInside, outsidePaths, unhandledText } from './approvals'
+import { linkInstruction } from '../codex/linkTools'
 import { historyEvents } from './history'
 import type { CopilotHost } from './host'
+import { copilotLinkTools, LINK_TOOLS_OFF_NOTICE, type CopilotLinks } from './linkTools'
 import { agentModeFor, type CopilotRunMode } from './modes'
 import { copilotConnectorViews, copilotContextView, creditsOf, usageInfoOf, withTools, type CopilotContextInfo } from './panel'
 import type { CopilotSetup } from './setup'
 import { builtinNames, builtinRefusedText, copilotSkillRows, isDangerousCommand, looseSlashName, needsWindowText, oauthHintText, SKILLS_AFTER_FIRST_MESSAGE_COPILOT, slashOf } from './skills'
-import { translateCopilotEvent, type CopilotEvent } from './translate'
+import { LINK_RESULT_CUT, LINK_TOOL_USE, translateCopilotEvent, type CopilotEvent } from './translate'
 import { COPILOT_QUOTA_MIN_INTERVAL_MS, copilotWindows, isUnlimitedQuota } from './usage'
 
 /**
@@ -36,6 +38,11 @@ export interface CopilotRunnerDeps {
   setup?: () => CopilotSetup
   /** Slice 81a (B2.1): the plan windows of a quota check of the running session; the manager feeds the usage meter with them (decision 800). */
   onUsage?: (windows: UsageWindow[]) => void
+  /**
+   * Slice 83a (B2.1): the link tools of this session (`read_session`, `wait_for_session` and, with `nest`, `start_session`). Optional so a runner
+   * without a manager (tests) runs without tools and without the instruction sentence.
+   */
+  links?: CopilotLinks
 }
 
 export interface CopilotRunner {
@@ -111,6 +118,9 @@ function withCap<T>(promise: Promise<T>, ms: number): Promise<T | 'cap'> {
   return Promise.race([promise, capped]).finally(() => clearTimeout(timer))
 }
 
+/** Slice 83a (B2.5): a JSON-RPC error answer (vscode-jsonrpc `ResponseError`, not exported by the SDK) carries a numeric `code`; a connection error does not. */
+const isRpcError = (error: unknown): boolean => typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'number'
+
 const cutText = (text: string, limit: number): string => (text.length > limit ? `${text.slice(0, limit)}\n… (cut)` : text)
 
 export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
@@ -151,6 +161,12 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   let invoking = false
   let startedByRuntime = false
   let slashMessages = 0
+  /** Slice 83a (B2.4, P13): ends the link calls in flight; aborted and replaced by Stop, close and the end of the runtime. */
+  let callAbort = new AbortController()
+  /** Slice 83a (B2.5, P4): the session got the notice that its link tools are off (once per runner). */
+  let linksOffNoticed = false
+  /** Slice 83a (B2.7): the `toolCallId`s of the link calls shown in the chat; their results are cut short. */
+  const linkCalls = new Set<string>()
 
   /** What is open in the chat: text and reasoning that streamed without a completed message, tool uses without a result. */
   const openText = new Map<string, { type: 'text' | 'thinking'; text: string }>()
@@ -398,12 +414,18 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
    * B3.1, P18: the setup first, then the runner's own fields, so a setup can never replace a handler; `enableConfigDiscovery: false` is sent
    * explicitly on create and on resume, and `trustWorkingDirectory` never (a cloned repo's `.mcp.json` and hooks stay unloaded).
    */
-  function sessionConfig(setup: CopilotSetup): SessionConfig {
+  function sessionConfig(setup: CopilotSetup, withLinks: boolean): SessionConfig {
     const summary = host.summary()
     const fromSetup: Record<string, unknown> = { ...setup.session }
     delete fromSetup['trustWorkingDirectory']
+    const links = withLinks ? deps.links : undefined
+    // Slice 83a (B2.2, P1, P3): the tools, and the instruction appended after the shared instructions of the setup (slice 82b), never replacing them.
+    const instruction = links ? linkInstruction({ nest: links.nest }) : null
+    const base = setup.session.systemMessage?.content
     return {
       ...fromSetup,
+      ...(links ? { tools: copilotLinkTools(links, () => callAbort.signal) } : {}),
+      ...(instruction !== null ? { systemMessage: { mode: 'append', content: base ? `${base}\n\n${instruction}` : instruction } } : {}),
       workingDirectory: deps.folder,
       streaming: true,
       ...(summary.model ? { model: summary.model } : {}),
@@ -436,11 +458,20 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     const opened = deps.open(account)
     client = opened
     let created: Session
+    let toolsOff = false
     try {
       await opened.start()
-      const config = sessionConfig(setup)
       const stored = host.summary().copilotSessionId
-      created = stored ? await opened.resumeSession(stored, config as never) : await opened.createSession(config)
+      const open = (config: SessionConfig): Promise<Session> => (stored ? opened.resumeSession(stored, config as never) : opened.createSession(config))
+      try {
+        created = await open(sessionConfig(setup, true))
+      } catch (error) {
+        // Slice 83a (B2.5, P4): a JSON-RPC error answer to the call with the tools: once more without them, on the same client. Any other error is thrown.
+        if (!deps.links || !isRpcError(error)) throw error
+        log('warn', 'copilot', 'the link tools were refused', { sessionId: host.summary().id, error: messageOf(error) })
+        created = await open(sessionConfig(setup, false))
+        toolsOff = true
+      }
     } catch (error) {
       await dropClient()
       throw error
@@ -457,6 +488,10 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     }) as never)
     if (summary.copilotSessionId !== created.sessionId) host.update({ copilotSessionId: created.sessionId }) // stored before the first send
     for (const notice of setup.notices) host.notice(notice.level, notice.text) // B3.2: once per client start, after the session exists
+    if (toolsOff && !linksOffNoticed) {
+      linksOffNoticed = true
+      host.notice('warn', LINK_TOOLS_OFF_NOTICE) // slice 83a (B2.5): at most once per runner
+    }
     checkQuota() // slice 81a (B2.3): once for a new SDK session
     return created
   }
@@ -529,6 +564,24 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     host.notice('error', `Copilot: ${first300(message)}`)
   }
 
+  /** Slice 83a (B2.7): a link call's result stays at 2,000 characters (the read itself is long); every other tool result is as translated. */
+  function cutLinkResult(chat: ChatEvent): ChatEvent {
+    if (chat.type === 'assistant_message') {
+      for (const block of chat.blocks) if (block.type === 'tool_use' && block.name === LINK_TOOL_USE) linkCalls.add(block.id)
+    } else if (chat.type === 'tool_result' && linkCalls.has(chat.toolUseId)) {
+      linkCalls.delete(chat.toolUseId)
+      return chat.content.length > LINK_RESULT_CUT ? { ...chat, content: chat.content.slice(0, LINK_RESULT_CUT) } : chat
+    }
+    return chat
+  }
+
+  /** Slice 83a (B2.4): the link calls in flight end; a call that comes later gets a fresh signal. */
+  function abortCalls(): void {
+    const ended = callAbort
+    callAbort = new AbortController()
+    ended.abort()
+  }
+
   function onEvent(event: CopilotEvent): void {
     if (invoking && event.type === 'user.message') startedByRuntime = true // slice 82b (B4.5)
     readUsageEvent(event) // slice 81a (B3.6): before `translateCopilotEvent`, which drops these types
@@ -546,7 +599,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       case 'tool.execution_partial_result':
         return // deprecated by the SDK: a merged snapshot of what `tool.shell_output` already sent piece by piece (P1)
       default:
-        for (const chat of translateCopilotEvent(event, { model: host.summary().model ?? null, now })) emit(chat)
+        for (const chat of translateCopilotEvent(event, { model: host.summary().model ?? null, now })) emit(cutLinkResult(chat))
     }
   }
 
@@ -558,6 +611,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     busy = false
     epoch += 1
     cancelCards()
+    abortCalls()
     closeOpen()
     abortsPending = 0
     const c = client
@@ -765,6 +819,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     stops += 1
     epoch += 1
     cancelCards()
+    abortCalls() // slice 83a (B2.4): a running wait ends with `Wait cancelled.`
     const s = session
     const wasBusy = busy
     busy = false
@@ -871,6 +926,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       stops += 1
       epoch += 1
       cancelCards()
+      abortCalls() // slice 83a (B2.4)
       const s = session
       const wasBusy = busy
       busy = false

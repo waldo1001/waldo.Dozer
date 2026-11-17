@@ -80,6 +80,7 @@ import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/n
 import type { LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
 import { codexModeWords, type CodexLinks } from './codex/linkTools'
+import { copilotModeWords } from './copilot/linkTools'
 import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
 import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
@@ -1307,19 +1308,23 @@ export class SessionManager {
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
     const codexParent = this.isCodexLive(parent)
+    // Slice 83a (B3.1, P9): a Copilot parent gets a Copilot card that names its Copilot mode; its child is a Copilot session (decision 581).
+    const copilotParent = this.isCopilotLive(parent)
     const asking = this.broker.ask(
       parentId,
-      codexParent ? 'CodexStartSession' : NEST_TOOL,
+      codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL,
       { title: input.title, prompt: input.prompt },
       {
         signal: signal ?? new AbortController().signal,
         decisionReason: codexParent
           ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
-          : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+          : copilotParent
+            ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
+            : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
       }
     )
     // `ask` registers the card before it returns: it is the newest of this session. The raw answer `answer()` keeps for a Codex card is dropped once the call settles.
-    const requestId = codexParent ? this.broker.pending(parentId).at(-1)?.id : undefined
+    const requestId = codexParent || copilotParent ? this.broker.pending(parentId).at(-1)?.id : undefined
     let answer: Awaited<typeof asking>
     try {
       answer = await asking
@@ -1340,6 +1345,8 @@ export class SessionManager {
           accountId: p.accountId ?? undefined,
           permissionMode: p.permissionMode,
           ...(codexParent ? { codexMode: p.codexMode ?? 'workspace', effort: p.effort ?? null } : {}),
+          // Slice 83a (B3.2, P10): a Copilot child takes the parent's Copilot mode, model and effort, on the same profile, account and folder.
+          ...(copilotParent ? { copilotMode: p.copilotMode ?? 'ask', effort: p.effort ?? null } : {}),
           firstMessage: `${nestedHeader(from)}\n${prompt}`
         },
         { title, parentSessionId: parentId, model: p.model, from }
@@ -1390,7 +1397,7 @@ export class SessionManager {
       const { started } = parent.summary
       if (status === 'working' || status === 'waiting' || (status === 'idle' && parent.handingOver)) parent.pendingNotices.push(text)
       else if (status === 'idle' && started !== false) void this.sendNotice(parent, text)
-      else this.notice(parent, 'info', renderNotSent(child.summary.title, outcome, status, started !== false, this.isCodexLive(parent) ? 'Codex' : 'Claude'))
+      else this.notice(parent, 'info', renderNotSent(child.summary.title, outcome, status, started !== false, this.providerWord(parent.summary)))
     } catch (error) {
       log('warn', 'sessions', 'telling the parent about a nested session failed', { sessionId: child.summary.id, error: String(error) })
     }
@@ -1409,6 +1416,15 @@ export class SessionManager {
         if (!stillIdle()) return void parent.pendingNotices.unshift(text)
         this.beginTurn(parent, text, null, from, codexBuilt.files)
         await this.sendToCodex(parent, codexBuilt.input)
+        return
+      }
+      if (this.isCopilotLive(parent)) {
+        // Slice 83a (B3.3, P11): a Copilot parent takes the notice through its own send path: no Claude process, the runner starts the turn.
+        await this.copilotHistory(parent) // as `send` does: a reopened parent shows its earlier conversation before the notice turn
+        const copilotBuilt = await this.buildCopilotSend(parent, text, [], false)
+        if (!stillIdle()) return void parent.pendingNotices.unshift(text)
+        this.beginTurn(parent, text, null, from, copilotBuilt.files)
+        await this.sendToCopilot(parent, copilotBuilt.prompt, copilotBuilt.attachments)
         return
       }
       const built = await buildUserMessage(parent.summary.id, text, [])
@@ -1431,7 +1447,7 @@ export class SessionManager {
   private noticeNotSent(parent: LiveSession, text: string): void {
     const parts = splitNotice(text)
     if (!parts) return
-    this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false, this.isCodexLive(parent) ? 'Codex' : 'Claude'))
+    this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false, this.providerWord(parent.summary)))
   }
 
   /** B17: after a transition of `live`: an idle parent sends the first pending notice; one that is done, stopped or failed turns them all into log lines. */
@@ -1852,8 +1868,8 @@ export class SessionManager {
       for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
         if (!isNew || target.accountId === live.summary.accountId) continue
         const label = (target.accountId ? this.deps.getAccount(target.accountId)?.label : undefined) ?? 'another account'
-        // Slice 78a (B1.3, decisions 640, 820): the notice names the provider of what is read.
-        this.notice(live, 'info', `This session can now read "${target.title}" on ${label} (${this.isCodexSummary(target) ? 'Codex' : 'Claude'}). What it reads goes to this session's subscription.`)
+        // Slice 78a (B1.3, decisions 640, 820), slice 83a (B1.3): the notice names the provider of what is read.
+        this.notice(live, 'info', `This session can now read "${target.title}" on ${label} (${this.providerWord(target)}). What it reads goes to this session's subscription.`)
       }
     } catch (error) {
       log('warn', 'sessions', 'recording session links failed', { sessionId: live.summary.id, error: String(error) })
@@ -1866,22 +1882,26 @@ export class SessionManager {
    */
   linkSubject(id: SessionId): LinkSubject | undefined {
     const open = this.sessions.get(id)
-    // Slice 78a (P-m): a Codex session that is not open is read from its stored row: it is not loaded into memory and no process of its own starts.
-    const stored = open ? undefined : this.storedCodex(id)
+    // Slice 78a (P-m), slice 83a (B1.4, P7): a Codex or Copilot session that is not open is read from its stored row: it is not loaded into memory and no process of its own starts.
+    const stored = open ? undefined : (this.storedCodex(id) ?? this.storedCopilot(id))
     const live = open ?? (stored ? undefined : this.rehydrate(id))
     if (!live && !stored) return undefined
-    if (live && this.isCopilotLive(live)) return undefined // slice 74a (B9.3): links to Copilot sessions come with a later spec
-    const codex = stored !== undefined || (live !== undefined && this.isCodexLive(live)) // slice 78a (B1.1, decision 640): a Codex session is read like any other, and says so
     const summary = { ...(live ? live.summary : (stored as SessionSummary)) }
+    const provider = this.providerWord(summary).toLowerCase() as 'claude' | 'codex' | 'copilot' // decision 640: a Codex or Copilot session is read like any other, and says so
     const label = (summary.accountId ? this.deps.getAccount(summary.accountId)?.label : undefined) ?? 'another account'
     return {
       summary,
       accountLabel: label,
       pending: live ? this.broker.pending(id) : [],
-      runningSubagents: codex || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
+      runningSubagents: provider !== 'claude' || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
       continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null,
-      provider: codex ? 'codex' : 'claude'
+      provider
     }
+  }
+
+  /** Slice 83a (B1.3): the word for the agent of a session in notices and reads: Copilot first, then Codex, else Claude. */
+  private providerWord(summary: SessionSummary): 'Claude' | 'Codex' | 'Copilot' {
+    return this.isCopilotSummary(summary) ? 'Copilot' : this.isCodexSummary(summary) ? 'Codex' : 'Claude'
   }
 
   /** The stored row of a Claunes session of a Codex account (not open in memory), else undefined. */
@@ -1897,6 +1917,13 @@ export class SessionManager {
    * it is not rehydrated and no lasting process starts. A read that fails is one warning notice, never a throw.
    */
   async linkEvents(id: SessionId): Promise<ChatEvent[]> {
+    const open = this.sessions.get(id)
+    if (open && this.isCopilotLive(open) && open.copilotHistoryPending) {
+      // Slice 83a (B1.5, decision 848): an open Copilot session whose earlier conversation is not in memory yet is read from its files, never through its runtime.
+      return [...(await this.copilotLinkReplay(open.summary)), ...open.events]
+    }
+    const storedCopilot = this.storedCopilot(id)
+    if (storedCopilot) return this.copilotLinkReplay(storedCopilot)
     const stored = this.storedCodex(id)
     if (!stored) return this.loadEvents(id)
     if (!stored.codexThreadId) return []
@@ -1905,6 +1932,24 @@ export class SessionManager {
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 300).replace(/\.+$/, '')
       return [{ type: 'notice', level: 'warning', text: `Codex could not load this session: ${message}.`, at: this.now().toISOString() }]
+    }
+  }
+
+  /** The stored row of a Claunes session of a Copilot account (not open in memory), else undefined. */
+  private storedCopilot(id: SessionId): SessionSummary | undefined {
+    if (this.sessions.has(id)) return undefined
+    const stored = this.deps.repository.get(id)
+    return stored && stored.origin === 'claunes' && this.isCopilotSummary(stored) ? stored : undefined
+  }
+
+  /** Slice 83a (B1.5): the conversation of a Copilot session for a link read: `copilotArchiveReplay` (files only); a failure is one warning notice. */
+  private async copilotLinkReplay(summary: SessionSummary): Promise<ChatEvent[]> {
+    if (!summary.copilotSessionId) return []
+    try {
+      return await this.copilotArchiveReplay(summary)
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 300).replace(/\.+$/, '')
+      return [{ type: 'notice', level: 'warning', text: `Copilot could not load this session: ${message}.`, at: this.now().toISOString() }]
     }
   }
 
@@ -2127,12 +2172,6 @@ export class SessionManager {
     return this.isCopilotSummary(live.summary)
   }
 
-  /** Slice 74a (B9.3): used by the session links to refuse a Copilot session as a link target. */
-  isCopilotSession(id: SessionId): boolean {
-    const summary = this.sessions.get(id)?.summary ?? this.deps.repository.get(id) // never rehydrates: a link check must not load a session (slice 78a, P-m)
-    return summary ? this.isCopilotSummary(summary) : false
-  }
-
   private codexModels: CodexModels | undefined
 
   /** Slice 68b (B7.1, B7.2, P8): the model list of a Codex account. Never throws; without a Codex connector it is the fallback. */
@@ -2344,7 +2383,8 @@ export class SessionManager {
       run: () => copilotRunMode(live.summary, chat),
       now: () => this.now(),
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
-      onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)) // slice 81a (B4.1)
+      onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
+      links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
     return live.copilot
   }

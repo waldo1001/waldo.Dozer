@@ -6,7 +6,6 @@ import { openDatabase } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration012 } from '../src/main/db/migrations/012_copilot_session'
 import { makeSessionsRepo } from '../src/main/db/repositories'
-import { LinkService } from '../src/main/sessionLinks/service'
 import type { HandoverDeps } from '../src/main/sessions/manager'
 import { parseCopilotMode, parseNewSessionRequest } from '../src/main/sessions/validate'
 import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
@@ -339,32 +338,10 @@ describe('B9: what a Copilot session does not do yet', () => {
     expect(locates).toEqual([])
   })
 
-  it('isCopilotSession reads a stored row without opening the session', () => {
-    const h = copilotHarness()
-    h.repository.upsert({ ...baseSummary({ id: 'stored-k', accountId: 'k1', origin: 'claunes' }) })
-    expect(h.manager.isCopilotSession('stored-k')).toBe(true)
-    expect(h.manager.isCopilotSession('nobody')).toBe(false)
-    expect((h.manager as unknown as { sessions: Map<string, unknown> }).sessions.has('stored-k')).toBe(false)
-  })
-
-  it('no link subject, and the link service refuses with the Copilot text', async () => {
+  it('linkSubject of a started Copilot session is defined, with provider copilot and no running subagents (slice 83a, B1.4)', async () => {
     const h = copilotHarness()
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p' })
-    expect(h.manager.linkSubject(started.id)).toBeUndefined()
-    expect(h.manager.isCopilotSession(started.id)).toBe(true)
-    const link = `claunes://session/${started.id}`
-    const service = new LinkService({
-      grants: { has: () => true } as never,
-      subject: () => undefined,
-      isCopilotSession: (id: string) => id === started.id,
-      chain: (id: string) => [id],
-      loadEvents: async () => [],
-      readerBusy: () => true,
-      now: () => 0,
-      sleep: async () => undefined
-    } as never)
-    expect(await service.read('reader', { link })).toEqual({ text: 'Links to Copilot sessions come with a later update.', isError: true })
-    expect(await service.wait('reader', { link })).toEqual({ text: 'Links to Copilot sessions come with a later update.', isError: true })
+    expect(h.manager.linkSubject(started.id)).toMatchObject({ provider: 'copilot', runningSubagents: 0, accountLabel: 'Test-Copilot' })
   })
 })
 

@@ -256,6 +256,7 @@ wait for the import line to disappear, open Archive and search. There is no clea
   word of it, open it, export it, resume it.
 - Copilot setup (slice 82b): Copilot sessions get your MCP servers, the shared CLAUDE.md and your skills; built-in `/` commands never run. Details in the GitHub Copilot section below.
 - Copilot `/` menu (slice 82c): in a Copilot session, typing `/` lists `Your skills`, `Project skills` and `Copilot skills`; a pick inserts `/name `. A Copilot chat has no menu; Claude menus are unchanged.
+- Copilot links and nested sessions (slice 83a, main process; the start card comes with 83b): a Claude, Codex or Copilot session reads and waits for a Copilot session through its link (`Copilot:` lines, `(Copilot)` in the cross-account notice, a closed one from its files), and a Copilot session gets `read_session` and `wait_for_session` as SDK tools and `start_session` for a nested Copilot session. Not verified live: waldo's M1 is the first real call.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known

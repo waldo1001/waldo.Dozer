@@ -65,3 +65,26 @@ describe('translateCopilotEvent (B7)', () => {
     expect(run('tool.execution_start', 'text')).toEqual([])
   })
 })
+
+describe('the link tools of Claunes (slice 83a, B2.7)', () => {
+  it('read_session and wait_for_session become a ClaunesLink tool use with the link cut to 300 characters', () => {
+    expect(run('tool.execution_start', { toolCallId: 't1', toolName: 'read_session', arguments: { link: 'claunes://session/a', before: 3 } })[0]).toMatchObject({
+      messageId: 'tool:t1',
+      blocks: [{ type: 'tool_use', id: 't1', name: 'ClaunesLink', input: { tool: 'read_session', link: 'claunes://session/a' } }]
+    })
+    const long = `claunes://session/${'a'.repeat(400)}`
+    const out = run('tool.execution_start', { toolCallId: 't2', toolName: 'wait_for_session', arguments: { link: long } })[0] as unknown as { blocks: Array<{ input: { link: string } }> }
+    expect(out.blocks[0]!.input.link).toHaveLength(300)
+  })
+
+  it('start_session shows its title and never the prompt', () => {
+    const out = run('tool.execution_start', { toolCallId: 't3', toolName: 'start_session', arguments: { title: 'fix tests', prompt: 'run them' } })[0]
+    expect(out).toMatchObject({ blocks: [{ type: 'tool_use', id: 't3', name: 'ClaunesLink', input: { tool: 'start_session', title: 'fix tests' } }] })
+    expect(JSON.stringify(out)).not.toContain('run them')
+  })
+
+  it('an MCP tool or a shell that happens to carry the name is not a link tool', () => {
+    expect(run('tool.execution_start', { toolCallId: 't4', toolName: 'read_session', mcpServerName: 'fx', mcpToolName: 'read_session', arguments: {} })[0]).toMatchObject({ blocks: [{ name: 'CopilotMcpCall' }] })
+    expect(run('tool.execution_start', { toolCallId: 't5', toolName: 'view', arguments: { path: '/p' } })[0]).toMatchObject({ blocks: [{ name: 'view' }] })
+  })
+})

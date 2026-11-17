@@ -189,3 +189,16 @@ describe('agentModeFor (B3.1)', () => {
     expect(agentModeFor('chat')).toBe('interactive')
   })
 })
+
+describe('custom-tool requests of Claunes\' link tools (slice 83a, B2.6, P2)', () => {
+  it('a link tool is allowed in every mode, any other custom tool is denied with the unhandled text', () => {
+    for (const name of ['read_session', 'wait_for_session', 'start_session']) {
+      expect(policies(() => ({ kind: 'custom-tool', toolName: name }))).toEqual(['allow', 'allow', 'allow', 'allow', 'allow'])
+    }
+    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
+  })
+
+  it('a link tool whose request managed policy wants a person to answer is a card', () => {
+    expect(policies(() => ({ kind: 'custom-tool', toolName: 'read_session', managedApprovalRequired: true }))).toEqual(MODES.map(() => 'card'))
+  })
+})

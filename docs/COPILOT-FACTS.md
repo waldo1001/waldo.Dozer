@@ -644,3 +644,32 @@ Read in `node_modules/@github/copilot-sdk/dist` (the paths below are under it); 
   files ask the permission handler, whether project `CLAUDE.md`, `AGENTS.md`, skills, hooks and `.mcp.json` load headless: C-1 to C-9 of 82a. 82b is safe
   for each outcome: a `user.message` during an invoke means the runtime started the turn (nothing more is sent), a built-in name is refused before it is sent,
   reads inside the skill roots never show a card.
+
+## Custom tools (SDK 1.0.34, npm types)
+
+[npm, not verified live] Read in `node_modules/@github/copilot-sdk/dist` (slice 83a, 2026-11-17); no call of a custom tool was ever seen from a runtime.
+waldo's M1 of slice 83 is the first live call.
+
+- `SessionConfigBase.tools?: Tool[]`: "Tools without a handler are declaration-only"; `ResumeSessionConfig extends SessionConfigBase`, so `resumeSession`
+  takes `tools` too (`types.d.ts:2494-2498`, `:3167`). Claunes sends the same tools on create and on resume.
+- `Tool { name, title?, description?, parameters?: ZodSchema | Record<string, unknown> (raw JSON schema), handler?, overridesBuiltInTool?, skipPermission?,
+  defer?: 'auto' | 'never' }` (`types.d.ts:677-760`). Claunes builds plain objects with a JSON schema, `skipPermission: true`, no `defer`.
+- `ToolHandler(args, invocation)`; `ToolInvocation { sessionId, toolCallId, toolName, arguments, signal?: AbortSignal }`; the signal is "Aborted when the
+  runtime completes this request or the session disconnects" (`types.d.ts:613-651`). Claunes ends a call on this signal and on its own (Stop, close, end of runtime).
+- The handler's result is a `string` or `ToolResultObject { textResultForLlm, resultType: 'success' | 'failure' | 'rejected' | 'denied' | 'timeout', error? }`;
+  a thrown handler is answered as an error (`types.d.ts:544-564`; `session.js:1192-1285`). Claunes answers `success` or `failure` and never throws.
+- The SDK registers the handlers per session (`registerTools`: create `client.js:1688`, resume `:2063`) and runs the matching one on the broadcast event
+  `external_tool.requested { requestId, toolCallId, toolName, arguments }`, answering with `session.rpc.tools.handlePendingToolCall` (`session.js:1065-1086`,
+  `:1432-1456`). Claunes never handles that event itself.
+- A runtime permission request `{ kind: 'custom-tool', toolName, toolDescription, args?, skipPermission?, toolCallId? }` exists; `skipPermission` "When
+  true, the tool can execute without a permission prompt" (`generated/session-events.d.ts:12101-12126`, `types.d.ts:689-692`). Claunes also allows a
+  `custom-tool` request of its three link tools in every mode, and still refuses every other custom tool.
+- A name that clashes with a built-in tool makes the runtime return an error unless `overridesBuiltInTool` (`types.d.ts:684-688`); `read_session`,
+  `wait_for_session` and `start_session` appear nowhere in the runtime package.
+- `systemMessage: { mode?: 'append', content? }` appends after the SDK's own sections (`types.d.ts:1110-1116`, `:1155`). Claunes appends its link sentence after the
+  shared `CLAUDE.md` text of the setup (slice 82b), never instead of it.
+- A JSON-RPC error answer (`ResponseError`, numeric `code`) is imported from vscode-jsonrpc and not exported by the SDK (`session.js:2-6`): [inferred] a
+  rejection with a numeric `code` is such an answer. Claunes then repeats the create or resume once without `tools`.
+- Not verified live: whether a custom tool call shows as `tool.execution_start`/`tool.execution_complete` with the bare `toolName`; whether the runtime caps the
+  time of a custom tool (a wait is up to 10 minutes); whether a `defer: 'auto'` tool is found by the model; whether `skipPermission` keeps every `custom-tool`
+  request away.

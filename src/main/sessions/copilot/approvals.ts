@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { PermissionAnswer } from '../../../shared/contracts'
+import { LINK_TOOL_NAMES } from '../codex/linkTools'
 import type { CopilotRunMode } from './modes'
 
 /**
@@ -110,6 +111,9 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
       return 'card'
     case 'memory':
       return 'allow' // decision 711 keeps memory on
+    case 'custom-tool':
+      // Slice 83a (B2.6, P2): Claunes' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
+      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) ? 'allow' : { deny: unhandledText(kind) }
     default:
       return { deny: unhandledText(kind) }
   }

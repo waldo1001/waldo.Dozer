@@ -114,7 +114,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(claunesHome(env), 'fake-copilot', `${account.id}.json`)
@@ -158,6 +158,29 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     })
   const call = <T>(name: string, request: unknown): Promise<T> => Promise.resolve((config[name] as (r: unknown, i: unknown) => T)(request, { sessionId }))
 
+  const toolNames = (cfg: Record<string, unknown>): string[] => (Array.isArray(cfg['tools']) ? cfg['tools'].flatMap((t) => (isRecord(t) && typeof t['name'] === 'string' ? [t['name']] : [])) : [])
+
+  /** Slice 83a (B5.2): one call of a tool of the config, with the start and complete events around it; the text it answered. */
+  async function callLinkTool(name: string, args: Record<string, unknown>, messageId: string): Promise<string> {
+    const tools = Array.isArray(config['tools']) ? config['tools'].filter(isRecord) : []
+    const tool = tools.find((t) => t['name'] === name)
+    const toolCallId = `fake-link-${messageId}-${name}`
+    emit('tool.execution_start', { toolCallId, toolName: name, arguments: args })
+    let text: string
+    let success = true
+    try {
+      if (!tool || typeof tool['handler'] !== 'function') throw new Error(`No tool ${name}`)
+      const result = (await (tool['handler'] as (a: unknown, i: unknown) => Promise<{ textResultForLlm: string; resultType: string }>)(args, { sessionId, toolCallId, toolName: name, arguments: args })) as { textResultForLlm: string; resultType: string }
+      text = result.textResultForLlm
+      success = result.resultType === 'success'
+    } catch (error) {
+      text = error instanceof Error ? error.message : String(error)
+      success = false
+    }
+    emit('tool.execution_complete', { toolCallId, success, result: { content: text } })
+    return text
+  }
+
   async function turn(prompt: string, steered: boolean): Promise<void> {
     const text = `Fake Copilot reply to: ${prompt.slice(0, 60)}`
     const id = `fake-m${++counter}`
@@ -192,8 +215,14 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
       }
       if (!aborted) emit('tool.execution_complete', { toolCallId: 'fake-count', success: true, result: { content: 'one\ntwo\nthree\n' } })
     }
+    // Slice 83a (B5.2): the link tools of the config, called as the SDK calls a handler; the events are those the runtime is expected to send.
+    let tool: string | null = null
+    if (prompt.includes('list-tools') && !aborted) tool = toolNames(config).join(', ') || 'none'
+    const readAt = prompt.indexOf('call-read ')
+    if (readAt >= 0 && !aborted) tool = await callLinkTool('read_session', { link: prompt.slice(readAt + 'call-read '.length).trim().split(/\s+/)[0] ?? '' }, id)
+    if (prompt.includes('call-start') && !aborted) tool = await callLinkTool('start_session', { title: 'Fake nested', prompt: 'Say hello' }, id)
     if (aborted) return
-    const reply = refused === null ? text : `${text} (refused: ${refused})`
+    const reply = `${refused === null ? text : `${text} (refused: ${refused})`}${tool !== null ? ` (tool: ${tool.slice(0, 200)})` : ''}`
     emit('assistant.message_delta', { messageId: id, deltaContent: reply })
     emit('assistant.message', { messageId: id, content: reply })
   }

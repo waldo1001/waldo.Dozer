@@ -47,6 +47,11 @@ export interface FakeSession {
   shell(text: string, toolCallId?: string): void
   getEvents(): Promise<FakeEvent[]>
   on(handler: FakeHandler): () => void
+  /**
+   * Slice 83a (B5.1): calls the handler of the `config.tools` entry with that name, as the SDK does for `external_tool.requested`, and resolves with
+   * its result. Rejects `No tool <name>` when the config has none.
+   */
+  callTool(name: string, args: unknown, signal?: AbortSignal): Promise<unknown>
 }
 
 export interface FakeCopilotSessions {
@@ -68,6 +73,8 @@ export interface FakeCopilotSessions {
   failResume(error: Error): void
   /** What `listModels()` answers (default: none). */
   models: unknown[]
+  /** Slice 83a (B5.1): the next `createSession` or `resumeSession` whose config has `tools` rejects with this error (once). */
+  rejectTools(error: Error): void
 }
 
 export function createFakeCopilotSessions(options: FakeSessionOptions = {}): FakeCopilotSessions {
@@ -75,6 +82,8 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
   const clientCalls: string[] = []
   let startError: Error | undefined
   let resumeError: Error | undefined
+  let toolsError: Error | undefined
+  let toolCalls = 0
   let counter = 0
   const history = new Map<string, FakeEvent[]>()
 
@@ -124,6 +133,12 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
       on: (handler) => {
         handlers.add(handler)
         return () => handlers.delete(handler)
+      },
+      callTool: async (name, args, signal) => {
+        const tools = (config['tools'] as Array<{ name: string; handler?: (args: unknown, invocation: unknown) => Promise<unknown> }> | undefined) ?? []
+        const tool = tools.find((t) => t.name === name)
+        if (!tool || !tool.handler) throw new Error(`No tool ${name}`)
+        return tool.handler(args, { sessionId: session.sessionId, toolCallId: `tc-tool-${++toolCalls}`, toolName: name, arguments: args, ...(signal ? { signal } : {}) })
       }
     }
     const record = (method: string, args: unknown[]): void => {
@@ -202,6 +217,14 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     return session
   }
 
+  const takeToolsError = (config: Record<string, unknown>): void => {
+    if (toolsError && config['tools'] !== undefined) {
+      const error = toolsError
+      toolsError = undefined
+      throw error
+    }
+  }
+
   const clientObject = {
     start: async (): Promise<void> => {
       clientCalls.push('start')
@@ -219,10 +242,12 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     getAuthStatus: async () => ({ isAuthenticated: true }),
     createSession: async (config: Record<string, unknown>): Promise<FakeSession> => {
       clientCalls.push('createSession')
+      takeToolsError(config)
       return makeSession(config)
     },
     resumeSession: async (id: string, config: Record<string, unknown>): Promise<FakeSession> => {
       clientCalls.push('resumeSession')
+      takeToolsError(config)
       if (resumeError) {
         const error = resumeError
         resumeError = undefined
@@ -263,6 +288,9 @@ export function createFakeCopilotSessions(options: FakeSessionOptions = {}): Fak
     history,
     failResume: (error) => {
       resumeError = error
+    },
+    rejectTools: (error) => {
+      toolsError = error
     },
     models: []
   }

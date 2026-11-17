@@ -8,6 +8,9 @@ import type { CopilotAccountClient } from '../src/main/copilot/connection'
 import type { CopilotHost } from '../src/main/sessions/copilot/host'
 import type { CopilotRunMode } from '../src/main/sessions/copilot/modes'
 import { createCopilotRunner } from '../src/main/sessions/copilot/runner'
+import { LINK_TOOLS_OFF_NOTICE, type CopilotLinks } from '../src/main/sessions/copilot/linkTools'
+import { linkInstruction } from '../src/main/sessions/codex/linkTools'
+import type { CopilotSetup } from '../src/main/sessions/copilot/setup'
 import { createDevFakeCopilot } from '../src/main/copilot/devFakeCopilot'
 import { createFakeCopilotSessions, type FakeCopilotSessions } from './fakes/fakeCopilotSessions'
 
@@ -48,7 +51,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function rig(init: { mode?: CopilotRunMode; model?: string | null; effort?: string | null; hold?: boolean; hostCards?: 'auto' | 'wait'; open?: (account: Account) => CopilotAccountClient } = {}): Rig {
+function rig(init: { mode?: CopilotRunMode; model?: string | null; effort?: string | null; hold?: boolean; hostCards?: 'auto' | 'wait'; open?: (account: Account) => CopilotAccountClient; links?: CopilotLinks; setup?: () => CopilotSetup } = {}): Rig {
   const fake = createFakeCopilotSessions({ hold: init.hold })
   const waiting: Array<(answer: PermissionAnswer) => void> = []
   const r = {
@@ -93,7 +96,7 @@ function rig(init: { mode?: CopilotRunMode; model?: string | null; effort?: stri
     },
     setTitle: (title) => r.titles.push(title)
   }
-  r.runner = createCopilotRunner({ host, account, open: init.open ?? fake.open, folder: r.folder, run: () => r.mode, now: () => new Date('2026-11-16T10:00:00.000Z') })
+  r.runner = createCopilotRunner({ host, account, open: init.open ?? fake.open, folder: r.folder, run: () => r.mode, now: () => new Date('2026-11-16T10:00:00.000Z'), ...(init.links ? { links: init.links } : {}), ...(init.setup ? { setup: init.setup } : {}) })
   return r
 }
 
@@ -458,5 +461,126 @@ describe('B13.2: the dev fake (CLAUNES_FAKE_COPILOT=1) drives the runner', () =>
     expect(r.results).toHaveLength(1) // the aborted idle ends nothing
     expect(r.events.filter((e) => e.type === 'turn_result')[1]).toMatchObject({ success: false, errors: ['Interrupted by the user'] }) // the line of the Stop
     await r.runner.close()
+  })
+})
+
+describe('slice 83a, B2: the link tools of the session', () => {
+  const links = (nest = true): CopilotLinks => ({ nest, call: async () => ({ text: 'T', isError: false }) })
+  const toolNames = (config: Record<string, unknown>): string[] => ((config['tools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
+
+  it('createSession gets the three tools and the instruction as appended system message; without links neither key; a resume carries the same tools', async () => {
+    const r = rig({ links: links(true) })
+    await r.runner.send('hi', [])
+    await until(() => r.results.length === 1, 'the turn')
+    const config = r.fake.sessions[0]!.config
+    expect(toolNames(config)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(config['systemMessage']).toEqual({ mode: 'append', content: linkInstruction({ nest: true }) })
+    expect(config['enableConfigDiscovery']).toBe(false)
+    expect(config).not.toHaveProperty('trustWorkingDirectory')
+
+    const plain = rig()
+    await plain.runner.send('hi', [])
+    await until(() => plain.results.length === 1, 'the plain turn')
+    expect(plain.fake.sessions[0]!.config).not.toHaveProperty('tools')
+    expect(plain.fake.sessions[0]!.config).not.toHaveProperty('systemMessage')
+
+    await r.runner.close()
+    await r.runner.send('again', []) // the stored id resumes
+    await until(() => r.results.length === 2, 'the resumed turn')
+    expect(r.fake.clientCalls).toContain('resumeSession')
+    const resumed = r.fake.sessions[1]!.config
+    expect(toolNames(resumed)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(resumed['enableConfigDiscovery']).toBe(false)
+  })
+
+  it('nest false gives two tools and the instruction without the start sentence', async () => {
+    const r = rig({ links: links(false) })
+    await r.runner.send('hi', [])
+    expect(toolNames(r.fake.sessions[0]!.config)).toEqual(['read_session', 'wait_for_session'])
+    expect((r.fake.sessions[0]!.config['systemMessage'] as { content: string }).content).toBe(linkInstruction({ nest: false }))
+  })
+
+  it('the instruction is appended after the setup system message, never replacing it', async () => {
+    const setup = (): CopilotSetup => ({ session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false, systemMessage: { mode: 'append', content: 'SHARED CLAUDE.md' } }, skillRoots: [], notices: [] })
+    const r = rig({ links: links(true), setup })
+    await r.runner.send('hi', [])
+    const content = (r.fake.sessions[0]!.config['systemMessage'] as { content: string }).content
+    expect(content.startsWith('SHARED CLAUDE.md')).toBe(true)
+    expect(content.endsWith(linkInstruction({ nest: true }))).toBe(true)
+  })
+
+  it('a tool call through the SDK handler reaches links.call and answers a success result', async () => {
+    const r = rig({ links: links(true), hold: true })
+    await r.runner.send('hi', [])
+    const out = await r.fake.sessions[0]!.callTool('read_session', { link: 'claunes://session/x' })
+    expect(out).toEqual({ textResultForLlm: 'T', resultType: 'success' })
+  })
+
+  it('Stop aborts a call in flight and the next call starts with a fresh signal', async () => {
+    const signals: AbortSignal[] = []
+    const r = rig({ hold: true, links: { nest: true, call: async (_tool, _args, signal) => {
+        signals.push(signal!)
+        return { text: 'T', isError: false }
+      }
+    } })
+    await r.runner.send('hi', [])
+    await r.fake.sessions[0]!.callTool('wait_for_session', { link: 'l' })
+    await r.runner.stop()
+    expect(signals[0]!.aborted).toBe(true)
+    await r.fake.sessions[0]!.callTool('wait_for_session', { link: 'l' })
+    expect(signals[1]!.aborted).toBe(false)
+  })
+
+  it('a JSON-RPC error answer repeats the create without the tools, once, with one warning; another error is not repeated', async () => {
+    const r = rig({ links: links(true) })
+    r.fake.rejectTools(Object.assign(new Error('bad tools'), { code: -32602 }))
+    await r.runner.send('hello', [])
+    await until(() => r.results.length === 1, 'the turn')
+    expect(r.fake.clientCalls.filter((c) => c === 'createSession')).toHaveLength(2)
+    expect(r.fake.sessions).toHaveLength(1)
+    expect(r.fake.sessions[0]!.config).not.toHaveProperty('tools')
+    expect(r.fake.sessions[0]!.config).not.toHaveProperty('systemMessage')
+    expect(r.fake.sessions[0]!.config['enableConfigDiscovery']).toBe(false)
+    expect(r.results[0]).toMatchObject({ success: true })
+    expect(r.notices.filter((n) => n.text === LINK_TOOLS_OFF_NOTICE)).toEqual([{ level: 'warn', text: LINK_TOOLS_OFF_NOTICE }])
+    await r.runner.send('again', [])
+    await until(() => r.results.length === 2, 'the second turn')
+    expect(r.notices.filter((n) => n.text === LINK_TOOLS_OFF_NOTICE)).toHaveLength(1)
+
+    const other = rig({ links: links(true) })
+    other.fake.rejectTools(new Error('connection refused'))
+    await other.runner.send('hello', [])
+    await until(() => other.results.length === 1, 'the failed turn')
+    expect(other.fake.clientCalls.filter((c) => c === 'createSession')).toHaveLength(1)
+    expect(other.results[0]).toMatchObject({ success: false })
+    expect(other.notices.some((n) => n.text === LINK_TOOLS_OFF_NOTICE)).toBe(false)
+  })
+
+  it('the retry without tools of a resume keeps enableConfigDiscovery false and the stored id', async () => {
+    const r = rig({ links: links(true) })
+    await r.runner.send('one', [])
+    await until(() => r.results.length === 1, 'turn one')
+    await r.runner.close()
+    r.fake.rejectTools(Object.assign(new Error('bad'), { code: -32601 }))
+    await r.runner.send('two', [])
+    await until(() => r.results.length === 2, 'turn two')
+    expect(r.fake.clientCalls.filter((c) => c === 'resumeSession')).toHaveLength(2)
+    const last = r.fake.sessions.at(-1)!
+    expect(last.config).not.toHaveProperty('tools')
+    expect(last.config['enableConfigDiscovery']).toBe(false)
+    expect(last.config).not.toHaveProperty('trustWorkingDirectory')
+  })
+
+  it('a ClaunesLink result longer than 2,000 characters is cut to 2,000; a shell result is not', async () => {
+    const r = rig({ hold: true })
+    await r.runner.send('hi', [])
+    const session = r.fake.sessions[0]!
+    session.emit('tool.execution_start', { toolCallId: 'l1', toolName: 'read_session', arguments: { link: 'claunes://session/a' } })
+    session.emit('tool.execution_complete', { toolCallId: 'l1', success: true, result: { content: 'x'.repeat(5000) } })
+    session.emit('tool.execution_start', { toolCallId: 's1', toolName: 'bash', arguments: { command: 'echo' }, shellToolInfo: { displayCommand: 'echo', hasWriteFileRedirection: false, possiblePaths: [] } })
+    session.emit('tool.execution_complete', { toolCallId: 's1', success: true, result: { content: 'y'.repeat(5000) } })
+    const results = r.events.filter((e): e is Extract<ChatEvent, { type: 'tool_result' }> => e.type === 'tool_result')
+    expect(results.find((e) => e.toolUseId === 'l1')!.content).toHaveLength(2000)
+    expect(results.find((e) => e.toolUseId === 's1')!.content).toHaveLength(5000)
   })
 })

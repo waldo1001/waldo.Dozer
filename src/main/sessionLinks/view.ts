@@ -23,12 +23,12 @@ export interface LinkSubject {
   pending: PermissionRequest[]
   runningSubagents: number
   continuedAs: string | null
-  /** Slice 78a (B1.2, decision 818): who wrote the agent text. Absent reads as Claude (the other tests and callers). */
-  provider?: 'claude' | 'codex'
+  /** Slice 78a (B1.2, decision 818), slice 83a (B1.2): who wrote the agent text. Absent reads as Claude (the other tests and callers). */
+  provider?: 'claude' | 'codex' | 'copilot'
 }
 
 /** Slice 78a (B1.2): the name the read gives the agent of a session. */
-const agentOf = (subject: Pick<LinkSubject, 'provider'>): 'Claude' | 'Codex' => (subject.provider === 'codex' ? 'Codex' : 'Claude')
+const agentOf = (subject: Pick<LinkSubject, 'provider'>): 'Claude' | 'Codex' | 'Copilot' => (subject.provider === 'codex' ? 'Codex' : subject.provider === 'copilot' ? 'Copilot' : 'Claude')
 
 interface Entry {
   /** The index of the event in the log: the number the reader sees and passes as `entry`, `before` or `after`. */
@@ -51,7 +51,7 @@ function cutTail(text: string, max: number, index: number, full: boolean): strin
 const parentOf = (event: ChatEvent): string | null | undefined => ('parentToolUseId' in event ? event.parentToolUseId : undefined)
 
 /** B5: numbered entries of the top-level events. `full` leaves the cuts out (for `entry=`). */
-function buildEntries(events: readonly ChatEvent[], full: boolean, agent: 'Claude' | 'Codex'): Entry[] {
+function buildEntries(events: readonly ChatEvent[], full: boolean, agent: 'Claude' | 'Codex' | 'Copilot'): Entry[] {
   const completed = new Set<string>()
   let lastDelta = -1
   events.forEach((event, i) => {

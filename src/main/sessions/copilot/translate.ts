@@ -1,4 +1,5 @@
 import type { ChatEvent } from '../../../shared/contracts'
+import { LINK_TOOL_NAMES } from '../codex/linkTools'
 
 /**
  * Slice 74a, B7: what Copilot's session events become in the chat. Pure. The event shapes are read from `@github/copilot-sdk`
@@ -14,6 +15,9 @@ export interface CopilotEvent {
 /** B7: a tool result is cut to this many characters. */
 export const RESULT_CUT = 20_000
 export const COMPACTION_NOTICE = 'Copilot compacted the conversation.'
+/** Slice 83a (B2.7): the name of a link tool call in the chat, and how long its result stays. */
+export const LINK_TOOL_USE = 'ClaunesLink'
+export const LINK_RESULT_CUT = 2_000
 export const IMAGE_NOTICE = 'Copilot made a picture. Pictures are shown with a later update.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -50,6 +54,10 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
       } else if (typeof data['mcpServerName'] === 'string') {
         name = 'CopilotMcpCall'
         input = { server: str(data['mcpServerName']), tool: str(data['mcpToolName']) }
+      } else if ((LINK_TOOL_NAMES as readonly string[]).includes(toolName)) {
+        // Slice 83a (B2.7, P8): a call of Claunes' own link tools; a start shows its title, never the prompt (the start card shows that).
+        name = LINK_TOOL_USE
+        input = toolName === 'start_session' ? { tool: toolName, title: str(args['title']).slice(0, 300) } : { tool: toolName, link: str(args['link']).slice(0, 300) }
       } else {
         name = toolName
         input = args
