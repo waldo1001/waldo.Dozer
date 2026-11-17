@@ -173,6 +173,23 @@ describe('compressFinished on a Copilot copy set', () => {
     }
   })
 
+  it('an events.jsonl below files/ stays plain; only the session folder\'s own events file is gzipped', async () => {
+    const base = join(s.dir(), `c${++n}`)
+    const home = makeCopilotHome(base)
+    const nested = join(home, 'session-state', 's1', 'files', 'events.jsonl')
+    write(nested, 'nested\n')
+    const old = new Date('2026-01-01T00:00:00Z')
+    for (const w of [...WANTED, 'session-state/s1/files/events.jsonl']) utimesSync(join(home, w), old, old)
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    await importExisting({ roots: () => [root(home)], manifest, archiveRoot: archive })
+    await compressFinished(manifest, 24 * 3600 * 1000, { now: Date.parse('2026-06-01T00:00:00Z') })
+    const files = listFiles(join(archive, 'p1'))
+    expect(files).toContain('copilot/session-state/s1/files/events.jsonl')
+    expect(files).not.toContain('copilot/session-state/s1/files/events.jsonl.gz')
+    expect(files).toContain('copilot/session-state/s1/events.jsonl.gz')
+  })
+
   it('a versioned events copy (events.v2.jsonl) is gzipped too', async () => {
     const base = join(s.dir(), `c${++n}`)
     const home = join(base, 'copilot-home')

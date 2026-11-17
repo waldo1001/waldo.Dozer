@@ -1,7 +1,6 @@
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import type { Transform } from 'node:stream'
-import { basename } from 'node:path'
 import { createGunzip, createGzip } from 'node:zlib'
 import { log } from '../../platform/log'
 import { hashStream, withSourceLock } from './copier'
@@ -26,9 +25,9 @@ export interface CompressResult {
 /** An archive copy `<archive>/<account>/codex/generated_images/.../<name>.png|jpg|jpeg|webp` (also `.v<n>.`): a gzipped picture saves nothing and the replay reads plain files. */
 const CODEX_PICTURE = /[\\/]codex[\\/]generated_images[\\/].*\.(?:png|jpe?g|webp)$/i
 
-/** Slice 80a (P3): a copy of a Copilot session folder; only `events.jsonl` (also `events.v<n>.jsonl`) is gzipped, every other Copilot copy stays plain. */
-const COPILOT_PLAIN = /[\\/]copilot[\\/]session-state[\\/]/
-const COPILOT_EVENTS = /^events(?:\.v\d+)?\.jsonl$/
+/** Slice 80a (P3): a copy of a Copilot session folder; only the folder's own `events.jsonl` (also `events.v<n>.jsonl`) is gzipped, every other Copilot copy (also a file named so below `files/`) stays plain. */
+const COPILOT_COPY = /[\\/]copilot[\\/]session-state[\\/]/
+const COPILOT_EVENTS = /[\\/]copilot[\\/]session-state[\\/][^\\/]+[\\/]events(?:\.v\d+)?\.jsonl$/
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -69,7 +68,7 @@ async function compressEntry(manifest: Manifest, sourcePath: string, entry: Mani
   const plain = entry.archivePath
   // Slice 77a (decision 810): a Codex `.zst` rollout is already compressed; it stays as it was copied. Review round: so does a Codex picture.
   if (entry.compressed || plain.endsWith('.gz') || plain.endsWith('.zst') || CODEX_PICTURE.test(plain)) return false
-  if (COPILOT_PLAIN.test(plain) && !COPILOT_EVENTS.test(basename(plain))) return false
+  if (COPILOT_COPY.test(plain) && !COPILOT_EVENTS.test(plain)) return false
   const before = await fs.lstat(plain).catch(() => undefined)
   if (!before || !before.isFile()) return false
 
