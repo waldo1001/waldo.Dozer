@@ -31,7 +31,6 @@ and nested sessions, and continuing a session on another Copilot account (P5).
 | 5 | Copilot usage meter and right panel | not written | 3 |
 | 6 | Copilot history and archive | not written | 3 |
 | 7 | Copilot links and nested sessions | not written | 3 |
-| 8 | Copilot handover between Copilot accounts | not written | 3, 6 |
 | 9 | Copilot pictures (parity with Codex slice 75; export is in slice 80) | **slice 85**, released | 3, 6 |
 >>>>>>> Stashed changes
 
