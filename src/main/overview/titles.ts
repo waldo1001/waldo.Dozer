@@ -164,7 +164,7 @@ export class TitleService {
         const profile = stored ?? CHAT_PROFILE
         const account = this.deps.getAccount(summary.accountId ?? stored?.accountId ?? '')
         if (!account || account.deletedAt) return // no login to run the title query under: keep the first-message title
-        if (isCopilotAccount(account)) return // slice 70 (B7.7): nothing runs on a Copilot account yet
+        if (isCopilotAccount(account)) return // slice 70 (B7.7), slice 74a (B9.1): no extra model call for Copilot; its own title arrives through the runner (`host.setTitle`)
         if (isCodexAccount(account)) return // slice 68 (B9.1, decision 637): no extra model call for Codex; the title stays the first message
         const title = await generateTitle(
           { sdk: this.deps.sdk(), profile, account, claudePath: this.deps.claudePath, projectPath: summary.projectPath, loginShellPath: this.deps.loginShellPath },

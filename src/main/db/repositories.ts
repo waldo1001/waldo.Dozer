@@ -1,5 +1,6 @@
 import type {
   CodexMode,
+  CopilotMode,
   IsoDate,
   PermissionMode,
   SessionOrigin,
@@ -38,10 +39,12 @@ interface SessionRow {
   codex_thread_id: string | null
   codex_mode: CodexMode | null
   effort: string | null
+  copilot_session_id: string | null
+  copilot_mode: CopilotMode | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode'
 
 /** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
 function parseUsageLimit(json: string | null): UsageLimit | undefined {
@@ -91,7 +94,10 @@ function toSummary(r: SessionRow): SessionSummary {
     // Slice 68: only a Codex session carries them.
     ...(r.codex_thread_id === null ? {} : { codexThreadId: r.codex_thread_id }),
     ...(r.codex_mode === null ? {} : { codexMode: r.codex_mode }),
-    ...(r.effort === null ? {} : { effort: r.effort })
+    ...(r.effort === null ? {} : { effort: r.effort }),
+    // Slice 74a: only a Copilot session carries them.
+    ...(r.copilot_session_id === null ? {} : { copilotSessionId: r.copilot_session_id }),
+    ...(r.copilot_mode === null ? {} : { copilotMode: r.copilot_mode })
   }
 }
 
@@ -102,7 +108,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
@@ -111,7 +117,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
            ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
            continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit,
            parent_session_id = excluded.parent_session_id, codex_thread_id = excluded.codex_thread_id, codex_mode = excluded.codex_mode,
-           effort = excluded.effort`
+           effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -135,7 +141,9 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         parent_session_id: s.parentSessionId ?? null,
         codex_thread_id: s.codexThreadId ?? null,
         codex_mode: s.codexMode ?? null,
-        effort: s.effort ?? null
+        effort: s.effort ?? null,
+        copilot_session_id: s.copilotSessionId ?? null,
+        copilot_mode: s.copilotMode ?? null
       })
     },
 

@@ -572,6 +572,14 @@ opened), and signs out every user of the folder; only one Copilot login runs at 
 chats, models, plugins, usage, titles, the archive and the Terminal refuse or skip it, and `~/.copilot` and `~/.config/gh` are locked in the
 file panel. `CLAUNES_FAKE_COPILOT=1` swaps the runtime for a built-in fake (login `test-copilot`) for smoke runs. The window for it comes with 70b.
 
+Copilot sessions (slice 74a, main process): a session on a profile of a Copilot account, and a chat on a Copilot account, now run through
+`src/main/sessions/copilot/` (`runner.ts`: one runtime client and one SDK session per Claunes session, streamed answers, commands and file changes with
+live output, approval and question cards, Plan and Autopilot, Stop, a message that steers the running turn, login and limit errors; `approvals.ts`: what
+Copilot may do by itself per mode, Autopilot and Accept edits only inside the project folder; `translate.ts`; migration 012 stores `copilot_session_id`
+and `copilot_mode`). The window still lists them as unavailable until 74c; try the main process with a scratch home, `CLAUNES_FAKE_COPILOT=1` and
+`window.claunes.sessions.start({ profileId, projectPath, firstMessage })` (keywords for the fake: `write-file`, `approve-command`, `ask-question`,
+`plan-please`, `count-live`).
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

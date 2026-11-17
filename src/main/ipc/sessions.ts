@@ -5,7 +5,7 @@ import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
 import { chatFolder } from '../sessions/chat'
 import { savePictureCopy } from '../sessions/codex/pictures'
-import { parseAnswer, parseAttachments, parseCodexMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
+import { parseAnswer, parseAttachments, parseCodexMode, parseCopilotMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
 import { spacesService } from '../spaces/instance'
@@ -51,6 +51,7 @@ export function registerSessions(): void {
     // Slice 68: the effort and the mode of a Codex session; the next turn carries them.
     setEffort: async (id, effort) => sessionManager().setEffort(parseId(id), parseEffort(effort)),
     setCodexMode: async (id, mode) => sessionManager().setCodexMode(parseId(id), parseCodexMode(mode)),
+    setCopilotMode: async (id, mode) => sessionManager().setCopilotMode(parseId(id), parseCopilotMode(mode)),
     models: async (profileId) => sessionManager().modelsFor(profileId === null || profileId === undefined ? null : parseId(profileId, 'profile id')),
     commands: async (id, opening) => sessionManager().commands(parseId(id), opening === true),
     events: async (id) => sessionManager().loadEvents(parseId(id)),

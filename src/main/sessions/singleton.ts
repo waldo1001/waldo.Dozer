@@ -8,6 +8,7 @@ import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import type { CodexConnection } from '../codex/connection'
+import type { CopilotAccountClient } from '../copilot/connection'
 import { updatesAllowed } from '../updates/version'
 import { getProfileStore } from '../profiles/instance'
 import { readAccountServerConfigs } from '../mcp/accountServers'
@@ -36,6 +37,7 @@ const getAccount = (id: AccountId): Account | undefined => getProfileStore().get
 let manager: SessionManager | undefined
 let sdkOverride: SdkClient | undefined
 let codexConnector: ((account: Account) => CodexConnection) | undefined
+let copilotOpener: ((account: Account) => CopilotAccountClient) | undefined
 const summaryListeners = new Set<(summary: SessionSummary) => void>()
 const taskListeners = new Set<(payload: ClaunesEvents['session:tasks']) => void>()
 
@@ -47,6 +49,11 @@ export function useSdkClient(client: SdkClient): void {
 /** Slice 68: how a Codex session reaches its `codex app-server` (the real one or the dev fake); set at start-up, before the first session. */
 export function useCodexConnector(connect: (account: Account) => CodexConnection): void {
   codexConnector = connect
+}
+
+/** Slice 74a: how a Copilot session reaches its runtime (the real client or the dev fake); set at start-up, before the first session. */
+export function useCopilotOpener(open: (account: Account) => CopilotAccountClient): void {
+  copilotOpener = open
 }
 
 export function currentSdk(): SdkClient {
@@ -123,6 +130,11 @@ export function sessionManager(): SessionManager {
       connectCodex: (account) => {
         if (!codexConnector) throw new Error('Codex is not available.')
         return codexConnector(account)
+      },
+      // Slice 74a: Copilot sessions run through the Copilot runner; the opener is set by `index.ts` (real or fake).
+      openCopilot: (account) => {
+        if (!copilotOpener) throw new Error('Copilot is not available.')
+        return copilotOpener(account)
       },
       appVersion: app.getVersion(),
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),

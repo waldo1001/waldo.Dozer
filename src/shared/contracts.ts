@@ -112,6 +112,10 @@ export interface PluginOptionField {
 export const CODEX_MODES = ['workspace', 'readOnly', 'plan'] as const
 export type CodexMode = (typeof CODEX_MODES)[number]
 
+/** Slice 74a (B6.1): how a Copilot session may act. A Copilot chat has none (it is read-only by the handler rules). */
+export const COPILOT_MODES = ['ask', 'acceptEdits', 'plan', 'autopilot'] as const
+export type CopilotMode = (typeof COPILOT_MODES)[number]
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -133,6 +137,8 @@ export interface Profile {
   defaultCodexMode?: CodexMode
   /** Slice 68 (add-only): Codex profiles only. The reasoning effort a new session starts with; null/absent = the model's default. */
   defaultEffort?: string | null
+  /** Slice 74a (add-only): Copilot profiles only. The mode a new session starts in; absent = `ask`. */
+  defaultCopilotMode?: CopilotMode
   /** Decision 39: false passes a session-level override that silences telemetry export. */
   telemetryEnabled: boolean
   lastAccountEmail: string | null
@@ -224,6 +230,10 @@ export interface SessionSummary {
   codexMode?: CodexMode | null
   /** Slice 68 (add-only): Codex sessions and chats only; null = the model's default. */
   effort?: string | null
+  /** Slice 74a (add-only): Copilot sessions only: the id Copilot made. The session id is never this. */
+  copilotSessionId?: string | null
+  /** Slice 74a (add-only): Copilot sessions only; absent for a chat and for Claude and Codex. */
+  copilotMode?: CopilotMode | null
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */
@@ -252,6 +262,8 @@ export interface ModelChoice {
   efforts?: { value: string; description: string }[]
   /** Slice 68 (add-only): Codex models only: the effort the model uses when none is chosen. */
   defaultEffort?: string
+  /** Slice 74a (add-only): Copilot models only: one word for what the model costs (Copilot's own category, else derived from its price). */
+  costWord?: 'low' | 'medium' | 'high' | 'very high' | 'varies'
 }
 
 /**
@@ -316,6 +328,8 @@ export interface NewSessionRequest {
   codexMode?: CodexMode
   /** Slice 68 (add-only): a Codex profile's session: its reasoning effort (else the profile's, else the model's default). */
   effort?: string | null
+  /** Slice 74a (add-only): a Copilot profile's session: its mode (else the profile's, else `ask`). */
+  copilotMode?: CopilotMode
 }
 
 /** Slice 45 (add-only): a plain chat on an account. No profile, no folder; the chat folder is main's own (`sessions.chatFolder`). */
@@ -649,6 +663,8 @@ export interface ClaunesApi {
     savePicture(id: SessionId, itemId: string): Promise<{ saved: boolean; path: string | null }>
     /** Slice 75 (P4): grants the picture's file and returns it as an attachment for the next message. */
     attachPicture(id: SessionId, itemId: string): Promise<PickedFile>
+    /** Slice 74a (add-only): the mode of a Copilot session (not of a chat). Takes effect with the next message. */
+    setCopilotMode(id: SessionId, mode: CopilotMode): Promise<void>
     /** Slice 12: the models to offer for a profile (null: no profile chosen yet). The SDK's list once a session ran, else a static fallback. */
     models(profileId: ProfileId | null): Promise<ModelList>
     /** Slice 42: what `/` can run in this session. `opening` is true only when the menu just opened; only then may a list-only process start. */

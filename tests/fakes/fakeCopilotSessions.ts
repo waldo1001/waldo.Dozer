@@ -1,0 +1,197 @@
+import type { CopilotAccountClient } from '../../src/main/copilot/connection'
+
+/**
+ * Slice 74a, B13.1: a fake Copilot client whose `createSession` and `resumeSession` return a scripted session, for the runner and the
+ * manager tests. A session's `send` answers the way the real runtime does: the reply streams, then `session.idle`. It records every call.
+ * No runtime, no login, no network.
+ */
+export type FakeEvent = { type: string; data?: unknown; timestamp?: string }
+export type FakeHandler = (event: FakeEvent) => void
+
+export interface FakeSessionOptions {
+  /** The text of the reply to a prompt (default: `Fake Copilot reply to: <prompt>`). */
+  reply?: (prompt: string) => string
+  /** `send` never ends the turn by itself: the test ends it with `idle()`. */
+  hold?: boolean
+}
+
+export interface FakeSession {
+  sessionId: string
+  config: Record<string, unknown>
+  sent: Array<Record<string, unknown>>
+  calls: Array<{ method: string; args: unknown[] }>
+  disconnected: boolean
+  /** Rejects the next `send` with this error (once). */
+  rejectNextSend(error: Error): void
+  /** Rejects every call that reaches the runtime, as a runtime that ended does. */
+  crash(): void
+  emit(type: string, data?: unknown): void
+  idle(aborted?: boolean): void
+  /** Calls the permission handler of the session config, as the runtime does, and resolves with its answer. */
+  request(kind: string, fields?: Record<string, unknown>): Promise<Record<string, unknown>>
+  ask(question: string, choices?: string[]): Promise<{ answer: string; wasFreeform: boolean }>
+  planExit(fields?: Record<string, unknown>): Promise<Record<string, unknown>>
+  error(fields: { message: string; errorType?: string; errorCode?: string; statusCode?: number }): void
+  /** A shell tool that starts and prints this text. */
+  shell(text: string, toolCallId?: string): void
+  getEvents(): Promise<FakeEvent[]>
+  on(handler: FakeHandler): () => void
+}
+
+export interface FakeCopilotSessions {
+  /** The client of `open(account)`, as the manager and the runner see it. */
+  client: CopilotAccountClient
+  open: (account: unknown) => CopilotAccountClient
+  opened: number
+  started: number
+  stopped: number
+  sessions: FakeSession[]
+  /** The calls of the client in order: `start`, `createSession`, `resumeSession`, `stop`. */
+  clientCalls: string[]
+  /** `start()` rejects with this error. */
+  failStart(error: Error): void
+  crashAll(): void
+}
+
+export function createFakeCopilotSessions(options: FakeSessionOptions = {}): FakeCopilotSessions {
+  const sessions: FakeSession[] = []
+  const clientCalls: string[] = []
+  let startError: Error | undefined
+  let counter = 0
+
+  function makeSession(config: Record<string, unknown>, id?: string): FakeSession {
+    const handlers = new Set<FakeHandler>()
+    const events: FakeEvent[] = []
+    let sendError: Error | undefined
+    let crashed = false
+    const state = { calls: [] as FakeSession['calls'] }
+    const emit = (type: string, data?: unknown): void => {
+      const event: FakeEvent = { type, data, timestamp: '2026-11-16T10:00:00.000Z' }
+      events.push(event)
+      for (const handler of [...handlers]) handler(event)
+    }
+    const session: FakeSession = {
+      sessionId: id ?? `fake-sess-${++counter}`,
+      config,
+      sent: [],
+      calls: state.calls,
+      disconnected: false,
+      rejectNextSend: (error) => {
+        sendError = error
+      },
+      crash: () => {
+        crashed = true
+      },
+      emit,
+      idle: (aborted) => emit('session.idle', aborted ? { aborted: true } : {}),
+      request: async (kind, fields = {}) => {
+        const handler = config['onPermissionRequest'] as (request: unknown, invocation: unknown) => Promise<Record<string, unknown>>
+        return handler({ kind, ...fields }, { sessionId: session.sessionId })
+      },
+      ask: async (question, choices) => {
+        const handler = config['onUserInputRequest'] as (request: unknown, invocation: unknown) => Promise<{ answer: string; wasFreeform: boolean }>
+        return handler({ question, ...(choices ? { choices } : {}), allowFreeform: true }, { sessionId: session.sessionId })
+      },
+      planExit: async (fields = {}) => {
+        const handler = config['onExitPlanModeRequest'] as (request: unknown, invocation: unknown) => Promise<Record<string, unknown>>
+        return handler({ summary: 'The plan', planContent: 'Step 1', actions: ['interactive', 'autopilot', 'exit_only'], recommendedAction: 'interactive', ...fields }, { sessionId: session.sessionId })
+      },
+      error: (fields) => emit('session.error', { errorType: 'query', ...fields }),
+      shell: (text, toolCallId = 'tc-shell') => {
+        emit('tool.execution_start', { toolCallId, toolName: 'bash', arguments: { command: 'echo' }, shellToolInfo: { displayCommand: 'echo', hasWriteFileRedirection: false, possiblePaths: [] } })
+        emit('tool.shell_output', { toolCallId, text, stream: 'stdout', sequence: 1 })
+      },
+      getEvents: async () => [...events],
+      on: (handler) => {
+        handlers.add(handler)
+        return () => handlers.delete(handler)
+      }
+    }
+    const record = (method: string, args: unknown[]): void => {
+      state.calls.push({ method, args })
+    }
+    const api = session as unknown as Record<string, unknown>
+    api['send'] = async (message: string | Record<string, unknown>): Promise<string> => {
+      const options_ = typeof message === 'string' ? { prompt: message } : message
+      record('send', [options_])
+      if (crashed) throw new Error('Connection is closed')
+      if (sendError) {
+        const error = sendError
+        sendError = undefined
+        throw error
+      }
+      session.sent.push(options_)
+      if (!options.hold) {
+        const prompt = String(options_['prompt'] ?? '')
+        setTimeout(() => {
+          const text = (options.reply ?? ((p: string) => `Fake Copilot reply to: ${p}`))(prompt)
+          emit('assistant.message_delta', { messageId: `m${session.sent.length}`, deltaContent: text })
+          emit('assistant.message', { messageId: `m${session.sent.length}`, content: text })
+          emit('session.idle', {})
+        }, 0)
+      }
+      return `msg-${session.sent.length}`
+    }
+    api['abort'] = async (): Promise<void> => {
+      record('abort', [])
+      if (crashed) throw new Error('Connection is closed')
+      setTimeout(() => emit('session.idle', { aborted: true }), 0)
+    }
+    api['setModel'] = async (...args: unknown[]): Promise<void> => {
+      record('setModel', args)
+    }
+    api['disconnect'] = async (): Promise<void> => {
+      record('disconnect', [])
+      session.disconnected = true
+    }
+    sessions.push(session)
+    return session
+  }
+
+  const clientObject = {
+    start: async (): Promise<void> => {
+      clientCalls.push('start')
+      fake.started += 1
+      if (startError) throw startError
+    },
+    stop: async (): Promise<Error[]> => {
+      clientCalls.push('stop')
+      fake.stopped += 1
+      return []
+    },
+    forceStop: async (): Promise<void> => {
+      clientCalls.push('forceStop')
+    },
+    getAuthStatus: async () => ({ isAuthenticated: true }),
+    createSession: async (config: Record<string, unknown>): Promise<FakeSession> => {
+      clientCalls.push('createSession')
+      return makeSession(config)
+    },
+    resumeSession: async (id: string, config: Record<string, unknown>): Promise<FakeSession> => {
+      clientCalls.push('resumeSession')
+      return makeSession(config, id)
+    },
+    listModels: async () => [],
+    rpc: {}
+  }
+
+  const fake: FakeCopilotSessions = {
+    client: clientObject as unknown as CopilotAccountClient,
+    open: () => {
+      fake.opened += 1
+      return fake.client
+    },
+    opened: 0,
+    started: 0,
+    stopped: 0,
+    sessions,
+    clientCalls,
+    failStart: (error) => {
+      startError = error
+    },
+    crashAll: () => {
+      for (const session of sessions) session.crash()
+    }
+  }
+  return fake
+}

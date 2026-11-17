@@ -6,7 +6,7 @@ import { createCopilotClient, type CopilotClient, type CopilotClientInput } from
 import { buildCopilotEnv, ensureCopilotGhStub } from './env'
 
 /** The client methods of a check, a login and a logout (slice 70, B3, B4). Tests and the dev fake supply plain objects of this shape. */
-export type CopilotAccountClient = Pick<CopilotClient, 'start' | 'stop' | 'forceStop' | 'getAuthStatus' | 'createSession' | 'rpc'>
+export type CopilotAccountClient = Pick<CopilotClient, 'start' | 'stop' | 'forceStop' | 'getAuthStatus' | 'createSession' | 'resumeSession' | 'listModels' | 'rpc'>
 
 /** Throws unless the account is a Copilot account on its own Copilot home: a Claude or Codex folder never becomes a COPILOT_HOME. */
 export function assertCopilotAccount(account: Account, env: NodeJS.ProcessEnv = process.env): void {

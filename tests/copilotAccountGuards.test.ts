@@ -20,10 +20,10 @@ const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/
 const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude', lastAuthState: 'logged_in' })
 
 describe('B7.1: sessions and chats', () => {
-  it('start and startChat refuse a Copilot account with the not-yet texts and start nothing', async () => {
-    const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot])
-    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p', firstMessage: 'hi' })).rejects.toThrow('Copilot sessions are not available yet.')
-    await expect(h.manager.startChat({ accountId: 'k1' })).rejects.toThrow('Copilot chats are not available yet.')
+  it('start and startChat no longer refuse a Copilot account (slice 74a, B1): they start the Copilot runner and no Claude process', async () => {
+    const h = createHarness([makeProfile({ id: 'p1', accountId: 'k1' })], [copilot], { openCopilot: () => { throw new Error('not reached by this test') } })
+    await expect(h.manager.start({ profileId: 'p1', projectPath: '/tmp/p' })).resolves.toMatchObject({ accountId: 'k1', copilotMode: 'ask' })
+    await expect(h.manager.startChat({ accountId: 'k1' })).resolves.toMatchObject({ accountId: 'k1' })
     expect(h.runs).toHaveLength(0)
   })
 

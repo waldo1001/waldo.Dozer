@@ -12,7 +12,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested'> & Partial<Pick<SessionManager, 'isCopilotSession'>>
   now?(): number
   sleep?(ms: number): Promise<void>
 }
@@ -35,6 +35,7 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
   const service = new LinkService({
     grants: deps.grants,
     subject: (id) => deps.manager().linkSubject(id),
+    isCopilotSession: (id) => deps.manager().isCopilotSession?.(id) === true, // slice 74a (B9.3)
     chain: (id) => chainOf(id, deps.getSummary),
     loadEvents: (id) => deps.manager().linkEvents(id), // slice 78a (P-m): a Codex session that is not open is read without opening it
     readerBusy: (readerId) => {

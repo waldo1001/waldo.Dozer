@@ -10,6 +10,7 @@ import {
   type ChatEvent,
   type ClaunesEvents,
   type CodexMode,
+  type CopilotMode,
   type CommandList,
   type CommandRow,
   type ConnectorView,
@@ -32,7 +33,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { COPILOT_CHATS_NOT_YET, COPILOT_SESSIONS_NOT_YET, isCodexAccount, isCopilotAccount } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedFrom } from '../../shared/nestedSessions'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
@@ -41,6 +42,7 @@ import type { HandoverCopyResult } from '../handover/copy'
 import type { HandoverSource } from '../handover/source'
 import { chatHandoverTargets, handoverTargets } from '../handover/targets'
 import type { CodexConnection } from '../codex/connection'
+import type { CopilotAccountClient } from '../copilot/connection'
 import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
@@ -49,6 +51,8 @@ import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, inspectPath, type BuiltMessage } from './attachments'
 import { grantPath } from './pickFiles'
 import type { CodexHost } from './codex/host'
+import type { CopilotHost } from './copilot/host'
+import { createCopilotRunner, type CopilotRunner } from './copilot/runner'
 import { buildCodexInputWithNotes } from './codex/attachments'
 import { codexModelsFallback, createCodexModels, type CodexModels } from './codex/models'
 import { connectorViews } from './codex/panel'
@@ -175,6 +179,8 @@ export interface SessionManagerDeps {
   chromeAllowed?: boolean
   /** Slice 68 (B1.4): one `codex app-server` per Codex session. Without it a Codex session says `Codex is not available.` */
   connectCodex?: (account: Account) => CodexConnection
+  /** Slice 74a (B1.3): one runtime client per Copilot session. Without it a Copilot session says `Copilot is not available.` */
+  openCopilot?: (account: Account) => CopilotAccountClient
   /** Slice 68: the app version, sent to Codex as `clientInfo.version`. */
   appVersion?: string
   /** Slice 77b: the archive folder a Codex replay reads when Codex cannot answer. Default: `<CLAUNES_HOME>/archive`. */
@@ -234,6 +240,10 @@ interface LiveSession {
   codexHistoryPending?: boolean
   /** Slice 73a (B5): `sessions:commands-changed` was sent once the Codex process listed its skills. */
   codexSkillsAnnounced?: boolean
+  /** Slice 74a (B1.1): the Copilot runner of a Copilot session, made by its first message; `run` and `codex` stay null for its whole life. */
+  copilot: CopilotRunner | null
+  /** Slice 74b (B8.1): a Copilot session read from the database whose conversation is still to be read from Copilot. */
+  copilotHistoryPending?: boolean
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -283,6 +293,14 @@ const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
 /** Slice 77b (B4.1, decision 816): a Codex conversation resumes only with the thread it already has. */
 const CODEX_NO_THREAD = 'This Codex conversation has no thread to resume.'
+/** Slice 74a (B1.4, B6.4, B9): the texts of what a Copilot session does not do (yet). */
+const COPILOT_NO_ARCHIVE_RESUME = 'Copilot sessions cannot be resumed from the archive yet.'
+const COPILOT_NO_TARGET = 'Copilot accounts cannot be a handover target yet.'
+const COPILOT_NO_HANDOVER = 'Copilot sessions cannot continue on another account yet.'
+const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
+const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
+const COPILOT_NO_ATTACHMENTS = 'Attachments for Copilot sessions come with a later update.'
+const COPILOT_COMMANDS_NOTE = 'The / menu for Copilot sessions comes with a later update.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
@@ -378,7 +396,10 @@ export class SessionManager {
     // Slice 77b (B4.1): the new live session keeps the thread of the stored row (an external `codex-<thread id>` row included, under its own id, so nothing is split).
     const resumeThread = codex && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
     if (codex && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
-    const permissionMode = codex ? 'default' : (request.permissionMode ?? profile.defaultPermissionMode ?? 'default')
+    // Slice 74a (B1.4, B6.3): a Copilot session has its own mode and effort too; `permissionMode` is stored as 'default' and never read.
+    const copilot = isCopilotAccount(account)
+    if (copilot && request.resumeSessionId !== undefined) throw new Error(COPILOT_NO_ARCHIVE_RESUME)
+    const permissionMode = codex || copilot ? 'default' : (request.permissionMode ?? profile.defaultPermissionMode ?? 'default')
     assertOffered(permissionMode)
     // Decision 76: no first message means an empty session. A resume has a transcript and needs something to say.
     const empty = request.firstMessage === undefined
@@ -406,6 +427,7 @@ export class SessionManager {
       ...(empty ? { started: false } : {}),
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
       ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
+      ...(copilot ? { copilotMode: request.copilotMode ?? profile.defaultCopilotMode ?? 'ask', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(resumeThread ? { codexThreadId: resumeThread } : {})
     })
     return this.openLive(live, request, false, nested?.from)
@@ -423,6 +445,7 @@ export class SessionManager {
     // Slice 77b (B4.2): a Codex chat resumes with the thread of its row, as a session does; the gap of slice 68 (a resume started a new thread) is closed.
     const resumeThread = isCodexAccount(account) && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
     if (isCodexAccount(account) && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
+    if (isCopilotAccount(account) && request.resumeSessionId !== undefined) throw new Error(COPILOT_NO_ARCHIVE_RESUME)
     const empty = request.firstMessage === undefined
     if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
     const id = request.resumeSessionId ?? randomUUID()
@@ -439,13 +462,13 @@ export class SessionManager {
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: isCodexAccount(account) ? (request.model ?? null) : null, // P13: no model passed, so the account's default; the picker can change it
+      model: isCodexAccount(account) || isCopilotAccount(account) ? (request.model ?? null) : null, // P13: no model passed, so the account's default; the picker can change it
       permissionMode: 'default',
       startedAt: this.now().toISOString(),
       endedAt: null,
       turns: 0,
       ...(empty ? { started: false } : {}),
-      ...(isCodexAccount(account) ? { effort: request.effort ?? null } : {}), // slice 68 (P13): a Codex chat has an effort and no mode
+      ...(isCodexAccount(account) || isCopilotAccount(account) ? { effort: request.effort ?? null } : {}), // slice 68 (P13), slice 74a: a Codex or Copilot chat has an effort and no mode
       ...(resumeThread ? { codexThreadId: resumeThread } : {})
     })
     return this.openLive(live, request, true)
@@ -472,7 +495,8 @@ export class SessionManager {
       stopped: false,
       pendingNotices: [],
       chromeCheck: false,
-      codex: null
+      codex: null,
+      copilot: null
     }
   }
 
@@ -497,6 +521,14 @@ export class SessionManager {
       }
       this.beginTurn(live, firstMessage, null, from, built.files)
       await this.sendToCodex(live, built.input)
+      return { ...live.summary }
+    }
+    if (this.isCopilotLive(live)) {
+      // Slice 74a (B1): no Claude process; the Copilot runner starts the client, the session and the turn. A start error fails the turn.
+      if ((request.attachments ?? []).length > 0) throw new Error(COPILOT_NO_ATTACHMENTS) // slice 74b brings the file attachments
+      this.sessions.set(id, live)
+      this.beginTurn(live, firstMessage, null, from)
+      await this.sendToCopilot(live, firstMessage, [])
       return { ...live.summary }
     }
     const first = await buildUserMessage(id, firstMessage, request.attachments ?? [], chat ? { inlineOnly: true } : {})
@@ -530,6 +562,7 @@ export class SessionManager {
     if (refused) throw new Error(`${refused} does not work here yet. Start a new session with ⌘T.`)
     this.assertNotHandingOver(live)
     const codex = this.isCodexLive(live)
+    const copilot = this.isCopilotLive(live)
     // Slice 59 (B2): a message sent while only questions wait declines them (below, once the message is built); a permission blocks.
     let skip = false
     const waiting = live.summary.status === 'waiting' ? this.broker.pending(id) : []
@@ -543,7 +576,8 @@ export class SessionManager {
     if (codex) await this.codexHistory(live) // slice 68b (B8): the earlier conversation of a reopened Codex session comes first
     await live.history // slice 29, B5: no process starts while the transcript is read, and the new message lands after the history
     const chat = this.isChat(live.summary)
-    const built = codex ? null : await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
+    if (copilot && attachments.length > 0) throw new Error(COPILOT_NO_ATTACHMENTS) // slice 74b brings the file attachments
+    const built = codex || copilot ? null : await buildUserMessage(id, text, attachments, chat ? { inlineOnly: true } : {}) // decision 79: picked files are read here; a chat takes inline files only (P8)
     const codexBuilt = codex ? await buildCodexInputWithNotes(text, attachments, { chat }) : null // slice 68b (B7.3): a refused file fails the send here, before anything changes
     this.assertNoHandoverSince(live, epoch) // a handover may have begun, or begun and completed, while the files were read
     if (skip) {
@@ -560,7 +594,7 @@ export class SessionManager {
     const wasEmpty = live.summary.started === false
     // Belt and braces: a launch in progress is joined even in the tick between `live.run` being set and `launching` being cleared.
     // (The one process and the message order of a Resume come from `start` setting `launching` and awaiting it first.)
-    if (!codex && (live.launching || !live.run)) await this.ensureRun(live)
+    if (!codex && !copilot && (live.launching || !live.run)) await this.ensureRun(live)
     this.assertNoHandoverSince(live, epoch) // a handover may have begun while the process was starting; it stops that process
     // Decision 76: the first message of an empty session names it, by the same rule as a session started with one.
     if (wasEmpty && live.summary.titleSource === 'first_message') live.summary.title = firstMessageTitle(text) || (chat ? CHAT_TITLE : EMPTY_TITLE)
@@ -570,6 +604,12 @@ export class SessionManager {
       await this.sendToCodex(live, codexBuilt!.input)
       return
     }
+    if (copilot) {
+      delete live.summary.started // a Copilot session will exist (absent = started)
+      this.beginTurn(live, text, null)
+      await this.sendToCopilot(live, text, [])
+      return
+    }
     this.beginTurn(live, text, built!)
   }
 
@@ -577,9 +617,9 @@ export class SessionManager {
     const live = this.require(id)
     const request = this.broker.get(requestId)
     if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
-    const codex = this.isCodexLive(live)
-    if (answer.kind === 'stop' && !codex) throw new Error('Stop is only an answer for Codex cards.')
-    if (codex) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session
+    const hosted = this.isCodexLive(live) || this.isCopilotLive(live)
+    if (answer.kind === 'stop' && !hosted) throw new Error('Stop is only an answer for Codex cards.')
+    if (hosted) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session
     this.broker.answer(requestId, answer)
     this.append(live, { type: 'permission_resolved', requestId, answer })
     this.afterRequestsChanged(live)
@@ -589,10 +629,12 @@ export class SessionManager {
     const live = this.require(id)
     if (!isBusy(live.summary.status)) return
     const codex = this.isCodexLive(live)
+    const copilot = this.isCopilotLive(live)
     // Slice 68 (B4.4): the Codex runner answers the waiting cards `cancel` and sends `turn/interrupt`; its first step runs before the cards are denied.
-    const stopping = codex ? live.codex?.stop() : undefined
+    // Slice 74a (B4.4): the Copilot runner answers them `reject` and calls `abort()`.
+    const stopping = codex ? live.codex?.stop() : copilot ? live.copilot?.stop() : undefined
     this.denyPending(live, 'Interrupted by the user')
-    if (!codex) live.staleResults += 1
+    if (!codex && !copilot) live.staleResults += 1
     try {
       if (stopping) await stopping
       else await live.run?.interrupt()
@@ -648,7 +690,7 @@ export class SessionManager {
     const live = this.require(id)
     await live.run?.setModel(model ?? undefined)
     live.summary.model = model
-    if (this.isCodexLive(live)) live.summary.effort = null // slice 68 (B6.4): the new model's default effort; the next turn carries both
+    if (this.isCodexLive(live) || this.isCopilotLive(live)) live.summary.effort = null // slice 68 (B6.4), slice 74a (B6.4): the new model's default effort; the next turn carries both
     this.publish(live)
   }
 
@@ -656,6 +698,7 @@ export class SessionManager {
     assertOffered(mode)
     const live = this.require(id)
     if (this.isCodexLive(live)) throw new Error('Use the Codex mode for this session.') // slice 68 (B6.4)
+    if (this.isCopilotLive(live)) throw new Error(COPILOT_USE_MODE) // slice 74a (B6.4)
     if (this.isChat(live.summary)) throw new Error('A chat always asks before connector actions.') // P14
     await live.run?.setPermissionMode(mode)
     live.summary.permissionMode = mode
@@ -731,10 +774,10 @@ export class SessionManager {
     })
   }
 
-  /** Slice 68 (B6.4): the reasoning effort of a Codex session or chat; the next `turn/start` carries it. */
+  /** Slice 68 (B6.4), slice 74a: the reasoning effort of a Codex or Copilot session or chat; the next turn carries it. */
   async setEffort(id: SessionId, effort: string | null): Promise<void> {
     const live = this.require(id)
-    if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
+    if (!this.isCodexLive(live) && !this.isCopilotLive(live)) throw new Error('This is not a Codex session.')
     live.summary.effort = effort
     this.publish(live)
   }
@@ -742,9 +785,19 @@ export class SessionManager {
   /** Slice 68 (B6.4): the mode of a Codex session; the next `turn/start` carries it. A chat has none. */
   async setCodexMode(id: SessionId, mode: CodexMode): Promise<void> {
     const live = this.require(id)
+    if (this.isCopilotLive(live)) throw new Error(COPILOT_USE_MODE) // slice 74a (B6.4)
     if (!this.isCodexLive(live)) throw new Error('This is not a Codex session.')
     if (this.isChat(live.summary)) throw new Error('A chat always runs read-only.')
     live.summary.codexMode = mode
+    this.publish(live)
+  }
+
+  /** Slice 74a (B6.4): the mode of a Copilot session; the next message carries it. A chat has none. */
+  async setCopilotMode(id: SessionId, mode: CopilotMode): Promise<void> {
+    const live = this.require(id)
+    if (!this.isCopilotLive(live)) throw new Error('This is not a Copilot session.')
+    if (this.isChat(live.summary)) throw new Error(COPILOT_CHAT_READ_ONLY)
+    live.summary.copilotMode = mode
     this.publish(live)
   }
 
@@ -816,6 +869,7 @@ export class SessionManager {
     const live = this.require(id)
     if (this.isChat(live.summary)) return { state: 'ready', commands: [] } // P12: no `/` menu in a chat, and no list-only process either
     if (this.isCodexLive(live)) return live.codex ? live.codex.skills() : { state: 'ready', commands: [], note: SKILLS_AFTER_FIRST_MESSAGE } // slice 73a (B5): the skills Codex reports
+    if (this.isCopilotLive(live)) return { state: 'ready', commands: [], note: COPILOT_COMMANDS_NOTE } // slice 74a (B9.2)
     const key = this.commandKey(live.summary)
     const catalog = this.commandCatalog
     if (live.run) {
@@ -953,11 +1007,17 @@ export class SessionManager {
               live.codex.stop().catch((error: unknown) => log('warn', 'sessions', 'codex interrupt on quit failed', { sessionId: live.summary.id, error: String(error) })),
               new Promise((resolve) => setTimeout(resolve, INTERRUPT_TIMEOUT_MS))
             ])
+          } else if (live.copilot) {
+            await Promise.race([
+              live.copilot.stop().catch((error: unknown) => log('warn', 'sessions', 'copilot interrupt on quit failed', { sessionId: live.summary.id, error: String(error) })),
+              new Promise((resolve) => setTimeout(resolve, INTERRUPT_TIMEOUT_MS))
+            ])
           }
           this.apply(live, 'app_quit')
           live.summary.needsMeSince = null
         }
         if (live.codex) await live.codex.close().catch((error: unknown) => log('warn', 'sessions', 'codex close on quit failed', { sessionId: live.summary.id, error: String(error) }))
+        if (live.copilot) await live.copilot.close().catch((error: unknown) => log('warn', 'sessions', 'copilot close on quit failed', { sessionId: live.summary.id, error: String(error) }))
         this.closeRun(live)
         this.publish(live)
       })
@@ -1001,7 +1061,7 @@ export class SessionManager {
     return { blockedReason: null, source }
   }
 
-  /** Slice 68 (B9.6): a Codex account is never the target of a handover (decision 639). */
+  /** Slice 68 (B9.6): a Codex account is never the target of a handover (decision 639); slice 74a (B9.5): nor a Copilot account. */
   private assertNotCodexTarget(target: HandoverTarget): void {
     let accountId: AccountId | null | undefined
     if (target.kind === 'account') accountId = target.id
@@ -1012,7 +1072,9 @@ export class SessionManager {
         return // an unknown profile fails later with its own message
       }
     }
-    if (isCodexAccount(accountId ? this.deps.getAccount(accountId) : undefined)) throw new Error(CODEX_NO_TARGET)
+    const targetAccount = accountId ? this.deps.getAccount(accountId) : undefined
+    if (isCodexAccount(targetAccount)) throw new Error(CODEX_NO_TARGET)
+    if (isCopilotAccount(targetAccount)) throw new Error(COPILOT_NO_TARGET) // slice 74a (B9.5): a Copilot account is never a handover target
   }
 
   private handoverSubject(id: SessionId): { live: LiveSession | undefined; summary: SessionSummary } {
@@ -1027,6 +1089,7 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { summary } = this.handoverSubject(id)
     if (this.isCodexSummary(summary)) throw new Error(CODEX_NO_HANDOVER) // slice 68 (B9.6, decision 639)
+    if (this.isCopilotSummary(summary)) throw new Error(COPILOT_NO_HANDOVER) // slice 74a (B9.5)
     const { blockedReason, source } = await this.handoverCheck(summary, handover)
     const found = { source: source?.kind ?? null, transcriptBytes: source ? source.bytes : null, blockedReason }
     // Slice 45c, B21: a chat has no profile, so it lists accounts.
@@ -1053,6 +1116,7 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { live: sourceLive, summary: source } = this.handoverSubject(id)
     if (this.isCodexSummary(source)) throw new Error(CODEX_NO_HANDOVER) // slice 68 (B9.6, decision 639)
+    if (this.isCopilotSummary(source)) throw new Error(COPILOT_NO_HANDOVER) // slice 74a (B9.5)
     this.assertNotCodexTarget(target)
     // Before anything is stopped or copied: a chat never continues on a profile, a session never directly on an account.
     // `profileId === ''` also holds when the chat folder is unavailable and `isChat` cannot tell: fail closed.
@@ -1145,7 +1209,8 @@ export class SessionManager {
       stopped: false,
       pendingNotices: [],
       chromeCheck: false,
-      codex: null
+      codex: null,
+      copilot: null
     }
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
@@ -1377,8 +1442,7 @@ export class SessionManager {
     if (!accountId) throw new Error(`Profile "${profileName}" has no account. Attach an account to it before starting a session.`)
     const account = this.deps.getAccount(accountId)
     if (!account || account.deletedAt) throw new Error(`The account of profile "${profileName}" no longer exists. Attach another account to the profile.`)
-    // Slice 68 (B1.1): a Codex account runs through the Codex runner; the Claude-only callers of this method guard themselves (B9).
-    if (isCopilotAccount(account)) throw new Error(COPILOT_SESSIONS_NOT_YET) // slice 70 (B7.1, P10): until the Sessions spec
+    // Slice 68 (B1.1), slice 74a (B1.1): a Codex or Copilot account runs through its runner; the Claude-only callers of this method guard themselves (B9).
     assertNotSourceDir(account.configDir)
     return account
   }
@@ -1387,7 +1451,6 @@ export class SessionManager {
   private accountForChat(accountId: AccountId | null | undefined): Account {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (!account || account.deletedAt) throw new Error('The account of this chat no longer exists.')
-    if (isCopilotAccount(account)) throw new Error(COPILOT_CHATS_NOT_YET) // slice 70 (B7.1)
     assertNotSourceDir(account.configDir)
     return account
   }
@@ -1642,7 +1705,7 @@ export class SessionManager {
   private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
     this.append(live, event)
     this.denyPending(live, 'The turn ended')
-    if (!this.isCodexLive(live)) this.usageRefresh(live, 'turn_end') // slice 68: the usage meter asks Claude
+    if (!this.isCodexLive(live) && !this.isCopilotLive(live)) this.usageRefresh(live, 'turn_end') // slice 68: the usage meter asks Claude
     if (!event.success && live.staleResults > 0) {
       live.staleResults -= 1 // the aftermath of an interrupt we already handled in stop()
       return
@@ -1652,7 +1715,7 @@ export class SessionManager {
       live.summary.usageLimit = null // decision 90: a successful turn means the window is open again (or paid extra usage covered it)
     }
     // Slice 68: a Codex session has its own login rule (B4.5, `host.authFailed`); a Claude pattern in Codex's text means nothing.
-    if (!event.success && !this.isCodexLive(live) && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
+    if (!event.success && !this.isCodexLive(live) && !this.isCopilotLive(live) && isAuthFailureText(event.errors.join('\n'))) this.reportAuthFailure(live)
     // After the `staleResults` return above on purpose (spec B5 says after the first three lines): the leftover result of an interrupted turn is not
     // this launch's first real turn, so the check waits for the next `result` and then runs once.
     if (live.chromeCheck) this.checkChrome(live)
@@ -1768,6 +1831,7 @@ export class SessionManager {
     const stored = open ? undefined : this.storedCodex(id)
     const live = open ?? (stored ? undefined : this.rehydrate(id))
     if (!live && !stored) return undefined
+    if (live && this.isCopilotLive(live)) return undefined // slice 74a (B9.3): links to Copilot sessions come with a later spec
     const codex = stored !== undefined || (live !== undefined && this.isCodexLive(live)) // slice 78a (B1.1, decision 640): a Codex session is read like any other, and says so
     const summary = { ...(live ? live.summary : (stored as SessionSummary)) }
     const label = (summary.accountId ? this.deps.getAccount(summary.accountId)?.label : undefined) ?? 'another account'
@@ -1832,6 +1896,7 @@ export class SessionManager {
     this.runFiles.remove(live.summary.id)
     // Slice 68 (B4.8): the Codex process of this session ends too; the runner starts a new one (resuming the thread) on the next send.
     live.codex?.close().catch((error: unknown) => log('warn', 'sessions', 'codex close failed', { sessionId: live.summary.id, error: String(error) }))
+    live.copilot?.close().catch((error: unknown) => log('warn', 'sessions', 'copilot close failed', { sessionId: live.summary.id, error: String(error) })) // slice 74a (B4.9)
     if (run) {
       try {
         run.close()
@@ -1849,6 +1914,7 @@ export class SessionManager {
    */
   async panelContext(id: SessionId): Promise<ContextUsageView | null> {
     const live = this.require(id)
+    if (this.isCopilotLive(live)) return null // slice 74a (B9.4): the Overview for Copilot comes with spec 6
     if (this.isCodexLive(live)) return live.codex?.context() ?? null // slice 76a (B3.1): the last token report of the runner, null before the first
     const stale = (): ContextUsageView | null => (live.lastContext ? { ...live.lastContext, live: false } : null)
     const run = live.run
@@ -1866,6 +1932,7 @@ export class SessionManager {
   /** The MCP servers: the SDK's statuses with a process (no `config`), else what is configured for the profile and the account, as `not_started`. */
   async panelConnectors(id: SessionId): Promise<ConnectorView[]> {
     const live = this.require(id)
+    if (this.isCopilotLive(live)) return [] // slice 74a (B9.4)
     if (this.isCodexLive(live)) return this.codexConnectors(live) // slice 76a (B3.2)
     const accountNames = this.accountServerNames(live)
     const run = live.run
@@ -1889,22 +1956,24 @@ export class SessionManager {
   }
 
   async panelReconnect(id: SessionId, name: string): Promise<void> {
-    if (this.isCodexLive(this.require(id))) return // slice 68 (B9.5)
-    const run = this.require(id).run
+    const target = this.require(id)
+    if (this.isCodexLive(target) || this.isCopilotLive(target)) return // slice 68 (B9.5), slice 74a (B9.4)
+    const run = target.run
     if (!run) throw new Error('This session has no process yet, so there is nothing to reconnect.')
     await run.reconnectMcpServer(name)
   }
 
   panelTasks(id: SessionId): Promise<TaskView[]> {
     const live = this.require(id)
-    if (this.isCodexLive(live)) return Promise.resolve([]) // slice 68 (B9.5)
+    if (this.isCodexLive(live) || this.isCopilotLive(live)) return Promise.resolve([]) // slice 68 (B9.5), slice 74a (B9.4)
     return Promise.resolve(live.tasks.list())
   }
 
   /** Stops that task only; Claunes does not cascade to its children (P12). */
   async panelStopTask(id: SessionId, taskId: string): Promise<void> {
-    if (this.isCodexLive(this.require(id))) return // slice 68 (B9.5)
-    const run = this.require(id).run
+    const target = this.require(id)
+    if (this.isCodexLive(target) || this.isCopilotLive(target)) return // slice 68 (B9.5), slice 74a (B9.4)
+    const run = target.run
     if (!run) throw new Error('This session has no process, so no task is running.')
     await run.stopTask(taskId)
   }
@@ -2009,6 +2078,20 @@ export class SessionManager {
 
   private isCodexLive(live: LiveSession): boolean {
     return this.isCodexSummary(live.summary)
+  }
+
+  private isCopilotSummary(summary: SessionSummary): boolean {
+    return isCopilotAccount(summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)
+  }
+
+  private isCopilotLive(live: LiveSession): boolean {
+    return this.isCopilotSummary(live.summary)
+  }
+
+  /** Slice 74a (B9.3): used by the session links to refuse a Copilot session as a link target. */
+  isCopilotSession(id: SessionId): boolean {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    return live ? this.isCopilotLive(live) : false
   }
 
   private codexModels: CodexModels | undefined
@@ -2158,8 +2241,49 @@ export class SessionManager {
     }
   }
 
+  /** Slice 74a (B1.3): the runner of a Copilot session, made on first use; its client starts with the first message. */
+  private copilotRunner(live: LiveSession): CopilotRunner {
+    if (live.copilot) return live.copilot
+    const open = this.deps.openCopilot
+    if (!open) throw new Error('Copilot is not available.')
+    const account = this.liveAccountOf(live.summary)
+    if (!account) throw new Error('The account of this session no longer exists.')
+    const chat = this.isChat(live.summary)
+    live.copilot = createCopilotRunner({
+      host: this.copilotHost(live),
+      account,
+      open,
+      folder: live.summary.projectPath,
+      run: () => (chat ? 'chat' : (live.summary.copilotMode ?? 'ask')),
+      now: () => this.now()
+    })
+    return live.copilot
+  }
+
+  /** The turn is already begun (`beginTurn`); the runner starts or resumes the session and sends it. A failure ends the turn, never throws. */
+  private async sendToCopilot(live: LiveSession, prompt: string, attachments: unknown[]): Promise<void> {
+    try {
+      await this.copilotRunner(live).send(prompt, attachments)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      log('warn', 'sessions', 'copilot send failed', { sessionId: live.summary.id, error: message })
+      this.notice(live, 'error', message)
+      this.onTurnResult(live, { type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 0, errors: [message], at: this.now().toISOString() })
+    }
+  }
+
   /** B2: the narrow view of one Codex session that its runner gets. */
   private codexHost(live: LiveSession): CodexHost {
+    return this.runnerHost(live, 'Codex')
+  }
+
+  /** Slice 74a (B2): the same view for a Copilot session, with the Copilot fields in `update`. */
+  private copilotHost(live: LiveSession): CopilotHost {
+    return this.runnerHost(live, 'Copilot')
+  }
+
+  /** What a Codex or a Copilot runner may ask of its session: the same calls, so one body. */
+  private runnerHost(live: LiveSession, provider: 'Codex' | 'Copilot'): CodexHost & CopilotHost {
     const id = live.summary.id
     return {
       summary: () => live.summary,
@@ -2182,7 +2306,7 @@ export class SessionManager {
           live.stopped = true
         } else if (event === 'process_exited') {
           live.summary.needsMeSince = null
-          this.denyPending(live, 'The Codex process ended')
+          this.denyPending(live, `The ${provider} process ended`)
         }
         this.publish(live)
         this.settleNotices(live)
@@ -2319,7 +2443,8 @@ export class SessionManager {
       stopped: false,
       pendingNotices: [],
       chromeCheck: false,
-      codex: null
+      codex: null,
+      copilot: null
     }
     this.sessions.set(id, live)
     this.lastPublished.set(live, { status: stored.status, waitingKind: stored.waitingKind })
@@ -2330,6 +2455,7 @@ export class SessionManager {
       if (stored.codexThreadId && stored.started !== false) live.codexHistoryPending = true
       return live
     }
+    if (this.isCopilotLive(live)) return live // slice 74a: its history is Copilot's, not a Claude transcript (slice 74b, B8, reads it with `resumeSession`)
     if (this.deps.loadHistory) {
       // Slice 29, B4: the earlier conversation comes from the transcript (account first, then archive).
       if (stored.started === false) {
