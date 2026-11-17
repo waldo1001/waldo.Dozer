@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, AccountId, AccountStatus, HandoverPreview, Profile, ProfileId, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
-import { preselectTarget, sizeLine } from './model'
+import { copilotSizeLine, dialogTexts, preselectTarget, sizeLine } from './model'
 import './handover.css'
 
 export interface HandoverDialogProps {
@@ -14,6 +14,8 @@ export interface HandoverDialogProps {
   spacePin: ProfileId | null
   /** Slice 45c (B24): a chat has no profile; the rows are accounts and the call is `continueChatOnAccount`. */
   chat?: boolean
+  /** Slice 84b (B6.2): the conversation is a Copilot one; the dialog uses Copilot's texts. */
+  copilot?: boolean
   /** Success: the new, not yet started session. The caller selects it. */
   onContinued(summary: SessionSummary): void
   onClose(): void
@@ -22,7 +24,7 @@ export interface HandoverDialogProps {
 const stripIpc = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
 /** Decision 90 / slice 22, B20: pick a profile on another logged-in account (a chat: the account itself, 45c); the conversation is copied there and continues as a new session. */
-export function HandoverDialog({ summary, profiles, accounts, authByAccount, spacePin, chat = false, onContinued, onClose }: HandoverDialogProps): React.JSX.Element {
+export function HandoverDialog({ summary, profiles, accounts, authByAccount, spacePin, chat = false, copilot = false, onContinued, onClose }: HandoverDialogProps): React.JSX.Element {
   const [preview, setPreview] = useState<HandoverPreview | null>(null)
   const [choice, setChoice] = useState<ProfileId | AccountId | null>(null) // a profile id, or an account id for a chat
   const [busy, setBusy] = useState(false)
@@ -58,6 +60,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
       })
   const chosen = rows.find((r) => r.key === choice)
   const blocked = preview?.blockedReason ?? null
+  const texts = dialogTexts(copilot, chat)
   const ready = preview !== null && blocked === null && chosen !== undefined && !busy
 
   async function submit(): Promise<void> {
@@ -90,12 +93,12 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
         {preview === null && !error && <p className="muted">Looking at the transcript…</p>}
         {preview !== null && (
           <>
-            <p>{sizeLine(preview.transcriptBytes, chat)}</p>
-            {preview.source === 'archive' && <p>The account no longer has the transcript; the archive copy is used.</p>}
-            <div className="ho-warning">The first message on the other account re-reads the whole conversation without the prompt cache. That uses more of its usage than a normal turn; for a long session, much more.</div>
+            <p>{copilot ? copilotSizeLine(preview.transcriptBytes, chat) : sizeLine(preview.transcriptBytes, chat)}</p>
+            {preview.source === 'archive' && <p>{texts.archiveLine}</p>}
+            <div className="ho-warning">{texts.warning}</div>
             {blocked !== null && <div className="sv-error">{blocked}</div>}
             {rows.length === 0 ? (
-              <p>No other account is logged in. Log in to another account first.</p>
+              <p>{texts.noTargets}</p>
             ) : (
               <fieldset className="ho-targets" disabled={busy}>
                 {rows.map(({ key, text }) => (
@@ -114,7 +117,7 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
             Cancel
           </button>
           <button type="submit" className="ov-button primary" disabled={!ready}>
-            {busy ? 'Copying…' : `Continue on ${chosen?.name ?? '…'}`}
+            {busy ? texts.busy : `Continue on ${chosen?.name ?? '…'}`}
           </button>
         </div>
       </form>

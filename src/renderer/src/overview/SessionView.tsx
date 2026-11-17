@@ -13,7 +13,7 @@ import { ModelPicker } from '../chat/pickers/ModelPicker'
 import { ModePicker } from '../chat/pickers/ModePicker'
 import { useModels } from '../chat/pickers/useModels'
 import { HandoverDialog } from '../handover/HandoverDialog'
-import { bannerText, handoverButtonState, successorOf } from '../handover/model'
+import { bannerText, handoverButtonState, handoverShown, successorOf } from '../handover/model'
 import { api } from '../lib/api'
 import { FilesTab } from '../panel/files/FilesTab'
 import { OverviewTab } from '../panel/overview/OverviewTab'
@@ -63,7 +63,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const isChat = isChatPath(summary.projectPath, chatFolder)
   // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (Tasks, handover) stay away; the `/` menu lists Codex's skills (slice 73b).
   const codex = isCodexAccount(account)
-  // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks, no handover; the `/` menu is on for a session (slice 82c).
+  // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks; its handover button is back in slice 84b; the `/` menu is on for a session (slice 82c).
   const copilot = isCopilotAccount(account)
   const providerName = copilot ? 'Copilot' : codex ? 'Codex' : 'Claude'
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
@@ -157,7 +157,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
   const handover = handoverButtonState(summary, isChat)
-  const showHandover = summary.origin === 'claunes' && !codex && !copilot // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4)
+  const showHandover = handoverShown(summary, account) // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4); a Copilot one does again (slice 84b)
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -337,6 +337,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           authByAccount={authByAccount}
           spacePin={spacePin}
           chat={isChat}
+          copilot={copilot}
           onContinued={(next) => {
             setHandoverOpen(false)
             selectSession(next.id)
