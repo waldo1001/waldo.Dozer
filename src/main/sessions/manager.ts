@@ -2090,8 +2090,8 @@ export class SessionManager {
 
   /** Slice 74a (B9.3): used by the session links to refuse a Copilot session as a link target. */
   isCopilotSession(id: SessionId): boolean {
-    const live = this.sessions.get(id) ?? this.rehydrate(id)
-    return live ? this.isCopilotLive(live) : false
+    const summary = this.sessions.get(id)?.summary ?? this.deps.repository.get(id) // never rehydrates: a link check must not load a session (slice 78a, P-m)
+    return summary ? this.isCopilotSummary(summary) : false
   }
 
   private codexModels: CodexModels | undefined

@@ -265,6 +265,14 @@ describe('B9: what a Copilot session does not do yet', () => {
     expect(locates).toEqual([])
   })
 
+  it('isCopilotSession reads a stored row without opening the session', () => {
+    const h = copilotHarness()
+    h.repository.upsert({ ...baseSummary({ id: 'stored-k', accountId: 'k1', origin: 'claunes' }) })
+    expect(h.manager.isCopilotSession('stored-k')).toBe(true)
+    expect(h.manager.isCopilotSession('nobody')).toBe(false)
+    expect((h.manager as unknown as { sessions: Map<string, unknown> }).sessions.has('stored-k')).toBe(false)
+  })
+
   it('no link subject, and the link service refuses with the Copilot text', async () => {
     const h = copilotHarness()
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p' })

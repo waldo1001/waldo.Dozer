@@ -131,6 +131,14 @@ describe('isInside (B5.1)', () => {
     expect(isInside(join(folder, 'in', 'a.txt'), folder)).toBe(true)
   })
 
+  it('a relative path is outside whatever the injected realpath says, an absolute one is judged by it', () => {
+    const identity = (path: string): string => path
+    expect(isInside('a/b', '/p', identity)).toBe(false)
+    expect(isInside('./a', '/p', identity)).toBe(false)
+    expect(isInside('/p/a', '/p', identity)).toBe(true)
+    expect(isInside('a/b', '/p', () => '/p/a/b')).toBe(false)
+  })
+
   it('the injected realpath decides when the path exists', () => {
     expect(isInside('/p/link/a', '/p', (path) => (path === '/p/link/a' ? '/q/a' : path))).toBe(false)
   })
