@@ -68,7 +68,7 @@ export function CopilotPermissionCard({ request, answer, active, readOnly, onAns
             autoFocus
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') onAnswer(request.id, copilotDenyAnswer(note))
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) onAnswer(request.id, copilotDenyAnswer(note))
               if (event.key === 'Escape') setDenying(false)
             }}
           />
