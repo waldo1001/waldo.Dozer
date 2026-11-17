@@ -55,15 +55,16 @@ const TITLES: Record<CopilotRequestKind, string> = {
 
 /** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once and Deny only (no session button, no note box, no Stop). */
 function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>): CopilotCardView {
-  const title = asText(request.input['title'])
-  const prompt = asText(request.input['prompt'])
+  const title = asText(request.input['title']).trim()
+  const prompt = asText(request.input['prompt']).trim()
+  const points = Array.from(prompt)
   return {
     kind: 'start',
     title: title === '' ? TITLES.start : `${TITLES.start} "${title}"`,
     shown: '',
     diff: null,
     detail: null,
-    prompt: prompt === '' ? null : prompt.length > MAX_START_PROMPT_CHARS ? `${prompt.slice(0, MAX_START_PROMPT_CHARS - 1)}…` : prompt,
+    prompt: prompt === '' ? null : points.length > MAX_START_PROMPT_CHARS ? `${points.slice(0, MAX_START_PROMPT_CHARS - 1).join('')}…` : prompt,
     reason: request.decisionReason,
     buttons: [
       { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },

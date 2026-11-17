@@ -29,6 +29,15 @@ describe('copilotCardView: CopilotStartSession', () => {
     expect(long.endsWith('…')).toBe(true)
   })
 
+  it('trims the title and the prompt, and cuts by characters so no surrogate pair is split', () => {
+    const view = copilotCardView(request({ title: '  fix tests \n', prompt: '\n  run them  ' }))
+    expect(view.title).toBe('Copilot wants to start a nested session "fix tests"')
+    expect(view.prompt).toBe('run them')
+    const emoji = copilotCardView(request({ title: 't', prompt: '😀'.repeat(4500) })).prompt ?? ''
+    expect(Array.from(emoji).length).toBe(4000)
+    expect(emoji.endsWith('😀…')).toBe(true)
+  })
+
   it('a missing title or prompt does not throw', () => {
     const bare = copilotCardView(request({}))
     expect(bare.title).toBe('Copilot wants to start a nested session')
@@ -77,6 +86,13 @@ describe('CopilotPermissionCard: CopilotStartSession', () => {
     expect(render(start, { kind: 'deny' })).toContain('run them')
     expect(render(start, null, false)).toContain('Not answered')
     expect(render(start, { kind: 'deny' })).not.toContain('>Allow once</button>')
+  })
+
+  it('the resolved summary cuts at 120 characters without splitting a surrogate pair', () => {
+    const out = render(request({ title: 't', prompt: '😀'.repeat(200) }), { kind: 'deny' })
+    expect(out).toContain('😀'.repeat(120))
+    expect(out).not.toContain('😀'.repeat(121))
+    expect(out).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
   })
 
   it('a prompt with markup renders as text', () => {
