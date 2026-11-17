@@ -711,3 +711,13 @@ first run compared an uppercased answer with a word that has a lowercase hex suf
 - **C-10 PASS** after the runtime restarts, `resumeSession` with the same config keeps the system message; `fx`/`fxh` are `pending`
   right after the resume; the skill is listed.
 - **C-11 PASS** neither secret in a file or a command line; the Copilot home holds no setup file; the skills root unchanged.
+
+## Probe results, handover mode (1.0.112, waldo's GitHub account, 2026-11-17)
+
+Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and consent `allow` at the first try, sign-out answered.
+
+- **H-1 PASS** a send with `prompt` (the carried conversation) and `displayPrompt` (the short text): the model answers from the
+  carried text (HERON), `getEvents` shows the `user.message` content equal to the display text with the carried text in
+  `transformedContent`, and `events.jsonl` stores the display text as the content. The short text is what the user sees again.
+- **H-2 PASS** a 120,371-character prompt (119,900 characters of entries) is accepted: no send error, no error event, idle.
+- **H-3 PASS** `events.jsonl` of the session: 10 lines, all parse as JSON.
