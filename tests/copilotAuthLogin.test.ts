@@ -91,6 +91,8 @@ describe('startLogin, the browser flow (B4)', () => {
     expect(clients[0]!.raw.stop).toHaveBeenCalledTimes(1)
     const config = clients[0]!.raw.createSession.mock.calls[0]![0] as { workingDirectory: string; onPermissionRequest: () => unknown }
     expect(config.workingDirectory).toBe('/tmp/claunes-test/copilot-cwd')
+    expect(config).toMatchObject({ enableConfigDiscovery: false }) // slice 82b (P18): the login session discovers nothing either
+    expect(config).not.toHaveProperty('trustWorkingDirectory')
     expect(config.onPermissionRequest()).toEqual({ kind: 'reject' })
     const logged = JSON.stringify(log.mock.calls)
     expect(logged).not.toContain('github.com')

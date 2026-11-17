@@ -69,3 +69,22 @@ export function slashOf(text: string): { name: string; input: string } | null {
   if (!token) return null
   return { name: token[1]!, input: (match[2] ?? '').trim() }
 }
+
+/**
+ * Slice 82b, B4.5 (session decision, safe side): Copilot commands that sign out, switch the user, allow everything, add paths or servers, hand work
+ * away or end the session. Always refused: whether or not the built-in list could be read, and even when a skill carries the name.
+ */
+export const DANGEROUS_COPILOT_COMMANDS: readonly string[] = ['logout', 'login', 'allow-all', 'yolo', 'user', 'add-dir', 'mcp', 'agent', 'delegate', 'share', 'reset-allowed-tools', 'experimental', 'feedback', 'exit', 'quit']
+const DENY = new Set(DANGEROUS_COPILOT_COMMANDS)
+export const isDangerousCommand = (name: string): boolean => DENY.has(name.toLowerCase())
+
+/**
+ * The name a refusal check looks at: the first token up to whitespace, `/` removed, trailing punctuation stripped (`/logout.` and `/allow-all!` are
+ * logout and allow-all). null when the token does not match the strict name pattern after that (`/Users/x.ts`, `//x`, text not starting with `/`).
+ */
+export function looseSlashName(text: string): string | null {
+  const token = /^\S+/.exec(text.trimStart())?.[0]
+  if (!token?.startsWith('/')) return null
+  const stripped = token.slice(1).replace(/[^A-Za-z0-9]+$/, '')
+  return /^[A-Za-z][A-Za-z0-9:_-]*$/.test(stripped) ? stripped : null
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builtinNames, copilotSkillRows, slashOf } from '../src/main/sessions/copilot/skills'
+import { builtinNames, copilotSkillRows, DANGEROUS_COPILOT_COMMANDS, isDangerousCommand, looseSlashName, slashOf } from '../src/main/sessions/copilot/skills'
 
 // Slice 82b, B4.1, B4.3, B4.4 (P10, P12, P17): the skills Copilot reports as rows, the built-in names, and the slash token.
 const root = '/tmp/claunes-test/source/skills'
@@ -56,5 +56,25 @@ describe('B4.3: builtinNames', () => {
     const names = builtinNames({ commands: [{ name: 'Logout', kind: 'builtin' }, { name: 'allow-all', aliases: ['yolo'], kind: 'builtin' }, { name: 's', kind: 'skill' }] })
     expect([...names].sort()).toEqual(['allow-all', 'logout', 'yolo'])
     expect(builtinNames(null).size).toBe(0)
+  })
+})
+
+describe('the deny set and the loose name', () => {
+  it('the deny set is the fixed lower-case list and matches in any case', () => {
+    expect([...DANGEROUS_COPILOT_COMMANDS]).toEqual(['logout', 'login', 'allow-all', 'yolo', 'user', 'add-dir', 'mcp', 'agent', 'delegate', 'share', 'reset-allowed-tools', 'experimental', 'feedback', 'exit', 'quit'])
+    expect(isDangerousCommand('LogOut')).toBe(true)
+    expect(isDangerousCommand('probe-skill')).toBe(false)
+  })
+
+  it('looseSlashName strips trailing punctuation and rejects paths and plain text', () => {
+    expect(looseSlashName('/logout.')).toBe('logout')
+    expect(looseSlashName('  /allow-all! now')).toBe('allow-all')
+    expect(looseSlashName('/exit?')).toBe('exit')
+    expect(looseSlashName('/probe-skill go')).toBe('probe-skill')
+    expect(looseSlashName('/Users/x.ts fails')).toBeNull()
+    expect(looseSlashName('//x')).toBeNull()
+    expect(looseSlashName('logout')).toBeNull()
+    expect(looseSlashName('/.')).toBeNull()
+    expect(looseSlashName('')).toBeNull()
   })
 })

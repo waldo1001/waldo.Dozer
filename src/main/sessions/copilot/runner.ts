@@ -10,7 +10,7 @@ import type { CopilotHost } from './host'
 import { agentModeFor, type CopilotRunMode } from './modes'
 import { copilotConnectorViews, copilotContextView, creditsOf, usageInfoOf, withTools, type CopilotContextInfo } from './panel'
 import type { CopilotSetup } from './setup'
-import { builtinNames, builtinRefusedText, copilotSkillRows, needsWindowText, oauthHintText, SKILLS_AFTER_FIRST_MESSAGE_COPILOT, slashOf } from './skills'
+import { builtinNames, builtinRefusedText, copilotSkillRows, isDangerousCommand, looseSlashName, needsWindowText, oauthHintText, SKILLS_AFTER_FIRST_MESSAGE_COPILOT, slashOf } from './skills'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
 import { COPILOT_QUOTA_MIN_INTERVAL_MS, copilotWindows, isUnlimitedQuota } from './usage'
 
@@ -620,16 +620,17 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   type Route = { kind: 'skill'; name: string } | { kind: 'builtin' } | { kind: 'plain' }
 
   /**
-   * B4.5: what a slash message is. A built-in name (or an alias) is refused even when a skill carries the same name, so a built-in never
-   * reaches `commands.invoke` (P12). A name that is no row is refused while the built-in list cannot be read.
+   * B4.5: what a slash message is. The fixed deny set is refused at once, whatever the lists say and even when a skill carries the name. Else the
+   * built-in list must be known: a built-in name (or alias) is refused, an unreadable list refuses every slash name (safe side). Only a known list,
+   * a skill row and a strictly written `/name` run `commands.invoke`; anything else is plain text.
    */
-  async function classify(s: Session, typed: string): Promise<Route> {
-    const lower = typed.toLowerCase()
+  async function classify(s: Session, name: string, strict: boolean): Promise<Route> {
+    if (isDangerousCommand(name)) return { kind: 'builtin' }
+    const lower = name.toLowerCase()
     const [list, builtins] = await Promise.all([listSkills(s), listBuiltins(s)])
-    if (builtins?.has(lower)) return { kind: 'builtin' }
-    const row = list.commands.find((r) => r.name.toLowerCase() === lower)
-    if (row) return { kind: 'skill', name: row.name }
-    return builtins ? { kind: 'plain' } : { kind: 'builtin' }
+    if (!builtins || builtins.has(lower)) return { kind: 'builtin' }
+    const row = strict ? list.commands.find((r) => r.name.toLowerCase() === lower) : undefined
+    return row ? { kind: 'skill', name: row.name } : { kind: 'plain' }
   }
 
   /** A turn that ends without a `session.idle` (nothing was sent): the slash paths of B4.5. */
@@ -664,6 +665,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
         runtimeEnded()
         return true
       }
+      if (startedByRuntime) return true // the runtime already started the turn: the typed text is not sent again
       log('debug', 'copilot', 'invoke failed', { sessionId: host.summary().id, error: messageOf(error) })
       return false
     }
@@ -724,13 +726,13 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   async function deliver(s: Session, prompt: string, attachments: unknown[], under: number): Promise<void> {
     const extra = attachments.length > 0 ? { attachments } : {}
     const slash = slashOf(prompt)
-    const route: Route | null = slash ? await classify(s, slash.name) : null
+    const named = slash?.name ?? looseSlashName(prompt) // `/logout.` is not a strict slash message, but it is looked at as `logout`
+    const route: Route | null = named ? await classify(s, named, slash !== null) : null
     if (stops !== under) return
-    if (slash && route?.kind === 'builtin') {
+    if (named && route?.kind === 'builtin') {
       // P12: Copilot's own commands never run from Claunes (they can sign out, switch the user or allow everything).
-      const text = builtinRefusedText(slash.name)
-      host.notice('info', text)
-      if (!busy) turnResult(false, [text]) // an idle session's turn ends; a running turn goes on
+      host.notice('info', builtinRefusedText(named))
+      if (!busy) turnResult(true, []) // an idle session's turn ends without an error, the notice says why; a running turn goes on
       return
     }
     if (busy) {

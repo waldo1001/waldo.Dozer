@@ -287,7 +287,7 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
 
       try {
         await call(() => open.start())
-        const session = await call(() => open.createSession({ workingDirectory: paths.copilotCwd(deps.env), onPermissionRequest: () => ({ kind: 'reject' }) }))
+        const session = await call(() => open.createSession({ workingDirectory: paths.copilotCwd(deps.env), enableConfigDiscovery: false, onPermissionRequest: () => ({ kind: 'reject' }) }))
         const rpc = session.rpc.accounts.login
         const begun = await call(() => rpc.begin({ kind: 'githubDotCom', method }))
         flow = { id: begun.flowId, rpc }
