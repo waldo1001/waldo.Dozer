@@ -328,16 +328,16 @@ describe('the session config (B4.1) and the dev fake (B7)', () => {
     return { fake, state, runner }
   }
 
-  it('the config of a create and of a resume has imageGeneration enabled, and keeps the config discovery off', async () => {
+  it('the config of a create and of a resume has imageGeneration enabled with saveToDisk false (decision 963), and keeps the config discovery off', async () => {
     const a = runnerRig({})
     await a.runner.send('hello', [])
     await until(() => a.state.done === 1, 'the first turn')
-    expect(a.fake.sessions[0]!.config).toMatchObject({ imageGeneration: { enabled: true }, enableConfigDiscovery: false, streaming: true })
+    expect(a.fake.sessions[0]!.config).toMatchObject({ imageGeneration: { enabled: true, saveToDisk: false }, enableConfigDiscovery: false, streaming: true })
     const b = runnerRig({ copilotSessionId: 'earlier-session' })
     await b.runner.send('hello again', [])
     await until(() => b.state.done === 1, 'the resumed turn')
     expect(b.fake.clientCalls).toContain('resumeSession')
-    expect(b.fake.sessions[0]!.config).toMatchObject({ imageGeneration: { enabled: true } })
+    expect(b.fake.sessions[0]!.config).toMatchObject({ imageGeneration: { enabled: true, saveToDisk: false } })
   })
 
   it('a session created without imageGeneration answers make-picture with the failed tool result and no picture', async () => {

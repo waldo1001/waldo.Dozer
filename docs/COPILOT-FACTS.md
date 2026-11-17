@@ -326,6 +326,7 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
     to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
     line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
     Claunes sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
+  - Slice 85fix2 (2026-11-17): Claunes now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Claunes' own copy. `watermark` stays unset.
   - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
     (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
     may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
