@@ -722,3 +722,28 @@ Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and c
   `transformedContent`, and `events.jsonl` stores the display text as the content. The short text is what the user sees again.
 - **H-2 PASS** a 120,371-character prompt (119,900 characters of entries) is accepted: no send error, no error event, idle.
 - **H-3 PASS** `events.jsonl` of the session: 10 lines, all parse as JSON.
+
+## Manual test in the app (0.9.0 and 0.9.1, waldo's GitHub account, 2026-11-17)
+
+`docs/COPILOT-TEST-SCRIPT.md` part B, run by waldo in his own app on his Copilot account `Dynex (Github Copilot)`.
+
+- **B1 sessions (slice 74 M1):** all eight steps passed: Ask shows a card, Accept edits and Autopilot run without one inside the
+  folder, Stop ends a long command, a message sent while it works is taken, the model picker shows the cost word, history is back
+  after a reopen, and a chat refuses to write.
+- **B2 archive (slice 80 M1):** search, replay with tool cards and the `Copilot` tag, Resume (it remembers) all passed; under
+  `<archive>/<account>/copilot` there is no `session.db`, no lock and no `config.json`; 14 sessions in `session-state/`.
+- **B3 usage (slice 81 M1):** the Usage card, the Context bar, `AI credits used in this session` per turn, Connectors
+  (`github-mcp-server`, Connected) and the model line work. Open: GitHub's own unit, when the percent moves after a turn, and
+  whether the credits figure continues or restarts after a reopen.
+- **B4 setup (slice 82 M1b):** a real MCP server works after Allow once, `/` lists and runs skills, the shared `CLAUDE.md` is
+  followed, `/logout` is refused and the account stays signed in.
+- **B5 links (slice 83):** Copilot reads a Claude session and the other way round, a wait ends cleanly on Stop, a nested session
+  runs.
+- **B6 handover (slice 84 M1):** the one-account message, no Copilot profile in a Claude session's dialog, and the optional
+  same-login second account (`Test-Copilot-2`) all passed: GitHub keeps both logins valid and the conversation carries over.
+- **B7 pictures (slice 85 M1):** on 0.9.0 the `image_generation` call was refused (a `custom-tool` permission, decision 962
+  fixed it in 0.9.1). On 0.9.1 a picture shows inline in a session and in a chat (1536 x 1024, 1.4 MB, PNG), Reveal in Finder,
+  Save as, Use in next message, reopen, archive and export all work. The model `gpt-image-2.5-flare`; one picture cost about
+  11.5 AI credits in a chat. The runtime also saves the picture under the account's
+  `copilot/session-state/<id>/images/image-<hash>.png` (P7 left `saveToDisk` unset) and its tool result tells the model that
+  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Claunes' own copy.
