@@ -7,6 +7,7 @@ import { log } from '../../platform/log'
 import { copilotAnswer, copilotPolicy, isInside, outsidePaths, unhandledText } from './approvals'
 import { linkInstruction } from '../codex/linkTools'
 import { historyEvents } from './history'
+import { copilotPictureDir, createCopilotPictures, type CopilotPictureSink } from './pictures'
 import type { CopilotHost } from './host'
 import { copilotLinkTools, LINK_TOOLS_OFF_NOTICE, type CopilotLinks } from './linkTools'
 import { agentModeFor, type CopilotRunMode } from './modes'
@@ -43,6 +44,11 @@ export interface CopilotRunnerDeps {
    * without a manager (tests) runs without tools and without the instruction sentence.
    */
   links?: CopilotLinks
+  /**
+   * Slice 85a (B4.3): `<CLAUNES_HOME>/pictures/<account id>`, where Claunes writes the pictures Copilot makes. Optional so a runner without a manager
+   * (tests) shows a picture as `it could not be saved`.
+   */
+  picturesRoot?: string
 }
 
 export interface CopilotRunner {
@@ -126,6 +132,10 @@ const cutText = (text: string, limit: number): string => (text.length > limit ? 
 export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   const { host, account } = deps
   const now = deps.now ?? ((): Date => new Date())
+  /** Slice 85a (B4.2): the folder of this session's pictures; null while it has no Copilot session id (or the runner has no root). */
+  const pictureDir = (): string | null => (deps.picturesRoot ? copilotPictureDir(deps.picturesRoot, host.summary().copilotSessionId) : null)
+  const makePictures = (): CopilotPictureSink => createCopilotPictures({ dir: pictureDir, root: deps.picturesRoot ?? '', now })
+  let pictures: CopilotPictureSink | null = null
 
   let client: CopilotAccountClient | null = null
   let session: Session | null = null
@@ -428,6 +438,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       ...(instruction !== null ? { systemMessage: { mode: 'append', content: base ? `${base}\n\n${instruction}` : instruction } } : {}),
       workingDirectory: deps.folder,
       streaming: true,
+      imageGeneration: { enabled: true }, // slice 85a (B4.1, P1): the SDK leaves it off without this; not persisted, so create and every resume send it
       ...(summary.model ? { model: summary.model } : {}),
       ...(summary.effort ? { reasoningEffort: summary.effort } : {}),
       onPermissionRequest: (request: unknown) => onPermission(isObject(request) ? request : {}),
@@ -585,6 +596,9 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   function onEvent(event: CopilotEvent): void {
     if (invoking && event.type === 'user.message') startedByRuntime = true // slice 82b (B4.5)
     readUsageEvent(event) // slice 81a (B3.6): before `translateCopilotEvent`, which drops these types
+    // Slice 85a (B4.2): the picture sink sees every event first; its pictures and notices come before what the event itself gives (never any bytes).
+    pictures ??= makePictures()
+    for (const chat of pictures.observe(event, now().toISOString())) emit(chat)
     const data = isObject(event.data) ? event.data : {}
     switch (event.type) {
       case 'session.idle':
@@ -876,7 +890,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
           const events = await s.getEvents()
           if (stops !== under || session !== s) return []
           for (const stored of events as Array<{ type: string; data?: unknown; timestamp?: string }>) if (stored.type === 'session.usage_checkpoint') credits = creditsOf(stored.data) ?? credits // slice 81a (B3.7)
-          return historyEvents(events as never, { model: host.summary().model ?? null, now })
+          return historyEvents(events as never, { model: host.summary().model ?? null, now, pictures: makePictures() })
         } catch (error) {
           if (stops !== under) return []
           await dropClient()

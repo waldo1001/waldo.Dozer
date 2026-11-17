@@ -41,6 +41,8 @@ export interface PictureDeps {
   realpath?: (path: string) => string
   /** `dev:ino` of the file a path names now, or null when there is none (default: `statSync` with bigint). Tests swap files between the checks with it. */
   idOf?: (path: string) => string | null
+  /** Slice 85: the folder the picture must lie in; default `<codexHome>/generated_images`. */
+  root?: string
 }
 
 function defaultIdOf(path: string): string | null {
@@ -131,7 +133,7 @@ function openChecked(path: string, codexHome: string, deps: PictureDeps): Checke
   const open = deps.open ?? ((target: string) => openRegular(fs, target))
   let file: OpenedFile | null = null
   try {
-    const root = realpath(join(codexHome, 'generated_images'))
+    const root = realpath(deps.root ?? join(codexHome, 'generated_images'))
     const real = realpath(path)
     if (!real.startsWith(root + sep)) throw new Error('outside')
     file = open(path)
@@ -234,9 +236,9 @@ export type SaveDialogRequest = {
 const FILTER_NAMES: Record<PictureInfo['ext'], string> = { png: 'PNG', jpg: 'JPEG', webp: 'WebP' }
 const two = (n: number): string => String(n).padStart(2, '0')
 
-/** `codex-picture-<YYYY-MM-DD-HHmmss>.<ext>`, in local time. */
-export function defaultPictureName(now: Date, ext: string): string {
-  return `codex-picture-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}.${ext}`
+/** `<prefix>-picture-<YYYY-MM-DD-HHmmss>.<ext>`, in local time; the prefix is `codex` (slice 75) or `copilot` (slice 85, P12). */
+export function defaultPictureName(now: Date, ext: string, prefix: 'codex' | 'copilot' = 'codex'): string {
+  return `${prefix}-picture-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}.${ext}`
 }
 
 /**
@@ -253,6 +255,8 @@ export async function savePictureCopy(
     codexHome: string
     now?: () => Date
     picture?: PictureDeps
+    /** Slice 85 (P12): the name the dialog proposes starts with this; default `codex`. */
+    prefix?: 'codex' | 'copilot'
   }
 ): Promise<{ saved: boolean; path: string | null }> {
   let target: string | undefined
@@ -262,7 +266,7 @@ export async function savePictureCopy(
   } else {
     const result = await deps.showSaveDialog({
       title: 'Save picture',
-      defaultPath: defaultPictureName((deps.now ?? ((): Date => new Date()))(), ext),
+      defaultPath: defaultPictureName((deps.now ?? ((): Date => new Date()))(), ext, deps.prefix),
       filters: [{ name: FILTER_NAMES[ext as PictureInfo['ext']] ?? ext.toUpperCase(), extensions: [ext] }],
       properties: ['createDirectory', 'showOverwriteConfirmation']
     })

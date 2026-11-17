@@ -3,7 +3,7 @@ import { LINK_TOOL_NAMES } from '../codex/linkTools'
 
 /**
  * Slice 74a, B7: what Copilot's session events become in the chat. Pure. The event shapes are read from `@github/copilot-sdk`
- * `generated/session-events.d.ts` (1.0.34); only the fields used here are named. Events the runner reads itself (`session.title_changed`,
+ * `generated/session-events.d.ts` (1.0.34); only the fields used here are named. Slice 85a: `session.binary_asset` gives nothing here (the picture sink of `pictures.ts` reads it first). Events the runner reads itself (`session.title_changed`,
  * `session.error`, `session.idle`) and every other type give nothing.
  */
 export interface CopilotEvent {
@@ -18,7 +18,6 @@ export const COMPACTION_NOTICE = 'Copilot compacted the conversation.'
 /** Slice 83a (B2.7): the name of a link tool call in the chat, and how long its result stays. */
 export const LINK_TOOL_USE = 'ClaunesLink'
 export const LINK_RESULT_CUT = 2_000
-export const IMAGE_NOTICE = 'Copilot made a picture. Pictures are shown with a later update.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -76,8 +75,6 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
     }
     case 'session.compaction_complete':
       return [{ type: 'notice', level: 'info', text: COMPACTION_NOTICE, at: at() }]
-    case 'session.binary_asset':
-      return [{ type: 'notice', level: 'info', text: IMAGE_NOTICE, at: at() }]
     default:
       return []
   }

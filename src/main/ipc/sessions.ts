@@ -92,10 +92,12 @@ export function registerSessions(): void {
     picture: async (id, itemId) => sessionManager().picture(parseId(id), parseId(itemId, 'item id')),
     revealPicture: async (id, itemId) => shell.showItemInFolder((await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))).path),
     savePicture: async (id, itemId) => {
-      const { path, home, ext } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
+      const { path, home, ext, root, prefix } = await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))
       return savePictureCopy(path, ext, {
         env: process.env,
         codexHome: home,
+        ...(root ? { picture: { root } } : {}), // slice 85a (B3.3): a Copilot picture is checked inside its own folder
+        ...(prefix ? { prefix } : {}),
         showSaveDialog: (options) => {
           const window = BrowserWindow.getFocusedWindow()
           return window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options)

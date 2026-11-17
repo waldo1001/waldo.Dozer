@@ -320,6 +320,20 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
 - [help] `--attachment <path>` (image or native document) in `-p` mode.
 - [help config] `imageGeneration` "Allow the agent to generate and edit images when image generation is available. Defaults to true";
   SDK `imageGeneration` config (`types.d.ts` L770) and event `session.binary_asset`. [not verified] which plans/models offer it.
+- Slice 85a (2026-11-17), read from `npm pack @github/copilot-sdk@1.0.34`:
+  - [npm] `SessionConfig.imageGeneration?: ImageGenerationConfig` ("Image generation opt-in. Re-supply after runtime restart.", experimental,
+    `dist/types.d.ts:2566-2570`); `ImageGenerationConfig { enabled?, watermark?, saveToDisk? }` (`:766-796`). `enabled`: false disables it, omission defaults
+    to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
+    line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
+    Claunes sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
+  - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
+    (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
+    may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
+  - [inferred] from `strings` of `runtime.node`: the tool is named `image_generation` (decision 922). Claunes shows a picture only from an asset or result
+    during a call of that name (decision 920), writes the bytes itself under `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/` (decision 921) and
+    logs one `picture asset` line per asset (type, mime type, byte length, tool name, shown), never the data.
+  - [not verified] whether the live event stream carries `session.binary_asset` for a generated picture or only the result's inline bytes (both are handled);
+    whether Copilot also writes `session-state/<id>/images/`; which plans or models may generate; whether image generation asks a permission. M1 of slice 85.
 - [help environment] a `web_fetch` tool exists (`COPILOT_WEB_FETCH_ALLOW_LOCALHOST`); web search is offered via the built-in GitHub MCP server
   [help mcp]. URL access goes through `url(...)` permissions.
 

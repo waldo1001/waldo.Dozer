@@ -51,7 +51,7 @@ const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace
 
 /**
  * Pure. `## You` / `## Claude` (`## Codex` for a Codex session, slice 79; `## Copilot`, slice 80b) sections; tool calls (with their result) and thinking as collapsed `<details>` blocks.
- * A Codex picture is one `Picture: <prompt>` line (no bytes, no path); a notice is a quoted line.
+ * A Codex or Copilot (slice 85a) picture is one `Picture: <prompt>` line (no bytes, no path); a notice is a quoted line.
  */
 export function toMarkdown(events: ChatEvent[], meta: ExportMeta, agentName: 'Claude' | 'Codex' | 'Copilot' = 'Claude'): string {
   const results = new Map<string, { content: string; isError: boolean }>()
@@ -85,7 +85,7 @@ export function toMarkdown(events: ChatEvent[], meta: ExportMeta, agentName: 'Cl
         else if (block.type === 'thinking') out.push('', '<details><summary>Thinking</summary>', '', block.text, '', '</details>')
         else out.push('', toolBlock(block, results.get(block.id)))
       }
-    } else if (event.type === 'codex_picture') {
+    } else if (event.type === 'codex_picture' || event.type === 'copilot_picture') {
       heading(agentName)
       out.push('', event.prompt ? `Picture: ${event.prompt.replace(/\s+/g, ' ').trim()}` : 'Picture')
     } else if (event.type === 'notice') {

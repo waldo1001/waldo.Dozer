@@ -36,6 +36,18 @@ afterEach(() => rmSync(join(home, '..'), { recursive: true, force: true }))
 
 const inside = (name = 'a.png'): string => join(home, 'generated_images', 't', name)
 
+describe('the default folder of a Codex check (slice 85a, B3.2)', () => {
+  it('without a root only <home>/generated_images counts, a given root replaces it', () => {
+    const file = join(outside, 'a.png')
+    writeFileSync(file, pngOf(16, 16))
+    expect(() => inspectPicture(file, home)).toThrow(NO_PICTURE)
+    expect(inspectPicture(file, home, { root: outside })).toMatchObject({ width: 16, height: 16 })
+    writeFileSync(inside(), pngOf(16, 16))
+    expect(() => inspectPicture(inside(), home, { root: outside })).toThrow(NO_PICTURE)
+    expect(inspectPicture(inside(), home)).toMatchObject({ width: 16 })
+  })
+})
+
 describe('readPicture', () => {
   it('a 16x16 PNG inside generated_images gives a data URL with its size', () => {
     const bytes = pngOf(16, 16)

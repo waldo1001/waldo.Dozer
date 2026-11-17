@@ -388,6 +388,8 @@ export type ChatEvent =
   | { type: 'tool_output_delta'; toolUseId: string; text: string; /** True: `text` is the whole output kept so far (its tail); it replaces the earlier events of this tool. */ replace?: boolean; at: IsoDate }
   /** Slice 75 (decision 790, add-only): Codex only. A picture Codex made: its id, size and prompt. The bytes come on request (`sessions.picture`), never in the log. */
   | { type: 'codex_picture'; itemId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: IsoDate }
+  /** Slice 85 (add-only): Copilot only. A picture Copilot made: its id (SHA-256 hex of the bytes), size and prompt. The bytes come on request (`sessions.picture`), never in the log. */
+  | { type: 'copilot_picture'; pictureId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: IsoDate }
   /** Slice 17c (P8): the CLI compacted the context (`system/compact_boundary`). Live only: a restored log does not carry it. */
   | { type: 'compacted'; preTokens: number; postTokens: number | null; at: IsoDate }
 

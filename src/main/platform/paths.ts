@@ -27,6 +27,8 @@ export const paths = {
   copilotCacheHome: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'copilot-cache'),
   /** Decision 753: the folder of Claunes' refusing `gh` stand-in, first on the PATH of every Copilot process. Made by `ensureCopilotGhStub`. */
   copilotBin: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'copilot-bin'),
+  /** Slice 85: the pictures of an account's Copilot sessions, written by Claunes from the bytes Copilot sends. Not a config dir, not archived. */
+  copilotPictures: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'pictures', accountId),
   /** Slice 19c: the empty working folder of `claude plugin` commands, so no project settings of the app's own cwd are read. Created 0700 by `accountPlugins`. */
   pluginCwd: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'plugin-cwd'),
   /** Slice 45 (decision 337): the one working folder of every plain chat. Made 0700 by `chatFolder`; chats are the sessions that run here. */

@@ -2,7 +2,9 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type { Account, ChatEvent, SessionSummary } from '../../shared/contracts'
 import { isCopilotAccount } from '../../shared/provider'
+import { paths } from '../platform/paths'
 import { historyEvents } from '../sessions/copilot/history'
+import { copilotPictureDir, createCopilotPictures } from '../sessions/copilot/pictures'
 import type { CopilotEvent } from '../sessions/copilot/translate'
 import { SESSION_DIR } from './copy/copilotLayout'
 import { copilotEventLine } from './index/copilotEvents'
@@ -24,8 +26,9 @@ import { limitEvents, readLines, type ReplayOptions } from './replay'
 export const NO_COPILOT_COPY = 'The archive has no copy of this Copilot session.'
 export const NO_COPILOT_SESSION = 'This session has no Copilot session.'
 
-/** `session.binary_asset` carries base64 bytes and nothing the chat shows: never parsed. */
+/** `session.binary_asset` carries base64 bytes; since slice 85a an image of it may be a picture, so only the other kinds (a resource) are never parsed. */
 const BINARY_ASSET = /"type"\s*:\s*"session\.binary_asset"/
+const IMAGE_ASSET = /"type"\s*:\s*"image"/
 const EVENTS_COPY = /^events(?:\.v(\d+))?\.jsonl(\.gz)?$/
 
 export interface CopilotReplayInput {
@@ -106,9 +109,13 @@ export async function copilotReplay(input: CopilotReplayInput): Promise<ChatEven
   if (!source) throw new Error(NO_COPILOT_COPY)
   const events: CopilotEvent[] = []
   for await (const raw of readLines(source.path)) {
-    if (raw.length === 0 || BINARY_ASSET.test(raw)) continue
+    if (raw.length === 0 || (BINARY_ASSET.test(raw) && !IMAGE_ASSET.test(raw))) continue
     const event = copilotEventLine(raw)
     if (event) events.push(event)
   }
-  return limitEvents(historyEvents(events, { model: summary.model ?? null, maxEvents: Infinity }), input.limits)
+  // Slice 85a (B6.1, P6, P8): the pictures of the file are shown from Claunes' own folder, and one that is missing there is written once. Nothing is
+  // written into the Copilot home or the archive.
+  const root = paths.copilotPictures(summary.accountId ?? '')
+  const pictures = createCopilotPictures({ dir: () => (summary.accountId && SESSION_DIR.test(summary.accountId) ? copilotPictureDir(root, summary.copilotSessionId) : null), root })
+  return limitEvents(historyEvents(events, { model: summary.model ?? null, maxEvents: Infinity, pictures }), input.limits)
 }

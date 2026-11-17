@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
@@ -106,6 +107,11 @@ const FAKE_MODELS = [
   { id: 'fake-copilot-large', name: 'Fake Copilot Large', billing: { tokenPrices: { outputPrice: 4000 } }, supportedReasoningEfforts: ['low', 'medium', 'high'], defaultReasoningEffort: 'medium', capabilities: { supports: { vision: false, reasoningEffort: true } } }
 ]
 
+/** Slice 85a (B7.3): the base64 of a valid 16 x 16 PNG (a red square), the picture of `make-picture`. Exported for the tests. */
+export const FAKE_PICTURE_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGM4ISdHEmIY1TCqYfhqAADkYgQQ60fIxgAAAABJRU5ErkJggg=='
+const FAKE_PICTURE_BYTES = Buffer.from(FAKE_PICTURE_PNG_BASE64, 'base64')
+const FAKE_PICTURE_ASSET_ID = `sha256:${createHash('sha256').update(FAKE_PICTURE_BYTES).digest('hex')}`
+
 type FakeEvent = { type: string; data?: unknown; timestamp?: string }
 type Handler = (event: FakeEvent) => void
 const STEP_MS = 700
@@ -114,7 +120,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(claunesHome(env), 'fake-copilot', `${account.id}.json`)
@@ -194,6 +200,8 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
       return
     }
     emit('user.message', { content: carried ? shown : prompt })
+    // Slice 85a (B7.2): the asset Copilot makes of an attached picture, right after the message and before any tool: it is not a picture of the turn.
+    if (prompt.includes('echo-attachment')) emit('session.binary_asset', { assetId: 'sha256:echo', byteLength: FAKE_PICTURE_BYTES.length, data: FAKE_PICTURE_PNG_BASE64, mimeType: 'image/png', type: 'image' })
     if (prompt.includes('approve-command')) {
       const answer = await call<{ kind: string; feedback?: string }>('onPermissionRequest', { kind: 'shell', fullCommandText: 'echo fake', commands: [{ identifier: 'echo', readOnly: true }], possiblePaths: [], possibleUrls: [], hasWriteFileRedirection: false, canOfferSessionApproval: true, intention: 'Say fake' })
       if (answer.kind === 'reject') refused = answer.feedback ?? 'no reason given'
@@ -217,6 +225,17 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
         await pause(STEP_MS)
       }
       if (!aborted) emit('tool.execution_complete', { toolCallId: 'fake-count', success: true, result: { content: 'one\ntwo\nthree\n' } })
+    }
+    // Slice 85a (B7.1): an image generation call. Without `imageGeneration.enabled` in the session config the SDK leaves the tool off: it fails.
+    if (prompt.includes('make-picture') && !aborted) {
+      const generation = config['imageGeneration']
+      emit('tool.execution_start', { toolCallId: 'fake-picture', toolName: 'image_generation', arguments: { prompt: 'A small red square' } })
+      if (isRecord(generation) && generation['enabled'] === true) {
+        emit('session.binary_asset', { assetId: FAKE_PICTURE_ASSET_ID, byteLength: FAKE_PICTURE_BYTES.length, data: FAKE_PICTURE_PNG_BASE64, mimeType: 'image/png', type: 'image' })
+        emit('tool.execution_complete', { toolCallId: 'fake-picture', success: true, result: { content: 'Generated 1 image.', contents: [{ type: 'image', data: FAKE_PICTURE_PNG_BASE64, mimeType: 'image/png' }] } })
+      } else {
+        emit('tool.execution_complete', { toolCallId: 'fake-picture', success: false, error: { message: 'Image generation is not enabled for this session.' } })
+      }
     }
     // Slice 83a (B5.2): the link tools of the config, called as the SDK calls a handler; the events are those the runtime is expected to send.
     let tool: string | null = null

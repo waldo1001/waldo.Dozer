@@ -1,5 +1,6 @@
 import type { ChatEvent } from '../../../shared/contracts'
 import { stripHandoverBlock } from '../../handover/copilot'
+import type { CopilotPictureSink } from './pictures'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
 
 /**
@@ -23,7 +24,7 @@ function typedByUser(data: Record<string, unknown>): boolean {
  * `translateCopilotEvent` as live, with `at` from its own timestamp. Streaming pieces and live output are not replayed: the completed
  * message and the tool result are the record. More than 300 events (`ctx.maxEvents`, slice 80b): the newest 300, after the older notice.
  */
-export function historyEvents(events: CopilotEvent[], ctx: { model: string | null; now?: () => Date; maxEvents?: number }): ChatEvent[] {
+export function historyEvents(events: CopilotEvent[], ctx: { model: string | null; now?: () => Date; maxEvents?: number; /** Slice 85a (B4.4): reads every event first; its pictures and notices keep their place in the order. */ pictures?: CopilotPictureSink }): ChatEvent[] {
   const fallback = ctx.now?.() ?? new Date(0)
   const out: ChatEvent[] = []
   // Slice 80b (B3.5): the archive replay passes `Infinity` (its own limits apply after); every other caller keeps the 300 of 74b.
@@ -36,6 +37,7 @@ export function historyEvents(events: CopilotEvent[], ctx: { model: string | nul
     const stamp = event.timestamp ? new Date(event.timestamp) : fallback
     const at = Number.isNaN(stamp.getTime()) ? fallback : stamp
     const data = isObject(event.data) ? event.data : {}
+    if (ctx.pictures) out.push(...ctx.pictures.observe(event, at.toISOString())) // before the translation, as the live runner does
     switch (event.type) {
       case 'user.message': {
         const text = typeof data['content'] === 'string' ? stripHandoverBlock(data['content']) : '' // slice 84a (B5): a carried block is never the user's text

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import type { McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk'
 import {
   PERMISSION_MODES,
@@ -64,7 +64,9 @@ import { codexModelsFallback, createCodexModels, type CodexModels } from './code
 import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
+import { copilotPictureDir, PICTURE_ID } from './copilot/pictures'
 import { archivePictureCandidates, codexReplay } from '../archive/codexReplay'
+import { SESSION_DIR } from '../archive/copy/copilotLayout'
 import { copilotEventsSource, copilotReplay, copilotSessionFile, type CopilotEventsSource } from '../archive/copilotReplay'
 import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
@@ -746,7 +748,12 @@ export class SessionManager {
    * the file lies inside the account's `generated_images`, a regular file, no link, at most 20 MB, a PNG, JPEG or WebP). The error is always
    * `This picture is no longer available.`; a session that is not Codex's says so first.
    */
-  async pictureFile(id: SessionId, itemId: string, options: { archive?: boolean } = {}): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number }> {
+  async pictureFile(id: SessionId, itemId: string, options: { archive?: boolean } = {}): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number; root?: string; prefix?: 'copilot' }> {
+    // Slice 85a (B3.1): a Copilot session is answered first and the Codex code below is never reached: the picture is the file Claunes wrote itself under
+    // `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/`, found by its id (decision 792's checks, with that folder as the root). It needs no runner:
+    // an archive view and a session made before a restart read the same file, and the account may be gone.
+    const copilot = this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+    if (copilot && (this.isCopilotSummary(copilot) || copilot.copilotSessionId)) return this.copilotPictureFile(copilot, itemId)
     // Slice 77b (B3.3, decision 815): a picture the archive replay of this session showed is read from the account's folder first, then from the archive copy, with
     // the same checks (decision 792). It needs no live process: an archive view only reads. "Use in next message" asks with `archive: false`.
     if (options.archive !== false) {
@@ -777,10 +784,26 @@ export class SessionManager {
     return { path: real, home: account.configDir, ext, bytes } // the real path: a later swap of the path Codex named changes nothing that is revealed, saved or granted
   }
 
+  /** Slice 85a (B3.1): the Copilot route of `pictureFile`. Every refusal is `NO_PICTURE`. */
+  private copilotPictureFile(summary: SessionSummary, itemId: string): { path: string; home: string; ext: PictureInfo['ext']; bytes: number; root: string; prefix: 'copilot' } {
+    const accountId = summary.accountId
+    const dir = PICTURE_ID.test(itemId) && accountId && SESSION_DIR.test(accountId) ? copilotPictureDir(paths.copilotPictures(accountId), summary.copilotSessionId) : null
+    if (!dir) throw new Error(NO_PICTURE)
+    for (const ext of ['png', 'jpg', 'webp']) {
+      try {
+        const { real, bytes, ext: found } = inspectPicture(join(dir, `${itemId}.${ext}`), '', { root: dir })
+        return { path: real, home: dir, ext: found, bytes, root: dir, prefix: 'copilot' }
+      } catch {
+        // the next extension
+      }
+    }
+    throw new Error(NO_PICTURE)
+  }
+
   /** Slice 75a (B2): the picture as a data URL, for the window (decision 791). */
   async picture(id: SessionId, itemId: string): Promise<{ dataUrl: string; bytes: number; width: number | null; height: number | null }> {
-    const { path, home } = await this.pictureFile(id, itemId)
-    return readPicture(path, home)
+    const { path, home, root } = await this.pictureFile(id, itemId)
+    return readPicture(path, home, root ? { root } : {}) // slice 85a (B3.4): a Copilot picture is read inside its own folder
   }
 
   /** Slice 75a (B3.3, P4, decision 793): the picture's file is granted like a picked one and returned as an attachment for the next message. */
@@ -2550,6 +2573,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
+      picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Claunes writes the pictures Copilot makes
       links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
     return live.copilot

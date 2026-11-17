@@ -49,9 +49,9 @@ describe('translateCopilotEvent (B7)', () => {
     expect((long as { content: string }).content).toHaveLength(20_000)
   })
 
-  it('compaction and a picture are notices', () => {
+  it('compaction is a notice; a binary asset gives nothing here (slice 85a: the picture sink reads it)', () => {
     expect(run('session.compaction_complete', {})).toEqual([{ type: 'notice', level: 'info', text: 'Copilot compacted the conversation.', at }])
-    expect(run('session.binary_asset', {})).toEqual([{ type: 'notice', level: 'info', text: 'Copilot made a picture. Pictures are shown with a later update.', at }])
+    expect(run('session.binary_asset', { assetId: 'sha256:x', type: 'image', data: 'AAAA' })).toEqual([])
   })
 
   it('the title, errors, idle and every other type give nothing (the runner reads them)', () => {
