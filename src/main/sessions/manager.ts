@@ -254,6 +254,8 @@ interface LiveSession {
   copilotHistoryPending?: boolean
   /** Slice 82b (B4.6): `sessions:commands-changed` was sent once the first Copilot message went out (the menu can list the skills now). */
   copilotSkillsAnnounced?: boolean
+  /** Slice 84a (review round 1): set while the first message of a Copilot continuation is built and handed to the runner with the earlier conversation; no other send carries it, and a send that meets it waits for it. */
+  copilotCarry?: Promise<void>
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -625,10 +627,23 @@ export class SessionManager {
     }
     if (copilot) {
       delete live.summary.started // a Copilot session will exist (absent = started)
-      this.beginTurn(live, text, null, undefined, copilotBuilt!.files)
-      // Slice 84a (B4.1): the first message of a continuation that has no Copilot session yet carries the earlier conversation as text.
-      const carried = live.summary.continuedFromId && !live.summary.copilotSessionId ? await this.copilotCarried(live, copilotBuilt!.prompt) : undefined
-      await this.sendToCopilot(live, carried?.prompt ?? copilotBuilt!.prompt, copilotBuilt!.attachments, carried?.displayPrompt)
+      // Slice 84a (B4.1, review round 1): only the send that starts while the session is idle, has no Copilot session yet and no carry under way
+      // carries the earlier conversation; the flag is set before anything is awaited, so a concurrent or steering send goes plain.
+      const carry = Boolean(live.summary.continuedFromId) && !live.summary.copilotSessionId && !live.copilotCarry && !isBusy(live.summary.status)
+      const pending = carry ? undefined : live.copilotCarry // a send that meets a carry under way goes plain, after it: it steers the turn the carry started
+      let release: () => void = () => undefined
+      if (carry) live.copilotCarry = new Promise<void>((resolve) => (release = resolve))
+      try {
+        this.beginTurn(live, text, null, undefined, copilotBuilt!.files)
+        const carried = carry ? await this.copilotCarried(live, copilotBuilt!.prompt) : undefined
+        if (pending) await pending
+        await this.sendToCopilot(live, carried?.prompt ?? copilotBuilt!.prompt, copilotBuilt!.attachments, carried?.displayPrompt)
+      } finally {
+        if (carry) {
+          if (!live.summary.copilotSessionId) live.copilotCarry = undefined // the session was not created: the next first send carries again
+          release()
+        }
+      }
       return
     }
     this.beginTurn(live, text, built!)
@@ -1406,7 +1421,7 @@ export class SessionManager {
       account,
       chat,
       now,
-      `Continued from “${source.title}” on ${sourceAccountLabel}. Copilot cannot move a session between accounts, so your first message here carries the earlier conversation as text (${built.messages} messages, ${formatBytes(built.bytes)}, from ${check.source?.kind === 'archive' ? 'the archive' : 'the account'}). That first message costs more than a normal one.${left}`
+      `Continued from “${source.title}” on ${sourceAccountLabel}. Copilot cannot move a session between accounts, so your first message here carries the earlier conversation as text (${built.messages} messages, ${formatBytes(built.bytes)}, from ${check.source?.kind === 'archive' ? 'the archive' : 'the account'}). That first message costs more than a normal one.${left}${source.continuedFromId ? ' Earlier sessions it continued from are not carried; open them through “Continued from”.' : ''}`
     )
   }
 

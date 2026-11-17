@@ -16,13 +16,15 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 let base: string
 let home1: string
 let home2: string
+let home4: string
 let archive: string
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'claunes-84a-'))
   home1 = join(base, 'c1', 'copilot')
   home2 = join(base, 'c2', 'copilot')
+  home4 = join(base, 'c4', 'copilot')
   archive = join(base, 'archive')
-  for (const dir of [home1, home2, archive]) mkdirSync(dir, { recursive: true })
+  for (const dir of [home1, home2, home4, archive]) mkdirSync(dir, { recursive: true })
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
@@ -68,15 +70,18 @@ function rig(options: { failFirstCreate?: boolean } = {}) {
   const cl: Account = makeAccount({ id: 'cl', label: 'Test-Claude', configDir: join(base, 'cl', 'claude'), lastAuthState: 'logged_in' })
   c1.configDir = home1
   c2.configDir = home2
-  const accounts = [c1, c2, c3, cl]
+  const c4: Account = makeAccount({ id: 'c4', label: 'Test-Copilot-C', configDir: home4, provider: 'copilot', lastAuthState: 'logged_in' })
+  const accounts = [c1, c2, c3, cl, c4]
   const profiles = [
     makeProfile({ id: 'p1', name: 'Test-Copilot-A-Profile', accountId: 'c1' }),
     makeProfile({ id: 'p1b', name: 'Test-Copilot-A-Other', accountId: 'c1' }),
     makeProfile({ id: 'p2', name: 'Test-Copilot-B-Profile', accountId: 'c2' }),
     makeProfile({ id: 'p3', name: 'Test-Copilot-Out-Profile', accountId: 'c3' }),
-    makeProfile({ id: 'pl', name: 'Test-Claude-Profile', accountId: 'cl' })
+    makeProfile({ id: 'pl', name: 'Test-Claude-Profile', accountId: 'cl' }),
+    makeProfile({ id: 'p4', name: 'Test-Copilot-C-Profile', accountId: 'c4' })
   ]
-  const fake: FakeCopilotSessions = createFakeCopilotSessions()
+  const fakeOptions = { hold: false } // flipped by a test once the source has run: `send` then never ends the turn by itself
+  const fake: FakeCopilotSessions = createFakeCopilotSessions(fakeOptions)
   if (options.failFirstCreate) {
     const original = fake.client.createSession.bind(fake.client)
     let failed = false
@@ -115,7 +120,7 @@ function rig(options: { failFirstCreate?: boolean } = {}) {
   }
   const eventsPath = (id: string): string => join(home1, 'session-state', id, 'events.jsonl')
   const sourceId = (summary: SessionSummary): string => h.repository.get(summary.id)!.copilotSessionId!
-  return { ...h, fake, current, source, eventsPath, sourceId, copies, locates, c1, c2 }
+  return { ...h, fake, fakeOptions, current, source, eventsPath, sourceId, copies, locates, c1, c2 }
 }
 
 describe('B2: the preview of a Copilot session', () => {
@@ -125,7 +130,8 @@ describe('B2: the preview of a Copilot session', () => {
     const preview = await h.manager.handoverPreview(src.id)
     expect(preview).toEqual({
       targets: [
-        { profileId: 'p2', accountId: 'c2' } // the other profile on c1 is the same account, the logged-out Copilot account and the Claude account are no targets
+        { profileId: 'p2', accountId: 'c2' }, // the other profile on c1 is the same account, the logged-out Copilot account and the Claude account are no targets
+        { profileId: 'p4', accountId: 'c4' }
       ],
       source: 'account',
       transcriptBytes: statSync(h.eventsPath(h.sourceId(src))).size,
@@ -179,7 +185,7 @@ describe('B2: the preview of a Copilot session', () => {
     const id = h.repository.get(chat.id)!.copilotSessionId!
     mkdirSync(join(home1, 'session-state', id), { recursive: true })
     writeFileSync(h.eventsPath(id), conversation(id))
-    expect(await h.manager.handoverPreview(chat.id)).toMatchObject({ targets: [], accountTargets: ['c2'], source: 'account', blockedReason: null })
+    expect(await h.manager.handoverPreview(chat.id)).toMatchObject({ targets: [], accountTargets: ['c2', 'c4'], source: 'account', blockedReason: null })
     const continued = await h.manager.continueChatOnAccount(chat.id, 'c2')
     expect(continued).toMatchObject({ accountId: 'c2', profileId: '', continuedFromId: chat.id })
   })
@@ -292,6 +298,51 @@ describe('B4: the first message of the continuation', () => {
     const warning = h.events(cont.id).find((e) => e.type === 'notice' && e.level === 'warning')
     expect(warning).toMatchObject({ text: expect.stringContaining('The earlier conversation could not be read (') })
     expect(warning).toMatchObject({ text: expect.stringContaining('This message goes without it.') })
+  })
+})
+
+describe('review round 1: one carry per continuation, and a chain carries the last session only', () => {
+  it('a second send while the first message is still starting goes plain as steering; the block is built once', async () => {
+    const h = rig()
+    const src = await h.source()
+    h.fakeOptions.hold = true
+    const cont = await h.manager.continueOnAccount(src.id, 'p2')
+    let reads = 0
+    const original = h.manager.copilotArchiveReplay.bind(h.manager)
+    h.manager.copilotArchiveReplay = (...args: Parameters<typeof original>) => {
+      reads += 1
+      return original(...args)
+    }
+    const first = h.manager.send(cont.id, 'go on')
+    const second = h.manager.send(cont.id, 'next')
+    await Promise.all([first, second])
+    await until(() => (h.fake.sessions[1]?.sent.length ?? 0) === 2, 'both sends')
+    const [one, two] = h.fake.sessions[1]!.sent
+    expect(one).toMatchObject({ displayPrompt: 'go on' })
+    expect(String(one!['prompt'])).toContain('PELICAN found')
+    expect(two).toMatchObject({ prompt: 'next', mode: 'immediate' })
+    expect(two).not.toHaveProperty('displayPrompt')
+    expect(reads).toBe(1)
+  })
+
+  it('A to B to C carries only B\'s own conversation, and the notice says earlier sessions are not carried', async () => {
+    const h = rig()
+    const a = await h.source()
+    const b = await h.manager.continueOnAccount(a.id, 'p2')
+    expect(h.events(b.id).find((e) => e.type === 'notice' && e.text.includes('Earlier sessions'))).toBeUndefined() // A was no continuation
+    await h.manager.send(b.id, 'go on')
+    await until(() => h.current(b.id).turns === 1, 'the end of the turn on B')
+    const bId = h.repository.get(b.id)!.copilotSessionId!
+    mkdirSync(join(home2, 'session-state', bId), { recursive: true })
+    writeFileSync(join(home2, 'session-state', bId, 'events.jsonl'), conversation(bId).replace('find the PELICAN', 'go on').replace('PELICAN found', 'Fake Copilot reply to: go on'))
+    const c = await h.manager.continueOnAccount(b.id, 'p4')
+    const notice = h.events(c.id).find((e): e is Extract<ChatEvent, { type: 'notice' }> => e.type === 'notice')!
+    expect(notice.text).toContain('Earlier sessions it continued from are not carried; open them through “Continued from”.')
+    await h.manager.send(c.id, 'and on')
+    await until(() => h.fake.sessions.at(-1)!.sent.length === 1, 'the first send on C')
+    const prompt = String(h.fake.sessions.at(-1)!.sent[0]!['prompt'])
+    expect(prompt).toContain('go on')
+    expect(prompt).not.toContain('PELICAN found') // A's reply is not carried (the title still names the session)
   })
 })
 
