@@ -687,3 +687,27 @@ waldo's M1 of slice 83 is the first live call.
 - Not verified live: whether a custom tool call shows as `tool.execution_start`/`tool.execution_complete` with the bare `toolName`; whether the runtime caps the
   time of a custom tool (a wait is up to 10 minutes); whether a `defer: 'auto'` tool is found by the model; whether `skipPermission` keeps every `custom-tool`
   request away.
+
+## Probe results, setup mode (1.0.112, waldo's GitHub account, 2026-11-17)
+
+Slice 82 M1a, `--live-setup`, run twice: all eleven checks, then C-4, C-5, C-7, C-8 and C-10 again after the probe fix `13bc6f7` (the
+first run compared an uppercased answer with a word that has a lowercase hex suffix, so those five reported "no" on correct answers).
+
+- **C-0** web login and consent `allow` completed at the first try; sign-out answered.
+- **C-1 PASS (P18)** `fx` and `fxh` connected, `fxo` needs-auth; neither `.mcp.json` nor `.github/mcp.json` in the folder loaded: `fxp`
+  never listed and never started. The built-in `github` server was not listed in this session's server list.
+- **C-2 PASS** a stdio MCP tool over HTTP with its key answered (PELICAN).
+- **C-3** an OAuth server stays `needs-auth`, the auth handler is called (`fxo/initial`), no `mcp-oauth-config` in the Copilot home.
+- **C-4 PASS** a 61,507-byte `systemMessage` (`mode: 'append'`) is followed: the setup word at its end is answered.
+- **C-5 (P18)** no project hook ran (`.claude/settings.json` UserPromptSubmit, `.github/hooks/hook.json` sessionStart). With
+  `enableConfigDiscovery: false` the folder's `CLAUDE.md` and `AGENTS.md` still reach the model (it answered both words): project
+  instruction text is read, like Claude Code does; no code from the folder runs.
+- **C-6 PASS** a custom skill lists as `source custom, userInvocable true`; 4 built-in skills and 34 built-in commands (list above in
+  the run output: add-dir, allow-all|yolo, permissions, autopilot|goal, compact, ..., usage).
+- **C-7** `commands.invoke` of a skill returns `kind agent-prompt` with `prompt` (537 chars) and `displayPrompt "/probe-skill now"`;
+  nothing starts by itself; sending that prompt runs the skill (both words, one read under the skills root), `skill.invoked` 0.
+- **C-8** a typed `/probe-skill now` runs the skill in one turn: `skill.invoked` 1, `command.execute` 0, one permission request.
+- **C-9** a typed `/context` (built-in) is NOT executed as a command: it goes to the model as text (one turn, no `session.info`).
+- **C-10 PASS** after the runtime restarts, `resumeSession` with the same config keeps the system message; `fx`/`fxh` are `pending`
+  right after the resume; the skill is listed.
+- **C-11 PASS** neither secret in a file or a command line; the Copilot home holds no setup file; the skills root unchanged.
