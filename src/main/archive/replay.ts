@@ -217,8 +217,22 @@ export async function replayEvents(cdb: ClaunesDb, sessionId: SessionId, options
  * Slice 77b (B3.1): `archive.replay`. A row with a Codex thread id goes to `codexRoute` BEFORE the Claude path: the rollout it was indexed from is not a
  * Claude transcript, and the Claude line filter would give an empty replay (a Codex session Claunes started finds its rollout through `index_state` too).
  */
-export async function archiveReplay(cdb: ClaunesDb, sessionId: SessionId, codexRoute: (summary: SessionSummary) => Promise<ChatEvent[]>, options: ReplayOptions = {}): Promise<ChatEvent[]> {
+/** Slice 80b (B3.1): the read-only Copilot route of the archive window: the conversation of a Copilot row, from its folder or its archive copy. */
+export type CopilotRoute = (summary: SessionSummary) => Promise<ChatEvent[]>
+
+export async function archiveReplay(
+  cdb: ClaunesDb,
+  sessionId: SessionId,
+  codexRoute: (summary: SessionSummary) => Promise<ChatEvent[]>,
+  options: ReplayOptions = {},
+  copilotRoute?: CopilotRoute
+): Promise<ChatEvent[]> {
   const summary = makeSessionsRepo(cdb).get(sessionId)
   if (summary?.codexThreadId) return codexRoute(summary)
+  // Slice 80b (B3.1): a Copilot row goes to its route too, before the Claude path: `events.jsonl` is not a Claude transcript.
+  if (summary?.copilotSessionId) {
+    if (!copilotRoute) throw new Error('Copilot sessions are not readable here.')
+    return copilotRoute(summary)
+  }
   return replayEvents(cdb, sessionId, options)
 }

@@ -248,8 +248,12 @@ wait for the import line to disappear, open Archive and search. There is no clea
   files of `session-state/<id>/` are copied, byte-exact, to `<archive>/<account id>/copilot/session-state/<id>/` (`events.jsonl`, `workspace.yaml`, `plan.md`,
   `checkpoints/`, `files/`, `research/`; `src/main/archive/copy/copilotLayout.ts`); `config.json`, logs, `session-store.db`, `session.db*`, locks and
   holds are never read, and only `events.jsonl` is gzipped. Its user and assistant messages, tool inputs and outputs are searchable (`copilotEvents.ts`,
-  [inferred] line shape): a session Claunes started indexes into its own row, any other becomes an `external` row `copilot-<session id>`. Replay, resume,
-  export and the `Copilot` tag in the Archive come with 80b. Try it: run a Copilot session in a test copy, then search the Archive for a word of it.
+  [inferred] line shape): a session Claunes started indexes into its own row, any other becomes an `external` row `copilot-<session id>`.
+  Slice 80b: the Archive shows a Copilot session read-only from the files, never through a runtime (`src/main/archive/copilotReplay.ts`: the account's own
+  `events.jsonl`, else the newest archive copy, through `historyEvents` without its 300-event cap), Export writes `## Copilot` Markdown, the `Copilot` tag sits
+  after the account, and Resume keeps the Copilot session id and continues it while its `events.jsonl` is still in the account's home (else: `Copilot no longer
+  has this session, so it cannot be resumed.`; nothing is copied back into a Copilot home). Try it: run a Copilot session in a test copy, search the Archive for a
+  word of it, open it, export it, resume it.
 - Archive index (slice 10): `src/main/archive/index` mirrors `manifest.json` into `archive_files` and indexes every
   top-level transcript (`<profile>/projects/<slug>/<id>.jsonl[.gz]`) into `sessions`, `session_tools`, `session_files` and
   the FTS5 table `session_fts` (title, user, assistant, tool inputs as pretty JSON, tool outputs capped at 20 kB). Known

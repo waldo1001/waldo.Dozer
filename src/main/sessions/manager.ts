@@ -62,6 +62,7 @@ import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
 import { archivePictureCandidates, codexReplay } from '../archive/codexReplay'
+import { copilotReplay, copilotSessionFile } from '../archive/copilotReplay'
 import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
@@ -294,8 +295,9 @@ const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
 /** Slice 77b (B4.1, decision 816): a Codex conversation resumes only with the thread it already has. */
 const CODEX_NO_THREAD = 'This Codex conversation has no thread to resume.'
-/** Slice 74a (B1.4, B6.4, B9): the texts of what a Copilot session does not do (yet). */
-const COPILOT_NO_ARCHIVE_RESUME = 'Copilot sessions cannot be resumed from the archive yet.'
+/** Slice 74a (B1.4, B6.4, B9), slice 80b (B4): the texts of what a Copilot session does not do (yet), and of a resume it cannot do. */
+const COPILOT_NO_SESSION = 'This Copilot conversation has no Copilot session to resume.' // slice 80b (B4.1): replaces the 74a refusal of every archive resume
+const COPILOT_SESSION_GONE = 'Copilot no longer has this session, so it cannot be resumed. The archive copy stays readable.'
 const COPILOT_NO_TARGET = 'Copilot accounts cannot be a handover target yet.'
 const COPILOT_NO_HANDOVER = 'Copilot sessions cannot continue on another account yet.'
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
@@ -399,7 +401,8 @@ export class SessionManager {
     if (codex && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
     // Slice 74a (B1.4, B6.3): a Copilot session has its own mode and effort too; `permissionMode` is stored as 'default' and never read.
     const copilot = isCopilotAccount(account)
-    if (copilot && request.resumeSessionId !== undefined) throw new Error(COPILOT_NO_ARCHIVE_RESUME)
+    // Slice 80b (B4.1): the new live session keeps the Copilot session of the stored row (an external `copilot-<id>` row included, under its own id).
+    const resumeCopilot = copilot && request.resumeSessionId !== undefined ? await this.copilotResumeId(account, stored) : undefined
     const permissionMode = codex || copilot ? 'default' : (request.permissionMode ?? profile.defaultPermissionMode ?? 'default')
     assertOffered(permissionMode)
     // Decision 76: no first message means an empty session. A resume has a transcript and needs something to say.
@@ -429,7 +432,8 @@ export class SessionManager {
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
       ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(copilot ? { copilotMode: request.copilotMode ?? profile.defaultCopilotMode ?? 'ask', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
-      ...(resumeThread ? { codexThreadId: resumeThread } : {})
+      ...(resumeThread ? { codexThreadId: resumeThread } : {}),
+      ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {})
     })
     return this.openLive(live, request, false, nested?.from)
   }
@@ -446,7 +450,7 @@ export class SessionManager {
     // Slice 77b (B4.2): a Codex chat resumes with the thread of its row, as a session does; the gap of slice 68 (a resume started a new thread) is closed.
     const resumeThread = isCodexAccount(account) && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
     if (isCodexAccount(account) && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
-    if (isCopilotAccount(account) && request.resumeSessionId !== undefined) throw new Error(COPILOT_NO_ARCHIVE_RESUME)
+    const resumeCopilot = isCopilotAccount(account) && request.resumeSessionId !== undefined ? await this.copilotResumeId(account, stored) : undefined // slice 80b (B4.3)
     const empty = request.firstMessage === undefined
     if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
     const id = request.resumeSessionId ?? randomUUID()
@@ -470,7 +474,8 @@ export class SessionManager {
       turns: 0,
       ...(empty ? { started: false } : {}),
       ...(isCodexAccount(account) || isCopilotAccount(account) ? { effort: request.effort ?? null } : {}), // slice 68 (P13), slice 74a: a Codex or Copilot chat has an effort and no mode
-      ...(resumeThread ? { codexThreadId: resumeThread } : {})
+      ...(resumeThread ? { codexThreadId: resumeThread } : {}),
+      ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {})
     })
     return this.openLive(live, request, true)
   }
@@ -528,6 +533,11 @@ export class SessionManager {
       // Slice 74a (B1): no Claude process; the Copilot runner starts the client, the session and the turn. A start error fails the turn.
       const built = await this.buildCopilotSend(live, firstMessage, request.attachments ?? [], chat) // slice 74b (B11.2): a refused file fails the start before anything exists
       this.sessions.set(id, live)
+      if (request.resumeSessionId !== undefined) {
+        // Slice 80b (B4.1): an archive Resume shows the earlier conversation too (slice 74b, B8); it is read before the first turn begins.
+        live.copilotHistoryPending = true
+        await this.copilotHistory(live)
+      }
       this.beginTurn(live, firstMessage, null, from, built.files)
       await this.sendToCopilot(live, built.prompt, built.attachments)
       return { ...live.summary }
@@ -774,6 +784,30 @@ export class SessionManager {
       now: () => this.now(),
       ...(limits ? { limits } : {})
     })
+  }
+
+  /**
+   * Slice 80b (B3.2, decision 848): the conversation of a Copilot session for the archive window and the export, read only: the account's own
+   * `events.jsonl` when its folder is still there, else the archive copy. No runtime is started and nothing is written.
+   */
+  copilotArchiveReplay(summary: SessionSummary, limits?: ReplayOptions): Promise<ChatEvent[]> {
+    return copilotReplay({
+      summary,
+      account: ((account) => (account && isCopilotAccount(account) ? account : undefined))(this.liveAccountOf(summary)), // never a Claude or Codex account
+      archiveRoot: (this.deps.archiveRoot ?? (() => paths.archive()))(),
+      ...(limits ? { limits } : {})
+    })
+  }
+
+  /**
+   * Slice 80b (B4.1): the Copilot session id an archive Resume keeps. Throws when the stored row has none, or when Copilot's own folder of it is no
+   * longer in the account's home. Nothing is copied back into a Copilot home (decision 852): the runner resumes by id on the first send.
+   */
+  private async copilotResumeId(account: Account, stored: SessionSummary | undefined): Promise<string> {
+    const id = stored?.copilotSessionId
+    if (!id) throw new Error(COPILOT_NO_SESSION)
+    if ((await copilotSessionFile(account.configDir, id)) === null) throw new Error(COPILOT_SESSION_GONE)
+    return id
   }
 
   /** Slice 68 (B6.4), slice 74a: the reasoning effort of a Codex or Copilot session or chat; the next turn carries it. */

@@ -20,14 +20,16 @@ function typedByUser(data: Record<string, unknown>): boolean {
 /**
  * `events` oldest first. A `user.message` becomes `user_message` (its text from `content`); every other event goes through the same
  * `translateCopilotEvent` as live, with `at` from its own timestamp. Streaming pieces and live output are not replayed: the completed
- * message and the tool result are the record. More than 300 events: the newest 300, after the older notice.
+ * message and the tool result are the record. More than 300 events (`ctx.maxEvents`, slice 80b): the newest 300, after the older notice.
  */
-export function historyEvents(events: CopilotEvent[], ctx: { model: string | null; now?: () => Date }): ChatEvent[] {
+export function historyEvents(events: CopilotEvent[], ctx: { model: string | null; now?: () => Date; maxEvents?: number }): ChatEvent[] {
   const fallback = ctx.now?.() ?? new Date(0)
   const out: ChatEvent[] = []
-  const cut = events.length > HISTORY_EVENTS
+  // Slice 80b (B3.5): the archive replay passes `Infinity` (its own limits apply after); every other caller keeps the 300 of 74b.
+  const max = ctx.maxEvents ?? HISTORY_EVENTS
+  const cut = events.length > max
   if (cut) out.push({ type: 'notice', level: 'info', text: OLDER_NOTICE, at: fallback.toISOString() })
-  const shown = cut ? events.slice(-HISTORY_EVENTS) : events
+  const shown = cut ? events.slice(-max) : events
   const offset = events.length - shown.length
   shown.forEach((event, index) => {
     const stamp = event.timestamp ? new Date(event.timestamp) : fallback

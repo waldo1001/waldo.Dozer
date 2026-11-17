@@ -17,15 +17,18 @@ function parseId(value: unknown, what: string): string {
 }
 
 const codexExportRoute = (summary: SessionSummary): Promise<ChatEvent[]> => sessionManager().codexArchiveReplay(summary, EXPORT_REPLAY_LIMITS)
+// Slice 80b (B5.3): the same read-only route for a Copilot session; the window keeps its limits, the export has none.
+const copilotWindowRoute = (summary: SessionSummary): Promise<ChatEvent[]> => sessionManager().copilotArchiveReplay(summary)
+const copilotExportRoute = (summary: SessionSummary): Promise<ChatEvent[]> => sessionManager().copilotArchiveReplay(summary, EXPORT_REPLAY_LIMITS)
 
 export function registerArchive(): void {
   registerGroup('archive', {
     search: async (query) => search(getDb(), parseSearchQuery(query)),
     // Slice 77b: a Codex session is replayed from its thread (`thread/read`), else from its archive copy; every other session from its Claude transcript.
-    replay: async (sessionId) => archiveReplay(getDb(), parseId(sessionId, 'session id'), (summary) => sessionManager().codexArchiveReplay(summary)),
+    replay: async (sessionId) => archiveReplay(getDb(), parseId(sessionId, 'session id'), (summary) => sessionManager().codexArchiveReplay(summary), undefined, copilotWindowRoute),
     // The text is not redacted: it is the user's own explicit copy (the confirmation says it can hold secrets).
     // Slice 79: a Codex session is exported through the same read-only route as the window, without the window's caps.
-    exportMarkdown: async (sessionId) => exportMarkdown(getDb(), parseId(sessionId, 'session id'), getProfileStore(), codexExportRoute),
+    exportMarkdown: async (sessionId) => exportMarkdown(getDb(), parseId(sessionId, 'session id'), getProfileStore(), codexExportRoute, copilotExportRoute),
     saveExport: async (sessionId) =>
       saveExport(getDb(), parseId(sessionId, 'session id'), getProfileStore(), codexExportRoute, {
         pickPath: async (defaultName, message) => {
@@ -34,7 +37,7 @@ export function registerArchive(): void {
           const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
           return result.canceled ? undefined : result.filePath
         }
-      }),
+      }, copilotExportRoute),
     status: async () => {
       const index = getArchiveIndex()
       if (index) return index.status()

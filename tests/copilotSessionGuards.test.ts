@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -95,10 +95,67 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
     expect(h.events(started.id).some((e) => e.type === 'notice' && e.text === 'Copilot is not available.')).toBe(true)
   })
 
-  it('resumeSessionId on a Copilot account is refused with the archive text, for a session and for a chat', async () => {
-    const h = copilotHarness()
-    await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'old' })).rejects.toThrow('Copilot sessions cannot be resumed from the archive yet.')
-    await expect(h.manager.startChat({ accountId: 'k1', firstMessage: 'hi', resumeSessionId: 'old' })).rejects.toThrow('Copilot sessions cannot be resumed from the archive yet.')
+  it('resumeSessionId on a Copilot account (slice 80b, B4): refused without a Copilot session, refused without its folder, else kept and resumed', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'claunes-80b-home-'))
+    try {
+      const own = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: home, provider: 'copilot', lastAuthState: 'logged_in' })
+      const fake: FakeCopilotSessions = createFakeCopilotSessions()
+      const h = createHarness(profiles.map((p) => ({ ...p })), [own, claude], { openCopilot: fake.open, chatFolder: () => '/tmp/claunes-test/chat-cwd' })
+      const stored = (over: Partial<SessionSummary>): SessionSummary => baseSummary({ profileId: '', accountId: 'k1', origin: 'external', projectPath: '/tmp/p', ...over })
+      h.repository.upsert(stored({ id: 'copilot-s1', copilotSessionId: 's1' }))
+      h.repository.upsert(stored({ id: 'copilot-nosession' }))
+      h.repository.upsert(stored({ id: 'copilot-chatnosession', projectPath: '/tmp/claunes-test/chat-cwd' }))
+      h.repository.upsert(stored({ id: 'copilot-chatgone', copilotSessionId: 'gone', projectPath: '/tmp/claunes-test/chat-cwd' }))
+      const nothing = 'This Copilot conversation has no Copilot session to resume.'
+      const gone = 'Copilot no longer has this session, so it cannot be resumed. The archive copy stays readable.'
+      await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-nosession' })).rejects.toThrow(nothing)
+      await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'unknown' })).rejects.toThrow(nothing)
+      await expect(h.manager.startChat({ accountId: 'k1', firstMessage: 'hi', resumeSessionId: 'copilot-chatnosession' })).rejects.toThrow(nothing)
+      // without the folder
+      await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
+      await expect(h.manager.startChat({ accountId: 'k1', firstMessage: 'hi', resumeSessionId: 'copilot-chatgone' })).rejects.toThrow(gone)
+      mkdirSync(join(home, 'session-state', 's1'), { recursive: true }) // a folder without events.jsonl is not enough
+      await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
+      expect(fake.opened).toBe(0)
+      // with it
+      writeFileSync(join(home, 'session-state', 's1', 'events.jsonl'), '{}\n')
+      const resumed = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'carry on', resumeSessionId: 'copilot-s1' })
+      expect(resumed).toMatchObject({ id: 'copilot-s1', accountId: 'k1', copilotSessionId: 's1', origin: 'claunes' })
+      await until(() => h.repository.get('copilot-s1')?.turns === 1, 'the end of the turn')
+      expect(fake.clientCalls.filter((c) => c === 'resumeSession')).toHaveLength(1)
+      expect(fake.sessions.map((s) => s.sessionId)).toEqual(['s1']) // the session Copilot kept, resumed by its id
+      expect(fake.clientCalls).not.toContain('createSession')
+      expect(h.events('copilot-s1').find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: 'Fake Copilot reply to: carry on' }] })
+      // a chat follows the same rules
+      h.repository.upsert(stored({ id: 'copilot-c1', copilotSessionId: 'c1', projectPath: '/tmp/claunes-test/chat-cwd' }))
+      mkdirSync(join(home, 'session-state', 'c1'), { recursive: true })
+      writeFileSync(join(home, 'session-state', 'c1', 'events.jsonl'), '{}\n')
+      const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'chat on', resumeSessionId: 'copilot-c1' })
+      expect(chat).toMatchObject({ id: 'copilot-c1', copilotSessionId: 'c1', profileId: '' })
+      await until(() => h.repository.get('copilot-c1')?.turns === 1, 'the end of the chat turn')
+      expect(fake.sessions.map((s) => s.sessionId)).toEqual(['s1', 'c1'])
+      expect(fake.clientCalls).not.toContain('createSession')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it('the earlier conversation is loaded before the first turn of a resume', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'claunes-80b-home-'))
+    try {
+      const own = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: home, provider: 'copilot', lastAuthState: 'logged_in' })
+      const fake: FakeCopilotSessions = createFakeCopilotSessions()
+      fake.history.set('s9', [{ type: 'user.message', data: { content: 'earlier question', messageId: 'u1' }, timestamp: '2026-11-16T10:00:01.000Z' }])
+      const h = createHarness(profiles.map((p) => ({ ...p })), [own, claude], { openCopilot: fake.open })
+      h.repository.upsert(baseSummary({ id: 'copilot-s9', profileId: '', accountId: 'k1', origin: 'external', projectPath: '/tmp/p', copilotSessionId: 's9' }))
+      mkdirSync(join(home, 'session-state', 's9'), { recursive: true })
+      writeFileSync(join(home, 'session-state', 's9', 'events.jsonl'), '{}\n')
+      await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'and now', resumeSessionId: 'copilot-s9' })
+      const users = (await h.manager.loadEvents('copilot-s9')).filter((e) => e.type === 'user_message')
+      expect(users.map((e) => (e as { text: string }).text)).toEqual(['earlier question', 'and now'])
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 
   it('a Claude account next to it still starts', async () => {

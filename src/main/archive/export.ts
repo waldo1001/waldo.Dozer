@@ -4,7 +4,7 @@ import { EXPORT_SECRETS_NOTE } from '../../shared/archiveNotes'
 import { toolSummary } from '../../shared/toolSummary'
 import type { ClaunesDb } from '../db/database'
 import { makeSessionsRepo } from '../db/repositories'
-import { archiveReplay, type ReplayOptions } from './replay'
+import { archiveReplay, type CopilotRoute, type ReplayOptions } from './replay'
 
 /**
  * Markdown export of an archived session (slice 11). The export is the user's own explicit copy, so it is faithful:
@@ -50,10 +50,10 @@ function toolBlock(block: Extract<ContentBlock, { type: 'tool_use' }>, result: {
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
- * Pure. `## You` / `## Claude` (`## Codex` for a Codex session, slice 79) sections; tool calls (with their result) and thinking as collapsed `<details>` blocks.
+ * Pure. `## You` / `## Claude` (`## Codex` for a Codex session, slice 79; `## Copilot`, slice 80b) sections; tool calls (with their result) and thinking as collapsed `<details>` blocks.
  * A Codex picture is one `Picture: <prompt>` line (no bytes, no path); a notice is a quoted line.
  */
-export function toMarkdown(events: ChatEvent[], meta: ExportMeta, agentName: 'Claude' | 'Codex' = 'Claude'): string {
+export function toMarkdown(events: ChatEvent[], meta: ExportMeta, agentName: 'Claude' | 'Codex' | 'Copilot' = 'Claude'): string {
   const results = new Map<string, { content: string; isError: boolean }>()
   for (const event of events) if (event.type === 'tool_result') results.set(event.toolUseId, { content: event.content, isError: event.isError })
 
@@ -114,10 +114,11 @@ export function metaFor(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileN
 }
 
 /** A Codex session goes through the archive window's read-only route (`codexRoute`, unlimited), every other session through its Claude transcript. */
-export async function exportMarkdown(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileNames, codexRoute: CodexRoute): Promise<string> {
+export async function exportMarkdown(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileNames, codexRoute: CodexRoute, copilotRoute?: CopilotRoute): Promise<string> {
   const meta = metaFor(cdb, sessionId, profiles)
-  const events = await archiveReplay(cdb, sessionId, codexRoute, EXPORT_REPLAY_LIMITS)
-  return toMarkdown(events, meta, makeSessionsRepo(cdb).get(sessionId)?.codexThreadId ? 'Codex' : 'Claude')
+  const events = await archiveReplay(cdb, sessionId, codexRoute, EXPORT_REPLAY_LIMITS, copilotRoute)
+  const row = makeSessionsRepo(cdb).get(sessionId)
+  return toMarkdown(events, meta, row?.codexThreadId ? 'Codex' : row?.copilotSessionId ? 'Copilot' : 'Claude')
 }
 
 export interface SaveDeps {
@@ -138,12 +139,13 @@ export async function saveExport(
   sessionId: SessionId,
   profiles: ProfileNames,
   codexRoute: CodexRoute,
-  deps: SaveDeps
+  deps: SaveDeps,
+  copilotRoute?: CopilotRoute
 ): Promise<{ saved: boolean; path: string | null }> {
   const title = makeSessionsRepo(cdb).get(sessionId)?.title ?? ''
   const path = await deps.pickPath(exportFileName(title, sessionId), EXPORT_SECRETS_NOTE)
   if (!path) return { saved: false, path: null }
-  const text = await exportMarkdown(cdb, sessionId, profiles, codexRoute)
+  const text = await exportMarkdown(cdb, sessionId, profiles, codexRoute, copilotRoute)
   await (deps.writeFile ?? ((p, t) => fs.writeFile(p, t, { mode: 0o600 })))(path, text)
   return { saved: true, path }
 }
