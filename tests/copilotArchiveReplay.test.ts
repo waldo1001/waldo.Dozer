@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { NO_COPILOT_COPY, copilotReplay } from '../src/main/archive/copilotReplay'
+import { NO_COPILOT_COPY, copilotReplay, copilotSessionFile } from '../src/main/archive/copilotReplay'
 import { toMarkdown, exportMarkdown } from '../src/main/archive/export'
 import { archiveReplay } from '../src/main/archive/replay'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -105,6 +105,27 @@ describe('copilotReplay', () => {
     put(join(archiveDir(archive), 'events.jsonl'), conversation('archived', 'a').join('\n') + '\n')
     const events = await copilotReplay({ summary: row(), account: account(home), archiveRoot: archive })
     expect(events.find((e) => e.type === 'user_message')).toMatchObject({ text: 'archived' })
+  })
+
+  it('a symlinked session folder (or session-state) is refused: the live read falls back to the archive copy and a resume is refused', async () => {
+    const outside = fresh()
+    put(join(outside, 'linked', 'events.jsonl'), conversation('SECRET', 'secret').join('\n') + '\n')
+    const home = fresh()
+    mkdirSync(join(home, 'session-state'), { recursive: true })
+    symlinkSync(join(outside, 'linked'), join(sessionDir(home)))
+    const archive = fresh()
+    put(join(archiveDir(archive), 'events.jsonl'), conversation('archived', 'a').join('\n') + '\n')
+    expect(await copilotSessionFile(home, ID)).toBeNull()
+    const events = await copilotReplay({ summary: row(), account: account(home), archiveRoot: archive })
+    expect(events.find((e) => e.type === 'user_message')).toMatchObject({ text: 'archived' })
+    await expect(copilotReplay({ summary: row(), account: account(home), archiveRoot: fresh() })).rejects.toThrow(NO_COPILOT_COPY)
+    const linkedState = fresh()
+    symlinkSync(outside, join(linkedState, 'session-state'))
+    put(join(outside, ID, 'events.jsonl'), conversation('SECRET2', 'secret').join('\n') + '\n')
+    expect(await copilotSessionFile(linkedState, ID)).toBeNull()
+    const real = fresh()
+    put(join(sessionDir(real), 'events.jsonl'), '{}\n')
+    expect(await copilotSessionFile(real, ID)).toBe(join(sessionDir(real), 'events.jsonl'))
   })
 
   it('neither source: the refusal; a row without a Copilot session id; ids that are not plain names never reach a path', async () => {

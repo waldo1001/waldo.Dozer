@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -114,6 +114,17 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
       // without the folder
       await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
       await expect(h.manager.startChat({ accountId: 'k1', firstMessage: 'hi', resumeSessionId: 'copilot-chatgone' })).rejects.toThrow(gone)
+      // a symlinked session folder is not Copilot's folder: refused
+      const elsewhere = mkdtempSync(join(tmpdir(), 'claunes-80b-link-'))
+      try {
+        writeFileSync(join(elsewhere, 'events.jsonl'), '{}\n')
+        mkdirSync(join(home, 'session-state'), { recursive: true })
+        symlinkSync(elsewhere, join(home, 'session-state', 's1'))
+        await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
+        unlinkSync(join(home, 'session-state', 's1'))
+      } finally {
+        rmSync(elsewhere, { recursive: true, force: true })
+      }
       mkdirSync(join(home, 'session-state', 's1'), { recursive: true }) // a folder without events.jsonl is not enough
       await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
       expect(fake.opened).toBe(0)

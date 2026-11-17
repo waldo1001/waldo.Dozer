@@ -38,11 +38,15 @@ export interface CopilotReplayInput {
   limits?: ReplayOptions
 }
 
-/** `<home>/session-state/<id>/events.jsonl` when it is a regular file (never a symlink) and `id` is a plain name; else null. */
+/** `<home>/session-state/<id>/events.jsonl` when it is a regular file and `session-state` and `<id>` are real folders (no symlink on the way), and `id` is a plain name; else null. */
 export async function copilotSessionFile(configDir: string, copilotSessionId: string): Promise<string | null> {
   if (!SESSION_DIR.test(copilotSessionId)) return null
-  const path = join(configDir, 'session-state', copilotSessionId, 'events.jsonl')
+  // `session-state` and the session folder must be real folders too (not symlinks): a link there would lead the read out of the home.
+  const state = join(configDir, 'session-state')
+  const folder = join(state, copilotSessionId)
+  const path = join(folder, 'events.jsonl')
   try {
+    if (!(await fs.lstat(state)).isDirectory() || !(await fs.lstat(folder)).isDirectory()) return null
     return (await fs.lstat(path)).isFile() ? path : null
   } catch {
     return null
