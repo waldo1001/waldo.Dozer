@@ -304,14 +304,18 @@ describe('B9: what a Copilot session does not do yet', () => {
     expect(await h.manager.commands(chat.id, true)).toEqual({ state: 'ready', commands: [] })
   })
 
-  it('handover rejects for a Copilot session (a Copilot account is never a target: tests/copilotAccountGuards.test.ts)', async () => {
-    const h = copilotHarness({ extra: { chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
+  it('a Copilot session\'s preview lists Copilot targets only (slice 84a, B2); a Codex or Claude target is refused', async () => {
+    const other = makeAccount({ id: 'k2', label: 'Test-Copilot-2', configDir: '/tmp/claunes-test/accounts/k2/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+    const own = [...profiles.map((p) => ({ ...p })), makeProfile({ id: 'pk2', name: 'Test-On-Copilot-2', accountId: 'k2' })]
+    const handover: HandoverDeps = { listProfiles: () => own, listAccounts: () => [copilot, claude, other], locate: async () => undefined, copy: async () => ({ bytes: 0, from: 'account', files: [] }) as never }
+    const h = copilotHarness({ own, extra: { handover, chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi' })
     await until(() => h.current(started.id).turns === 1, 'the turn')
-    await expect(h.manager.handoverPreview(started.id)).rejects.toThrow('Copilot sessions cannot continue on another account yet.')
-    await expect(h.manager.continueOnAccount(started.id, 'pc')).rejects.toThrow('Copilot sessions cannot continue on another account yet.')
+    const preview = await h.manager.handoverPreview(started.id)
+    expect(preview.targets).toEqual([{ profileId: 'pk2', accountId: 'k2' }])
+    await expect(h.manager.continueOnAccount(started.id, 'pc')).rejects.toThrow('A Copilot session can only continue on another Copilot account.')
     const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'hi' })
-    await expect(h.manager.continueChatOnAccount(chat.id, 'c1')).rejects.toThrow('Copilot sessions cannot continue on another account yet.')
+    await expect(h.manager.continueChatOnAccount(chat.id, 'c1')).rejects.toThrow('A Copilot session can only continue on another Copilot account.')
   })
 
   it('a Copilot account is never a handover target: a Claude session or chat is refused before anything is located or copied', async () => {
@@ -332,8 +336,8 @@ describe('B9: what a Copilot session does not do yet', () => {
     const h = copilotHarness({ extra: { handover, chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
     const session = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/p', firstMessage: 'hi' })
     const chat = await h.manager.startChat({ accountId: 'c1', firstMessage: 'hi chat' })
-    await expect(h.manager.continueOnAccount(session.id, 'pk')).rejects.toThrow('Copilot accounts cannot be a handover target yet.')
-    await expect(h.manager.continueChatOnAccount(chat.id, 'k1')).rejects.toThrow('Copilot accounts cannot be a handover target yet.')
+    await expect(h.manager.continueOnAccount(session.id, 'pk')).rejects.toThrow('A Copilot account can only take over a Copilot session.')
+    await expect(h.manager.continueChatOnAccount(chat.id, 'k1')).rejects.toThrow('A Copilot account can only take over a Copilot session.')
     expect(copies).toEqual([])
     expect(locates).toEqual([])
   })

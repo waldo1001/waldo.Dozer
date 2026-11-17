@@ -1,4 +1,5 @@
 import type { ChatEvent } from '../../../shared/contracts'
+import { stripHandoverBlock } from '../../handover/copilot'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
 
 /**
@@ -37,7 +38,7 @@ export function historyEvents(events: CopilotEvent[], ctx: { model: string | nul
     const data = isObject(event.data) ? event.data : {}
     switch (event.type) {
       case 'user.message': {
-        const text = typeof data['content'] === 'string' ? data['content'] : ''
+        const text = typeof data['content'] === 'string' ? stripHandoverBlock(data['content']) : '' // slice 84a (B5): a carried block is never the user's text
         if (text === '' || !typedByUser(data)) return
         const id = typeof data['messageId'] === 'string' && data['messageId'] !== '' ? data['messageId'] : `history-${offset + index}`
         out.push({ type: 'user_message', id, text, attachments: [], at: at.toISOString() })

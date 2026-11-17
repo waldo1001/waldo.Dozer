@@ -1,3 +1,4 @@
+import { stripHandoverBlock } from '../../handover/copilot'
 import { capText, MESSAGE_CAP, TOOL_INPUT_CAP, TOOL_OUTPUT_CAP, type ParsedSession, type ParsedText } from './parse'
 
 /**
@@ -81,7 +82,7 @@ export class CopilotEventsParser {
     } else if (type === 'user.message') {
       const source = data['source']
       if (typeof source === 'string' && source !== '' && source !== 'user') return true // a skill or agent prompt, hidden in Copilot's own timeline
-      const content = str(data['content'])
+      const content = stripHandoverBlock(str(data['content'])) // slice 84a (B5): a carried block is never the user's text
       if (content.length === 0) return true
       this.add('user', capText(content, MESSAGE_CAP))
       this.turns++

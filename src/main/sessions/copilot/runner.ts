@@ -47,7 +47,7 @@ export interface CopilotRunnerDeps {
 
 export interface CopilotRunner {
   /** Starts or resumes the session on demand, then `send` (idle) or a steering `send` (a turn runs). Never throws: a failure ends the turn. */
-  send(prompt: string, attachments: unknown[]): Promise<void>
+  send(prompt: string, attachments: unknown[], displayPrompt?: string): Promise<void>
   /** B4.4: `abort()` of the running turn; cards that wait are answered `reject`. The manager applies `interrupt` itself. */
   stop(): Promise<void>
   /**
@@ -777,7 +777,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   }
 
   /** B3.3, B4.1, B4.2, B4.5. */
-  async function deliver(s: Session, prompt: string, attachments: unknown[], under: number): Promise<void> {
+  async function deliver(s: Session, prompt: string, attachments: unknown[], under: number, displayPrompt?: string): Promise<void> {
     const extra = attachments.length > 0 ? { attachments } : {}
     const slash = slashOf(prompt)
     const named = slash?.name ?? looseSlashName(prompt) // `/logout.` is not a strict slash message, but it is looked at as `logout`
@@ -811,7 +811,8 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     beginTurn()
     if (slash && route?.kind === 'skill' && (await invokeSkill(s, route.name, slash.input, prompt, extra, under))) return
     if (stops !== under) return
-    await sendTurn(s, { prompt, ...extra, agentMode: agentModeFor(deps.run()) }, under)
+    // Slice 84a (B4.5): a continuation's first message sends the carried conversation as `prompt` and the user's text as `displayPrompt`.
+    await sendTurn(s, { prompt, ...extra, ...(displayPrompt !== undefined ? { displayPrompt } : {}), agentMode: agentModeFor(deps.run()) }, under)
   }
 
   /** B4.4: Stop. `applyInterrupt` is for a Stop answered on a card: nobody else applies `interrupt` then. */
@@ -842,7 +843,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
   }
 
   return {
-    send(prompt, attachments) {
+    send(prompt, attachments, displayPrompt) {
       const under = stops // Stop or Done pressed after this point ends this send before it starts a turn
       return serial(async () => {
         if (stops !== under) return
@@ -858,7 +859,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
           return
         }
         if (stops !== under) return
-        await deliver(s, prompt, attachments, under)
+        await deliver(s, prompt, attachments, under, displayPrompt)
       })
     },
 

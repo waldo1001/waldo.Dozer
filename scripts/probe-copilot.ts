@@ -11,6 +11,7 @@
  *   node out/probe/copilot.cjs --live-sessions --only S-3,S-7 "$S"   # rerun single checks
  *   node out/probe/copilot.cjs --live-setup "$S"       # SETUP PROBE (slice 82a, M1a): waldo, once, from a normal Terminal, eleven setup checks
  *   node out/probe/copilot.cjs --live-setup --only C-1,C-4 "$S"      # rerun single checks
+ *   node out/probe/copilot.cjs --live-handover "$S"    # HANDOVER PROBE (slice 84a, M1): waldo, once, from a normal Terminal, three checks of the carried conversation
  *
  * All modes run the runtime on a scratch HOME (`<S>/home`), a scratch COPILOT_HOME (`<S>/copilot-home`) and a scratch cache
  * (`<S>/cache`); neither touches the real `~/.copilot`, `~/.config/gh`, `~/Library/Caches/copilot`, `~/.claude`, `~/.claunes` or
@@ -29,6 +30,7 @@ import { createCopilotClient, stopCopilotClient, type CopilotClient } from '../s
 import { buildCopilotEnv, ensureCopilotGhStub } from '../src/main/copilot/env'
 import { PINNED_COPILOT_RUNTIME_VERSION, copilotRuntimePackage } from '../src/main/copilot/runtime'
 import { checkCopilotScratch, keychainState, maskLogin, type KeychainRun, type KeychainState } from './probe-copilot-common'
+import { HANDOVER_CHECK_IDS, liveModeConflict, runHandoverChecks } from './probe-copilot-handover'
 import { parseSetupOnly, runSetupChecks, type SetupCheckContext, type SetupCheckId } from './probe-copilot-setup'
 import { commandLineOf, countsLine, descendantPids, parseOnly, runSessionChecks, runTurn, signOutFailed, treeHolds, type SessionCheckContext, type SessionCheckId } from './probe-copilot-sessions'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, refuseInSession, scrub, timed } from './probe-panel-common'
@@ -47,9 +49,12 @@ const argv = process.argv.slice(2)
 const live = argv.includes('--live')
 const liveSessions = argv.includes('--live-sessions')
 const liveSetup = argv.includes('--live-setup')
+const liveHandover = argv.includes('--live-handover')
 const onlyAt = argv.indexOf('--only')
 const scratchArg = argv.find((a, i) => !a.startsWith('--') && !(onlyAt >= 0 && i === onlyAt + 1))
 const USAGE = 'usage: node out/probe/copilot.cjs [--live | --live-sessions [--only S-1,S-3] | --live-setup [--only C-1,C-3]] <scratch folder under /tmp>'
+// Slice 84a: the handover mode has its own line below the first, so the line of the other modes stays as it was.
+const USAGE_ALL = `${USAGE}\n       node out/probe/copilot.cjs --live-handover <scratch folder under /tmp>`
 // The argument checks run before the refusal and before anything is created (slice 72, B1.1).
 let only: SessionCheckId[] = parseOnly(undefined) as SessionCheckId[]
 let setupOnly: SetupCheckId[] = parseSetupOnly(undefined) as SetupCheckId[]
@@ -57,19 +62,19 @@ if (onlyAt >= 0) {
   // `--only` belongs to the mode that has ids: S-n to --live-sessions, C-n to --live-setup; anything else is a usage error.
   const parsed = liveSessions ? parseOnly(argv[onlyAt + 1]) : liveSetup ? parseSetupOnly(argv[onlyAt + 1]) : 'invalid'
   if (parsed === 'invalid' || argv[onlyAt + 1] === undefined || argv[onlyAt + 1]?.startsWith('--')) {
-    console.error(USAGE)
+    console.error(USAGE_ALL)
     process.exit(2)
   }
   if (liveSessions) only = parsed as SessionCheckId[]
   else setupOnly = parsed as SetupCheckId[]
 }
-if (!scratchArg || [live, liveSessions, liveSetup].filter(Boolean).length > 1) {
-  console.error(USAGE)
+if (!scratchArg || liveModeConflict(argv)) {
+  console.error(USAGE_ALL)
   process.exit(2)
 }
 
 // Live modes first: nothing is wiped, set or redirected before a session is refused (they need a normal Terminal, by waldo).
-if (live || liveSessions || liveSetup) {
+if (live || liveSessions || liveSetup || liveHandover) {
   try {
     refuseInSession()
   } catch (e) {
@@ -97,12 +102,12 @@ if (live) mkdirSync(copilotHomeB, { recursive: true })
 writeFileSync(join(root, FIXTURE_MARKER), 'made by scripts/probe-copilot.ts; safe to delete\n')
 
 // Every printed line goes through scrub(); in live mode the same lines go to a file waldo can send.
-const liveFile = join(root, liveSetup ? 'probe-copilot-setup.txt' : liveSessions ? 'probe-copilot-sessions.txt' : 'probe-copilot-live.txt')
+const liveFile = join(root, liveHandover ? 'probe-copilot-handover.txt' : liveSetup ? 'probe-copilot-setup.txt' : liveSessions ? 'probe-copilot-sessions.txt' : 'probe-copilot-live.txt')
 const realLog = console.log.bind(console)
 console.log = (...parts: unknown[]): void => {
   const line = scrub(parts.map(String).join(' '), root)
   realLog(line)
-  if (live || liveSessions || liveSetup) appendFileSync(liveFile, line + '\n')
+  if (live || liveSessions || liveSetup || liveHandover) appendFileSync(liveFile, line + '\n')
 }
 const say = (line: string): void => console.log(line)
 
@@ -815,11 +820,67 @@ async function setupMode(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- handover mode (slice 84a)
+
+async function confirmHandover(): Promise<void> {
+  say(`This signs a scratch Copilot home in to your GitHub account, runs ${HANDOVER_CHECK_IDS.length} handover checks (${HANDOVER_CHECK_IDS.join(', ')}) and signs out again.`)
+  say('About 3 premium requests. Your own ~/.copilot, your gh login and the keychain item copilot-cli are not used.')
+  say('Press Enter to continue, Ctrl+C to stop.')
+  const rl = createInterface({ input: process.stdin })
+  await new Promise<void>((resolve) => rl.once('line', () => resolve()))
+  rl.close()
+}
+
+async function handoverMode(): Promise<void> {
+  await confirmHandover()
+  const first = newClient(dirs.copilotHome)
+  /** The once-only sign-out of this mode (the `finally`; Ctrl+C has its own handler); retried on a fresh client. */
+  const signOutOnce = async (client: CopilotClient): Promise<string[]> => (await trackSignOut(signOutRetried(client))).lines
+  const lastResort = async (): Promise<void> => {
+    if (signedOut || interrupted || !loginAttempted) return
+    for (const line of await signOutOnce(clients[clients.length - 1] ?? first)) say(`INFO H-0 sign-out ${line}`)
+  }
+  installInterrupt()
+  const ctx: SessionCheckContext = {
+    client: first,
+    newClient,
+    copilotHome: dirs.copilotHome,
+    workOf: (id) => {
+      const dir = join(dirs.work, id)
+      mkdirSync(dir, { recursive: true })
+      return dir
+    },
+    fixturePath,
+    runtimePids,
+    say,
+    signOut: signOutOnce,
+    binDir: join(root, 'copilot-bin'),
+    cacheHome: dirs.cache
+  }
+  try {
+    await first.start()
+    const login = await signIn(first)
+    if (!login.ok) {
+      say(`FAIL H-0 ${login.line}`)
+      sessionsFailed = true
+      return
+    }
+    say(`INFO H-0 sign-in ${login.line}`)
+    await runHandoverChecks(ctx)
+  } finally {
+    await lastResort()
+    for (const c of clients) await stopCopilotClient(c)
+    say('Paste the lines above into the Claunes session, or send the file.')
+    say(`File: ${liveFile}`)
+  }
+}
+
 // ---------------------------------------------------------------- run
 
 async function main(): Promise<void> {
   try {
-    if (liveSetup) await setupMode()
+    if (liveHandover) await handoverMode()
+    else if (liveSetup) await setupMode()
     else if (liveSessions) await sessionsMode()
     else if (live) await liveMode()
     else await defaultMode()

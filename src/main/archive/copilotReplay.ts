@@ -74,15 +74,38 @@ async function newestArchiveCopy(archiveRoot: string, accountId: string, copilot
   return best?.path ?? null
 }
 
-export async function copilotReplay(input: CopilotReplayInput): Promise<ChatEvent[]> {
+export interface CopilotEventsSource {
+  kind: 'account' | 'archive'
+  path: string
+  /** `lstat` size of the file as it is on disk (gzipped for an archive copy). */
+  bytes: number
+}
+
+/**
+ * Slice 84a (B2.3): the file `copilotReplay` reads, picked without reading it: the account's own `events.jsonl` (a live Copilot account), else the
+ * newest archive copy; `undefined` when the session has no Copilot session id or neither exists. Read only.
+ */
+export async function copilotEventsSource(input: { summary: SessionSummary; account: Account | undefined; archiveRoot: string }): Promise<CopilotEventsSource | undefined> {
   const { summary, account } = input
   const id = summary.copilotSessionId
-  if (!id) throw new Error(NO_COPILOT_SESSION)
-  let source: string | null = account && isCopilotAccount(account) ? await copilotSessionFile(account.configDir, id) : null
-  source ??= await newestArchiveCopy(input.archiveRoot, summary.accountId ?? '', id)
+  if (!id) return undefined
+  const own = account && isCopilotAccount(account) ? await copilotSessionFile(account.configDir, id) : null
+  const path = own ?? (await newestArchiveCopy(input.archiveRoot, summary.accountId ?? '', id))
+  if (!path) return undefined
+  try {
+    return { kind: own ? 'account' : 'archive', path, bytes: (await fs.lstat(path)).size }
+  } catch {
+    return undefined
+  }
+}
+
+export async function copilotReplay(input: CopilotReplayInput): Promise<ChatEvent[]> {
+  const { summary } = input
+  if (!summary.copilotSessionId) throw new Error(NO_COPILOT_SESSION)
+  const source = await copilotEventsSource({ summary, account: input.account, archiveRoot: input.archiveRoot })
   if (!source) throw new Error(NO_COPILOT_COPY)
   const events: CopilotEvent[] = []
-  for await (const raw of readLines(source)) {
+  for await (const raw of readLines(source.path)) {
     if (raw.length === 0 || BINARY_ASSET.test(raw)) continue
     const event = copilotEventLine(raw)
     if (event) events.push(event)

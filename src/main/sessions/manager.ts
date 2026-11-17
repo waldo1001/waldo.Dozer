@@ -39,6 +39,7 @@ import { canTransition, transition, type SessionEvent } from '../../shared/sessi
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
 import type { HandoverCopyResult } from '../handover/copy'
+import { HANDOVER_REPLAY_LIMITS, copilotHandoverText, wrapHandover, type CopilotHandoverMeta, type CopilotHandoverText } from '../handover/copilot'
 import type { HandoverSource } from '../handover/source'
 import { chatHandoverTargets, handoverTargets } from '../handover/targets'
 import type { CodexConnection } from '../codex/connection'
@@ -64,7 +65,7 @@ import { connectorViews } from './codex/panel'
 import { createCodexRunner, SKILLS_AFTER_FIRST_MESSAGE, type CodexRunner } from './codex/runner'
 import { inspectPicture, NO_PICTURE, readPicture, type PictureInfo } from './codex/pictures'
 import { archivePictureCandidates, codexReplay } from '../archive/codexReplay'
-import { copilotReplay, copilotSessionFile } from '../archive/copilotReplay'
+import { copilotEventsSource, copilotReplay, copilotSessionFile, type CopilotEventsSource } from '../archive/copilotReplay'
 import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
@@ -303,8 +304,10 @@ const CODEX_NO_THREAD = 'This Codex conversation has no thread to resume.'
 /** Slice 74a (B1.4, B6.4, B9), slice 80b (B4): the texts of what a Copilot session does not do (yet), and of a resume it cannot do. */
 const COPILOT_NO_SESSION = 'This Copilot conversation has no Copilot session to resume.' // slice 80b (B4.1): replaces the 74a refusal of every archive resume
 const COPILOT_SESSION_GONE = 'Copilot no longer has this session, so it cannot be resumed. The archive copy stays readable.'
-const COPILOT_NO_TARGET = 'Copilot accounts cannot be a handover target yet.'
-const COPILOT_NO_HANDOVER = 'Copilot sessions cannot continue on another account yet.'
+/** Slice 84a (B3.1, decisions 903, 913): a Copilot conversation continues on another Copilot account only, and only a Copilot conversation continues on a Copilot account. */
+const COPILOT_ONLY_TARGET = 'A Copilot session can only continue on another Copilot account.'
+const COPILOT_NO_TARGET = 'A Copilot account can only take over a Copilot session.'
+const COPILOT_NO_HANDOVER_SESSION = 'This Copilot conversation has no Copilot session to continue.'
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
@@ -623,7 +626,9 @@ export class SessionManager {
     if (copilot) {
       delete live.summary.started // a Copilot session will exist (absent = started)
       this.beginTurn(live, text, null, undefined, copilotBuilt!.files)
-      await this.sendToCopilot(live, copilotBuilt!.prompt, copilotBuilt!.attachments)
+      // Slice 84a (B4.1): the first message of a continuation that has no Copilot session yet carries the earlier conversation as text.
+      const carried = live.summary.continuedFromId && !live.summary.copilotSessionId ? await this.copilotCarried(live, copilotBuilt!.prompt) : undefined
+      await this.sendToCopilot(live, carried?.prompt ?? copilotBuilt!.prompt, copilotBuilt!.attachments, carried?.displayPrompt)
       return
     }
     this.beginTurn(live, text, built!)
@@ -798,7 +803,7 @@ export class SessionManager {
     return copilotReplay({
       summary,
       account: ((account) => (account && isCopilotAccount(account) ? account : undefined))(this.liveAccountOf(summary)), // never a Claude or Codex account
-      archiveRoot: (this.deps.archiveRoot ?? (() => paths.archive()))(),
+      archiveRoot: this.archiveRootDir(),
       ...(limits ? { limits } : {})
     })
   }
@@ -1101,6 +1106,39 @@ export class SessionManager {
     return { blockedReason: null, source }
   }
 
+  /**
+   * Slice 84a (B2.1): why a Copilot session or chat cannot be handed over (first match wins), and the events file it would carry. Reads only.
+   * The first three texts are the Claude ones.
+   */
+  private async copilotHandoverCheck(summary: SessionSummary): Promise<{ blockedReason: string | null; source: CopilotEventsSource | undefined }> {
+    const chat = this.isChat(summary)
+    const noun = chat ? 'chat' : 'session'
+    let blockedReason: string | null = null
+    if (summary.origin !== 'claunes') blockedReason = 'Only sessions started in Claunes can be continued on another account.'
+    else if (summary.started === false) blockedReason = chat ? 'This chat has no conversation yet. Start a new chat on the other account instead.' : 'This session has no conversation yet. Start a new session on the other profile instead.'
+    else if (isBusy(summary.status)) blockedReason = `Stop the ${noun} first: it is still working.`
+    else if (!summary.copilotSessionId) blockedReason = COPILOT_NO_HANDOVER_SESSION
+    if (blockedReason) return { blockedReason, source: undefined }
+    const source = await copilotEventsSource({ summary, account: this.copilotAccountOf(summary), archiveRoot: this.archiveRootDir() })
+    if (!source) return { blockedReason: `The transcript of this ${noun} is gone from its account and the archive has no copy, so it cannot be continued elsewhere.`, source: undefined }
+    return { blockedReason: null, source }
+  }
+
+  /** The live account of a Copilot summary, never a Claude or Codex account. */
+  private copilotAccountOf(summary: SessionSummary): Account | undefined {
+    const account = this.liveAccountOf(summary)
+    return account && isCopilotAccount(account) ? account : undefined
+  }
+
+  private archiveRootDir(): string {
+    return (this.deps.archiveRoot ?? (() => paths.archive()))()
+  }
+
+  /** Slice 84a (B3.4): the header facts of the carried text. */
+  private copilotHandoverMeta(source: SessionSummary): CopilotHandoverMeta {
+    return { title: source.title, accountLabel: (source.accountId ? this.deps.getAccount(source.accountId)?.label : undefined) ?? 'another account', startedAt: source.startedAt }
+  }
+
   /** Slice 68 (B9.6): a Codex account is never the target of a handover (decision 639); slice 74a (B9.5): nor a Copilot account. */
   private assertNotCodexTarget(target: HandoverTarget): void {
     let accountId: AccountId | null | undefined
@@ -1117,6 +1155,21 @@ export class SessionManager {
     if (isCopilotAccount(targetAccount)) throw new Error(COPILOT_NO_TARGET) // slice 74a (B9.5): a Copilot account is never a handover target
   }
 
+  /** Slice 84a (B3.1): the target of a Copilot conversation is a Copilot account. An unknown profile fails later with its own message. */
+  private assertCopilotTarget(target: HandoverTarget): void {
+    let accountId: AccountId | null | undefined
+    if (target.kind === 'account') accountId = target.id
+    else {
+      try {
+        accountId = this.deps.getProfile(target.id).accountId
+      } catch {
+        return
+      }
+    }
+    const targetAccount = accountId ? this.deps.getAccount(accountId) : undefined
+    if (targetAccount && !isCopilotAccount(targetAccount)) throw new Error(COPILOT_ONLY_TARGET)
+  }
+
   private handoverSubject(id: SessionId): { live: LiveSession | undefined; summary: SessionSummary } {
     const live = this.sessions.get(id) ?? this.rehydrate(id)
     const summary = live?.summary ?? this.deps.repository.get(id)
@@ -1129,14 +1182,15 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { summary } = this.handoverSubject(id)
     if (this.isCodexSummary(summary)) throw new Error(CODEX_NO_HANDOVER) // slice 68 (B9.6, decision 639)
-    if (this.isCopilotSummary(summary)) throw new Error(COPILOT_NO_HANDOVER) // slice 74a (B9.5)
-    const { blockedReason, source } = await this.handoverCheck(summary, handover)
+    // Slice 84a (B2): a Copilot conversation has its own check and its own targets (Copilot accounts only).
+    const copilot = this.isCopilotSummary(summary)
+    const { blockedReason, source } = copilot ? await this.copilotHandoverCheck(summary) : await this.handoverCheck(summary, handover)
     const found = { source: source?.kind ?? null, transcriptBytes: source ? source.bytes : null, blockedReason }
     // Slice 45c, B21: a chat has no profile, so it lists accounts.
-    if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId), ...found }
+    if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId, copilot ? 'copilot' : 'claude'), ...found }
     // A session without a profile that is not in the chat folder: the folder is unavailable, so no profile can take it (as `continueOnAccount`).
     if (summary.profileId === '') return { targets: [], ...found, blockedReason: found.blockedReason ?? 'Chats are unavailable: the chat folder could not be made.' }
-    return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId), ...found }
+    return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId, copilot ? 'copilot' : 'claude'), ...found }
   }
 
   /**
@@ -1156,8 +1210,10 @@ export class SessionManager {
     const handover = this.handoverDeps()
     const { live: sourceLive, summary: source } = this.handoverSubject(id)
     if (this.isCodexSummary(source)) throw new Error(CODEX_NO_HANDOVER) // slice 68 (B9.6, decision 639)
-    if (this.isCopilotSummary(source)) throw new Error(COPILOT_NO_HANDOVER) // slice 74a (B9.5)
-    this.assertNotCodexTarget(target)
+    const copilot = this.isCopilotSummary(source)
+    // Slice 84a (B3.1): a Copilot source goes to a Copilot account only, checked before anything is stopped or read; the others keep their refusals.
+    if (copilot) this.assertCopilotTarget(target)
+    else this.assertNotCodexTarget(target)
     // Before anything is stopped or copied: a chat never continues on a profile, a session never directly on an account.
     // `profileId === ''` also holds when the chat folder is unavailable and `isChat` cannot tell: fail closed.
     if (target.kind === 'profile' && (this.isChat(source) || source.profileId === '')) throw new Error('Pick an account: a chat has no profile.')
@@ -1166,7 +1222,7 @@ export class SessionManager {
     // From here to the end `send` is refused for the source, so nothing can start a process or append to the transcript.
     if (sourceLive) sourceLive.handingOver = true
     try {
-      return await this.handOver(handover, sourceLive, source, target)
+      return copilot ? await this.handOverCopilot(sourceLive, source, target) : await this.handOver(handover, sourceLive, source, target)
     } finally {
       if (sourceLive) sourceLive.handingOver = false
     }
@@ -1207,7 +1263,24 @@ export class SessionManager {
 
     const now = this.now()
     const sourceAccountLabel = (source.accountId ? this.deps.getAccount(source.accountId)?.label : undefined) ?? 'another account'
-    const continuation: LiveSession = {
+    const continuation = this.newContinuation(source, account, profile, now, {})
+    return this.finishHandover(
+      sourceLive,
+      source,
+      continuation,
+      account,
+      chat,
+      now,
+      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
+    )
+  }
+
+  /**
+   * Slice 84a (B3.5): the new session of a handover, empty and not started. `extra` is added to its summary (a Copilot continuation carries the
+   * effort and the Copilot mode of the source); a Claude handover passes none.
+   */
+  private newContinuation(source: SessionSummary, account: Account, profile: Profile | undefined, now: Date, extra: Partial<SessionSummary>): LiveSession {
+    return {
       summary: {
         id: randomUUID(),
         profileId: profile?.id ?? '', // a chat has no profile
@@ -1229,7 +1302,8 @@ export class SessionManager {
         continuedFromId: source.id,
         usageLimit: null,
         // Slice 62 (B20): the continuation of a nested session stays nested; its own turns notify nobody.
-        ...(source.parentSessionId ? { parentSessionId: source.parentSessionId } : {})
+        ...(source.parentSessionId ? { parentSessionId: source.parentSessionId } : {}),
+        ...extra
       },
       events: [],
       run: null,
@@ -1252,6 +1326,10 @@ export class SessionManager {
       codex: null,
       copilot: null
     }
+  }
+
+  /** B3.6, the tail both handovers share: the continuation is registered and published, grants and nested sessions move, the notices are added, the source is Done. */
+  private finishHandover(sourceLive: LiveSession, source: SessionSummary, continuation: LiveSession, account: Account, chat: boolean, now: Date, continuationNotice: string): SessionSummary {
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
     try {
@@ -1260,11 +1338,7 @@ export class SessionManager {
       log('warn', 'sessions', 'copying session link grants failed', { sessionId: source.id, error: String(error) })
     }
     this.reparentChildren(source.id, continuation.summary.id)
-    this.notice(
-      continuation,
-      'info',
-      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
-    )
+    this.notice(continuation, 'info', continuationNotice)
 
     sourceLive.handoverEpoch += 1 // slice 28a, P1: success only; a send that waited on its attachments meanwhile is refused
     sourceLive.summary.usageLimit = null
@@ -1279,6 +1353,83 @@ export class SessionManager {
     this.settleNotices(sourceLive) // slice 62 (B19): what it still held for its nested sessions becomes log lines
     return { ...continuation.summary }
   }
+
+  /**
+   * Slice 84a (B3.2 to B3.7, decisions 903, 916): continues a Copilot session or chat on another Copilot account as a NEW session. Copilot cannot
+   * move a session between accounts and Claunes writes nothing into a Copilot home, so the continuation's first message carries the earlier
+   * conversation as text (`copilotCarried`). Here: the checks, the stop of the source, one read of its events file to count and prove it can be
+   * read, then the shared tail. Nothing new exists before the read succeeds.
+   */
+  private async handOverCopilot(sourceLive: LiveSession | undefined, source: SessionSummary, target: HandoverTarget): Promise<SessionSummary> {
+    const check = await this.copilotHandoverCheck(source)
+    if (check.blockedReason) throw new Error(check.blockedReason)
+    if (!sourceLive) throw new Error(`Unknown session ${source.id}`)
+
+    const chat = target.kind === 'account'
+    const noun = chat ? 'chat' : 'session'
+    const profile = target.kind === 'profile' ? this.deps.getProfile(target.id) : undefined
+    const account = profile ? this.accountFor(profile.accountId ?? null, profile.name) : this.accountForChat(target.id) // decision 65
+    if (account.id === source.accountId) throw new Error(chat ? 'Pick another account: the chat already runs on this one.' : 'Pick a profile on another account: this one uses the same account as the session.')
+    if (account.lastAuthState !== 'logged_in') throw new Error(`${account.label} is not logged in. Log in to it first.`)
+
+    // Stop the source: its Copilot client is closed within the same cap as a Claude process (decision 916).
+    if (sourceLive.copilot) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timedOut = await Promise.race([
+        sourceLive.copilot.close().then(() => false, () => false), // a close that failed has stopped what it could; the client is dropped below
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(true), HANDOVER_STOP_TIMEOUT_MS)
+        })
+      ])
+      clearTimeout(timer)
+      if (timedOut) throw new Error('Copilot did not stop within 5 seconds. Try again.')
+      sourceLive.copilot = null
+    }
+    if (isBusy(sourceLive.summary.status)) throw new Error(`Stop the ${noun} first: it is still working.`)
+
+    let built: CopilotHandoverText | undefined
+    try {
+      built = copilotHandoverText(await this.copilotArchiveReplay(sourceLive.summary, HANDOVER_REPLAY_LIMITS), this.copilotHandoverMeta(sourceLive.summary))
+    } catch (error) {
+      log('warn', 'sessions', 'reading the Copilot conversation for a handover failed', { sessionId: source.id, error: String(error) })
+    }
+    if (!built || built.messages === 0) throw new Error(`The conversation of this ${noun} could not be read, so it cannot be continued elsewhere.`)
+
+    const now = this.now()
+    const sourceAccountLabel = (source.accountId ? this.deps.getAccount(source.accountId)?.label : undefined) ?? 'another account'
+    const continuation = this.newContinuation(source, account, profile, now, { effort: source.effort ?? null, ...(source.copilotMode ? { copilotMode: source.copilotMode } : {}) })
+    const left = built.leftOut > 0 ? ` The oldest part did not fit (${built.leftOut} entries left out); the first message of the conversation is kept.` : ''
+    return this.finishHandover(
+      sourceLive,
+      source,
+      continuation,
+      account,
+      chat,
+      now,
+      `Continued from “${source.title}” on ${sourceAccountLabel}. Copilot cannot move a session between accounts, so your first message here carries the earlier conversation as text (${built.messages} messages, ${formatBytes(built.bytes)}, from ${check.source?.kind === 'archive' ? 'the archive' : 'the account'}). That first message costs more than a normal one.${left}`
+    )
+  }
+
+  /**
+   * Slice 84a (B4.1, decisions 906, 907, 908): the first message of a Copilot continuation: the earlier conversation, read again from the source,
+   * then the user's text; the user's text alone is what the window shows. Never throws: a conversation that cannot be read is a warning and the
+   * message goes without it. Built at every send until the continuation has a Copilot session; never stored.
+   */
+  private async copilotCarried(live: LiveSession, text: string): Promise<{ prompt: string; displayPrompt?: string }> {
+    try {
+      const sourceId = live.summary.continuedFromId
+      const source = sourceId ? (this.sessions.get(sourceId)?.summary ?? this.deps.repository.get(sourceId)) : undefined
+      if (!source) throw new Error('the earlier session is gone')
+      const built = copilotHandoverText(await this.copilotArchiveReplay(source, HANDOVER_REPLAY_LIMITS), this.copilotHandoverMeta(source))
+      if (built.messages === 0) throw new Error('it holds no messages')
+      return { prompt: wrapHandover(built.body, text), displayPrompt: text }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.notice(live, 'warning', `The earlier conversation could not be read (${message.slice(0, 300)}). This message goes without it.`)
+      return { prompt: text }
+    }
+  }
+
 
   // ---- nested sessions (slice 62, decisions 581-604) ----
 
@@ -2416,9 +2567,9 @@ export class SessionManager {
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the session and sends it. A failure ends the turn, never throws. */
-  private async sendToCopilot(live: LiveSession, prompt: string, attachments: unknown[]): Promise<void> {
+  private async sendToCopilot(live: LiveSession, prompt: string, attachments: unknown[], displayPrompt?: string): Promise<void> {
     try {
-      await this.copilotRunner(live).send(prompt, attachments)
+      await this.copilotRunner(live).send(prompt, attachments, displayPrompt)
       if (!live.copilotSkillsAnnounced && !this.isChat(live.summary)) {
         live.copilotSkillsAnnounced = true
         this.emitCommandsChanged(live.summary) // slice 82b (B4.6): the menu can list the skills now

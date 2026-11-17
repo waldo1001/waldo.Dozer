@@ -181,8 +181,11 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     return text
   }
 
-  async function turn(prompt: string, steered: boolean): Promise<void> {
-    const text = `Fake Copilot reply to: ${prompt.slice(0, 60)}`
+  async function turn(prompt: string, steered: boolean, displayPrompt?: string): Promise<void> {
+    // Slice 84a (B7.1): a first message that carries an earlier conversation is answered with its size; the user's own text is what is shown and echoed.
+    const carried = prompt.startsWith('<claunes-handover>')
+    const shown = displayPrompt ?? prompt
+    const text = carried ? `Fake Copilot reply with the earlier conversation (${prompt.length} characters) to: ${shown.slice(0, 60)}` : `Fake Copilot reply to: ${prompt.slice(0, 60)}`
     const id = `fake-m${++counter}`
     let refused: string | null = null
     const folder = String(config['workingDirectory'] ?? '')
@@ -190,7 +193,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
       emit('assistant.message', { messageId: id, content: text })
       return
     }
-    emit('user.message', { content: prompt })
+    emit('user.message', { content: carried ? shown : prompt })
     if (prompt.includes('approve-command')) {
       const answer = await call<{ kind: string; feedback?: string }>('onPermissionRequest', { kind: 'shell', fullCommandText: 'echo fake', commands: [{ identifier: 'echo', readOnly: true }], possiblePaths: [], possibleUrls: [], hasWriteFileRedirection: false, canOfferSessionApproval: true, intention: 'Say fake' })
       if (answer.kind === 'reject') refused = answer.feedback ?? 'no reason given'
@@ -233,7 +236,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
       handlers.add(handler)
       return () => handlers.delete(handler)
     },
-    async send(message: string | { prompt: string; mode?: string }): Promise<string> {
+    async send(message: string | { prompt: string; mode?: string; displayPrompt?: string }): Promise<string> {
       const options = typeof message === 'string' ? { prompt: message } : message
       const steered = running && options.mode === 'immediate'
       if (running && !steered) {
@@ -241,7 +244,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
         const wait = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
         void (async () => {
           while (running) await wait()
-          await runTurn(options.prompt, false)
+          await runTurn(options.prompt, false, options.displayPrompt)
         })()
         return `fake-msg-${++counter}`
       }
@@ -249,7 +252,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
         void turn(options.prompt, true)
         return `fake-msg-${++counter}`
       }
-      void runTurn(options.prompt, false)
+      void runTurn(options.prompt, false, options.displayPrompt)
       return `fake-msg-${++counter}`
     },
     async abort(): Promise<void> {
@@ -283,11 +286,11 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     }
   }
 
-  async function runTurn(prompt: string, steered: boolean): Promise<void> {
+  async function runTurn(prompt: string, steered: boolean, displayPrompt?: string): Promise<void> {
     running = true
     aborted = false
     try {
-      await turn(prompt, steered)
+      await turn(prompt, steered, displayPrompt)
     } catch (error) {
       emit('session.error', { errorType: 'query', message: error instanceof Error ? error.message : String(error) })
     } finally {
