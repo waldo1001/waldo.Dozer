@@ -58,7 +58,7 @@ describe('probe-copilot-setup: skillRootOf', () => {
   })
 })
 
-describe('probe-copilot-setup: mayApproveMcp (P12)', () => {
+describe('probe-copilot-setup: mayApproveMcp (probe P-a)', () => {
   it('approves the two fixture servers only; the built-in github server, the project server and anything else are rejected', () => {
     expect(mayApproveMcp('fx')).toBe(true)
     expect(mayApproveMcp('fxh')).toBe(true)

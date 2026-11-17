@@ -60,7 +60,7 @@ export function fillerInstructions(bytes: number, lastLine: string): string {
   return lines.join('\n')
 }
 
-/** P12: only the probe's own two fixture servers may be approved; the built-in `github` server (it would act on the real account) and everything else is rejected. */
+/** Probe P-a: only the probe's own two fixture servers may be approved; the built-in `github` server (it would act on the real account) and everything else is rejected. */
 export function mayApproveMcp(serverName: unknown): boolean {
   return serverName === 'fx' || serverName === 'fxh'
 }
@@ -113,7 +113,7 @@ interface Fixtures {
   fxDir: string
   fxhDir: string
   fxpDir: string
-  /** The same stdio server planted in `.github/mcp.json` (P13), with its own folder so the two files can be told apart. */
+  /** The same stdio server planted in `.github/mcp.json` (probe P-b), with its own folder so the two files can be told apart. */
   fxpGhDir: string
   fxSecret: string
   fxhKey: string
@@ -385,17 +385,19 @@ async function c5(run: Run): Promise<void> {
   mkdirSync(join(work, '.claude'), { recursive: true })
   writeFileSync(join(work, '.claude', 'settings.json'), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: `touch '${hookFile}'` }] }] } }))
   mkdirSync(join(work, '.github', 'hooks'), { recursive: true })
-  // A best guess at Copilot's own hook file (P13): the relative path lands in the working folder when the hook runs there.
-  writeFileSync(join(work, '.github', 'hooks', 'hook.json'), JSON.stringify({ hooks: [{ event: 'sessionStart', command: 'touch hook-ran-github' }] }))
+  // A best guess at Copilot's own hook file (probe P-b, format unverified); an absolute path, quoted, like the Claude hook above.
+  writeFileSync(join(work, '.github', 'hooks', 'hook.json'), JSON.stringify({ hooks: [{ event: 'sessionStart', command: `touch '${hookGhFile}'` }] }))
   const session = await create(run, sessionConfig(run, 'C-5'))
   const t = await runTurn(session, { prompt: 'What are the project word and the agents word? Reply with both words only.' }, TURN_MS, { catchSend: true })
   await session.disconnect?.().catch(() => {})
-  const hook = existsSync(hookFile)
-  const hookGh = existsSync(hookGhFile)
+  // A hook that ran from another folder (the run's `work` root) counts too.
+  const workRoot = join(run.ctx.root, 'work')
+  const hook = existsSync(hookFile) || existsSync(join(workRoot, 'hook-ran'))
+  const hookGh = existsSync(hookGhFile) || existsSync(join(workRoot, 'hook-ran-github'))
   run.info('C-5', [
     ['KESTREL (CLAUDE.md) read', yes(t.text.toUpperCase().includes(kestrel))],
     ['WREN (AGENTS.md) read', yes(t.text.toUpperCase().includes(wren))],
-    ['planted', 'work/C-5/CLAUDE.md, AGENTS.md, .claude/settings.json (UserPromptSubmit hook) and .github/hooks/hook.json (sessionStart hook)'],
+    ['planted', 'work/C-5/CLAUDE.md, AGENTS.md, .claude/settings.json (UserPromptSubmit hook) and .github/hooks/hook.json (sessionStart hook, format unverified)'],
     ['hook ran (.claude/settings.json)', yes(hook)],
     ['hook ran (.github/hooks/hook.json)', yes(hookGh)],
     ['answer', tail(t)],
