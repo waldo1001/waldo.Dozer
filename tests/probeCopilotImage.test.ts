@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageModelLines, imageToolNames, mayApprove } from '../scripts/probe-copilot-image'
+import { imageContentCount, imageModelLines, imageToolNames, mayApprove } from '../scripts/probe-copilot-image'
 import { liveModeConflict } from '../scripts/probe-copilot-handover'
 
 describe('probe-copilot-image helpers', () => {
@@ -15,9 +15,17 @@ describe('probe-copilot-image helpers', () => {
     expect(imageToolNames({ tools: [{ name: 'view' }, { name: 'image_generation' }, { name: 'bash' }] })).toEqual(['image_generation'])
     expect(imageToolNames({})).toEqual([])
   })
-  it('never approves a shell, a write, an MCP call or a URL', () => {
-    for (const kind of ['shell', 'write', 'mcp', 'url', 'custom-tool']) expect(mayApprove(kind)).toBe(false)
-    expect(mayApprove('read')).toBe(true)
+  it('never approves a shell, a write, an MCP call, a URL or a custom tool other than image_generation', () => {
+    for (const kind of ['shell', 'write', 'mcp', 'url']) expect(mayApprove({ kind })).toBe(false)
+    expect(mayApprove({ kind: 'custom-tool', toolName: 'other_tool' })).toBe(false)
+    expect(mayApprove({ kind: 'custom-tool' })).toBe(false)
+    expect(mayApprove({ kind: 'custom-tool', toolName: 'image_generation' })).toBe(true)
+    expect(mayApprove({ kind: 'read' })).toBe(true)
+  })
+  it('counts the inline image contents of a tool result, never their data', () => {
+    expect(imageContentCount({ result: { contents: [{ type: 'image', data: 'x' }, { type: 'text', text: 'y' }, { type: 'image', data: 'z' }] } })).toBe(2)
+    expect(imageContentCount({ result: {} })).toBe(0)
+    expect(imageContentCount({})).toBe(0)
   })
   it('counts --live-image as a live mode', () => {
     expect(liveModeConflict(['--live-image', '--live-setup'])).toBe(true)

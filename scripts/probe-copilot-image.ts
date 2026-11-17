@@ -8,10 +8,11 @@
  *
  * I-1 `models.list`: the image model(s), their availability and operations.
  * I-2 `tools.list`: whether a tool named like image generation is among the built-in tools.
- * I-3 a session with `imageGeneration: { enabled: true }` asked for a picture: tool names called, picture assets, permission kinds, errors.
+ * I-3 a session with `imageGeneration: { enabled: true }` asked for a picture: tool names called, picture assets, inline image contents, permission kinds, errors; it approves only a read, memory and the `image_generation` custom tool.
  */
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { IMAGE_TOOL } from '../src/main/sessions/copilot/pictures'
 import { isObject } from './probe-panel-common'
 import { errText, runTurn, type SessionCheckContext } from './probe-copilot-sessions'
 
@@ -45,9 +46,15 @@ export function imageToolNames(list: unknown): string[] {
     .filter((name) => /image/i.test(name))
 }
 
-/** The permission kinds the probe approves in I-3: anything but a shell, a write, an MCP call or a URL (pure; tested). */
-export function mayApprove(kind: string): boolean {
-  return !['shell', 'write', 'mcp', 'url', 'custom-tool'].includes(kind)
+/** What the probe approves in I-3: a read, a memory request and the image generation tool; never a shell, a write, an MCP call, a URL or any other custom tool (pure; tested). */
+export function mayApprove(request: { kind: string; toolName?: string }): boolean {
+  if (request.kind === 'custom-tool') return request.toolName === IMAGE_TOOL
+  return !['shell', 'write', 'mcp', 'url'].includes(request.kind)
+}
+
+/** The number of inline image items in the result of a tool.execution_complete event's data; the data itself is never read (pure; tested). */
+export function imageContentCount(data: Obj): number {
+  return arr(obj(obj(data)['result'])['contents']).filter((c) => str(obj(c)['type']) === 'image').length
 }
 
 async function i1(ctx: SessionCheckContext): Promise<void> {
@@ -74,26 +81,33 @@ async function i3(ctx: SessionCheckContext): Promise<void> {
     imageGeneration: { enabled: true },
     onPermissionRequest: (request: Obj) => {
       const kind = str(obj(request)['kind'])
-      kinds.push(kind)
-      return { kind: mayApprove(kind) ? 'approve-once' : 'reject' }
+      const toolName = str(obj(request)['toolName'])
+      kinds.push(kind === 'custom-tool' ? `custom-tool:${toolName}` : kind)
+      return { kind: mayApprove({ kind, toolName }) ? 'approve-once' : 'reject' }
     },
     onUserInputRequest: () => ({ answer: 'no preference', wasFreeform: true })
   })
   const tools: string[] = []
   const assets: string[] = []
   const toolErrors: string[] = []
+  let inlineImages = 0
+  const toolOf = new Map<string, string>()
   const t = await runTurn(session, { prompt: 'Make a picture of a red bicycle on a white background.' }, 240_000, {
     catchSend: true,
     onEvent: (event) => {
       const type = str(event['type'])
       const data = obj(event['data'])
-      if (type === 'tool.execution_start') tools.push(str(data['toolName']))
+      if (type === 'tool.execution_start') {
+        tools.push(str(data['toolName']))
+        toolOf.set(str(data['toolCallId']), str(data['toolName']))
+      }
       if (type === 'session.binary_asset') assets.push(`${str(data['type'])} ${str(data['mimeType'])} ${String(data['byteLength'] ?? '?')} bytes`)
+      if (type === 'tool.execution_complete' && toolOf.get(str(data['toolCallId'])) === IMAGE_TOOL) inlineImages += imageContentCount(data)
       if (type === 'tool.execution_complete' && data['success'] === false) toolErrors.push(short(str(obj(data['error'])['message']) || JSON.stringify(data['error'] ?? ''), 160))
     }
   })
   await session.disconnect?.().catch(() => {})
-  ctx.say(`INFO I-3 tools called ${tools.join(', ') || 'none'}; picture assets ${assets.length}${assets.length ? ` (${assets.join('; ')})` : ''}; permission kinds ${kinds.join(', ') || 'none'}`)
+  ctx.say(`INFO I-3 tools called ${tools.join(', ') || 'none'}; picture assets ${assets.length}${assets.length ? ` (${assets.join('; ')})` : ''}; inline image contents in the image tool's result ${inlineImages}; permission kinds ${kinds.join(', ') || 'none'}`)
   ctx.say(`INFO I-3 tool errors ${toolErrors.join(' | ') || 'none'}; session errors ${t.errors.map((e) => `${e.errorType} ${e.message}`).join(' | ') || 'none'}; idle ${t.idle}`)
   ctx.say(`INFO I-3 answer "${short(t.text)}"`)
 }
