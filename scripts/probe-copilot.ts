@@ -31,6 +31,7 @@ import { buildCopilotEnv, ensureCopilotGhStub } from '../src/main/copilot/env'
 import { PINNED_COPILOT_RUNTIME_VERSION, copilotRuntimePackage } from '../src/main/copilot/runtime'
 import { checkCopilotScratch, keychainState, maskLogin, type KeychainRun, type KeychainState } from './probe-copilot-common'
 import { HANDOVER_CHECK_IDS, liveModeConflict, runHandoverChecks } from './probe-copilot-handover'
+import { IMAGE_CHECK_IDS, runImageChecks } from './probe-copilot-image'
 import { parseSetupOnly, runSetupChecks, type SetupCheckContext, type SetupCheckId } from './probe-copilot-setup'
 import { commandLineOf, countsLine, descendantPids, parseOnly, runSessionChecks, runTurn, signOutFailed, treeHolds, type SessionCheckContext, type SessionCheckId } from './probe-copilot-sessions'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, refuseInSession, scrub, timed } from './probe-panel-common'
@@ -50,11 +51,12 @@ const live = argv.includes('--live')
 const liveSessions = argv.includes('--live-sessions')
 const liveSetup = argv.includes('--live-setup')
 const liveHandover = argv.includes('--live-handover')
+const liveImage = argv.includes('--live-image')
 const onlyAt = argv.indexOf('--only')
 const scratchArg = argv.find((a, i) => !a.startsWith('--') && !(onlyAt >= 0 && i === onlyAt + 1))
 const USAGE = 'usage: node out/probe/copilot.cjs [--live | --live-sessions [--only S-1,S-3] | --live-setup [--only C-1,C-3]] <scratch folder under /tmp>'
 // Slice 84a: the handover mode has its own line below the first, so the line of the other modes stays as it was.
-const USAGE_ALL = `${USAGE}\n       node out/probe/copilot.cjs --live-handover <scratch folder under /tmp>`
+const USAGE_ALL = `${USAGE}\n       node out/probe/copilot.cjs --live-handover <scratch folder under /tmp>\n       node out/probe/copilot.cjs --live-image <scratch folder under /tmp>`
 // The argument checks run before the refusal and before anything is created (slice 72, B1.1).
 let only: SessionCheckId[] = parseOnly(undefined) as SessionCheckId[]
 let setupOnly: SetupCheckId[] = parseSetupOnly(undefined) as SetupCheckId[]
@@ -74,7 +76,7 @@ if (!scratchArg || liveModeConflict(argv)) {
 }
 
 // Live modes first: nothing is wiped, set or redirected before a session is refused (they need a normal Terminal, by waldo).
-if (live || liveSessions || liveSetup || liveHandover) {
+if (live || liveSessions || liveSetup || liveHandover || liveImage) {
   try {
     refuseInSession()
   } catch (e) {
@@ -102,12 +104,12 @@ if (live) mkdirSync(copilotHomeB, { recursive: true })
 writeFileSync(join(root, FIXTURE_MARKER), 'made by scripts/probe-copilot.ts; safe to delete\n')
 
 // Every printed line goes through scrub(); in live mode the same lines go to a file waldo can send.
-const liveFile = join(root, liveHandover ? 'probe-copilot-handover.txt' : liveSetup ? 'probe-copilot-setup.txt' : liveSessions ? 'probe-copilot-sessions.txt' : 'probe-copilot-live.txt')
+const liveFile = join(root, liveImage ? 'probe-copilot-image.txt' : liveHandover ? 'probe-copilot-handover.txt' : liveSetup ? 'probe-copilot-setup.txt' : liveSessions ? 'probe-copilot-sessions.txt' : 'probe-copilot-live.txt')
 const realLog = console.log.bind(console)
 console.log = (...parts: unknown[]): void => {
   const line = scrub(parts.map(String).join(' '), root)
   realLog(line)
-  if (live || liveSessions || liveSetup || liveHandover) appendFileSync(liveFile, line + '\n')
+  if (live || liveSessions || liveSetup || liveHandover || liveImage) appendFileSync(liveFile, line + '\n')
 }
 const say = (line: string): void => console.log(line)
 
@@ -875,11 +877,67 @@ async function handoverMode(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- image mode (slice 85 M1 follow-up)
+
+async function confirmImage(): Promise<void> {
+  say(`This signs a scratch Copilot home in to your GitHub account, runs ${IMAGE_CHECK_IDS.length} image checks (${IMAGE_CHECK_IDS.join(', ')}) and signs out again.`)
+  say('About 1-2 premium requests, plus one picture if your account may make one. Your own ~/.copilot, your gh login and the keychain item copilot-cli are not used.')
+  say('Press Enter to continue, Ctrl+C to stop.')
+  const rl = createInterface({ input: process.stdin })
+  await new Promise<void>((resolve) => rl.once('line', () => resolve()))
+  rl.close()
+}
+
+async function imageMode(): Promise<void> {
+  await confirmImage()
+  const first = newClient(dirs.copilotHome)
+  /** The once-only sign-out of this mode (the `finally`; Ctrl+C has its own handler); retried on a fresh client. */
+  const signOutOnce = async (client: CopilotClient): Promise<string[]> => (await trackSignOut(signOutRetried(client))).lines
+  const lastResort = async (): Promise<void> => {
+    if (signedOut || interrupted || !loginAttempted) return
+    for (const line of await signOutOnce(clients[clients.length - 1] ?? first)) say(`INFO I-0 sign-out ${line}`)
+  }
+  installInterrupt()
+  const ctx: SessionCheckContext = {
+    client: first,
+    newClient,
+    copilotHome: dirs.copilotHome,
+    workOf: (id) => {
+      const dir = join(dirs.work, id)
+      mkdirSync(dir, { recursive: true })
+      return dir
+    },
+    fixturePath,
+    runtimePids,
+    say,
+    signOut: signOutOnce,
+    binDir: join(root, 'copilot-bin'),
+    cacheHome: dirs.cache
+  }
+  try {
+    await first.start()
+    const login = await signIn(first)
+    if (!login.ok) {
+      say(`FAIL I-0 ${login.line}`)
+      sessionsFailed = true
+      return
+    }
+    say(`INFO I-0 sign-in ${login.line}`)
+    await runImageChecks(ctx)
+  } finally {
+    await lastResort()
+    for (const c of clients) await stopCopilotClient(c)
+    say('Paste the lines above into the Claunes session, or send the file.')
+    say(`File: ${liveFile}`)
+  }
+}
+
 // ---------------------------------------------------------------- run
 
 async function main(): Promise<void> {
   try {
-    if (liveHandover) await handoverMode()
+    if (liveImage) await imageMode()
+    else if (liveHandover) await handoverMode()
     else if (liveSetup) await setupMode()
     else if (liveSessions) await sessionsMode()
     else if (live) await liveMode()
