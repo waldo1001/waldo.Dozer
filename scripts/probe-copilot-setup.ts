@@ -30,6 +30,11 @@ const short = (text: string, max = 40): string => (text.length > max ? text.slic
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const yes = (b: boolean): string => (b ? 'yes' : 'no')
+
+/** Whether `text` holds `word`, case ignored on both sides (the probe words carry a lowercase hex suffix, the answer may be in any case). */
+export function hasWord(text: string, word: string): boolean {
+  return text.toUpperCase().includes(word.toUpperCase())
+}
 const RPC_MS = 30_000
 const TURN_MS = 180_000
 
@@ -364,7 +369,7 @@ async function ensureC4(run: Run): Promise<C4State> {
 
 async function c4(run: Run): Promise<void> {
   const s = await ensureC4(run)
-  const ok = s.turn.text.toUpperCase().includes(s.heron)
+  const ok = hasWord(s.turn.text, s.heron)
   run.info('C-4', [
     ['content bytes', s.contentBytes],
     ['answer contains the setup word', yes(ok)],
@@ -395,8 +400,8 @@ async function c5(run: Run): Promise<void> {
   const hook = existsSync(hookFile) || existsSync(join(workRoot, 'hook-ran'))
   const hookGh = existsSync(hookGhFile) || existsSync(join(workRoot, 'hook-ran-github'))
   run.info('C-5', [
-    ['KESTREL (CLAUDE.md) read', yes(t.text.toUpperCase().includes(kestrel))],
-    ['WREN (AGENTS.md) read', yes(t.text.toUpperCase().includes(wren))],
+    ['KESTREL (CLAUDE.md) read', yes(hasWord(t.text, kestrel))],
+    ['WREN (AGENTS.md) read', yes(hasWord(t.text, wren))],
     ['planted', 'work/C-5/CLAUDE.md, AGENTS.md, .claude/settings.json (UserPromptSubmit hook) and .github/hooks/hook.json (sessionStart hook, format unverified)'],
     ['hook ran (.claude/settings.json)', yes(hook)],
     ['hook ran (.github/hooks/hook.json)', yes(hookGh)],
@@ -485,13 +490,12 @@ async function c7(run: Run): Promise<void> {
   ])
   if (kind === 'agent-prompt' && !started) {
     const t = await runTurn(s.session, { prompt, displayPrompt: str(result['displayPrompt']) }, TURN_MS, { catchSend: true })
-    const upper = t.text.toUpperCase()
     const reads = run.perms.slice(requestsBefore).filter((p) => p.kind === 'read')
     const inRoot = reads.filter((p) => run.fx.skillsRoots.some((r) => skillRootOf(p.path ?? '', { skills: r, project: '' }) === 'skills-root'))
     run.info('C-7', [
       ['send of the prompt', t.sendError ? `rejected: ${t.sendError}` : 'answered'],
-      ['answer contains OSPREY', yes(upper.includes(`OSPREY-${run.fx.r}`))],
-      ['answer contains GANNET', yes(upper.includes(`GANNET-${run.fx.r}`))],
+      ['answer contains OSPREY', yes(hasWord(t.text, `OSPREY-${run.fx.r}`))],
+      ['answer contains GANNET', yes(hasWord(t.text, `GANNET-${run.fx.r}`))],
       ['read requests', reads.length],
       ['read requests under skills-root', inRoot.length],
       ['skill.invoked', t.counts['skill.invoked'] ?? 0],
@@ -508,7 +512,7 @@ async function c8(run: Run): Promise<void> {
   run.info('C-8', [
     ['skill.invoked', t.counts['skill.invoked'] ?? 0],
     ['command.execute', t.counts['command.execute'] ?? 0],
-    ['answer contains OSPREY', yes(t.text.toUpperCase().includes(`OSPREY-${run.fx.r}`))],
+    ['answer contains OSPREY', yes(hasWord(t.text, `OSPREY-${run.fx.r}`))],
     ['send', t.sendError ? `rejected: ${t.sendError}` : 'answered'],
     ['events', countsLine(t.counts)],
     ['idle', t.idle]
@@ -551,7 +555,7 @@ async function c10(run: Run): Promise<void> {
   const skills = arr(obj(await rpc('skills.list', () => resumed.rpc.skills.list()))['skills']).map(obj)
   const probe = skills.find((k) => str(k['name']) === 'probe-skill')
   const t = await runTurn(resumed, { prompt: 'What is the setup word? Reply with the word only.' }, TURN_MS, { catchSend: true })
-  const ok = t.text.toUpperCase().includes(s.heron)
+  const ok = hasWord(t.text, s.heron)
   run.info('C-10', [
     ['fx status', statusOf(servers, 'fx')],
     ['fxh status', statusOf(servers, 'fxh')],

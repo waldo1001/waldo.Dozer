@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { SETUP_CHECK_IDS, fillerInstructions, maskSecrets, mayApproveMcp, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
+import { SETUP_CHECK_IDS, fillerInstructions, hasWord, maskSecrets, mayApproveMcp, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
 
 const ALL = Array.from({ length: 11 }, (_, i) => `C-${i + 1}`)
 
@@ -122,5 +122,17 @@ describe('probe-copilot --live-setup refuses a wrong command line before anythin
     expect(run('--live-sessions', '--only', 'C-1').status).toBe(2)
     expect(run('--live-setup', '--only', 'S-1').status).toBe(2)
     expect(readdirSync(tmp)).toEqual([])
+  })
+})
+
+describe('hasWord (the probe words carry a lowercase hex suffix)', () => {
+  it('finds a word whatever the case of the answer or the word', () => {
+    expect(hasWord('KESTREL-249d58 WREN-249d58', 'KESTREL-249d58')).toBe(true)
+    expect(hasWord('heron-249d58', 'HERON-249d58')).toBe(true)
+    expect(hasWord('HERON-249D58', 'HERON-249d58')).toBe(true)
+  })
+  it('does not find another suffix', () => {
+    expect(hasWord('HERON-249d59', 'HERON-249d58')).toBe(false)
+    expect(hasWord('', 'HERON-249d58')).toBe(false)
   })
 })
