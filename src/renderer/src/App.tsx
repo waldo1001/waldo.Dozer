@@ -1,4 +1,4 @@
-import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
+import { ArchiveBrowser } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, TreeSlot } from './overview/Slots'
@@ -46,12 +46,7 @@ export function App(): React.JSX.Element {
       <OverviewProvider>
         <SessionLinkProvider>
           <WorkspaceProvider>
-            <Layout top={
-                <>
-                  <ArchiveEntry />
-                  <NeedsMeSlot />
-                </>
-              } tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
+            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

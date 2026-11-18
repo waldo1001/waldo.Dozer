@@ -140,6 +140,9 @@ export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.
       {tree ? <div className="sidebar-slot slot-tree">{tree}</div> : <div className="sidebar-grow" />}
       <div className="sidebar-footer">
         <UpdateLine />
+        <button className={state.route.kind === 'archive' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'archive' })} aria-current={state.route.kind === 'archive' ? 'page' : undefined}>
+          Archive
+        </button>
         <button className={state.route.kind === 'settings' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'settings' })}>
           Settings
         </button>
