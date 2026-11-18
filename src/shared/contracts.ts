@@ -843,6 +843,19 @@ export interface ClaunesApi {
     tasks(id: SessionId): Promise<TaskView[]>
     stopTask(id: SessionId, taskId: string): Promise<void>
   }
+  /** Slice 88b: scheduled prompts (decisions 993-1027). Main validates every argument; the renderer is untrusted. */
+  schedules: {
+    list(): Promise<ScheduleView[]>
+    get(id: ScheduleId): Promise<ScheduleDetail>
+    update(id: ScheduleId, patch: SchedulePatch): Promise<{ ok: true; schedule: ScheduleView } | { ok: false; error: string }>
+    setPaused(id: ScheduleId, paused: boolean): Promise<ScheduleView>
+    runNow(id: ScheduleId): Promise<{ ok: true; sessionId: SessionId } | { ok: false; reason: string }>
+    remove(id: ScheduleId): Promise<void>
+    /** Clears the schedule's attention (the user opened its screen). */
+    markSeen(id: ScheduleId): Promise<void>
+    /** B6.7: a closed scheduled run goes back to idle. */
+    reopenRun(sessionId: SessionId): Promise<void>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -874,6 +887,8 @@ export interface ClaunesEvents {
   'session:tasks': { sessionId: SessionId; tasks: TaskView[] }
   /** Slice 42: the commands of this profile and folder changed (a list run ended or failed, or the CLI pushed a new list). Ask `sessions.commands(id, false)`. */
   'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
+  /** Slice 88b: a schedule or one of its runs changed; the payload is the whole list. */
+  'schedules:changed': ScheduleView[]
 }
 
 /** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */

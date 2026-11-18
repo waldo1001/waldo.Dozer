@@ -47,6 +47,7 @@ import {
 import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
+import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
 /** The text observed in docs/SDK-FACTS.md ("Observed in slice 06"). */
@@ -435,6 +436,42 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed('Done with the nested session (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 88b (B10): the schedule tools, in the order `reschedule`, `schedule`, `report`; a turn runs only the first that matches.
+    const scheduleCalls: Array<{ pattern: RegExp; tool: string; handler: 'update' | 'schedule' | 'report'; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
+      { pattern: /\breschedule ([^\n]+)/i, tool: UPDATE_SCHEDULE_TOOL, handler: 'update', input: (m) => ({ cron: (m[1] as string).trim() }) },
+      {
+        pattern: /\bschedule ([^|\n]{1,60})\|([^|\n]+)\|([^\n]+)/i,
+        tool: SCHEDULE_TOOL,
+        handler: 'schedule',
+        input: (m) => ({ name: (m[1] as string).trim(), cron: (m[2] as string).trim(), prompt: (m[3] as string).trim() })
+      },
+      {
+        pattern: /\breport (news|quiet)(?:\|([^\n]+))?/i,
+        tool: REPORT_RUN_TOOL,
+        handler: 'report',
+        input: (m) => ({ news: (m[1] as string).toLowerCase() === 'news', ...(m[2] !== undefined ? { summary: m[2].trim() } : {}) })
+      }
+    ]
+    for (const call of scheduleCalls) {
+      const match = call.pattern.exec(text)
+      if (!match) continue
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      const handler = handlers?.[call.handler] as ((input: unknown, signal?: AbortSignal) => Promise<{ text: string; isError: boolean }>) | undefined
+      if (!handler) {
+        yield* streamed('No such tool here.', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const input = call.input(match)
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, call.tool, input, model)
+      const out = await handler(input, signal)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.isError ? 'The schedule tool refused (fake).' : 'Done with the schedule tool (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }

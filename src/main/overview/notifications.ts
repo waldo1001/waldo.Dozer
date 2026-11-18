@@ -58,7 +58,8 @@ export function planNotification(
     return prefs.waiting ? plan('waiting', next.waitingKind === 'question' ? 'Has a question for you' : 'Needs your permission') : null
   }
   if (next.status === 'idle' && previous.status === 'working' && next.unread) {
-    return prefs.finished ? plan('finished', 'Finished') : null
+    // Slice 88b (B9.8): a run that reported news says what it found.
+    return prefs.finished ? plan('finished', next.runSummary ? next.runSummary : 'Finished') : null
   }
   if (next.status === 'error' && busy(previous.status)) {
     return prefs.error ? plan('error', 'Stopped with an error') : null

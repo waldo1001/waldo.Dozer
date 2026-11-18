@@ -8,6 +8,7 @@ import { createRunFiles } from '../src/main/setups/runFiles'
 import type { SharedItem } from '../src/shared/contracts'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkServer } from '../src/main/sessionLinks/server'
 import type { LinkService } from '../src/main/sessionLinks/service'
+import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHandlers } from '../src/main/schedules/tools'
 
 // Decision 80: no secret of a session's setup may become a command-line argument of the claude process.
 const SOURCE = '/fixture/source'
@@ -224,6 +225,27 @@ describe('the nesting server (slice 62, decision 80)', () => {
     const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
     expect(mcp ?? '').not.toContain(LINK_SERVER)
     expect(args.join(' ')).not.toContain('reader-1')
+  })
+})
+
+describe('the schedule tools (slice 88b, decision 80)', () => {
+  it('a run\'s launch with the schedule tools adds no secret, no mcp-config or settings JSON and no server to the command line', () => {
+    const { options } = deliver()
+    const handlers = { schedule: async () => ({ text: '', isError: false }), update: async () => ({ text: '', isError: false }), report: async () => ({ text: '', isError: false }) } as ScheduleHandlers
+    const flags = { create: true, update: true, report: true }
+    const names = [SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL]
+    const withTools = {
+      ...options,
+      mcpServers: { ...(options.mcpServers ?? {}), [LINK_SERVER]: linkServer({} as LinkService, 'reader-1', { nest: false, schedule: flags, scheduleHandlers: handlers }) },
+      allowedTools: [...LINK_TOOLS, ...names]
+    }
+    expect(secretsInArgv(withTools, SECRETS)).toEqual([])
+    const args = argvExposure(withTools)
+    expect(args).toContain(`--allowedTools=${[...LINK_TOOLS, ...names].join(',')}`)
+    const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
+    expect(mcp ?? '').not.toContain(LINK_SERVER)
+    expect(args.join(' ')).not.toContain('reader-1')
+    expect(args.some((a) => a.startsWith('{'))).toBe(false)
   })
 })
 

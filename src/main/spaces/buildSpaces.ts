@@ -73,6 +73,7 @@ export function buildSpaces(
   const byPath = new Map<string, SessionSummary[]>()
   for (const s of sessions) {
     if (s.projectPath === '') continue
+    if (s.scheduleId) continue // slice 88b (B7.1): a scheduled run lives in the Scheduled section, never in a space
     const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
     if (options.isChat?.(key)) continue // slice 45, B9: the chat folder is never a space
     const list = byPath.get(key)

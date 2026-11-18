@@ -11,6 +11,8 @@ export type SessionEvent =
   | 'interrupt'
   | 'app_quit'
   | 'mark_done'
+  /** Slice 88b: a closed scheduled run goes back to idle. */
+  | 'reopen'
 
 export class InvalidTransition extends Error {
   constructor(
@@ -32,7 +34,8 @@ const TABLE: Record<SessionEvent, Partial<Record<SessionStatus, SessionStatus>>>
   process_exited: { working: 'error', waiting: 'error', idle: 'idle', error: 'error', interrupted: 'interrupted', done: 'done' },
   interrupt: { working: 'idle', waiting: 'idle' },
   app_quit: { working: 'interrupted', waiting: 'interrupted', idle: 'idle', error: 'error', interrupted: 'interrupted', done: 'done' },
-  mark_done: { idle: 'done', error: 'done', interrupted: 'done' }
+  mark_done: { idle: 'done', error: 'done', interrupted: 'done' },
+  reopen: { done: 'idle' }
 }
 
 /** Pure. Throws InvalidTransition for combinations the UI must prevent (e.g. Done while working). */

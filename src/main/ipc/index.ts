@@ -10,6 +10,7 @@ import { registerFiles } from './files'
 import { registerGit } from './git'
 import { registerPanel } from './panel'
 import { registerProfiles } from './profiles'
+import { registerSchedules } from './schedules'
 import { registerSessions } from './sessions'
 import { registerSettings } from './settings'
 import { registerTerminal } from './terminal'
@@ -30,4 +31,5 @@ export function registerAllIpc(): void {
   registerFiles()
   registerPanel()
   registerGit()
+  registerSchedules()
 }

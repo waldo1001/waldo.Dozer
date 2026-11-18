@@ -21,6 +21,7 @@ import { archiveFilesForSession, locateHandoverSource } from '../handover/source
 import { loadSessionHistory } from './history'
 import { makeLinkGrants } from '../sessionLinks/grants'
 import { createSessionLinks } from '../sessionLinks/instance'
+import { scheduleRuntime } from '../schedules/instance'
 import { SessionManager } from './manager'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
@@ -140,7 +141,15 @@ export function sessionManager(): SessionManager {
       onAuthFailure: (profileId) => void handleAuthFailure(profileId, getAuthService()),
       usage: getUsageMeter(),
       // Slice 48: read-only links between sessions; the manager is reached lazily, as `titles` does.
-      sessionLinks: createSessionLinks({ grants: makeLinkGrants(getDb()), getSummary: (id) => sessionsRepo.get(id), manager: () => sessionManager() }),
+      sessionLinks: createSessionLinks({
+        grants: makeLinkGrants(getDb()),
+        getSummary: (id) => sessionsRepo.get(id),
+        manager: () => sessionManager(),
+        // Slice 88b (B4.3): the schedule tools' logic, built on first use.
+        scheduleHandlers: () => scheduleRuntime().handlers
+      }),
+      // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
+      schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.
       handover: {
         listProfiles: () => getProfileStore().list(),
