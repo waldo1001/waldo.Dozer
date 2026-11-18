@@ -1,0 +1,141 @@
+name: Agents bump
+
+# Slice 86 (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): once a week, find newer stable versions of the three bundled agents
+# (Claude Agent SDK with its claude CLI, the Codex binary, the Copilot SDK with its runtime), bump one provider per branch, run the CI
+# checks (the composite action shared with ci.yml) and that provider's no-login probe, and open one PR per provider (a draft when anything
+# failed). waldo runs the live checks on a test copy and merges: nothing reaches the app without his merge and a release.
+# This workflow never signs, never touches a secret other than github.token, never runs a live probe and never uploads an artifact (decision 494).
+# A PR opened with github.token does not start ci.yml; the checks run here instead and the PR links this run (P5).
+# Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md, section "Agent bumps").
+
+on:
+  schedule:
+    # Monday 05:00 UTC: 06:00 Brussels in winter, 07:00 in summer (P4).
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run everything except push, PR and close
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agents-bump
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: [self-hosted, claunes]
+    timeout-minutes: 10
+    # `gh pr list` needs pull-requests: read; the top-level permissions give nothing else.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      providers: ${{ steps.check.outputs.providers }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          # No cache: npm (as ci.yml).
+      - name: gh is installed
+        run: command -v gh >/dev/null || { echo "::error::gh is not installed on the runner"; exit 1; }
+      - name: Which providers are behind and not yet proposed
+        id: check
+        run: |
+          node scripts/bump-agents.mjs check --json > "$RUNNER_TEMP/check.json"
+          PENDING=$(node scripts/agents-pr.mjs pending --check "$RUNNER_TEMP/check.json")
+          echo "pending providers: $PENDING"
+          echo "providers=$PENDING" >> "$GITHUB_OUTPUT"
+
+  bump:
+    needs: detect
+    if: needs.detect.outputs.providers != '[]'
+    runs-on: [self-hosted, claunes]
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        provider: ${{ fromJSON(needs.detect.outputs.providers) }}
+      max-parallel: 1
+      fail-fast: false
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROVIDER: ${{ matrix.provider }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          # No cache: npm (as ci.yml).
+      - name: Forget the checks of an earlier run
+        run: rm -f "$RUNNER_TEMP/ci-checks.done"
+
+      - name: Bump and commit
+        id: bump
+        run: |
+          node scripts/bump-agents.mjs bump "$PROVIDER" --json > "$RUNNER_TEMP/bump.json"
+          BRANCH=$(node -p "require(process.env.RUNNER_TEMP + '/bump.json').branch")
+          MESSAGE=$(node -p "const b = require(process.env.RUNNER_TEMP + '/bump.json'); 'Agents: ' + b.provider + ' ' + b.from + ' -> ' + b.to")
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -am "$MESSAGE"
+
+      - name: CI checks
+        id: ci
+        continue-on-error: true
+        uses: ./.github/actions/ci-checks
+
+      - name: Probe (no login)
+        id: probe
+        continue-on-error: true
+        if: always() && steps.bump.outcome == 'success'
+        run: |
+          S=$(mktemp -d)
+          trap 'rm -rf "$S"' EXIT
+          case "$PROVIDER" in
+            claude)
+              node_modules/.bin/rolldown scripts/probe-argv-secrets.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file "$S/probe.mjs"
+              node "$S/probe.mjs" "$S/fixture"
+              ;;
+            codex)
+              node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
+              node out/probe/codex.cjs "$S"
+              ;;
+            copilot)
+              node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting
+              node out/probe/copilot.cjs "$S"
+              ;;
+            *)
+              echo "::error::unknown provider $PROVIDER"
+              exit 1
+              ;;
+          esac
+
+      - name: Push the branch
+        if: always() && steps.bump.outcome == 'success' && !inputs.dry_run
+        env:
+          BRANCH: ${{ steps.bump.outputs.branch }}
+        run: git push origin "$BRANCH"
+
+      - name: Open the pull request
+        if: always() && steps.bump.outcome == 'success'
+        env:
+          CI_OUTCOME: ${{ steps.ci.outcome }}
+          PROBE_OUTCOME: ${{ steps.probe.outcome }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/agents-pr.mjs open --bump "$RUNNER_TEMP/bump.json" --done "$RUNNER_TEMP/ci-checks.done" --ci "$CI_OUTCOME" --probe "$PROBE_OUTCOME" --run-url "$RUN_URL" $DRY_RUN

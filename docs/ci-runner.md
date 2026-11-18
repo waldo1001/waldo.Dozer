@@ -60,6 +60,27 @@ Then rerun the failed job: `gh run rerun <run id> --failed`.
 
 Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner && pm2 save`.
 
+## Agent bumps (slice 86)
+
+`.github/workflows/agents-bump.yml` runs on this runner every Monday at 05:00 UTC (06:00 Brussels in winter, 07:00 in summer) and on demand.
+It finds newer stable versions of the three bundled agents (Claude Agent SDK, Codex, Copilot SDK), bumps one provider per branch
+(`agents/<provider>-<version>`), runs the CI checks (the composite action `.github/actions/ci-checks`, shared with `ci.yml`) and that
+provider's no-login probe, and opens one PR per provider with `gh` and `github.token`, as a draft when a check or the probe failed.
+A PR opened with `github.token` does not start `ci.yml`; the PR body links the run instead. Nothing reaches the app until waldo merges
+and releases (decision 6). Needs `gh` on the runner (`command -v gh`).
+
+First time (M1, by waldo):
+
+1. Settings > Actions > General > Workflow permissions: switch on "Allow GitHub Actions to create and approve pull requests"
+   (the permission it needs is already in the workflow; today `can_approve_pull_request_reviews` is false).
+2. On the Mac Mini: `command -v gh`.
+3. Dry run (everything except push, PR and close; the log shows each PR body): `gh workflow run agents-bump.yml -f dry_run=true`
+   and read it with `gh run view --log`.
+4. Real run: `gh workflow run agents-bump.yml`.
+
+Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits. A closed PR leaves its branch behind
+(unless it was superseded); delete that branch before the next run, or its push is refused.
+
 ## Mac Mini down for long
 
 Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in both workflows.
