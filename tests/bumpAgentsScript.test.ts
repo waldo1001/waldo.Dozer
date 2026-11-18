@@ -73,7 +73,7 @@ function scratch(opts: { pins?: Record<string, string>; data?: Data } = {}): Scr
   )
   git(dir, ['init', '-q'])
   git(dir, ['add', '-A'])
-  git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init'])
+  git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init'])
   // The installed SDK (untracked, like node_modules in the repo): its bundled CLI is the "old" one.
   mkdirSync(join(dir, 'node_modules/@anthropic-ai/claude-agent-sdk'), { recursive: true })
   writeFileSync(join(dir, 'node_modules/@anthropic-ai/claude-agent-sdk/package.json'), JSON.stringify({ version: '0.3.318', claudeCodeVersion: '2.1.318' }))
@@ -84,7 +84,7 @@ function scratch(opts: { pins?: Record<string, string>; data?: Data } = {}): Scr
 
 function commit(s: Scratch) {
   git(s.dir, ['add', '-A'])
-  git(s.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'edit'])
+  git(s.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'edit'])
 }
 
 function run(s: Scratch, args: string[], env: Record<string, string> = {}) {
@@ -144,6 +144,15 @@ describe('bump-agents check (86a, B1.5)', () => {
     const r = run(scratch({ data }), ['check'])
     expect(r.code).toBe(1)
     expect(r.err).toContain('not a stable X.Y.Z')
+    expect(r.out).toBe('')
+  })
+
+  it('refuses a codex tag without the -darwin-arm64 suffix', () => {
+    const data = defaultData()
+    data['@openai/codex']!['dist-tags'] = { 'darwin-arm64': '0.170.0' }
+    const r = run(scratch({ data }), ['check'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("refusing: @openai/codex darwin-arm64 is '0.170.0', not a stable X.Y.Z")
     expect(r.out).toBe('')
   })
 

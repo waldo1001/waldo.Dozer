@@ -42,7 +42,7 @@ const PROVIDERS = [
     },
     latest: (v) => {
       const m = /^(\d+\.\d+\.\d+)-darwin-arm64$/.exec(v)
-      return m ? m[1] : v
+      return m ? m[1] : ''
     }
   },
   {
@@ -79,11 +79,15 @@ function parseArgs(argv) {
 
 const npmBinary = () => process.env.AGENTS_BUMP_NPM || 'npm'
 
-/** `npm view ...`; prints nothing on a failure and returns '' (an unpublished version is a normal answer, not a crash). */
+const MAX_BUFFER = 64 * 1024 * 1024
+
+/** `npm view ...`; on a failure npm's stderr is passed on (a registry or network error shows in the log) and '' is returned
+ * (an unpublished version is a normal answer, not a crash). */
 function npmView(root, args) {
   try {
-    return execFileSync(npmBinary(), ['view', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  } catch {
+    return execFileSync(npmBinary(), ['view', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER }).trim()
+  } catch (error) {
+    if (error.stderr) process.stderr.write(String(error.stderr))
     return ''
   }
 }
@@ -186,7 +190,7 @@ function bump(opts) {
   }
 
   try {
-    execFileSync(npmBinary(), ['install', '--save-exact', ...specs], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    execFileSync(npmBinary(), ['install', '--save-exact', ...specs], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER })
   } catch (error) {
     if (error.stderr) process.stderr.write(String(error.stderr))
     throw new Refusal(`npm install failed (exit ${error.status ?? 'unknown'})`)
@@ -201,15 +205,21 @@ function bump(opts) {
   return [`bumped ${provider.id} ${pinned} -> ${latest}`, ...(extra ? [`${extra.label} ${extra.from} -> ${extra.to}`] : [])].join('\n')
 }
 
-const opts = parseArgs(process.argv.slice(2))
-if (!opts) {
-  process.stderr.write(`${USAGE}\n`)
-  process.exit(2)
+/** Sets process.exitCode instead of calling process.exit, so a long stderr write is flushed before the process ends. */
+function main() {
+  const opts = parseArgs(process.argv.slice(2))
+  if (!opts) {
+    process.stderr.write(`${USAGE}\n`)
+    process.exitCode = 2
+    return
+  }
+  try {
+    process.stdout.write(`${opts.command === 'check' ? check(opts) : bump(opts)}\n`)
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error
+    process.stderr.write(`${error.message}\n`)
+    process.exitCode = 1
+  }
 }
-try {
-  process.stdout.write(`${opts.command === 'check' ? check(opts) : bump(opts)}\n`)
-} catch (error) {
-  if (!(error instanceof Refusal)) throw error
-  process.stderr.write(`${error.message}\n`)
-  process.exit(1)
-}
+
+main()
