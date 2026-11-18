@@ -10,7 +10,16 @@ export interface ScheduledEntry {
   label: string
   /** Runs whose session is not done, newest `startedAt` first (P11). */
   openRuns: SessionSummary[]
+  /** Decision 1029: closed runs, newest end first, at most SCHEDULE_DONE_LIMIT; the sidebar's "Done (n)" group, like a space's (decision 78). */
+  doneRuns: SessionSummary[]
+  /** All closed runs of this schedule, also those past the limit. */
+  doneCount: number
 }
+
+/** Decision 1029: the cap of the Done group, the same as a space's (decision 78). */
+export const SCHEDULE_DONE_LIMIT = 50
+
+const endOf = (s: SessionSummary): string => s.endedAt ?? s.startedAt
 
 const byName = (a: ScheduledEntry, b: ScheduledEntry): number => a.schedule.name.localeCompare(b.schedule.name, undefined, { sensitivity: 'base' })
 
@@ -29,7 +38,8 @@ export function scheduledOf(
     if (filter !== null && !matchesFilter({ profileId: schedule.profileId, accountId: null }, filter, profiles)) continue
     const openRuns = summaries.filter((s) => s.scheduleId === schedule.id && s.status !== 'done').sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     if (schedule.deleted && openRuns.length === 0) continue
-    entries.push({ schedule, label: schedule.deleted ? `${schedule.name} (deleted)` : schedule.name, openRuns })
+    const closed = summaries.filter((s) => s.scheduleId === schedule.id && s.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)))
+    entries.push({ schedule, label: schedule.deleted ? `${schedule.name} (deleted)` : schedule.name, openRuns, doneRuns: closed.slice(0, SCHEDULE_DONE_LIMIT), doneCount: closed.length })
   }
   return entries.sort(byName)
 }

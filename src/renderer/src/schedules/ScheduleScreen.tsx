@@ -8,6 +8,7 @@ import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
 import { sessionLinkTarget } from '../sessionLinks/openSessionLink'
 import { openSchedule, pauseAction, removeAction, runNowAction, saveAction } from './actions'
+import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { runLabel } from './model'
 import { deleteQuestion, initialScreen, isDirty, RUN_MODES, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
 import './schedules.css'
@@ -21,6 +22,8 @@ export interface ScreenHandlers {
   onCancelDelete(): void
   onDelete(): void
   onOpenRun(row: ScheduleRunRow): void
+  /** Right-click on a run with a session: the session menu with "Copy link to session" (slice 48b). */
+  onRunMenu(event: React.MouseEvent, row: ScheduleRunRow): void
   onOpenSource(): void
 }
 
@@ -33,7 +36,7 @@ export interface ScheduleScreenViewProps {
   handlers: ScreenHandlers
 }
 
-function RunList({ runs, onOpenRun }: { runs: ScheduleRunRow[]; onOpenRun(row: ScheduleRunRow): void }): React.JSX.Element {
+function RunList({ runs, onOpenRun, onRunMenu }: { runs: ScheduleRunRow[]; onOpenRun(row: ScheduleRunRow): void; onRunMenu(event: React.MouseEvent, row: ScheduleRunRow): void }): React.JSX.Element {
   if (runs.length === 0) return <p className="muted">No runs yet.</p>
   return (
     <ul className="sch-runs">
@@ -42,7 +45,7 @@ function RunList({ runs, onOpenRun }: { runs: ScheduleRunRow[]; onOpenRun(row: S
         return (
           <li key={row.id}>
             {row.sessionId !== null ? (
-              <button className="sch-run-link" onClick={() => onOpenRun(row)} title="Open this run">
+              <button className="sch-run-link" onClick={() => onOpenRun(row)} onContextMenu={(e) => onRunMenu(e, row)} title="Open this run">
                 {when}
               </button>
             ) : (
@@ -169,7 +172,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
         <div className="card-head">
           <h3>Last runs</h3>
         </div>
-        <RunList runs={runs} onOpenRun={handlers.onOpenRun} />
+        <RunList runs={runs} onOpenRun={handlers.onOpenRun} onRunMenu={handlers.onRunMenu} />
       </section>
     </div>
   )
@@ -180,6 +183,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
   const { state: shell, select } = useShell()
   const { summaries } = useOverview()
   const [state, dispatch] = useReducer(screenReducer, initialScreen)
+  const rowMenu = useSessionRowMenu()
   const [models, setModels] = useState<ModelChoice[]>([])
   const live = useRef(true)
   const stateRef = useRef(state)
@@ -246,15 +250,21 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
     onCancelDelete: () => dispatch({ type: 'confirmDelete', on: false }),
     onDelete: () => run(removeAction(api.schedules, scheduleId)),
     onOpenRun: (row) => row.sessionId !== null && open(row.sessionId),
+    onRunMenu: (event, row) => {
+      if (row.sessionId !== null) rowMenu.open(event, { id: row.sessionId, origin: 'claunes' })
+    },
     onOpenSource: () => sourceId !== null && open(sourceId)
   }
   return (
-    <ScheduleScreenView
-      state={state}
-      profileName={profileName}
-      sourceTitle={sourceId === null ? null : (summaries.find((s) => s.id === sourceId)?.title ?? null)}
-      models={models}
-      handlers={handlers}
-    />
+    <>
+      <ScheduleScreenView
+        state={state}
+        profileName={profileName}
+        sourceTitle={sourceId === null ? null : (summaries.find((s) => s.id === sourceId)?.title ?? null)}
+        models={models}
+        handlers={handlers}
+      />
+      {rowMenu.element}
+    </>
   )
 }

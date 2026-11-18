@@ -23,6 +23,7 @@ const handlers: ScreenHandlers = {
   onCancelDelete: () => undefined,
   onDelete: () => undefined,
   onOpenRun: () => undefined,
+  onRunMenu: () => undefined,
   onOpenSource: () => undefined
 }
 const view = (state: ScreenState): string =>
