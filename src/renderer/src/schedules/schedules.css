@@ -7,6 +7,21 @@
   align-items: center;
   gap: 6px;
 }
+/* Decision 1031: the name is its own button beside the caret, styled as the space name. */
+.sch-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sch-run {
   padding-left: 20px;
 }

@@ -19,7 +19,7 @@ export interface ScheduledSectionViewProps {
   onSelectRun(sessionId: string): void
   /** Right-click on a run row: the session menu with "Copy link to session" (slice 48b). */
   onRunMenu?(event: React.MouseEvent, session: SessionSummary): void
-  /** Decision 1029: the schedules whose "Done (n)" group is open; collapsed by default, not remembered (as decision 103 for spaces). */
+  /** Decisions 1029, 1031: the schedules whose closed runs are shown (the caret left of the name); collapsed by default, not remembered (as decision 103 for spaces). */
   doneOpen?: ReadonlySet<string>
   onToggleDone?(scheduleId: string): void
   /** A closed run opens read-only, like a space's Done session. */
@@ -41,38 +41,41 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
             const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
             return (
             <div key={schedule.id} className="sch-block">
-              <button className={`sp-session sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} onClick={() => onOpenSchedule(schedule.id)} title={`${schedule.timing} · ${schedule.projectPath}`}>
-                <span className={`sp-session-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
+              <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
+                <button
+                  className="sp-expand"
+                  aria-expanded={open}
+                  aria-label={open ? `Collapse ${schedule.name}` : `Expand ${schedule.name}`}
+                  disabled={doneCount === 0}
+                  onClick={() => onToggleDone?.(schedule.id)}
+                >
+                  <span className="sp-caret" aria-hidden>
+                    {open ? '▾' : '▸'}
+                  </span>
+                </button>
+                <button className="sch-name" onClick={() => onOpenSchedule(schedule.id)}>
+                  <span className={`sp-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
+                </button>
                 {schedule.paused && <span className="sch-pill">Paused</span>}
                 {schedule.attention !== null && schedule.attention !== '' && (
                   <span className="sch-warn" title={schedule.attention}>
                     !
                   </span>
                 )}
-              </button>
+              </div>
               {openRuns.map((s) => (
                 <button key={s.id} className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={`${s.status}`}>
                   <span className="tr-badge">{statusBadge(s.status)}</span>
                   <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                 </button>
               ))}
-              {doneCount > 0 && (
-                <>
-                  <button className="sp-done-toggle" aria-expanded={open} onClick={() => onToggleDone?.(schedule.id)}>
-                    <span className="sp-caret" aria-hidden>
-                      {open ? '▾' : '▸'}
-                    </span>
-                    Done ({doneCount})
+              {open &&
+                doneRuns.map((s) => (
+                  <button key={s.id} className={`sp-session done sch-done-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone?.(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={s.runSummary ?? s.title}>
+                    <span className="sp-session-title">{s.title || 'Untitled'}</span>
                   </button>
-                  {open &&
-                    doneRuns.map((s) => (
-                      <button key={s.id} className={`sp-session done sch-done-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone?.(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={s.runSummary ?? s.title}>
-                        <span className="sp-session-title">{s.title || 'Untitled'}</span>
-                      </button>
-                    ))}
-                  {open && doneCount > doneRuns.length && <p className="sidebar-note">Older runs are in the Archive.</p>}
-                </>
-              )}
+                ))}
+              {open && doneCount > doneRuns.length && <p className="sidebar-note">Older runs are in the Archive.</p>}
             </div>
             )
           })}

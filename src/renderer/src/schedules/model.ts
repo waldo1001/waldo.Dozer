@@ -10,13 +10,13 @@ export interface ScheduledEntry {
   label: string
   /** Runs whose session is not done, newest `startedAt` first (P11). */
   openRuns: SessionSummary[]
-  /** Decision 1029: closed runs, newest end first, at most SCHEDULE_DONE_LIMIT; the sidebar's "Done (n)" group, like a space's (decision 78). */
+  /** Decisions 1029, 1031: closed runs, newest end first, at most SCHEDULE_DONE_LIMIT; shown under the schedule when its caret is expanded. */
   doneRuns: SessionSummary[]
   /** All closed runs of this schedule, also those past the limit. */
   doneCount: number
 }
 
-/** Decision 1029: the cap of the Done group, the same as a space's (decision 78). */
+/** Decision 1029: the cap of the closed runs under a schedule, the same as a space's Done group (decision 78). */
 export const SCHEDULE_DONE_LIMIT = 50
 
 const endOf = (s: SessionSummary): string => s.endedAt ?? s.startedAt

@@ -37,7 +37,7 @@ const props = (over: Partial<ScheduledSectionViewProps> = {}): ScheduledSectionV
   ...over
 })
 
-describe('Done group under a schedule (follow-up of slice 88c, decision 1029)', () => {
+describe('Closed runs under a schedule, folded by the caret (decisions 1029, 1031)', () => {
   it('scheduledOf puts closed runs in doneRuns, newest end first, and counts them', () => {
     const [entry] = scheduledOf([schedule({ id: 'sch1' })], runs, null, [profile()])
     expect(entry!.openRuns.map((s) => s.id)).toEqual(['open'])
@@ -53,11 +53,13 @@ describe('Done group under a schedule (follow-up of slice 88c, decision 1029)', 
     expect(entry!.doneRuns[0]!.id).toBe(`r${SCHEDULE_DONE_LIMIT + 2}`)
   })
 
-  it('shows a collapsed "Done (2)" toggle and no closed run rows by default', () => {
+  it('starts collapsed: a caret left of the name, the open run shown, no closed runs and never a "Done" label', () => {
     const out = renderToStaticMarkup(createElement(ScheduledSectionView, props()))
-    expect(out).toContain('Done (2)')
+    expect(out).toContain('aria-label="Expand Watch"')
     expect(out).toContain('aria-expanded="false"')
+    expect(out).toContain('Watch · open')
     expect(out).not.toContain('Watch · old')
+    expect(out).not.toContain('Done')
   })
 
   it('an open group lists the closed runs; a click opens the read-only run, a right-click opens the session menu', () => {
@@ -73,10 +75,14 @@ describe('Done group under a schedule (follow-up of slice 88c, decision 1029)', 
     expect(onRunMenu).toHaveBeenCalledWith(event, expect.objectContaining({ id: 'old' }))
   })
 
-  it('the toggle calls onToggleDone with the schedule id', () => {
+  it('the caret calls onToggleDone with the schedule id, and the name still opens the schedule', () => {
     const onToggleDone = vi.fn()
-    const tree = ScheduledSectionView(props({ onToggleDone }))
-    const [toggle] = findAll(tree, (p) => p['className'] === 'sp-done-toggle')
+    const onOpenSchedule = vi.fn()
+    const tree = ScheduledSectionView(props({ onToggleDone, onOpenSchedule }))
+    const [name] = findAll(tree, (p) => typeof p['className'] === 'string' && (p['className'] as string).includes('sch-name'))
+    ;(name!['onClick'] as () => void)()
+    expect(onOpenSchedule).toHaveBeenCalledWith('sch1')
+    const [toggle] = findAll(tree, (p) => p['className'] === 'sp-expand')
     ;(toggle!['onClick'] as () => void)()
     expect(onToggleDone).toHaveBeenCalledWith('sch1')
   })
@@ -86,8 +92,15 @@ describe('Done group under a schedule (follow-up of slice 88c, decision 1029)', 
     expect(out).toContain('Watch · old')
   })
 
-  it('a schedule with no closed run has no Done toggle', () => {
+  it('a schedule with no closed run has a disabled caret', () => {
     const out = renderToStaticMarkup(createElement(ScheduledSectionView, props({ entries: scheduledOf([schedule({ id: 'sch1' })], [runs[1]!], null, [profile()]) })))
-    expect(out).not.toContain('Done (')
+    expect(out).toMatch(/<button class="sp-expand"[^>]*disabled=""/)
+  })
+
+  it('expanded, the caret says Collapse and the closed runs follow the open run', () => {
+    const out = renderToStaticMarkup(createElement(ScheduledSectionView, props({ doneOpen: new Set(['sch1']) })))
+    expect(out).toContain('aria-label="Collapse Watch"')
+    expect(out.indexOf('Watch · open')).toBeLessThan(out.indexOf('Watch · new'))
+    expect(out.indexOf('Watch · new')).toBeLessThan(out.indexOf('Watch · old'))
   })
 })
