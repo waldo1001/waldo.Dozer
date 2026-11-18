@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import type { ModelChoice, ScheduleRunMode, ScheduleRunRow } from '../../../shared/contracts'
+import { describeCron } from '../../../main/schedules/cron'
+import { formatSlot } from '../../../main/schedules/format'
+import { api } from '../lib/api'
+import { useOverview } from '../overview/OverviewProvider'
+import { friendlyError } from '../shell/errors'
+import { useShell } from '../shell/ShellProvider'
+import { sessionLinkTarget } from '../sessionLinks/openSessionLink'
+import { openSchedule, pauseAction, removeAction, runNowAction, saveAction } from './actions'
+import { runLabel } from './model'
+import { deleteQuestion, initialScreen, isDirty, RUN_MODES, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
+import './schedules.css'
+
+export interface ScreenHandlers {
+  onDraft(draft: Draft): void
+  onSave(): void
+  onTogglePause(): void
+  onRunNow(): void
+  onAskDelete(): void
+  onCancelDelete(): void
+  onDelete(): void
+  onOpenRun(row: ScheduleRunRow): void
+  onOpenSource(): void
+}
+
+export interface ScheduleScreenViewProps {
+  state: ScreenState
+  profileName: string
+  /** Title of the source session when it is known; null shows the bare link text. */
+  sourceTitle: string | null
+  models: ModelChoice[]
+  handlers: ScreenHandlers
+}
+
+function RunList({ runs, onOpenRun }: { runs: ScheduleRunRow[]; onOpenRun(row: ScheduleRunRow): void }): React.JSX.Element {
+  if (runs.length === 0) return <p className="muted">No runs yet.</p>
+  return (
+    <ul className="sch-runs">
+      {runs.map((row) => {
+        const when = formatSlot(new Date(row.slotAt))
+        return (
+          <li key={row.id}>
+            {row.sessionId !== null ? (
+              <button className="sch-run-link" onClick={() => onOpenRun(row)} title="Open this run">
+                {when}
+              </button>
+            ) : (
+              <span>{when}</span>
+            )}
+            <span className="sch-run-label">{runLabel(row)}</span>
+            {row.summary ? <span className="muted">{row.summary}</span> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** B9.3 to B9.5: the schedule screen. Pure: every value and every action comes in through the props. */
+export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers }: ScheduleScreenViewProps): React.JSX.Element {
+  const { detail, draft } = state
+  if (!detail || !draft) return <div className="screen sch-screen">{state.failed ? <p className="form-error">{state.failed}</p> : <p className="muted">Loading…</p>}</div>
+  const { schedule, runs } = detail
+  const readOnly = schedule.deleted
+  const dirty = isDirty(state)
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]): void => handlers.onDraft({ ...draft, [key]: value })
+  const modelKnown = draft.model === null || models.some((m) => m.value === draft.model)
+  const next = schedule.paused ? 'Paused' : schedule.nextRunAt !== null && !readOnly ? `Next run ${formatSlot(new Date(schedule.nextRunAt))}` : null
+  return (
+    <div className="screen sch-screen">
+      <div className="screen-head">
+        <div className="screen-title">
+          <h1>{schedule.deleted ? `${schedule.name} (deleted)` : schedule.name}</h1>
+        </div>
+      </div>
+      {readOnly ? <p className="sch-deleted-note">This schedule was deleted.</p> : null}
+      <section className="card" aria-label="Schedule">
+        <form className="form" onSubmit={(e) => e.preventDefault()} noValidate>
+          <label className="field">
+            <span className="label">Name</span>
+            <input type="text" value={draft.name} disabled={readOnly} onChange={(e) => set('name', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Prompt</span>
+            <textarea value={draft.prompt} disabled={readOnly} onChange={(e) => set('prompt', e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Timing</span>
+            <input type="text" value={draft.cron} disabled={readOnly} spellCheck={false} onChange={(e) => set('cron', e.target.value)} />
+            <span className="hint">
+              {describeCron(draft.cron)}
+              {next !== null ? ` · ${next}` : ''}
+            </span>
+          </label>
+          <label className="field">
+            <span className="label">Mode</span>
+            <select value={draft.permissionMode} disabled={readOnly} onChange={(e) => set('permissionMode', e.target.value as ScheduleRunMode)}>
+              {RUN_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="label">Model</span>
+            <select value={draft.model ?? ''} disabled={readOnly} onChange={(e) => set('model', e.target.value === '' ? null : e.target.value)}>
+              <option value="">Default</option>
+              {!modelKnown && <option value={draft.model ?? ''}>{draft.model}</option>}
+              {models.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <dl className="facts">
+            <dt>Runs on</dt>
+            <dd>
+              {profileName} · {schedule.projectPath}
+            </dd>
+            {schedule.sourceSessionId !== null && (
+              <>
+                <dt>Created from</dt>
+                <dd>
+                  {sourceTitle !== null ? (
+                    <button type="button" className="sch-link" onClick={handlers.onOpenSource}>
+                      {sourceTitle}
+                    </button>
+                  ) : (
+                    <code>{`claunes://session/${schedule.sourceSessionId}`}</code>
+                  )}
+                </dd>
+              </>
+            )}
+          </dl>
+          {state.error !== null ? <p className="form-error">{state.error}</p> : null}
+          {readOnly ? null : state.confirmingDelete ? (
+            <div className="sch-confirm">
+              <span>{deleteQuestion(schedule.name)}</span>
+              <button type="button" className="button destructive" disabled={state.busy} onClick={handlers.onDelete}>
+                Delete
+              </button>
+              <button type="button" className="button" onClick={handlers.onCancelDelete}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div className="form-actions left">
+              <button type="button" className="button primary" disabled={!dirty || state.busy} onClick={handlers.onSave}>
+                Save
+              </button>
+              <button type="button" className="button" disabled={state.busy} onClick={handlers.onTogglePause}>
+                {schedule.paused ? 'Resume' : 'Pause'}
+              </button>
+              <button type="button" className="button" disabled={state.busy} onClick={handlers.onRunNow}>
+                Run now
+              </button>
+              <button type="button" className="button destructive-outline" disabled={state.busy} onClick={handlers.onAskDelete}>
+                Delete
+              </button>
+            </div>
+          )}
+          {state.runNowReason !== null ? <p className="form-error">{state.runNowReason}</p> : null}
+        </form>
+      </section>
+      <section className="card" aria-label="Last runs">
+        <div className="card-head">
+          <h3>Last runs</h3>
+        </div>
+        <RunList runs={runs} onOpenRun={handlers.onOpenRun} />
+      </section>
+    </div>
+  )
+}
+
+/** Detail route `{ kind: 'schedule', scheduleId }` (B9.3). */
+export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JSX.Element {
+  const { state: shell, select } = useShell()
+  const { summaries } = useOverview()
+  const [state, dispatch] = useReducer(screenReducer, initialScreen)
+  const [models, setModels] = useState<ModelChoice[]>([])
+  const live = useRef(true)
+  const stateRef = useRef(state)
+  stateRef.current = state
+
+  const reload = useCallback(() => {
+    api.schedules.get(scheduleId).then(
+      (detail) => live.current && dispatch({ type: 'loaded', detail }),
+      (error) => live.current && dispatch({ type: 'failed', message: friendlyError(error) })
+    )
+  }, [scheduleId])
+
+  useEffect(() => {
+    live.current = true
+    openSchedule(api.schedules, scheduleId).then(
+      (detail) => live.current && dispatch({ type: 'loaded', detail }),
+      (error) => live.current && dispatch({ type: 'failed', message: friendlyError(error) })
+    )
+    const offChanged = api.on('schedules:changed', () => reload())
+    // A run that reports or closes changes its row (News / No change / Closed).
+    const offSummary = api.on('session:summary', (s) => {
+      if (s.scheduleId === scheduleId) reload()
+    })
+    return () => {
+      live.current = false
+      offChanged()
+      offSummary()
+    }
+  }, [scheduleId, reload])
+
+  const profileId = state.detail?.schedule.profileId ?? null
+  useEffect(() => {
+    if (profileId === null) return
+    let current = true
+    api.sessions.models(profileId).then(
+      (list) => current && setModels(list.models),
+      () => undefined
+    )
+    return () => {
+      current = false
+    }
+  }, [profileId])
+
+  const run = (action: Promise<ScreenAction>): void => {
+    dispatch({ type: 'busy', on: true })
+    void action.then((a) => {
+      if (!live.current) return
+      dispatch(a)
+      reload()
+    })
+  }
+  const open = (sessionId: string): void => {
+    const target = sessionLinkTarget(summaries, sessionId)
+    if (target) select(target)
+  }
+  const sourceId = state.detail?.schedule.sourceSessionId ?? null
+  const profileName = shell.profiles.find((p) => p.id === profileId)?.name ?? 'Unknown profile'
+  const handlers: ScreenHandlers = {
+    onDraft: (draft) => dispatch({ type: 'draft', draft }),
+    onSave: () => run(saveAction(api.schedules, stateRef.current)),
+    onTogglePause: () => run(pauseAction(api.schedules, stateRef.current)),
+    onRunNow: () => run(runNowAction(api.schedules, scheduleId)),
+    onAskDelete: () => dispatch({ type: 'confirmDelete', on: true }),
+    onCancelDelete: () => dispatch({ type: 'confirmDelete', on: false }),
+    onDelete: () => run(removeAction(api.schedules, scheduleId)),
+    onOpenRun: (row) => row.sessionId !== null && open(row.sessionId),
+    onOpenSource: () => sourceId !== null && open(sourceId)
+  }
+  return (
+    <ScheduleScreenView
+      state={state}
+      profileName={profileName}
+      sourceTitle={sourceId === null ? null : (summaries.find((s) => s.id === sourceId)?.title ?? null)}
+      models={models}
+      handlers={handlers}
+    />
+  )
+}

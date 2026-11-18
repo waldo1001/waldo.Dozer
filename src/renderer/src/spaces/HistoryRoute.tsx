@@ -4,6 +4,7 @@ import { Detail } from '../archive/ArchiveBrowser'
 import { hitAccountLabel, hitProfile } from '../archive/model'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
+import { ReopenButton } from '../schedules/ReopenButton'
 import { useShell } from '../shell/ShellProvider'
 
 /** The hit the archive would give for a session whose index row is missing (the session itself is all we know). */
@@ -56,9 +57,18 @@ export function HistoryRoute({ sessionId }: { sessionId: string }): React.JSX.El
       </div>
     )
   }
-  if (!hit) return <p className="muted ar-pad">Loading…</p>
+  // Slice 88c (P32): a closed scheduled run can go back to idle.
+  const reopen = summary?.scheduleId && summary.status === 'done' ? <ReopenButton sessionId={sessionId} /> : null
+  if (!hit)
+    return (
+      <>
+        {reopen}
+        <p className="muted ar-pad">Loading…</p>
+      </>
+    )
   return (
     <div className="ar-pane history-route">
+      {reopen}
       <Detail key={hit.sessionId} hit={hit} profile={hitProfile(hit, profiles)} accountLabel={hitAccountLabel(hit, accounts)} liveFallback={summary?.origin === 'claunes'} />
     </div>
   )

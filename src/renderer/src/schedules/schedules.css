@@ -1,0 +1,102 @@
+/* Slice 88c: the Scheduled section reuses the .sp-* classes of Spaces; only what differs lives here. */
+.sch-section {
+  padding-bottom: 2px;
+}
+.sch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sch-run {
+  padding-left: 20px;
+}
+.sch-deleted {
+  font-style: italic;
+}
+.sch-pill {
+  flex: none;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.sch-warn {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  min-width: 16px;
+  text-align: center;
+  border-radius: 8px;
+  color: var(--bg);
+  background: var(--failed);
+}
+
+/* The schedule screen. */
+.sch-screen textarea {
+  min-height: 140px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  resize: vertical;
+}
+.sch-screen input:disabled,
+.sch-screen textarea:disabled,
+.sch-screen select:disabled {
+  opacity: 0.7;
+}
+.sch-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sch-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sch-runs li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.sch-run-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.sch-run-link:hover {
+  text-decoration: underline;
+}
+.sch-run-label {
+  font-weight: 500;
+}
+.sch-deleted-note {
+  color: var(--failed);
+}
+.sch-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--accent);
+  font: inherit;
+}
+.sch-reopen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+}
