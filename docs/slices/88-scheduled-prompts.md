@@ -6,7 +6,7 @@ depends: 62
 owns.88a: src/main/schedules/{cron,validate,format,store,scheduler}.ts, src/main/db/migrations/013_schedules.ts, tests/schedules{Cron,Validate,Format,Store,Scheduler}.test.ts
 edits.88a: src/main/db/migrations/index.ts, src/main/db/repositories.ts
 owns.88b: src/main/schedules/{tools,runHeader,instance}.ts, src/main/ipc/schedules.ts, tests/schedules{Tools,Manager,Gate,Instance,Exclusion}.test.ts
-edits.88b: src/main/sessions/manager.ts, src/main/sessions/devFakeSdk.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/instance.ts, src/main/spaces/buildSpaces.ts, src/main/overview/notifications.ts, src/shared/sessionState.ts, src/renderer/src/workspace/layout.ts, src/main/index.ts, tests/argvSecrets.test.ts
+edits.88b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/devFakeSdk.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/instance.ts, src/main/spaces/buildSpaces.ts, src/main/overview/notifications.ts, src/shared/sessionState.ts, src/renderer/src/workspace/layout.ts, src/main/index.ts, tests/argvSecrets.test.ts
 owns.88c: src/renderer/src/schedules/**, tests/schedules{Model,Section,Screen,NeedsMe,Reopen}.test.ts
 edits.88c: src/renderer/src/overview/Slots.tsx, src/renderer/src/overview/NeedsMe.tsx, src/renderer/src/shell/sidebarSections.ts, src/renderer/src/App.tsx, src/renderer/src/spaces/HistoryRoute.tsx
 ---
