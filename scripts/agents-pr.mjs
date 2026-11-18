@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Slice 86b (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): the pull-request half of the weekly agent bump workflow
 // (.github/workflows/agents-bump.yml). `pending` drops the providers whose newest version already has an open PR; `open` writes the PR
-// body (versions, changelog links, every check with its result, the checklist) and opens the PR, as a draft when a check or the probe
-// did not pass, then closes the older bump PRs of the same provider. It never merges and never touches a secret: the only credential
+// body (versions, changelog links, every check with its result, the checklist) and opens the PR, as a draft when a check, the probe or
+// (claude) the tripwire did not pass, then closes the older bump PRs of the same provider. It never merges and never touches a secret: the only credential
 // is the GH_TOKEN of the workflow, read by `gh` itself.
 //
 //   node scripts/agents-pr.mjs pending --check <check.json>
-//   node scripts/agents-pr.mjs open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--dry-run]
+//   node scripts/agents-pr.mjs open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--tripwire <outcome>] [--dry-run]
+//     --tripwire: the outcome of `npm test -- tests/argvSecrets.test.ts` (decision 985); required for claude, ignored for codex and copilot
 //   env AGENTS_BUMP_GH  the gh binary (tests: tests/fakes/fakeGh.mjs)
 //   exit 0 ok, 1 gh failure, 2 usage
 import { execFileSync } from 'node:child_process'
@@ -15,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const USAGE =
-  'usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--dry-run]'
+  'usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--tripwire <outcome>] [--dry-run]'
 
 /** The seven steps of the composite action .github/actions/ci-checks, in the order it records them in its done file (B2.2). */
 const CI_KEYS = ['npm ci', 'typecheck', 'test', 'build', 'package', 'bundle check', 'smoke']
@@ -66,6 +67,13 @@ function gh(args) {
   }
 }
 
+/** Names of the branches of the repository (decision 987): `gh api` uses the same binary and token as every other call here, and tests fake it. */
+const remoteBranches = () =>
+  gh(['api', 'repos/{owner}/{repo}/branches', '--paginate', '--jq', '.[].name'])
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+
 const openPrs = () => JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,headRefName']) || '[]')
 
 function parseFlags(argv, spec) {
@@ -73,7 +81,7 @@ function parseFlags(argv, spec) {
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i]
     if (spec.booleans?.includes(name)) flags[name] = true
-    else if (spec.values.includes(name) && argv[i + 1] !== undefined) flags[name] = argv[++i]
+    else if ([...spec.values, ...(spec.optional ?? [])].includes(name) && argv[i + 1] !== undefined) flags[name] = argv[++i]
     else return null
   }
   return spec.values.every((v) => flags[v] !== undefined) ? flags : null
@@ -82,11 +90,14 @@ function parseFlags(argv, spec) {
 function pending(checkFile) {
   const { providers } = JSON.parse(readFileSync(checkFile, 'utf8'))
   const prs = openPrs()
+  const branches = remoteBranches()
   const ids = []
   for (const p of providers) {
     if (p.status !== 'behind') continue
-    const proposed = prs.find((pr) => pr.headRefName === `agents/${p.provider}-${p.latest}`)
+    const branch = `agents/${p.provider}-${p.latest}`
+    const proposed = prs.find((pr) => pr.headRefName === branch)
     if (proposed) process.stderr.write(`${p.provider}: already proposed: #${proposed.number}\n`)
+    else if (branches.includes(branch)) process.stderr.write(`${p.provider}: already proposed: branch ${branch} exists\n`)
     else ids.push(p.provider)
   }
   process.stdout.write(`${JSON.stringify(ids)}\n`)
@@ -115,7 +126,10 @@ function buildBody(bump, meta, done, flags) {
   out.push(`Changelog: ${meta.links(bump.to).join(' · ')}`, '')
   out.push(`## Checks ([run](${flags['--run-url']}))`, '')
   out.push('| Step | Result |', '|---|---|')
-  for (const [step, result] of ciRows(done, flags['--ci'])) out.push(`| ${step} | ${result} |`)
+  for (const [step, result] of ciRows(done, flags['--ci'])) {
+    out.push(`| ${step} | ${result} |`)
+    if (step === 'test' && meta.tripwire) out.push(`| tripwire argvSecrets | ${probeResult(flags['--tripwire'])} |`)
+  }
   out.push(`| probe ${meta.probe} | ${probeResult(flags['--probe'])} |`, '')
   if (meta.tripwire) out.push(TRIPWIRE, '')
   out.push('## Before you merge (test copy, Test-* profile, normal Terminal)', '')
@@ -137,7 +151,8 @@ function open(flags) {
       }
     })()
   )
-  const draft = flags['--ci'] !== 'success' || flags['--probe'] !== 'success'
+  if (meta.tripwire && flags['--tripwire'] === undefined) return false
+  const draft = flags['--ci'] !== 'success' || flags['--probe'] !== 'success' || (meta.tripwire && flags['--tripwire'] !== 'success')
   const title = `Agents: ${meta.label} ${bump.from} -> ${bump.to}`
   const body = buildBody(bump, meta, done, flags)
   const older = (newNumber) =>
@@ -178,7 +193,7 @@ function main(argv) {
       return 0
     }
     if (command === 'open') {
-      const flags = parseFlags(rest, { values: ['--bump', '--done', '--ci', '--probe', '--run-url'], booleans: ['--dry-run'] })
+      const flags = parseFlags(rest, { values: ['--bump', '--done', '--ci', '--probe', '--run-url'], optional: ['--tripwire'], booleans: ['--dry-run'] })
       if (!flags || !open(flags)) return usage()
       return 0
     }

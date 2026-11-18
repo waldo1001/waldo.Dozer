@@ -131,30 +131,30 @@ dependency; Codex or Copilot alpha/preview/next tags (P9).
 5. Job `bump`: `needs: detect`, `if: needs.detect.outputs.providers != '[]'`, `runs-on: [self-hosted, claunes]`, `timeout-minutes: 60`,
    `strategy: { matrix: { provider: ${{ fromJSON(needs.detect.outputs.providers) }} }, max-parallel: 1, fail-fast: false }`,
    `permissions: contents: write, pull-requests: write`, env `GH_TOKEN: ${{ github.token }}`. Steps:
-   1. checkout (same pin, `fetch-depth: 0`), setup-node (same pin, node 24).
+   1. checkout (same pin, `fetch-depth: 0`, `persist-credentials: false`; the job has no job-level `GH_TOKEN`, only the push and open-PR steps get `github.token`, and the push goes through `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`; decision 984), setup-node (same pin, node 24).
    2. `rm -f "$RUNNER_TEMP/ci-checks.done"`.
    3. `id: bump`: `node scripts/bump-agents.mjs bump ${{ matrix.provider }} --json > "$RUNNER_TEMP/bump.json"`; reads `branch` with node into
       `$GITHUB_OUTPUT`; `git config user.name "github-actions[bot]"`, `git config user.email "41898282+github-actions[bot]@users.noreply.github.com"`,
       `git checkout -b "$BRANCH"`, `git commit -am "Agents: <provider> <from> -> <to>"` (message built by node from `bump.json`).
-   4. `id: ci`, `continue-on-error: true`: `uses: ./.github/actions/ci-checks`.
+   4. `id: ci`, `continue-on-error: true`: `uses: ./.github/actions/ci-checks`; for claude with `test-exclude: tests/argvSecrets.test.ts` (an optional input of the action, `npm test -- --exclude`), followed by `id: tripwire`, `continue-on-error: true`, claude only: `npm test -- tests/argvSecrets.test.ts` (decision 985).
    5. `id: probe`, `continue-on-error: true`, `if: always() && steps.bump.outcome == 'success'`: the probe of the provider (P6), on `S=$(mktemp -d)`:
       claude: the two `probe-argv-secrets.ts` commands of the facts table with `<S>`; codex: the `probe-codex.ts` rolldown build then
       `node out/probe/codex.cjs "$S"`; copilot: the `probe-copilot.ts` build then `node out/probe/copilot.cjs "$S"`. Always `rm -rf "$S"` at the end
       (a trap), keeping the probe's exit code.
-   6. `if: always() && steps.bump.outcome == 'success' && !inputs.dry_run`: `git push origin "$BRANCH"`.
-   7. `if: always() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success')` (86b review F2: the push step has `id: push`; a refused push opens no PR): `node scripts/agents-pr.mjs open --bump "$RUNNER_TEMP/bump.json" --done "$RUNNER_TEMP/ci-checks.done" --ci ${{ steps.ci.outcome }} --probe ${{ steps.probe.outcome }} --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"`
+   6. `if: ${{ !cancelled() && steps.bump.outcome == 'success' && !inputs.dry_run }}` (decision 986: every `always()` of this file is `!cancelled()`, wrapped in `${{ }}` because a bare `!` starts a YAML tag): `git push origin "$BRANCH"`.
+   7. `if: ${{ !cancelled() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success') }}` (86b review F2: the push step has `id: push`; a refused push opens no PR): `node scripts/agents-pr.mjs open --bump "$RUNNER_TEMP/bump.json" --done "$RUNNER_TEMP/ci-checks.done" --ci ${{ steps.ci.outcome }} --probe ${{ steps.probe.outcome }} --tripwire ${{ steps.tripwire.outcome }} --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"`
       plus `--dry-run` when `inputs.dry_run` is true.
    A failure in `bump` (refusal, npm install) fails the job for that provider; the others still run (`fail-fast: false`).
 6. No `secrets.` reference anywhere in the file; no `upload-artifact` (decision 494).
 
 ### B4. `scripts/agents-pr.mjs` (86b)
 
-1. Usage, exit 2 otherwise: `usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--dry-run]`.
+1. Usage, exit 2 otherwise: `usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--tripwire <outcome>] [--dry-run]` (`--tripwire` required for claude, ignored for the others, decision 985).
    The gh binary is `process.env.AGENTS_BUMP_GH || 'gh'`. Open PRs are read with `gh pr list --state open --limit 100 --json number,headRefName`.
 2. `pending`: from the check JSON, the providers with status `behind`; drop a provider when an open PR has `headRefName` exactly
-   `agents/<id>-<latest>` and print `<id>: already proposed: #<n>` to stderr (P20). Prints the remaining ids as a JSON array on stdout.
+   `agents/<id>-<latest>` and print `<id>: already proposed: #<n>` to stderr (P20); a remote branch `agents/<id>-<latest>` (`gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'`) counts too: `<id>: already proposed: branch agents/<id>-<latest> exists` (decision 987). Prints the remaining ids as a JSON array on stdout.
    Exit 0.
-3. `open`: draft when `--ci` or `--probe` is not `success` (P10). Title `Agents: <label> <from> -> <to>`.
+3. `open`: draft when `--ci` or `--probe` is not `success` (P10), or, for claude, `--tripwire` is not `success` (decision 985). Title `Agents: <label> <from> -> <to>`.
    Not dry run: `gh pr create --base main --head <branch> --title <title> --body-file <tmp file> [--draft]`, take the PR number from the
    URL it prints, then for every other open PR whose `headRefName` starts with `agents/<id>-`: `gh pr close <n> --comment "Superseded by #<new>." --delete-branch` (P11).
    Dry run: print `DRY RUN`, the title, `draft: yes|no`, the body, and `would close: #<n>, ...` (or `would close: none`); call no gh write
@@ -177,6 +177,7 @@ dependency; Codex or Copilot alpha/preview/next tags (P9).
    |---|---|
    | npm ci | pass |                         (the seven keys of B2.2: pass when in the done file; the first missing one is
    ...                                         `fail` when --ci is `failure`, every later one `not run`)
+   | tripwire argvSecrets | pass / fail / not run |   (claude only, right after `test`, decision 985)
    | probe <probe name> | pass / fail / not run |   (success / failure / skipped or cancelled)
 
    <tripwire note, claude only>

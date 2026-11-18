@@ -6,6 +6,12 @@ description: npm ci, typecheck, test, build, ad-hoc package, bundle check and sm
 # steps that passed (scripts/agents-pr.mjs turns it into the check table of a bump PR). The caller does checkout and setup-node.
 # Nothing here signs with a real identity or touches a secret. No artifact upload (decision 494).
 
+inputs:
+  test-exclude:
+    description: A test file to leave out of `npm test` (passed as `--exclude`); the bump workflow runs it as its own step. Empty runs everything.
+    required: false
+    default: ''
+
 runs:
   using: composite
   steps:
@@ -21,8 +27,10 @@ runs:
         echo "typecheck" >> "$RUNNER_TEMP/ci-checks.done"
     - name: test
       shell: bash
+      env:
+        TEST_EXCLUDE: ${{ inputs.test-exclude }}
       run: |
-        npm test
+        if [ -n "$TEST_EXCLUDE" ]; then npm test -- --exclude "$TEST_EXCLUDE"; else npm test; fi
         echo "test" >> "$RUNNER_TEMP/ci-checks.done"
     - name: build
       shell: bash

@@ -9,6 +9,15 @@ const bump = readFileSync(resolve(root, '.github/workflows/agents-bump.yml'), 'u
 const action = readFileSync(resolve(root, '.github/actions/ci-checks/action.yml'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
 const lines = (text: string): string[] => code(text).split('\n')
+/** The text of one job: from `  <name>:` to the next job (two-space key) or the end. */
+const job = (name: string): string => {
+  const start = bump.indexOf(`\n  ${name}:\n`)
+  const rest = bump.slice(start + 1)
+  const next = rest.slice(1).search(/\n  [a-z]+:\n/)
+  return next === -1 ? rest : rest.slice(0, next + 1)
+}
+/** The steps of a job text, each from its `- ` line to the next one. */
+const steps = (text: string): string[] => text.split(/\n(?=      - )/).slice(1)
 
 describe('agents-bump.yml', () => {
   it('runs on a weekly schedule (Monday 05:00 UTC) and can be dispatched with a dry_run input', () => {
@@ -54,13 +63,13 @@ describe('agents-bump.yml', () => {
 
   it('guards the push with !inputs.dry_run and passes --dry-run to the PR step, which then neither creates nor closes', () => {
     const l = lines(bump)
-    const push = l.findIndex((x) => x.includes('git push origin'))
+    const push = l.findIndex((x) => x.includes('push origin'))
     expect(push).toBeGreaterThan(0)
     expect(l.slice(Math.max(0, push - 8), push).join('\n')).toContain('!inputs.dry_run')
     expect(code(bump)).toContain("DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}")
     expect(code(bump)).toMatch(/agents-pr\.mjs open [^\n]*\$DRY_RUN/)
     // The only pushes of the whole file are guarded.
-    expect(l.filter((x) => /\bgit push\b/.test(x))).toHaveLength(1)
+    expect(l.filter((x) => /\bpush origin\b/.test(x))).toHaveLength(1)
   })
 
   it('builds the claude probe under out/ so the SDK resolves from the repo, not from /tmp (F1)', () => {
@@ -73,7 +82,51 @@ describe('agents-bump.yml', () => {
 
   it('opens the PR only when the push worked, or in a dry run (F2)', () => {
     expect(bump).toMatch(/- name: Push the branch\s*\n\s+id: push\n/)
-    expect(code(bump)).toContain("if: always() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success')")
+    expect(code(bump)).toContain("if: ${{ !cancelled() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success') }}")
+  })
+
+  it('D1: the bump job persists no credentials, has no job-level token, and gives the token to the push and open steps only', () => {
+    const b = job('bump')
+    expect(b).toMatch(/uses: actions\/checkout@[0-9a-f]{40} # v7\.0\.1\s*\n\s+with:\s*\n\s+fetch-depth: 0\s*\n\s+persist-credentials: false/)
+    const head = b.slice(0, b.indexOf('    steps:'))
+    expect(head).not.toContain('GH_TOKEN')
+    const withToken = steps(b).filter((st) => st.includes('GH_TOKEN'))
+    expect(withToken.map((st) => /name: (.*)/.exec(st)![1])).toEqual(['Push the branch', 'Open the pull request'])
+  })
+
+  it('D1: the push uses the gh credential helper, with no token in argv', () => {
+    expect(code(bump)).toContain(`git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"`)
+    expect(code(bump)).not.toMatch(/x-access-token|https:\/\/[^ ]*@github|extraheader/)
+  })
+
+  it('D1: the detect job keeps its read-only token', () => {
+    const d = job('detect')
+    expect(d).toContain('GH_TOKEN: ${{ github.token }}')
+    expect(d).toMatch(/pull-requests: read/)
+  })
+
+  it('D2: the CI step excludes the tripwire test for claude only, and a tripwire step runs it on its own', () => {
+    expect(code(bump)).toMatch(/uses: \.\/\.github\/actions\/ci-checks\s*\n\s+with:\s*\n\s+test-exclude: \$\{\{ matrix\.provider == 'claude' && 'tests\/argvSecrets\.test\.ts' \|\| '' \}\}/)
+    expect(bump).toMatch(/id: tripwire\s*\n\s+continue-on-error: true\s*\n\s+if: \$\{\{ !cancelled\(\) && steps\.bump\.outcome == 'success' && matrix\.provider == 'claude' \}\}/)
+    expect(code(bump)).toContain('npm test -- tests/argvSecrets.test.ts')
+    expect(code(bump)).toContain('--tripwire "$TRIPWIRE_OUTCOME"')
+    expect(code(bump)).toContain('TRIPWIRE_OUTCOME: ${{ steps.tripwire.outcome }}')
+  })
+
+  it('D2: the composite action takes an optional test-exclude input and ci.yml passes none', () => {
+    expect(action).toMatch(/inputs:\s*\n\s+test-exclude:\s*\n(\s+.*\n)*?\s+default: ''/)
+    expect(action).toContain('npm test -- --exclude "$TEST_EXCLUDE"')
+    expect(action).toContain('TEST_EXCLUDE: ${{ inputs.test-exclude }}')
+    const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
+    expect(ci).not.toContain('test-exclude')
+  })
+
+  it('D3 (the expression is wrapped in ${{ }} because a bare ! starts a YAML tag): a cancelled run does not push, open a PR, probe or run the tripwire: no always() is left', () => {
+    expect(code(bump)).not.toContain('always()')
+    for (const name of ['Probe (no login)', 'Push the branch', 'Open the pull request']) {
+      const st = steps(job('bump')).find((x) => x.includes(`name: ${name}`))!
+      expect(st, name).toContain('if: ${{ !cancelled() &&')
+    }
   })
 
   it('touches no secret other than github.token and uploads no artifact', () => {

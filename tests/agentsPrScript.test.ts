@@ -9,7 +9,7 @@ const root = resolve(__dirname, '..')
 const SCRIPT = resolve(root, 'scripts/agents-pr.mjs')
 const FAKE_GH = resolve(root, 'tests/fakes/fakeGh.mjs')
 const USAGE =
-  'usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--dry-run]'
+  'usage: node scripts/agents-pr.mjs pending --check <check.json> | open --bump <bump.json> --done <file> --ci <outcome> --probe <outcome> --run-url <url> [--tripwire <outcome>] [--dry-run]'
 const KEYS = ['npm ci', 'typecheck', 'test', 'build', 'package', 'bundle check', 'smoke']
 const RUN_URL = 'https://github.com/x/y/actions/runs/5'
 
@@ -74,7 +74,7 @@ function run(args: string[], env: Record<string, string> = {}): Run {
 }
 
 /** Runs `open` for a provider with fixture files under a fresh scratch dir. */
-function open(provider: keyof typeof BUMPS, opts: { done?: string[]; ci?: string; probe?: string; dry?: boolean; env?: Record<string, string> } = {}): Run {
+function open(provider: keyof typeof BUMPS, opts: { done?: string[]; ci?: string; probe?: string; tripwire?: string | null; dry?: boolean; env?: Record<string, string> } = {}): Run {
   const dir = mkdtempSync(join(tmpdir(), 'claunes-agents-pr-in-'))
   dirs.push(dir)
   writeFileSync(join(dir, 'bump.json'), JSON.stringify(BUMPS[provider]))
@@ -87,6 +87,8 @@ function open(provider: keyof typeof BUMPS, opts: { done?: string[]; ci?: string
       '--ci', opts.ci ?? 'success',
       '--probe', opts.probe ?? 'success',
       '--run-url', RUN_URL,
+      // D2: claude needs --tripwire; the other providers ignore it.
+      ...(opts.tripwire === null ? [] : provider === 'claude' || opts.tripwire !== undefined ? ['--tripwire', opts.tripwire ?? 'success'] : []),
       ...(opts.dry ? ['--dry-run'] : [])
     ],
     opts.env
@@ -124,6 +126,33 @@ describe('agents-pr.mjs pending', () => {
     const r = pending([{ ...CLAUDE_BEHIND, latest: '0.3.318', status: 'current' }, COPILOT_CURRENT])
     expect(r.status).toBe(0)
     expect(r.stdout.trim()).toBe('[]')
+  })
+
+  it('drops a provider whose newest version already has a remote branch, even with no open PR (D4, a declined version)', () => {
+    const r = pending(CHECK, { FAKE_GH_BRANCHES: 'main\nagents/claude-0.3.327\nagents/codex-0.169.5' })
+    expect(JSON.parse(r.stdout)).toEqual(['codex'])
+    expect(r.stderr).toContain('claude: already proposed: branch agents/claude-0.3.327 exists')
+  })
+
+  it('lists branches with gh api, paginated, names only (D4)', () => {
+    const r = pending(CHECK)
+    const api = r.calls.find((c) => c.args[0] === 'api')!
+    expect(api.args).toEqual(['api', 'repos/{owner}/{repo}/branches', '--paginate', '--jq', '.[].name'])
+  })
+
+  it('names the open PR, not the branch, when both exist (D4)', () => {
+    const r = pending(CHECK, {
+      FAKE_GH_PRS: JSON.stringify([{ number: 12, headRefName: 'agents/claude-0.3.327' }]),
+      FAKE_GH_BRANCHES: 'agents/claude-0.3.327'
+    })
+    expect(r.stderr).toContain('claude: already proposed: #12')
+    expect(r.stderr).not.toContain('branch agents')
+  })
+
+  it('exits 1 with gh stderr when the branch listing fails (D4)', () => {
+    const r = pending(CHECK, { FAKE_GH_FAIL: 'api' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('fake gh: api failed')
   })
 
   it('does not treat an open PR for an older version as proposed', () => {
@@ -227,6 +256,35 @@ describe('agents-pr.mjs open', () => {
     const r = open('codex', { dry: true, ci: 'failure', done: ['npm ci'] })
     expect(r.stdout).toContain('draft: yes')
     expect(r.stdout).toContain('would close: none')
+  })
+
+  it('claude: the tripwire is its own row after test, and a failed tripwire makes a draft (D2)', () => {
+    const ok = created(open('claude'))!.body!
+    expect(ok).toContain('| test | pass |\n| tripwire argvSecrets | pass |\n| build | pass |')
+    const bad = created(open('claude', { tripwire: 'failure' }))!
+    expect(bad.args).toContain('--draft')
+    expect(bad.body).toContain('| tripwire argvSecrets | fail |')
+  })
+
+  it('claude: a skipped tripwire is not run and a draft (D2)', () => {
+    const c = created(open('claude', { tripwire: 'skipped' }))!
+    expect(c.args).toContain('--draft')
+    expect(c.body).toContain('| tripwire argvSecrets | not run |')
+  })
+
+  it('claude without --tripwire is a usage error (D2)', () => {
+    const r = open('claude', { tripwire: null })
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain(USAGE)
+    expect(created(r)).toBeUndefined()
+  })
+
+  it('codex and copilot ignore --tripwire: no row, no draft (D2)', () => {
+    for (const p of ['codex', 'copilot'] as const) {
+      const c = created(open(p, { tripwire: 'failure' }))!
+      expect(c.args).not.toContain('--draft')
+      expect(c.body).not.toContain('tripwire argvSecrets')
+    }
   })
 
   it('a skipped probe is not run, and the PR is a draft', () => {

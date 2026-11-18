@@ -78,8 +78,16 @@ First time (M1, by waldo):
    and read it with `gh run view --log`.
 4. Real run: `gh workflow run agents-bump.yml`.
 
-Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits. A closed PR leaves its branch behind
-(unless it was superseded); delete that branch before the next run: its push is refused, the job goes red and no PR opens.
+Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits.
+
+Declining a version (decision 987): close the PR and keep its branch. `detect` sees the branch `agents/<provider>-<version>` and skips that
+version (log line `already proposed: branch ... exists`), so it is not proposed again every Monday; a newer version opens a new PR. To
+retry the same version, delete the branch first. A stale branch that `detect` did not see (it appeared after the check) makes the push
+refuse: the job goes red and no PR opens.
+
+The token (decision 984): the bump job checks out with `persist-credentials: false` and has no job-level `GH_TOKEN`; only the push step
+(through `gh` as the git credential helper, nothing in argv or in a gitconfig) and the PR step get `github.token`. A claude bump runs
+`tests/argvSecrets.test.ts` as its own step and row (the tripwire, decision 985); a failed tripwire makes the PR a draft.
 
 ## Mac Mini down for long
 

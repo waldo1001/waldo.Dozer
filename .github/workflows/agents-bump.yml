@@ -67,13 +67,14 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    # No job-level token and no persisted git credentials (decision 984): only the push and the PR step get github.token.
     env:
-      GH_TOKEN: ${{ github.token }}
       PROVIDER: ${{ matrix.provider }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
@@ -97,11 +98,20 @@ jobs:
         id: ci
         continue-on-error: true
         uses: ./.github/actions/ci-checks
+        with:
+          # Claude only (decision 985): the tripwire test runs as its own row below; codex and copilot keep the whole suite.
+          test-exclude: ${{ matrix.provider == 'claude' && 'tests/argvSecrets.test.ts' || '' }}
+
+      - name: Tripwire (argvSecrets)
+        id: tripwire
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.bump.outcome == 'success' && matrix.provider == 'claude' }}
+        run: npm test -- tests/argvSecrets.test.ts
 
       - name: Probe (no login)
         id: probe
         continue-on-error: true
-        if: always() && steps.bump.outcome == 'success'
+        if: ${{ !cancelled() && steps.bump.outcome == 'success' }}
         run: |
           S=$(mktemp -d)
           trap 'rm -rf "$S"' EXIT
@@ -126,18 +136,22 @@ jobs:
 
       - name: Push the branch
         id: push
-        if: always() && steps.bump.outcome == 'success' && !inputs.dry_run
+        if: ${{ !cancelled() && steps.bump.outcome == 'success' && !inputs.dry_run }}
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.bump.outputs.branch }}
-        run: git push origin "$BRANCH"
+        # gh is the credential helper for this one push: the token never reaches argv or a gitconfig.
+        run: git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"
 
       # A refused push (a stale branch of a declined PR) fails the job and opens no PR on the old remote commit.
       - name: Open the pull request
-        if: always() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success')
+        if: ${{ !cancelled() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success') }}
         env:
+          GH_TOKEN: ${{ github.token }}
           CI_OUTCOME: ${{ steps.ci.outcome }}
           PROBE_OUTCOME: ${{ steps.probe.outcome }}
+          TRIPWIRE_OUTCOME: ${{ steps.tripwire.outcome }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          node scripts/agents-pr.mjs open --bump "$RUNNER_TEMP/bump.json" --done "$RUNNER_TEMP/ci-checks.done" --ci "$CI_OUTCOME" --probe "$PROBE_OUTCOME" --run-url "$RUN_URL" $DRY_RUN
+          node scripts/agents-pr.mjs open --bump "$RUNNER_TEMP/bump.json" --done "$RUNNER_TEMP/ci-checks.done" --ci "$CI_OUTCOME" --probe "$PROBE_OUTCOME" --tripwire "$TRIPWIRE_OUTCOME" --run-url "$RUN_URL" $DRY_RUN
