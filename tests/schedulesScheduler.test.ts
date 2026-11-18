@@ -21,6 +21,8 @@ class Harness {
   starts: Array<{ scheduleId: string; previousRunId: string | null; slotAt: Date; at: number }> = []
   busy = new Set<string>()
   checkResult: string | null = null
+  checkError: Error | null = null
+  gate: Promise<void> | null = null
   startError: Error | null = null
   changed = 0
   counter = 0
@@ -35,10 +37,14 @@ class Harness {
       setTimeout: (fn, ms) => this.add(fn, ms, null),
       clearTimeout: (h) => this.remove(h as number),
       isBusy: (id) => this.busy.has(id),
-      check: () => this.checkResult,
+      check: () => {
+        if (this.checkError) throw this.checkError
+        return this.checkResult
+      },
       startRun: async (s, previousRunId, slotAt) => {
         if (this.startError) throw this.startError
         this.starts.push({ scheduleId: s.id, previousRunId, slotAt, at: this.t })
+        if (this.gate) await this.gate
         return `sess-${++this.counter}`
       },
       onChanged: () => {
@@ -157,6 +163,7 @@ describe('evaluate', () => {
     await h.at(new Date(2026, 10, 18, 10, 35)) // slots 09:30, 10:00, 10:30 passed
     h.scheduler.evaluate()
     await h.flush()
+    await h.advance(90_000) // extra entries per passed slot would start at +30 s and +60 s
     expect(h.starts).toHaveLength(1)
     expect(h.starts[0]!.slotAt).toEqual(new Date(2026, 10, 18, 10, 30))
     expect(lastRow('a')).toMatchObject({ kind: 'catch_up', outcome: 'started', sessionId: 'sess-1' })
@@ -282,6 +289,61 @@ describe('evaluate', () => {
     store.patch('second', { paused: true })
     await h.advance(31_000)
     expect(h.starts.map((s) => s.scheduleId)).toEqual(['first'])
+  })
+})
+
+describe('the queue and the hold, the checks, runs in flight', () => {
+  it('entries still queued when the Mac wakes wait out the 2-minute hold (P31)', async () => {
+    store.insert(record('first', { cron: '3 10 * * *' }))
+    store.insert(record('second', { cron: '4 10 * * *' }))
+    await h.at(new Date(2026, 10, 18, 10, 6))
+    const base = h.t
+    h.scheduler.evaluate()
+    await h.flush()
+    expect(h.starts.map((s) => s.scheduleId)).toEqual(['first'])
+    await h.advance(10_000)
+    h.scheduler.onWake() // the Mac slept; hold until base + 130 s
+    await h.advance(100_000) // the 30 s timer fired inside the hold and must not start the second
+    expect(h.starts.map((s) => s.scheduleId)).toEqual(['first'])
+    await h.advance(21_000)
+    expect(h.starts.map((s) => s.scheduleId)).toEqual(['first', 'second'])
+    expect(h.starts[1]!.at - base).toBeGreaterThanOrEqual(130_000)
+  })
+
+  it('a check that throws records a failed run and sets attention', async () => {
+    store.insert(record('a', { lastSlotAt: iso(new Date(2026, 10, 18, 10, 0)) }))
+    h.checkError = new Error('bad check')
+    await h.at(new Date(2026, 10, 18, 10, 30, 10))
+    h.scheduler.evaluate()
+    await h.flush()
+    expect(h.starts).toHaveLength(0)
+    expect(lastRow('a')).toMatchObject({ outcome: 'failed', reason: 'Could not start: bad check' })
+    expect(store.get('a')!.attention).toBe('Could not start: bad check')
+    expect(await h.scheduler.runNow('a')).toEqual({ ok: false, reason: 'Could not start: bad check' })
+  })
+
+  it('a run being started counts as busy: Run now is refused and a slot is skipped', async () => {
+    store.insert(record('a', { lastSlotAt: iso(new Date(2026, 10, 18, 10, 0)) }))
+    let release!: () => void
+    h.gate = new Promise<void>((r) => {
+      release = r
+    })
+    await h.at(new Date(2026, 10, 18, 10, 30, 10))
+    h.scheduler.evaluate()
+    await h.flush()
+    expect(h.starts).toHaveLength(1) // in flight, no row yet
+    expect(store.runs('a', 5)).toHaveLength(0)
+    expect(await h.scheduler.runNow('a')).toEqual({ ok: false, reason: 'The previous run is still busy.' })
+    await h.at(new Date(2026, 10, 18, 11, 0, 10))
+    h.scheduler.evaluate()
+    await h.flush()
+    expect(h.starts).toHaveLength(1)
+    expect(lastRow('a')).toMatchObject({ outcome: 'skipped_busy', reason: 'Previous run still busy' })
+    release()
+    await h.flush()
+    expect(store.runs('a', 5).map((r) => r.outcome)).toEqual(['started', 'skipped_busy'])
+    // once it has finished, Run now is allowed again (the started session is not busy for the fake)
+    expect(await h.scheduler.runNow('a')).toMatchObject({ ok: true })
   })
 })
 

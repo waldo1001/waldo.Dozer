@@ -63,6 +63,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
   let timer: unknown = null
   let lastStartAt = Number.NEGATIVE_INFINITY
   let queue: Entry[] = []
+  /** Schedules with a run being started right now (the session id is only stored once `startRun` resolves). */
+  const inFlight = new Set<string>()
 
   const nowIso = (): string => deps.now().toISOString()
 
@@ -78,13 +80,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   /** The checks and the start of one run (B8.4 and B8.5), shared by a slot and by Run now. */
   async function begin(s: ScheduleRecord, slotAt: Date, kind: ScheduleRunKind): Promise<{ ok: true; sessionId: string } | { ok: false; reason: string }> {
-    const previous = store.latestStartedRun(s.id)
-    const reason = deps.check(s)
-    if (reason !== null) {
-      fail(s, slotAt, kind, reason)
-      return { ok: false, reason }
-    }
+    inFlight.add(s.id)
     try {
+      const previous = store.latestStartedRun(s.id)
+      const reason = deps.check(s)
+      if (reason !== null) {
+        fail(s, slotAt, kind, reason)
+        return { ok: false, reason }
+      }
       const sessionId = await deps.startRun(s, previous, slotAt)
       addRow(s, slotAt, kind, 'started', null, sessionId)
       store.patch(s.id, { attention: null })
@@ -95,10 +98,13 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       const text = `Could not start: ${message.slice(0, 200)}`
       fail(s, slotAt, kind, text)
       return { ok: false, reason: text }
+    } finally {
+      inFlight.delete(s.id)
     }
   }
 
   function previousIsBusy(id: string): boolean {
+    if (inFlight.has(id)) return true
     const previous = store.latestStartedRun(id)
     return previous !== null && deps.isBusy(previous)
   }
@@ -117,8 +123,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
   function drain(): void {
     timer = null
-    const entry = queue.shift()
-    if (!entry) return
+    if (queue.length === 0) return
+    // P31: entries still queued when the Mac sleeps wait out the hold after the wake.
+    const held = holdUntil - deps.now().getTime()
+    if (held > 0) {
+      timer = deps.setTimeout(drain, held)
+      return
+    }
+    const entry = queue.shift()!
     lastStartAt = deps.now().getTime()
     void startEntry(entry)
     if (queue.length > 0) timer = deps.setTimeout(drain, GAP_MS)

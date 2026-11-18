@@ -59,8 +59,8 @@ function columns(table: string): string[] {
 }
 
 describe('migration 013', () => {
-  it('is registered last and creates the tables and the session columns', () => {
-    expect(ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]).toBe(migration013)
+  it('is registered and creates the tables and the session columns', () => {
+    expect(ALL_MIGRATIONS.find((m) => m.version === 13)).toBe(migration013)
     expect(migration013).toMatchObject({ version: 13, name: 'schedules' })
     expect(columns('schedules')).toEqual(
       expect.arrayContaining(['id', 'name', 'prompt', 'cron', 'permission_mode', 'model', 'profile_id', 'project_path', 'source_session_id', 'paused', 'deleted_at', 'last_slot_at', 'attention', 'created_at', 'updated_at'])
