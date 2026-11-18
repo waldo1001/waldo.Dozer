@@ -104,9 +104,17 @@ jobs:
 
       - name: Tripwire (argvSecrets)
         id: tripwire
-        continue-on-error: true
         if: ${{ !cancelled() && steps.bump.outcome == 'success' && matrix.provider == 'claude' }}
-        run: npm test -- tests/argvSecrets.test.ts
+        # The tripwire is expected to fail on a Claude bump (decision 980). The step always exits 0 and reports the result as an output,
+        # and Vitest runs with --reporter=default (no github-actions reporter): an expected failure must not look like an alarm (slice 87, P2).
+        run: |
+          if npm test -- tests/argvSecrets.test.ts --reporter=default; then
+            echo "result=success" >> "$GITHUB_OUTPUT"
+            echo "Tripwire argvSecrets passed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "result=failure" >> "$GITHUB_OUTPUT"
+            echo "Tripwire argvSecrets failed as expected on a Claude bump: update tests/argvSecrets.test.ts (decision 980)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Probe (no login)
         id: probe
@@ -150,7 +158,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CI_OUTCOME: ${{ steps.ci.outcome }}
           PROBE_OUTCOME: ${{ steps.probe.outcome }}
-          TRIPWIRE_OUTCOME: ${{ steps.tripwire.outcome }}
+          TRIPWIRE_OUTCOME: ${{ steps.tripwire.outputs.result || 'skipped' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

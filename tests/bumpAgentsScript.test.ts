@@ -28,7 +28,10 @@ function defaultData(): Data {
   return {
     '@anthropic-ai/claude-agent-sdk': {
       'dist-tags': { latest: '0.3.327' },
-      versions: { '0.3.327': { version: '0.3.327', claudeCodeVersion: '2.1.327' } }
+      versions: {
+        '0.3.318': { version: '0.3.318', claudeCodeVersion: '2.1.318' },
+        '0.3.327': { version: '0.3.327', claudeCodeVersion: '2.1.327' }
+      }
     },
     '@openai/codex': { 'dist-tags': { 'darwin-arm64': '0.170.0-darwin-arm64' }, versions: {} },
     '@github/copilot-sdk': {
@@ -74,9 +77,6 @@ function scratch(opts: { pins?: Record<string, string>; data?: Data } = {}): Scr
   git(dir, ['init', '-q'])
   git(dir, ['add', '-A'])
   git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init'])
-  // The installed SDK (untracked, like node_modules in the repo): its bundled CLI is the "old" one.
-  mkdirSync(join(dir, 'node_modules/@anthropic-ai/claude-agent-sdk'), { recursive: true })
-  writeFileSync(join(dir, 'node_modules/@anthropic-ai/claude-agent-sdk/package.json'), JSON.stringify({ version: '0.3.318', claudeCodeVersion: '2.1.318' }))
   const data = join(dir, '.fake-npm.json')
   writeFileSync(data, JSON.stringify(opts.data ?? defaultData()))
   return { dir, data, log: join(dir, '.fake-npm.log') }
@@ -207,6 +207,25 @@ describe('bump-agents bump (86a, B1.6)', () => {
       packages: [{ name: '@anthropic-ai/claude-agent-sdk', from: '0.3.318', to: '0.3.327' }],
       extra: { label: 'bundled CLI', from: '2.1.318', to: '2.1.327' }
     })
+  })
+
+  it('claude: an old version npm does not know prints unknown, exits 0 and still installs (87, B1)', () => {
+    const data = defaultData()
+    delete data['@anthropic-ai/claude-agent-sdk']!.versions['0.3.318']
+    const s = scratch({ data })
+    const r = run(s, ['bump', 'claude', '--json'])
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out).extra).toEqual({ label: 'bundled CLI', from: 'unknown', to: '2.1.327' })
+    expect(installs(s)).toEqual([['install', '--save-exact', '@anthropic-ai/claude-agent-sdk@0.3.327']])
+  })
+
+  it('claude: the old CLI comes from npm, never from node_modules (87, B1)', () => {
+    const s = scratch()
+    mkdirSync(join(s.dir, 'node_modules/@anthropic-ai/claude-agent-sdk'), { recursive: true })
+    writeFileSync(join(s.dir, 'node_modules/@anthropic-ai/claude-agent-sdk/package.json'), JSON.stringify({ version: '0.3.318', claudeCodeVersion: '9.9.9' }))
+    const r = run(s, ['bump', 'claude', '--json'])
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out).extra.from).toBe('2.1.318')
   })
 
   it('claude: text output names the bump and the bundled CLI', () => {

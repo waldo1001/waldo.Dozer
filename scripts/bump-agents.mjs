@@ -8,7 +8,7 @@
 //   env AGENTS_BUMP_NPM  the npm binary (tests: tests/fakes/fakeNpm.mjs)
 //   exit 0 ok or nothing to do, 1 refusal or npm failure, 2 usage
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -164,8 +164,9 @@ function bump(opts) {
   let rewrite = () => {}
   if (provider.id === 'claude') {
     const newCli = stableField(root, `${SDK_PACKAGE}@${latest}`, 'claudeCodeVersion')
-    const installed = join(root, 'node_modules', SDK_PACKAGE, 'package.json')
-    const oldCli = existsSync(installed) ? (JSON.parse(readFileSync(installed, 'utf8')).claudeCodeVersion ?? 'unknown') : 'unknown'
+    // The old CLI is the pinned SDK's claudeCodeVersion from the registry: node_modules does not exist yet in the bump job (slice 87, P1).
+    const oldRaw = npmView(root, [`${SDK_PACKAGE}@${pinned}`, 'claudeCodeVersion'])
+    const oldCli = STABLE.test(oldRaw) ? oldRaw : 'unknown'
     specs = [`${SDK_PACKAGE}@${latest}`]
     packages = [{ name: SDK_PACKAGE, from: pinned, to: latest }]
     extra = { label: 'bundled CLI', from: oldCli, to: newCli }

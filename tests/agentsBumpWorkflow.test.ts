@@ -19,6 +19,9 @@ const job = (name: string): string => {
 /** The steps of a job text, each from its `- ` line to the next one. */
 const steps = (text: string): string[] => text.split(/\n(?=      - )/).slice(1)
 
+/** The tripwire step of the bump job, comment lines dropped. */
+const tripwire = (): string => code(steps(job('bump')).find((st) => st.includes('id: tripwire'))!)
+
 describe('agents-bump.yml', () => {
   it('runs on a weekly schedule (Monday 05:00 UTC) and can be dispatched with a dry_run input', () => {
     expect(bump).toContain("- cron: '0 5 * * 1'")
@@ -107,10 +110,22 @@ describe('agents-bump.yml', () => {
 
   it('D2: the CI step excludes the tripwire test for claude only, and a tripwire step runs it on its own', () => {
     expect(code(bump)).toMatch(/uses: \.\/\.github\/actions\/ci-checks\s*\n\s+with:\s*\n\s+test-exclude: \$\{\{ matrix\.provider == 'claude' && 'tests\/argvSecrets\.test\.ts' \|\| '' \}\}/)
-    expect(bump).toMatch(/id: tripwire\s*\n\s+continue-on-error: true\s*\n\s+if: \$\{\{ !cancelled\(\) && steps\.bump\.outcome == 'success' && matrix\.provider == 'claude' \}\}/)
+    expect(bump).toMatch(/id: tripwire\s*\n\s+if: \$\{\{ !cancelled\(\) && steps\.bump\.outcome == 'success' && matrix\.provider == 'claude' \}\}/)
+    expect(tripwire()).not.toContain('continue-on-error')
     expect(code(bump)).toContain('npm test -- tests/argvSecrets.test.ts')
     expect(code(bump)).toContain('--tripwire "$TRIPWIRE_OUTCOME"')
-    expect(code(bump)).toContain('TRIPWIRE_OUTCOME: ${{ steps.tripwire.outcome }}')
+    expect(code(bump)).toContain("TRIPWIRE_OUTCOME: ${{ steps.tripwire.outputs.result || 'skipped' }}")
+  })
+
+  it('87: the tripwire runs quietly (no github-actions reporter), always exits 0 and reports one result and one summary line', () => {
+    const t = tripwire()
+    expect(t).toContain('--reporter=default')
+    expect(t).toContain('echo "result=success" >> "$GITHUB_OUTPUT"')
+    expect(t).toContain('echo "result=failure" >> "$GITHUB_OUTPUT"')
+    expect(t).toContain('echo "Tripwire argvSecrets passed." >> "$GITHUB_STEP_SUMMARY"')
+    expect(t).toContain('echo "Tripwire argvSecrets failed as expected on a Claude bump: update tests/argvSecrets.test.ts (decision 980)." >> "$GITHUB_STEP_SUMMARY"')
+    expect(t).toMatch(/if npm test -- tests\/argvSecrets\.test\.ts --reporter=default; then/)
+    expect(t).not.toMatch(/exit [1-9]/)
   })
 
   it('D2: the composite action takes an optional test-exclude input and ci.yml passes none', () => {

@@ -68,6 +68,7 @@ It finds newer stable versions of the three bundled agents (Claude Agent SDK, Co
 provider's no-login probe, and opens one PR per provider with `gh` and `github.token`, as a draft when a check or the probe failed.
 A PR opened with `github.token` does not start `ci.yml`; the PR body links the run instead. Nothing reaches the app until waldo merges
 and releases (decision 6). Needs `gh` on the runner (`command -v gh`).
+The tripwire result (`tests/argvSecrets.test.ts`, a Claude bump only) is in the PR body and as one line in the job summary; a failed tripwire shows no red annotation or Vitest report on the run page (slice 87).
 
 First time (M1, by waldo):
 
