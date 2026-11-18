@@ -140,8 +140,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.bump.outputs.branch }}
-        # gh is the credential helper for this one push: the token never reaches argv or a gitconfig.
-        run: git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"
+        # gh is the credential helper for this one push: the token never reaches argv or a gitconfig; no git hook runs (a pre-push hook dropped by bumped code would see the token).
+        run: git -c core.hooksPath=/dev/null -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"
 
       # A refused push (a stale branch of a declined PR) fails the job and opens no PR on the old remote commit.
       - name: Open the pull request

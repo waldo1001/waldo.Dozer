@@ -131,7 +131,7 @@ dependency; Codex or Copilot alpha/preview/next tags (P9).
 5. Job `bump`: `needs: detect`, `if: needs.detect.outputs.providers != '[]'`, `runs-on: [self-hosted, claunes]`, `timeout-minutes: 60`,
    `strategy: { matrix: { provider: ${{ fromJSON(needs.detect.outputs.providers) }} }, max-parallel: 1, fail-fast: false }`,
    `permissions: contents: write, pull-requests: write`, env `GH_TOKEN: ${{ github.token }}`. Steps:
-   1. checkout (same pin, `fetch-depth: 0`, `persist-credentials: false`; the job has no job-level `GH_TOKEN`, only the push and open-PR steps get `github.token`, and the push goes through `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`; decision 984), setup-node (same pin, node 24).
+   1. checkout (same pin, `fetch-depth: 0`, `persist-credentials: false`; the job has no job-level `GH_TOKEN`, only the push and open-PR steps get `github.token`, and the push goes through `git -c core.hooksPath=/dev/null -c credential.helper= -c 'credential.helper=!gh auth git-credential' push`; decision 984), setup-node (same pin, node 24).
    2. `rm -f "$RUNNER_TEMP/ci-checks.done"`.
    3. `id: bump`: `node scripts/bump-agents.mjs bump ${{ matrix.provider }} --json > "$RUNNER_TEMP/bump.json"`; reads `branch` with node into
       `$GITHUB_OUTPUT`; `git config user.name "github-actions[bot]"`, `git config user.email "41898282+github-actions[bot]@users.noreply.github.com"`,

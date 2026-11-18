@@ -95,7 +95,7 @@ describe('agents-bump.yml', () => {
   })
 
   it('D1: the push uses the gh credential helper, with no token in argv', () => {
-    expect(code(bump)).toContain(`git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"`)
+    expect(code(bump)).toContain(`git -c core.hooksPath=/dev/null -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"`)
     expect(code(bump)).not.toMatch(/x-access-token|https:\/\/[^ ]*@github|extraheader/)
   })
 
