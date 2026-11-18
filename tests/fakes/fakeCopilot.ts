@@ -1,3 +1,5 @@
+import { PINNED_COPILOT_RUNTIME_VERSION } from '../../src/main/copilot/runtime'
+
 /**
  * A fake `CopilotClient` for the Copilot slices' tests (slice 69a, B4). `Client` has the constructor signature of the SDK's class;
  * `createCopilotClient` takes it as `input.Client`. Each instance records its options and the names of the methods called.
@@ -48,7 +50,7 @@ export function createFakeCopilot(options: FakeCopilotOptions = {}): { Client: n
     }
 
     getStatus(): Promise<unknown> {
-      return this.answer('getStatus', { version: '1.0.112', protocolVersion: 3 })
+      return this.answer('getStatus', { version: PINNED_COPILOT_RUNTIME_VERSION, protocolVersion: 3 })
     }
 
     getAuthStatus(): Promise<unknown> {

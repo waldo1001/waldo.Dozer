@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+// Slice 86a (decisions 6, 623, 705; P1-P20 of docs/slices/86-agent-cli-bump.md): finds newer stable versions of the three bundled
+// agents and bumps one provider at a time. Writes nothing to git (decision 85): it edits package.json, package-lock.json (through npm) and
+// the pinned-version constants, and prints what it did. The workflow (slice 86b) does the branch, the checks and the pull request.
+//
+//   node scripts/bump-agents.mjs check [--json] [--root <dir>]
+//   node scripts/bump-agents.mjs bump <claude|codex|copilot> [--json] [--root <dir>]
+//   env AGENTS_BUMP_NPM  the npm binary (tests: tests/fakes/fakeNpm.mjs)
+//   exit 0 ok or nothing to do, 1 refusal or npm failure, 2 usage
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const USAGE = 'usage: node scripts/bump-agents.mjs check [--json] [--root <dir>] | bump <claude|codex|copilot> [--json] [--root <dir>]'
+const STABLE = /^\d+\.\d+\.\d+$/
+const PIN_FILES = ['package.json', 'package-lock.json', 'src/main/codex/binary.ts', 'src/main/copilot/runtime.ts']
+const CODEX_FILE = 'src/main/codex/binary.ts'
+const COPILOT_FILE = 'src/main/copilot/runtime.ts'
+const SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk'
+const COPILOT_SDK = '@github/copilot-sdk'
+const COPILOT_PLATFORM = '@github/copilot-sdk-darwin-arm64'
+const CODEX_ALIAS = '@openai/codex-darwin-arm64'
+
+class Refusal extends Error {}
+const refuse = (message) => {
+  throw new Refusal(`refusing: ${message}`)
+}
+
+/** The three providers: where the pinned version is read from (`pinned` returns [raw text, version or '']) and which npm dist-tag is "latest" (P9: stable tags only). */
+const PROVIDERS = [
+  { id: 'claude', label: 'Claude', package: SDK_PACKAGE, tag: 'latest', pinned: (deps) => [deps[SDK_PACKAGE], deps[SDK_PACKAGE]], latest: (v) => v },
+  {
+    id: 'codex',
+    label: 'Codex',
+    package: '@openai/codex',
+    tag: 'darwin-arm64',
+    pinned: (deps) => {
+      const raw = deps[CODEX_ALIAS] ?? ''
+      const m = /^npm:@openai\/codex@(\d+\.\d+\.\d+)-darwin-arm64$/.exec(raw)
+      return [raw, m ? m[1] : '']
+    },
+    latest: (v) => {
+      const m = /^(\d+\.\d+\.\d+)-darwin-arm64$/.exec(v)
+      return m ? m[1] : v
+    }
+  },
+  {
+    id: 'copilot',
+    label: 'Copilot',
+    package: COPILOT_SDK,
+    tag: 'latest',
+    pinned: (deps) => {
+      const a = deps[COPILOT_SDK]
+      const b = deps[COPILOT_PLATFORM]
+      if (a !== b) refuse(`copilot pins differ: ${COPILOT_SDK} ${a}, ${COPILOT_PLATFORM} ${b}`)
+      return [a, a]
+    },
+    latest: (v) => v
+  }
+]
+
+function parseArgs(argv) {
+  const [command, ...rest] = argv
+  const flags = { json: false, root: resolve(dirname(fileURLToPath(import.meta.url)), '..') }
+  const positional = []
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--json') flags.json = true
+    else if (rest[i] === '--root' && rest[i + 1] !== undefined) flags.root = resolve(rest[++i])
+    else if (rest[i]?.startsWith('--')) return null
+    else positional.push(rest[i])
+  }
+  if (command === 'check' && positional.length === 0) return { command, ...flags }
+  if (command === 'bump' && positional.length === 1 && PROVIDERS.some((p) => p.id === positional[0])) {
+    return { command, provider: positional[0], ...flags }
+  }
+  return null
+}
+
+const npmBinary = () => process.env.AGENTS_BUMP_NPM || 'npm'
+
+/** `npm view ...`; prints nothing on a failure and returns '' (an unpublished version is a normal answer, not a crash). */
+function npmView(root, args) {
+  try {
+    return execFileSync(npmBinary(), ['view', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  } catch {
+    return ''
+  }
+}
+
+const compare = (a, b) => {
+  const x = a.split('.').map(Number)
+  const y = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1
+  return 0
+}
+
+function readState(root, provider) {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const [rawPinned, pinned] = provider.pinned(pkg.dependencies ?? {})
+  if (!STABLE.test(pinned ?? '')) refuse(`cannot read the pinned ${provider.label} version from package.json ('${rawPinned ?? ''}')`)
+  const raw = npmView(root, [provider.package, `dist-tags.${provider.tag}`])
+  const latest = provider.latest(raw)
+  if (!STABLE.test(latest)) refuse(`${provider.package} ${provider.tag} is '${raw}', not a stable X.Y.Z`)
+  const c = compare(latest, pinned)
+  return { provider: provider.id, pinned, latest, status: c > 0 ? 'behind' : c === 0 ? 'current' : 'ahead' }
+}
+
+function check(opts) {
+  const providers = PROVIDERS.map((p) => readState(opts.root, p))
+  if (opts.json) return JSON.stringify({ providers })
+  return providers
+    .map((s) => `${s.provider.padEnd(8)}${s.status === 'behind' ? `${s.pinned} -> ${s.latest}` : s.pinned}  ${s.status}`)
+    .join('\n')
+}
+
+/** The line `export const NAME = '...'` must be in the file exactly once; returns the file text and its current value. */
+function constantOf(root, file, name) {
+  const pattern = new RegExp(`^export const ${name} = '[^']*'$`, 'gm')
+  const text = readFileSync(join(root, file), 'utf8')
+  const found = text.match(pattern) ?? []
+  if (found.length !== 1) refuse(`${name} is not exactly once in ${file}`)
+  return { text, value: /'([^']*)'/.exec(found[0])[1] }
+}
+
+const setConstant = (text, name, value) =>
+  text.replace(new RegExp(`^export const ${name} = '[^']*'$`, 'm'), () => `export const ${name} = '${value}'`)
+
+function stableField(root, spec, field) {
+  const value = npmView(root, [spec, field])
+  if (!STABLE.test(value)) refuse(`${spec} has no stable ${field} ('${value}')`)
+  return value
+}
+
+function bump(opts) {
+  const { root } = opts
+  const provider = PROVIDERS.find((p) => p.id === opts.provider)
+  let tree = ''
+  try {
+    tree = execFileSync('git', ['-C', root, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    /* not a repository */
+  }
+  if (tree !== 'true') refuse(`${root} is not a git work tree`)
+  const dirty = execFileSync('git', ['-C', root, 'status', '--porcelain', '--', ...PIN_FILES], { encoding: 'utf8' }).trimEnd()
+  if (dirty) refuse(`uncommitted changes to the pin files:\n${dirty}`)
+
+  const state = readState(root, provider)
+  const { pinned, latest } = state
+  if (state.status !== 'behind') {
+    return opts.json
+      ? JSON.stringify({ provider: provider.id, changed: false, pinned, latest })
+      : `${provider.id} is ${state.status} (${pinned}); nothing to do`
+  }
+
+  // Validate everything before the first write.
+  let specs
+  let packages
+  let extra
+  let rewrite = () => {}
+  if (provider.id === 'claude') {
+    const newCli = stableField(root, `${SDK_PACKAGE}@${latest}`, 'claudeCodeVersion')
+    const installed = join(root, 'node_modules', SDK_PACKAGE, 'package.json')
+    const oldCli = existsSync(installed) ? (JSON.parse(readFileSync(installed, 'utf8')).claudeCodeVersion ?? 'unknown') : 'unknown'
+    specs = [`${SDK_PACKAGE}@${latest}`]
+    packages = [{ name: SDK_PACKAGE, from: pinned, to: latest }]
+    extra = { label: 'bundled CLI', from: oldCli, to: newCli }
+  } else if (provider.id === 'codex') {
+    const current = constantOf(root, CODEX_FILE, 'PINNED_CODEX_VERSION')
+    specs = [`${CODEX_ALIAS}@npm:@openai/codex@${latest}-darwin-arm64`]
+    packages = [{ name: '@openai/codex', from: pinned, to: latest }]
+    rewrite = () => writeFileSync(join(root, CODEX_FILE), setConstant(current.text, 'PINNED_CODEX_VERSION', latest))
+  } else {
+    if (npmView(root, [`${COPILOT_PLATFORM}@${latest}`, 'version']) !== latest) refuse(`${COPILOT_PLATFORM}@${latest} is not published`)
+    const runtime = stableField(root, `${COPILOT_SDK}@${latest}`, 'copilotCliVersion')
+    const sdkConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_SDK_VERSION')
+    const runtimeConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_RUNTIME_VERSION')
+    specs = [`${COPILOT_SDK}@${latest}`, `${COPILOT_PLATFORM}@${latest}`]
+    packages = [
+      { name: COPILOT_SDK, from: pinned, to: latest },
+      { name: COPILOT_PLATFORM, from: pinned, to: latest }
+    ]
+    extra = { label: 'runtime', from: runtimeConst.value, to: runtime }
+    rewrite = () =>
+      writeFileSync(join(root, COPILOT_FILE), setConstant(setConstant(sdkConst.text, 'PINNED_COPILOT_SDK_VERSION', latest), 'PINNED_COPILOT_RUNTIME_VERSION', runtime))
+  }
+
+  try {
+    execFileSync(npmBinary(), ['install', '--save-exact', ...specs], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (error) {
+    if (error.stderr) process.stderr.write(String(error.stderr))
+    throw new Refusal(`npm install failed (exit ${error.status ?? 'unknown'})`)
+  }
+  rewrite()
+
+  if (opts.json) {
+    const result = { provider: provider.id, changed: true, from: pinned, to: latest, branch: `agents/${provider.id}-${latest}`, packages }
+    if (extra) result.extra = extra
+    return JSON.stringify(result)
+  }
+  return [`bumped ${provider.id} ${pinned} -> ${latest}`, ...(extra ? [`${extra.label} ${extra.from} -> ${extra.to}`] : [])].join('\n')
+}
+
+const opts = parseArgs(process.argv.slice(2))
+if (!opts) {
+  process.stderr.write(`${USAGE}\n`)
+  process.exit(2)
+}
+try {
+  process.stdout.write(`${opts.command === 'check' ? check(opts) : bump(opts)}\n`)
+} catch (error) {
+  if (!(error instanceof Refusal)) throw error
+  process.stderr.write(`${error.message}\n`)
+  process.exit(1)
+}

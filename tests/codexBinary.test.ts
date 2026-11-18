@@ -33,7 +33,7 @@ describe('resolveCodexBinary', () => {
 describe('the pinned package', () => {
   it('is the exact npm alias of the spec', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-    expect(pkg.dependencies['@openai/codex-darwin-arm64']).toBe('npm:@openai/codex@0.169.0-darwin-arm64')
+    expect(pkg.dependencies['@openai/codex-darwin-arm64']).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-arm64`)
   })
 
   it('matches the version recorded in the installed package', () => {

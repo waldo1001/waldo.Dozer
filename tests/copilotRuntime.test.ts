@@ -26,8 +26,8 @@ describe('copilot runtime package (slice 69a, B1)', () => {
 
   it('pins both packages exactly and the constants match the installed SDK', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
-    expect(pkg.dependencies['@github/copilot-sdk']).toBe('1.0.34')
-    expect(pkg.dependencies['@github/copilot-sdk-darwin-arm64']).toBe('1.0.34')
+    expect(pkg.dependencies['@github/copilot-sdk']).toBe(PINNED_COPILOT_SDK_VERSION)
+    expect(pkg.dependencies['@github/copilot-sdk-darwin-arm64']).toBe(PINNED_COPILOT_SDK_VERSION)
     const sdk = JSON.parse(readFileSync(resolve(root, 'node_modules/@github/copilot-sdk/package.json'), 'utf8')) as {
       version: string
       copilotCliVersion: string
