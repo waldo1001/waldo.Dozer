@@ -234,6 +234,65 @@ export interface SessionSummary {
   copilotSessionId?: string | null
   /** Slice 74a (add-only): Copilot sessions only; absent for a chat and for Claude and Codex. */
   copilotMode?: CopilotMode | null
+  /** Slice 88a (add-only): a scheduled run only: the schedule that started it. Absent for every other session. */
+  scheduleId?: string | null
+  /** Slice 88a (add-only): a scheduled run only: `report_run` found news (true), nothing new (false) or has not reported (absent or null). */
+  runNews?: boolean | null
+  /** Slice 88a (add-only): a scheduled run only: the one-line summary `report_run` gave. */
+  runSummary?: string | null
+}
+
+// ---- scheduled prompts (slice 88) ----------------------------------------------------------------------------------
+
+export type ScheduleId = string
+/** Run modes: `plan` and `bypassPermissions` are never offered (P21). */
+export type ScheduleRunMode = 'default' | 'acceptEdits' | 'auto' | 'dontAsk'
+export type ScheduleRunKind = 'scheduled' | 'catch_up' | 'manual'
+export type ScheduleRunOutcome = 'started' | 'skipped_busy' | 'failed'
+
+export interface ScheduleView {
+  id: ScheduleId
+  name: string
+  prompt: string
+  cron: string
+  /** `describeCron(cron)`. */
+  timing: string
+  permissionMode: ScheduleRunMode
+  model: string | null
+  profileId: ProfileId
+  projectPath: string
+  sourceSessionId: SessionId | null
+  paused: boolean
+  deleted: boolean
+  nextRunAt: IsoDate | null
+  attention: string | null
+  createdAt: IsoDate
+  updatedAt: IsoDate
+}
+
+export interface ScheduleRunRow {
+  id: string
+  slotAt: IsoDate
+  kind: ScheduleRunKind
+  outcome: ScheduleRunOutcome
+  reason: string | null
+  sessionId: SessionId | null
+  news: boolean | null
+  summary: string | null
+  sessionDone: boolean
+}
+
+export interface ScheduleDetail {
+  schedule: ScheduleView
+  runs: ScheduleRunRow[]
+}
+
+export interface SchedulePatch {
+  name?: string
+  prompt?: string
+  cron?: string
+  permissionMode?: ScheduleRunMode
+  model?: string | null
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */

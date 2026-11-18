@@ -41,10 +41,13 @@ interface SessionRow {
   effort: string | null
   copilot_session_id: string | null
   copilot_mode: CopilotMode | null
+  schedule_id: string | null
+  run_news: number | null
+  run_summary: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode, schedule_id, run_news, run_summary'
 
 /** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
 function parseUsageLimit(json: string | null): UsageLimit | undefined {
@@ -97,7 +100,11 @@ function toSummary(r: SessionRow): SessionSummary {
     ...(r.effort === null ? {} : { effort: r.effort }),
     // Slice 74a: only a Copilot session carries them.
     ...(r.copilot_session_id === null ? {} : { copilotSessionId: r.copilot_session_id }),
-    ...(r.copilot_mode === null ? {} : { copilotMode: r.copilot_mode })
+    ...(r.copilot_mode === null ? {} : { copilotMode: r.copilot_mode }),
+    // Slice 88a: only a scheduled run carries them.
+    ...(r.schedule_id === null ? {} : { scheduleId: r.schedule_id }),
+    ...(r.run_news === null ? {} : { runNews: r.run_news === 1 }),
+    ...(r.run_summary === null ? {} : { runSummary: r.run_summary })
   }
 }
 
@@ -108,7 +115,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${SESSION_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode, @schedule_id, @run_news, @run_summary)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
@@ -117,7 +124,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
            ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
            continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit,
            parent_session_id = excluded.parent_session_id, codex_thread_id = excluded.codex_thread_id, codex_mode = excluded.codex_mode,
-           effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode`
+           effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode,
+           schedule_id = excluded.schedule_id, run_news = excluded.run_news, run_summary = excluded.run_summary`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -143,7 +151,10 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         codex_mode: s.codexMode ?? null,
         effort: s.effort ?? null,
         copilot_session_id: s.copilotSessionId ?? null,
-        copilot_mode: s.copilotMode ?? null
+        copilot_mode: s.copilotMode ?? null,
+        schedule_id: s.scheduleId ?? null,
+        run_news: s.runNews === undefined || s.runNews === null ? null : s.runNews ? 1 : 0,
+        run_summary: s.runSummary ?? null
       })
     },
 
