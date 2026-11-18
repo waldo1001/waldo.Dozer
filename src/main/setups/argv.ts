@@ -1,18 +1,18 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 
 /**
- * Decision 80: a model of what the Agent SDK (pinned to 0.3.318) puts on the command line of the `claude` child, so a test
+ * Decision 80: a model of what the Agent SDK (pinned to 0.3.327; re-read 2026-11-18, mapping unchanged since 0.3.318) puts on the command line of the `claude` child, so a test
  * can prove that no secret of a session's options becomes argv. Mirrors `ProcessTransport.initialize()` in
  * `node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs` (docs/SDK-FACTS.md, "Command line versus control channel").
  * A new SDK version must be re-read against this model; `tests/argvSecrets.test.ts` fails on a version change.
  */
 
-/** `Uy(flag, value)` of the SDK: a value that starts with "-" is glued to the flag, otherwise it is a separate argument. */
+/** `ab(flag, value)` of the SDK (`Uy` in 0.3.318): a value that starts with "-" is glued to the flag, otherwise it is a separate argument. */
 function flagWithValue(flag: string, value: string): string[] {
   return value.length > 1 && value.startsWith('-') ? [`${flag}=${value}`] : [flag, value]
 }
 
-/** `qe(flag, value)`: always glued. */
+/** `tt(flag, value)` (`qe` in 0.3.318): always glued. */
 const glued = (flag: string, value: string | number): string => `${flag}=${value}`
 
 /** Options that reach the child as arguments (some only in part). */

@@ -231,13 +231,18 @@ describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')
     const pkg = JSON.parse(readFileSync(join(sdkDir, 'package.json'), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.3.318')
+    expect(pkg.version).toBe('0.3.327')
     const code = readFileSync(join(sdkDir, 'sdk.mjs'), 'utf8')
+    // Re-read for 0.3.327 (PR #2): same mapping, new minified names (Uy -> ab, qe -> tt, r3 -> I7).
     // mcpServers -> --mcp-config <json>; settings object -> JSON; pluginDelivery 'initialize' -> --await-initialize; extraArgs/settings -> --name value
-    expect(code).toContain('q.push(...Uy("--mcp-config",le({mcpServers:O})))')
-    expect(code).toContain('settings:typeof a==="object"?le(a):a')
-    expect(code).toContain('if(G)q.push("--await-initialize");else if(H&&H.length>0)for(let ge of H)')
-    expect(code).toContain('function r3(e,t,n){e.push(...Uy(`--${t}`,n))}')
-    expect(code).toContain('if(this.options.managedSettings)q.push(...Uy("--managed-settings"')
+    expect(code).toContain('ne.push(...ab("--mcp-config",le({mcpServers:R})))')
+    expect(code).toContain('dd=typeof a==="object"?le(a):a')
+    expect(code).toContain('settings:pd?void 0:dd')
+    expect(code).toContain('ne.push("--await-initialize");if(!Y&&H&&H.length>0)for(let ke of H)')
+    expect(code).toContain('function I7(e,t,n){e.push(...ab(`--${t}`,n))}')
+    expect(code).toContain('else if(this.options.managedSettings)ne.push(...ab("--managed-settings"')
+    // New in 0.3.327: per-option "initialize" delivery; every one defaults to argv, so the model above still holds as long as
+    // Claunes passes none of them (argvExposure throws on an unclassified option).
+    expect(code).toContain('pluginDelivery:Vs="argv",managedSettingsDelivery:Ol="argv",settingsDelivery:ad="argv",disallowedToolsDelivery:ld="argv",mcpServersDelivery:me,')
   })
 })
