@@ -93,6 +93,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | now | [85 Copilot pictures](85-copilot-pictures.md) | 74, 80; not approved yet; the Copilot counterpart of 75 and of 79's picture line (80 already exports Copilot sessions) | 85a then 85b: `src/main/sessions/copilot/pictures.ts`, `src/renderer/src/chat/copilot/copilotPicture.ts`; see the spec's frontmatter |
 | done | [86 Agent CLI bump pipeline](86-agent-cli-bump.md) | nothing open; released (decisions 964-983); M1 by waldo after 86b | 86a then 86b: `scripts/{bump-agents,agents-pr}.mjs`, `.github/actions/ci-checks/action.yml`, `.github/workflows/agents-bump.yml`; see the spec's frontmatter for one-concern edits |
 | done | [87 Bump PR polish](87-bump-pr-polish.md) | 86; released (decisions 988-992) | 87: edits `scripts/bump-agents.mjs`, `.github/workflows/agents-bump.yml` and their tests; see the spec's frontmatter |
+| queued | [88 Scheduled prompts](88-scheduled-prompts.md) | 62; released (decisions 993-1027); M1 by waldo after 88c | 88a, 88b, 88c in order: `src/main/schedules/**`, migration 13, `src/main/ipc/schedules.ts`, `src/renderer/src/schedules/**`; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

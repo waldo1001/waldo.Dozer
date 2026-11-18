@@ -1376,3 +1376,45 @@ Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
 | 990 | Tripwire job summary (slice 87, P3) | Job summary: one line, pass or fail (the two texts of B2). | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 991 | PR #2 body (slice 87, P4) | PR #2's existing body is corrected by hand (`gh pr edit`) by the session, outside this slice. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 992 | Parts (slice 87, P5) | One part. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+
+## Scheduled prompts (slice 88; 2026-11-18)
+
+Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
+
+| # | Decision | Choice | Why | Date |
+|---|---|---|---|---|
+| 993 | Creation (slice 88, P1) | a `schedule_prompt` tool in a session, approved on a card; managed in a schedule screen. No create form. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 994 | Context (slice 88, P2) | the prompt plus a link to the previous run of the same schedule, readable. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 995 | Placement (slice 88, P3) | an own sidebar section; runs never in Spaces, tabs or a space's Done history. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 996 | Missed slots (app closed, Mac asleep) (slice 88, P4) | one catch-up run, not one per slot. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 997 | Timing (slice 88, P5) | 5-field cron in local time, at most every 30 minutes. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 998 | Mode (slice 88, P6) | chosen per schedule (see P25 for how), changeable in the screen; bypass never (assertOffered). | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 999 | Quiet runs (slice 88, P7) | `report_run(news, summary)`; news false closes the run, not unread, no banner. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1000 | Overlap (slice 88, P8) | a slot while the previous run is working or waiting is skipped and recorded. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1001 | Providers (slice 88, P9) | Claude sessions only. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1002 | Row actions (slice 88, P10) | Pause/Resume, Run now, Delete. No Mute. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1003 | Sidebar runs (slice 88, P11) | open runs only; closed runs via the screen and the Archive. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1004 | News (slice 88, P12) | News reaches you like a finished turn: silent banner (body = summary) and Needs me. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1005 | Screen (slice 88, P13) | settings plus the newest 20 runs. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1006 | Editing (slice 88, P14) | `update_schedule` (name, prompt, cron, pause) from the source session and its runs, with a card; mode and model only in the screen. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1007 | When schedules run (slice 88, P15) | "Open" = the app runs, window closed or not; the scheduler never keeps the Mac awake. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1008 | Run title fixed (slice 88, P16) | `<name> · <18 Nov 2026 10:07>`, no generated title. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1009 | Model (slice 88, P17) | chosen per schedule like the mode. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1010 | Creators (slice 88, P18) | Claude project sessions, nested children included; not plain chats, not runs. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1011 | Cannot start (slice 88, P19) | record `Failed: <reason>`, warning on the row, one Needs me row per schedule until a run starts or the screen is opened; next slot tries again. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1012 | Cron parser (slice 88, P20) | Own cron parser, no dependency. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1013 | Run modes (slice 88, P21) | default, acceptEdits, auto, dontAsk (no plan). | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1014 | Nesting from runs (slice 88, P22) | Runs get no `start_session`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1015 | Delete (slice 88, P23) | open runs stay under `<name> (deleted)` until closed. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1016 | Three parts (slice 88, P24) | 88a data, cron and scheduler; 88b tools and manager; 88c the window. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1017 | Mode and model are tool input (default (slice 88, P25) | the source session's), shown as text on the card; no pickers on the card. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1018 | Run header (slice 88, P26) | The run header has three lines, including the report rule. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1019 | Section (slice 88, P27) | Section name `Scheduled`, below Spaces. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1020 | Limits (slice 88, P28) | 20 schedules (paused count), name 60, prompt 20,000 characters. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1021 | Empty section (slice 88, P29) | The section is hidden when no schedule is visible. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1022 | Screen fields (slice 88, P30) | The screen edits name, prompt, cron, mode and model; not profile or folder. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1023 | Catch-up (slice 88, P31) | the first 2 minutes after launch or wake nothing starts; then due runs start 30 seconds apart, oldest first. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1024 | Reopen (slice 88, P32) | A closed run gets a `Reopen` button that sets it back to idle. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1025 | Sidebar filter (slice 88, P33) | The sidebar's profile/account filter narrows Scheduled like Spaces. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1026 | When report_run counts (slice 88, P34) | `report_run` counts only in the run's first turn. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1027 | Handover (slice 88, P35) | A handover re-points the schedule's source to the continuation. | waldo's answer in the spec session. | waldo, 2026-11-18 |
