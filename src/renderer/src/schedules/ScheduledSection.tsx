@@ -53,7 +53,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
   )
 }
 
-/** Layout slot `tree`, after Spaces (P27): the schedules and their open runs. */
+/** Layout slot `tree`, between Chats and Spaces (decision 1028, amends P27): the schedules and their open runs. */
 export function ScheduledSection(): React.JSX.Element | null {
   const { summaries, selectedId, selectSession, profiles } = useOverview()
   const { state, select } = useShell()

@@ -24,13 +24,13 @@ export function NeedsMeSlot(): React.JSX.Element {
   )
 }
 
-/** Layout slot `tree`: the Chats section (slice 45b), then the Spaces section (decisions 77, 78), then Scheduled (slice 88c, P27). */
+/** Layout slot `tree`: the Chats section (slice 45b), then Scheduled (slice 88c; decision 1028), then the Spaces section (decisions 77, 78). */
 export function TreeSlot(): React.JSX.Element {
   return (
     <>
       <ChatsSection />
-      <SpacesSection />
       <ScheduledSection />
+      <SpacesSection />
     </>
   )
 }

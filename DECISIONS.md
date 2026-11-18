@@ -1418,3 +1418,4 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1025 | Sidebar filter (slice 88, P33) | The sidebar's profile/account filter narrows Scheduled like Spaces. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1026 | When report_run counts (slice 88, P34) | `report_run` counts only in the run's first turn. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1027 | Handover (slice 88, P35) | A handover re-points the schedule's source to the continuation. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1028 | Place of the Scheduled section (amends 1019, slice 88 P27) | Between Chats and Spaces: Profiles, Accounts, Chats, Scheduled, Spaces. Still hidden when no schedule is visible. | Below a long Spaces list the section was easy to miss on waldo's first real use. | waldo, 2026-11-18 |
