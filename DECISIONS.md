@@ -1364,3 +1364,15 @@ Spec `docs/slices/86-agent-cli-bump.md`, review round 2 of part 86b. Four points
 | 985 | The argvSecrets tripwire as its own row (slice 86, 86b review D2) | In a claude bump the composite action's optional input `test-exclude` is passed to `npm test -- --exclude <path>` (vitest adds it to the config's excludes), and the bump job passes `tests/argvSecrets.test.ts`. A step `id: tripwire` (`continue-on-error`, `!cancelled()`) runs `npm test -- tests/argvSecrets.test.ts`. `agents-pr.mjs open` gets `--tripwire <outcome>` (required for claude, ignored for the others): body row `tripwire argvSecrets` after `test`; the PR is a draft when it is not `success`. ci.yml passes no input and behaves as before. Amends decision 980. | The expected failure of the tripwire no longer hides a real failure of the other tests: `test` stays a clean row. | waldo, 2026-11-18 |
 | 986 | A cancelled run does nothing more (slice 86, 86b review D3) | Every `always()` guard in `agents-bump.yml` (probe, tripwire, push, open) is `!cancelled()`, the rest of each condition kept (including the push-outcome guard of review F2). | A cancelled run must not push a branch or open a PR. | waldo, 2026-11-18 |
 | 987 | A declined version stays declined (slice 86, 86b review D4) | `agents-pr.mjs pending` also skips a provider whose newest version already has a remote branch `agents/<id>-<latest>` (listed with `gh api repos/{owner}/{repo}/branches --paginate --jq '.[].name'`), logging `<id>: already proposed: branch agents/<id>-<v> exists`. Declining = close the PR and keep the branch; to retry, delete the branch. Amends decision 983. | Closing a PR without merging used to leave a branch whose push was refused every Monday. | waldo, 2026-11-18 |
+
+## Bump PR polish (slice 87; 2026-11-18)
+
+Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
+
+| # | Decision | Choice | Why | Date |
+|---|---|---|---|---|
+| 988 | Old CLI version in a Claude bump PR (slice 87, P1) | Old CLI version: `npm view <sdk>@<pinned> claudeCodeVersion`; a failed or non-stable answer prints `unknown`, never a refusal. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 989 | Quiet tripwire step (slice 87, P2) | Both annotations go: the tripwire step runs Vitest with `--reporter=default`, always exits 0 and reports its result as a step output that the open step passes to `agents-pr.mjs`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 990 | Tripwire job summary (slice 87, P3) | Job summary: one line, pass or fail (the two texts of B2). | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 991 | PR #2 body (slice 87, P4) | PR #2's existing body is corrected by hand (`gh pr edit`) by the session, outside this slice. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 992 | Parts (slice 87, P5) | One part. | waldo's answer in the spec session. | waldo, 2026-11-18 |
