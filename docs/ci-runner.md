@@ -79,11 +79,11 @@ First time (M1, by waldo):
 4. Real run: `gh workflow run agents-bump.yml`.
 
 Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits. A closed PR leaves its branch behind
-(unless it was superseded); delete that branch before the next run, or its push is refused.
+(unless it was superseded); delete that branch before the next run: its push is refused, the job goes red and no PR opens.
 
 ## Mac Mini down for long
 
-Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in both workflows.
+Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in all three workflows (`ci.yml`, `release.yml`, `agents-bump.yml`).
 
 ## Safety
 

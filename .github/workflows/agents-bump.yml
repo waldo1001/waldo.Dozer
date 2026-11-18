@@ -107,8 +107,8 @@ jobs:
           trap 'rm -rf "$S"' EXIT
           case "$PROVIDER" in
             claude)
-              node_modules/.bin/rolldown scripts/probe-argv-secrets.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file "$S/probe.mjs"
-              node "$S/probe.mjs" "$S/fixture"
+              node_modules/.bin/rolldown scripts/probe-argv-secrets.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/argv-secrets.mjs
+              node out/probe/argv-secrets.mjs "$S/fixture"
               ;;
             codex)
               node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
@@ -125,13 +125,15 @@ jobs:
           esac
 
       - name: Push the branch
+        id: push
         if: always() && steps.bump.outcome == 'success' && !inputs.dry_run
         env:
           BRANCH: ${{ steps.bump.outputs.branch }}
         run: git push origin "$BRANCH"
 
+      # A refused push (a stale branch of a declined PR) fails the job and opens no PR on the old remote commit.
       - name: Open the pull request
-        if: always() && steps.bump.outcome == 'success'
+        if: always() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success')
         env:
           CI_OUTCOME: ${{ steps.ci.outcome }}
           PROBE_OUTCOME: ${{ steps.probe.outcome }}

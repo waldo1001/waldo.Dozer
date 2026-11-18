@@ -15,8 +15,8 @@
  * (`initializationResult`, `mcpServerStatus`), the file modes (0700 folder, 0600 files) and that removing the run folder works.
  *
  *   node_modules/.bin/rolldown scripts/probe-argv-secrets.ts --platform node --format esm \
- *     --external @anthropic-ai/claude-agent-sdk --file <scratch>/probe.mjs
- *   node <scratch>/probe.mjs <scratch>/fixture      (run from the repo root)
+ *     --external @anthropic-ai/claude-agent-sdk --file out/probe/argv-secrets.mjs
+ *   node out/probe/argv-secrets.mjs <scratch>/fixture      (run from the repo root; the build must sit inside the repo so the external SDK resolves)
  *
  * Exits 1 when a check fails. Prints "secret present: yes|no" per phase and a PASS/FAIL line per check, never a secret.
  */

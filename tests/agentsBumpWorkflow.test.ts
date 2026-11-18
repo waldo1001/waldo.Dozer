@@ -63,6 +63,19 @@ describe('agents-bump.yml', () => {
     expect(l.filter((x) => /\bgit push\b/.test(x))).toHaveLength(1)
   })
 
+  it('builds the claude probe under out/ so the SDK resolves from the repo, not from /tmp (F1)', () => {
+    const build = lines(bump).find((l) => l.includes('probe-argv-secrets.ts'))!
+    expect(build).toContain('--file out/probe/argv-secrets.mjs')
+    expect(build).not.toMatch(/--file "?\$S/)
+    expect(code(bump)).toContain('node out/probe/argv-secrets.mjs "$S/fixture"')
+    expect(code(bump)).not.toContain('probe.mjs')
+  })
+
+  it('opens the PR only when the push worked, or in a dry run (F2)', () => {
+    expect(bump).toMatch(/- name: Push the branch\s*\n\s+id: push\n/)
+    expect(code(bump)).toContain("if: always() && steps.bump.outcome == 'success' && (inputs.dry_run || steps.push.outcome == 'success')")
+  })
+
   it('touches no secret other than github.token and uploads no artifact', () => {
     expect(code(bump)).not.toMatch(/\$\{\{\s*secrets\.|^\s*secrets:/m)
     expect(code(bump)).not.toContain('upload-artifact')
