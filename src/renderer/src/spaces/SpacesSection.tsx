@@ -9,7 +9,8 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
-import { failedFilesNote } from './deleteModel'
+import { failedFilesNote, statesErrorNote } from './deleteModel'
+import { errorText } from '../panel/overview/ContextRefresh'
 import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
@@ -152,6 +153,7 @@ export function SpacesSection(): React.JSX.Element {
   const [deleteStates, setDeleteStates] = useState<Record<string, SpaceDeleteState> | null>(null)
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [failedFiles, setFailedFiles] = useState(0)
+  const [statesError, setStatesError] = useState<string | null>(null)
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
@@ -173,12 +175,19 @@ export function SpacesSection(): React.JSX.Element {
       setDeleteStates(null)
       setConfirmFor(null)
       setFailedFiles(0)
+      setStatesError(null)
       return
     }
     let live = true
     api.sessions.spaceDeleteStates().then(
-      (states) => live && setDeleteStates(states),
-      () => undefined
+      (states) => {
+        if (!live) return
+        setDeleteStates(states)
+        setStatesError(null)
+      },
+      (e: unknown) => {
+        if (live) setStatesError(errorText(e))
+      }
     )
     return () => {
       live = false
@@ -247,6 +256,11 @@ export function SpacesSection(): React.JSX.Element {
                 </span>
                 Hidden spaces ({hidden.length})
               </button>
+              {showHidden && statesError !== null && (
+                <p className="sp-warning sp-note" role="alert">
+                  {statesErrorNote(statesError)}
+                </p>
+              )}
               {showHidden && failedFilesNote(failedFiles) !== null && <p className="sp-warning sp-note">{failedFilesNote(failedFiles)}</p>}
               {showHidden &&
                 hidden.map((space) => (

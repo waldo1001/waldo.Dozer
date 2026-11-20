@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { Space, SpaceDeleteState, SpaceGitCheck } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { errorText } from '../panel/overview/ContextRefresh'
-import { gitWarning, trashQuestion } from './deleteModel'
+import { UiIcon } from '../icons/UiIcon'
+import { gitWarning, openSessionsHint, trashQuestion } from './deleteModel'
 
 type Mode = { kind: 'idle' } | { kind: 'remove' } | { kind: 'trash' } | { kind: 'working'; action: 'remove' | 'trash' } | { kind: 'error'; message: string }
 
 interface HiddenSpaceRowProps {
   space: Space
   hint: string | null
-  /** Null until the states are loaded: Remove and Trash are disabled without a tooltip meanwhile. */
+  /** Null until the states are loaded: Remove and Trash are disabled meanwhile, with their label as the tooltip. */
   state: SpaceDeleteState | null
   /** The path of the row that is in a confirm; only one row is in a confirm at a time. */
   openPath: string | null
@@ -97,10 +98,12 @@ export function HiddenSpaceRow({ space, hint, state, openPath, onOpen, onUnhide,
   }
 
   const name = space.name
+  const openHint = openSessionsHint(space.active.length)
   const title = (
     <div className="sp-name">
       <span className="sp-title">{name}</span>
       {hint !== null && <span className="sp-hint">{hint}</span>}
+      {openHint !== null && <span className="sp-hint sp-open">{openHint}</span>}
     </div>
   )
 
@@ -110,14 +113,14 @@ export function HiddenSpaceRow({ space, hint, state, openPath, onOpen, onUnhide,
     return (
       <div className="sp-head hidden-row" title={space.path} ref={ref}>
         {title}
-        <button className="sp-act text" onClick={onUnhide}>
-          Unhide
+        <button className="sp-act icon" aria-label="Unhide" title="Unhide" onClick={onUnhide}>
+          <UiIcon name="unhide" />
         </button>
-        <button className="sp-act text" disabled={state === null || removeBlock !== null} title={removeBlock ?? undefined} onClick={() => open('remove')}>
-          Remove
+        <button className="sp-act icon" aria-label="Remove" title={removeBlock ?? 'Remove from Claunes (folder stays)'} disabled={state === null || removeBlock !== null} onClick={() => open('remove')}>
+          <UiIcon name="remove" />
         </button>
-        <button className="sp-act text" disabled={state === null || trashBlock !== null} title={trashBlock ?? undefined} onClick={() => open('trash')}>
-          Trash
+        <button className="sp-act icon" aria-label="Move to Trash" title={trashBlock ?? 'Move to Trash'} disabled={state === null || trashBlock !== null} onClick={() => open('trash')}>
+          <UiIcon name="trash" />
         </button>
       </div>
     )
