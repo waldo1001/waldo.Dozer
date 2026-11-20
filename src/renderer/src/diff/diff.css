@@ -230,3 +230,8 @@
 .df-text .hljs-name {
   color: var(--code-title);
 }
+.df-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppSettings, DiffFile, Space, SpaceDiff } from '../../../shared/contracts'
 import { testCopyFromSearch, windowTitle } from '../../../shared/testCopy'
+import { UiIcon } from '../icons/UiIcon'
 import { api } from '../lib/api'
 import { DiffBody } from './DiffBody'
 import { commitKey, DiffList, uncommittedKey } from './DiffList'
@@ -93,8 +94,8 @@ export function DiffApp(props: { space: string }): React.JSX.Element {
             Side by side
           </button>
         </div>
-        <button type="button" className="df-refresh" onClick={reload}>
-          Refresh
+        <button type="button" className="df-refresh" aria-label="Refresh" title="Refresh" onClick={reload}>
+          <UiIcon name="refresh" />
         </button>
       </div>
       <div className="df-main">

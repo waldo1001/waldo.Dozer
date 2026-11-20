@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexMode, CopilotMode, SessionId } from '../../../../shared/contracts'
+import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { projectName } from '../../overview/sessionTree'
 import { CodexModelLine } from './CodexOverview'
@@ -80,23 +81,26 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
                 {projectName(projectPath)}
               </span>
               <button
-                className="po-button"
+                className="po-button icon"
+                aria-label="Show in Finder"
+                title="Show in Finder"
                 onClick={() => {
                   setError(null)
                   void api.files.reveal(sessionId, projectPath).catch((e) => setError(message(e)))
                 }}
               >
-                Reveal
+                <UiIcon name="reveal" />
               </button>
               <button
-                className="po-button"
+                className="po-button icon"
+                aria-label="Open this folder in VS Code"
                 title="Open this folder in VS Code"
                 onClick={() => {
                   setError(null)
                   void api.files.openInVsCode(sessionId).catch((e) => setError(message(e)))
                 }}
               >
-                VS Code
+                <UiIcon name="vscode" />
               </button>
             </dd>
             {branch !== null && (

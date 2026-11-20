@@ -1,0 +1,72 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { PreviewHead, type PreviewHeadProps } from '../src/renderer/src/panel/files/PreviewHead'
+
+const base: PreviewHeadProps = {
+  pathText: 'src/a.md',
+  pathTitle: '/p/src/a.md',
+  outside: false,
+  actions: true,
+  openable: true,
+  openRefusedReason: null,
+  markdown: true,
+  showSource: false,
+  onBack: () => {},
+  onOpen: () => {},
+  onReveal: () => {},
+  onToggleSource: () => {}
+}
+const head = (over: Partial<PreviewHeadProps> = {}): string => renderToStaticMarkup(createElement(PreviewHead, { ...base, ...over }))
+const read = (p: string): string => readFileSync(p, 'utf8')
+
+describe('PreviewHead (slice 93b B5)', () => {
+  it('renders one fp-head line with Back, Open, Show in Finder, Show source in order, no words', () => {
+    const out = head()
+    expect(out).toContain('class="fp-head"')
+    expect(out).not.toContain('fp-actions')
+    const labels = ['aria-label="Back"', 'aria-label="Open"', 'aria-label="Show in Finder"', 'aria-label="Show source"']
+    const at = labels.map((l) => out.indexOf(l))
+    expect(at.every((i) => i >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    for (const w of ['>Back<', '>Open<', '>Reveal<', '>Source<']) expect(out).not.toContain(w)
+    expect(out).toContain('<svg')
+  })
+  it('showSource flips the label and pressed state; non-markdown has no Source button', () => {
+    const on = head({ showSource: true })
+    expect(on).toContain('aria-label="Show preview"')
+    expect(on).toContain('aria-pressed="true"')
+    expect(head({ markdown: false })).not.toContain('Show source')
+  })
+  it('an unopenable file disables Open with the reason; no actions renders only Back and the path', () => {
+    const out = head({ openable: false, openRefusedReason: 'Too large' })
+    expect(out).toMatch(/<button[^>]*aria-label="Open"[^>]*>/)
+    const openBtn = /<button[^>]*aria-label="Open"[^>]*>/.exec(out)?.[0] ?? ''
+    expect(openBtn).toContain('disabled=""')
+    expect(openBtn).toContain('title="Too large"')
+    const bare = head({ actions: false })
+    expect(bare).toContain('aria-label="Back"')
+    expect(bare).toContain('src/a.md')
+    expect(bare).not.toContain('aria-label="Open"')
+    expect(bare).not.toContain('Show in Finder')
+  })
+})
+
+describe('FilesTab and DiffApp sources (slice 93b)', () => {
+  it('FilesTab uses PreviewHead, reveal and refresh icons, no word buttons', () => {
+    const src = read('src/renderer/src/panel/files/FilesTab.tsx')
+    expect(src).toContain('<PreviewHead')
+    expect(src).toContain('name="reveal"')
+    expect(src).toContain('name="refresh"')
+    expect(src).not.toMatch(/>\s*Reveal\s*</)
+    expect(src).not.toMatch(/>\s*Refresh\s*</)
+    expect(src).not.toContain('fp-actions')
+  })
+  it('DiffApp Refresh is an icon button', () => {
+    const src = read('src/renderer/src/diff/DiffApp.tsx')
+    expect(src).toContain('className="df-refresh"')
+    expect(src).toContain('<UiIcon name="refresh"')
+    expect(src).not.toMatch(/>\s*Refresh\s*</)
+  })
+})

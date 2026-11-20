@@ -113,8 +113,7 @@
   min-height: 0;
   font-size: 12.5px;
 }
-.fp-head,
-.fp-actions {
+.fp-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -284,4 +283,10 @@
 .fp-flash {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   transition: background 0.4s;
+}
+.po-button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 5px;
 }
