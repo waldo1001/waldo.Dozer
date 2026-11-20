@@ -79,7 +79,7 @@ describe('HiddenSpaceRow open sessions hint (slice 93a, B3)', () => {
 describe('SpacesSection states error (slice 93a, B4)', () => {
   it('no longer swallows the failed load and shows the note', () => {
     const src = readFileSync(new URL('../src/renderer/src/spaces/SpacesSection.tsx', import.meta.url), 'utf8')
-    expect(src).not.toMatch(/spaceDeleteStates\(\)\.then\([^]*?\(\) => undefined/)
+    expect(src).not.toMatch(/spaceDeleteStates\(\)\.then\([^;]*?\(\) => undefined/)
     expect(src).toContain('statesErrorNote(')
   })
 })

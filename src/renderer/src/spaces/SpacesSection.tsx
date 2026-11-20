@@ -186,7 +186,9 @@ export function SpacesSection(): React.JSX.Element {
         setStatesError(null)
       },
       (e: unknown) => {
-        if (live) setStatesError(errorText(e))
+        if (!live) return
+        setDeleteStates(null)
+        setStatesError(errorText(e))
       }
     )
     return () => {
