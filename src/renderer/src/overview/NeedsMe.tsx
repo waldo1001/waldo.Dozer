@@ -64,7 +64,7 @@ export function NeedsMe({ sessions, profiles, loginAccounts, accounts = [], chat
       ))}
       {sessions.map((s, i) => (
         <button key={s.id} className={`nm-row${s.id === selectedId ? ' selected' : ''}`} onClick={() => onSelect(s.id)}>
-          <span className="nm-badge">{statusBadge(s.status)}</span>
+          <span className="nm-badge">{statusBadge(s.status, s.unread)}</span>
           <span className="nm-text">
             <span className={`nm-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             <span className="nm-sub">

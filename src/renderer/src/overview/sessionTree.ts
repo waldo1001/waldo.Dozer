@@ -13,8 +13,14 @@ export interface TreeProfile {
 
 const BADGES: Record<SessionStatus, string> = { working: '🟢', waiting: '🟠', idle: '⚪', error: '🔴', interrupted: '⏸', done: '✅' }
 
-export function statusBadge(status: SessionStatus): string {
-  return BADGES[status]
+/** Slice 92: a finished turn nobody has read yet (idle + unread) is blue; every other status ignores `unread`. */
+export function statusBadge(status: SessionStatus, unread = false): string {
+  return status === 'idle' && unread ? '🔵' : BADGES[status]
+}
+
+/** Slice 92: the row tooltip, `idle (unread)` as the Spaces rows always said it. */
+export function statusTitle(s: Pick<SessionSummary, 'status' | 'unread'>): string {
+  return `${s.status}${s.unread ? ' (unread)' : ''}`
 }
 
 export function projectName(path: string): string {

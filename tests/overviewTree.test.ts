@@ -48,6 +48,8 @@ describe('buildTree', () => {
 describe('statusBadge and projectName', () => {
   it('maps each status to its badge (behaviour 1)', () => {
     expect(['working', 'waiting', 'idle', 'error', 'interrupted', 'done'].map((s) => statusBadge(s as never))).toEqual(['🟢', '🟠', '⚪', '🔴', '⏸', '✅'])
+    expect(statusBadge('idle', false)).toBe('⚪')
+    expect(statusBadge('idle')).toBe('⚪')
   })
   it('uses the folder name of a path', () => {
     expect(projectName('/Users/waldo/SourceCode/x/')).toBe('x')

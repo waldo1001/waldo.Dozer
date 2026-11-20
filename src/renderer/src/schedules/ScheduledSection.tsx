@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useOverview } from '../overview/OverviewProvider'
-import { statusBadge } from '../overview/sessionTree'
+import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
@@ -64,8 +64,8 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
                 )}
               </div>
               {openRuns.map((s) => (
-                <button key={s.id} className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={`${s.status}`}>
-                  <span className="tr-badge">{statusBadge(s.status)}</span>
+                <button key={s.id} className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
+                  <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
                   <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                 </button>
               ))}

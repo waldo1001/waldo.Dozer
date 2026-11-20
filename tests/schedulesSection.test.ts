@@ -39,7 +39,7 @@ describe('ScheduledSectionView (slice 88c, B9.1 and B9.2)', () => {
     const out = view([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', title: 'Watch · 18 Nov 2026 10:07', unread: true, status: 'idle' })])
     expect(out).toContain('Watch · 18 Nov 2026 10:07')
     expect(out).toContain('sp-session-title unread')
-    expect(out).toContain('⚪')
+    expect(out).toContain('🔵')
   })
 
   it('a deleted schedule with an open run stays, named (deleted)', () => {
