@@ -41,5 +41,6 @@ describe('Overview tab: VS Code button (slice 47)', () => {
     const html = overview(true)
     expect(html).not.toContain('Open this folder in VS Code')
     expect(html).not.toContain('Show in Finder')
+    expect(html).not.toContain('<svg')
   })
 })
