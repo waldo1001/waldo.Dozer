@@ -941,10 +941,12 @@ interface PreviewBase {
 export type FilePreview =
   | (PreviewBase & { kind: 'text'; text: string; truncated: boolean; language: string | null })
   | (PreviewBase & { kind: 'image'; dataUrl: string })
-  | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' })
+  | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' | 'folder' })
 export interface SessionEnvironment {
   projectPath: string
   branch: string | null
+  /** Slice 91: os.homedir(), for the `~` labels of the Files tab. */
+  home?: string
 }
 
 export interface TerminalSnapshot {

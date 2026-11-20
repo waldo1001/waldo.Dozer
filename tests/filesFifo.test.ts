@@ -64,7 +64,7 @@ async function quickly<T>(run: () => Promise<T>): Promise<T> {
 describe('F3: panel.environment reads through the gate', () => {
   it('a FIFO at .git/HEAD gives no branch and does not block', async () => {
     fifo(join(project, '.git', 'HEAD'))
-    expect(await quickly(() => service().environment('s1'))).toEqual({ projectPath: project, branch: null })
+    expect(await quickly(() => service().environment('s1'))).toMatchObject({ projectPath: project, branch: null })
     expect(GUARD_MS).toBeGreaterThan(QUICK_MS)
   })
   it('a .git/HEAD link to a refused credentials file gives no branch (nothing of it is read)', async () => {

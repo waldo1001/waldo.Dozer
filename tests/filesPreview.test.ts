@@ -89,10 +89,10 @@ describe('files.read', () => {
     writeFileSync(join(project, 'huge.png'), Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]))
     expect(await svc().read('s1', join(project, 'huge.png'))).toMatchObject({ kind: 'none', reason: 'too_large' })
   })
-  it('missing, a directory and a path under a file are missing', async () => {
+  it('missing is missing, a directory is a folder (slice 91)', async () => {
     expect(await svc().read('s1', join(project, 'nope.txt'))).toMatchObject({ kind: 'none', reason: 'missing' })
     mkdirSync(join(project, 'dir'), { recursive: true })
-    expect(await svc().read('s1', join(project, 'dir'))).toMatchObject({ kind: 'none', reason: 'missing' })
+    expect(await svc().read('s1', join(project, 'dir'))).toMatchObject({ kind: 'none', reason: 'folder' })
   })
   it('markdown has language markdown', async () => {
     writeFileSync(join(project, 'README.md'), '# hi\n')
@@ -142,6 +142,6 @@ describe('files.environment', () => {
   it('reads the branch from .git/HEAD without running git', async () => {
     mkdirSync(join(project, '.git'), { recursive: true })
     writeFileSync(join(project, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    expect(await svc().environment('s1')).toEqual({ projectPath: project, branch: 'main' })
+    expect(await svc().environment('s1')).toMatchObject({ projectPath: project, branch: 'main' })
   })
 })

@@ -165,3 +165,16 @@ describe('classifyPath, round 2 (F1, F2): other spellings of a refused path', ()
     expect(classifyPath('/p/.CREDENTIALS.JSON', c)).toBe('refused')
   })
 })
+
+describe('grantRoots (slice 91, B3)', () => {
+  const base = { projectReal: '/p', grants: new Set<string>(), refusedRoots: [] as string[] }
+  it('a grant root grants its whole subtree, by whole segments', () => {
+    const c = { ...base, grantRoots: ['/g/root'] }
+    expect(classifyPath('/g/root/sub/f', c)).toBe('granted')
+    expect(classifyPath('/g/rootx/f', c)).toBe('outside')
+  })
+  it('a refused root below a grant root stays refused', () => {
+    const c = { ...base, grantRoots: ['/g/root'], refusedRoots: ['/g/root/.ssh'] }
+    expect(classifyPath('/g/root/.ssh/id', c)).toBe('refused')
+  })
+})

@@ -11,6 +11,8 @@ export interface BoundaryContext {
   grants: ReadonlySet<string>
   /** Real paths of the locations of decision 136 (each root also in its unresolved form, so a missing one still matches). Compared case- and normalization-folded. */
   refusedRoots: readonly string[]
+  /** Slice 91: real paths whose whole subtree is granted (mentioned folders below the home folder). */
+  grantRoots?: readonly string[]
   /**
    * Identities (`dev:ino`) of the refused roots that exist. With `idOf`, a path whose own identity or whose ancestor's equals one of
    * these is refused whatever its spelling (case, Unicode form, `/System/Volumes/Data`, a hard-to-guess alias), review round 2 (F1).
@@ -83,6 +85,7 @@ export function classifyPath(realPath: string, context: BoundaryContext): PathCl
   if (isRefused(realPath, context)) return 'refused'
   if (isInside(realPath, context.projectReal)) return 'project'
   if (context.grants.has(realPath)) return 'granted'
+  if (context.grantRoots?.some((root) => isInside(realPath, root))) return 'granted'
   return 'outside'
 }
 

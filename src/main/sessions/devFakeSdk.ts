@@ -16,6 +16,7 @@
  *   contains "subagent text" -> an `Agent` card whose subagent sends streamed text, a thinking-and-text message and a `Bash` step, as a forwarded subagent does (slice 34b)
  *   contains "compact"     -> a reply and a `compact_boundary`, after which the context numbers drop (slice 17c)
  *   contains "read file"   -> a `Read` card on `package.json` of the project folder (slice 17b smoke: its path is clickable)
+ *   contains "outside paths" -> a streamed reply with a folder and a `file://` link outside the project, one with a space, and a project folder (slice 91 smoke)
  *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
  *   anything else          -> a short streamed markdown reply and a success result
  *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected
@@ -578,6 +579,21 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield assistantToolUse(sessionId, toolUseId, 'Read', { file_path: `${options.cwd ?? '.'}/package.json` }, model)
       yield toolResult(sessionId, toolUseId, '{ "name": "fake" }')
       yield* streamed('Read the file (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+
+    if (lower.includes('outside paths')) {
+      const cwd = options.cwd ?? '.'
+      yield* streamed(
+        [
+          `Folder: \`${cwd}-outside/\``,
+          `Index: [README](file://${encodeURI(`${cwd}-outside/README.md`)}#L2)`,
+          `Spaced: [notes](file://${encodeURI(`${cwd}-outside/sub dir/notes.md`)})`,
+          `In project: \`${cwd}/docs/\``
+        ].join('\n\n'),
+        signal
+      )
       yield resultSuccess(sessionId)
       return
     }
