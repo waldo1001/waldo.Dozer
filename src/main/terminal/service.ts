@@ -6,6 +6,7 @@ import { isTestCopy } from '../../shared/testCopy'
 import { log } from '../platform/log'
 import { runBytes } from './input'
 import { OutputTracker } from './output'
+import { RunCapture, RUN_WAIT_MS } from './runCapture'
 import type { PtyLike, SpawnPty } from './ptyHost'
 import { buildShellEnv, pickShell, shellArgs, type ShellName } from './shellEnv'
 import { writeShellInit } from './shellInit'
@@ -21,7 +22,7 @@ export interface TerminalServiceDeps {
   base: NodeJS.ProcessEnv
   /** `<CLAUNES_HOME>/terminal/init` */
   initDir: string
-  emit: <E extends 'terminal:data' | 'terminal:exit'>(event: E, payload: ClaunesEvents[E]) => void
+  emit: <E extends 'terminal:data' | 'terminal:exit' | 'terminal:runOutput'>(event: E, payload: ClaunesEvents[E]) => void
   now?: () => number
   setTimer?: typeof setTimeout
   clearTimer?: typeof clearTimeout
@@ -62,6 +63,9 @@ interface ShellEntry {
   removeOnExit: boolean
   /** A restart ends this shell on purpose: no `terminal:exit` for the old generation. */
   suppressExit: boolean
+  /** Slice 94: the output of the last Run click until the command gives the prompt back (B1). */
+  capture: RunCapture | undefined
+  captureTimer: ReturnType<typeof setTimeout> | undefined
   exitWaiters: (() => void)[]
   subscriptions: { dispose(): void }[]
 }
@@ -147,6 +151,26 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     entry.idleTimer = undefined
   }
 
+  /** Slice 94, B1.5: ends the pending capture of a Run and emits its output, unless the session is Done by then. */
+  function finishCapture(entry: ShellEntry, end: 'ended' | 'running' | 'shellEnded', exitCode: number | null): void {
+    const capture = entry.capture
+    if (!capture) return
+    timer.clear(entry.captureTimer)
+    entry.captureTimer = undefined
+    entry.capture = undefined
+    if (deps.sessions().find((s) => s.id === entry.sessionId)?.status === 'done') return
+    const result = capture.result(entry.sessionId, end, exitCode)
+    log('info', 'terminal', 'run output', { sessionId: entry.sessionId, end, chars: result.output.length, cutChars: result.cutChars })
+    deps.emit('terminal:runOutput', result)
+  }
+
+  /** B1.4/B1.5: the capture goes without an event (Done, endAll). */
+  function dropCapture(entry: ShellEntry): void {
+    timer.clear(entry.captureTimer)
+    entry.captureTimer = undefined
+    entry.capture = undefined
+  }
+
   async function startShell(id: SessionId): Promise<ShellEntry> {
     const { summary, account } = resolveTarget(id)
     const loginShellPath = await deps.loginShellPath()
@@ -175,6 +199,8 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       detached: false,
       removeOnExit: false,
       suppressExit: false,
+      capture: undefined,
+      captureTimer: undefined,
       exitWaiters: [],
       subscriptions: []
     }
@@ -186,9 +212,11 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       pty.onData((data) => {
         if (entry.detached) return
         output.push(data)
+        const code = entry.capture?.push(data) ?? null
         entry.pending += data
         entry.pendingSeq = output.snapshot().seq
         if (entry.flushTimer === undefined) entry.flushTimer = timer.set(() => flush(entry), FLUSH_MS)
+        if (code !== null) finishCapture(entry, 'ended', code)
       }),
       pty.onExit(({ exitCode, signal }) => {
         if (entry.detached) return
@@ -198,6 +226,8 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
         entry.exitSignal = signal ? signal : null
         output.release() // a run waiting for the first prompt fails now, not after 10 s
         stopIdleWatch(entry)
+        if (entry.removeOnExit) dropCapture(entry)
+        else finishCapture(entry, 'shellEnded', null)
         log('info', 'terminal', 'shell exited', { sessionId: id, generation, exitCode })
         if (!entry.suppressExit) deps.emit('terminal:exit', { sessionId: id, generation, exitCode, signal: signal ? signal : null })
         if (entry.removeOnExit && entries.get(id) === entry) entries.delete(id)
@@ -271,9 +301,13 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       } else if (entry.state === 'starting') {
         return { ok: false, reason: 'starting' }
       }
+      if (entry.capture) return { ok: false, reason: 'busy', process: entry.capture.command.trim().split(/\s+/)[0] ?? '' }
       const busy = busyName(entry)
       if (busy !== null) return { ok: false, reason: 'busy', process: busy }
       entry.pty.write(runBytes(text, entry.output.bracketedPaste))
+      entry.capture = new RunCapture(text)
+      const started = entry
+      entry.captureTimer = timer.set(() => finishCapture(started, 'running', null), RUN_WAIT_MS)
       return { ok: true }
     },
 
@@ -324,6 +358,8 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
         })
       }
       if (previous) {
+        // onExit may never have fired (SIGKILL and the 2 s fallback passed): the capture and its 120 s timer must not outlive this generation (P6: a restart drafts shellEnded).
+        finishCapture(previous, 'shellEnded', null)
         previous.detached = true
         stopIdleWatch(previous)
         timer.clear(previous.flushTimer)
@@ -338,6 +374,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     endAll() {
       for (const entry of entries.values()) {
         stopIdleWatch(entry)
+        dropCapture(entry)
         if (entry.state === 'exited') continue
         try {
           entry.pty.kill('SIGHUP')

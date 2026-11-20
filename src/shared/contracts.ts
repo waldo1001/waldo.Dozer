@@ -911,6 +911,8 @@ export interface ClaunesEvents {
   /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
   'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }
+  /** Slice 94: a Run click's command ended (or 2 minutes passed, or the shell went away): its captured output. Memory only (decision 100 P9). */
+  'terminal:runOutput': TerminalRunOutput
   /** Slice 17b (decision 152): the previewed file of this session changed or went away. */
   'files:changed': { sessionId: SessionId; path: string; deleted: boolean }
   /** Slice 17c: the tasks of a session, at most every 500 ms per session. */
@@ -993,6 +995,22 @@ export interface TerminalSnapshot {
   busyProcess: string | null
 }
 export type TerminalRunResult = { ok: true } | { ok: false; reason: 'busy'; process: string } | { ok: false; reason: 'starting' }
+
+/** Slice 94: one Run click's captured output. Memory only; never logged or persisted (decision 100 P9). */
+export interface TerminalRunOutput {
+  sessionId: SessionId
+  /** The run text as written to the shell. */
+  command: string
+  end: 'ended' | 'running' | 'shellEnded'
+  /** Only for `ended`. */
+  exitCode: number | null
+  /** Escape codes stripped, at most 20,000 chars, starting at a line start when cut. */
+  output: string
+  /** Chars cut from the front of the stripped text (a lower bound when `cutKnown` is false). */
+  cutChars: number
+  /** False when the raw buffer (200,000 chars) overflowed. */
+  cutKnown: boolean
+}
 
 /** Slice 17c (P7): memory only, never persisted. */
 export interface ContextUsageView {

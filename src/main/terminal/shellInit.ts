@@ -81,6 +81,10 @@ const BASH_COPILOT_ENFORCE = [
   '  fi'
 ]
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
+/** Slice 94 (B2): the exit status of the last command, printed just before the prompt marker. `_claunes_status` runs first of all the hooks. */
+const STATUS_PRINTF = `printf '\\033]6973;claunes-status;%s\\007' "\${_claunes_rc:-0}"`
+// `_claunes_status` returns the status again: a user hook after it (starship, liquidprompt) still sees the last command's `$?`.
+const STATUS_AND_PROMPT = ['_claunes_status() { _claunes_rc=$?; return $_claunes_rc; }', `_claunes_prompt() { ${STATUS_PRINTF}; ${MARKER_PRINTF}; }`]
 
 /** Loads the user's file of the same name with the user's ZDOTDIR, then moves ZDOTDIR back to the Claunes dir. */
 const zshChain = (file: string): string =>
@@ -96,7 +100,7 @@ const zshEnforce = [
   ...ZSH_CODEX_ENFORCE,
   ...ZSH_COPILOT_ENFORCE,
   '}',
-  `_claunes_prompt() { ${MARKER_PRINTF}; }`
+  ...STATUS_AND_PROMPT
 ].join('\n')
 
 const bashEnforce = [
@@ -109,7 +113,7 @@ const bashEnforce = [
   ...BASH_CODEX_ENFORCE,
   ...BASH_COPILOT_ENFORCE,
   '}',
-  `_claunes_prompt() { ${MARKER_PRINTF}; }`
+  ...STATUS_AND_PROMPT
 ].join('\n')
 
 export interface ShellInitOptions {
@@ -150,6 +154,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     ...(noHistory ? ZSH_NO_HISTORY : []),
     zshEnforce,
     'precmd_functions+=(_claunes_enforce _claunes_prompt)',
+    'precmd_functions=(_claunes_status ${precmd_functions:#_claunes_status})',
     '_claunes_enforce'
   ].join('\n')
   const zlogin = [
@@ -162,6 +167,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     '  precmd_functions=(${precmd_functions:#_claunes_enforce})',
     '  precmd_functions=(${precmd_functions:#_claunes_prompt})',
     '  precmd_functions+=(_claunes_enforce _claunes_prompt)',
+    '  precmd_functions=(_claunes_status ${precmd_functions:#_claunes_status})',
     '  _claunes_enforce',
     'fi'
   ].join('\n')
@@ -181,7 +187,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     '[ -n "$CLAUNES_COPILOT_NO_CLAUDE_DIR" ] && readonly CLAUNES_COPILOT_NO_CLAUDE_DIR',
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
-    'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',
+    'PROMPT_COMMAND="_claunes_status;${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',
     '_claunes_enforce'
   ].join('\n')
   return {

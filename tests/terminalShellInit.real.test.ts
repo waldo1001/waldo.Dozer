@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realSpawnPty } from '../src/main/terminal/ptyHost'
 import { PROMPT_MARKER } from '../src/main/terminal/output'
+import { RunCapture } from '../src/main/terminal/runCapture'
 import { createTerminalService, type TerminalService } from '../src/main/terminal/service'
 import { makeAccount, makeSummary } from './fakes/fakePty'
 
@@ -151,3 +152,66 @@ describe('a test copy writes no shell history (round 1)', () => {
   }, 30000)
 })
 
+
+// Slice 94a probes P-1 and P-2: the exit code reaches the status OSC, and one Run gives one end pair.
+const STATUS_OSC = /\x1b\]6973;claunes-status;(\d+)\x07/g
+const statuses = (buffer: string): number[] => [...buffer.matchAll(STATUS_OSC)].map((m) => Number(m[1]))
+
+describe('the status OSC carries the exit code (slice 94a, P-1 and P-2)', () => {
+  const hookRc: Record<'/bin/zsh' | '/bin/bash', Record<string, string>> = {
+    // A user hook that runs `true` before ours: it must not hide the status of the command (`_claunes_status` runs first).
+    // The hook prints the $? it sees: the user's own hooks (starship, liquidprompt) must still see the status of the command.
+    '/bin/zsh': { '.zshrc': '_user_hook() { echo "hookrc=$?"; }\nprecmd_functions+=(_user_hook)\n' },
+    '/bin/bash': { '.bash_profile': "PROMPT_COMMAND='echo \"hookrc=$?\"'\n" }
+  }
+
+  for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
+    it(`${shell}: false, true and (exit 7) print status 1, 0 and 7 just before the prompt marker (P-1)`, async () => {
+      const { service } = start(shell, hookRc[shell])
+      try {
+        await ready(service)
+        const seen: number[] = []
+        const hooks: number[] = []
+        for (const command of ['false', 'true', '(exit 7)']) {
+          const out = await runCommand(service, command)
+          const found = statuses(out)
+          expect(found.length).toBeGreaterThanOrEqual(1)
+          // the status OSC sits directly before the prompt marker
+          expect(out).toContain(`\x1b]6973;claunes-status;${found[found.length - 1]}\x07${'\x1b]6973;claunes-prompt\x07'}`)
+          seen.push(found[found.length - 1]!)
+          hooks.push(...[...out.matchAll(/hookrc=(\d+)/g)].map((m) => Number(m[1])))
+        }
+        expect(seen).toEqual([1, 0, 7])
+        // The user's own prompt hook sees the real exit status too (PIPESTATUS is still collapsed to one value for it).
+        expect(hooks.slice(-3)).toEqual([1, 0, 7])
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+
+    it(`${shell}: a two-line block through runBytes ${shell === '/bin/zsh' ? 'gives one end pair' : 'gives one end pair per line, and the capture ends at the first (decision 1113)'} (P-2)`, async () => {
+      const { service } = start(shell, hookRc[shell])
+      try {
+        await ready(service)
+        const before = (await service.attach('s1')).buffer
+        const out = await runCommand(service, 'echo one\necho two')
+        await sleep(800)
+        const after = (await service.attach('s1')).buffer.slice(before.length)
+        expect(out).toContain('one')
+        // zsh (bracketed paste): one end pair, so the capture sees the whole block. macOS /bin/bash 3.2 has no bracketed paste: the lines
+        // are typed, each gives its own end pair (2). Decision 1113: a Run ends at the FIRST pair, so the bash draft is the first line's.
+        expect(statuses(after)).toHaveLength(shell === '/bin/zsh' ? 1 : 2)
+        const capture = new RunCapture('echo one\necho two')
+        const code = capture.push(after)
+        expect(code).toBe(0)
+        const output = capture.result('s1', 'ended', code).output
+        expect(output).toContain('one')
+        // bash: the draft stops at the first pair, so the second line (echoed and run after it) is not in it; zsh has both lines before its one pair.
+        if (shell === '/bin/bash') expect(output).not.toContain('two')
+        else expect(output).toContain('two')
+      } finally {
+        service.endAll()
+      }
+    }, 60_000)
+  }
+})
