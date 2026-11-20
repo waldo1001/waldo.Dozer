@@ -3,8 +3,10 @@ import hljs from 'highlight.js/lib/common'
 import type { PathRef } from '../../../../shared/chatPaths'
 import type { FileEntry, FileListing, FilePreview, SessionId } from '../../../../shared/contracts'
 import { CodeCopyContext } from '../../chat/CodeCopyButton'
+import { DocLinkContext } from '../../chat/docLink'
 import { Markdown } from '../../chat/Markdown'
 import { api } from '../../lib/api'
+import { chain, homeLabel, isInsidePath, placeChatFolder, routeOpen } from './chatRoots'
 import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
 
 export interface FilesTabProps {
@@ -33,6 +35,8 @@ interface PreviewState {
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 const MAX_HIGHLIGHT_CHARS = 500_000
+const FLASH_MS = 2000
+const FOLDER_GONE = 'That folder no longer exists.'
 
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -51,13 +55,24 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
   const [preview, setPreview] = useState<PreviewState | null>(null)
   const [showSource, setShowSource] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  /** Slice 91b (P1, P4): folders outside the project that the chat named; they live as long as this component (decision 153). */
+  const [chatRoots, setChatRoots] = useState<readonly string[]>([])
+  const [home, setHome] = useState<string | null>(null)
+  const [folderError, setFolderError] = useState<string | null>(null)
+  const [flashPath, setFlashPath] = useState<string | null>(null)
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
   const previewRef = useRef(preview)
   previewRef.current = preview
   const activeRef = useRef(active)
   activeRef.current = active
+  const chatRootsRef = useRef(chatRoots)
+  chatRootsRef.current = chatRoots
   const mounted = useRef(true)
+  const targetToken = useRef(0)
+  const pendingFlash = useRef<string | null>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
   const tokens = useRef(0)
   const handledSeq = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -116,7 +131,7 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
   /** The root, every expanded folder and the open preview, once (P22: on return, a turn result, Refresh). */
   const refresh = useCallback((): void => {
     loadDir(projectPath)
-    for (const dir of expandedRef.current) loadDir(dir)
+    for (const dir of new Set([...chatRootsRef.current, ...expandedRef.current])) loadDir(dir)
     const current = previewRef.current
     if (current) readPreview(current, true)
   }, [loadDir, projectPath, readPreview])
@@ -143,22 +158,82 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
   }, [sessionId, readPreview])
 
   useEffect(() => {
+    void api.panel
+      .environment(sessionId)
+      .then((env) => mounted.current && setHome(env.home ?? null))
+      .catch(() => undefined)
+  }, [sessionId])
+
+  useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
+      if (flashTimer.current) clearTimeout(flashTimer.current)
       void api.files.watch(sessionId, null).catch(() => undefined)
     }
   }, [sessionId])
 
+  const expandAndLoad = useCallback(
+    (dirs: readonly string[]): void => {
+      if (dirs.length === 0) return
+      setExpanded((current) => new Set([...current, ...dirs]))
+      for (const dir of dirs) loadDir(dir)
+    },
+    [loadDir]
+  )
+
+  /** B4: a path from the chat. A folder expands in the project tree or becomes a "From the chat" root; anything else previews as before. */
+  const openTarget = useCallback(
+    (ref: PathRef): void => {
+      const token = ++targetToken.current
+      setFolderError(null)
+      void api.files
+        .read(sessionId, ref.path)
+        .then(
+          (data) => routeOpen(data, ref.path),
+          (e: unknown) => routeOpen(e instanceof Error ? e : new Error(String(e)), ref.path)
+        )
+        .then((route) => {
+          if (!mounted.current || token !== targetToken.current) return
+          if (route.kind === 'preview') return openPreview(ref.path, ref.line)
+          closePreview()
+          if (!route.outside) {
+            if (route.missing) return setFolderError(FOLDER_GONE)
+            pendingFlash.current = route.path
+            return expandAndLoad(chain(projectPath, route.path).slice(1))
+          }
+          const placed = placeChatFolder(chatRootsRef.current, route.path)
+          setChatRoots(placed.roots)
+          pendingFlash.current = route.path
+          expandAndLoad(route.missing ? [placed.root] : chain(placed.root, placed.expandTo))
+        })
+    },
+    [sessionId, projectPath, openPreview, closePreview, expandAndLoad]
+  )
+
   useEffect(() => {
     if (!target || !active || target.seq === handledSeq.current) return
     handledSeq.current = target.seq
-    openPreview(target.ref.path, target.ref.line)
+    openTarget(target.ref)
     onTargetHandled?.()
-  }, [target, active, openPreview, onTargetHandled])
+  }, [target, active, openTarget, onTargetHandled])
+
+  // A folder click: scroll the row of the clicked folder into view and flash it, once its row exists (the listings arrive after the click).
+  useLayoutEffect(() => {
+    const path = pendingFlash.current
+    if (path === null || preview) return
+    const row = [...(treeRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? [])].find((el) => el.getAttribute('data-path') === path)
+    if (!row) return
+    pendingFlash.current = null
+    row.scrollIntoView({ block: 'center' })
+    setFlashPath(path)
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setFlashPath(null), FLASH_MS)
+  })
 
   const text = preview?.data?.kind === 'text' ? preview.data : null
   const html = useMemo(() => (text ? linesHtml(text.text, text.language) : ''), [text?.text, text?.language])
+  const docLink = useMemo(() => (text ? { fileDir: text.path.replace(/\/[^/]*$/, '') || '/', open: openTarget } : null), [text?.path, openTarget])
 
   // :line from a chat path: scroll to it once per open.
   useLayoutEffect(() => {
@@ -200,10 +275,15 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
     void run().catch((e) => setActionError(message(e)))
   }
 
-  const renderDir = (dir: string, depth: number): React.ReactNode => {
+  const removeRoot = (root: string): void => {
+    setChatRoots((current) => current.filter((r) => r !== root))
+    setExpanded((current) => new Set([...current].filter((dir) => !isInsidePath(dir, root))))
+  }
+
+  const renderDir = (dir: string, depth: number, rootListing = false): React.ReactNode => {
     const listing = listings[dir]
     if (!listing) return <div className="fp-note">Loading…</div>
-    if ('error' in listing) return <div className="fp-note fp-error">{listing.error}</div>
+    if ('error' in listing) return <div className="fp-note fp-error">{rootListing && listing.error === 'Folder not found' ? FOLDER_GONE : listing.error}</div>
     if (listing.entries.length === 0) return <div className="fp-note">Empty folder</div>
     return (
       <>
@@ -212,7 +292,8 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
           return (
             <div key={entry.path}>
               <button
-                className={`fp-row${entry.locked ? ' locked' : ''}`}
+                className={`fp-row${entry.locked ? ' locked' : ''}${flashPath === entry.path ? ' fp-flash' : ''}`}
+                data-path={entry.path}
                 style={{ paddingLeft: 8 + Math.min(depth, 8) * 12 }}
                 disabled={entry.locked}
                 title={entry.locked ? 'Locked: this location is never shown' : entry.path}
@@ -272,9 +353,11 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
           {text && text.truncated && <div className="fp-banner">Truncated; open externally to see it all</div>}
           {text && isMarkdownPath(text.path) && !showSource && (
             <div className="fp-md">
-              <CodeCopyContext.Provider value={false}>
-                <Markdown text={text.text} />
-              </CodeCopyContext.Provider>
+              <DocLinkContext.Provider value={docLink}>
+                <CodeCopyContext.Provider value={false}>
+                  <Markdown text={text.text} />
+                </CodeCopyContext.Provider>
+              </DocLinkContext.Provider>
             </div>
           )}
           {text && (!isMarkdownPath(text.path) || showSource) && (
@@ -302,11 +385,49 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
         <span className="fp-path" title={projectPath}>
           {projectPath.split('/').filter(Boolean).pop() ?? projectPath}
         </span>
-        <button className="po-button" onClick={refresh}>
+        <button
+          className="po-button"
+          onClick={() => {
+            setFolderError(null)
+            setActionError(null)
+            refresh()
+          }}
+        >
           Refresh
         </button>
       </div>
-      <div className="fp-scroll">{root || active ? renderDir(projectPath, 0) : null}</div>
+      {actionError && <div className="fp-note fp-error">{actionError}</div>}
+      <div className="fp-scroll" ref={treeRef}>
+        {folderError && <div className="fp-note fp-error">{folderError}</div>}
+        {root || active ? renderDir(projectPath, 0) : null}
+        {chatRoots.length > 0 && (
+          <>
+            <div className="fp-section">From the chat</div>
+            {chatRoots.map((path) => {
+              const open = expanded.has(path)
+              return (
+                <div key={path}>
+                  <div className={`fp-row fp-root${flashPath === path ? ' fp-flash' : ''}`} data-path={path} style={{ paddingLeft: 8 }}>
+                    <button className="fp-root-main" title={path} aria-expanded={open} onClick={() => toggleDir(path)}>
+                      <span className="fp-caret" aria-hidden="true">
+                        {open ? '▾' : '▸'}
+                      </span>
+                      <span className="fp-name">{homeLabel(path, home)}</span>
+                    </button>
+                    <button className="po-button" onClick={() => act(() => api.files.reveal(sessionId, path))}>
+                      Reveal
+                    </button>
+                    <button className="po-button" aria-label="Remove from the list" title="Remove from the list" onClick={() => removeRoot(path)}>
+                      ×
+                    </button>
+                  </div>
+                  {open && renderDir(path, 1, true)}
+                </div>
+              )
+            })}
+          </>
+        )}
+      </div>
     </div>
   )
 }
