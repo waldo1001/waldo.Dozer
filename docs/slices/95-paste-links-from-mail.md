@@ -74,7 +74,7 @@ descendants with every run of whitespace (including U+00A0) collapsed to one spa
 starts at 0. For each link in order:
 1. `url = webUrl(link.href)` (B6); `null`: skip, cursor unchanged.
 2. Find `link.text` in `plain` at or after the cursor, where each whitespace run in the text matches `\s+` in `plain` and the rest
-   matches literally (case-sensitive). Not found: skip, cursor unchanged.
+   matches literally (case-sensitive). Not found: skip, cursor unchanged. Whole words only (P13, decision 1112): a link text that starts with a letter or digit is not matched right after a letter or digit, and one that ends with a letter or digit not right before one (Unicode letters and digits); a rejected match keeps searching further on, cursor unchanged.
 3. Found at `[start, end)`: if `urlVisible(plain.slice(start, end), url)` (B7) or the URL already follows (after `end`, skip at most
    3 characters from ` `, `\t`, `<`, `(`, `[`, `:`, then `plain.slice(...)` starts with `url` or with `link.href`): cursor = `end`, no change.
 4. Otherwise replace `[start, end)` with `[` + escaped matched slice + `](` + encoded url + `)`; the cursor moves past the inserted link.
@@ -163,6 +163,7 @@ Asked of waldo, 2026-11-20, released as decisions 1100-1111:
 - P10 (decision 1109) No notice after a converted paste.
 - P11 (decision 1110) Above 1,000,000 characters of `text/html` the paste stays plain.
 - P12 (decision 1111) Cmd+Shift+V inserts text only: no files, nothing when the clipboard has no text.
+- P13 (decision 1112, waldo 2026-11-20) Whole words only: a link text that starts or ends with a letter or digit does not match inside a longer word (`here` does not link the end of `There`); a rejected match keeps searching further on.
 
 ## Tests (Red first)
 
@@ -182,6 +183,11 @@ All in `tests/chatPasteLinks.test.ts`, `environment: 'node'`, `CopyNode` trees b
 12. `pasteWithLinks('', '<a>', () => [{ text: 'a', href: 'https://a.be' }])` is `null`.
 13. `insertLinks`: a link whose text is not in `plain` is skipped and the next link is still found after the previous cursor.
 14. `insertLinks`: a link text that occurs before the cursor is not matched there (the second `here` row of the table proves it).
+15. `insertLinks('Click there or here', [here])` gives `Click there or [here](https://h.be)` (no match inside `there`, the search goes on).
+16. `insertLinks('There is a new version, download it here.', [here])` gives `There is a new version, download it [here](https://h.be).`
+17. `insertLinks('Use heresy or here', [here])` gives `Use heresy or [here](https://h.be)`; `insertLinks('heresy', [here])` stays `heresy`.
+18. `insertLinks('caf\u00e9here and 2here and here', [here])` links only the last `here` (accented letters and digits count as word characters).
+19. `insertLinks('see(v2)x', [(v2)])` gives `see[(v2)](https://v.be)x`; `insertLinks('abc[v2] notes', ['[v2] notes'])` still matches (text starting or ending with punctuation, no boundary check on that side).
 
 Mutation: in `insertLinks`, start every search at 0 instead of at the cursor. Test 9 (row `Click here and here.`) must fail.
 
