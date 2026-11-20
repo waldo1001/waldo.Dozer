@@ -1435,3 +1435,25 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1037 | Path check (slice 89, P6) | Main acts only on a path equal to a listed space (`spacesService().list()`), else `Not a space: the path is not in the Spaces list`. | A compromised renderer cannot open or reveal any folder. | waldo, 2026-11-20 |
 | 1038 | IPC and parts (slice 89, P7) | `files.revealSpace(path)`, `files.openSpaceInVsCode(path)`; one part. | All Finder and VS Code launches in one group; a small change. | waldo, 2026-11-20 |
 | 1039 | Details proposed by the spec session, accepted with the release (slice 89, P8) | Directory check after the guard; a click while pending is ignored; the label stays while pending. | Small details inside waldo's answers. | waldo, 2026-11-20 |
+
+## Remove and trash hidden spaces (slice 90; waldo, 2026-11-20)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1040 | What delete means (slice 90, P1) | Two actions on a hidden space. Remove forgets the space (`projects.removed_at`) and changes nothing on disk. Trash moves the project folder and its chat history to the macOS Trash. | Cleaning the list and cleaning the disk are different wishes. | waldo, 2026-11-20 |
+| 1041 | Where (slice 90, P2) | Only on the rows under Hidden spaces; the space menu is unchanged. | Hide first, then delete: two steps make an accident unlikely. | waldo, 2026-11-20 |
+| 1042 | Confirmation (slice 90, P3) | Inline in the row, no modal. | As for custom themes (519); quick for several spaces in a row. | waldo, 2026-11-20 |
+| 1043 | Live session (slice 90, P4) | Remove and Trash are disabled while a session is open: `Mark its open sessions Done first`. | A running session never loses its space or its folder. | waldo, 2026-11-20 |
+| 1044 | Which history is trashed (slice 90, P5; refines 30) | The Claunes archive copies only. Account config dirs, `~/.claude`, `~/.codex` and `~/.copilot` are never touched (62, 63, 69 unchanged). Decision 30's "keep forever, never auto-delete" stays; a Trash by the user is the one way an archive copy leaves the archive, and the one exception to "archive code only copies". | Real cleanup without writing into a config dir. | waldo, 2026-11-20 |
+| 1045 | Database (slice 90, P6) | Trashed sessions get `sessions.trashed_at` and disappear from the sidebar, the Archive, search and Cmd+K; no row is deleted. | No hard deletes; restored files are not imported again as new history. | waldo, 2026-11-20 |
+| 1046 | Git (slice 90, P7) | The confirm shows a warning line (`3 uncommitted changes, 2 commits not pushed`, `Could not check git.`); Trash stays possible. | Throwaway spikes are never pushed; the Trash is recoverable. | waldo, 2026-11-20 |
+| 1047 | Labels (slice 90, P8) | `Unhide` · `Remove` · `Trash`; `Show` is renamed to `Unhide`. | waldo's wording. | waldo, 2026-11-20 |
+| 1048 | Remove, the way back (slice 90, P9; refines 77) | Only a session started from Claunes in that folder shows a removed space again; outside history never does. | A removed space never pops up by itself. | waldo, 2026-11-20 |
+| 1049 | Trash scope (slice 90, P10) | Every session of the folder and of any folder inside it, since those folders go to the Trash too. | No history left pointing at a folder that is gone. | waldo, 2026-11-20 |
+| 1050 | Schedules (slice 90, P11) | A not-deleted schedule in the folder disables Trash: `A schedule runs here: delete it first`. | No schedule fires in a folder that is gone. | waldo, 2026-11-20 |
+| 1051 | In the Trash (slice 90, P12) | The history arrives as one folder `<name> chat history <YYYY-MM-DD HHmm>`, beside the project folder. | Two items, easy to put back or empty. | waldo, 2026-11-20 |
+| 1052 | Failure (slice 90, P13) | The folder goes first; when that fails nothing changes. History files that cannot be moved are reported (`n history files could not be moved`) and the sessions are flagged anyway. | Never a space whose history is gone while the folder stayed. | waldo, 2026-11-20 |
+| 1053 | Folder already gone (slice 90, P14) | Trash stays available and moves the history only. | Old spikes were often deleted in Finder already. | waldo, 2026-11-20 |
+| 1054 | Opening a trashed session (slice 90, P15) | `This session was moved to the Trash on <date>.` | Tells trashed from broken. | waldo, 2026-11-20 |
+| 1055 | Details accepted (slice 90, P16) | The confirm and tooltip texts; Trash refuses `/`, the home folder, the chat folder and anything that is or holds `CLAUNES_HOME`, `~/.claude`, `~/.codex`, `~/.copilot`, `~/.clauth` or the running app; a trashed space is also removed; the indexer skips trashed sessions; the manifest keeps its entries. | Texts and safe defaults inside waldo's answers. | waldo, 2026-11-20 |
+| 1056 | Details found while writing, accepted (slice 90, P17) | Main refuses a space that is not hidden (`Hide the space first`); `Nothing to move to the Trash`; staging in `<CLAUNES_HOME>/trash-staging` with rename-back; the git commands of B6; `CLAUNES_TRASH_DIR` only in a test copy; parts 90a then 90b, never beside 89. | Small details the spec needs. | waldo, 2026-11-20 |

@@ -95,6 +95,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | done | [87 Bump PR polish](87-bump-pr-polish.md) | 86; released (decisions 988-992) | 87: edits `scripts/bump-agents.mjs`, `.github/workflows/agents-bump.yml` and their tests; see the spec's frontmatter |
 | queued | [88 Scheduled prompts](88-scheduled-prompts.md) | 62; released (decisions 993-1027); M1 by waldo after 88c | 88a, 88b, 88c in order: `src/main/schedules/**`, migration 13, `src/main/ipc/schedules.ts`, `src/renderer/src/schedules/**`; see the spec's frontmatter for one-concern edits |
 | queued | [89 Reveal and VS Code in the space menu](89-space-menu-reveal-vscode.md) | 47, 54; released (decisions 1032-1039) | `src/main/files/spaceFolder.ts`, `src/renderer/src/spaces/FolderActionItem.tsx`, `tests/{spaceFolderActions,spacesFolderActionItem}.test.ts`; see the spec's frontmatter for one-concern edits |
+| queued | [90 Remove and trash hidden spaces](90-remove-and-trash-spaces.md) | 30, 57, 88; released (decisions 1040-1056); never in parallel with 89 | 90a main (`src/main/spaces/{deleteSpace,deleteGuard,gitCheck}.ts`, migration 14), then 90b renderer (`src/renderer/src/spaces/{HiddenSpaceRow.tsx,deleteModel.ts}`); see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
