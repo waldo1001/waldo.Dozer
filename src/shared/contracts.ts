@@ -240,7 +240,23 @@ export interface SessionSummary {
   runNews?: boolean | null
   /** Slice 88a (add-only): a scheduled run only: the one-line summary `report_run` gave. */
   runSummary?: string | null
+  /** Slice 90 (add-only): set when the session's space was moved to the Trash; such a session is in no list, search or index. Read only; an upsert never writes it. */
+  trashedAt?: IsoDate
 }
+
+// ---- remove and trash hidden spaces (slice 90) ---------------------------------------------------------------------
+
+/** Slice 90 (B5): what a hidden row may do. `removeBlock` and `trashBlock` are the tooltip text of a disabled button, or null. */
+export interface SpaceDeleteState {
+  /** Sessions of the folder and of any folder inside it (scheduled runs included). */
+  sessions: number
+  folderExists: boolean
+  removeBlock: string | null
+  trashBlock: string | null
+}
+
+/** Slice 90 (B6): the git facts shown in the Trash confirm. `none`: not a repo. */
+export type SpaceGitCheck = { kind: 'none' } | { kind: 'ok'; changes: number; unpushed: number } | { kind: 'failed' }
 
 // ---- scheduled prompts (slice 88) ----------------------------------------------------------------------------------
 
@@ -755,6 +771,16 @@ export interface ClaunesApi {
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>
     unhideSpace(path: string): Promise<void>
+    /** Slice 90 (B5): per hidden space (keyed by path) what Remove and Trash may do. */
+    spaceDeleteStates(): Promise<Record<string, SpaceDeleteState>>
+    /** Slice 90 (B6): uncommitted changes and commits not on any remote of the folder; never throws. */
+    spaceGitCheck(path: string): Promise<SpaceGitCheck>
+    /** Slice 90 (B7): takes a hidden space out of Claunes. Nothing on disk changes. Rejects with the reason when it may not. */
+    removeSpace(path: string): Promise<void>
+    /** Slice 90 (B8): moves the folder and the archive copies of its sessions to the macOS Trash and hides those sessions everywhere. */
+    trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
+    /** Slice 90 (B9): when the session was moved to the Trash, or null. */
+    trashedAt(sessionId: SessionId): Promise<IsoDate | null>
     /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
     /** Decision 90: what a handover of `id` would copy and where it could go. Writes nothing. */

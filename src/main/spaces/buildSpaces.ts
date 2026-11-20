@@ -13,6 +13,8 @@ export interface SpaceProject {
   hiddenAt: IsoDate | null
   /** Decision 88. */
   defaultProfileId: string | null
+  /** Slice 90: a removed space is never listed, whatever kept it. */
+  removedAt: IsoDate | null
 }
 
 function folderName(path: string): string {
@@ -116,6 +118,7 @@ export function buildSpaces(
   const spaces: Space[] = []
   for (const path of kept) {
     const project = projectByPath.get(path)
+    if (project?.removedAt != null) continue // slice 90 (B3)
     const worktreePaths = (rolled.get(path) ?? []).sort((a, b) => a.localeCompare(b))
     const own = byPath.get(path) ?? []
     const ordered = [...own, ...worktreePaths.flatMap((w) => byPath.get(w) ?? [])].sort(newestFirst)

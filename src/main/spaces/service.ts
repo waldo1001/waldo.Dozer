@@ -22,7 +22,7 @@ export interface SpacesDeps {
   now?: () => Date
 }
 
-function assertFolder(path: unknown): string {
+export function assertFolder(path: unknown): string {
   if (typeof path !== 'string' || path.length === 0 || path.length > 4000 || !isAbsolute(path)) throw new Error('The space path must be an absolute folder path')
   return path
 }
