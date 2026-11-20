@@ -21,6 +21,7 @@ import { TasksSection } from '../panel/overview/Tasks'
 import type { PanelTab } from '../panel/panelState'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
+import { RUN_READY_NOTICE } from '../terminal/runOutputDraft'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
 import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
@@ -89,6 +90,15 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     })
     return off
   }, [id])
+
+  // Slice 94b, B5: the output of a Run in this session is in the composer; nothing is shown while the command runs.
+  useEffect(
+    () =>
+      api.on('terminal:runOutput', ({ sessionId }) => {
+        if (sessionId === id) setTerminalNotice(RUN_READY_NOTICE)
+      }),
+    [id]
+  )
 
   // Behaviour 2: opening marks read. What is on screen is reported by the workspace (slice 21b, B9), not by each view.
   useEffect(() => {

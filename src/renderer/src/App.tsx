@@ -1,5 +1,8 @@
+import { useEffect } from 'react'
 import { ArchiveBrowser } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
+import { draftStore } from './chat/drafts'
+import { api } from './lib/api'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, TreeSlot } from './overview/Slots'
 import { HistoryRoute } from './spaces/HistoryRoute'
@@ -15,6 +18,7 @@ import { SettingsScreen } from './shell/SettingsScreen'
 import { ShellProvider, useShell } from './shell/ShellProvider'
 import { WorkspaceProvider } from './workspace/WorkspaceProvider'
 import { WorkspaceRoute } from './workspace/WorkspaceRoute'
+import { installRunOutputDrafts } from './terminal/runOutputDraft'
 
 function Detail(): React.JSX.Element {
   const { state } = useShell()
@@ -43,6 +47,8 @@ function Detail(): React.JSX.Element {
  * shows a session through the route `{ kind: 'session' }`.
  */
 export function App(): React.JSX.Element {
+  // Slice 94b: a Run click's output becomes a composer draft, whichever session is on screen.
+  useEffect(() => installRunOutputDrafts(api, draftStore), [])
   return (
     <ShellProvider>
       <OverviewProvider>
