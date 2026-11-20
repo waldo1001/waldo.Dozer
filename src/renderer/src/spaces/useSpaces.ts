@@ -12,6 +12,9 @@ export function useSpaces(): {
   refresh(): void
   hide(path: string): Promise<void>
   unhide(path: string): Promise<void>
+  /** Slice 90: Remove and Trash of a hidden space; both reload the spaces after main answered. */
+  remove(path: string): Promise<void>
+  trash(path: string): Promise<{ failedHistoryFiles: number }>
   setDefaultProfile(path: string, profileId: string | null): Promise<void>
 } {
   const [spaces, setSpaces] = useState<Space[]>([])
@@ -69,6 +72,16 @@ export function useSpaces(): {
     load()
   }, [load])
 
+  const remove = useCallback(async (path: string) => {
+    await api.sessions.removeSpace(path)
+    load()
+  }, [load])
+  const trash = useCallback(async (path: string) => {
+    const result = await api.sessions.trashSpace(path)
+    load()
+    return result
+  }, [load])
+
   const setDefaultProfile = useCallback(async (path: string, profileId: string | null) => {
     try {
       await api.sessions.setSpaceDefaultProfile(path, profileId)
@@ -78,5 +91,5 @@ export function useSpaces(): {
     load()
   }, [load])
 
-  return { spaces, loaded, refresh: load, hide, unhide, setDefaultProfile }
+  return { spaces, loaded, refresh: load, hide, unhide, remove, trash, setDefaultProfile }
 }

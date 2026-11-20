@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Profile, SessionSummary, Space } from '../../../shared/contracts'
+import type { Profile, SessionSummary, Space, SpaceDeleteState } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
@@ -9,8 +9,10 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
+import { failedFilesNote } from './deleteModel'
 import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
+import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
@@ -139,13 +141,17 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, profiles, accounts } = useOverview()
+  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
   const { state, filterSessions, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   const [auto, setAuto] = useState<AutoExpandState>({ expanded: new Set(), lastAuto: null })
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // Slice 90: what Remove and Trash may do per hidden space, the one row that is in a confirm, and the note after a Trash that left files behind.
+  const [deleteStates, setDeleteStates] = useState<Record<string, SpaceDeleteState> | null>(null)
+  const [confirmFor, setConfirmFor] = useState<string | null>(null)
+  const [failedFiles, setFailedFiles] = useState(0)
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
@@ -160,6 +166,24 @@ export function SpacesSection(): React.JSX.Element {
 
   // Decision 103: a selected Done session expands its space once; the same id never overrules a later collapse.
   useEffect(() => setAuto((s) => autoExpand(s, spaces, activeId)), [activeId, spaces])
+
+  // B10: loaded when the Hidden group opens and again after every spaces refresh while it is open.
+  useEffect(() => {
+    if (!showHidden) {
+      setDeleteStates(null)
+      setConfirmFor(null)
+      setFailedFiles(0)
+      return
+    }
+    let live = true
+    api.sessions.spaceDeleteStates().then(
+      (states) => live && setDeleteStates(states),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [showHidden, spaces])
 
   useEffect(() => {
     if (menuFor === null) return
@@ -223,17 +247,21 @@ export function SpacesSection(): React.JSX.Element {
                 </span>
                 Hidden spaces ({hidden.length})
               </button>
+              {showHidden && failedFilesNote(failedFiles) !== null && <p className="sp-warning sp-note">{failedFilesNote(failedFiles)}</p>}
               {showHidden &&
                 hidden.map((space) => (
-                  <div key={space.path} className="sp-head hidden-row" title={space.path}>
-                    <div className="sp-name">
-                      <span className="sp-title">{space.name}</span>
-                      {dupes.has(space.name) && <span className="sp-hint">{pathHint(space.path)}</span>}
-                    </div>
-                    <button className="sp-act text" onClick={() => void unhideSpace(space.path)}>
-                      Show
-                    </button>
-                  </div>
+                  <HiddenSpaceRow
+                    key={space.path}
+                    space={space}
+                    hint={dupes.has(space.name) ? pathHint(space.path) : null}
+                    state={deleteStates?.[space.path] ?? null}
+                    openPath={confirmFor}
+                    onOpen={setConfirmFor}
+                    onUnhide={() => void unhideSpace(space.path)}
+                    onRemove={() => removeSpace(space.path)}
+                    onTrash={() => trashSpace(space.path)}
+                    onTrashed={(failed) => setFailedFiles((n) => n + failed)}
+                  />
                 ))}
             </div>
           )}

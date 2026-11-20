@@ -288,3 +288,14 @@
 .sp-head-link:hover {
   text-decoration: underline;
 }
+
+/* Slice 90: the Remove and Trash confirms inline in a Hidden row */
+.sp-head.hidden-row.sp-confirm { flex-wrap: wrap; align-items: flex-start; gap: 4px 6px; padding: 4px 8px; }
+.sp-confirm-text { flex: 1 1 100%; font-size: 12px; color: var(--text); white-space: normal; overflow-wrap: anywhere; }
+.sp-confirm-buttons { display: flex; gap: 4px; }
+.sp-head.sp-confirm .sp-act.text { opacity: 1; }
+.sp-act.text:disabled { opacity: 0.4; cursor: default; }
+.sp-act.text:disabled:hover { background: transparent; color: var(--muted); }
+.sp-warning { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--warn); white-space: normal; }
+.sp-note { padding: 2px 8px; }
+.sp-error { flex: 1 1 100%; font-size: 12px; color: var(--failed); white-space: normal; overflow-wrap: anywhere; }

@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { ReopenButton } from '../schedules/ReopenButton'
 import { useShell } from '../shell/ShellProvider'
+import { trashedMessage, useTrashedAt } from './useTrashedAt'
 
 /** The hit the archive would give for a session whose index row is missing (the session itself is all we know). */
 function hitFromSummary(s: SessionSummary): ArchiveHit {
@@ -47,10 +48,14 @@ export function HistoryRoute({ sessionId }: { sessionId: string }): React.JSX.El
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
-  if (!summary && !hit) {
+  const missing = !summary && !hit
+  const trashedAt = useTrashedAt(sessionId, missing)
+  if (missing) {
+    // B11.3: main is asked first; nothing is shown while it answers.
+    if (trashedAt === undefined) return <></>
     return (
       <div className="ov-empty">
-        <p className="muted">This session is not in the list.</p>
+        <p className="muted">{trashedMessage(trashedAt)}</p>
         <button className="ov-button" onClick={() => select({ kind: 'home' })}>
           Back
         </button>

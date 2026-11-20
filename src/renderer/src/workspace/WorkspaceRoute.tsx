@@ -6,6 +6,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { SessionView } from '../overview/SessionView'
 import { useShell } from '../shell/ShellProvider'
 import type { Route } from '../shell/store'
+import { trashedMessage, useTrashedAt } from '../spaces/useTrashedAt'
 import { routeTarget } from './layout'
 import { SpaceWorkspace } from './SpaceWorkspace'
 import { useWorkspace } from './WorkspaceProvider'
@@ -40,14 +41,17 @@ export function WorkspaceRoute({ route }: { route: Route }): React.JSX.Element {
   const { select } = useShell()
   const { visible } = useWorkspace()
   const target = routeTarget(route, summaries, visible)
+  const trashedAt = useTrashedAt(String((route as Record<string, unknown>)['sessionId']), target.kind === 'missing')
   if (target.kind === 'workspace') return <SpaceWorkspace key={target.path} path={target.path} focusSessionId={target.focus} />
   if (target.kind === 'single') {
     const summary = summaries.find((s) => s.id === target.sessionId)
     return summary ? <SingleSession key={summary.id} summary={summary} /> : <></>
   }
+  // B11.3: a trashed session says so; nothing is shown while main is asked.
+  if (trashedAt === undefined) return <></>
   return (
     <div className="ov-empty">
-      <p className="muted">This session is not in the list.</p>
+      <p className="muted">{trashedMessage(trashedAt)}</p>
       <button className="ov-button" onClick={() => select({ kind: 'home' })}>
         Back
       </button>

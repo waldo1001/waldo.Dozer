@@ -5,6 +5,7 @@ import { loginAccountsOf } from '../accounts/labels'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
 import { useShell } from '../shell/ShellProvider'
+import { droppedByTrash } from '../spaces/deleteModel'
 import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
 import { startableProfiles } from './profileFilters'
@@ -32,6 +33,10 @@ export interface OverviewValue {
   spacesLoaded: boolean
   hideSpace(path: string): Promise<void>
   unhideSpace(path: string): Promise<void>
+  /** Slice 90: takes a hidden space out of Claunes (nothing on disk changes). Rejects with main's reason. */
+  removeSpace(path: string): Promise<void>
+  /** Slice 90: moves a hidden space and its history to the Trash; its sessions leave the list at once. */
+  trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
   /** Decision 88: pins a profile as the space's default (null clears it). */
   setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
   /** Slice 45b (B11): `<CLAUNES_HOME>/chat-cwd` (real path), asked of main once; '' when that failed. `isChatPath` is the only test for "is a chat". */
@@ -72,7 +77,14 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const [fakeSdk, setFakeSdk] = useState(false)
   // Slice 45b (B11): null until main answered; the children wait for it, so no view shows a chat as a session.
   const [chatFolder, setChatFolder] = useState<string | null>(null)
-  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
+  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, remove: removeSpaceOnly, trash: trashSpaceOnly, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
+
+  const removeSpace = removeSpaceOnly
+  const trashSpace = useCallback(async (path: string) => {
+    const result = await trashSpaceOnly(path)
+    setSummaries((current) => droppedByTrash(current, path))
+    return result
+  }, [trashSpaceOnly])
 
   const selectSession = useCallback((sessionId: SessionId) => {
     select({ kind: 'session', sessionId })
@@ -162,8 +174,8 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, setSpaceDefaultProfile, chatFolder, openNewChat, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, chatFolder, openNewChat, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
