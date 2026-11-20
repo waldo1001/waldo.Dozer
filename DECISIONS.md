@@ -1422,3 +1422,16 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1029 | Run history under a schedule (amends 1003, slice 88 P11) | Each schedule in the Scheduled section gets a collapsed "Done (n)" group of its closed runs, like a space's (decision 78): newest end first, at most 50 (a note says older runs are in the Archive), collapsed by default and not remembered, open by itself while one of its runs is selected; a click opens the run read-only, where Reopen works (decision 1024). | waldo wanted the run history under the schedule, as under each space. | waldo, 2026-11-18 |
 | 1030 | Copy a link to a scheduled run | A right-click on a run, open or closed, in the Scheduled section or in the schedule screen's run list opens the session menu with "Copy link to session" (slice 48b). | waldo asked for it on first use. | waldo, 2026-11-18 |
 | 1031 | Fold a schedule like a space (amends 1029) | No "Done (n)" toggle. A caret left of the schedule's name expands or collapses its closed runs; collapsed shows the open runs only, expanded adds the closed runs below them, newest first. Collapsed by default, not remembered; a schedule without closed runs has a disabled caret. A click on the name opens the schedule screen. | waldo: "Just remove Done. Let me collapse/expand by clicking left from the schedule." | waldo, 2026-11-18 |
+
+## Reveal and VS Code in the space menu (slice 89; waldo, 2026-11-20)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1032 | Order (slice 89, P1) | Space menu: `Copy path`, `Reveal in Finder`, `Open in VS Code`, `Default profile ▸`, `Hide space`. | The folder actions together on top, Hide last. | waldo, 2026-11-20 |
+| 1033 | Labels (slice 89, P2) | `Reveal in Finder` and `Open in VS Code`. | Same wording as the Codex picture menu and the diff window. | waldo, 2026-11-20 |
+| 1034 | Reveal (slice 89, P3) | `shell.showItemInFolder(space path)`: Finder shows the parent with the space folder selected. | As the Overview tab's Reveal; the macOS meaning. | waldo, 2026-11-20 |
+| 1035 | Errors (slice 89, P4) | The item's label turns into main's text (`That folder no longer exists`, `VS Code is not installed.`, `VS Code could not be opened.`) and the menu stays; success closes the menu at once. | No new UI; as `Could not copy`. | waldo, 2026-11-20 |
+| 1036 | Scope (slice 89, P5; amends 471) | The menu of a visible space only; hidden-space rows, session rows, tabs and Chats get nothing. Replaces the clause "no Reveal or VS Code in the space menu" of 471. | What was asked. | waldo, 2026-11-20 |
+| 1037 | Path check (slice 89, P6) | Main acts only on a path equal to a listed space (`spacesService().list()`), else `Not a space: the path is not in the Spaces list`. | A compromised renderer cannot open or reveal any folder. | waldo, 2026-11-20 |
+| 1038 | IPC and parts (slice 89, P7) | `files.revealSpace(path)`, `files.openSpaceInVsCode(path)`; one part. | All Finder and VS Code launches in one group; a small change. | waldo, 2026-11-20 |
+| 1039 | Details proposed by the spec session, accepted with the release (slice 89, P8) | Directory check after the guard; a click while pending is ignored; the label stays while pending. | Small details inside waldo's answers. | waldo, 2026-11-20 |
