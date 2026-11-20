@@ -439,6 +439,14 @@ link, `[text](url)`. Outlook Safe Links are unwrapped to the real address, `mail
 its address is left alone, a text is matched as a whole word only (`here` never links the end of `There`), and inside a fenced code block the paste stays plain. Cmd+Z removes the paste in one step. Cmd+Shift+V pastes the plain text
 without the addresses. Try it: copy a mail with a link, Cmd+V in a chat, then Cmd+Shift+V.
 
+## Run output to the composer (slice 94, decisions 1089-1099, 1113)
+
+After a click on Run on a shell block, the command's output is captured in main (the shell prints an exit-code OSC before its prompt marker). When the command
+ends, after 2 minutes, or when the shell goes away, the session's composer gets a draft: the command, `Exit code: N` (or a line saying it was still running or the
+shell ended), and the last 20,000 characters of output. A composer that already holds text gets the draft after a blank line. Nothing is sent and nothing is persisted;
+the terminal notice says `Output of the run is in the composer.`. Claude, Codex and Copilot sessions alike. Marking the session done drops a pending capture. Try it:
+`CLAUNES_FAKE_SDK=1` test copy, send "script", click Run on the first block, look at the composer.
+
 ## One instance per data dir (slice 18b, decision 84)
 
 The main process takes `app.requestSingleInstanceLock()` before it opens the database or touches the run files. A second launch
