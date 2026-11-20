@@ -1494,3 +1494,19 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1086 | Usage card busy (slice 93, P11) | The refresh icon spins while busy (no spin under reduced motion), the button is disabled, tooltip `Refreshing…`. | Busy stays visible without the word. | waldo, 2026-11-20 |
 | 1087 | Icon tooltips (slice 93, P12) | Back `Back`; Open `Open in the default app`; Reveal `Show in Finder`; Source `Show source` / `Show preview`; Refresh `Refresh`; VS Code `Open this folder in VS Code`; Unhide `Unhide`; Remove `Remove from Claunes (folder stays)`; Trash `Move to Trash`; a disabled button shows its block reason instead. The same text is the aria-label. | Each says what happens. | waldo, 2026-11-20 |
 | 1088 | Icon implementation details (slice 93, P13) | One `UiIcon` in a new `src/renderer/src/icons/`, made by 93a and used by 93b (so 93b runs after 93a); `ActionIcon` stays separate; the Files preview head moves to `PreviewHead.tsx`. | One icon set in one place; the head becomes testable. | waldo, 2026-11-20 |
+
+## Run output to the composer (slice 94; waldo, 2026-11-20)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1089 | Run output: what lands (slice 94, P1) | A Run click's command and its captured terminal output become a chat draft; not a pointer note, not a note for the user only. | Claude cannot see the Claunes terminal (decision 100 P9: output only in main memory), so a pointer alone gives it nothing to look at. | waldo, 2026-11-20 |
+| 1090 | Run output: how it reaches the model (slice 94, P2) | Into the session's composer as a draft; waldo presses Send. Never sent automatically. | Output may hold secrets or noise; no surprise turns or token spend. | waldo, 2026-11-20 |
+| 1091 | Run output: providers (slice 94, P3) | Claude, Codex and Copilot sessions alike. | One Run path (SessionView) and one set of shell init files serve all three. | waldo, 2026-11-20 |
+| 1092 | Run output: draft layout (slice 94, P4) | `I ran this in the terminal:`, the command in a `bash` block, `Exit code: N` (or the running / shell-ended line), the output heading and a `text` block. | Claude sees what ran, how it ended and the log. | waldo, 2026-11-20 |
+| 1093 | Run output: composer already in use (slice 94, P5) | The draft is appended after a blank line; what was typed stays. | Nothing the user typed is lost (drafts have no undo). | waldo, 2026-11-20 |
+| 1094 | Run output: shell gone first (slice 94, P6) | Shell exit or restart before the end: draft what was seen with `The shell ended before the command finished.`; ended by Done: no draft. | A Done session has no composer. | waldo, 2026-11-20 |
+| 1095 | Run output: feedback (slice 94, P7) | Only a ready notice `Output of the run is in the composer.` on the Terminal tab; nothing while running. | Less chatter on every Run. | waldo, 2026-11-20 |
+| 1096 | Run output: no switch (slice 94, P8) | Always on; no Settings switch. | It is only a draft; clearing it is one keystroke. | waldo, 2026-11-20 |
+| 1097 | Run output: echo kept (slice 94, P9) | The echoed command stays in the captured output, as the terminal showed it. | Stripping it is fragile with bracketed paste and zsh line editing. | waldo, 2026-11-20 |
+| 1098 | Run output: one Run, one draft (slice 94, P10) | After 120 s without the prompt back the draft holds the output so far and `The command was still running after 2 minutes.`; nothing is drafted later for that Run. The output is the last 20,000 characters, escape codes stripped; the exit code comes from a `claunes-status` OSC the init files print before the prompt marker. | Servers and watchers never end; the tail holds errors and summaries; the exit code shows failure even when the log is cut. | waldo, 2026-11-20 |
+| 1099 | Run output: parts (slice 94, P11) | Two parts: 94a main (capture, status OSC, `terminal:runOutput` event), then 94b renderer (draft, notice). | Each fits one review. | waldo, 2026-11-20 |
