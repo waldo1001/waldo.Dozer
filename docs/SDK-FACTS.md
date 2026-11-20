@@ -780,3 +780,9 @@ mapping of the 0.3.318 section above holds for every option Claunes passes; only
 - [read 0.3.327] An `sdk`-type MCP server runs in process only when it has an `instance`
   (`if(yn.type==="sdk"&&yn.instance)NI.set(ct,yn);else qm[ct]=yn`); one without goes to `--mcp-config`. Servers from
   `createSdkMcpServer` have one; `argvExposure()` filters on the type only, which is correct for those.
+
+## Observed in slice 95 (Electron 45.2.3, macOS, 2026-11-20)
+
+- P-1, `npx electron scripts/probe-paste-links.mjs --user-data-dir=<scratch>`: `await navigator.clipboard.readText()` returns the text written from the main process, without a prompt and without a rejection (the app sets no permission handler), on a `file:` page with focus held by `Emulation.setFocusEmulationEnabled`. A `data:` URL page has no `navigator.clipboard` (not a secure context), so a probe must load a file.
+- P-2: `document.execCommand('insertText', false, 'abc')` on a focused `<textarea>` returns `true`, fires an `input` event and the value holds `abc`; one `document.execCommand('undo')` empties it again (one native undo step).
+- Electron 45's main-process `clipboard.write` takes `ClipboardItem[]` (`new ClipboardItem({ 'text/plain': ..., 'text/html': ... })`) and returns a promise; the older `{ text, html }` object throws "clipboard.write expects an array of ClipboardItem" (`electron.d.ts:7470`).
