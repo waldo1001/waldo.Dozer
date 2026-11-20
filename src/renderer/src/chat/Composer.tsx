@@ -8,6 +8,8 @@ import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
 import { KindIcon, PaperclipIcon } from './KindIcon'
+import { pasteWithLinks } from './pasteLinks'
+import { insertAtCaret, linksFromHtml } from './pasteLinksDom'
 import { SlashMenu } from './SlashMenu'
 import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from './slashMenuLogic'
 import { StopButton } from './StopButton'
@@ -133,6 +135,15 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     draftStore.setText(draftKey, pickText(row.name, codex))
   }
 
+  /** Slice 95 (B5): the no-native-undo branch of `insertAtCaret`, through the draft store. */
+  function insertThroughDraft(next: string, caretAt: number): void {
+    draftStore.setText(draftKey, next)
+    draftStore.setSelection(draftKey, caretAt, caretAt)
+    setArmed(true)
+    setCaret(caretAt)
+    requestAnimationFrame(() => area.current?.setSelectionRange(caretAt, caretAt))
+  }
+
   function send(): void {
     if (!canSend) return
     void submitDraft(draftStore, draftKey, onSend)
@@ -199,6 +210,18 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           }}
           onBlur={() => setFocused(false)}
           onKeyDown={(event) => {
+            // Slice 95 (B8, P4, P12): Cmd+Shift+V pastes the clipboard's plain text, no links, no files; nothing when it has none.
+            if (event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === 'KeyV') {
+              event.preventDefault()
+              const el = event.currentTarget
+              void navigator.clipboard.readText().then(
+                (plain) => {
+                  if (plain !== '') insertAtCaret(el, plain, insertThroughDraft)
+                },
+                () => {}
+              )
+              return
+            }
             if (menuOpen && !event.nativeEvent.isComposing) {
               if (event.key === 'Escape') {
                 event.preventDefault()
@@ -230,7 +253,14 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
             if (event.clipboardData.files.length > 0) {
               event.preventDefault()
               void attachments.addFiles(event.clipboardData.files)
+              return
             }
+            // Slice 95 (B1, P7): not in a code block; a mail's links come as `[text](url)`, anything else is the browser's paste.
+            if (caretInCodeBlock(text, event.currentTarget.selectionStart)) return
+            const out = pasteWithLinks(event.clipboardData.getData('text/plain'), event.clipboardData.getData('text/html'), linksFromHtml)
+            if (out === null) return
+            event.preventDefault()
+            insertAtCaret(event.currentTarget, out, insertThroughDraft)
           }}
         />
       </div>
