@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copilotAnswer, copilotPolicy, isInside, type CopilotPolicy } from '../src/main/sessions/copilot/approvals'
 import { agentModeFor, type CopilotRunMode } from '../src/main/sessions/copilot/modes'
+import { IMAGE_TOOL } from '../src/main/sessions/copilot/pictures'
 
 // Slice 74a, B5.1, B5.2, B5.4: the request policy and the answers. Temp folders only.
 let root: string
@@ -200,5 +201,27 @@ describe('custom-tool requests of Claunes\' link tools (slice 83a, B2.6, P2)', (
 
   it('a link tool whose request managed policy wants a person to answer is a card', () => {
     expect(policies(() => ({ kind: 'custom-tool', toolName: 'read_session', managedApprovalRequired: true }))).toEqual(MODES.map(() => 'card'))
+  })
+})
+
+describe('custom-tool request of the image generation tool (slice 85 FIX, decision 962)', () => {
+  it('image_generation is allowed in every mode, a chat included', () => {
+    expect(policies(() => ({ kind: 'custom-tool', toolName: IMAGE_TOOL }))).toEqual(['allow', 'allow', 'allow', 'allow', 'allow'])
+  })
+
+  it('managed approval still turns it into a card', () => {
+    expect(policies(() => ({ kind: 'custom-tool', toolName: IMAGE_TOOL, managedApprovalRequired: true }))).toEqual(MODES.map(() => 'card'))
+  })
+
+  it('any other custom tool is still denied with the unhandled text', () => {
+    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other_tool' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
+  })
+
+  it('the tool name must match exactly: another case, a longer or padded name and a missing name are denied', () => {
+    const denied = MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' }))
+    for (const toolName of ['Image_Generation', 'image_generation_x', ' image_generation']) {
+      expect(policies(() => ({ kind: 'custom-tool', toolName }))).toEqual(denied)
+    }
+    expect(policies(() => ({ kind: 'custom-tool' }))).toEqual(denied)
   })
 })

@@ -79,6 +79,10 @@ import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
+import { formatSlot } from '../schedules/format'
+import { runHeader } from '../schedules/runHeader'
+import type { ScheduleRecord } from '../schedules/store'
+import { scheduleToolNames, type ScheduleFlags } from '../schedules/tools'
 import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
 import type { LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
@@ -140,7 +144,9 @@ export interface SessionLinksPort {
   /** A handover of the reader: the continuation keeps its access. */
   copyGrants(fromId: string, toId: string): void
   /** A new in-process MCP server for one launch of `readerId`. */
-  serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote }): McpSdkServerConfigWithInstance
+  serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags }): McpSdkServerConfigWithInstance
+  /** Slice 88b (B4.2): true when the schedule tools are wired, so a launch may offer them. */
+  schedule?: boolean
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
   grantChild(parentId: string, childId: string): void
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
@@ -195,6 +201,8 @@ export interface SessionManagerDeps {
   appVersion?: string
   /** Slice 77b: the archive folder a Codex replay reads when Codex cannot answer. Default: `<CLAUNES_HOME>/archive`. */
   archiveRoot?: () => string
+  /** Slice 88b (B6.6, P35): a handover re-points the schedules whose source session it continues. */
+  schedules?: { repointSource(fromId: string, toId: string): void }
 }
 
 interface LiveSession {
@@ -258,6 +266,8 @@ interface LiveSession {
   copilotSkillsAnnounced?: boolean
   /** Slice 84a (review round 1): set while the first message of a Copilot continuation is built and handed to the runner with the earlier conversation; no other send carries it, and a send that meets it waits for it. */
   copilotCarry?: Promise<void>
+  /** Slice 88b (B5c.2, P34): a scheduled run's first turn is running; `report_run` counts only while this is true. */
+  reportOpen?: boolean
 }
 
 /** Slice 62: how a nested session is made (`startNested` only). */
@@ -266,6 +276,12 @@ interface NestedStart {
   parentSessionId: SessionId
   model: string | null
   from: NestedFrom
+}
+
+/** Slice 88b: how a scheduled run is made (`startScheduledRun` only): the schedule and the fixed title (P16). */
+interface ScheduledStart {
+  scheduleId: string
+  title: string
 }
 
 /** Slice 17c: `session:tasks` goes out at most this often per session. */
@@ -391,7 +407,7 @@ export class SessionManager {
   }
 
   /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
-  private async startSession(request: NewSessionRequest, nested?: NestedStart): Promise<SessionSummary> {
+  private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
     let requested = request.projectPath
     try {
@@ -427,8 +443,8 @@ export class SessionManager {
       profileId: profile.id,
       accountId: account.id,
       projectPath: request.projectPath,
-      title: nested ? nested.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
-      titleSource: nested ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used
+      title: nested ? nested.title : scheduled ? scheduled.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
+      titleSource: nested || scheduled ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's
       origin: 'claunes',
       status: 'idle',
       waitingKind: null,
@@ -441,12 +457,58 @@ export class SessionManager {
       turns: 0,
       ...(empty ? { started: false } : {}),
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
+      ...(scheduled ? { scheduleId: scheduled.scheduleId, runNews: null, runSummary: null } : {}),
       ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(copilot ? { copilotMode: request.copilotMode ?? profile.defaultCopilotMode ?? 'ask', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(resumeThread ? { codexThreadId: resumeThread } : {}),
       ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {})
     })
+    if (scheduled) live.reportOpen = true // B6.1: report_run counts in this first turn
     return this.openLive(live, request, false, nested?.from)
+  }
+
+  /**
+   * Slice 88b (B6.1, B6.2): one run of a schedule: a new session on the schedule's profile and folder, with the three-line header, the previous
+   * run's link (which `recordLinks` turns into a read grant on its own, P2) and the fixed prompt. Nothing here touches a space (P3).
+   */
+  async startScheduledRun(schedule: ScheduleRecord, previousRunId: SessionId | null, slotAt: Date): Promise<SessionSummary> {
+    const header = runHeader({ name: schedule.name, cron: schedule.cron, slotAt, previousRunId })
+    return this.startSession(
+      {
+        profileId: schedule.profileId,
+        projectPath: schedule.projectPath,
+        permissionMode: schedule.permissionMode,
+        ...(schedule.model !== null ? { model: schedule.model } : {}),
+        firstMessage: `${header}\n\n${schedule.prompt}`
+      },
+      undefined,
+      { scheduleId: schedule.id, title: `${schedule.name} · ${formatSlot(slotAt)}` }
+    )
+  }
+
+  /** Slice 88b (B4.4): a permission card raised by a schedule tool's own handler, as `startNested` does for its tool. */
+  askCard(sessionId: SessionId, toolName: string, input: Record<string, unknown>, opts: { signal?: AbortSignal; decisionReason?: string }): Promise<{ behavior: string; message?: string }> {
+    return this.broker.ask(sessionId, toolName, input, { signal: opts.signal ?? new AbortController().signal, ...(opts.decisionReason !== undefined ? { decisionReason: opts.decisionReason } : {}) })
+  }
+
+  /** Slice 88b (B5c.3): `report_run`. False when the run's scheduled turn is not open. The last call in the turn wins. */
+  setRunReport(id: SessionId, news: boolean, summary: string | null): boolean {
+    const live = this.sessions.get(id)
+    if (!live || !live.summary.scheduleId || !live.reportOpen) return false
+    live.summary.runNews = news
+    live.summary.runSummary = summary
+    this.publish(live)
+    return true
+  }
+
+  /** Slice 88b (B6.7, P32): a closed run goes back to idle; the session id stays, so the next run's link stays valid. */
+  async reopenRun(id: SessionId): Promise<void> {
+    const live = this.sessions.get(id) ?? this.rehydrate(id)
+    if (!live || !live.summary.scheduleId || live.summary.status !== 'done') throw new Error('Only a closed scheduled run can be reopened.')
+    this.apply(live, 'reopen')
+    live.summary.endedAt = null
+    live.summary.unread = false
+    this.publish(live)
   }
 
   /**
@@ -673,6 +735,7 @@ export class SessionManager {
     const stopping = codex ? live.codex?.stop() : copilot ? live.copilot?.stop() : undefined
     this.denyPending(live, 'Interrupted by the user')
     if (!codex && !copilot) live.staleResults += 1
+    live.reportOpen = false // slice 88b (P34): a stopped first turn of a run is not reported later
     try {
       if (stopping) await stopping
       else await live.run?.interrupt()
@@ -1384,6 +1447,11 @@ export class SessionManager {
       log('warn', 'sessions', 'copying session link grants failed', { sessionId: source.id, error: String(error) })
     }
     this.reparentChildren(source.id, continuation.summary.id)
+    try {
+      this.deps.schedules?.repointSource(source.id, continuation.summary.id) // slice 88b (B6.6, P35): the schedules this session made follow its continuation
+    } catch (error) {
+      log('warn', 'sessions', 'moving schedules to the continuation failed', { sessionId: source.id, error: String(error) })
+    }
     this.notice(continuation, 'info', continuationNotice)
 
     sourceLive.handoverEpoch += 1 // slice 28a, P1: success only; a send that waited on its attachments meanwhile is refused
@@ -1776,7 +1844,11 @@ export class SessionManager {
     const abort = new AbortController()
     const links = this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
-    const nest = links !== undefined && !chat && !summary.parentSessionId
+    // Slice 88b (B4.2): a run (a session with a schedule) gets no start_session (P22); create is for project sessions, nested children included (P18).
+    const scheduled = Boolean(summary.scheduleId)
+    const nest = links !== undefined && !chat && !summary.parentSessionId && !scheduled
+    const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
+    const scheduleNames = scheduleFlags ? scheduleToolNames(scheduleFlags) : []
     // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
     // the command-list run uses it too (P6).
     const chrome = chromeLaunch({ chat, chromeEnabled: profile?.chromeEnabled === true, allowed: this.deps.chromeAllowed === true })
@@ -1798,11 +1870,11 @@ export class SessionManager {
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
-      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : [])] } : {}),
+      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
       canUseTool: (toolName, input, canUseOptions) =>
-        links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL))
+        links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))
           ? Promise.resolve({ behavior: 'allow', updatedInput: input })
-          : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7)
+          : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
@@ -1972,10 +2044,21 @@ export class SessionManager {
     // this launch's first real turn, so the check waits for the next `result` and then runs once.
     if (live.chromeCheck) this.checkChrome(live)
     const kind: SessionEvent = event.success ? 'turn_finished' : 'turn_failed'
+    // Slice 88b (B6.3, P34): the first turn of a run ends here, reported or not; a successful turn that reported `news: false` closes the run by itself.
+    const reportWasOpen = live.reportOpen === true
+    live.reportOpen = false
     if (!canTransition(live.summary.status, kind)) return
     this.apply(live, kind)
     live.summary.turns += 1
-    if (event.success) {
+    const quiet = event.success && reportWasOpen && live.summary.scheduleId && live.summary.runNews === false
+    if (quiet) {
+      // No unread, no Needs me, no banner: idle and Done in one publish (the status goes working to done).
+      live.summary.unread = false
+      live.summary.needsMeSince = null
+      this.apply(live, 'mark_done')
+      this.closeRun(live)
+      live.summary.endedAt = this.now().toISOString()
+    } else if (event.success) {
       live.summary.unread = true
       live.summary.needsMeSince = this.now().toISOString()
     } else {

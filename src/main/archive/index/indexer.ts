@@ -142,6 +142,9 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
         ? (sessions.findByCopilotSession(copilotId)?.id ?? `copilot-${copilotId}`)
         : sessionIdFor(target.archivePath)
 
+  // Slice 90 (B9.1, P16): the history of a space that was moved to the Trash is not indexed again, also after a full rebuild.
+  if (sessions.get(sessionId)?.trashedAt) return { status: 'unchanged', bytesRead: 0, scannedBytes: 0, linesParsed: 0, skippedLines: 0, maxSliceMs: 0, slices: 0 }
+
   const state = db.prepare('SELECT bytes_indexed, scanned_bytes, version, ord, next_seq FROM index_state WHERE source_path = ?').get(target.sourcePath) as StateRow | undefined
   if (state && state.version === target.version && target.size !== undefined && state.scanned_bytes >= target.size) {
     return { status: 'unchanged', bytesRead: 0, scannedBytes: state.scanned_bytes, linesParsed: 0, skippedLines: 0, maxSliceMs: 0, slices: 0 }

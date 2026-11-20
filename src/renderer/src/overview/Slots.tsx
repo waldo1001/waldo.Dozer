@@ -1,11 +1,15 @@
 import { ChatsSection } from '../chats/ChatsSection'
 import { NeedsMe } from './NeedsMe'
+import { ScheduledSection } from '../schedules/ScheduledSection'
+import { useSchedules } from '../schedules/useSchedules'
+import { attentionOf } from '../schedules/model'
 import { SpacesSection } from '../spaces/SpacesSection'
 import { useOverview } from './OverviewProvider'
 
 /** Layout slot `top`: the Fake SDK badge (CLAUNES_FAKE_SDK=1) and Needs me. */
 export function NeedsMeSlot(): React.JSX.Element {
   const { needsMe, profiles, accounts, chatFolder, loginAccounts, selectedId, selectSession, fakeSdk } = useOverview()
+  const { schedules } = useSchedules()
   return (
     <>
       {fakeSdk && (
@@ -15,16 +19,17 @@ export function NeedsMeSlot(): React.JSX.Element {
           </span>
         </div>
       )}
-      <NeedsMe sessions={needsMe} profiles={profiles} accounts={accounts} chatFolder={chatFolder} loginAccounts={loginAccounts} selectedId={selectedId} onSelect={selectSession} />
+      <NeedsMe sessions={needsMe} profiles={profiles} accounts={accounts} chatFolder={chatFolder} loginAccounts={loginAccounts} scheduleAlerts={attentionOf(schedules)} selectedId={selectedId} onSelect={selectSession} />
     </>
   )
 }
 
-/** Layout slot `tree`: the Chats section (slice 45b), then the Spaces section (decisions 77, 78). */
+/** Layout slot `tree`: the Chats section (slice 45b), then Scheduled (slice 88c; decision 1028), then the Spaces section (decisions 77, 78). */
 export function TreeSlot(): React.JSX.Element {
   return (
     <>
       <ChatsSection />
+      <ScheduledSection />
       <SpacesSection />
     </>
   )

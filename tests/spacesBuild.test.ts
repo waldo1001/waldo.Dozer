@@ -6,7 +6,7 @@ import { summary } from './overviewHelpers'
 
 const live = (id: string): { id: string; deletedAt: null } => ({ id, deletedAt: null })
 const gone = (id: string): { id: string; deletedAt: string } => ({ id, deletedAt: '2026-11-01T00:00:00.000Z' })
-const project = (path: string, over: Partial<SpaceProject> = {}): SpaceProject => ({ path, lastUsedAt: '2026-11-05T09:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null, ...over })
+const project = (path: string, over: Partial<SpaceProject> = {}): SpaceProject => ({ path, lastUsedAt: '2026-11-05T09:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null, removedAt: null, ...over })
 
 describe('buildSpaces: grouping', () => {
   it('makes one space per distinct project path across every origin, named after the folder', () => {
@@ -438,5 +438,27 @@ describe('buildSpaces: the chat folder (slice 45a, B9)', () => {
     const sessions = [summary({ id: 'c1', projectPath: '/home/chat-cwd/', profileId: '' })]
     expect(buildSpaces(sessions, [], [], { isChat }).map((s) => s.path)).toEqual([])
     expect(buildSpaces(sessions, [], []).map((s) => s.path)).toEqual(['/home/chat-cwd'])
+  })
+})
+
+describe('buildSpaces: removed spaces (slice 90)', () => {
+  it('a repo-root space whose project row has removedAt is not listed', () => {
+    const spaces = buildSpaces([], [project('/w/repo', { removedAt: '2026-11-20T10:00:00.000Z' }), project('/w/other')], [])
+    expect(spaces.map((s) => s.path)).toEqual(['/w/other'])
+  })
+
+  it('a removed space with a Done Claunes session (rule 2) is still not listed', () => {
+    const spaces = buildSpaces([summary({ id: 'a', projectPath: '/w/repo', status: 'done' })], [project('/w/repo', { removedAt: '2026-11-20T10:00:00.000Z' })], [live('p1')])
+    expect(spaces).toEqual([])
+  })
+
+  it('a removed parent is not brought back by a rolled-up worktree', () => {
+    const spaces = buildSpaces(
+      [summary({ id: 'w', projectPath: '/w/repo/.claude/worktrees/x', origin: 'external', status: 'done' })],
+      [project('/w/repo', { removedAt: '2026-11-20T10:00:00.000Z' })],
+      [],
+      { classify: (path) => (path.includes('/.claude/worktrees/') ? { kind: 'worktree', parent: '/w/repo' } : { kind: 'repo' }) }
+    )
+    expect(spaces.find((s) => s.path === '/w/repo')).toBeUndefined()
   })
 })

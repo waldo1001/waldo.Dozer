@@ -11,7 +11,7 @@ results at the end. When the pin changes, rerun `scripts/probe-copilot.ts` (defa
   `rquickjs`). No `LICENSE.md` of GitHub's own.
 - [npm] `@github/copilot-sdk-darwin-x64@1.0.34` (2026-11-17, `lipo -archs`: `copilot-runtime`, `runtime.node` are x86_64) has the same files under
   `prebuilds/darwin-x64/`, with `libmsalruntime_x64.dylib` instead of `libmsalruntime_arm64.dylib`. The SDK lists both packages as exact optional
-  dependencies; the root `package.json` pins both as `optionalDependencies` (decision 963).
+  dependencies; the root `package.json` pins both as `optionalDependencies` (decision 1101).
 - [observed] `copilot-runtime --version` answers `copilot-runtime: unsupported argument '--version'` and `--help` prints nothing usable,
   run with `env -i` on scratch `HOME`, `COPILOT_HOME`, `COPILOT_CACHE_HOME`: the runtime is a server only, so a version is read with
   `getStatus()` over the protocol. The scratch `HOME` stayed empty.
@@ -329,6 +329,7 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
     to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
     line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
     Claunes sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
+  - Slice 85fix2 (2026-11-17): Claunes now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Claunes' own copy. `watermark` stays unset.
   - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
     (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
     may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
@@ -336,7 +337,8 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
     during a call of that name (decision 920), writes the bytes itself under `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/` (decision 921) and
     logs one `picture asset` line per asset (type, mime type, byte length, tool name, shown), never the data.
   - [not verified] whether the live event stream carries `session.binary_asset` for a generated picture or only the result's inline bytes (both are handled);
-    whether Copilot also writes `session-state/<id>/images/`; which plans or models may generate; whether image generation asks a permission. M1 of slice 85.
+    whether Copilot also writes `session-state/<id>/images/`; which plans or models may generate. M1 of slice 85 (whether image generation asks a permission: answered below, a `custom-tool` request).
+- [live, waldo 2026-11-17] image generation asks a permission of kind `custom-tool` with `toolName: 'image_generation'`; it was offered on waldo's account with models `gpt-6-sol` and the default model (both called it). Probe `--live-image` (`scripts/probe-copilot-image.ts`): I-1 `models.list` returns 29 conversation models and `imageModels`: `gpt-image-2.5-flare` (GPT Image 2.5 Flare), default yes, availability `available`, operations generate,edit. I-2 `tools.list` (built-in tools, 15) lists no image tool: `image_generation` is added per session when `imageGeneration.enabled` is set. I-3 a session with `imageGeneration: { enabled: true }` calls `image_generation`; its permission request has kind `custom-tool`; the probe rejected it, so 0 picture assets. Whether the tool result carries inline image contents (count of `result.contents` items of type image on the image tool's `tool.execution_complete`) and whether a `session.binary_asset` follows: not yet known, the next `--live-image` run prints both counts (the probe now approves this one request). Decision 962.
 - [help environment] a `web_fetch` tool exists (`COPILOT_WEB_FETCH_ALLOW_LOCALHOST`); web search is offered via the built-in GitHub MCP server
   [help mcp]. URL access goes through `url(...)` permissions.
 
@@ -690,3 +692,62 @@ waldo's M1 of slice 83 is the first live call.
 - Not verified live: whether a custom tool call shows as `tool.execution_start`/`tool.execution_complete` with the bare `toolName`; whether the runtime caps the
   time of a custom tool (a wait is up to 10 minutes); whether a `defer: 'auto'` tool is found by the model; whether `skipPermission` keeps every `custom-tool`
   request away.
+
+## Probe results, setup mode (1.0.112, waldo's GitHub account, 2026-11-17)
+
+Slice 82 M1a, `--live-setup`, run twice: all eleven checks, then C-4, C-5, C-7, C-8 and C-10 again after the probe fix `13bc6f7` (the
+first run compared an uppercased answer with a word that has a lowercase hex suffix, so those five reported "no" on correct answers).
+
+- **C-0** web login and consent `allow` completed at the first try; sign-out answered.
+- **C-1 PASS (P18)** `fx` and `fxh` connected, `fxo` needs-auth; neither `.mcp.json` nor `.github/mcp.json` in the folder loaded: `fxp`
+  never listed and never started. The built-in `github` server was not listed in this session's server list.
+- **C-2 PASS** a stdio MCP tool over HTTP with its key answered (PELICAN).
+- **C-3** an OAuth server stays `needs-auth`, the auth handler is called (`fxo/initial`), no `mcp-oauth-config` in the Copilot home.
+- **C-4 PASS** a 61,507-byte `systemMessage` (`mode: 'append'`) is followed: the setup word at its end is answered.
+- **C-5 (P18)** no project hook ran (`.claude/settings.json` UserPromptSubmit, `.github/hooks/hook.json` sessionStart). With
+  `enableConfigDiscovery: false` the folder's `CLAUDE.md` and `AGENTS.md` still reach the model (it answered both words): project
+  instruction text is read, like Claude Code does; no code from the folder runs.
+- **C-6 PASS** a custom skill lists as `source custom, userInvocable true`; 4 built-in skills and 34 built-in commands (list above in
+  the run output: add-dir, allow-all|yolo, permissions, autopilot|goal, compact, ..., usage).
+- **C-7** `commands.invoke` of a skill returns `kind agent-prompt` with `prompt` (537 chars) and `displayPrompt "/probe-skill now"`;
+  nothing starts by itself; sending that prompt runs the skill (both words, one read under the skills root), `skill.invoked` 0.
+- **C-8** a typed `/probe-skill now` runs the skill in one turn: `skill.invoked` 1, `command.execute` 0, one permission request.
+- **C-9** a typed `/context` (built-in) is NOT executed as a command: it goes to the model as text (one turn, no `session.info`).
+- **C-10 PASS** after the runtime restarts, `resumeSession` with the same config keeps the system message; `fx`/`fxh` are `pending`
+  right after the resume; the skill is listed.
+- **C-11 PASS** neither secret in a file or a command line; the Copilot home holds no setup file; the skills root unchanged.
+
+## Probe results, handover mode (1.0.112, waldo's GitHub account, 2026-11-17)
+
+Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and consent `allow` at the first try, sign-out answered.
+
+- **H-1 PASS** a send with `prompt` (the carried conversation) and `displayPrompt` (the short text): the model answers from the
+  carried text (HERON), `getEvents` shows the `user.message` content equal to the display text with the carried text in
+  `transformedContent`, and `events.jsonl` stores the display text as the content. The short text is what the user sees again.
+- **H-2 PASS** a 120,371-character prompt (119,900 characters of entries) is accepted: no send error, no error event, idle.
+- **H-3 PASS** `events.jsonl` of the session: 10 lines, all parse as JSON.
+
+## Manual test in the app (0.9.0 and 0.9.1, waldo's GitHub account, 2026-11-17)
+
+`docs/COPILOT-TEST-SCRIPT.md` part B, run by waldo in his own app on his Copilot account `Dynex (Github Copilot)`.
+
+- **B1 sessions (slice 74 M1):** all eight steps passed: Ask shows a card, Accept edits and Autopilot run without one inside the
+  folder, Stop ends a long command, a message sent while it works is taken, the model picker shows the cost word, history is back
+  after a reopen, and a chat refuses to write.
+- **B2 archive (slice 80 M1):** search, replay with tool cards and the `Copilot` tag, Resume (it remembers) all passed; under
+  `<archive>/<account>/copilot` there is no `session.db`, no lock and no `config.json`; 14 sessions in `session-state/`.
+- **B3 usage (slice 81 M1):** the Usage card, the Context bar, `AI credits used in this session` per turn, Connectors
+  (`github-mcp-server`, Connected) and the model line work. Open: GitHub's own unit, when the percent moves after a turn, and
+  whether the credits figure continues or restarts after a reopen.
+- **B4 setup (slice 82 M1b):** a real MCP server works after Allow once, `/` lists and runs skills, the shared `CLAUDE.md` is
+  followed, `/logout` is refused and the account stays signed in.
+- **B5 links (slice 83):** Copilot reads a Claude session and the other way round, a wait ends cleanly on Stop, a nested session
+  runs.
+- **B6 handover (slice 84 M1):** the one-account message, no Copilot profile in a Claude session's dialog, and the optional
+  same-login second account (`Test-Copilot-2`) all passed: GitHub keeps both logins valid and the conversation carries over.
+- **B7 pictures (slice 85 M1):** on 0.9.0 the `image_generation` call was refused (a `custom-tool` permission, decision 962
+  fixed it in 0.9.1). On 0.9.1 a picture shows inline in a session and in a chat (1536 x 1024, 1.4 MB, PNG), Reveal in Finder,
+  Save as, Use in next message, reopen, archive and export all work. The model `gpt-image-2.5-flare`; one picture cost about
+  11.5 AI credits in a chat. The runtime also saves the picture under the account's
+  `copilot/session-state/<id>/images/image-<hash>.png` (P7 left `saveToDisk` unset) and its tool result tells the model that
+  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Claunes' own copy.

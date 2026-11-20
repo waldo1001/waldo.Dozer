@@ -13,6 +13,8 @@ export interface SpaceProject {
   hiddenAt: IsoDate | null
   /** Decision 88. */
   defaultProfileId: string | null
+  /** Slice 90: a removed space is never listed, whatever kept it. */
+  removedAt: IsoDate | null
 }
 
 function folderName(path: string): string {
@@ -73,6 +75,7 @@ export function buildSpaces(
   const byPath = new Map<string, SessionSummary[]>()
   for (const s of sessions) {
     if (s.projectPath === '') continue
+    if (s.scheduleId) continue // slice 88b (B7.1): a scheduled run lives in the Scheduled section, never in a space
     const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
     if (options.isChat?.(key)) continue // slice 45, B9: the chat folder is never a space
     const list = byPath.get(key)
@@ -115,6 +118,7 @@ export function buildSpaces(
   const spaces: Space[] = []
   for (const path of kept) {
     const project = projectByPath.get(path)
+    if (project?.removedAt != null) continue // slice 90 (B3)
     const worktreePaths = (rolled.get(path) ?? []).sort((a, b) => a.localeCompare(b))
     const own = byPath.get(path) ?? []
     const ordered = [...own, ...worktreePaths.flatMap((w) => byPath.get(w) ?? [])].sort(newestFirst)

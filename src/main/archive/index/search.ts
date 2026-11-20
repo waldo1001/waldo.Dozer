@@ -56,6 +56,7 @@ export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] 
 
   const where: string[] = listing ? [] : ['session_fts MATCH ?']
   const params: unknown[] = listing ? [] : [match]
+  where.push('s.trashed_at IS NULL') // slice 90 (B9.2): the sessions of a trashed space are in no search and no listing
   if (query.sessionIds && query.sessionIds.length > 0) {
     where.push(`s.id IN (${query.sessionIds.map(() => '?').join(', ')})`)
     params.push(...query.sessionIds)

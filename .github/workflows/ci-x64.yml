@@ -55,7 +55,7 @@ jobs:
           GOT=$("$CLI" --version)
           echo "bundled CLI: $GOT (SDK expects $WANT)"
           case "$GOT" in *"$WANT"*) ;; *) echo "::error::bundled CLI '$GOT' is not $WANT"; exit 1 ;; esac
-          # The bundled Codex and Copilot runtimes of this arch (decision 963), started as ci.yml does for arm64.
+          # The bundled Codex and Copilot runtimes of this arch (decision 1101), started as ci.yml does for arm64.
           CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex"
           test -x "$CODEX"
           WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/codex-package.json').version")

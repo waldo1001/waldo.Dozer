@@ -1,4 +1,4 @@
-import { ArchiveBrowser, ArchiveEntry } from './archive/ArchiveBrowser'
+import { ArchiveBrowser } from './archive/ArchiveBrowser'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, TreeSlot } from './overview/Slots'
@@ -7,6 +7,7 @@ import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
 import { ProfileRowActions } from './sidebarActions/ProfileRowActions'
+import { ScheduleScreen } from './schedules/ScheduleScreen'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
 import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
@@ -23,6 +24,7 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'settings') return <SettingsScreen />
   if (route.kind === 'archive') return <ArchiveBrowser />
   if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
+  if (route.kind === 'schedule') return <ScheduleScreen key={String(route['scheduleId'])} scheduleId={String(route['scheduleId'])} />
   if (route.kind === 'session' || route.kind === 'space') return <WorkspaceRoute route={route} />
   // The chat fixture, reached from Settings ("Chat fixture").
   if (route.kind === 'fixture') {
@@ -46,12 +48,7 @@ export function App(): React.JSX.Element {
       <OverviewProvider>
         <SessionLinkProvider>
           <WorkspaceProvider>
-            <Layout top={
-                <>
-                  <ArchiveEntry />
-                  <NeedsMeSlot />
-                </>
-              } tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
+            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

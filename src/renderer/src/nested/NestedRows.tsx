@@ -1,5 +1,5 @@
 import type { SessionSummary } from '../../../shared/contracts'
-import { statusBadge } from '../overview/sessionTree'
+import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { nestRows } from './tree'
 import './nested.css'
 
@@ -27,14 +27,14 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
             className={className}
             onClick={() => (doneParent ? onSelectHistory(s.id) : onSelectSession(s.id))}
             onContextMenu={(e) => onContextMenu(e, s)}
-            title={`${s.status}${s.unread ? ' (unread)' : ''}`}
+            title={statusTitle(s)}
           >
             {depth === 1 && (
               <span className="sp-child-mark" aria-hidden>
                 ↳
               </span>
             )}
-            <span className="tr-badge">{statusBadge(s.status)}</span>
+            <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
           </button>
         )

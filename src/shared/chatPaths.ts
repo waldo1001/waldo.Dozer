@@ -22,12 +22,19 @@ export function pathFromToolInput(name: string, input: Record<string, unknown>):
 /** `scheme:` at the start (http, https, mailto, file, javascript ...): never a path. */
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 const LINE_SUFFIX = /:(\d+)$/
+const FILE_URL = /^file:\/\//i
+const MAX_URL_CHARS = 4096
+/** `#L<n>` or `#L<n>-L<m>`: the first number is the line. */
+const LINE_FRAGMENT = /^#L(\d+)(?:-L\d+)?$/
+/** A decoded path that can never be a path: NUL, tab, line breaks, a backtick (spaces are allowed, P11). */
+const BAD_DECODED = /[\0\t\n\r`]/
 
 /**
  * A path-like string: starts with `/`, `~/`, `./` or `../`, or is relative with at least one `/`; no whitespace or backtick;
  * ≤ 512 chars; optional `:<digits>` suffix. `http(s)://`, `mailto:` etc. are never paths.
  */
 export function parsePathRef(text: string): PathRef | null {
+  if (FILE_URL.test(text)) return parseFileUrl(text)
   if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
   if (/[\s`]/.test(text)) return null
   if (SCHEME.test(text)) return null
@@ -42,6 +49,36 @@ export function parsePathRef(text: string): PathRef | null {
   } else if (!path.includes('/')) {
     return null
   }
+  return { path, line }
+}
+
+/**
+ * Slice 91 (P8, P11, P13): `file:///abs/x` and `file://localhost/abs/x` are the path `/abs/x`, decoded (spaces allowed); `#L<n>` and `#L<n>-L<m>` give the
+ * line, any other fragment and every query are dropped. A host other than empty or `localhost` (WHATWG URL drops `localhost`), a bad escape, a control
+ * character or a backtick in the path, more than 512 characters, or `/` alone: `null`.
+ */
+export function parseFileUrl(text: string): PathRef | null {
+  if (text.length > MAX_URL_CHARS) return null
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'file:' || url.hostname !== '') return null
+  let line: number | null = null
+  const fragment = LINE_FRAGMENT.exec(url.hash)
+  if (fragment) {
+    line = Number.parseInt(fragment[1] as string, 10)
+    if (!Number.isSafeInteger(line)) return null
+  }
+  let path: string
+  try {
+    path = decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+  if (BAD_DECODED.test(path) || path.length > MAX_PATH_CHARS || path === '/') return null
   return { path, line }
 }
 
@@ -62,6 +99,35 @@ export function resolvePathRef(ref: PathRef, projectPath: string, home: string):
   if (path.startsWith('/')) return normalizeAbsolute(path)
   if (path.startsWith('~/')) return normalizeAbsolute(`${home}/${path.slice(2)}`)
   return normalizeAbsolute(`${projectPath}/${path}`)
+}
+
+/**
+ * Slice 91 (B2, P6): a link target inside a previewed Markdown file, made into a path the main process can resolve. `file://` as `parseFileUrl`;
+ * another scheme, an empty target or an anchor: `null`. `/x` and `~/x` stay as they are; `./x`, `../x` and a bare `x` are taken against `fileDir`.
+ */
+export function resolveDocLink(href: string, fileDir: string): PathRef | null {
+  if (FILE_URL.test(href)) return parseFileUrl(href)
+  if (href.length === 0 || href.startsWith('#') || SCHEME.test(href)) return null
+  const cut = href.search(/[?#]/)
+  const rest = cut < 0 ? href : href.slice(0, cut)
+  let line: number | null = null
+  const hashAt = href.indexOf('#')
+  if (hashAt >= 0) {
+    const fragment = LINE_FRAGMENT.exec(href.slice(hashAt))
+    if (fragment) {
+      line = Number.parseInt(fragment[1] as string, 10)
+      if (!Number.isSafeInteger(line)) return null
+    }
+  }
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return null
+  }
+  if (decoded.length === 0 || decoded.length > MAX_PATH_CHARS || /[\s`]/.test(decoded)) return null
+  if (decoded.startsWith('/') || decoded.startsWith('~/')) return { path: decoded, line }
+  return { path: normalizeAbsolute(`${fileDir}/${decoded}`), line }
 }
 
 const CODE_SPAN = /`([^`\n]+)`/g

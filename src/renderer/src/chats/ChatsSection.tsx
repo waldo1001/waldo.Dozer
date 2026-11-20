@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionSummary } from '../../../shared/contracts'
 import { useOverview } from '../overview/OverviewProvider'
-import { statusBadge } from '../overview/sessionTree'
+import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
@@ -37,7 +37,7 @@ export function ChatsSection(): React.JSX.Element {
     setDoneOpen(true)
   }, [activeId, done])
 
-  const tooltip = (s: SessionSummary): string => `${s.status} · ${chatAccountLabel(s, accounts)}`
+  const tooltip = (s: SessionSummary): string => `${statusTitle(s)} · ${chatAccountLabel(s, accounts)}`
 
   return (
     <nav className="sp-section chats-section" aria-label="Chats">
@@ -51,7 +51,7 @@ export function ChatsSection(): React.JSX.Element {
         <div id="section-chats">
           {live.map((s) => (
             <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
-              <span className="tr-badge">{statusBadge(s.status)}</span>
+              <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
               <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             </button>
           ))}

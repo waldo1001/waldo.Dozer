@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { PermissionAnswer } from '../../../shared/contracts'
 import { LINK_TOOL_NAMES } from '../codex/linkTools'
 import type { CopilotRunMode } from './modes'
+import { IMAGE_TOOL } from './pictures'
 
 /**
  * Slice 74a, B5 (decisions 711 to 713, P1, P4, P5, P8): what Copilot may do by itself, what needs a card, and what is refused; and the
@@ -113,7 +114,8 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
       return 'allow' // decision 711 keeps memory on
     case 'custom-tool':
       // Slice 83a (B2.6, P2): Claunes' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
-      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) ? 'allow' : { deny: unhandledText(kind) }
+      // Slice 85 FIX (decision 962): so does the image generation tool, which Claunes switches on itself (decision 918); managed approval still makes it a card.
+      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL ? 'allow' : { deny: unhandledText(kind) }
     default:
       return { deny: unhandledText(kind) }
   }

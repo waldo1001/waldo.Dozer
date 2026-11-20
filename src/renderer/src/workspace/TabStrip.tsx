@@ -98,7 +98,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
               }}
             >
               <button className="ws-tab-main" onClick={() => onSelect(s.id)}>
-                <span className="tr-badge">{statusBadge(s.status)}</span>
+                <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
                 <span className={`ws-tab-title${s.unread ? ' unread' : ''}`}>{title}</span>
               </button>
               <button className="ws-tab-more" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>

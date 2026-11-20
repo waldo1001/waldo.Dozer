@@ -64,7 +64,7 @@ else
 fi
 
 codesign --verify --deep --strict --verbose=2 "$APP"
-# The Codex and Copilot runtimes of the app's own arch (decision 963). The wanted versions come from package.json and the SDK, not from
+# The Codex and Copilot runtimes of the app's own arch (decision 1101). The wanted versions come from package.json and the SDK, not from
 # node_modules: the signing Mac installs only its own arch's optional packages, and it also signs the x64 app (--prepackaged).
 case "$ARCH" in
   arm64) CODEX_PKG=codex-darwin-arm64 CODEX_TARGET=aarch64-apple-darwin COPILOT_PKG=copilot-sdk-darwin-arm64 COPILOT_DIR=darwin-arm64 ;;

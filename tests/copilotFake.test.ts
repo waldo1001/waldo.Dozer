@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PINNED_COPILOT_RUNTIME_VERSION } from '../src/main/copilot/runtime'
 import { createFakeCopilot } from './fakes/fakeCopilot'
 
 type Fake = {
@@ -20,7 +21,7 @@ describe('the fake Copilot (slice 69a, B4)', () => {
     expect(fake.instances).toHaveLength(1)
     expect(fake.instances[0]?.options).toEqual({ workingDirectory: '/w' })
     await client.start()
-    expect(await client.getStatus()).toEqual({ version: '1.0.112', protocolVersion: 3 })
+    expect(await client.getStatus()).toEqual({ version: PINNED_COPILOT_RUNTIME_VERSION, protocolVersion: 3 })
     expect(await client.getAuthStatus()).toEqual({ isAuthenticated: false })
     expect(await client.listModels()).toEqual([])
     expect(await client.stop()).toEqual([])

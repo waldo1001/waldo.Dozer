@@ -353,7 +353,7 @@ describe('B6.2: migration 012 and the repository', () => {
   it('adds the two columns once, guarded, and the repository maps them', () => {
     const dir = mkdtempSync(join(tmpdir(), 'claunes-copilot-migration-'))
     try {
-      expect(ALL_MIGRATIONS.at(-1)).toBe(migration012)
+      expect(ALL_MIGRATIONS).toContain(migration012)
       expect(migration012).toMatchObject({ version: 12, name: 'copilot_session' })
       const cdb = openDatabase(join(dir, 'claunes.db'))
       migration012.up(cdb.db) // a second run changes nothing

@@ -3,7 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import type { Components, Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
-import { parsePathRef } from '../../../shared/chatPaths'
+import { parsePathRef, resolveDocLink } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
 import { commandText, hasBlockedChars, isRunnableLang } from '../../../shared/runnable'
 import { parseSessionLink } from '../../../shared/sessionLinks'
@@ -11,6 +11,7 @@ import { remarkSessionLinks } from '../sessionLinks/remarkSessionLinks'
 import { OpenSessionLinkContext, sessionLinkAnchor } from '../sessionLinks/openSessionLink'
 import { CodeCopyButton, CodeCopyContext } from './CodeCopyButton'
 import { copyTextOf } from './copyBlock'
+import { DocLinkContext, pathRefOfHref } from './docLink'
 import { OpenPathContext } from './openPath'
 import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
 
@@ -114,6 +115,7 @@ function MdCode({ className, children, ...rest }: React.ComponentProps<'code'> &
 function MdLink({ href, children }: { href?: string; children?: React.ReactNode }): React.JSX.Element {
   const openPath = useContext(OpenPathContext)
   const openSession = useContext(OpenSessionLinkContext)
+  const docLink = useContext(DocLinkContext)
   const sessionId = openSession && href ? parseSessionLink(href) : null
   if (openSession && sessionId !== null) return sessionLinkAnchor(openSession, sessionId, children)
   if (isExternalHref(href)) {
@@ -123,8 +125,10 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
       </a>
     )
   }
-  const ref = openPath && href ? parsePathRef(safeDecode(href)) : null
-  if (openPath && ref) {
+  const docRef = docLink && href ? resolveDocLink(href, docLink.fileDir) : null
+  const ref = docRef ?? (openPath && href ? pathRefOfHref(href) : null)
+  const open = docRef && docLink ? docLink.open : openPath
+  if (open && ref) {
     return (
       <a
         href={href}
@@ -133,7 +137,7 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
         title={href}
         onClick={(event) => {
           event.preventDefault()
-          openPath(ref)
+          open(ref)
         }}
       >
         {children}
@@ -145,14 +149,6 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
       {children}
     </a>
   )
-}
-
-function safeDecode(href: string): string {
-  try {
-    return decodeURI(href)
-  } catch {
-    return href
-  }
 }
 
 const components: Components = {
@@ -171,8 +167,8 @@ const components: Components = {
 }
 
 const remarkPlugins: Options['remarkPlugins'] = [remarkGfm, remarkSessionLinks]
-/** Every URL is treated as before, except a session link, which the default would drop. */
-const urlTransform: Options['urlTransform'] = (url) => (parseSessionLink(url) ? url : defaultUrlTransform(url))
+/** Every URL is treated as before, except a session link and a `file://` link (slice 91b), which the default would drop: both stay clickable only where their context is set, and an anchor never navigates. */
+const urlTransform: Options['urlTransform'] = (url) => (parseSessionLink(url) || /^file:\/\//i.test(url) ? url : defaultUrlTransform(url))
 const rehypePlugins: Options['rehypePlugins'] = [[rehypeHighlight, { detect: false, ignoreMissing: true }]]
 
 function MarkdownImpl({ text }: { text: string }): React.JSX.Element {

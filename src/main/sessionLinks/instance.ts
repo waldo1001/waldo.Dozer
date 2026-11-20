@@ -1,5 +1,6 @@
 import type { SessionSummary } from '../../shared/contracts'
 import { findSessionLinks } from '../../shared/sessionLinks'
+import type { ScheduleHandlers } from '../schedules/tools'
 import type { SessionLinksPort, SessionManager } from '../sessions/manager'
 import type { LinkGrants } from './grants'
 import { linkServer } from './server'
@@ -15,6 +16,8 @@ export interface SessionLinksDeps {
   manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested'>
   now?(): number
   sleep?(ms: number): Promise<void>
+  /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
+  scheduleHandlers?: () => ScheduleHandlers | undefined
 }
 
 export type SessionLinks = SessionLinksPort & { service: LinkService }
@@ -63,8 +66,9 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
     grantChild(parentId, childId) {
       deps.grants.add(parentId, childId, new Date(now()).toISOString())
     },
+    schedule: deps.scheduleHandlers !== undefined,
     serverFor(readerId, opts) {
-      return linkServer(service, readerId, opts)
+      return linkServer(service, readerId, { nest: false, ...opts, scheduleHandlers: deps.scheduleHandlers?.() })
     }
   }
 }

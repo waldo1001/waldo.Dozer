@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatEvent } from '../src/shared/contracts'
-import { mentionedPaths, parsePathRef, pathFromToolInput, resolvePathRef } from '../src/shared/chatPaths'
+import { mentionedPaths, parseFileUrl, parsePathRef, pathFromToolInput, resolveDocLink, resolvePathRef } from '../src/shared/chatPaths'
 
 describe('tool paths', () => {
   it('Read, Edit, Write and MultiEdit use file_path, NotebookEdit notebook_path, Bash none', () => {
@@ -85,5 +85,58 @@ describe('mentioned', () => {
   })
   it('other events give none', () => {
     expect(mentionedPaths({ type: 'user_message', id: 'u', text: 'see `src/a.ts`', attachments: [], at: '2026-11-06T00:00:00.000Z' })).toEqual([])
+  })
+})
+
+describe('file:// links (slice 91, P8, P11, P13)', () => {
+  it('file:/// and file://localhost are absolute paths', () => {
+    expect(parsePathRef('file:///Users/x/a.md')).toEqual({ path: '/Users/x/a.md', line: null })
+    expect(parsePathRef('file://localhost/Users/x/a.md')).toEqual({ path: '/Users/x/a.md', line: null })
+    expect(parsePathRef('file://server/share/a.md')).toBeNull()
+  })
+  it('decodes percent escapes, spaces included, and takes the scheme in any case', () => {
+    expect(parsePathRef('file:///Users/x/a%20b/c.md')).toEqual({ path: '/Users/x/a b/c.md', line: null })
+    expect(parsePathRef('FILE:///Users/x/a.md')).toEqual({ path: '/Users/x/a.md', line: null })
+  })
+  it('#L<n> and #L<n>-L<m> give the line, other fragments and queries are dropped', () => {
+    expect(parsePathRef('file:///Users/x/a.ts#L12')).toEqual({ path: '/Users/x/a.ts', line: 12 })
+    expect(parsePathRef('file:///Users/x/a.ts#L12-L20')).toEqual({ path: '/Users/x/a.ts', line: 12 })
+    expect(parsePathRef('file:///Users/x/a.ts#intro')).toEqual({ path: '/Users/x/a.ts', line: null })
+    expect(parsePathRef('file:///Users/x/a.ts?q=1')).toEqual({ path: '/Users/x/a.ts', line: null })
+  })
+  it('refuses control characters, a backtick, the root alone and a broken escape', () => {
+    expect(parsePathRef('file:///Users/x/a%0Ab.md')).toBeNull()
+    expect(parsePathRef('file:///Users/x/a%60b.md')).toBeNull()
+    expect(parsePathRef('file:///')).toBeNull()
+    expect(parsePathRef('file:///Users/x/%E0%A4%A')).toBeNull()
+    expect(parseFileUrl('file:///Users/x/' + 'a'.repeat(600))).toBeNull()
+  })
+  it('keeps the rules for everything else', () => {
+    expect(parsePathRef('a b/c.md')).toBeNull()
+    expect(parsePathRef('https://x/y')).toBeNull()
+  })
+  it('a file:// link target in an assistant text is a mentioned path', () => {
+    const event: ChatEvent = {
+      type: 'assistant_message',
+      messageId: 'm1',
+      blocks: [{ type: 'text', text: 'see [R](file:///Users/x/m/README.md)' }],
+      model: 'm',
+      at: '2026-11-06T00:00:00.000Z'
+    }
+    expect(mentionedPaths(event)).toContain('/Users/x/m/README.md')
+  })
+})
+
+describe('resolveDocLink (slice 91, B2)', () => {
+  it('relative links resolve against the file folder, absolute ones stay', () => {
+    expect(resolveDocLink('WHSESCAN.md', '/u/m')).toEqual({ path: '/u/m/WHSESCAN.md', line: null })
+    expect(resolveDocLink('../a.md', '/u/m')).toEqual({ path: '/u/a.md', line: null })
+    expect(resolveDocLink('./s/b.md#L3', '/u/m')).toEqual({ path: '/u/m/s/b.md', line: 3 })
+    expect(resolveDocLink('/abs/d.md', '/u/m')).toEqual({ path: '/abs/d.md', line: null })
+    expect(resolveDocLink('~/e.md', '/u/m')).toEqual({ path: '~/e.md', line: null })
+    expect(resolveDocLink('file:///Users/y/c.md', '/u/m')).toEqual({ path: '/Users/y/c.md', line: null })
+  })
+  it('anchors, empty, other schemes and whitespace give null', () => {
+    for (const href of ['#top', '', 'https://x', 'mailto:a@b', 'a%20b.md']) expect(resolveDocLink(href, '/u/m')).toBeNull()
   })
 })

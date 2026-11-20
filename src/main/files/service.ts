@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path'
 import { imageMediaType, isPdfBytes, looksLikeText } from '../../shared/attachmentKinds'
 import { mentionedPaths, resolvePathRef } from '../../shared/chatPaths'
 import type { ChatEvent, FileEntry, FileListing, FilePreview, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
-import { classifyPath, isOpenable, isRefused, type BoundaryContext } from './boundary'
+import { classifyPath, isInside, isOpenable, isRefused, type BoundaryContext } from './boundary'
 import { readBranch } from './git'
 import { openRegular, type OpenedFile } from './regular'
 import { createFileWatchers, type WatchHandle } from './watcher'
@@ -76,7 +76,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     exists: (path) => fs.existsSync(path),
     emit: deps.emit
   })
-  const grantCache = new Map<SessionId, { assistantMessages: number; real: Set<string> }>()
+  const grantCache = new Map<SessionId, { assistantMessages: number; real: Set<string>; roots: string[] }>()
   const watchGeneration = new Map<SessionId, number>()
 
   /** `fs.realpathSync.native` of the longest existing prefix plus the rest, so a deleted file still classifies (and a link anywhere on the way counts). Native: it also returns the case the disk stores. */
@@ -162,22 +162,26 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > 4096 || raw.includes('\0')) throw new Error('Invalid path')
   }
 
-  async function grantsFor(summary: SessionSummary): Promise<Set<string>> {
+  async function grantsFor(summary: SessionSummary): Promise<{ real: Set<string>; roots: string[] }> {
     const events = await deps.manager.loadEvents(summary.id)
     // Keyed on the assistant messages, not the log length: a final message replaces its streamed deltas, so the length can repeat.
     const assistantMessages = events.reduce((n, event) => n + (event.type === 'assistant_message' ? 1 : 0), 0)
     const cached = grantCache.get(summary.id)
-    if (cached && cached.assistantMessages === assistantMessages) return cached.real
+    if (cached && cached.assistantMessages === assistantMessages) return cached
     const real = new Set<string>()
     for (const event of events) {
       for (const mention of mentionedPaths(event)) real.add(realpathLoose(resolvePathRef({ path: mention, line: null }, summary.projectPath, deps.home)))
     }
-    grantCache.set(summary.id, { assistantMessages, real })
-    return real
+    // Slice 91 (P3): a mentioned folder grants its subtree, except the home folder and every folder above it, which grant only themselves.
+    const homeReal = realpathLoose(deps.home)
+    const roots = [...real].filter((g) => !isInside(homeReal, g))
+    const entry = { assistantMessages, real, roots }
+    grantCache.set(summary.id, entry)
+    return entry
   }
 
   /** The one boundary context: refused roots by name and by identity (device and inode), the project and the grants. */
-  function context(summary: SessionSummary, grants: ReadonlySet<string>): Access['ctx'] {
+  function context(summary: SessionSummary, grants: ReadonlySet<string>, grantRoots: readonly string[] = []): Access['ctx'] {
     const roots = refusedRoots()
     const refusedIds = new Set<string>()
     for (const root of roots) {
@@ -188,7 +192,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
         // a root that cannot be examined still matches by name
       }
     }
-    return { projectReal: realpathLoose(summary.projectPath), grants, refusedRoots: roots, refusedIds, idOf }
+    return { projectReal: realpathLoose(summary.projectPath), grants, grantRoots, refusedRoots: roots, refusedIds, idOf }
   }
 
   /** The one gate: project or chat-mentioned (`allowGranted`), never a refused location. Throws `not part of this session` otherwise. */
@@ -200,7 +204,8 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     let ctx = context(summary, new Set())
     let cls = classifyPath(real, ctx)
     if (cls === 'outside' && allowGranted) {
-      ctx = context(summary, await grantsFor(summary))
+      const granted = await grantsFor(summary)
+      ctx = context(summary, granted.real, granted.roots)
       cls = classifyPath(real, ctx)
     }
     if (cls !== 'project' && !(allowGranted && cls === 'granted')) throw new Error(NOT_PART)
@@ -275,7 +280,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
   return {
     async list(sessionId, dir) {
       assertNotChat(sessionId)
-      const { resolved, real, ctx } = await access(sessionId, dir, false)
+      const { resolved, real, ctx } = await access(sessionId, dir, true)
       const st = statOf(real)
       if (!st) throw new Error('Folder not found')
       if (!st.isDirectory()) throw new Error('Not a directory')
@@ -309,6 +314,8 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       assertNotChat(sessionId)
       const { resolved, real, cls, ctx } = await access(sessionId, path, true)
       const base = { path: resolved, outsideProject: cls !== 'project' }
+      // Slice 91: a folder answers as a folder, before any open.
+      if (statOf(real)?.isDirectory()) return { ...base, size: null, openable: false, openRefusedReason: null, kind: 'none', reason: 'folder' }
       // One open, then kind, size, mode and bytes from that descriptor; the path is compared with the open file after the open and after the read (assertSameFile).
       const file = openRegular(fs, real)
       if (!file) return { ...base, size: null, openable: false, openRefusedReason: null, kind: 'none', reason: 'missing' }
@@ -376,7 +383,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     async environment(sessionId) {
       const summary = sessionOf(sessionId)
       // F3: `.git/HEAD` and a `.git` pointer are untrusted files of the project: read through the gate, regular files only, 4 KB at most.
-      return { projectPath: summary.projectPath, branch: readBranch(summary.projectPath, { readFile: readSmall(summary) }) }
+      return { projectPath: summary.projectPath, branch: readBranch(summary.projectPath, { readFile: readSmall(summary) }), home: deps.home }
     },
 
     closeAll() {

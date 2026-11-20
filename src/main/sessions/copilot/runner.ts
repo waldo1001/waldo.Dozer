@@ -438,7 +438,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       ...(instruction !== null ? { systemMessage: { mode: 'append', content: base ? `${base}\n\n${instruction}` : instruction } } : {}),
       workingDirectory: deps.folder,
       streaming: true,
-      imageGeneration: { enabled: true }, // slice 85a (B4.1, P1): the SDK leaves it off without this; not persisted, so create and every resume send it
+      imageGeneration: { enabled: true, saveToDisk: false }, // slice 85a (B4.1, P1): the SDK leaves it off without this; not persisted, so create and every resume send it. saveToDisk false (decision 963): Claunes keeps its own copy, the runtime saves none and adds no `saved_to` line
       ...(summary.model ? { model: summary.model } : {}),
       ...(summary.effort ? { reasoningEffort: summary.effort } : {}),
       onPermissionRequest: (request: unknown) => onPermission(isObject(request) ? request : {}),

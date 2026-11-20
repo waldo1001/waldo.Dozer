@@ -33,9 +33,9 @@ export function normalizePath(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path
 }
 
-/** B2: origin 'claunes', status not 'done', projectPath not ''. */
+/** B2: origin 'claunes', status not 'done', projectPath not ''. Slice 88b (B7.2): never a scheduled run. */
 export function isTab(summary: SessionSummary): boolean {
-  return summary.origin === 'claunes' && summary.status !== 'done' && summary.projectPath !== ''
+  return summary.origin === 'claunes' && summary.status !== 'done' && summary.projectPath !== '' && !summary.scheduleId
 }
 
 /** B2: the tabs of one space, oldest first (a stable order: an activity order would move tabs under the cursor), then by id. */

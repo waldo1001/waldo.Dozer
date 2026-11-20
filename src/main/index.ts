@@ -31,6 +31,7 @@ import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
+import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
@@ -108,6 +109,7 @@ function main(): void {
   sweepRunFiles('start')
   app.on('will-quit', () => {
     stopKeepAwake()
+    stopSchedules()
     closeDb()
     sweepRunFiles('quit')
   })
@@ -183,6 +185,8 @@ function main(): void {
       loginShellPath: loginShellPathNow
     })
     startOverview({ openWindow: createWindow })
+    // Slice 88b (B8.1): the scheduler ticks from here on; nothing starts in its first 2 minutes (P31).
+    startSchedules()
     // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
     // (which also writes the init files, B4.1), so a summary before that has nothing to end.
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))

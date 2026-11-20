@@ -91,9 +91,39 @@ built it. GitHub cancels a run queued 24 hours; then re-run `gh workflow run rel
 
 Safety: the x64 jobs get no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
 
+## Agent bumps (slice 86)
+
+`.github/workflows/agents-bump.yml` runs on this runner every Monday at 05:00 UTC (06:00 Brussels in winter, 07:00 in summer) and on demand.
+It finds newer stable versions of the three bundled agents (Claude Agent SDK, Codex, Copilot SDK), bumps one provider per branch
+(`agents/<provider>-<version>`), runs the CI checks (the composite action `.github/actions/ci-checks`, shared with `ci.yml`) and that
+provider's no-login probe, and opens one PR per provider with `gh` and `github.token`, as a draft when a check or the probe failed.
+A PR opened with `github.token` does not start `ci.yml`; the PR body links the run instead. Nothing reaches the app until waldo merges
+and releases (decision 6). Needs `gh` on the runner (`command -v gh`).
+The tripwire result (`tests/argvSecrets.test.ts`, a Claude bump only) is in the PR body and as one line in the job summary; a failed tripwire shows no red annotation or Vitest report on the run page (slice 87).
+
+First time (M1, by waldo):
+
+1. Settings > Actions > General > Workflow permissions: switch on "Allow GitHub Actions to create and approve pull requests"
+   (the permission it needs is already in the workflow; today `can_approve_pull_request_reviews` is false).
+2. On the Mac Mini: `command -v gh`.
+3. Dry run (everything except push, PR and close; the log shows each PR body): `gh workflow run agents-bump.yml -f dry_run=true`
+   and read it with `gh run view --log`.
+4. Real run: `gh workflow run agents-bump.yml`.
+
+Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits.
+
+Declining a version (decision 987): close the PR and keep its branch. `detect` sees the branch `agents/<provider>-<version>` and skips that
+version (log line `already proposed: branch ... exists`), so it is not proposed again every Monday; a newer version opens a new PR. To
+retry the same version, delete the branch first. A stale branch that `detect` did not see (it appeared after the check) makes the push
+refuse: the job goes red and no PR opens.
+
+The token (decision 984): the bump job checks out with `persist-credentials: false` and has no job-level `GH_TOKEN`; only the push step
+(through `gh` as the git credential helper, nothing in argv or in a gitconfig) and the PR step get `github.token`. A claude bump runs
+`tests/argvSecrets.test.ts` as its own step and row (the tripwire, decision 985); a failed tripwire makes the PR a draft.
+
 ## Mac Mini down for long
 
-Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in both workflows.
+Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in all three workflows (`ci.yml`, `release.yml`, `agents-bump.yml`).
 
 ## Safety
 

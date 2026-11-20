@@ -41,10 +41,17 @@ interface SessionRow {
   effort: string | null
   copilot_session_id: string | null
   copilot_mode: CopilotMode | null
+  schedule_id: string | null
+  run_news: number | null
+  run_summary: string | null
+  trashed_at: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode, schedule_id, run_news, run_summary, trashed_at'
+
+/** Slice 90: `trashed_at` is read only; the INSERT and the ON CONFLICT update of `upsert` never name it, so no upsert can clear it. */
+const UPSERT_COLUMNS = SESSION_COLUMNS.replace(', trashed_at', '')
 
 /** Decision 90: the stored JSON of a `UsageLimit`; anything that is not an object with a string `at` reads as no limit. */
 function parseUsageLimit(json: string | null): UsageLimit | undefined {
@@ -97,7 +104,13 @@ function toSummary(r: SessionRow): SessionSummary {
     ...(r.effort === null ? {} : { effort: r.effort }),
     // Slice 74a: only a Copilot session carries them.
     ...(r.copilot_session_id === null ? {} : { copilotSessionId: r.copilot_session_id }),
-    ...(r.copilot_mode === null ? {} : { copilotMode: r.copilot_mode })
+    ...(r.copilot_mode === null ? {} : { copilotMode: r.copilot_mode }),
+    // Slice 88a: only a scheduled run carries them.
+    ...(r.schedule_id === null ? {} : { scheduleId: r.schedule_id }),
+    ...(r.run_news === null ? {} : { runNews: r.run_news === 1 }),
+    ...(r.run_summary === null ? {} : { runSummary: r.run_summary }),
+    // Slice 90: only a session of a trashed space carries it; it is read here and never written by `upsert`.
+    ...(r.trashed_at === null ? {} : { trashedAt: r.trashed_at })
   }
 }
 
@@ -106,9 +119,9 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
   return {
     upsert(s: SessionSummary): void {
       db.prepare(
-        `INSERT INTO sessions (${SESSION_COLUMNS})
+        `INSERT INTO sessions (${UPSERT_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode, @schedule_id, @run_news, @run_summary)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
@@ -117,7 +130,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
            ended_at = excluded.ended_at, turns = excluded.turns, started = excluded.started,
            continued_from_id = excluded.continued_from_id, usage_limit = excluded.usage_limit,
            parent_session_id = excluded.parent_session_id, codex_thread_id = excluded.codex_thread_id, codex_mode = excluded.codex_mode,
-           effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode`
+           effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode,
+           schedule_id = excluded.schedule_id, run_news = excluded.run_news, run_summary = excluded.run_summary`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -143,7 +157,10 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         codex_mode: s.codexMode ?? null,
         effort: s.effort ?? null,
         copilot_session_id: s.copilotSessionId ?? null,
-        copilot_mode: s.copilotMode ?? null
+        copilot_mode: s.copilotMode ?? null,
+        schedule_id: s.scheduleId ?? null,
+        run_news: s.runNews === undefined || s.runNews === null ? null : s.runNews ? 1 : 0,
+        run_summary: s.runSummary ?? null
       })
     },
 
@@ -169,7 +186,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
     },
 
     list(filter: { profileId?: string; status?: SessionStatus } = {}): SessionSummary[] {
-      const where: string[] = []
+      const where: string[] = ['trashed_at IS NULL'] // slice 90: a trashed session is in no list
       const params: string[] = []
       if (filter.profileId !== undefined) {
         where.push('profile_id = ?')
@@ -181,6 +198,22 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       }
       const sql = `SELECT ${SESSION_COLUMNS} FROM sessions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY started_at DESC, id`
       return (db.prepare(sql).all(...params) as SessionRow[]).map(toSummary)
+    },
+
+    /** Slice 90 (B2.7): the sessions in `path` or inside it (never `<path>-other`), not trashed. */
+    inFolder(path: string): SessionSummary[] {
+      const rows = db
+        .prepare(
+          `SELECT ${SESSION_COLUMNS} FROM sessions WHERE trashed_at IS NULL AND (project_path = @path OR substr(project_path, 1, length(@path) + 1) = @path || '/') ORDER BY started_at DESC, id`
+        )
+        .all({ path }) as SessionRow[]
+      return rows.map(toSummary)
+    },
+
+    /** Slice 90 (B2.8): flags sessions as moved to the Trash. Run inside the caller's transaction; no row is deleted. */
+    setTrashed(ids: string[], at: IsoDate): void {
+      const stmt = db.prepare('UPDATE sessions SET trashed_at = ? WHERE id = ?')
+      for (const id of ids) stmt.run(at, id)
     },
 
     /** Slice 62 (B19): the sessions that were started by `fromParentId` now belong to `toParentId`. */
@@ -222,6 +255,8 @@ export interface ProjectRecord extends ProjectRow {
   hiddenAt: IsoDate | null
   /** Decision 88: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
   defaultProfileId: string | null
+  /** Slice 90: set by Remove and Trash; `buildSpaces` skips the space; `touch` (a session started from Claunes) clears it. */
+  removedAt: IsoDate | null
 }
 
 export function makeProjectsRepo(cdb: ClaunesDb) {
@@ -234,7 +269,7 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
     touch(path: string, at: IsoDate = new Date().toISOString(), profileId?: string): void {
       db.prepare(
         `INSERT INTO projects (path, last_used_at, last_profile_id) VALUES (@path, @at, @profile)
-         ON CONFLICT(path) DO UPDATE SET last_used_at = excluded.last_used_at, hidden_at = NULL,
+         ON CONFLICT(path) DO UPDATE SET last_used_at = excluded.last_used_at, hidden_at = NULL, removed_at = NULL,
            last_profile_id = COALESCE(excluded.last_profile_id, projects.last_profile_id)`
       ).run({ path, at, profile: profileId ?? null })
     },
@@ -246,19 +281,21 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
       return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at }))
     },
     list(): ProjectRecord[] {
-      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at, default_profile_id FROM projects ORDER BY id').all() as {
+      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at, default_profile_id, removed_at FROM projects ORDER BY id').all() as {
         path: string
         last_used_at: string
         last_profile_id: string | null
         hidden_at: string | null
         default_profile_id: string | null
+        removed_at: string | null
       }[]
       return rows.map((r) => ({
         path: r.path,
         lastUsedAt: r.last_used_at,
         lastProfileId: r.last_profile_id,
         hiddenAt: r.hidden_at,
-        defaultProfileId: r.default_profile_id
+        defaultProfileId: r.default_profile_id,
+        removedAt: r.removed_at
       }))
     },
     /** Hides (`at` = a timestamp) or shows (`null`) a space. A folder with no row yet gets one that is not a recent project. */
@@ -267,6 +304,17 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
         `INSERT INTO projects (path, last_used_at, hidden_at) VALUES (@path, '', @at)
          ON CONFLICT(path) DO UPDATE SET hidden_at = excluded.hidden_at`
       ).run({ path, at })
+    },
+    /** Slice 90 (B2.3): takes a space out of Claunes (`at` = a timestamp). A folder with no row yet gets one that is not a recent project. */
+    setRemoved(path: string, at: IsoDate | null): void {
+      db.prepare(
+        `INSERT INTO projects (path, last_used_at, removed_at) VALUES (@path, '', @at)
+         ON CONFLICT(path) DO UPDATE SET removed_at = excluded.removed_at`
+      ).run({ path, at })
+    },
+    /** Slice 90 (B2.4): flags the folder and every project row inside it (never `<path>-other`). */
+    setRemovedInside(path: string, at: IsoDate | null): void {
+      db.prepare("UPDATE projects SET removed_at = @at WHERE path = @path OR substr(path, 1, length(@path) + 1) = @path || '/'").run({ path, at })
     },
     /** Decision 88: pins (`profileId`) or clears (`null`) the default profile of a space. A folder with no row yet gets one that is not a recent project. */
     setDefaultProfile(path: string, profileId: string | null): void {
@@ -369,6 +417,8 @@ export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
   findByCodexThread: (...a) => makeSessionsRepo(getDb()).findByCodexThread(...a),
   findByCopilotSession: (...a) => makeSessionsRepo(getDb()).findByCopilotSession(...a),
   list: (...a) => makeSessionsRepo(getDb()).list(...a),
+  inFolder: (...a) => makeSessionsRepo(getDb()).inFolder(...a),
+  setTrashed: (...a) => makeSessionsRepo(getDb()).setTrashed(...a),
   reparent: (...a) => makeSessionsRepo(getDb()).reparent(...a),
   setStatus: (...a) => makeSessionsRepo(getDb()).setStatus(...a),
   setTitle: (...a) => makeSessionsRepo(getDb()).setTitle(...a),
@@ -380,7 +430,9 @@ export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
   recent: (...a) => makeProjectsRepo(getDb()).recent(...a),
   list: (...a) => makeProjectsRepo(getDb()).list(...a),
   setHidden: (...a) => makeProjectsRepo(getDb()).setHidden(...a),
-  setDefaultProfile: (...a) => makeProjectsRepo(getDb()).setDefaultProfile(...a)
+  setDefaultProfile: (...a) => makeProjectsRepo(getDb()).setDefaultProfile(...a),
+  setRemoved: (...a) => makeProjectsRepo(getDb()).setRemoved(...a),
+  setRemovedInside: (...a) => makeProjectsRepo(getDb()).setRemovedInside(...a)
 }
 
 export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {

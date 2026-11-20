@@ -1,9 +1,16 @@
+import { renameSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { projectsRepo, sessionsRepo } from '../db'
+import { basename, isAbsolute, join } from 'node:path'
+import { getDb, projectsRepo, sessionsRepo } from '../db'
 import { isChatPath } from '../../shared/chat'
+import { claunesHome, paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
+import { moveToTrash } from '../profiles/trash'
+import { scheduleRuntime } from '../schedules/instance'
 import { chatFolder } from '../sessions/chat'
 import { spaceBranch } from './branch'
+import { createDeleteSpace, type DeleteSpace } from './deleteSpace'
+import { trashRefusal } from './deleteGuard'
 import { classifyFolder, defaultTempRoots, hasGitDirectory } from './folderClass'
 import { createSpacesService, type SpacesService } from './service'
 
@@ -21,4 +28,41 @@ export function spacesService(): SpacesService {
     classifyFolder: (path) => classifyFolder(path, { hasGitDir: hasGitDirectory, tempRoots })
   })
   return instance
+}
+
+let deleter: DeleteSpace | undefined
+
+/**
+ * Slice 90 (P17): the one trash function. In a test copy (`CLAUNES_TEST_COPY=1`) with `CLAUNES_TRASH_DIR` set to an absolute path, "the Trash" is that
+ * folder (a rename), so a smoke run never touches the macOS Trash; in any other launch the variable is ignored.
+ */
+export function trashFunction(env: NodeJS.ProcessEnv = process.env, native: (path: string) => Promise<void> = moveToTrash): (path: string) => Promise<void> {
+  const dir = env['CLAUNES_TRASH_DIR']
+  if (env['CLAUNES_TEST_COPY'] === '1' && dir !== undefined && isAbsolute(dir)) return async (path) => renameSync(path, join(dir, basename(path)))
+  return native
+}
+
+/** The one Remove/Trash service of the running app (slice 90). Tests build their own with `createDeleteSpace`. */
+export function deleteSpace(): DeleteSpace {
+  deleter ??= (() => {
+    const files = getDb().db.prepare('SELECT DISTINCT archive_path FROM archive_files WHERE session_id = ?')
+    return createDeleteSpace({
+      spaces: spacesService(),
+      sessions: sessionsRepo,
+      projects: projectsRepo,
+      schedules: () => scheduleRuntime().store.list(),
+      archiveFilesOf: (id) => (files.all(id) as { archive_path: string }[]).map((row) => row.archive_path),
+      transaction: (fn) => getDb().transaction(fn),
+      archiveRoot: paths.archive(),
+      stagingRoot: join(claunesHome(), 'trash-staging'),
+      refusal: (path) =>
+        trashRefusal(path, {
+          home: homedir(),
+          protectedDirs: [claunesHome(), join(homedir(), '.claude'), join(homedir(), '.codex'), join(homedir(), '.copilot'), join(homedir(), '.clauth'), chatFolder()],
+          appPaths: [process.env['CLAUNES_AGENTS_APP'], process.execPath].filter((p): p is string => typeof p === 'string' && p !== '')
+        }),
+      moveToTrash: trashFunction()
+    })
+  })()
+  return deleter
 }

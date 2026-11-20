@@ -1,5 +1,6 @@
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { scheduleTools, type ScheduleFlags, type ScheduleHandlers } from '../schedules/tools'
 import { CHROME_OFF_NOTE, CHROME_SKIPPED_NOTE, type ChromeNote } from '../sessions/chrome'
 import type { LinkResult, LinkService } from './service'
 
@@ -16,9 +17,11 @@ const SERVER_TIMEOUT_MS = 660_000
 const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
-export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote }): string {
-  if (opts.chrome === undefined) return INSTRUCTIONS
-  return `${INSTRUCTIONS} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags }): string {
+  // Slice 88b (B4.5): what the schedule tools are for, only where they are offered.
+  const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? ' This is a scheduled run: call report_run before you finish.' : ''}`
+  if (opts.chrome === undefined) return `${INSTRUCTIONS}${schedule}`
+  return `${INSTRUCTIONS}${schedule} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
 }
 
 const READ_DESCRIPTION =
@@ -33,6 +36,10 @@ export interface LinkHandlers {
   wait(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 62: only on a server built with `nest: true`. */
   start?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 88b: only on a server built with the matching schedule flag and handlers. */
+  schedule?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  update?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  report?(input: unknown): Promise<LinkResult>
 }
 
 const handlersByConfig = new WeakMap<object, LinkHandlers>()
@@ -42,7 +49,11 @@ const cursor = z.number().int().nonnegative().optional()
 const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, text: result.text }], ...(result.isError ? { isError: true } : {}) })
 
 /** The reader id is fixed here, when the server is built; no tool input can change it. */
-export function linkServer(service: LinkService, readerId: string, opts: { nest: boolean; chrome?: ChromeNote } = { nest: false }): McpSdkServerConfigWithInstance {
+export function linkServer(
+  service: LinkService,
+  readerId: string,
+  opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; scheduleHandlers?: ScheduleHandlers } = { nest: false }
+): McpSdkServerConfigWithInstance {
   const read = (input: unknown): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
     return service.read(readerId, { link, before, after, entry })
@@ -52,10 +63,13 @@ export function linkServer(service: LinkService, readerId: string, opts: { nest:
     const { title, prompt } = input as { title: string; prompt: string }
     return service.start(readerId, { title, prompt }, signal)
   }
+  // Slice 88b (B4.3): the schedule tools only where the flag is set and the handlers exist; the reader id is fixed here too.
+  const scheduleHandlers = opts.schedule && opts.scheduleHandlers ? opts.scheduleHandlers : undefined
+  const flags: ScheduleFlags | undefined = opts.schedule && scheduleHandlers ? opts.schedule : undefined
   const config = createSdkMcpServer({
     name: LINK_SERVER,
     timeout: SERVER_TIMEOUT_MS,
-    instructions: linkInstructions(opts),
+    instructions: linkInstructions({ ...opts, schedule: flags }),
     tools: [
       tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args) => asContent(await read(args)), {
         annotations: { readOnlyHint: true },
@@ -71,10 +85,18 @@ export function linkServer(service: LinkService, readerId: string, opts: { nest:
               searchHint: 'claunes nested session start child session'
             })
           ]
-        : [])
+        : []),
+      ...(flags && scheduleHandlers ? scheduleTools(readerId, flags, scheduleHandlers) : [])
     ]
   })
-  handlersByConfig.set(config, { read, wait, ...(opts.nest ? { start } : {}) })
+  handlersByConfig.set(config, {
+    read,
+    wait,
+    ...(opts.nest ? { start } : {}),
+    ...(flags?.create && scheduleHandlers ? { schedule: (input: unknown, signal?: AbortSignal) => scheduleHandlers.schedule(readerId, input, signal) } : {}),
+    ...(flags?.update && scheduleHandlers ? { update: (input: unknown, signal?: AbortSignal) => scheduleHandlers.update(readerId, input, signal) } : {}),
+    ...(flags?.report && scheduleHandlers ? { report: (input: unknown) => scheduleHandlers.report(readerId, input) } : {})
+  })
   return config
 }
 

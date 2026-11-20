@@ -11,19 +11,6 @@ import './archive.css'
 
 const NOOP = (): void => undefined
 
-/** Sidebar entry (top area) that opens the browser. */
-export function ArchiveEntry(): React.JSX.Element {
-  const { state, select } = useShell()
-  const selected = state.route.kind === 'archive'
-  return (
-    <div className="ar-entry">
-      <button className={selected ? 'ar-entry-button selected' : 'ar-entry-button'} onClick={() => select({ kind: 'archive' })} aria-current={selected ? 'page' : undefined}>
-        Archive
-      </button>
-    </div>
-  )
-}
-
 function Snippet({ text }: { text: string }): React.JSX.Element {
   return (
     <span className="ar-snippet">

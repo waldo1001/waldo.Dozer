@@ -8,6 +8,7 @@ import { createRunFiles } from '../src/main/setups/runFiles'
 import type { SharedItem } from '../src/shared/contracts'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkServer } from '../src/main/sessionLinks/server'
 import type { LinkService } from '../src/main/sessionLinks/service'
+import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHandlers } from '../src/main/schedules/tools'
 
 // Decision 80: no secret of a session's setup may become a command-line argument of the claude process.
 const SOURCE = '/fixture/source'
@@ -227,17 +228,43 @@ describe('the nesting server (slice 62, decision 80)', () => {
   })
 })
 
+describe('the schedule tools (slice 88b, decision 80)', () => {
+  it('a run\'s launch with the schedule tools adds no secret, no mcp-config or settings JSON and no server to the command line', () => {
+    const { options } = deliver()
+    const handlers = { schedule: async () => ({ text: '', isError: false }), update: async () => ({ text: '', isError: false }), report: async () => ({ text: '', isError: false }) } as ScheduleHandlers
+    const flags = { create: true, update: true, report: true }
+    const names = [SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL]
+    const withTools = {
+      ...options,
+      mcpServers: { ...(options.mcpServers ?? {}), [LINK_SERVER]: linkServer({} as LinkService, 'reader-1', { nest: false, schedule: flags, scheduleHandlers: handlers }) },
+      allowedTools: [...LINK_TOOLS, ...names]
+    }
+    expect(secretsInArgv(withTools, SECRETS)).toEqual([])
+    const args = argvExposure(withTools)
+    expect(args).toContain(`--allowedTools=${[...LINK_TOOLS, ...names].join(',')}`)
+    const mcp = args.find((a, i) => args[i - 1] === '--mcp-config' || a.startsWith('--mcp-config='))
+    expect(mcp ?? '').not.toContain(LINK_SERVER)
+    expect(args.join(' ')).not.toContain('reader-1')
+    expect(args.some((a) => a.startsWith('{'))).toBe(false)
+  })
+})
+
 describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')
     const pkg = JSON.parse(readFileSync(join(sdkDir, 'package.json'), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.3.318')
+    expect(pkg.version).toBe('0.3.327')
     const code = readFileSync(join(sdkDir, 'sdk.mjs'), 'utf8')
+    // Re-read for 0.3.327 (PR #2): same mapping, new minified names (Uy -> ab, qe -> tt, r3 -> I7).
     // mcpServers -> --mcp-config <json>; settings object -> JSON; pluginDelivery 'initialize' -> --await-initialize; extraArgs/settings -> --name value
-    expect(code).toContain('q.push(...Uy("--mcp-config",le({mcpServers:O})))')
-    expect(code).toContain('settings:typeof a==="object"?le(a):a')
-    expect(code).toContain('if(G)q.push("--await-initialize");else if(H&&H.length>0)for(let ge of H)')
-    expect(code).toContain('function r3(e,t,n){e.push(...Uy(`--${t}`,n))}')
-    expect(code).toContain('if(this.options.managedSettings)q.push(...Uy("--managed-settings"')
+    expect(code).toContain('ne.push(...ab("--mcp-config",le({mcpServers:R})))')
+    expect(code).toContain('dd=typeof a==="object"?le(a):a')
+    expect(code).toContain('settings:pd?void 0:dd')
+    expect(code).toContain('ne.push("--await-initialize");if(!Y&&H&&H.length>0)for(let ke of H)')
+    expect(code).toContain('function I7(e,t,n){e.push(...ab(`--${t}`,n))}')
+    expect(code).toContain('else if(this.options.managedSettings)ne.push(...ab("--managed-settings"')
+    // New in 0.3.327: per-option "initialize" delivery; every one defaults to argv, so the model above still holds as long as
+    // Claunes passes none of them (argvExposure throws on an unclassified option).
+    expect(code).toContain('pluginDelivery:Vs="argv",managedSettingsDelivery:Ol="argv",settingsDelivery:ad="argv",disallowedToolsDelivery:ld="argv",mcpServersDelivery:me,')
   })
 })

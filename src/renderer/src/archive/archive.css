@@ -1,23 +1,4 @@
 /* Slice 11: archive browser. Scoped to .ar-* so it cannot leak. */
-.ar-entry {
-  padding: 4px 8px 2px;
-}
-.ar-entry-button {
-  width: 100%;
-  text-align: left;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-}
-.ar-entry-button:hover {
-  background: var(--hover);
-}
-.ar-entry-button.selected {
-  background: var(--selected);
-}
 .ar-browser {
   display: flex;
   flex-direction: column;

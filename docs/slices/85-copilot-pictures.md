@@ -68,7 +68,7 @@ Read in a `mktemp -d` folder from `npm pack @github/copilot-sdk@1.0.34` and `npm
 | Fact | Source | Consequence |
 |---|---|---|
 | `SessionConfig.imageGeneration?: ImageGenerationConfig` ("Image generation opt-in. Re-supply after runtime restart.", experimental) | `dist/types.d.ts:2566-2570` | B4.1 |
-| `ImageGenerationConfig { enabled?, watermark?, saveToDisk? }`. `enabled`: "Opt in to image generation through an authorized Copilot image model. False disables it; omission defaults to disabled on create/cold resume ... Not persisted: re-supply after runtime restart. Policy, permissions, offline mode, and tool filters still apply." `saveToDisk`: "Save generated and edited images under the session-state directory's `images` folder ... Defaults to true" | `dist/types.d.ts:766-796` | today's sessions get no pictures at all (P1); `saveToDisk` is left unset (P7) |
+| `ImageGenerationConfig { enabled?, watermark?, saveToDisk? }`. `enabled`: "Opt in to image generation through an authorized Copilot image model. False disables it; omission defaults to disabled on create/cold resume ... Not persisted: re-supply after runtime restart. Policy, permissions, offline mode, and tool filters still apply." `saveToDisk`: "Save generated and edited images under the session-state directory's `images` folder ... Defaults to true" | `dist/types.d.ts:766-796` | today's sessions get no pictures at all (P1); `saveToDisk` is left unset (P7; amended by decision 963: Claunes sends `saveToDisk: false`) |
 | `COPILOT-FACTS.md` says `imageGeneration` defaults to true: that is the CLI's own config setting (`help config`), not the SDK session option | `docs/COPILOT-FACTS.md:261`, `:321-322` | the SDK text wins for an SDK session; recorded in `COPILOT-FACTS.md` by 85a |
 | `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' \| 'resource' }`; "Canonical bytes for a content-addressed binary asset shared by reference across events"; neither `ephemeral` nor `checkpoint` is set by the schema | `dist/generated/session-events.d.ts:10939-11005`, `:1113-1118` | B2 |
 | A binary asset also holds the bytes of the user's own attachments: `AttachmentFile.assetId` and `AttachmentBlob.assetId` are "content-addressed id of the session.binary_asset event holding this attachment's model-facing bytes", "Internal ... Absent externally" | `session-events.d.ts:6283-6320`, `:6715-6744` | B2.2: an asset is not always a generated picture |
@@ -149,7 +149,7 @@ event it came in, and never puts bytes or base64 into a `ChatEvent`, the log or 
 ### B4. Sessions, chats, reopen (85a, `runner.ts`, `history.ts`, manager)
 
 1. `sessionConfig()` adds `imageGeneration: { enabled: true }` (P1) for sessions and chats (decision 641 for Codex chats: pictures in a chat);
-   `watermark` and `saveToDisk` are not set (P7). It is passed on create and on every resume (the SDK does not persist it).
+   `watermark` and `saveToDisk` are not set (P7; amended by decision 963: Claunes sends `saveToDisk: false`). It is passed on create and on every resume (the SDK does not persist it).
 2. The runner holds one sink, made on first use with `dir: () => <deps.picturesRoot>/<host.summary().copilotSessionId>` (null while there is no
    session id). In `onEvent` every event goes to `sink.observe(event, at)` first; its events are emitted with `emit`, then the `switch` runs as
    today.
@@ -248,7 +248,7 @@ export).
 | P4 | Where Claunes keeps a picture | `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/<sha256>.<ext>`, written by Claunes (0700 folder, 0600 file, temp then rename), never in the Copilot home. No decision forbids it: decisions 62 and 63 cover config dirs and account dirs, and `pictures/` is neither. |
 | P5 | The tool name | `image_generation`, from the runtime's strings, marked [inferred]; the log line of B2.7 lets M1 confirm it. |
 | P6 | The archive | No separate archive copy: `events.jsonl`, copied byte-exact by 80a, holds the bytes; a replay rebuilds a missing picture file from it. |
-| P7 | `saveToDisk` and `watermark` | Not set: Copilot's own defaults (its own file under `session-state/<id>/images/`, which 80a does not copy; the user's watermark preference). |
+| P7 | `saveToDisk` and `watermark` | Not set: Copilot's own defaults (its own file under `session-state/<id>/images/`, which 80a does not copy; the user's watermark preference). Amended by decision 963: Claunes sends `saveToDisk: false`. |
 | P8 | Writing during an archive replay | Allowed into Claunes' picture folder only, so a session made outside Claunes shows its pictures. Narrows spec 80's "nothing is written" (B3.2 of 80) for that one folder. |
 | P9 | Pictures in an export | A line `Picture: <prompt>` (or `Picture`), no bytes, no path, as decision 831. |
 | P10 | A picture that cannot be shown | One warning notice `Copilot made a picture that cannot be shown: <reason>.` with the three reasons of B2.6. A failed image generation call shows only as its tool card (no extra notice). |

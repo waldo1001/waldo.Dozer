@@ -234,6 +234,81 @@ export interface SessionSummary {
   copilotSessionId?: string | null
   /** Slice 74a (add-only): Copilot sessions only; absent for a chat and for Claude and Codex. */
   copilotMode?: CopilotMode | null
+  /** Slice 88a (add-only): a scheduled run only: the schedule that started it. Absent for every other session. */
+  scheduleId?: string | null
+  /** Slice 88a (add-only): a scheduled run only: `report_run` found news (true), nothing new (false) or has not reported (absent or null). */
+  runNews?: boolean | null
+  /** Slice 88a (add-only): a scheduled run only: the one-line summary `report_run` gave. */
+  runSummary?: string | null
+  /** Slice 90 (add-only): set when the session's space was moved to the Trash; such a session is in no list, search or index. Read only; an upsert never writes it. */
+  trashedAt?: IsoDate
+}
+
+// ---- remove and trash hidden spaces (slice 90) ---------------------------------------------------------------------
+
+/** Slice 90 (B5): what a hidden row may do. `removeBlock` and `trashBlock` are the tooltip text of a disabled button, or null. */
+export interface SpaceDeleteState {
+  /** Sessions of the folder and of any folder inside it (scheduled runs included). */
+  sessions: number
+  folderExists: boolean
+  removeBlock: string | null
+  trashBlock: string | null
+}
+
+/** Slice 90 (B6): the git facts shown in the Trash confirm. `none`: not a repo. */
+export type SpaceGitCheck = { kind: 'none' } | { kind: 'ok'; changes: number; unpushed: number } | { kind: 'failed' }
+
+// ---- scheduled prompts (slice 88) ----------------------------------------------------------------------------------
+
+export type ScheduleId = string
+/** Run modes: `plan` and `bypassPermissions` are never offered (P21). */
+export type ScheduleRunMode = 'default' | 'acceptEdits' | 'auto' | 'dontAsk'
+export type ScheduleRunKind = 'scheduled' | 'catch_up' | 'manual'
+export type ScheduleRunOutcome = 'started' | 'skipped_busy' | 'failed'
+
+export interface ScheduleView {
+  id: ScheduleId
+  name: string
+  prompt: string
+  cron: string
+  /** `describeCron(cron)`. */
+  timing: string
+  permissionMode: ScheduleRunMode
+  model: string | null
+  profileId: ProfileId
+  projectPath: string
+  sourceSessionId: SessionId | null
+  paused: boolean
+  deleted: boolean
+  nextRunAt: IsoDate | null
+  attention: string | null
+  createdAt: IsoDate
+  updatedAt: IsoDate
+}
+
+export interface ScheduleRunRow {
+  id: string
+  slotAt: IsoDate
+  kind: ScheduleRunKind
+  outcome: ScheduleRunOutcome
+  reason: string | null
+  sessionId: SessionId | null
+  news: boolean | null
+  summary: string | null
+  sessionDone: boolean
+}
+
+export interface ScheduleDetail {
+  schedule: ScheduleView
+  runs: ScheduleRunRow[]
+}
+
+export interface SchedulePatch {
+  name?: string
+  prompt?: string
+  cron?: string
+  permissionMode?: ScheduleRunMode
+  model?: string | null
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */
@@ -696,6 +771,16 @@ export interface ClaunesApi {
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>
     unhideSpace(path: string): Promise<void>
+    /** Slice 90 (B5): per hidden space (keyed by path) what Remove and Trash may do. */
+    spaceDeleteStates(): Promise<Record<string, SpaceDeleteState>>
+    /** Slice 90 (B6): uncommitted changes and commits not on any remote of the folder; never throws. */
+    spaceGitCheck(path: string): Promise<SpaceGitCheck>
+    /** Slice 90 (B7): takes a hidden space out of Claunes. Nothing on disk changes. Rejects with the reason when it may not. */
+    removeSpace(path: string): Promise<void>
+    /** Slice 90 (B8): moves the folder and the archive copies of its sessions to the macOS Trash and hides those sessions everywhere. */
+    trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
+    /** Slice 90 (B9): when the session was moved to the Trash, or null. */
+    trashedAt(sessionId: SessionId): Promise<IsoDate | null>
     /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
     /** Decision 90: what a handover of `id` would copy and where it could go. Writes nothing. */
@@ -760,6 +845,10 @@ export interface ClaunesApi {
     reveal(sessionId: SessionId, path: string): Promise<void>
     /** Slice 47: opens the session's own project folder in VS Code. Main takes no path from the renderer. */
     openInVsCode(sessionId: SessionId): Promise<void>
+    /** Slice 89: reveals a listed space's folder in Finder (selected in its parent). Rejects `Not a space: ...` for any other path. */
+    revealSpace(path: string): Promise<void>
+    /** Slice 89: opens a listed space's folder in VS Code (decisions 360-364). Rejects `Not a space: ...` for any other path. */
+    openSpaceInVsCode(path: string): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
   }
@@ -783,6 +872,19 @@ export interface ClaunesApi {
     reconnect(id: SessionId, name: string): Promise<void>
     tasks(id: SessionId): Promise<TaskView[]>
     stopTask(id: SessionId, taskId: string): Promise<void>
+  }
+  /** Slice 88b: scheduled prompts (decisions 993-1027). Main validates every argument; the renderer is untrusted. */
+  schedules: {
+    list(): Promise<ScheduleView[]>
+    get(id: ScheduleId): Promise<ScheduleDetail>
+    update(id: ScheduleId, patch: SchedulePatch): Promise<{ ok: true; schedule: ScheduleView } | { ok: false; error: string }>
+    setPaused(id: ScheduleId, paused: boolean): Promise<ScheduleView>
+    runNow(id: ScheduleId): Promise<{ ok: true; sessionId: SessionId } | { ok: false; reason: string }>
+    remove(id: ScheduleId): Promise<void>
+    /** Clears the schedule's attention (the user opened its screen). */
+    markSeen(id: ScheduleId): Promise<void>
+    /** B6.7: a closed scheduled run goes back to idle. */
+    reopenRun(sessionId: SessionId): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -815,6 +917,8 @@ export interface ClaunesEvents {
   'session:tasks': { sessionId: SessionId; tasks: TaskView[] }
   /** Slice 42: the commands of this profile and folder changed (a list run ended or failed, or the CLI pushed a new list). Ask `sessions.commands(id, false)`. */
   'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
+  /** Slice 88b: a schedule or one of its runs changed; the payload is the whole list. */
+  'schedules:changed': ScheduleView[]
 }
 
 /** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */
@@ -863,10 +967,12 @@ interface PreviewBase {
 export type FilePreview =
   | (PreviewBase & { kind: 'text'; text: string; truncated: boolean; language: string | null })
   | (PreviewBase & { kind: 'image'; dataUrl: string })
-  | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' })
+  | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' | 'folder' })
 export interface SessionEnvironment {
   projectPath: string
   branch: string | null
+  /** Slice 91: os.homedir(), for the `~` labels of the Files tab. */
+  home?: string
 }
 
 export interface TerminalSnapshot {

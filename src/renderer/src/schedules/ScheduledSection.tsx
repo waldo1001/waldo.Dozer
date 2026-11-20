@@ -1,0 +1,122 @@
+import { useCallback, useMemo, useState } from 'react'
+import { useOverview } from '../overview/OverviewProvider'
+import { statusBadge, statusTitle } from '../overview/sessionTree'
+import { useShell } from '../shell/ShellProvider'
+import { SectionToggle } from '../shell/Sidebar'
+import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
+import type { SessionSummary } from '../../../shared/contracts'
+import { scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
+import { useSchedules } from './useSchedules'
+import './schedules.css'
+
+export interface ScheduledSectionViewProps {
+  entries: ScheduledEntry[]
+  /** The selected session, if any. */
+  activeId: string | null
+  /** The schedule whose screen is open, if any. */
+  activeScheduleId: string | null
+  onOpenSchedule(scheduleId: string): void
+  onSelectRun(sessionId: string): void
+  /** Right-click on a run row: the session menu with "Copy link to session" (slice 48b). */
+  onRunMenu?(event: React.MouseEvent, session: SessionSummary): void
+  /** Decisions 1029, 1031: the schedules whose closed runs are shown (the caret left of the name); collapsed by default, not remembered (as decision 103 for spaces). */
+  doneOpen?: ReadonlySet<string>
+  onToggleDone?(scheduleId: string): void
+  /** A closed run opens read-only, like a space's Done session. */
+  onSelectDone?(sessionId: string): void
+}
+
+/** B9.1, B9.2: nothing while no schedule is visible (P29). */
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone }: ScheduledSectionViewProps): React.JSX.Element | null {
+  const { collapsedSections } = useShell()
+  if (entries.length === 0) return null
+  return (
+    <nav className="sp-section sch-section" aria-label="Scheduled">
+      <div className="section-head">
+        <SectionToggle id="scheduled" label="Scheduled" />
+      </div>
+      {collapsedSections.has('scheduled') ? null : (
+        <div id="section-scheduled">
+          {entries.map(({ schedule, label, openRuns, doneRuns, doneCount }) => {
+            const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
+            return (
+            <div key={schedule.id} className="sch-block">
+              <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
+                <button
+                  className="sp-expand"
+                  aria-expanded={open}
+                  aria-label={open ? `Collapse ${schedule.name}` : `Expand ${schedule.name}`}
+                  disabled={doneCount === 0}
+                  onClick={() => onToggleDone?.(schedule.id)}
+                >
+                  <span className="sp-caret" aria-hidden>
+                    {open ? '▾' : '▸'}
+                  </span>
+                </button>
+                <button className="sch-name" onClick={() => onOpenSchedule(schedule.id)}>
+                  <span className={`sp-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
+                </button>
+                {schedule.paused && <span className="sch-pill">Paused</span>}
+                {schedule.attention !== null && schedule.attention !== '' && (
+                  <span className="sch-warn" title={schedule.attention}>
+                    !
+                  </span>
+                )}
+              </div>
+              {openRuns.map((s) => (
+                <button key={s.id} className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
+                  <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+                  <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+                </button>
+              ))}
+              {open &&
+                doneRuns.map((s) => (
+                  <button key={s.id} className={`sp-session done sch-done-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone?.(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={s.runSummary ?? s.title}>
+                    <span className="sp-session-title">{s.title || 'Untitled'}</span>
+                  </button>
+                ))}
+              {open && doneCount > doneRuns.length && <p className="sidebar-note">Older runs are in the Archive.</p>}
+            </div>
+            )
+          })}
+        </div>
+      )}
+    </nav>
+  )
+}
+
+/** Layout slot `tree`, between Chats and Spaces (decision 1028, amends P27): the schedules and their open runs. */
+export function ScheduledSection(): React.JSX.Element | null {
+  const { summaries, selectedId, selectSession, profiles } = useOverview()
+  const { state, select } = useShell()
+  const { schedules } = useSchedules()
+  const filter = state.sessionFilter
+  const entries = useMemo(() => scheduledOf(schedules, summaries, filter, profiles), [schedules, summaries, filter, profiles])
+  const route = state.route
+  const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
+  const rowMenu = useSessionRowMenu()
+  const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set())
+  const toggleDone = useCallback((id: string) => {
+    setDoneOpen((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }, [])
+  return (
+    <>
+      <ScheduledSectionView
+        entries={entries}
+        activeId={activeId}
+        activeScheduleId={route.kind === 'schedule' ? String(route['scheduleId']) : null}
+        onOpenSchedule={(id) => select(scheduleRoute(id))}
+        onSelectRun={selectSession}
+        onRunMenu={rowMenu.open}
+        doneOpen={doneOpen}
+        onToggleDone={toggleDone}
+        onSelectDone={(sessionId) => select({ kind: 'history', sessionId })}
+      />
+      {rowMenu.element}
+    </>
+  )
+}

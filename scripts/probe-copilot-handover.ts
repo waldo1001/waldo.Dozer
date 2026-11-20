@@ -26,7 +26,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 // ---------------------------------------------------------------- pure helpers
 
-const LIVE_FLAGS = ['--live', '--live-sessions', '--live-setup', '--live-handover']
+const LIVE_FLAGS = ['--live', '--live-sessions', '--live-setup', '--live-handover', '--live-image']
 
 /** More than one live mode on the command line is a usage error (exit 2, before anything is created). */
 export function liveModeConflict(argv: readonly string[]): boolean {

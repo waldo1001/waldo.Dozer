@@ -813,3 +813,21 @@ a `claude` typed or scripted there has no real config dir to use.
 - [observed 2026-11-15, waldo, Claunes 0.8.1, Claude Code] A Claude session's Stop (the SDK `interrupt()`) ends its running foreground Bash command (the
   count file stopped at 6). A `run_in_background` command started by Claude did not outlive the session's Done (waldo's background count test). Nothing
   changes for Claude sessions.
+
+## Command line versus control channel, re-read for SDK 0.3.327 (bundled CLI 2.1.327; PR #2, 2026-11-18)
+
+Re-read in `node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs` 0.3.327 for the tripwire of `tests/argvSecrets.test.ts` (decision 980). The
+mapping of the 0.3.318 section above holds for every option Claunes passes; only the minified names changed (`Uy` -> `ab`, `qe` -> `tt`,
+`r3` -> `I7`). The no-login `probe-argv-secrets.ts` passed on 0.3.327 in run 44282889376.
+
+- [read 0.3.327] New options `mcpServersDelivery`, `settingsDelivery`, `managedSettingsDelivery`, `disallowedToolsDelivery` (each
+  `'argv' | 'initialize'`; `pluginDelivery` already existed). All default to argv (`pluginDelivery:Vs="argv",managedSettingsDelivery:Ol="argv",settingsDelivery:ad="argv",disallowedToolsDelivery:ld="argv",mcpServersDelivery:me`, `me` undefined acts as argv).
+  With `'initialize'` the value goes in the initialize request instead of `--mcp-config` / `--settings` / `--managed-settings` /
+  `--disallowedTools`, and the CLI gets `--await-initialize` plus `--initialize-fields <list>`. This supersedes, for 0.3.327, the line
+  above that no initialize delivery exists for `mcpServers`. Claunes passes none of these options; `argvExposure()` throws on them.
+- [read 0.3.327] `--await-initialize` is now also added when the CLI reads initialize at boot (`readsInitializeAtBoot`: a resume or
+  continue without `pathToClaudeCodeExecutable`, or a plugin with `requiredByOrganization`). Claunes always sets
+  `pathToClaudeCodeExecutable`; the flag carries no value either way.
+- [read 0.3.327] An `sdk`-type MCP server runs in process only when it has an `instance`
+  (`if(yn.type==="sdk"&&yn.instance)NI.set(ct,yn);else qm[ct]=yn`); one without goes to `--mcp-config`. Servers from
+  `createSdkMcpServer` have one; `argvExposure()` filters on the type only, which is correct for those.

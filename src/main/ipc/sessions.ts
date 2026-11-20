@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { BrowserWindow, dialog, shell } from 'electron'
-import { projectsRepo } from '../db'
+import { projectsRepo, sessionsRepo } from '../db'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
 import { chatFolder } from '../sessions/chat'
@@ -8,7 +8,9 @@ import { savePictureCopy } from '../sessions/codex/pictures'
 import { parseAnswer, parseAttachments, parseCodexMode, parseCopilotMode, parseEffort, parseId, parseIdList, parseMode, parseNewChatRequest, parseNewSessionRequest, parseText } from '../sessions/validate'
 import { isGrantedPath, pickFiles } from '../sessions/pickFiles'
 import { sessionManager } from '../sessions/singleton'
-import { spacesService } from '../spaces/instance'
+import { deleteSpace, spacesService } from '../spaces/instance'
+import { spaceGitCheck } from '../spaces/gitCheck'
+import { assertFolder } from '../spaces/service'
 import { registerGroup } from './registry'
 
 function assertDirectory(path: string): void {
@@ -76,6 +78,12 @@ export function registerSessions(): void {
     spaces: async () => spacesService().list(),
     hideSpace: async (path) => spacesService().hide(path as string),
     unhideSpace: async (path) => spacesService().unhide(path as string),
+    // Slice 90 (decisions 1040-1056): Remove and Trash for hidden spaces
+    spaceDeleteStates: async () => deleteSpace().states(),
+    spaceGitCheck: async (path) => spaceGitCheck(assertFolder(path)),
+    removeSpace: async (path) => deleteSpace().remove(assertFolder(path)),
+    trashSpace: async (path) => deleteSpace().trash(assertFolder(path)),
+    trashedAt: async (id) => sessionsRepo.get(parseId(id))?.trashedAt ?? null,
     // Decision 88
     setSpaceDefaultProfile: async (path, profileId) =>
       spacesService().setDefaultProfile(path as string, profileId === null ? null : parseId(profileId, 'profile id')),
