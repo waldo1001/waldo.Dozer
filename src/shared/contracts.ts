@@ -819,6 +819,10 @@ export interface ClaunesApi {
     reveal(sessionId: SessionId, path: string): Promise<void>
     /** Slice 47: opens the session's own project folder in VS Code. Main takes no path from the renderer. */
     openInVsCode(sessionId: SessionId): Promise<void>
+    /** Slice 89: reveals a listed space's folder in Finder (selected in its parent). Rejects `Not a space: ...` for any other path. */
+    revealSpace(path: string): Promise<void>
+    /** Slice 89: opens a listed space's folder in VS Code (decisions 360-364). Rejects `Not a space: ...` for any other path. */
+    openSpaceInVsCode(path: string): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
   }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Profile, SessionSummary, Space } from '../../../shared/contracts'
+import { api } from '../lib/api'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
@@ -8,6 +9,7 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
+import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
@@ -75,6 +77,8 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         {menuOpen && (
           <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
             <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
+            <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} />
+            <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} />
             <button role="menuitem" aria-haspopup="menu" aria-expanded={submenuOpen} onClick={() => setSubmenuOpen((open) => !open)}>
               Default profile{' '}
               <span className="sp-caret" aria-hidden>

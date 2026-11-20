@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
-import { filesService } from '../files/instance'
+import { filesService, spaceFolderActions } from '../files/instance'
+import type { SpaceFolderActions } from '../files/spaceFolder'
 import type { FilesService } from '../files/service'
 import { parseId } from '../sessions/validate'
 import type { ClaunesApi } from '../../shared/contracts'
@@ -13,13 +14,15 @@ function parsePath(value: unknown): string {
 }
 
 /** The renderer is untrusted input: every argument is validated here, the service never sees a raw value. */
-export function filesHandlers(service: () => FilesService): ClaunesApi['files'] {
+export function filesHandlers(service: () => FilesService, spaceFolder: () => SpaceFolderActions = spaceFolderActions): ClaunesApi['files'] {
   return {
     list: async (sessionId, dir) => service().list(parseId(sessionId, 'id'), parsePath(dir)),
     read: async (sessionId, path) => service().read(parseId(sessionId, 'id'), parsePath(path)),
     open: async (sessionId, path) => service().open(parseId(sessionId, 'id'), parsePath(path)),
     reveal: async (sessionId, path) => service().reveal(parseId(sessionId, 'id'), parsePath(path)),
     openInVsCode: async (sessionId) => service().openInVsCode(parseId(sessionId, 'id')),
+    revealSpace: async (path) => spaceFolder().reveal(path),
+    openSpaceInVsCode: async (path) => spaceFolder().openInVsCode(path),
     watch: async (sessionId, path) => service().watch(parseId(sessionId, 'id'), path === null ? null : parsePath(path))
   }
 }
