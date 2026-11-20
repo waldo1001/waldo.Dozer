@@ -89,6 +89,16 @@ const escapeText = (s: string): string => s.replace(/[\\[\]]/g, (c) => `\\${c}`)
 const ENCODED: Record<string, string> = { ' ': '%20', '(': '%28', ')': '%29', '<': '%3C', '>': '%3E' }
 const encodeUrl = (s: string): string => s.replace(/[ ()<>]/g, (c) => ENCODED[c]!)
 
+const WORD_START = /^[\p{L}\p{N}]/u
+const WORD_END = /[\p{L}\p{N}]$/u
+
+/** P13 (decision 1112): a text that starts or ends with a letter or digit matches whole words only. Two code units cover one code point. */
+function wholeWord(plain: string, text: string, start: number, end: number): boolean {
+  if (WORD_START.test(text) && WORD_END.test(plain.slice(Math.max(0, start - 2), start))) return false
+  if (WORD_END.test(text) && WORD_START.test(plain.slice(end, end + 2))) return false
+  return true
+}
+
 /** B4 step 3: after the text, within three of ` \t<([:`, the address itself follows. */
 function urlFollows(plain: string, end: number, url: string, href: string): boolean {
   let at = end
@@ -107,7 +117,12 @@ export function insertLinks(plain: string, links: PastedLink[]): string {
     if (url === null || link.text === '') continue
     const pattern = new RegExp(link.text.split(/\s+/).map(escapeRegex).join('\\s+'), 'g')
     pattern.lastIndex = cursor
-    const found = pattern.exec(plain)
+    let found = pattern.exec(plain)
+    // B4 step 2 + P13: a match inside a longer word is rejected and the search goes on from just after its start.
+    while (found !== null && !wholeWord(plain, link.text, found.index, found.index + found[0].length)) {
+      pattern.lastIndex = found.index + 1
+      found = pattern.exec(plain)
+    }
     if (found === null) continue
     const start = found.index
     const end = start + found[0].length

@@ -32,8 +32,11 @@ describe('paste links from mail (slice 95)', () => {
   })
 
   it('T1b collectLinks collapses a non-breaking space and trims', () => {
-    const nodes = [a('https://x.be', [text(' a \n b ')])]
-    expect(collectLinks(nodes)).toEqual([{ text: 'a b', href: 'https://x.be' }])
+    const nbsp = String.fromCharCode(0xa0)
+    expect(nbsp).toBe('\u00a0')
+    const input = `${nbsp}a${nbsp}\n b `
+    expect(input.includes(nbsp)).toBe(true)
+    expect(collectLinks([a('https://x.be', [text(input)])])).toEqual([{ text: 'a b', href: 'https://x.be' }])
   })
 
   it('T2 collectLinks skips style and head subtrees, image-only links and links without href', () => {
@@ -166,5 +169,32 @@ describe('paste links from mail (slice 95)', () => {
     ])
     // "here" occurs only inside "there" before the cursor and not after it: the second link is skipped.
     expect(out).toBe('here then [there](https://t.be)')
+  })
+
+  // P13 (decision 1112): whole words only
+  it('T15 insertLinks does not match inside a longer word before, and keeps searching', () => {
+    expect(insertLinks('Click there or here', [{ text: 'here', href: 'https://h.be' }])).toBe('Click there or [here](https://h.be)')
+  })
+
+  it('T16 insertLinks rejects a capitalised word that ends in the text, then finds the real one', () => {
+    expect(insertLinks('There is a new version, download it here.', [{ text: 'here', href: 'https://h.be' }])).toBe(
+      'There is a new version, download it [here](https://h.be).'
+    )
+  })
+
+  it('T17 insertLinks rejects a match that runs into a longer word after it', () => {
+    expect(insertLinks('Use heresy or here', [{ text: 'here', href: 'https://h.be' }])).toBe('Use heresy or [here](https://h.be)')
+    expect(insertLinks('heresy', [{ text: 'here', href: 'https://h.be' }])).toBe('heresy')
+  })
+
+  it('T18 insertLinks checks letters and digits of any script', () => {
+    expect(insertLinks('caf\u00e9here and 2here and here', [{ text: 'here', href: 'https://h.be' }])).toBe(
+      'caf\u00e9here and 2here and [here](https://h.be)'
+    )
+  })
+
+  it('T19 insertLinks still matches text that starts and ends with punctuation inside a word', () => {
+    expect(insertLinks('see(v2)x', [{ text: '(v2)', href: 'https://v.be' }])).toBe('see[(v2)](https://v.be)x')
+    expect(insertLinks('abc[v2] notes', [{ text: '[v2] notes', href: 'https://x.be/n' }])).toBe('abc[\\[v2\\] notes](https://x.be/n)')
   })
 })

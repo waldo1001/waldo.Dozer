@@ -432,11 +432,11 @@ Note (P12): a `claude` typed in the terminal is whatever `claude` the login-shel
 profile's plugins, shared items, MCP servers or settings (those are injected per SDK query, not into a shell).
 Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add an account and profile, start a session with the prompt "script", click Run.
 
-## Paste links from mail (slice 95, decisions 1100-1111)
+## Paste links from mail (slice 95, decisions 1100-1112)
 
 Copy a mail (Outlook, Mail) and paste it in the message field: the text stays what a paste gives, and each web link also gets its address as a Markdown
 link, `[text](url)`. Outlook Safe Links are unwrapped to the real address, `mailto:`, `tel:` and other schemes stay plain, a link whose text already shows
-its address is left alone, and inside a fenced code block the paste stays plain. Cmd+Z removes the paste in one step. Cmd+Shift+V pastes the plain text
+its address is left alone, a text is matched as a whole word only (`here` never links the end of `There`), and inside a fenced code block the paste stays plain. Cmd+Z removes the paste in one step. Cmd+Shift+V pastes the plain text
 without the addresses. Try it: copy a mail with a link, Cmd+V in a chat, then Cmd+Shift+V.
 
 ## One instance per data dir (slice 18b, decision 84)
