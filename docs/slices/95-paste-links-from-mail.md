@@ -148,7 +148,7 @@ Follows: 79 (pasted files are attachments), 127 (attachments stay with the draft
 working), 310 (the mirror goes plain above 100,000 characters; unrelated to P11's limit), 239-248 (clean copy writes the HTML this
 slice also reads).
 
-Asked of waldo, 2026-11-20, released as decisions 1100-1111:
+Asked of waldo, 2026-11-20, released as decisions 1100-1112:
 
 - P1 (decision 1100) Approach: keep the clipboard's plain text exactly and add each link's URL after finding its text, in order; a link whose text
   is not found is skipped. Not rebuilding from HTML, not full HTML to Markdown.
