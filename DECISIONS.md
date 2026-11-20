@@ -1476,3 +1476,21 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1073 | Bold title stays (slice 92, P4) | The `.unread` bold title stays next to the blue dot. | Unread never depends on colour alone. | waldo, 2026-11-20 |
 | 1074 | No accessible name for the dot yet (slice 92, P5) | Slice 92 adds no `aria-label` to the status dot. | Keeps the slice tiny; labels for all dots can be their own slice. | waldo, 2026-11-20 |
 | 1075 | The unread colour (slice 92, P6) | Blue, 🔵 (U+1F535). | The usual "new for you" colour; not confused with green, orange or red. | waldo, 2026-11-20 |
+
+## Icon buttons for hidden spaces and the right panel (slice 93; waldo, 2026-11-20)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1076 | Hidden-row icons (slice 93, P1) | Eye for Unhide, plain X for Remove, trash can for Trash; inline SVG in `UiIcon`. Replaces the visible words of 1047, which stay as aria-labels and tooltips. | Picked from a mockup; X is the familiar remove sign. | waldo, 2026-11-20 |
+| 1077 | Hidden-row icon visibility (slice 93, P2) | Always visible, not hover-only. | A disabled action is seen at a glance. | waldo, 2026-11-20 |
+| 1078 | Open sessions on a hidden row (slice 93, P3) | A muted hint after the name: `1 open session` / `<n> open sessions`; no Mark Done action on the row. | The block reason was invisible on Spike5 because its open session was hidden with the space. | waldo, 2026-11-20 |
+| 1079 | Hidden-row confirm buttons (slice 93, P4) | `Remove`, `Move to Trash` and `Cancel` stay words. | A destructive confirm says what happens in words. | waldo, 2026-11-20 |
+| 1080 | Failed load of hidden-row states (slice 93, P5) | A note under the Hidden spaces header: `Could not check the hidden spaces: <error>`; no longer swallowed. | Remove and Trash were disabled with no explanation. | waldo, 2026-11-20 |
+| 1081 | Route and cut (slice 93, P6) | A spec'd slice in two parts: 93a hidden rows, 93b right panel and the other Refresh buttons. | Disjoint files, one decision set. | waldo, 2026-11-20 |
+| 1082 | Reveal icon (slice 93, P7) | Folder with a magnifier, tooltip `Show in Finder`. | Reads as "find it in a folder". | waldo, 2026-11-20 |
+| 1083 | Files preview layout (slice 93, P8) | Open, Reveal and Source move into the head line next to Back and the file name, on the right; the second row is gone. | Saves a row once the buttons are icons. | waldo, 2026-11-20 |
+| 1084 | Icon scope (slice 93, P9) | Also the "From the chat" Reveal, the Overview tab Reveal and VS Code, the diff window Refresh and the Usage card Refresh. Diff layout toggle and other text buttons stay. | waldo's selection. | waldo, 2026-11-20 |
+| 1085 | VS Code icon (slice 93, P10) | A VS Code-like ribbon line sketch in the app's own stroke style. | Recognised instantly; not Microsoft's logo file. | waldo, 2026-11-20 |
+| 1086 | Usage card busy (slice 93, P11) | The refresh icon spins while busy (no spin under reduced motion), the button is disabled, tooltip `Refreshing…`. | Busy stays visible without the word. | waldo, 2026-11-20 |
+| 1087 | Icon tooltips (slice 93, P12) | Back `Back`; Open `Open in the default app`; Reveal `Show in Finder`; Source `Show source` / `Show preview`; Refresh `Refresh`; VS Code `Open this folder in VS Code`; Unhide `Unhide`; Remove `Remove from Claunes (folder stays)`; Trash `Move to Trash`; a disabled button shows its block reason instead. The same text is the aria-label. | Each says what happens. | waldo, 2026-11-20 |
+| 1088 | Icon implementation details (slice 93, P13) | One `UiIcon` in a new `src/renderer/src/icons/`, made by 93a and used by 93b (so 93b runs after 93a); `ActionIcon` stays separate; the Files preview head moves to `PreviewHead.tsx`. | One icon set in one place; the head becomes testable. | waldo, 2026-11-20 |

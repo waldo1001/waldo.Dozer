@@ -98,6 +98,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [90 Remove and trash hidden spaces](90-remove-and-trash-spaces.md) | 30, 57, 88; released (decisions 1040-1056); never in parallel with 89 | 90a main (`src/main/spaces/{deleteSpace,deleteGuard,gitCheck}.ts`, migration 14), then 90b renderer (`src/renderer/src/spaces/{HiddenSpaceRow.tsx,deleteModel.ts}`); see the spec's frontmatter |
 | queued | [91 Chat folders and file links in the Files panel](91-chat-folders-in-files.md) | 17, 47; released (decisions 1057-1069) | 91a then 91b: `src/renderer/src/panel/files/chatRoots.ts`, `src/renderer/src/chat/docLink.ts`, `tests/{filesChatFolders,panelChatRoots}.test.ts`; see the spec's frontmatter for one-concern edits |
 | queued | [92 Blue dot for unread finished sessions](92-unread-blue-dot.md) | nothing open; released (decisions 1070-1075) | `tests/unreadBadge.test.ts`; edits `overview/sessionTree.ts` and the 7 `statusBadge` call sites; renderer only |
+| queued | [93 Icon buttons for hidden spaces and the right panel](93-icon-buttons.md) | nothing open; released (decisions 1076-1088) | 93a owns `src/renderer/src/icons/*`, `tests/uiIcon.test.ts`, `tests/hiddenSpaceRowIcons.test.ts`; 93b owns `panel/files/PreviewHead.tsx`, `tests/panelIcons.test.ts`; renderer only, 93b after 93a |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
