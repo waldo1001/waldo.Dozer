@@ -180,3 +180,24 @@ describe('plain markdown link targets (decision 1067 amended)', () => {
     expect(mentionedPaths(event).sort()).toEqual(['/Users/x/C.al', '/Users/x/iFacto T/R.md'])
   })
 })
+
+describe('link targets: click and grant agree (review of decision 1114)', () => {
+  const assistantText = (text: string): ChatEvent => ({
+    type: 'assistant_message',
+    messageId: 'm3',
+    blocks: [{ type: 'text', text }],
+    model: 'm',
+    at: '2026-11-23T00:00:00.000Z'
+  })
+  it('a lone % is a literal percent on both sides, as micromark encodes it', () => {
+    expect(parseLinkTarget('/a/100%.md')).toEqual({ path: '/a/100%.md', line: null })
+    expect(parseLinkTarget('/a/100%25.md')).toEqual({ path: '/a/100%.md', line: null })
+    expect(mentionedPaths(assistantText('[x](/a/100%.md)'))).toEqual(['/a/100%.md'])
+  })
+  it('an angle-bracket target is granted by its inner text', () => {
+    expect(mentionedPaths(assistantText('[x](</a b/c.md>) and [y](</d/e.al#L4>)')).sort()).toEqual(['/a b/c.md', '/d/e.al'])
+  })
+  it('every C0 control, DEL and bidi override is null', () => {
+    for (const href of ['/a/b%0Bc.md', '/a/b%7Fc.md', '/a/exe%E2%80%AE.md', '/a/x%E2%81%A6y.md']) expect(parseLinkTarget(href)).toBeNull()
+  })
+})
