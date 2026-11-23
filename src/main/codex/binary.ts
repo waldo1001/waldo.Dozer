@@ -5,7 +5,7 @@ import { toUnpackedPath } from '../platform/bundledBinary'
 const require = createRequire(__filename)
 
 /** The pinned Codex release (decisions 6, 623, P26). A bump reruns scripts/probe-codex.ts. */
-export const PINNED_CODEX_VERSION = '0.170.0'
+export const PINNED_CODEX_VERSION = '0.171.0'
 
 export function codexBinaryPackage(platform: string, arch: string): string {
   if (platform !== 'darwin' || arch !== 'arm64') {
