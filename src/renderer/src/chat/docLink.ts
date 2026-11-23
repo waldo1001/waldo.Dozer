@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { parsePathRef } from '../../../shared/chatPaths'
+import { parseLinkTarget } from '../../../shared/chatPaths'
 import type { PathRef } from '../../../shared/chatPaths'
 
 /**
@@ -8,18 +8,7 @@ import type { PathRef } from '../../../shared/chatPaths'
  */
 export const DocLinkContext = createContext<{ fileDir: string; open: (ref: PathRef) => void } | null>(null)
 
-export function safeDecode(href: string): string {
-  try {
-    return decodeURI(href)
-  } catch {
-    return href
-  }
-}
-
-/**
- * The path a chat link target names. A `file:` href goes to `parsePathRef` raw, because `parseFileUrl` decodes it itself and a second
- * decode would turn `%2520` into a space (B6.4); every other target is decoded once, as before.
- */
+/** The path a chat link target names: `parseLinkTarget`, the same rule `mentionedPaths` grants by (decision 1067, amended 2026-11-23). */
 export function pathRefOfHref(href: string): PathRef | null {
-  return parsePathRef(/^file:/i.test(href) ? href : safeDecode(href))
+  return parseLinkTarget(href)
 }

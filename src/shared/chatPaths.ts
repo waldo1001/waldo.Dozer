@@ -35,8 +35,13 @@ const BAD_DECODED = /[\0\t\n\r`]/
  */
 export function parsePathRef(text: string): PathRef | null {
   if (FILE_URL.test(text)) return parseFileUrl(text)
-  if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
   if (/[\s`]/.test(text)) return null
+  return shapePathRef(text)
+}
+
+/** The shape rules of `parsePathRef` without its whitespace test: length, scheme, anchoring, a `:<digits>` suffix. */
+function shapePathRef(text: string): PathRef | null {
+  if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
   if (SCHEME.test(text)) return null
   const suffix = LINE_SUFFIX.exec(text)
   const path = suffix ? text.slice(0, suffix.index) : text
@@ -80,6 +85,38 @@ export function parseFileUrl(text: string): PathRef | null {
   }
   if (BAD_DECODED.test(path) || path.length > MAX_PATH_CHARS || path === '/') return null
   return { path, line }
+}
+
+/**
+ * A markdown link target in the chat (decision 1067, amended 2026-11-23): `file://` as `parseFileUrl`; otherwise the query and fragment are cut
+ * off (`#L<n>` and `#L<n>-L<m>` give the line, as decision 1064), the rest is decoded once with `decodeURIComponent` and must have the shape of
+ * `parsePathRef`. Spaces are allowed after decoding; a bad escape, a control character or a backtick is `null`. Used by the renderer (clicks) and
+ * `mentionedPaths` (grants), so both sides agree on the path.
+ */
+export function parseLinkTarget(href: string): PathRef | null {
+  if (FILE_URL.test(href)) return parseFileUrl(href)
+  if (href.length === 0 || href.length > MAX_URL_CHARS || href.startsWith('#') || SCHEME.test(href)) return null
+  const cut = href.search(/[?#]/)
+  const rest = cut < 0 ? href : href.slice(0, cut)
+  let fragmentLine: number | null = null
+  const hashAt = href.indexOf('#')
+  if (hashAt >= 0) {
+    const fragment = LINE_FRAGMENT.exec(href.slice(hashAt))
+    if (fragment) {
+      fragmentLine = Number.parseInt(fragment[1] as string, 10)
+      if (!Number.isSafeInteger(fragmentLine)) return null
+    }
+  }
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return null
+  }
+  if (BAD_DECODED.test(decoded)) return null
+  const ref = shapePathRef(decoded)
+  if (!ref || ref.path === '/') return null
+  return fragmentLine === null ? ref : { path: ref.path, line: fragmentLine }
 }
 
 /** Normalizes `.`, `..` and repeated slashes of an absolute posix path; `..` never climbs above `/`. */
@@ -150,7 +187,7 @@ export function mentionedPaths(event: ChatEvent): string[] {
         if (ref) found.add(ref.path)
       }
       for (const match of block.text.matchAll(LINK_TARGET)) {
-        const ref = parsePathRef(match[1] as string)
+        const ref = parseLinkTarget(match[1] as string)
         if (ref) found.add(ref.path)
       }
     }
