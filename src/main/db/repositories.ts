@@ -261,6 +261,8 @@ export interface ProjectRecord extends ProjectRow {
   defaultProfileId: string | null
   /** Slice 90: set by Remove and Trash; `buildSpaces` skips the space; `touch` (a session started from Claunes) clears it. */
   removedAt: IsoDate | null
+  /** Slice 102: when the space was made a favorite; null when it is none. */
+  favoriteAt: IsoDate | null
 }
 
 export function makeProjectsRepo(cdb: ClaunesDb) {
@@ -285,13 +287,14 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
       return rows.map((r) => ({ path: r.path, lastUsedAt: r.last_used_at }))
     },
     list(): ProjectRecord[] {
-      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at, default_profile_id, removed_at FROM projects ORDER BY id').all() as {
+      const rows = db.prepare('SELECT path, last_used_at, last_profile_id, hidden_at, default_profile_id, removed_at, favorite_at FROM projects ORDER BY id').all() as {
         path: string
         last_used_at: string
         last_profile_id: string | null
         hidden_at: string | null
         default_profile_id: string | null
         removed_at: string | null
+        favorite_at: string | null
       }[]
       return rows.map((r) => ({
         path: r.path,
@@ -299,7 +302,8 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
         lastProfileId: r.last_profile_id,
         hiddenAt: r.hidden_at,
         defaultProfileId: r.default_profile_id,
-        removedAt: r.removed_at
+        removedAt: r.removed_at,
+        favoriteAt: r.favorite_at
       }))
     },
     /** Hides (`at` = a timestamp) or shows (`null`) a space. A folder with no row yet gets one that is not a recent project. */
@@ -326,6 +330,13 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
         `INSERT INTO projects (path, last_used_at, default_profile_id) VALUES (@path, '', @profile)
          ON CONFLICT(path) DO UPDATE SET default_profile_id = excluded.default_profile_id`
       ).run({ path, profile: profileId })
+    },
+    /** Slice 102: marks (`at` = a timestamp) or unmarks (`null`) a space as a favorite. A folder with no row yet gets one that is not a recent project. */
+    setFavorite(path: string, at: IsoDate | null): void {
+      db.prepare(
+        `INSERT INTO projects (path, last_used_at, favorite_at) VALUES (@path, '', @at)
+         ON CONFLICT(path) DO UPDATE SET favorite_at = excluded.favorite_at`
+      ).run({ path, at })
     }
   }
 }
@@ -436,7 +447,8 @@ export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
   setHidden: (...a) => makeProjectsRepo(getDb()).setHidden(...a),
   setDefaultProfile: (...a) => makeProjectsRepo(getDb()).setDefaultProfile(...a),
   setRemoved: (...a) => makeProjectsRepo(getDb()).setRemoved(...a),
-  setRemovedInside: (...a) => makeProjectsRepo(getDb()).setRemovedInside(...a)
+  setRemovedInside: (...a) => makeProjectsRepo(getDb()).setRemovedInside(...a),
+  setFavorite: (...a) => makeProjectsRepo(getDb()).setFavorite(...a)
 }
 
 export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {

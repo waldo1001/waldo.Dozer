@@ -87,6 +87,8 @@ export function registerSessions(): void {
     // Decision 88
     setSpaceDefaultProfile: async (path, profileId) =>
       spacesService().setDefaultProfile(path as string, profileId === null ? null : parseId(profileId, 'profile id')),
+    // Slice 102
+    setSpaceFavorite: async (path, favorite) => spacesService().setFavorite(path as string, favorite as boolean),
     // Decision 90
     handoverPreview: async (id) => sessionManager().handoverPreview(parseId(id)),
     continueOnAccount: async (id, profileId) => {

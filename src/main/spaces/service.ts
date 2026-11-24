@@ -11,6 +11,7 @@ export interface SpacesDeps {
     list(): ProjectRecord[]
     setHidden(path: string, at: string | null): void
     setDefaultProfile(path: string, profileId: string | null): void
+    setFavorite(path: string, at: string | null): void
   }
   profiles(): Pick<Profile, 'id' | 'deletedAt'>[]
   /** Decision 112: what a folder is. Required, so forgetting it is a type error. */
@@ -36,7 +37,9 @@ export function createSpacesService(deps: SpacesDeps) {
       return spaces.map((space) => ({ ...space, branch: deps.readBranch?.(space.path) ?? null }))
     },
     hide(path: string): void {
-      deps.projects.setHidden(assertFolder(path), now().toISOString())
+      const folder = assertFolder(path)
+      deps.projects.setHidden(folder, now().toISOString())
+      deps.projects.setFavorite(folder, null) // slice 102 (P5): a hidden space is no favorite
     },
     unhide(path: string): void {
       deps.projects.setHidden(assertFolder(path), null)
@@ -48,6 +51,13 @@ export function createSpacesService(deps: SpacesDeps) {
         throw new Error('Unknown profile: it cannot be the default of a space')
       }
       deps.projects.setDefaultProfile(folder, profileId)
+    },
+    /** Slice 102: adds or removes a favorite. A hidden space cannot become one (P11.1); taking the flag away always works. */
+    setFavorite(path: string, favorite: boolean): void {
+      const folder = assertFolder(path)
+      if (typeof favorite !== 'boolean') throw new Error('Favorite must be true or false')
+      if (favorite && deps.projects.list().some((p) => p.path === folder && p.hiddenAt !== null)) throw new Error('Unhide the space first')
+      deps.projects.setFavorite(folder, favorite ? now().toISOString() : null)
     },
     /** Whenever a session starts: the folder becomes recent and its remembered profile is the one that started it. */
     recordStart(start: { projectPath: string; profileId: string }): void {

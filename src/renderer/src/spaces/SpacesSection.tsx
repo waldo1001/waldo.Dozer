@@ -11,6 +11,8 @@ import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
 import { failedFilesNote, statesErrorNote } from './deleteModel'
 import { errorText } from '../panel/overview/ContextRefresh'
+import { FavoriteStar } from './FavoriteStar'
+import { favoriteMenuLabel, splitFavorites } from './favorites'
 import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
@@ -35,7 +37,7 @@ interface SpaceBlockProps {
 }
 
 function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
-  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, accounts, authByAccount } = useOverview()
+  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
   useEffect(() => {
@@ -66,6 +68,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
             {expanded ? '▾' : '▸'}
           </span>
         </button>
+        {space.favorite === true && <FavoriteStar name={space.name} onRemove={() => void setSpaceFavorite(space.path, false)} />}
         <div className="sp-name" onClick={() => select({ kind: 'space', path: space.path })}>
           <span className="sp-title">{space.name}</span>
           {hint !== null && <span className="sp-hint">{hint}</span>}
@@ -78,6 +81,15 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         </button>
         {menuOpen && (
           <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              role="menuitem"
+              onClick={() => {
+                onOpenMenu(false)
+                void setSpaceFavorite(space.path, space.favorite !== true)
+              }}
+            >
+              {favoriteMenuLabel(space.favorite === true)}
+            </button>
             <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
             <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} />
             <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} />
@@ -158,7 +170,9 @@ export function SpacesSection(): React.JSX.Element {
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
   // Only open spaces and the one being looked at, until Show all (slice 51).
   const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
-  const { shown, more, collapsible } = useMemo(() => visibleSpaces(spaces, { query, showAll, keepPath }), [spaces, query, showAll, keepPath])
+  // Slice 102: favorites stand in their own group; the rest goes through the list rules, so `more` never counts a favorite.
+  const { favorites, others } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath }), [others, query, showAll, keepPath])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -209,6 +223,20 @@ export function SpacesSection(): React.JSX.Element {
 
   const toggle = headToggle({ folded: collapsedSections.has('spaces'), query, showAll, more, collapsible })
 
+  const renderBlock = (space: Space): React.JSX.Element => (
+    <SpaceBlock
+      key={space.path}
+      space={space}
+      activeId={activeId}
+      expanded={auto.expanded.has(space.path)}
+      hint={dupes.has(space.name) ? pathHint(space.path) : null}
+      menuOpen={menuFor === space.path}
+      startable={startable}
+      onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
+      onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
+    />
+  )
+
   return (
     <nav className="sp-section" aria-label="Spaces">
       <div className="section-head sp-sticky-head">
@@ -223,20 +251,15 @@ export function SpacesSection(): React.JSX.Element {
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
           <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {shown.map((space) => (
-            <SpaceBlock
-              key={space.path}
-              space={space}
-              activeId={activeId}
-              expanded={auto.expanded.has(space.path)}
-              hint={dupes.has(space.name) ? pathHint(space.path) : null}
-              menuOpen={menuFor === space.path}
-              startable={startable}
-              onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
-              onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
-            />
-          ))}
-          {spacesLoaded && shown.length === 0 && (
+          {favorites.length > 0 && (
+            <>
+              <div className="sp-group-label">Favorites</div>
+              {favorites.map(renderBlock)}
+              {shown.length > 0 && <div className="sp-fav-rule" role="separator" />}
+            </>
+          )}
+          {shown.map(renderBlock)}
+          {spacesLoaded && favorites.length === 0 && shown.length === 0 && (
             <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}
           {hidden.length > 0 && (

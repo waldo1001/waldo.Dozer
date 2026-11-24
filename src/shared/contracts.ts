@@ -569,6 +569,8 @@ export interface Space {
   worktreePaths?: string[]
   /** Slice 56: the folder's current git branch from `.git/HEAD` (`<7 hex> (detached)` when detached); null when not a repo or unreadable. Set by `list()`; optional for fixtures. */
   branch?: string | null
+  /** Slice 102: marked as a favorite and not hidden; listed in the Favorites group. `buildSpaces` always sets it. Optional for fixtures. */
+  favorite?: boolean
 }
 
 export interface ArchiveSearchQuery {
@@ -824,6 +826,8 @@ export interface ClaunesApi {
     trashedAt(sessionId: SessionId): Promise<IsoDate | null>
     /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
+    /** Slice 102: adds (true) or removes (false) a space from the favorites. A hidden space is refused: `Unhide the space first`. */
+    setSpaceFavorite(path: string, favorite: boolean): Promise<void>
     /** Decision 90: what a handover of `id` would copy and where it could go. Writes nothing. */
     handoverPreview(id: SessionId): Promise<HandoverPreview>
     /** Decision 90: copies the transcript to the profile's account, marks `id` Done and returns the new, not yet started session. */

@@ -41,6 +41,8 @@ export interface OverviewValue {
   trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
   /** Decision 88: pins a profile as the space's default (null clears it). */
   setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
+  /** Slice 102: adds or removes a space from the favorites. */
+  setSpaceFavorite(path: string, favorite: boolean): Promise<void>
   /** Slice 45b (B11): `<CLAUNES_HOME>/chat-cwd` (real path), asked of main once; '' when that failed. `isChatPath` is the only test for "is a chat". */
   chatFolder: string
   /** Slice 45b (B12, B13): opens the New chat dialog; `accountId` is preselected when that account is live. */
@@ -84,7 +86,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   }, [state.route])
   // Slice 45b (B11): null until main answered; the children wait for it, so no view shows a chat as a session.
   const [chatFolder, setChatFolder] = useState<string | null>(null)
-  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, remove: removeSpaceOnly, trash: trashSpaceOnly, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
+  const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, remove: removeSpaceOnly, trash: trashSpaceOnly, setDefaultProfile: setSpaceDefaultProfile, setFavorite: setSpaceFavorite } = useSpaces()
 
   const removeSpace = removeSpaceOnly
   const trashSpace = useCallback(async (path: string) => {
@@ -185,8 +187,8 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, chatFolder, openNewChat, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk]
   )
   return (
     <OverviewContext.Provider value={value}>
