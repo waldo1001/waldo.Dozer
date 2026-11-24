@@ -43,6 +43,10 @@ describe('TokenCounter', () => {
     const c = new TokenCounter()
     expect([c.cumulative(100), c.cumulative(150), c.cumulative(40)]).toEqual([100, 50, 40])
   })
+  it('a zeroed report (a crash or startup error result) counts nothing and keeps the last figure', () => {
+    const c = new TokenCounter()
+    expect([c.cumulative(1000), c.cumulative(0), c.cumulative(1050)]).toEqual([1000, 0, 50])
+  })
   it('add returns the delta unchanged', () => {
     expect(new TokenCounter().add(30)).toBe(30)
   })

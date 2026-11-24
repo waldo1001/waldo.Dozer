@@ -116,6 +116,20 @@ describe('Claude tokens after a restart or a handover (review F1, F2)', () => {
     expect(h.repository.get('sess-old')?.tokens).toBe(1050)
   })
 
+  it('a zeroed result between two real ones does not make the next total count twice (review R1)', async () => {
+    const h = setup()
+    h.repository.upsert(stored({ id: 'sess-zero', title: 'Zero', tokens: 1000 }))
+    await h.manager.send('sess-zero', 'again')
+    const run = h.runs[h.runs.length - 1]!
+    run.emit(resultSuccess('sess-zero', { modelUsage: { m: { inputTokens: 0, outputTokens: 0 } } }))
+    await flush()
+    expect(h.current('sess-zero').tokens).toBe(1000)
+    await h.manager.send('sess-zero', 'once more')
+    run.emit(resultSuccess('sess-zero', { modelUsage: { m: { inputTokens: 900, outputTokens: 150 } } }))
+    await flush()
+    expect(h.current('sess-zero').tokens).toBe(1050)
+  })
+
   it('a handover continuation counts only what it adds to the total of its source', async () => {
     const h = setup()
     h.repository.upsert(stored({ id: 'sess-src', title: 'Source', tokens: 400, status: 'done' }))
@@ -146,18 +160,22 @@ describe('summary emits and brain:changed sources (review F4)', () => {
     const h = setup()
     const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
     const run = h.runs[h.runs.length - 1]!
-    run.emit(resultSuccess(s.id, { modelUsage: { m: { inputTokens: 60, outputTokens: 40 } } }))
-    await flush()
-    await h.manager.send(s.id, 'again')
-    await flush()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    run.emit(resultSuccess(s.id, { modelUsage: { m: { inputTokens: 60, outputTokens: 40 } } }))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(h.current(s.id).tokens).toBe(100)
+    await h.manager.send(s.id, 'again')
     const before = h.summaries(s.id).filter((x) => x.tokens === 250).length
     run.emit(resultSuccess(s.id, { modelUsage: { m: { inputTokens: 150, outputTokens: 100 } } }))
     await vi.advanceTimersByTimeAsync(0)
     expect(h.current(s.id).tokens).toBe(250)
-    await vi.advanceTimersByTimeAsync(3000)
-    // the turn end publishes once; the token path adds one trailing emit, never a stream of them
-    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBeLessThanOrEqual(2)
+    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBe(1) // the turn end publishes once; the trailing emit is not due yet
+    await vi.advanceTimersByTimeAsync(999)
+    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBe(2) // one trailing emit, and no more
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBe(2)
   })
 
   it('a permission_request and a permission_resolved each tell the brain', async () => {

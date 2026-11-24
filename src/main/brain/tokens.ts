@@ -38,8 +38,10 @@ export class TokenCounter {
     this.last = initial
   }
 
-  /** The first call returns the whole value; a value lower than the last one is a reset (a new process) and counts whole. */
+  /** The first call returns the whole value; a value lower than the last one (but not 0) is a reset (a new process) and counts whole. */
   cumulative(reported: number): number {
+    // A zeroed report (a crash or startup error result carries no usage) counts nothing and is no reset: the next real total still includes the past.
+    if (reported === 0) return 0
     const delta = reported >= this.last ? reported - this.last : reported
     this.last = reported
     return delta
