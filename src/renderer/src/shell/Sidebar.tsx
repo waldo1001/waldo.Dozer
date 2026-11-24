@@ -1,5 +1,7 @@
 import type { AuthState, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
+import { needsYouCount } from '../brain/model'
+import { useOverview } from '../overview/OverviewProvider'
 import { ProviderTag } from '../accounts/ProviderTag'
 import { useShell } from './ShellProvider'
 import type { SidebarSectionId } from './sidebarSections'
@@ -50,6 +52,8 @@ export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.
   const filter = state.sessionFilter
   const filterProfileId = filter?.kind === 'profile' ? filter.profileId : null
   const filterAccountId = filter?.kind === 'account' ? filter.accountId : null
+  // Slice 97b (B5.2): the amber count on the Agent Brain row.
+  const needYou = needsYouCount(useOverview().summaries)
   return (
     <nav className="sidebar-body" aria-label="Sidebar">
       {top ? <div className="sidebar-slot slot-top">{top}</div> : null}
@@ -140,6 +144,14 @@ export function Sidebar({ top, tree, profileActions }: SidebarProps): React.JSX.
       {tree ? <div className="sidebar-slot slot-tree">{tree}</div> : <div className="sidebar-grow" />}
       <div className="sidebar-footer">
         <UpdateLine />
+        <button className={state.route.kind === 'brain' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'brain' })} aria-current={state.route.kind === 'brain' ? 'page' : undefined}>
+          Agent Brain
+          {needYou > 0 ? (
+            <span className="brain-pill" aria-label={`${needYou} need you`}>
+              {needYou}
+            </span>
+          ) : null}
+        </button>
         <button className={state.route.kind === 'archive' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'archive' })} aria-current={state.route.kind === 'archive' ? 'page' : undefined}>
           Archive
         </button>

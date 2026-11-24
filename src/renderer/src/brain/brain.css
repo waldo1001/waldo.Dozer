@@ -1,0 +1,335 @@
+/* Slice 97b: Agent Brain. Scoped to .brain-*; panel and card colors are the app's variables, the canvas has its own sets. */
+.brain {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.brain-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.brain-top h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.brain-grow {
+  flex-grow: 1;
+}
+.brain-muted {
+  font-size: 12px;
+  color: var(--muted);
+}
+.brain-needs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.brain-needs.on {
+  background: var(--warn);
+  color: var(--bg);
+  border-color: var(--warn);
+}
+.brain-needs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.brain-needs.on .brain-needs-dot {
+  background: var(--bg);
+}
+.brain-needs-count {
+  font-weight: 600;
+}
+.brain-seg {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.brain-seg button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.brain-seg button.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.brain-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.brain-stage canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.brain-neuron {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.brain-neuron:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.brain-wait-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--warn-bg);
+  color: var(--warn);
+  pointer-events: none;
+}
+.brain-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.brain-card {
+  position: absolute;
+  z-index: 5000;
+  width: 300px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.brain-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brain-card-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.brain-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.brain-dot-lg {
+  width: 12px;
+  height: 12px;
+}
+.brain-kind {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.brain-kind-amber {
+  color: var(--warn);
+}
+.brain-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.brain-panel {
+  position: absolute;
+  z-index: 6000;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+.brain-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brain-panel-head h2 {
+  margin: 0;
+  flex-grow: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+.brain-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  color: inherit;
+  cursor: pointer;
+}
+.brain-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.brain-block-amber {
+  background: var(--warn-bg);
+}
+.brain-actions {
+  display: flex;
+  gap: 8px;
+}
+.brain-actions button {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.brain-actions .brain-allow {
+  border: 0;
+  background: var(--warn);
+  color: var(--bg);
+}
+.brain-actions .brain-deny {
+  border-color: currentColor;
+}
+.brain-error {
+  color: var(--failed);
+  font-size: 12px;
+}
+.brain-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.brain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.brain-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brain-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.lg-working {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.lg-waiting {
+  box-shadow: 0 0 0 2px var(--warn), 0 0 8px 3px color-mix(in srgb, var(--warn) 60%, transparent);
+}
+.lg-idle {
+  opacity: 0.45;
+}
+.lg-done {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+  border: 1.5px solid var(--muted);
+}
+.lg-error {
+  box-shadow: 0 0 0 2px var(--failed);
+}
+.lg-interrupted {
+  opacity: 0.45;
+  box-shadow: 0 0 0 2px var(--muted);
+}
+.lg-unread {
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+}
+.brain-line {
+  width: 22px;
+  height: 1px;
+  background: var(--muted);
+}
+.brain-line-thick {
+  height: 4px;
+  border-radius: 2px;
+}
+/* The entry row in the sidebar footer: the amber count pill. */
+.brain-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}

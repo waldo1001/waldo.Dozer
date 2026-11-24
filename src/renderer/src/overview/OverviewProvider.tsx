@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountId, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
 import { NewChatDialog } from '../chats/NewChatDialog'
 import { loginAccountsOf } from '../accounts/labels'
+import { toggleBrainRoute } from '../brain/route'
+import type { Route } from '../shell/store'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
 import { useShell } from '../shell/ShellProvider'
@@ -75,6 +77,8 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [fakeSdk, setFakeSdk] = useState(false)
+  // Slice 97b (B5.3): the route Cmd+Shift+B came from; memory only.
+  const beforeBrain = useRef<Route | null>(null)
   // Slice 45b (B11): null until main answered; the children wait for it, so no view shows a chat as a session.
   const [chatFolder, setChatFolder] = useState<string | null>(null)
   const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, remove: removeSpaceOnly, trash: trashSpaceOnly, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
@@ -159,6 +163,12 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
         case 'new-chat':
           openNewChat()
           break
+        case 'brain': {
+          const next = toggleBrainRoute(state.route, beforeBrain.current)
+          beforeBrain.current = next.previous
+          select(next.route)
+          break
+        }
         case 'stop': {
           const open = summaries.find((s) => s.id === selectedId)
           if (open && (open.status === 'working' || open.status === 'waiting')) void api.sessions.stop(open.id).catch(() => undefined)
@@ -168,7 +178,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [needsMe, summaries, selectedId, selectSession, openNewSession, openNewChat])
+  }, [needsMe, summaries, selectedId, selectSession, openNewSession, openNewChat, state.route, select])
 
   const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
