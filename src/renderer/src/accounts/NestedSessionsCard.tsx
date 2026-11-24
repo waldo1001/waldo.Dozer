@@ -3,7 +3,7 @@ import type { Account } from '../../../shared/contracts'
 import { NESTED_MAX_OPEN } from '../../../shared/nestedSessions'
 import { friendlyError } from '../shell/errors'
 
-/** Slice 100 (B8, P8): the hint under the switch; the 5 is `NESTED_MAX_OPEN`. */
+/** Slice 100 (B8, P8): the hint above the switch; the 5 is `NESTED_MAX_OPEN`. */
 export const NEST_SWITCH_HINT = `Sessions on this account can start up to ${NESTED_MAX_OPEN} nested sessions each without a card. Off, a card asks first, which stops a prompt injection from starting sessions on this subscription.`
 
 interface ViewProps {
