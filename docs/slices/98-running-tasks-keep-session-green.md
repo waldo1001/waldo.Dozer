@@ -96,7 +96,7 @@ delete while tasks run (unchanged, P9); Codex and Copilot sessions (they have no
 
 ### B5. Probe P-A (98a, `scripts/probe-followup-turn.ts`; waldo runs it before 98a lands)
 
-1. Usage: `npx tsx scripts/probe-followup-turn.ts <configDir> <work> [model]`, model default `haiku`. Same guards as
+1. Usage: `node_modules/.bin/rolldown scripts/probe-followup-turn.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/followup-turn.mjs`, then `node out/probe/followup-turn.mjs <configDir> <work> [model]` from the repo root, model default `haiku`. Same guards as
    `scripts/probe-panel-tasks.ts`: `refuseInSession()` and `refuseReal()` from `scripts/probe-panel-common.ts`, env from `buildSessionEnv`.
 2. One `query()` with `includePartialMessages: true` and the prompt: `Start one background subagent (Agent tool, run_in_background) that runs
    the Bash command "sleep 20" and then replies "done". Do not wait for it. Reply "started" and end your turn.` It reads messages until the
@@ -209,7 +209,7 @@ before. A visual 🟢 check needs a real background task: that is M1.
 ### Manual steps for waldo
 
 - **M1 (before 98a lands, blocking):** run probe P-A from a normal Terminal (not a Claunes tab) on a scratch config dir of a logged-in `Test-*` account:
-  `npx tsx scripts/probe-followup-turn.ts <scratch configDir> <scratch work dir>`. Give the output to the coder; it goes into `docs/SDK-FACTS.md`.
+  `node_modules/.bin/rolldown scripts/probe-followup-turn.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/followup-turn.mjs`, then `node out/probe/followup-turn.mjs <scratch configDir> <scratch work dir>`. Give the output to the coder; it goes into `docs/SDK-FACTS.md`.
 - **M2 (after 98b, not blocking):** in the installed build, ask a session to start a background subagent and end its turn: the row turns 🟢 with
   tooltip `idle · 1 task running`; when the subagent ends, the follow-up turn shows 🟢 `working`, then 🔵 and a Finished notification.
 

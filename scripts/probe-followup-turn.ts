@@ -8,7 +8,9 @@
  * to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set (see `refuseInSession`): run it from a normal Terminal window, not
  * from a Claunes tab or a Claude Code session. Both paths are checked by `refuseReal` (clear of `~/.claude`, `~/.claunes`, `~/.clauth`).
  *
- *   npx tsx scripts/probe-followup-turn.ts <configDir> <work> [model]        (model default: haiku)
+ *   node_modules/.bin/rolldown scripts/probe-followup-turn.ts --platform node --format esm \
+ *     --external @anthropic-ai/claude-agent-sdk --file out/probe/followup-turn.mjs
+ *   node out/probe/followup-turn.mjs <configDir> <work> [model]      (run from the repo root; `out/` is gitignored; model default: haiku)
  *
  * One `query()` with `includePartialMessages: true`; the input stream stays open after the first message so a follow-up turn can run.
  * It reads frames until the second top-level `result` or 120 s, then closes. `canUseTool` allows only `Agent` and a Bash command that

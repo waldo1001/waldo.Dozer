@@ -2198,7 +2198,7 @@ export class SessionManager {
       summary,
       accountLabel: label,
       pending: live ? this.broker.pending(id) : [],
-      runningSubagents: provider !== 'claude' || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running').length,
+      runningSubagents: provider !== 'claude' || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
       continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null,
       provider
     }

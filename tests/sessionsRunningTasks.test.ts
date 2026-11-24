@@ -70,4 +70,16 @@ describe('slice 98a: runningTasks on the summary', () => {
     await flush()
     expect(h.summaries(h.id).at(-1)).toMatchObject({ runningTasks: 0 })
   })
+
+  it('linkSubject.runningSubagents (slice 48 B9) still counts subagents only: a running shell gives 0, a running subagent 1', async () => {
+    const h = await started()
+    h.run.emit(shell('B'))
+    h.run.emit(resultSuccess(h.id))
+    await flush()
+    expect(h.summaries(h.id).at(-1)).toMatchObject({ runningTasks: 1 })
+    expect(h.manager.linkSubject(h.id)).toMatchObject({ runningSubagents: 0 })
+    h.run.emit(subagent('A'))
+    await flush()
+    expect(h.manager.linkSubject(h.id)).toMatchObject({ runningSubagents: 1 })
+  })
 })
