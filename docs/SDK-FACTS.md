@@ -798,15 +798,20 @@ Probed 2026-11-20 by `tests/terminalShellInit.real.test.ts` (real `/bin/zsh` 5.9
   Consequence: B2.4 ("one Run = one end pair") does not hold for bash with a multi-line block of several commands; the capture would end at the first line's prompt with that line's exit code and a partial output.
   Decided (decision 1113, waldo 2026-11-20): keep the one-pair rule. One Run ends at the first status+prompt pair; in a shell without bracketed paste (macOS bash 3.2) a multi-line block of several commands gives the first line's draft; zsh and single-line Runs are exact.
 
-## P-A slice 98: the SDK's follow-up turn after a background task (PENDING, probe not yet run)
+## P-A slice 98: the SDK's follow-up turn after a background task (observed)
 
-Slice 98a (B2) builds on an inference (Caveat 1 above): when a background subagent ends while the session is idle, the SDK runs a turn of its own, starting with
-top-level `assistant` or `stream_event` frames and ending with a `result`. `isFollowUpFrame` in `src/main/sessions/manager.ts` implements exactly that.
-`scripts/probe-followup-turn.ts` answers it (spec B5, manual step M1, waldo only, from a normal Terminal, scratch config dir of a `Test-*` account).
-Output of the run, to be pasted here by the coder before 98a lands:
+Run by waldo on 2026-11-24 with `scripts/probe-followup-turn.ts`, model haiku, scratch config dir under `/private/tmp`, from a normal Terminal. It confirms the inference of Caveat 1 above and backs `isFollowUpFrame` in `src/main/sessions/manager.ts`. Frames by index (`parent` = `parent_tool_use_id`):
 
-- (a) first top-level `assistant`/`stream_event` after the first `result`: _pending_
-- (b) such a frame between the first `result` and the subagent's `task_notification`: _pending_
-- (c) a second `result` follows: _pending_
+- **First turn.** #001 `system` init, #002 `status`, #003 `rate_limit_event`, #004-#019 `stream_event` parent=null, #020 `assistant` tool_use parent=null, #022 `background_tasks_changed`, #023 `task_started`, #024 `user` parent=null, #027 `status`, #028-#034 the second message parent=null, #035 `result` success.
+- **While idle (after the first `result`, the subagent still running).** #036 `assistant` parent=set (tool_use), #037 `task_progress`, #038 `task_started` (the nested sleep), #039 `task_notification` (the nested sleep), #040 `user` parent=set, #041 `assistant` parent=set (text), #042 `task_updated`, #043 `task_notification` (the subagent), #044 `background_tasks_changed`.
+- **Follow-up turn.** #045 `system` init (a fresh init precedes the follow-up turn), #046 `status`, #047 `stream_event` `message_start` parent=null (the first top-level frame), #049 and #052 `system` thinking_tokens, #054 `assistant` thinking parent=null, #060 `assistant` text parent=null, #064 `result` success.
 
-Stop condition (spec B5.5): (a) missing, (b) yes, or (c) no means B2 is wrong; do not land, the rule goes back to waldo.
+Answers:
+
+- (a) First top-level `assistant`/`stream_event` after the first `result`: **#047**.
+- (b) Such a frame between the first `result` (#035) and the subagent's `task_notification`: **no**. Every `assistant` and `user` frame between #035 and #043 has parent=set. This holds for the subagent's own `task_notification` (#043) too, not only for the first notification (#039, the nested sleep).
+- (c) A second `result` follows: **yes**, #064.
+
+The B5.5 stop condition is not hit.
+
+Note for running the probe: it resolves its paths with `realpath`, so a login made through `/tmp/...` sits under a different keychain key than `/private/tmp/...`. The first attempt failed with "not logged in" for that reason; log in with the resolved path.
