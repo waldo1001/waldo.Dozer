@@ -35,11 +35,9 @@ export interface ShellContextValue {
   addAccount: AddAccountOptions | null
   openAddAccount(options?: AddAccountOptions): void
   closeAddAccount(): void
-  /** Narrows Spaces to the open sessions of an account or profile; null shows everything (slice 23). */
   /** Sidebar sections that are folded; remembered across restarts in localStorage (P2). */
   collapsedSections: ReadonlySet<SidebarSectionId>
   toggleSection(id: SidebarSectionId): void
-  /** No-op when already expanded. */
 }
 
 function readCollapsed(): Set<SidebarSectionId> {

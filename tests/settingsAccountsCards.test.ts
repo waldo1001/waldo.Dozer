@@ -47,7 +47,6 @@ describe('Profiles and Accounts under Settings (slice 103a, source)', () => {
     const root = join(__dirname, '../src/renderer/src')
     const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
     const hits = walk(root)
-      .filter((f) => /\.(ts|tsx)$/.test(f))
       .filter((f) => /sessionFilter|filterSessions|expandSection/.test(readFileSync(f, 'utf8')))
     expect(hits).toEqual([])
   })
