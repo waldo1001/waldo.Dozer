@@ -19,7 +19,7 @@ edits.NNb: <paths or globs>
      notWith    optional comma list of part or slice ids never run alongside this slice (symmetric)
      owns.<p>   required for every part: comma list of repo-relative paths or globs (`**`, `*`, `{a,b}` allowed)
      edits.<p>  optional: files of other slices this part edits
-     Ids match ^\d{2}[a-z]?$. An unknown or duplicate key, a malformed id, a missing owns.<part> or an owns/edits key for a part not in `parts` is an error.
+     Ids match ^\d{2,3}[a-z]?$ (three digits from slice 100; 99 stays the after-MVP placeholder). An unknown or duplicate key, a malformed id, a missing owns.<part> or an owns/edits key for a part not in `parts` is an error.
      Shared files (contracts.ts, ipc/index.ts, ipc.ts, STATUS.md, DECISIONS.md, SDK-FACTS.md, README.md, CLAUDE.md, HANDOFF.md, slices/README.md) are exempt from the overlap check.
      Delete this comment in the spec. Run `node scripts/slice-queue.mjs validate` before handing over. -->
 

@@ -22,10 +22,11 @@ export const SHARED_FILES = Object.freeze([
   'docs/slices/README.md'
 ])
 
-const ID = /^\d{2}[a-z]?$/
+const ID = /^\d{2,3}[a-z]?$/
 const RUNNABLE = new Set(['todo', 'ready'])
 
-const sliceOf = (id) => id.slice(0, 2)
+/** The slice number of a part id, a STATUS id or a spec file name: its leading digits (2 or 3, decision 118). */
+const sliceOf = (id) => /^\d+/.exec(id)?.[0] ?? ''
 
 /** Split a comma list; commas inside {a,b} belong to the glob and do not split. Empty entries are dropped. */
 function splitList(value) {
@@ -88,15 +89,15 @@ export function parseFrontmatter(text, fileName) {
     return list
   }
 
-  const nn = /^(\d{2})-/.exec(fileName)?.[1]
+  const nn = /^(\d{2,3})-/.exec(fileName)?.[1]
   const slice = kv.get('slice')
   if (slice === undefined) err('missing required key "slice"')
-  else if (!/^\d{2}$/.test(slice)) err(`slice: malformed id "${slice}"`)
+  else if (!/^\d{2,3}$/.test(slice)) err(`slice: malformed id "${slice}"`)
   else if (slice !== nn) err(`slice ${slice} does not match file name ${fileName}`)
   const title = kv.get('title')
   if (!title) err('missing required key "title"')
 
-  const parts = kv.has('parts') ? ids('parts', kv.get('parts') ?? '') : slice && /^\d{2}$/.test(slice) ? [slice] : []
+  const parts = kv.has('parts') ? ids('parts', kv.get('parts') ?? '') : slice && /^\d{2,3}$/.test(slice) ? [slice] : []
   if (kv.has('parts') && parts.length === 0) err('parts: empty list')
   if (new Set(parts).size !== parts.length) err('parts: duplicate part id')
   const depends = ids('depends', kv.get('depends') ?? '')
@@ -136,7 +137,7 @@ export function parseStatus(markdown) {
   for (const line of markdown.split('\n')) {
     if (!line.trimStart().startsWith('|')) continue
     const cells = line.trim().replace(/^\|/, '').split('|')
-    const id = /^\s*(\d{2}[a-z]?)\b/.exec(cells[0] ?? '')?.[1]
+    const id = /^\s*(\d{2,3}[a-z]?)\b/.exec(cells[0] ?? '')?.[1]
     if (!id) continue
     const raw = (cells[1] ?? '').trim()
     const word = /^[a-z]+/.exec(raw.toLowerCase())?.[0] ?? ''
@@ -170,7 +171,7 @@ export function loadRepo(slicesDir) {
   } catch {
     repo.errors.push(`${slicesDir}: cannot read the slices folder`)
   }
-  const specFiles = names.filter((n) => /^\d{2}-.*\.md$/.test(n) && !n.startsWith('99-')).sort()
+  const specFiles = names.filter((n) => /^\d{2,3}-.*\.md$/.test(n) && !n.startsWith('99-')).sort()
   // Decision 118: a number is one slice. Checked on file names, so a spec without frontmatter counts too.
   for (const nn of new Set(specFiles.map(sliceOf))) {
     const [first, ...others] = specFiles.filter((n) => sliceOf(n) === nn)
@@ -181,7 +182,7 @@ export function loadRepo(slicesDir) {
     repo.errors.push(...errors)
     if (spec) repo.specs.push(spec)
     else if (errors.length === 0) {
-      const rows = rowsOfSlice(repo.status, name.slice(0, 2))
+      const rows = rowsOfSlice(repo.status, sliceOf(name))
       const done = rows.length > 0 && rows.every((r) => r.state === 'done')
       if (!done) repo.noFrontmatter.push(name)
     }
@@ -200,7 +201,7 @@ function rowOfPart(repo, partId) {
 
 /** @returns {{ done: boolean, state: string }|null} null when the id is unknown */
 function stateOfId(repo, id) {
-  if (/^\d{2}$/.test(id)) {
+  if (/^\d{2,3}$/.test(id)) {
     const rows = rowsOfSlice(repo.status, id)
     const open = rows.find((r) => r.state !== 'done')
     if (open) return { done: false, state: open.state }
@@ -229,7 +230,7 @@ function knownIds(repo) {
 
 /** The part a depends entry points at, for the cycle graph: a part id, or every part of a slice id. */
 function depTargets(repo, entry) {
-  if (/^\d{2}$/.test(entry)) return repo.specs.filter((s) => s.slice === entry).flatMap((s) => s.parts)
+  if (/^\d{2,3}$/.test(entry)) return repo.specs.filter((s) => s.slice === entry).flatMap((s) => s.parts)
   return allPartIds(repo).includes(entry) ? [entry] : []
 }
 
@@ -296,7 +297,7 @@ export function validate(repo) {
   }
   for (const { cycle, file } of findCycles(repo)) errors.push(`${file}: dependency cycle ${cycle.join(' → ')}`)
   for (const file of repo.noFrontmatter) {
-    const rows = rowsOfSlice(repo.status, file.slice(0, 2))
+    const rows = rowsOfSlice(repo.status, sliceOf(file))
     if (rows.some((r) => RUNNABLE.has(r.state))) errors.push(`${file}: open spec without frontmatter has a runnable row`)
   }
   return errors
@@ -308,17 +309,18 @@ export function validate(repo) {
  * leaves a gap, which is harmless.
  * @param {{ slicesDir: string, registryDir: string, title: string, otherNames?: string[] }} opts otherNames: spec file
  *   names a stale checkout cannot see, e.g. those on main
- * @returns {string} the two-digit number
+ * @returns {string} the number: two digits up to 98, then three (100 to 999); 99 stays the after-MVP placeholder
  */
 export function reserveNumber({ slicesDir, registryDir, title, otherNames = [] }) {
   mkdirSync(registryDir, { recursive: true })
   const statusFile = join(slicesDir, 'STATUS.md')
   const statusIds = existsSync(statusFile) ? parseStatus(readFileSync(statusFile, 'utf8')).map((r) => r.id) : []
   const used = [...readdirSync(slicesDir), ...otherNames, ...readdirSync(registryDir), ...statusIds]
-    .map((name) => /^(\d{2})(?:[a-z]?$|-.*\.md$)/.exec(name)?.[1])
+    .map((name) => /^(\d{2,3})(?:[a-z]?$|-.*\.md$)/.exec(name)?.[1])
     .filter((nn) => nn !== undefined && nn !== '99')
     .map(Number)
-  for (let n = Math.max(0, ...used) + 1; n < 99; n++) {
+  for (let n = Math.max(0, ...used) + 1; n < 1000; n++) {
+    if (n === 99) continue
     const nn = String(n).padStart(2, '0')
     try {
       writeFileSync(join(registryDir, nn), `${title}\n`, { flag: 'wx' })
@@ -327,7 +329,7 @@ export function reserveNumber({ slicesDir, registryDir, title, otherNames = [] }
       if (e?.code !== 'EEXIST') throw e
     }
   }
-  throw new Error('no free slice number below 99')
+  throw new Error('no free slice number below 1000')
 }
 
 /** The literal prefix of a glob: the path up to the first * ? { or [, without a trailing slash. */

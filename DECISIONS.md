@@ -1576,3 +1576,4 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1158 | Follow-up turn (slice 98, P10) | Top-level assistant output while `idle` moves the session to `working` (`turn_started`, from `idle` only); its result ends it as any turn. Probe P-A by waldo before 98a lands. | The SDK's own turn after a background task was invisible: no 🟢, no unread. | waldo, 2026-11-24 |
 | 1159 | Tooltip scope (slice 98, P11) | The ` · N task(s) running` suffix appears on `idle` only, like the badge. | A working session is already green. | waldo, 2026-11-24 |
 | 1160 | Cut (slice 98, P12) | 98a main, then 98b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
+| 1161 | Three-digit slice ids (amends 108, 118) | Slice and part ids match `^\d{2,3}[a-z]?$`; `reserve` skips 99 (the after-MVP placeholder) and goes 100 to 999. | 01-98 were used up; renumbering would break history. | waldo, 2026-11-24 |
