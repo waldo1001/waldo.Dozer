@@ -394,8 +394,12 @@ export class SessionManager {
 
   // ---- queries ----
 
+  /** Slice 101 (P1): stored rows; an open session's in-memory `runningTasks` (never stored, slice 98) goes on its row as a copy. */
   list(): SessionSummary[] {
-    return this.deps.repository.list()
+    return this.deps.repository.list().map((row) => {
+      const runningTasks = this.sessions.get(row.id)?.summary.runningTasks
+      return runningTasks === undefined ? row : { ...row, runningTasks }
+    })
   }
 
   events(id: SessionId): ChatEvent[] {
