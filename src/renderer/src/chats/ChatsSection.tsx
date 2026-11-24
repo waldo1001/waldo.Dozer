@@ -51,7 +51,7 @@ export function ChatsSection(): React.JSX.Element {
         <div id="section-chats">
           {live.map((s) => (
             <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
-              <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+              <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
               <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             </button>
           ))}

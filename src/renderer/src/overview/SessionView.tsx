@@ -194,7 +194,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         <span className="tr-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden />
         <div className="sv-heading">
           <div className="sv-title">
-            {statusBadge(summary.status, summary.unread)} {summary.title || 'Untitled'}
+            {statusBadge(summary.status, summary.unread, summary.runningTasks)} {summary.title || 'Untitled'}
           </div>
           <div className="sv-sub">
             {isChat ? (

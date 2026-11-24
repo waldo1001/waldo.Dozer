@@ -34,7 +34,7 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
                 ↳
               </span>
             )}
-            <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+            <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
           </button>
         )

@@ -13,14 +13,25 @@ export interface TreeProfile {
 
 const BADGES: Record<SessionStatus, string> = { working: '🟢', waiting: '🟠', idle: '⚪', error: '🔴', interrupted: '⏸', done: '✅' }
 
-/** Slice 92: a finished turn nobody has read yet (idle + unread) is blue; every other status ignores `unread`. */
-export function statusBadge(status: SessionStatus, unread = false): string {
+/**
+ * Slice 92: a finished turn nobody has read yet (idle + unread) is blue; every other status ignores `unread`.
+ * Slice 98 (P3, P5): an idle session with a running task is green, ahead of blue; only `idle` is overridden.
+ */
+export function statusBadge(status: SessionStatus, unread = false, runningTasks = 0): string {
+  if (status === 'idle' && runningTasks > 0) return '🟢'
   return status === 'idle' && unread ? '🔵' : BADGES[status]
 }
 
-/** Slice 92: the row tooltip, `idle (unread)` as the Spaces rows always said it. */
-export function statusTitle(s: Pick<SessionSummary, 'status' | 'unread'>): string {
-  return `${s.status}${s.unread ? ' (unread)' : ''}`
+/** Slice 98 (P4, P7, P11): ` · N task(s) running`, on an idle session only; empty otherwise. */
+export function runningTasksSuffix(s: Pick<SessionSummary, 'status' | 'runningTasks'>): string {
+  const n = s.runningTasks ?? 0
+  if (s.status !== 'idle' || n <= 0) return ''
+  return n === 1 ? ' · 1 task running' : ` · ${n} tasks running`
+}
+
+/** Slice 92: the row tooltip, `idle (unread)` as the Spaces rows always said it. Slice 98: plus the running-task suffix. */
+export function statusTitle(s: Pick<SessionSummary, 'status' | 'unread' | 'runningTasks'>): string {
+  return `${s.status}${s.unread ? ' (unread)' : ''}${runningTasksSuffix(s)}`
 }
 
 export function projectName(path: string): string {

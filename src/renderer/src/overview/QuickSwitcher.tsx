@@ -70,7 +70,7 @@ export function QuickSwitcher({ sessions, profiles, accounts, authByAccount, cha
         <div className="sw-results">
           {results.map((s, i) => (
             <button key={s.id} className={`sw-row${i === index ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => onSelect(s.id)}>
-              <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+              <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
               <span className="sw-title">{s.title || 'Untitled'}</span>
               <span className="sw-sub">
                 {isChatPath(s.projectPath, chatFolder) ? chatRowSub(s, accounts) : `${rowLabel(s)} · ${projectName(s.projectPath)}`}

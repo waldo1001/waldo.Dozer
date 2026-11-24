@@ -65,7 +65,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
               </div>
               {openRuns.map((s) => (
                 <button key={s.id} className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
-                  <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+                  <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
                   <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                 </button>
               ))}

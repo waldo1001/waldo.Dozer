@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
-import { projectName } from './sessionTree'
+import { projectName, runningTasksSuffix } from './sessionTree'
 
 /** Decision 22: quitting with working sessions asks first; confirming interrupts them and marks them resumable. */
 export function QuitDialog(): React.JSX.Element | null {
@@ -25,31 +25,41 @@ export function QuitDialog(): React.JSX.Element | null {
 
   if (!sessions) return null
   return (
+    <QuitDialogView
+      sessions={sessions}
+      quitting={quitting}
+      onCancel={cancel}
+      onConfirm={() => {
+        setQuitting(true)
+        void api.sessions.confirmQuit()
+      }}
+    />
+  )
+}
+
+/** Slice 98 (B6): the dialog markup, stateless so a test can render it. */
+export function QuitDialogView(props: { sessions: SessionSummary[]; quitting: boolean; onCancel(): void; onConfirm(): void }): React.JSX.Element {
+  const { sessions, quitting, onCancel, onConfirm } = props
+  return (
     <div className="ov-overlay">
       <div className="ov-dialog" role="alertdialog" aria-label="Quit Claunes Agents">
         <h2>Quit with {sessions.length === 1 ? 'a session' : `${sessions.length} sessions`} still working?</h2>
-        <p>Quitting interrupts these sessions. They stay in your list as interrupted and resume when you send a message.</p>
+        <p>Quitting interrupts these sessions and stops their running tasks. They resume when you send a message.</p>
         <div className="qd-list">
           {sessions.map((s) => (
             <div key={s.id} className="qd-row">
               <span>{s.status === 'waiting' ? '🟠' : '🟢'}</span>
               <span className="qd-title">{s.title || 'Untitled'}</span>
+              {runningTasksSuffix(s) !== '' && <span className="nm-sub">{runningTasksSuffix(s)}</span>}
               <span className="nm-sub">{projectName(s.projectPath)}</span>
             </div>
           ))}
         </div>
         <div className="ov-actions">
-          <button className="ov-button" onClick={cancel} disabled={quitting}>
+          <button className="ov-button" onClick={onCancel} disabled={quitting}>
             Keep working
           </button>
-          <button
-            className="ov-button danger"
-            disabled={quitting}
-            onClick={() => {
-              setQuitting(true)
-              void api.sessions.confirmQuit()
-            }}
-          >
+          <button className="ov-button danger" disabled={quitting} onClick={onConfirm}>
             {quitting ? 'Quitting…' : 'Interrupt and quit'}
           </button>
         </div>
