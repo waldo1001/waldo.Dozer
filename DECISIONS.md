@@ -1577,3 +1577,13 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1159 | Tooltip scope (slice 98, P11) | The ` · N task(s) running` suffix appears on `idle` only, like the badge. | A working session is already green. | waldo, 2026-11-24 |
 | 1160 | Cut (slice 98, P12) | 98a main, then 98b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
 | 1161 | Three-digit slice ids (amends 108, 118) | Slice and part ids match `^\d{2,3}[a-z]?$`; `reserve` skips 99 (the after-MVP placeholder) and goes 100 to 999. | 01-98 were used up; renumbering would break history. | waldo, 2026-11-24 |
+| 1162 | Engines (slice 100, P1; revises 585, 826, 895) | Claude, Codex and Copilot parents all get the session button and the account switch for nested starts. | One rule per subscription. | waldo, 2026-11-24 |
+| 1163 | Account switch (slice 100, P2; revises 585) | Each account has "Start nested sessions without asking", default off, set only on the account screen, stored in profiles.json, never in a config dir. | A deliberate act away from the card; off keeps the prompt-injection guard. | waldo, 2026-11-24 |
+| 1164 | Grant lifetime (slice 100, P3) | "Allow for this session" on a start card holds for that parent until Claunes quits, in memory only. | Decision 21: session only, nothing written. | waldo, 2026-11-24 |
+| 1165 | Mode change (slice 100, P4) | A change of the parent's permission mode keeps the grant. | The looser mode is the user's own choice for the parent. | waldo, 2026-11-24 |
+| 1166 | Visibility (slice 100, P5) | A start without a card leaves a resolved line: "Allowed for this session" or "Allowed by the account setting". | The user always sees that a start happened and why. | waldo, 2026-11-24 |
+| 1167 | Button label (slice 100, P6) | "Allow for this session" on all three start cards. | Same words as the Claude card. | waldo, 2026-11-24 |
+| 1168 | Handover (slice 100, P7) | A continuation does not keep the grant. | It may run on another subscription. | waldo, 2026-11-24 |
+| 1169 | Switch text (slice 100, P8) | Label "Start nested sessions without asking" with the warning hint of spec 100 B8. | The trade-off is explained where it is turned on. | waldo, 2026-11-24 |
+| 1170 | Placement (slice 100, P9) | Its own card "Nested sessions" right after Usage, on every provider. | Easy to find, apart from login and folder. | waldo, 2026-11-24 |
+| 1171 | Cut (slice 100, P10) | 100a main, then 100b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
