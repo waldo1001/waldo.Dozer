@@ -1622,3 +1622,27 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1204 | Favorites without other spaces (slice 102, P10; refines 430) | Favorites shown but no other space in view: nothing below them (no rule, no note); `No open sessions.` only when the favorites group is empty too. | The header toggle already says there is more. | waldo, 2026-11-24 |
 | 1205 | Favorites details (slice 102, P11) | Main refuses a hidden space as favorite (`Unhide the space first`); IPC `sessions.setSpaceFavorite(path, favorite)`, `Space.favorite?` add-only; the star's tooltip `Remove from favorites`, aria-label `Remove <name> from favorites`; `Show all (n)` counts only non-favorites; a session start keeps the favorite; a favorite otherwise behaves as any space. One part. | Details found while writing the spec. | waldo, 2026-11-24 |
 | 1206 | Favorites after 103 (slice 102, P12) | Slice 102 depends on 103 and is written without the account/profile filter. | Both edit `SpacesSection.tsx`; 103b removes the filter 102 would otherwise have to handle. | waldo, 2026-11-24 |
+
+## Agents: zoom and chat (slice 105; waldo, 2026-11-24)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1207 | Rename (slice 105, P1; revises 1145) | Visible text only says `Agents`: sidebar row, the screen's `aria-label` and `h1`, README. Route `brain`, folder, classes, `brain:*` channels, `brain3d` and Cmd+Shift+B stay. | Small diff, no settings migration. | waldo, 2026-11-24 |
+| 1208 | Zoom input (slice 105, P2) | Trackpad pinch and scroll wheel zoom around the pointer; 2D drag pans, 3D drag turns; `−`, percent reset and `+` in the top bar. | Discoverable, works without a trackpad. | waldo, 2026-11-24 |
+| 1209 | Detail steps (slice 105, P3) | From 1.5x the title under every neuron, from 2.5x plus runtime · account · state · tokens, from 4x plus kind and its 160-character text. | More zoom shows more about each agent. | waldo, 2026-11-24 |
+| 1210 | Click (slice 105, P4; revises 1130) | The side panel shows the agent's live chat and composer. | Continue the conversation without leaving the screen. | waldo, 2026-11-24 |
+| 1211 | Escape (slice 105, P5) | Escape closes the panel unless focus is in a text field or something already handled it. | Never lose the panel while typing. | waldo, 2026-11-24 |
+| 1212 | No summary block (slice 105, P6) | The panel's Allow/Deny block goes; the permission and question cards in the chat answer. | No double set of buttons. | waldo, 2026-11-24 |
+| 1213 | Panel head (slice 105, P7) | Dot, title, close and `Open session` stay. | The full session view stays one click away. | waldo, 2026-11-24 |
+| 1214 | Zoom range (slice 105, P8) | 1x-6x, not remembered; every open starts at 100%. | Neurons move between visits; a saved spot may show nothing. | waldo, 2026-11-24 |
+| 1215 | 3D zoom (slice 105, P9) | Zoom works in 3D around the centre, no pan; tags hidden for neurons in the back half. | One code path; no text pile-up. | waldo, 2026-11-24 |
+| 1216 | Panel width (slice 105, P10) | 480 px overlay; the canvas does not move aside. | Room for tool cards without re-layout. | waldo, 2026-11-24 |
+| 1217 | Switch agent (slice 105, P11) | Clicking another neuron switches the panel; drafts stay per session. | Quick triage across agents. | waldo, 2026-11-24 |
+| 1218 | Zoom wording (slice 105, P12) | Buttons `−` / `<n>%` (reset) / `+`; hints `Pinch or scroll to zoom · drag to move · click to chat` (2D) and `Drag to turn · pinch or scroll to zoom · click to chat` (3D). | Compact top bar, current zoom visible. | waldo, 2026-11-24 |
+| 1219 | Zoom step (slice 105, P13) | Buttons x1.25; wheel and pinch `exp(-deltaY × 0.01)`. | Fine steps, smooth pinch. | waldo, 2026-11-24 |
+| 1220 | Tag overlap (slice 105, P14) | Overlapping tags are allowed; the hovered neuron's tag is on top. | No per-frame collision pass. | waldo, 2026-11-24 |
+| 1221 | Panel chat scope (slice 105, P15) | Messages, cards, composer and Stop only; opening marks the session read. No pickers, slash menu, Run or file links. | Those live in the full session view. | waldo, 2026-11-24 |
+| 1222 | Focus (slice 105, P16) | The composer is focused when the panel opens or switches. | Type immediately. | waldo, 2026-11-24 |
+| 1223 | Pan limit (slice 105, P17) | Pan is clamped to the edges of the zoomed brain; a drag under 4 px is still a click. | The brain never leaves the screen. | waldo, 2026-11-24 |
+| 1224 | Placeholder (slice 105, P18) | Composer placeholder `Message <title>`. | Shows which agent you write to. | waldo, 2026-11-24 |
+| 1225 | Cut (slice 105, P19) | 105a rename, zoom and tags, then 105b the chat panel; may run beside 103a. | Two smaller reviews; the Sidebar edit is one text line. | waldo, 2026-11-24 |
