@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Brain</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 560px; display: flex; flex-direction: column; overflow: hidden; background: {{t.bg}}; color: {{t.fg}}; font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.4">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid {{t.line}}">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="5" cy="6" r="2.2"></circle><circle cx="15" cy="5" r="1.6"></circle><circle cx="11" cy="15" r="2.6"></circle><path d="M6.6 7.6 9.6 12.8M14.4 6.5 12 12.6M7.2 5.8 13.4 5.1"></path></svg>
+<h1 style="margin: 0; font-size: 14px; font-weight: 600">Agent Brain</h1>
+<span style="opacity: 0.72">{{summary}}</span>
+<div style="flex-grow: 1"></div>
+<button type="button" aria-pressed="{{needs}}" onClick="{{toggleNeeds}}" style="display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid {{t.panelLine}}; background: {{nb}}; color: {{nf}}; font: inherit; font-weight: 500; cursor: pointer">
+<span style="width: 8px; height: 8px; border-radius: 50%; background: {{nd}}"></span>
+<span>Needs me only</span>
+<span style="font-weight: 600">{{needCount}}</span>
+</button>
+<button type="button" aria-label="Switch between dark and light mode" onClick="{{toggleLight}}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; border: 1px solid {{t.panelLine}}; background: {{t.btn}}; color: inherit; cursor: pointer">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"></circle><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"></path></svg>
+</button>
+</header>
+
+<div data-brain-stage="1" ref="{{stageRef}}" onPointerDown="{{dragDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragUp}}" onPointerLeave="{{dragUp}}" style="position: relative; flex: 1 1 0; min-height: 0; overflow: hidden">
+<canvas aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%"></canvas>
+
+<sc-for list="{{items}}" as="item" hint-placeholder-count="6">
+<button type="button" data-agent="{{item.id}}" aria-label="{{item.aria}}" onClick="{{item.open}}" onMouseEnter="{{item.enter}}" onMouseLeave="{{item.leave}}" onFocus="{{item.enter}}" onBlur="{{item.leave}}" style="position: absolute; left: 0; top: 0; width: {{item.d}}px; height: {{item.d}}px; margin: {{item.m}}px 0 0 {{item.m}}px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font: inherit; cursor: pointer">
+<sc-if value="{{item.waiting}}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 4px; padding: 3px 9px; border-radius: 10px; white-space: nowrap; font-size: 12px; font-weight: 600; background: {{t.waitBg}}; color: {{t.waitFg}}; pointer-events: none">{{item.label}} · needs you</span>
+</sc-if>
+</button>
+</sc-for>
+
+<sc-if value="{{showHover}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 5000; left: {{hx}}px; top: {{hy}}px; width: 300px; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: {{t.panel}}; border: 1px solid {{t.panelLine}}; box-shadow: 0 10px 30px rgba(0,0,0,0.28); pointer-events: none; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: {{hCol}}; flex-shrink: 0"></span>
+<span style="font-size: 14px; font-weight: 600">{{hTitle}}</span>
+</div>
+<div style="font-size: 12px; opacity: 0.72">{{hMeta}}</div>
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: {{hKindCol}}">{{hKind}}</div>
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.5">{{hText}}</div>
+<div style="font-size: 12px; opacity: 0.72">{{hFoot}}</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; z-index: 6000; top: 12px; right: 12px; bottom: 12px; width: 340px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 16px; border-radius: 12px; background: {{t.panel}}; border: 1px solid {{t.panelLine}}; box-shadow: 0 16px 40px rgba(0,0,0,0.32); display: flex; flex-direction: column; gap: 12px; overflow: auto">
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: {{oCol}}; flex-shrink: 0"></span>
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; flex-grow: 1">{{oTitle}}</h2>
+<button type="button" aria-label="Close agent" onClick="{{closeOpen}}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; border: 1px solid {{t.panelLine}}; background: {{t.btn}}; color: inherit; cursor: pointer">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"></path></svg>
+</button>
+</div>
+<div style="font-size: 12px; opacity: 0.72">{{oMeta}}</div>
+<sc-if value="{{oWaiting}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; background: {{t.waitBg}}; color: {{t.waitFg}}">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase">Pending permission</div>
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.5">{{oText}}</div>
+<div style="display: flex; gap: 8px">
+<button type="button" onClick="{{allow}}" style="min-height: 36px; padding: 0 16px; border-radius: 8px; border: 0; background: {{t.onBg}}; color: {{t.onFg}}; font: inherit; font-weight: 600; cursor: pointer">Allow</button>
+<button type="button" onClick="{{deny}}" style="min-height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer">Deny</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{oNotWaiting}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.72">Last output</div>
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; background: {{t.btn}}">{{oText}}</div>
+</div>
+</sc-if>
+<div style="font-size: 12px; opacity: 0.72">{{oFoot}}</div>
+</div>
+</sc-if>
+</div>
+
+<footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 9px 16px; border-top: 1px solid {{t.line}}; font-size: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px">
+<span style="opacity: 0.72">Runtime</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #E0764F"></span>Claude</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #1FB391"></span>Codex</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #9B7CF0"></span>Copilot</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px">
+<span style="opacity: 0.72">State</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8A93A6; box-shadow: 0 0 0 3px rgba(138,147,166,0.35)"></span>working</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8A93A6; box-shadow: 0 0 0 2px #F0A020, 0 0 8px 3px rgba(240,160,32,0.6)"></span>waiting for you</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8A93A6; opacity: 0.45"></span>idle</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid #8A93A6"></span>done</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #8A93A6; box-shadow: 0 0 0 2px #E5484D"></span>error</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #3B8FF5"></span>unread result</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px">
+<span style="opacity: 0.72">Synapse</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 22px; height: 4px; border-radius: 2px; background: #8A93A6"></span>parent to child</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 22px; height: 1px; background: #8A93A6"></span>reads or waits on</span>
+</div>
+<div style="flex-grow: 1"></div>
+<span style="opacity: 0.72">{{hint}}</span>
+<button type="button" onClick="{{spawn}}" style="display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid {{t.panelLine}}; background: {{t.btn}}; color: inherit; font: inherit; cursor: pointer">
+<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 2v8M2 6h8"></path></svg>
+<span>Demo: spawn child</span>
+</button>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"variant":{"editor":"enum","options":["glow","orbit"],"default":"glow"},"agents":{"editor":"enum","options":["6","30"],"default":"6"},"light":{"editor":"boolean","default":false},"needsMe":{"editor":"boolean","default":false},"motion":{"editor":"enum","options":["orbit","sway"],"default":"orbit"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    this._tick = (now) => this.frame(now);
+    this.raf = requestAnimationFrame(this._tick);
+  }
+
+  componentWillUnmount() {
+    cancelAnimationFrame(this.raf);
+  }
+
+  ui() {
+    if (!this._ui) this._ui = { hover: null, open: null, flipL: false, flipN: false, hx: 0, hy: 0 };
+    return this._ui;
+  }
+
+  set(patch) {
+    Object.assign(this.ui(), patch);
+    this.forceUpdate();
+  }
+
+  is3d() {
+    return (this.props.variant ?? 'glow') === 'orbit';
+  }
+
+  data(big) {
+    const acc = [['A', 'Account A', 'Max', 72, 41, 222], ['B', 'Account B', 'Pro', 18, 9, 332]];
+    const agents = [
+      ['loop', 'dev-loop', 'claude', 'A', 'working', 310, null, 'Dispatched coder 97a and 97b, reviewer attached'],
+      ['97a', 'coder 97a', 'claude', 'A', 'working', 188, 'loop', 'Editing SalesPost.Codeunit.al (+42 -7)'],
+      ['97b', 'coder 97b', 'claude', 'A', 'waiting', 142, 'loop', 'Allow coder 97b to run "git push origin feature/97b"?'],
+      ['rev', 'reviewer', 'claude', 'A', 'working', 96, 'loop', 'Watching coder 97b, 2 comments queued'],
+      ['retro', 'retro session', 'claude', 'B', 'idle', 64, null, 'Retro notes drafted: 3 keep, 2 change', 1],
+      ['cdx', 'Codex review', 'codex', 'B', 'working', 120, null, 'Reading coder 97a output: 4 files changed']
+    ];
+    const links = [['rev', '97b', 'watches'], ['cdx', '97a', 'reads']];
+    if (!big) return { acc, agents, links };
+    acc.push(['C', 'Account C', 'Team', 91, 63, 84], ['D', 'Account D', 'Business', 46, 30, 192]);
+    agents.push(
+      ['rel', 'release-loop', 'claude', 'A', 'working', 260, null, 'Cutting v27.1, 4 workers attached'],
+      ['r1', 'coder 101', 'claude', 'A', 'working', 150, 'rel', 'Refactoring upgrade codeunit'],
+      ['r2', 'coder 102', 'claude', 'A', 'done', 90, 'rel', 'Done: 6 files changed, tests green'],
+      ['r3', 'test runner', 'claude', 'A', 'error', 70, 'rel', 'Error: container bcserver did not start'],
+      ['r4', 'reviewer 2', 'claude', 'A', 'working', 60, 'rel', 'Watching coder 101'],
+      ['doc', 'docs sweep', 'claude', 'A', 'idle', 40, null, 'Paused after README pass'],
+      ['b3', 'telemetry digest', 'claude', 'B', 'done', 55, null, 'Done: weekly digest written', 1],
+      ['b4', 'KQL helper', 'claude', 'B', 'working', 80, null, 'Reading telemetry digest result'],
+      ['b5', 'blog draft', 'claude', 'B', 'waiting', 110, null, 'Which title do you want: option A or option B?'],
+      ['c0', 'migration-loop', 'codex', 'C', 'working', 280, null, 'Planning batch 3 of 5'],
+      ['c1', 'coder m1', 'codex', 'C', 'working', 130, 'c0', 'Rewriting table extension 50110'],
+      ['c2', 'coder m2', 'codex', 'C', 'working', 120, 'c0', 'Porting report layouts'],
+      ['c3', 'coder m3', 'codex', 'C', 'idle', 60, 'c0', 'Waiting for next batch'],
+      ['c4', 'verifier', 'codex', 'C', 'waiting', 90, 'c0', 'Approve schema change on table 50100?'],
+      ['c5', 'perf probe', 'codex', 'C', 'working', 75, 'c1', 'Profiling posting routine'],
+      ['c6', 'lint pass', 'codex', 'C', 'done', 30, null, 'Done: 0 warnings'],
+      ['c7', 'upgrade check', 'codex', 'C', 'error', 45, null, 'Error: symbol package not found'],
+      ['c8', 'API scan', 'codex', 'C', 'idle', 35, null, 'Scan finished, nothing new'],
+      ['d0', 'triage', 'copilot', 'D', 'working', 150, null, 'Reading migration-loop plan'],
+      ['d1', 'issue fixer 1', 'copilot', 'D', 'working', 85, 'd0', 'Fixing issue 412'],
+      ['d2', 'issue fixer 2', 'copilot', 'D', 'done', 50, 'd0', 'Done: PR opened'],
+      ['d3', 'PR summarizer', 'copilot', 'D', 'idle', 40, null, 'Summary ready for 3 PRs', 1],
+      ['d4', 'test writer', 'copilot', 'D', 'working', 95, null, 'Watching issue fixer 1'],
+      ['d5', 'dependency bump', 'copilot', 'D', 'idle', 30, null, 'No updates found']
+    );
+    links.push(['r4', 'r1', 'watches'], ['c4', '97a', 'waits on'], ['d0', 'c0', 'reads'], ['b4', 'b3', 'reads'], ['d4', 'd1', 'watches']);
+    return { acc, agents, links };
+  }
+
+  model() {
+    const big = String(this.props.agents ?? '6') === '30';
+    const key = big ? '30' : '6';
+    if (this._key !== key) {
+      this._key = key;
+      this.M = this.build(big);
+      this.t0 = null;
+      this.scr = {};
+    }
+    return this.M;
+  }
+
+  build(big) {
+    const D = this.data(big);
+    const cents = big ? [[235, 305], [480, 170], [765, 295], [530, 455]] : [[300, 305], [715, 305]];
+    const zs = [-60, 60, -30, 45];
+    const M = { big, acc: {}, accs: [], nodes: [], by: {}, spawned: 0, max: 1 };
+    M.links = D.links.map((l, i) => ({ a: l[0], b: l[1], kind: l[2], i }));
+    D.acc.forEach((a, i) => {
+      const o = { id: a[0], name: a[1], plan: a[2], h5: a[3], wk: a[4], hue: a[5], hx: cents[i][0], hy: cents[i][1], z: zs[i], n: 0 };
+      M.acc[o.id] = o;
+      M.accs.push(o);
+    });
+    D.agents.forEach((g) => { if (g[5] > M.max) M.max = g[5]; });
+    D.agents.forEach((g, i) => {
+      this.addNode(M, { id: g[0], title: g[1], rt: g[2], acc: g[3], state: g[4], tok: g[5], parent: g[6], last: g[7], unread: !!g[8] }, i);
+    });
+    this.relax(M, 500);
+    M.nodes.forEach((n) => { n.x = n.tx; n.y = n.ty; });
+    this.lobes(M, true);
+    return M;
+  }
+
+  addNode(M, n, i) {
+    const a = M.acc[n.acc];
+    const k = a.n++;
+    const h = Math.sin((i + 1) * 12.9898) * 43758.5453;
+    const fr = h - Math.floor(h);
+    n.r = (M.big ? 5.5 : 9) + (M.big ? 10 : 17) * Math.sqrt(Math.min(1, n.tok / M.max));
+    n.ph = fr * 6.283;
+    n.z = a.z + (fr - 0.5) * 2 * (M.big ? 85 : 75);
+    n.den = 3 + (i % 3);
+    n.depth = n.parent != null && M.by[n.parent] ? M.by[n.parent].depth + 1 : 0;
+    n.tx = a.hx + Math.cos(k * 2.399) * (12 + 9 * k);
+    n.ty = a.hy + Math.sin(k * 2.399) * (12 + 9 * k);
+    n.x = n.tx;
+    n.y = n.ty;
+    n.grow = 0;
+    n.vis = 1;
+    n.born = n.depth === 0 ? 0.15 + k * 0.05 : 0.5 + n.depth * 0.55 + k * 0.09;
+    n.p = { x: 0, y: 0, s: 1, f: 1, d: 0 };
+    M.nodes.push(n);
+    M.by[n.id] = n;
+    return n;
+  }
+
+  relax(M, iterations) {
+    const N = M.nodes;
+    const rest = M.big ? 30 : 58;
+    const padIn = M.big ? 22 : 40;
+    const padOut = M.big ? 64 : 110;
+    for (let k = 0; k < iterations; k++) {
+      for (let i = 0; i < N.length; i++) {
+        const n = N[i];
+        const a = M.acc[n.acc];
+        n.tx += (a.hx - n.tx) * 0.012;
+        n.ty += (a.hy - n.ty) * 0.012;
+      }
+      for (let i = 0; i < N.length; i++) {
+        for (let j = i + 1; j < N.length; j++) {
+          const a = N[i];
+          const b = N[j];
+          let dx = b.tx - a.tx;
+          let dy = b.ty - a.ty;
+          const d = Math.hypot(dx, dy) || 0.01;
+          const min = a.r + b.r + (a.acc === b.acc ? padIn : padOut);
+          if (d < min) {
+            const p = (min - d) / d * 0.5;
+            dx *= p;
+            dy *= p;
+            a.tx -= dx;
+            a.ty -= dy;
+            b.tx += dx;
+            b.ty += dy;
+          }
+        }
+      }
+      for (let i = 0; i < N.length; i++) {
+        const n = N[i];
+        if (n.parent == null) continue;
+        const p = M.by[n.parent];
+        if (!p) continue;
+        const dx = n.tx - p.tx;
+        const dy = n.ty - p.ty;
+        const d = Math.hypot(dx, dy) || 0.01;
+        const f = (d - (p.r + n.r + rest)) / d * 0.06;
+        n.tx -= dx * f;
+        n.ty -= dy * f;
+        p.tx += dx * f * 0.3;
+        p.ty += dy * f * 0.3;
+      }
+      for (let i = 0; i < N.length; i++) {
+        const n = N[i];
+        n.tx = Math.max(50, Math.min(950, n.tx));
+        n.ty = Math.max(95, Math.min(540, n.ty));
+      }
+    }
+  }
+
+  lobes(M, snap) {
+    M.accs.forEach((a) => {
+      const mem = M.nodes.filter((n) => n.acc === a.id);
+      if (!mem.length) return;
+      let cx = 0;
+      let cy = 0;
+      mem.forEach((n) => { cx += n.tx; cy += n.ty; });
+      cx /= mem.length;
+      cy /= mem.length;
+      let R = 0;
+      mem.forEach((n) => { R = Math.max(R, Math.hypot(n.tx - cx, n.ty - cy) + n.r); });
+      a.cxT = cx;
+      a.cyT = cy;
+      a.RT = R + (M.big ? 28 : 42);
+      if (snap) { a.cx = a.cxT; a.cy = a.cyT; a.R = a.RT; }
+    });
+  }
+
+  spawn() {
+    const M = this.model();
+    const p = M.by.loop;
+    if (!p) return;
+    const k = M.spawned++;
+    const n = this.addNode(M, {
+      id: 'n' + k, title: 'coder 97' + 'cdefghij'[k % 8], rt: 'claude', acc: p.acc, state: 'working',
+      tok: 36 + (k % 3) * 22, parent: p.id, last: 'Spawned by dev-loop, reading the task brief', unread: false
+    }, M.nodes.length);
+    const ang = 0.9 + k * 1.7;
+    n.tx = p.tx + Math.cos(ang) * (p.r + n.r + 30);
+    n.ty = p.ty + Math.sin(ang) * (p.r + n.r + 30);
+    n.x = p.x;
+    n.y = p.y;
+    n.born = this.el || 0;
+    this.relax(M, 140);
+    this.lobes(M, false);
+    this.forceUpdate();
+  }
+
+  hoverOn(id) {
+    const q = (this.scr || {})[id];
+    const st = this.stage;
+    const W = st ? st.clientWidth : 1000;
+    const H = st ? st.clientHeight : 600;
+    let x = 12;
+    let y = 12;
+    if (q) {
+      x = q.x + q.r + 16;
+      if (x + 300 > W) x = q.x - q.r - 16 - 300;
+      x = Math.max(8, x);
+      y = Math.max(8, Math.min(H - 170, q.y - 24));
+    }
+    this.set({ hover: id, hx: Math.round(x), hy: Math.round(y) });
+  }
+
+  frame(now) {
+    this.raf = requestAnimationFrame(this._tick);
+    let stage = this.stage;
+    if (!stage || !stage.isConnected) stage = this.stage = document.querySelector('[data-brain-stage]');
+    if (!stage) return;
+    const cv = stage.querySelector('canvas');
+    if (!cv) return;
+    const W = stage.clientWidth;
+    const H = stage.clientHeight;
+    if (!W || !H) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.round(W * dpr);
+    const ph = Math.round(H * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const M = this.model();
+    const U = this.ui();
+    const t = now / 1000;
+    if (this.t0 == null) { this.t0 = t; this.lt = t; }
+    const dt = Math.min(0.05, Math.max(0, t - this.lt));
+    this.lt = t;
+    const el = this.el = t - this.t0;
+    const is3d = this.is3d();
+    const light = !!this.light;
+    const needs = !!this.needs;
+
+    const kx = W / 1000;
+    const ky = H / 600;
+    const ks = Math.min(kx, ky);
+    const paused = U.hover != null || U.open != null || !!this.drag;
+    if (!paused) this.spin = (this.spin || 0) + dt;
+    const spin = this.spin || 0;
+    const sway = (this.props.motion ?? 'orbit') === 'sway';
+    const th = is3d ? (this.base || 0) + (sway ? 0.55 * Math.sin(spin * 0.35) : spin * 0.16) : 0;
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    const cp = Math.cos(0.24);
+    const sp = Math.sin(0.24);
+    const P = (x, y, z) => {
+      if (!is3d) return { x: x * kx, y: y * ky, s: 1, f: 1, d: 0 };
+      const X0 = x - 500;
+      const Y0 = y - 300;
+      const X = X0 * c + z * s;
+      const Z = -X0 * s + z * c;
+      const Y = Y0 * cp - Z * sp;
+      const Z2 = Y0 * sp + Z * cp;
+      const sc = 1600 / (1600 + Z2);
+      return { x: W / 2 + X * sc * kx * 0.92, y: H / 2 + Y * sc * ky * 0.92, s: sc, f: Math.max(0.4, Math.min(1, 1 - Z2 / 1100)), d: Z2 };
+    };
+
+    const e1 = 1 - Math.exp(-dt * 3.2);
+    const e2 = 1 - Math.exp(-dt * 6);
+    this.dimK = (this.dimK || 0) + ((needs ? 1 : 0) - (this.dimK || 0)) * e2;
+    const dimK = this.dimK;
+
+    for (let i = 0; i < M.nodes.length; i++) {
+      const n = M.nodes[i];
+      const p = n.parent != null ? M.by[n.parent] : null;
+      if (el < n.born) {
+        n.grow = 0;
+        if (p) { n.x = p.x; n.y = p.y; }
+      } else {
+        n.grow += (1 - n.grow) * e1;
+        n.x += (n.tx - n.x) * e1;
+        n.y += (n.ty - n.y) * e1;
+      }
+      const tv = needs && n.state !== 'waiting' ? 0.13 : 1;
+      n.vis += (tv - n.vis) * e2;
+      n.p = P(n.x, n.y, n.z);
+    }
+    for (let i = 0; i < M.accs.length; i++) {
+      const a = M.accs[i];
+      a.cx += (a.cxT - a.cx) * e1;
+      a.cy += (a.cyT - a.cy) * e1;
+      a.R += (a.RT - a.R) * e1;
+      a.p = P(a.cx, a.cy, a.z);
+    }
+
+    const ink = 'rgba(' + (light ? '28,32,44' : '232,236,245') + ',';
+    const RT = light
+      ? { claude: 'rgba(201,84,44,', codex: 'rgba(10,140,114,', copilot: 'rgba(112,80,214,' }
+      : { claude: 'rgba(238,136,98,', codex: 'rgba(52,201,166,', copilot: 'rgba(172,142,255,' };
+    const AMB = light ? 'rgba(224,132,0,' : 'rgba(255,184,46,';
+    const RED = light ? 'rgba(214,40,40,' : 'rgba(255,84,84,';
+    const BLUE = light ? '#1E6EEB' : '#54A0FF';
+    const bg = light ? '#F3F4F7' : '#0B0D13';
+    const add = light ? 'source-over' : 'lighter';
+    const TAU = 6.2832;
+    const A = (pre, a) => pre + Math.max(0, Math.min(1, a)).toFixed(3) + ')';
+    const blob = (x, y, r, pre, a) => {
+      if (!(r > 0.5) || !(a > 0.004)) return;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, A(pre, a));
+      g.addColorStop(1, A(pre, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fill();
+    };
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+
+    // Lobes: one soft region per account, intensity = usage against its limits
+    ctx.globalCompositeOperation = add;
+    for (let i = 0; i < M.accs.length; i++) {
+      const a = M.accs[i];
+      const u = Math.max(a.h5, a.wk) / 100;
+      const al = (0.04 + 0.22 * u) * (1 - 0.7 * dimK);
+      const pre = 'hsla(' + a.hue + ',' + (light ? '70%,52%,' : '75%,62%,');
+      blob(a.p.x, a.p.y, a.R * ks * a.p.s * 1.35, pre, al * a.p.f);
+      for (let j = 0; j < M.nodes.length; j++) {
+        const n = M.nodes[j];
+        if (n.acc !== a.id || n.grow < 0.05) continue;
+        blob(n.p.x, n.p.y, (n.r + (M.big ? 30 : 46)) * ks * n.p.s, pre, al * 0.4 * n.p.f * n.grow);
+      }
+    }
+
+    // Limits at the lobe edge: outer-edge arcs for the 5-hour and weekly windows
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    for (let i = 0; i < M.accs.length; i++) {
+      const a = M.accs[i];
+      const lp = a.p;
+      const rx = (is3d ? a.R * ks * 1.1 : a.R * kx) * lp.s + 8;
+      const ry = (is3d ? a.R * ks * 1.1 : a.R * ky) * lp.s + 8;
+      const fa = lp.f * (1 - 0.6 * dimK);
+      const a0 = -2.25;
+      const a1 = -0.89;
+      const hueFill = 'hsla(' + a.hue + ',' + (light ? '75%,42%,' : '85%,72%,');
+      const arc = (off, frac, w, alpha) => {
+        ctx.lineWidth = w;
+        ctx.strokeStyle = A(ink, 0.13 * fa);
+        ctx.beginPath();
+        ctx.ellipse(lp.x, lp.y, rx + off, ry + off, 0, a0, a1);
+        ctx.stroke();
+        ctx.strokeStyle = A(hueFill, alpha * fa);
+        ctx.beginPath();
+        ctx.ellipse(lp.x, lp.y, rx + off, ry + off, 0, a0, a0 + (a1 - a0) * Math.max(0.02, Math.min(1, frac)));
+        ctx.stroke();
+      };
+      arc(0, a.h5 / 100, 2.5, 0.95);
+      arc(6, a.wk / 100, 1.5, 0.6);
+      const ty = Math.max(18, lp.y - ry - 30);
+      ctx.fillStyle = A(ink, 0.88 * fa);
+      ctx.font = '600 12px Inter, system-ui, sans-serif';
+      ctx.fillText(a.name + ' · ' + a.plan, lp.x, ty);
+      ctx.fillStyle = A(ink, 0.68 * fa);
+      ctx.font = '500 11px Inter, system-ui, sans-serif';
+      ctx.fillText('5h ' + a.h5 + '%  ·  week ' + a.wk + '%', lp.x, ty + 15);
+    }
+
+    const ctrl = (p0, p1, k) => ({ x: (p0.x + p1.x) / 2 - (p1.y - p0.y) * k, y: (p0.y + p1.y) / 2 + (p1.x - p0.x) * k });
+
+    // Nesting: thick synapses, parent to child
+    for (let i = 0; i < M.nodes.length; i++) {
+      const n = M.nodes[i];
+      if (n.parent == null || n.grow < 0.03) continue;
+      const p = M.by[n.parent];
+      if (!p) continue;
+      const q = ctrl(p.p, n.p, 0.12);
+      const al = Math.min(p.vis, n.vis) * Math.min(p.p.f, n.p.f) * Math.min(1, n.grow * 1.5);
+      if (Math.hypot(n.p.x - p.p.x, n.p.y - p.p.y) < 1) continue;
+      const g = ctx.createLinearGradient(p.p.x, p.p.y, n.p.x, n.p.y);
+      g.addColorStop(0, A(RT[p.rt], 0.66 * al));
+      g.addColorStop(1, A(RT[n.rt], 0.36 * al));
+      ctx.strokeStyle = g;
+      ctx.lineWidth = Math.max(2.2, (M.big ? 3.2 : 4.6) * ks * (p.p.s + n.p.s) / 2);
+      ctx.beginPath();
+      ctx.moveTo(p.p.x, p.p.y);
+      ctx.quadraticCurveTo(q.x, q.y, n.p.x, n.p.y);
+      ctx.stroke();
+    }
+
+    // Monitoring: thin synapses with a travelling spark, dotted when crossing accounts
+    for (let i = 0; i < M.links.length; i++) {
+      const l = M.links[i];
+      const a = M.by[l.a];
+      const b = M.by[l.b];
+      if (!a || !b || a.grow < 0.5 || b.grow < 0.5) continue;
+      const q = ctrl(a.p, b.p, l.i % 2 ? 0.2 : -0.2);
+      const al = Math.min(a.vis, b.vis) * Math.min(a.p.f, b.p.f);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = A(ink, 0.36 * al);
+      ctx.setLineDash(a.acc !== b.acc ? [2, 5] : []);
+      ctx.beginPath();
+      ctx.moveTo(a.p.x, a.p.y);
+      ctx.quadraticCurveTo(q.x, q.y, b.p.x, b.p.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const per = 2.8 + (l.i % 3) * 0.9;
+      const u0 = ((el + l.i * 0.83) % per) / 1.15;
+      if (u0 < 1) {
+        const u = u0 * u0 * (3 - 2 * u0);
+        for (let k = 5; k >= 0; k--) {
+          const v = Math.max(0, u - k * 0.035);
+          const w = 1 - v;
+          const x = w * w * a.p.x + 2 * w * v * q.x + v * v * b.p.x;
+          const y = w * w * a.p.y + 2 * w * v * q.y + v * v * b.p.y;
+          if (k === 0) {
+            ctx.globalCompositeOperation = add;
+            blob(x, y, 10, RT[a.rt], 0.85 * al);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = A(light ? RT[a.rt] : ink, al);
+            ctx.beginPath();
+            ctx.arc(x, y, 2.4, 0, TAU);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = A(RT[a.rt], (0.5 - k * 0.08) * al);
+            ctx.beginPath();
+            ctx.arc(x, y, 1.6, 0, TAU);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Neurons, far to near
+    const order = is3d ? M.nodes.slice().sort((m, n) => n.p.d - m.p.d) : M.nodes;
+    const scr = this.scr || (this.scr = {});
+    for (let i = 0; i < order.length; i++) {
+      const n = order[i];
+      const p = n.p;
+      const r = n.r * ks * p.s * (0.25 + 0.75 * n.grow);
+      scr[n.id] = { x: p.x, y: p.y, r, d: p.d };
+      if (n.grow < 0.03) continue;
+      const a = n.vis * p.f * Math.min(1, n.grow * 1.4);
+      const col = RT[n.rt];
+      const st = n.state;
+      let core = 1;
+      let hollow = false;
+      let ring = null;
+      let ringA = 1;
+      ctx.globalCompositeOperation = add;
+      if (st === 'working') {
+        const pu = 0.5 + 0.5 * Math.sin(t * 2.1 + n.ph);
+        blob(p.x, p.y, r * (2.7 + 0.5 * pu), col, 0.32 * (0.75 + 0.25 * pu) * a);
+      } else if (st === 'waiting') {
+        const tb = 0.5 + 0.5 * Math.sin(t * 3.4);
+        blob(p.x, p.y, r * (4.4 + 0.9 * tb) + 14, AMB, (light ? 0.5 : 0.62) * (0.7 + 0.3 * tb) * a);
+        ctx.globalCompositeOperation = 'source-over';
+        for (let k = 0; k < 2; k++) {
+          const q = (t * 0.62 + k * 0.5) % 1;
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = A(AMB, (1 - q) * 0.85 * a);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * (1.25 + 2.4 * q) + 2, 0, TAU);
+          ctx.stroke();
+        }
+        ring = AMB;
+      } else if (st === 'idle') {
+        core = 0.42;
+      } else if (st === 'done') {
+        core = Math.max(0.2, 0.62 - el * 0.018);
+        hollow = true;
+      } else if (st === 'error') {
+        const fl = Math.sin(t * 31 + n.ph) * Math.sin(t * 17.3 + n.ph * 2) > -0.2 ? 1 : 0.25;
+        blob(p.x, p.y, r * 3, RED, 0.42 * fl * a);
+        core = 0.35 + 0.6 * fl;
+        ring = RED;
+        ringA = fl;
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.lineWidth = Math.max(1, r * 0.12);
+      ctx.strokeStyle = A(col, 0.5 * core * a);
+      ctx.beginPath();
+      for (let k = 0; k < n.den; k++) {
+        const ang = n.ph + k * TAU / n.den + 0.4 * Math.sin(k * 1.7 + n.ph);
+        ctx.moveTo(p.x + Math.cos(ang) * r * 0.9, p.y + Math.sin(ang) * r * 0.9);
+        ctx.lineTo(p.x + Math.cos(ang) * r * 1.55, p.y + Math.sin(ang) * r * 1.55);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, TAU);
+      if (hollow) {
+        ctx.fillStyle = A(col, 0.22 * core * a);
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = A(col, core * a);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = A(col, core * a);
+        ctx.fill();
+        blob(p.x - r * 0.3, p.y - r * 0.32, r * 0.75, 'rgba(255,255,255,', 0.38 * core * a);
+      }
+      if (ring) {
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = A(ring, ringA * a);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 2.5, 0, TAU);
+        ctx.stroke();
+      }
+      if (U.hover === n.id) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = A(ink, 0.9);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 7, 0, TAU);
+        ctx.stroke();
+      }
+      if (n.unread) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, a));
+        ctx.beginPath();
+        ctx.arc(p.x + r * 0.74, p.y - r * 0.74, Math.max(3.4, r * 0.3), 0, TAU);
+        ctx.fillStyle = BLUE;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = bg;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Keep the real buttons (hit targets, labels) on top of their neurons
+    const els = stage.querySelectorAll('[data-agent]');
+    for (let i = 0; i < els.length; i++) {
+      const e = els[i];
+      const q = scr[e.getAttribute('data-agent')];
+      if (!q) continue;
+      e.style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px)';
+      if (is3d) e.style.zIndex = String(2000 - Math.round(q.d));
+    }
+  }
+
+  renderVals() {
+    const M = this.model();
+    const U = this.ui();
+    const light = !!this.props.light !== !!U.flipL;
+    const needs = !!this.props.needsMe !== !!U.flipN;
+    this.light = light;
+    this.needs = needs;
+    const is3d = this.is3d();
+    const t = light
+      ? { bg: '#F3F4F7', fg: '#1C202C', line: 'rgba(20,24,36,0.10)', panel: '#FFFFFF', panelLine: 'rgba(20,24,36,0.16)', btn: 'rgba(20,24,36,0.05)', waitBg: '#FFEFCF', waitFg: '#7A4700', onBg: '#F0A020', onFg: '#1A1200', amber: '#8A5200' }
+      : { bg: '#0B0D13', fg: '#E6E9F2', line: 'rgba(255,255,255,0.09)', panel: '#151821', panelLine: 'rgba(255,255,255,0.14)', btn: 'rgba(255,255,255,0.06)', waitBg: '#33260A', waitFg: '#FFC766', onBg: '#FFB82E', onFg: '#1A1200', amber: '#FFC766' };
+    const RC = light
+      ? { claude: '#C9542C', codex: '#0A8C72', copilot: '#7050D6' }
+      : { claude: '#EE8862', codex: '#34C9A6', copilot: '#AC8EFF' };
+    const RN = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' };
+    const SN = { working: 'working', waiting: 'waiting for you', idle: 'idle', done: 'done', error: 'error' };
+    const ks = 1.35;
+    const items = M.nodes.map((n) => {
+      const d = Math.max(36, Math.round(n.r * ks * 2 + 12));
+      return {
+        id: n.id,
+        d,
+        m: -Math.round(d / 2),
+        waiting: n.state === 'waiting',
+        label: n.title,
+        aria: n.title + ', ' + RN[n.rt] + ', ' + SN[n.state] + ', ' + M.acc[n.acc].name,
+        enter: () => this.hoverOn(n.id),
+        leave: () => { if (this.ui().hover === n.id) this.set({ hover: null }); },
+        open: () => this.set({ open: n.id, hover: null })
+      };
+    });
+    const card = (n) => {
+      if (!n) return { title: '', meta: '', text: '', foot: '', col: 'transparent', waiting: false };
+      const links = M.links.filter((l) => l.a === n.id).map((l) => l.kind + ' ' + (M.by[l.b] ? M.by[l.b].title : ''));
+      return {
+        title: n.title,
+        meta: RN[n.rt] + ' · ' + M.acc[n.acc].name + ' · ' + SN[n.state] + (n.unread ? ' · unread result' : ''),
+        text: n.last,
+        foot: n.tok + 'k tokens' + (links.length ? ' · ' + links.join(', ') : ''),
+        col: RC[n.rt],
+        waiting: n.state === 'waiting'
+      };
+    };
+    const h = card(U.hover != null ? M.by[U.hover] : null);
+    const o = card(U.open != null ? M.by[U.open] : null);
+    const answer = (state, last) => () => {
+      const n = M.by[this.ui().open];
+      if (n) { n.state = state; n.last = last; }
+      this.set({ open: null });
+    };
+    const needCount = M.nodes.filter((n) => n.state === 'waiting').length;
+    return {
+      t,
+      items,
+      needs,
+      needCount,
+      nb: needs ? t.onBg : t.btn,
+      nf: needs ? t.onFg : t.fg,
+      nd: needs ? t.onFg : t.onBg,
+      summary: M.nodes.length + ' agents · ' + M.accs.length + ' accounts',
+      hint: is3d ? 'Drag to turn · pauses on hover' : 'Hover for detail · click to open',
+      stageRef: (el) => { if (el) this.stage = el; },
+      toggleNeeds: () => this.set({ flipN: !this.ui().flipN }),
+      toggleLight: () => this.set({ flipL: !this.ui().flipL }),
+      spawn: () => this.spawn(),
+      dragDown: (e) => { if (this.is3d()) this.drag = { x: e.clientX, b: this.base || 0 }; },
+      dragMove: (e) => { if (this.drag) this.base = this.drag.b + (e.clientX - this.drag.x) * 0.006; },
+      dragUp: () => { this.drag = null; },
+      showHover: U.hover != null && U.open == null && !!M.by[U.hover],
+      hx: U.hx,
+      hy: U.hy,
+      hTitle: h.title,
+      hMeta: h.meta,
+      hKind: h.waiting ? 'Pending permission' : 'Last output',
+      hKindCol: h.waiting ? t.amber : t.fg,
+      hText: h.text,
+      hFoot: h.foot + ' · click to open',
+      hCol: h.col,
+      showOpen: U.open != null && !!M.by[U.open],
+      oTitle: o.title,
+      oMeta: o.meta,
+      oText: o.text,
+      oFoot: o.foot,
+      oCol: o.col,
+      oWaiting: o.waiting,
+      oNotWaiting: !o.waiting,
+      closeOpen: () => this.set({ open: null }),
+      allow: answer('working', 'Permission granted, continuing'),
+      deny: answer('idle', 'Permission denied by you, stopped')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1537,3 +1537,30 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1124 | Plugin rows (slice 96, P10) | `This server comes from a plugin. Claunes cannot sign in to it yet.` | Not probed whether a terminal `claude` sees plugin servers passed by path. | waldo, 2026-11-24 |
 | 1125 | Other needs-auth rows (slice 96, P11) | `This server asks for a login. Claunes cannot sign in to it yet.` replaces `NEEDS_AUTH_FALLBACK`; the Codex text stays. | Today's text names ~/.claude and profiles, which is wrong now. | waldo, 2026-11-24 |
 | 1126 | Sign-in note text (slice 96, P12) | The literal of slice 96 B1.1, pointing to the row under Connectors (button or commands) and to `CLAUDE_CONFIG_DIR=<dir> claude` with `/mcp` for a server of the folder. | Not every row has a button (1120). | waldo, 2026-11-24 |
+
+## Agent Brain (slice 97; waldo, 2026-11-24)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1127 | Place (slice 97, P1) | Its own screen in the main window, route `brain`; not a separate window or a right-panel tab. | Full width for 30+ agents; reuses the route system. | waldo, 2026-11-24 |
+| 1128 | Neuron size (slice 97, P2) | Session tokens, persisted on the session (migration 15). | Size shows how much work a session did. | waldo, 2026-11-24 |
+| 1129 | Watching lines (slice 97, P3) | A thin line for every read grant between shown sessions; a spark per `read_session`, continuous sparks during `wait_for_session`, from a memory-only activity event. | Shows who may watch whom at rest and who watches now. | waldo, 2026-11-24 |
+| 1130 | Click (slice 97, P4) | A side panel: Allow and Deny inline for a permission; a question shows its text and `Open session` only; `Open session` always. | Triage without opening every session; questions need the full card. | waldo, 2026-11-24 |
+| 1131 | Scope (slice 97, P5) | Every open session across all spaces and accounts, Claude, Codex and Copilot, plain chats included; imported and outside never (28). | One picture of all live work. | waldo, 2026-11-24 |
+| 1132 | Done and interrupted (slice 97, P6) | Marked Done: hollow, fades over 10 minutes, then leaves. Interrupted: dimmed with a grey ring. A finished turn: idle with the blue unread dot. | Done work leaves gently; the brain does not fill up. | waldo, 2026-11-24 |
+| 1133 | 3D (slice 97, P7) | 2D by default plus a 3D orbit toggle in this slice; no sway option. | Same model and frame code; little extra work. | waldo, 2026-11-24 |
+| 1134 | Subagents (slice 97, P8) | Task-tool subagents are not shown in v1. | Keeps the picture readable; they stay in the Tasks pane. | waldo, 2026-11-24 |
+| 1135 | Missing tokens (slice 97, P9) | The smallest size and `tokens: not reported`; nothing blocks on it. | Old sessions and odd runtimes still show. | waldo, 2026-11-24 |
+| 1136 | Token sum (slice 97, P10) | Input plus output tokens, cache reads and writes excluded. | Reflects work done; cache re-reads would dwarf everything. | waldo, 2026-11-24 |
+| 1137 | Out of usage (slice 97, P11) | Drawn as waiting and counts for Needs me only. | It is blocked on the user (handover or wait). | waldo, 2026-11-24 |
+| 1138 | Needs me only (slice 97, P12) | Waiting sessions, errors and out-of-usage sessions stay lit. | An error also needs the user. | waldo, 2026-11-24 |
+| 1139 | Parts (slice 97, P13) | 97a main, then 97b renderer. | Main fully testable on the fakes first (as 48 and 62). | waldo, 2026-11-24 |
+| 1140 | Restart (slice 97, P14) | The Done fade is memory only; after a restart the brain shows open sessions only. | No new data for a cosmetic fade. | waldo, 2026-11-24 |
+| 1141 | No usage figures (slice 97, P15) | Neutral lobe, no arcs, `usage unknown`; the brain never starts a usage call. | No extra usage calls (106). | waldo, 2026-11-24 |
+| 1142 | Lobe color (slice 97, P16) | A fixed palette of 8 hues by account `createdAt` order. | Stable and never clashing; accounts have no color. | waldo, 2026-11-24 |
+| 1143 | Handover (slice 97, P17) | No special line; the continuation is a normal neuron in its own lobe. | Nothing new to learn. | waldo, 2026-11-24 |
+| 1144 | Last output (slice 97, P18) | The last assistant text, whitespace collapsed, first 160 characters; `No output yet` without one. | Fits the 300 px card. | waldo, 2026-11-24 |
+| 1145 | Entry (slice 97, P19) | Sidebar footer row `Agent Brain` above `Archive` with an amber count pill, plus Cmd+Shift+B that toggles back. | The sidebar has no header; screens live in the footer. | waldo, 2026-11-24 |
+| 1146 | Remembered (slice 97, P20) | The 2D/3D choice in `AppSettings.brain3d`; Needs me only always starts off. | Never miss neurons on open. | waldo, 2026-11-24 |
+| 1147 | 3D switch (slice 97, P21) | A segmented `2D | 3D` control in the top bar where the prototype's theme toggle was. | The app theme decides light or dark. | waldo, 2026-11-24 |
+| 1148 | Design (slice 97, P22) | The Claude Design prototype and handoff in `docs/slices/97-agent-brain/` are the reference for look, motion, layout and strings; theme toggle and demo spawn button dropped, fonts from the theme. | waldo: "Use that design - implement it!" | waldo, 2026-11-24 |
