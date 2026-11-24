@@ -1598,3 +1598,15 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1180 | Back navigation (slice 103, P7) | Profile and account screens get a `‹ Settings` back link; the Settings row stays highlighted on them. | Clear where you are after leaving the sidebar. | waldo, 2026-11-24 |
 | 1181 | Pill count (slice 103, P8) | Accounts in `needs_login` or `error`; a pending account change does not count. | The same states as the old sidebar badges. | waldo, 2026-11-24 |
 | 1182 | Cut (slice 103, P9) | 103a cards, pill and back link, then 103b filter removal. | Small reviews; both touch the shell, so not in parallel. | waldo, 2026-11-24 |
+| 1183 | Disabled without advice (slice 104, P1) | `All recommended` is disabled when any question in the card has no option ending in `(Recommended)`. | Never sends a choice waldo has not seen. | waldo, 2026-11-24 |
+| 1184 | Send at once (slice 104, P2) | One click sends with the same `buildAnswerInput` as Submit; multiSelect gets every recommended option. | The point is one click. | waldo, 2026-11-24 |
+| 1185 | Card only (slice 104, P3) | Only the chat's question card; the Agent Brain side panel keeps decision 1130. | Small slice; triage still opens the session. | waldo, 2026-11-24 |
+| 1186 | Every provider (slice 104, P4) | Detection is on the label suffix only, for Claude, Codex and Copilot alike; no provider check. | One rule; providers that follow the convention get it. | waldo, 2026-11-24 |
+| 1187 | Recognition (slice 104, P5) | A label counts when, trimmed and lower-cased, it ends in `(recommended)`; `(Aanbevolen)` does not. | Catches case variants without a Dutch special case. | waldo, 2026-11-24 |
+| 1188 | Button text (slice 104, P6) | `All recommended`. | waldo's own words. | waldo, 2026-11-24 |
+| 1189 | Place (slice 104, P7) | Left of Submit, a plain `btn`; Submit stays primary. | Submit stays the main action. | waldo, 2026-11-24 |
+| 1190 | Ambiguous advice (slice 104, P8) | A single-select question with two or more recommended options disables the button. | Never guess. | waldo, 2026-11-24 |
+| 1191 | Tooltip (slice 104, P9) | Only when disabled: `Not every question has one recommended option`. | Explains the grey button only. | waldo, 2026-11-24 |
+| 1192 | Own picks ignored (slice 104, P10) | Picks and Other text already in the card are ignored; only the advice is sent. | The button does what its name says. | waldo, 2026-11-24 |
+| 1193 | Smoke trigger (slice 104, P11) | The dev fake gets a `recommended question` trigger with two questions; the `question` branch stays. | The enabled button can be smoked; slice 59's smoke is untouched. | waldo, 2026-11-24 |
+| 1194 | Cut (slice 104, P12) | One part. | Small, one layer. | waldo, 2026-11-24 |
