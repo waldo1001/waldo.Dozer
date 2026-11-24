@@ -11,7 +11,6 @@ import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
-import { ProfileRowActions } from './sidebarActions/ProfileRowActions'
 import { ScheduleScreen } from './schedules/ScheduleScreen'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
 import { Home } from './shell/Home'
@@ -46,7 +45,7 @@ function Detail(): React.JSX.Element {
 
 /**
  * Composition root (slice 05 owns it; later slices add one import and one element each).
- * Layout slots: `top` (above the profiles) holds slice 08's Needs me, `tree` (below them) its session tree; the detail
+ * Layout slots: `top` (above the session tree) holds slice 08's Needs me, `tree` (below it) its session tree; the detail
  * shows a session through the route `{ kind: 'session' }`.
  */
 export function App(): React.JSX.Element {
@@ -59,7 +58,7 @@ export function App(): React.JSX.Element {
       <OverviewProvider>
         <SessionLinkProvider>
           <WorkspaceProvider>
-            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
+            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

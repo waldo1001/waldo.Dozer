@@ -15,14 +15,3 @@
   flex: 1;
   min-width: 0;
 }
-.profile-row-actions {
-  display: none;
-  flex: none;
-  gap: 2px;
-  padding-right: 4px;
-}
-.profile-li:hover .profile-row-actions,
-.profile-li:focus-within .profile-row-actions,
-.profile-li:has(> .profile-row.selected) .profile-row-actions {
-  display: flex;
-}

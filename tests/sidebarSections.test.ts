@@ -8,7 +8,12 @@ describe('parseCollapsed', () => {
   })
 
   it('keeps the known ids', () => {
-    expect(parseCollapsed('["spaces","profiles"]')).toEqual(new Set(['profiles', 'spaces']))
+    expect(parseCollapsed('["spaces","chats"]')).toEqual(new Set(['chats', 'spaces']))
+  })
+
+  it('drops the retired profiles and accounts ids (slice 103)', () => {
+    expect(parseCollapsed('["profiles","spaces"]')).toEqual(new Set(['spaces']))
+    expect(parseCollapsed('["accounts"]').size).toBe(0)
   })
 
   it('drops junk: invalid JSON, a non-array, unknown or non-string entries, duplicates', () => {
@@ -23,7 +28,7 @@ describe('parseCollapsed', () => {
 
 describe('serializeCollapsed', () => {
   it('writes a JSON array in the fixed section order', () => {
-    expect(serializeCollapsed(new Set<SidebarSectionId>(['spaces', 'profiles']))).toBe('["profiles","spaces"]')
+    expect(serializeCollapsed(new Set<SidebarSectionId>(['spaces', 'chats']))).toBe('["chats","spaces"]')
     expect(serializeCollapsed(new Set())).toBe('[]')
   })
 
@@ -37,8 +42,8 @@ describe('serializeCollapsed', () => {
 
 describe('toggleSection', () => {
   it('adds without mutating the input', () => {
-    const s = new Set<SidebarSectionId>(['accounts'])
-    expect(toggleSection(s, 'spaces')).toEqual(new Set(['accounts', 'spaces']))
+    const s = new Set<SidebarSectionId>(['chats'])
+    expect(toggleSection(s, 'spaces')).toEqual(new Set(['chats', 'spaces']))
     expect(s.size).toBe(1)
   })
 

@@ -232,7 +232,7 @@ function DeleteSection({ profile }: { profile: Profile }): React.JSX.Element {
 }
 
 export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.Element {
-  const { state, profileById } = useShell()
+  const { state, profileById, select } = useShell()
   const profile = profileById(profileId)
   const [editOpen, setEditOpen] = useState(false)
 
@@ -241,6 +241,9 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
 
   return (
     <div className="screen">
+      <button className="screen-back" onClick={() => select({ kind: 'settings' })}>
+        ‹ Settings
+      </button>
       <header className="screen-head">
         <ProfileIcon profile={profile} size={44} />
         <div className="screen-title">

@@ -762,3 +762,17 @@ select:focus-visible,
   flex: 1;
   min-width: 0;
 }
+
+.screen-back {
+  align-self: flex-start;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.screen-back:hover {
+  color: var(--text);
+}

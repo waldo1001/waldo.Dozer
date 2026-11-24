@@ -139,7 +139,7 @@ function FolderCard({ account }: { account: Account }): React.JSX.Element {
 }
 
 export function AccountScreen({ accountId }: { accountId: string }): React.JSX.Element {
-  const { state, accountById, checkNow, refresh, openLogin } = useShell()
+  const { state, accountById, checkNow, refresh, openLogin, select } = useShell()
   const account = accountById(accountId)
   const status = state.authByAccount[accountId] ?? null
   const [checking, setChecking] = useState(false)
@@ -200,6 +200,9 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
 
   return (
     <div className="screen">
+      <button className="screen-back" onClick={() => select({ kind: 'settings' })}>
+        ‹ Settings
+      </button>
       <header className="screen-head">
         <div className="screen-title">
           <h1>
