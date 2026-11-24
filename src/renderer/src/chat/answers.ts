@@ -86,3 +86,23 @@ export function questionOutcome(answer: PermissionAnswer | null, question: strin
   if (answer.kind === 'deny' && answer.skipped === true) return 'Skipped'
   return 'Dismissed'
 }
+
+export const NO_RECOMMENDED_TITLE = 'Not every question has one recommended option'
+
+/** Slice 104: true when the label ends in "(Recommended)", any case, ignoring surrounding whitespace. */
+export function isRecommended(label: string): boolean {
+  return label.trim().toLowerCase().endsWith('(recommended)')
+}
+
+/** Slice 104: the selections of the All recommended button, or null when it must be disabled (no questions, a question without advice, a single select with two). */
+export function recommendedSelections(questions: QuestionDef[]): Selections | null {
+  if (questions.length === 0) return null
+  const selections: Selections = {}
+  for (const question of questions) {
+    const selected = question.options.map((o) => o.label).filter(isRecommended)
+    if (selected.length === 0) return null
+    if (!question.multiSelect && selected.length > 1) return null
+    selections[question.question] = { selected, otherChosen: false, otherText: '' }
+  }
+  return selections
+}

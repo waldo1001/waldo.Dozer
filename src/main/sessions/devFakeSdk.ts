@@ -10,6 +10,7 @@
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
+ *   contains "recommended question" -> asks two AskUserQuestion questions with (Recommended) options (slice 104)
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
  *   contains "subagent tree" -> an `Agent` card with a nested one, four task rows (one with a lost parent, one with no card), 200 lines of text, then
  *                           waits 20 s (or an abort, or `stopTask`) and ends the tasks (slice 17c)
@@ -532,6 +533,46 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
         yield toolResult(sessionId, toolUseId, 'The user declined this tool call.', true)
         yield* streamed('Understood, I did not run it.', signal)
       }
+      yield resultSuccess(sessionId)
+      return
+    }
+    if (lower.includes('recommended question')) {
+      yield* streamed('I have two questions before I continue.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const flavour = 'Which flavour should the fake pick?'
+      const toppings = 'Which toppings should the fake add?'
+      const input = {
+        questions: [
+          {
+            question: flavour,
+            header: 'Flavour',
+            multiSelect: false,
+            options: [
+              { label: 'Vanilla (Recommended)', description: 'Plain and safe' },
+              { label: 'Chocolate', description: 'Richer, a little riskier' }
+            ]
+          },
+          {
+            question: toppings,
+            header: 'Toppings',
+            multiSelect: true,
+            options: [
+              { label: 'Nuts (Recommended)', description: 'Crunch' },
+              { label: 'Sprinkles', description: 'Colour' },
+              { label: 'Sauce (Recommended)', description: 'Sweet' }
+            ]
+          }
+        ]
+      }
+      yield assistantToolUse(sessionId, toolUseId, 'AskUserQuestion', input, model)
+      const decision = await ask('AskUserQuestion', input, toolUseId)
+      if (signal.aborted) return yield* interrupted()
+      const answers = decision?.behavior === 'allow' && isObject(decision.updatedInput?.['answers']) ? (decision.updatedInput['answers'] as Record<string, unknown>) : {}
+      const pickedFlavour = typeof answers[flavour] === 'string' ? (answers[flavour] as string) : null
+      const pickedToppings = typeof answers[toppings] === 'string' ? (answers[toppings] as string) : null
+      const answered = pickedFlavour !== null && pickedToppings !== null
+      yield toolResult(sessionId, toolUseId, answered ? `User answered: ${pickedFlavour}; ${pickedToppings}` : 'The user did not answer.', !answered)
+      yield* streamed(answered ? `You picked **${pickedFlavour}** with **${pickedToppings}**.` : 'No answer, so I will skip it.', signal)
       yield resultSuccess(sessionId)
       return
     }
