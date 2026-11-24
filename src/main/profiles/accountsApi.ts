@@ -28,6 +28,12 @@ function parseLabel(input: unknown): string {
   return label
 }
 
+/** Slice 100 (B2): the switch is a boolean; anything else is refused. */
+function parseBoolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new ProfileError('Invalid value')
+  return value
+}
+
 /** Slice 66, 70: the type of a new account. Absent means Claude; anything but a known type is refused. */
 function parseProvider(input: unknown): AccountProvider | undefined {
   const provider = (input as Record<string, unknown>)['provider']
@@ -47,6 +53,7 @@ export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts']
       return store.createAccount({ label, ...(provider ? { provider } : {}) })
     },
     update: async (id, changes) => store.updateAccount(parseId(id), { label: parseLabel(changes) }),
+    setNestWithoutAsking: async (id, on) => store.updateAccount(parseId(id), { nestWithoutAsking: parseBoolean(on) }),
     delete: async (id) => deleteAccount(parseId(id), { store, isBusy: deps.isBusy, trash: deps.trash, env: deps.env }),
     status: async (id) => deps.auth().status(parseId(id)),
     login: async (id) => deps.auth().login(parseId(id)),

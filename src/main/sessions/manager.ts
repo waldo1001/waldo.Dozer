@@ -735,7 +735,7 @@ export class SessionManager {
     if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
     const hosted = this.isCodexLive(live) || this.isCopilotLive(live)
     if (answer.kind === 'stop' && !hosted) throw new Error('Stop is only an answer for Codex cards.')
-    if (hosted) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session
+    if (hosted || request.toolName === NEST_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
     this.broker.answer(requestId, answer)
     this.append(live, { type: 'permission_resolved', requestId, answer })
     this.afterRequestsChanged(live)
@@ -1591,28 +1591,50 @@ export class SessionManager {
     const codexParent = this.isCodexLive(parent)
     // Slice 83a (B3.1, P9): a Copilot parent gets a Copilot card that names its Copilot mode; its child is a Copilot session (decision 581).
     const copilotParent = this.isCopilotLive(parent)
-    const asking = this.broker.ask(
-      parentId,
-      codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL,
-      { title: input.title, prompt: input.prompt },
-      {
-        signal: signal ?? new AbortController().signal,
-        decisionReason: codexParent
-          ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
-          : copilotParent
-            ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
-            : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+    const toolName = codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL
+    const nestInput = { title: input.title, prompt: input.prompt }
+    const decisionReason = codexParent
+      ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
+      : copilotParent
+        ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
+        : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+    // Slice 100 (B3, decisions 1162-1171): the session grant wins over the account switch; either one skips the card but leaves a resolved line.
+    const by: 'session' | 'account' | null = this.nestGrants.has(parentId)
+      ? 'session'
+      : this.deps.getAccount(parent.summary.accountId ?? '')?.nestWithoutAsking === true
+        ? 'account'
+        : null
+    if (by !== null) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: parentId,
+        toolName,
+        input: nestInput,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: by
       }
-    )
-    // `ask` registers the card before it returns: it is the newest of this session. The raw answer `answer()` keeps for a Codex card is dropped once the call settles.
-    const requestId = codexParent || copilotParent ? this.broker.pending(parentId).at(-1)?.id : undefined
-    let answer: Awaited<typeof asking>
-    try {
-      answer = await asking
-    } finally {
-      if (requestId) this.codexAnswers.delete(requestId)
+      this.append(parent, { type: 'permission_request', request })
+      this.append(parent, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(parent)
+    } else {
+      const asking = this.broker.ask(parentId, toolName, nestInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
+      // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer (decision 1167: Allow once and Allow for this session look alike to the broker); it is dropped once the call settles.
+      const requestId = this.broker.pending(parentId).at(-1)?.id
+      let answer: Awaited<typeof asking>
+      try {
+        answer = await asking
+      } finally {
+        if (requestId) {
+          const raw = this.codexAnswers.get(requestId)
+          this.codexAnswers.delete(requestId)
+          if (raw?.kind === 'allow_session') this.nestGrants.add(parentId)
+        }
+      }
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     }
-    if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
@@ -2469,6 +2491,9 @@ export class SessionManager {
 
   /** Raw answers of Codex cards, by request id: the broker's own result cannot tell `allow_once` from `allow_session`. */
   private readonly codexAnswers = new Map<string, PermissionAnswer>()
+
+  /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Claunes quits (decisions 21, 1164). */
+  private readonly nestGrants = new Set<SessionId>()
 
   private isCodexSummary(summary: SessionSummary): boolean {
     return isCodexAccount(summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)

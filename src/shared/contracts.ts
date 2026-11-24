@@ -51,6 +51,8 @@ export interface Account {
   pendingAccountChange?: PendingAccountChange | null
   /** Slice 66: absent means 'claude'. Fixed when the account is created. For 'codex', `configDir` is the account's CODEX_HOME. For 'copilot', `configDir` is the account's COPILOT_HOME. */
   provider?: AccountProvider
+  /** Slice 100 (B2): start nested sessions of this account's sessions without a card. Absent = off. Stored in profiles.json only. */
+  nestWithoutAsking?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
@@ -462,6 +464,10 @@ export interface PermissionRequest {
   blockedPath: string | null
   decisionReason: string | null
   createdAt: IsoDate
+  /** Slice 100 (B4): the start card offers "Allow for this session". */
+  offersSession?: boolean
+  /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
+  autoAllowed?: 'session' | 'account'
 }
 
 export type PermissionAnswer =
@@ -704,6 +710,8 @@ export interface ClaunesApi {
     list(): Promise<Account[]>
     create(account: NewAccount): Promise<Account>
     update(id: AccountId, changes: Partial<NewAccount>): Promise<Account>
+    /** Slice 100 (B2): turns the account switch "Start nested sessions without asking" on or off; returns the account. */
+    setNestWithoutAsking(id: AccountId, on: boolean): Promise<Account>
     /** Refuses while a session of the account runs or a profile is attached; moves the config dir to the Trash. */
     delete(id: AccountId): Promise<void>
     status(id: AccountId): Promise<AccountStatus>

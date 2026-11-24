@@ -44,7 +44,7 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
     const withNest = instance({ nest: true })._registeredTools
     expect(Object.keys(withNest).sort()).toEqual(['read_session', 'start_session', 'wait_for_session'])
     expect(withNest['start_session']!.description).toBe(
-      'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user approves it first. Returns its link at once; you get a message when that task ends.'
+      'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user may have to approve it first. Returns its link at once; you get a message when that task ends.'
     )
     expect(Object.keys(instance({ nest: false })._registeredTools).sort()).toEqual(['read_session', 'wait_for_session'])
   })

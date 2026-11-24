@@ -31,7 +31,7 @@ export class ProfileError extends Error {
 }
 
 /** What `updateAccount` accepts: the label plus the auth fields the auth monitor writes back. */
-export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
+export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>> & Partial<Pick<Account, 'nestWithoutAsking'>>
 
 /** What `update` accepts: the editable fields. Auth state lives on the account now (decision 62). */
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
@@ -123,6 +123,7 @@ export class ProfileStore {
     if (changes.lastAuthState !== undefined) next.lastAuthState = changes.lastAuthState
     if (changes.lastAuthCheckedAt !== undefined) next.lastAuthCheckedAt = changes.lastAuthCheckedAt
     if (changes.pendingAccountChange !== undefined) next.pendingAccountChange = changes.pendingAccountChange
+    if (changes.nestWithoutAsking !== undefined) next.nestWithoutAsking = changes.nestWithoutAsking
     this.validateAccount(next)
     this.data.accounts[index] = next
     this.persist(() => (this.data.accounts[index] = previous))

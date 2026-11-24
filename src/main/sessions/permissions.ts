@@ -8,6 +8,8 @@ export interface AskOptions {
   suggestions?: PermissionUpdate[]
   blockedPath?: string
   decisionReason?: string
+  /** Slice 100 (B4): the card offers "Allow for this session" (the nested start card). */
+  offersSession?: boolean
 }
 
 /**
@@ -64,7 +66,8 @@ export class PermissionBroker {
       hasSuggestions: (options.suggestions?.length ?? 0) > 0,
       blockedPath: options.blockedPath ?? null,
       decisionReason: options.decisionReason ?? null,
-      createdAt: (this.hooks.now?.() ?? new Date()).toISOString()
+      createdAt: (this.hooks.now?.() ?? new Date()).toISOString(),
+      ...(options.offersSession ? { offersSession: true } : {})
     }
     return new Promise<PermissionResult>((resolve) => {
       const onAbort = (): void => {

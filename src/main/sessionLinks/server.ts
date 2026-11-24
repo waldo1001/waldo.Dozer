@@ -31,7 +31,7 @@ const READ_DESCRIPTION =
 const WAIT_DESCRIPTION =
   'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 const START_DESCRIPTION =
-  'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user approves it first. Returns its link at once; you get a message when that task ends.'
+  'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user may have to approve it first. Returns its link at once; you get a message when that task ends.'
 
 export interface LinkHandlers {
   read(input: unknown): Promise<LinkResult>
