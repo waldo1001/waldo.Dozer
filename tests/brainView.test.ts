@@ -6,7 +6,7 @@ vi.mock('../src/renderer/src/lib/api', () => ({ api: { on: () => () => undefined
 vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: () => ({}) }))
 
 import type { Account, BrainSnapshot, ClaunesApi, SessionSummary } from '../src/shared/contracts'
-import { answerPermission, chooseView } from '../src/renderer/src/brain/actions'
+import { answerOpen, answerPermission, chooseView } from '../src/renderer/src/brain/actions'
 import { alphaColor, drawFrame, type FrameView } from '../src/renderer/src/brain/frame'
 import { build, spawn } from '../src/renderer/src/brain/layout'
 import { toBrainModel, type BrainInput } from '../src/renderer/src/brain/model'
@@ -140,6 +140,26 @@ describe('what the clicks do', () => {
     expect(answer).toHaveBeenLastCalledWith('s1', 'req-1', { kind: 'deny' })
     const failing = { sessions: { answer: async () => { throw new Error('Request is gone') } } } as unknown as ClaunesApi
     expect(await answerPermission(failing, 's1', 'req-1', 'allow')).toBe('Request is gone')
+  })
+  it('the panel answers with the OPEN neuron\'s request id, never another one', async () => {
+    const answer = vi.fn(async () => undefined)
+    const api = { sessions: { answer } } as unknown as ClaunesApi
+    const snapshot: BrainSnapshot = { ...SNAP, pending: { ...SNAP.pending, s2: { requestId: 'req-2', kind: 'permission', text: 'Edit: a.ts' } } }
+    const model = toBrainModel(input({ snapshot, summaries: [sess('s1', { status: 'waiting', waitingKind: 'permission' }), sess('s2', { status: 'waiting', waitingKind: 'permission' }), sess('s3', { status: 'waiting', waitingKind: 'question' })] }))
+    expect(await answerOpen(api, model, 's2', 'allow')).toBeNull()
+    expect(answer).toHaveBeenLastCalledWith('s2', 'req-2', { kind: 'allow_once' })
+    expect(await answerOpen(api, model, 's1', 'deny')).toBeNull()
+    expect(answer).toHaveBeenLastCalledWith('s1', 'req-1', { kind: 'deny' })
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+  it('nothing is answered for a question, a neuron that left, or no open neuron', async () => {
+    const answer = vi.fn(async () => undefined)
+    const api = { sessions: { answer } } as unknown as ClaunesApi
+    const model = toBrainModel(input())
+    expect(await answerOpen(api, model, 's3', 'allow')).toBeUndefined()
+    expect(await answerOpen(api, model, 'gone', 'allow')).toBeUndefined()
+    expect(await answerOpen(api, model, null, 'allow')).toBeUndefined()
+    expect(answer).not.toHaveBeenCalled()
   })
   it('3D saves brain3d through settings.update', async () => {
     const update = vi.fn(async () => ({}))

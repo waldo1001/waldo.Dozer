@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Account, AccountId, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
 import { NewChatDialog } from '../chats/NewChatDialog'
 import { loginAccountsOf } from '../accounts/labels'
-import { toggleBrainRoute } from '../brain/route'
+import { lastNonBrainRoute, toggleBrainRoute } from '../brain/route'
 import type { Route } from '../shell/store'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { api } from '../lib/api'
@@ -77,8 +77,11 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [fakeSdk, setFakeSdk] = useState(false)
-  // Slice 97b (B5.3): the route Cmd+Shift+B came from; memory only.
+  // Slice 97b (B5.3): the last route that was not the brain, however the brain was opened; memory only.
   const beforeBrain = useRef<Route | null>(null)
+  useEffect(() => {
+    beforeBrain.current = lastNonBrainRoute(beforeBrain.current, state.route)
+  }, [state.route])
   // Slice 45b (B11): null until main answered; the children wait for it, so no view shows a chat as a session.
   const [chatFolder, setChatFolder] = useState<string | null>(null)
   const { spaces, loaded: spacesLoaded, refresh: refreshSpaces, hide: hideSpace, unhide: unhideSpace, remove: removeSpaceOnly, trash: trashSpaceOnly, setDefaultProfile: setSpaceDefaultProfile } = useSpaces()
@@ -164,9 +167,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
           openNewChat()
           break
         case 'brain': {
-          const next = toggleBrainRoute(state.route, beforeBrain.current)
-          beforeBrain.current = next.previous
-          select(next.route)
+          select(toggleBrainRoute(state.route, beforeBrain.current))
           break
         }
         case 'stop': {

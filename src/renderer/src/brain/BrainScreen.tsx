@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { BrainCard } from './BrainCard'
 import { BrainPanel } from './BrainPanel'
-import { answerPermission, chooseView } from './actions'
+import { answerOpen, chooseView } from './actions'
 import { doneTracker } from './doneStore'
 import { drawFrame, type FrameView, type ScreenPoint } from './frame'
 import { build, syncLayout, type LayoutModel } from './layout'
@@ -308,16 +308,14 @@ export function BrainScreen(): React.JSX.Element {
     }),
     [selectSession]
   )
-  const openNeuron = ui.openId !== null ? model.neurons.find((n) => n.id === ui.openId) : undefined
   const onAnswer = useCallback(
     (choice: 'allow' | 'deny') => {
-      if (!openNeuron || openNeuron.requestId === null) return
-      void answerPermission(api, openNeuron.id, openNeuron.requestId, choice).then((message) => {
+      void answerOpen(api, model, ui.openId, choice).then((message) => {
         if (message === null) dispatch({ type: 'close' })
-        else dispatch({ type: 'answerError', message })
+        else if (message !== undefined) dispatch({ type: 'answerError', message })
       })
     },
-    [openNeuron]
+    [model, ui.openId]
   )
 
   return <BrainScreenView model={model} ui={uiNow} handlers={{ ...handlers, onAnswer }} sizes={{}} waiting={waiting} light={light} stageRef={stage} canvasRef={canvas} />
