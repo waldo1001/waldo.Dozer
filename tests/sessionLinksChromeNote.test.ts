@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { mcpSignInNote } from '../src/main/sessions/mcpSignInNote'
 import { CHROME_OFF_NOTE, CHROME_SKIPPED_NOTE, chromeNote } from '../src/main/sessions/chrome'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
@@ -21,6 +22,8 @@ const OFF_LITERAL =
   'Claude in Chrome is off for the profile of this session, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user that the switch Claude in Chrome in the profile form turns it on for sessions started after that, nested sessions included. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Claunes. Do it only when the user asks for it.'
 const SKIPPED_LITERAL =
   'Claude in Chrome is on for the profile of this session, but this copy of Claunes is not the app in /Applications and started the session without it, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Claunes. Do it only when the user asks for it.'
+
+const SIGN_IN = { configDir: makeAccount({ id: 'a1' }).configDir, account: makeAccount({ id: 'a1' }).label }
 
 describe('chromeNote (B1)', () => {
   it('is undefined for a chat, whatever the launch', () => {
@@ -49,6 +52,12 @@ describe('linkInstructions (B2)', () => {
   it('chrome skipped: today\'s string, a space and CHROME_SKIPPED_NOTE, which is the literal of B2', () => {
     expect(CHROME_SKIPPED_NOTE).toBe(SKIPPED_LITERAL)
     expect(linkInstructions({ nest: false, chrome: 'skipped' })).toBe(`${TODAY} ${CHROME_SKIPPED_NOTE}`)
+  })
+  // Slice 96a (B2.1): the sign-in note comes last, after a space.
+  it('a sign-in note: today\'s string, a space and the note; with chrome off the Chrome note comes first', () => {
+    const signIn = { configDir: '/h/.claunes/accounts/a1/claude', account: 'iFacto.Dev' }
+    expect(linkInstructions({ nest: false, signIn })).toBe(`${TODAY} ${mcpSignInNote(signIn)}`)
+    expect(linkInstructions({ nest: false, chrome: 'off', signIn })).toBe(`${TODAY} ${CHROME_OFF_NOTE} ${mcpSignInNote(signIn)}`)
   })
 })
 
@@ -95,20 +104,20 @@ describe('the launch passes the note (B3)', () => {
   it('a profile with the switch off: { nest: true, chrome: "off" }', async () => {
     const h = setup({ chromeEnabled: false })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'off' })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'off', signIn: SIGN_IN })
   })
 
   it('the switch on in the installed app: { nest: true } with no chrome key', async () => {
     const h = setup({ chromeEnabled: true, chromeAllowed: true })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, signIn: SIGN_IN })
     expect('chrome' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
   })
 
   it('the switch on in a copy that is not the installed app: { nest: true, chrome: "skipped" }', async () => {
     const h = setup({ chromeEnabled: true })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'skipped' })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'skipped', signIn: SIGN_IN })
   })
 
   it('a chat: { nest: false } with no chrome key', async () => {
@@ -116,6 +125,7 @@ describe('the launch passes the note (B3)', () => {
     const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
     expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: false })
     expect('chrome' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
+    expect('signIn' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
   })
 
   it('a nested child of a parent whose profile is off: { nest: false, chrome: "off" }', async () => {
@@ -127,6 +137,6 @@ describe('the launch passes the note (B3)', () => {
     await h.manager.answer(parent.id, card.id, { kind: 'allow_once' })
     expect((await promise).isError).toBe(false)
     const child = h.manager.list().find((x: SessionSummary) => x.parentSessionId === parent.id)!
-    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: false, chrome: 'off' })
+    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: false, chrome: 'off', signIn: SIGN_IN })
   })
 })

@@ -72,6 +72,7 @@ import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import type { SignInNote } from './mcpSignInNote'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
 import { createCommandCatalog } from './commandCatalog'
 import { runCommandList } from './commandList'
@@ -144,7 +145,7 @@ export interface SessionLinksPort {
   /** A handover of the reader: the continuation keeps its access. */
   copyGrants(fromId: string, toId: string): void
   /** A new in-process MCP server for one launch of `readerId`. */
-  serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags }): McpSdkServerConfigWithInstance
+  serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): McpSdkServerConfigWithInstance
   /** Slice 88b (B4.2): true when the schedule tools are wired, so a launch may offer them. */
   schedule?: boolean
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
@@ -1870,7 +1871,7 @@ export class SessionManager {
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
-      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
+      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
       canUseTool: (toolName, input, canUseOptions) =>
         links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))
           ? Promise.resolve({ behavior: 'allow', updatedInput: input })

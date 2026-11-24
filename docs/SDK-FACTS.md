@@ -236,6 +236,7 @@ mode. Everything below is observed unless it says "read".
 - An OAuth server registered this way and then removed from Claunes' file keeps its tokens in that storage.
 - Sessions (not the install commands) write their MCP logs to `<HOME>/Library/Caches/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, outside the config dir; with the real HOME that is
   `~/Library/Caches/claude-cli-nodejs`.
+- **Interactive sign-in to a project .mcp.json OAuth server (observed, waldo, 2026-11-24, real keychain).** CLAUDE_CONFIG_DIR=<account dir> claude in the session folder, /mcp, the server, Authenticate, browser callback on the server's callbackPort: signed in. The running Claunes session on that account and folder showed the server connected at its next tool search, without a restart (claunes://session/72ef4278-5ec2-4df7-bc42-620c049fcf37). Slice 96 builds its Sign in button on this route.
 
 **P-4: `claude plugin configure <id> --values-stdin [--json]`**
 - Takes a JSON object of single-line strings from stdin and saves the non-sensitive ones to `<dir>/settings.json` under `pluginConfigs.<id>.options`; stdout `{ pluginId, displayName, saved: [...], unconfigured: [...] }`,

@@ -2,6 +2,7 @@ import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@
 import { z } from 'zod'
 import { scheduleTools, type ScheduleFlags, type ScheduleHandlers } from '../schedules/tools'
 import { CHROME_OFF_NOTE, CHROME_SKIPPED_NOTE, type ChromeNote } from '../sessions/chrome'
+import { mcpSignInNote, type SignInNote } from '../sessions/mcpSignInNote'
 import type { LinkResult, LinkService } from './service'
 
 /** Slice 48 (B15-B18, decisions 366, 367, 387): the in-process MCP server with the two tools. One per launch, bound to one reader. */
@@ -17,11 +18,12 @@ const SERVER_TIMEOUT_MS = 660_000
 const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
-export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags }): string {
+export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
   // Slice 88b (B4.5): what the schedule tools are for, only where they are offered.
   const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? ' This is a scheduled run: call report_run before you finish.' : ''}`
-  if (opts.chrome === undefined) return `${INSTRUCTIONS}${schedule}`
-  return `${INSTRUCTIONS}${schedule} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+  const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}` : `${INSTRUCTIONS}${schedule} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+  // Slice 96a (B2.1): the MCP sign-in note comes last, only for a real Claude session.
+  return opts.signIn ? `${base} ${mcpSignInNote(opts.signIn)}` : base
 }
 
 const READ_DESCRIPTION =
@@ -52,7 +54,7 @@ const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, 
 export function linkServer(
   service: LinkService,
   readerId: string,
-  opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; scheduleHandlers?: ScheduleHandlers } = { nest: false }
+  opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote; scheduleHandlers?: ScheduleHandlers } = { nest: false }
 ): McpSdkServerConfigWithInstance {
   const read = (input: unknown): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }

@@ -33,6 +33,8 @@ export interface TerminalServiceDeps {
 export interface TerminalService {
   attach(id: SessionId): Promise<TerminalSnapshot>
   run(id: SessionId, text: string): Promise<TerminalRunResult>
+  /** Slice 96: types the fixed command `claude` with Run's checks and no capture. */
+  signIn(id: SessionId): Promise<TerminalRunResult>
   input(id: SessionId, data: string): void
   resize(id: SessionId, cols: number, rows: number): void
   restart(id: SessionId): Promise<TerminalSnapshot>
@@ -120,6 +122,24 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       return null
     }
     return name !== entry.shellName ? name : null
+  }
+
+  /** The checks of a Run and of a sign-in, in this order: the shell is started and ready, not starting, no pending capture, no foreground process. */
+  async function claimShell(id: SessionId): Promise<{ entry: ShellEntry } | { refused: TerminalRunResult }> {
+    // B7.1: while a shell starts (also a new generation after an exit) a second run is told so, not queued behind the first.
+    if (starts.has(id)) return { refused: { ok: false, reason: 'starting' } }
+    let entry = entries.get(id)
+    if (!entry || entry.state === 'exited') {
+      entry = await startOnce(id)
+      await entry.ready
+      if (entry.state === 'exited') throw new Error('The shell ended before it was ready.')
+    } else if (entry.state === 'starting') {
+      return { refused: { ok: false, reason: 'starting' } }
+    }
+    if (entry.capture) return { refused: { ok: false, reason: 'busy', process: entry.capture.command.trim().split(/\s+/)[0] ?? '' } }
+    const busy = busyName(entry)
+    if (busy !== null) return { refused: { ok: false, reason: 'busy', process: busy } }
+    return { entry }
   }
 
   function snapshotOf(entry: ShellEntry): TerminalSnapshot {
@@ -291,23 +311,24 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
 
     async run(id, text) {
       resolveTarget(id)
-      // B7.1: while a shell starts (also a new generation after an exit) a second run is told so, not queued behind the first.
-      if (starts.has(id)) return { ok: false, reason: 'starting' }
-      let entry = entries.get(id)
-      if (!entry || entry.state === 'exited') {
-        entry = await startOnce(id)
-        await entry.ready
-        if (entry.state === 'exited') throw new Error('The shell ended before it was ready.')
-      } else if (entry.state === 'starting') {
-        return { ok: false, reason: 'starting' }
-      }
-      if (entry.capture) return { ok: false, reason: 'busy', process: entry.capture.command.trim().split(/\s+/)[0] ?? '' }
-      const busy = busyName(entry)
-      if (busy !== null) return { ok: false, reason: 'busy', process: busy }
+      const claimed = await claimShell(id)
+      if ('refused' in claimed) return claimed.refused
+      const { entry } = claimed
       entry.pty.write(runBytes(text, entry.output.bracketedPaste))
       entry.capture = new RunCapture(text)
       const started = entry
       entry.captureTimer = timer.set(() => finishCapture(started, 'running', null), RUN_WAIT_MS)
+      return { ok: true }
+    },
+
+    // Slice 96 (B3, P8): types the fixed command `claude` with Run's checks and without Run's capture
+    // (no composer draft, no timer, nothing logged with the command).
+    async signIn(id) {
+      const { account } = resolveTarget(id)
+      if (providerOf(account) !== 'claude') throw new Error('Sign in is only for a Claude session.')
+      const claimed = await claimShell(id)
+      if ('refused' in claimed) return claimed.refused
+      claimed.entry.pty.write(runBytes('claude', claimed.entry.output.bracketedPaste))
       return { ok: true }
     },
 

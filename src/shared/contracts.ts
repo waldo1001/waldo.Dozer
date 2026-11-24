@@ -832,6 +832,8 @@ export interface ClaunesApi {
   terminal: {
     attach(sessionId: SessionId): Promise<TerminalSnapshot>
     run(sessionId: SessionId, text: string): Promise<TerminalRunResult>
+    /** Slice 96: types the fixed command claude into the session's shell, with Run's checks but without Run's capture (no composer draft). Claude sessions only. */
+    signIn(sessionId: SessionId): Promise<TerminalRunResult>
     input(sessionId: SessionId, data: string): Promise<void>
     resize(sessionId: SessionId, cols: number, rows: number): Promise<void>
     restart(sessionId: SessionId): Promise<TerminalSnapshot>
