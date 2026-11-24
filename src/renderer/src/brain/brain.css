@@ -333,3 +333,63 @@
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 16%, transparent);
 }
+
+/* Slice 105a: zoom buttons in the top bar and the detail tags under the neurons. */
+.brain-zoom {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.brain-zoom button {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.brain-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.brain-zoom button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.brain-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 240px;
+  text-align: center;
+  pointer-events: none;
+  line-height: 1.3;
+  text-shadow: 0 0 4px var(--bg), 0 0 8px var(--bg);
+}
+.brain-tag-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.brain-tag-wait {
+  color: var(--warn);
+}
+.brain-tag-meta,
+.brain-tag-kind,
+.brain-tag-text {
+  font-size: 11px;
+  color: var(--muted);
+}
+.brain-tag-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  color: inherit;
+}
+.brain-tag-kind.brain-kind-amber {
+  color: var(--warn);
+}

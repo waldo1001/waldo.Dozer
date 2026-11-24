@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { BrainCard } from './BrainCard'
 import { BrainPanel } from './BrainPanel'
+import { BrainTags, type DetailLevel } from './BrainTags'
 import { answerOpen, chooseView } from './actions'
 import { doneTracker } from './doneStore'
 import { drawFrame, type FrameView, type ScreenPoint } from './frame'
@@ -12,6 +13,7 @@ import { build, syncLayout, type LayoutModel } from './layout'
 import { RUNTIME_COLOR, sparkKey, toBrainModel, type BrainModelInput } from './model'
 import { brainUiReducer, cardPosition, initialBrainUi, type BrainUi } from './uiState'
 import { useBrainData } from './useBrainData'
+import { centred, clampZoom, detailLevel, DRAG_CLICK_PX, initialZoom, panBy, ZOOM_STEP, zoomAt, zoomLabel, wheelFactor, type BrainZoom } from './zoom'
 import './brain.css'
 
 export interface BrainScreenHandlers {
@@ -26,6 +28,9 @@ export interface BrainScreenHandlers {
   onPointerDown(event: React.PointerEvent): void
   onPointerMove(event: React.PointerEvent): void
   onPointerUp(): void
+  onZoomIn(): void
+  onZoomOut(): void
+  onZoomReset(): void
 }
 
 export interface BrainScreenViewProps {
@@ -39,6 +44,9 @@ export interface BrainScreenViewProps {
   light?: boolean
   stageRef?: React.Ref<HTMLDivElement>
   canvasRef?: React.Ref<HTMLCanvasElement>
+  /** Slice 105a: the zoom label (`zoomLabel`) and the detail level of the tags. */
+  zoomPercent: string
+  level: DetailLevel
 }
 
 const MIN_HIT = 36
@@ -84,14 +92,15 @@ function Legend({ light }: { light: boolean }): React.JSX.Element {
 }
 
 /** B5, B7: the screen without state or effects; `BrainScreen` feeds it. */
-export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef }: BrainScreenViewProps): React.JSX.Element {
+export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef, zoomPercent, level }: BrainScreenViewProps): React.JSX.Element {
   const hover = ui.openId === null && ui.hoverId !== null ? model.neurons.find((n) => n.id === ui.hoverId) : undefined
   const open = ui.openId !== null ? model.neurons.find((n) => n.id === ui.openId) : undefined
+  const percent = Number.parseInt(zoomPercent, 10)
   return (
-    <section className="brain" aria-label="Agent Brain">
+    <section className="brain" aria-label="Agents">
       <header className="brain-top">
         <BrainIcon />
-        <h1>Agent Brain</h1>
+        <h1>Agents</h1>
         <span className="brain-muted">{`${model.neurons.length} agents · ${model.accounts.length} accounts`}</span>
         <div className="brain-grow" />
         <button type="button" className={`brain-needs${ui.needsOnly ? ' on' : ''}`} aria-pressed={ui.needsOnly} onClick={handlers.onToggleNeeds}>
@@ -99,6 +108,17 @@ export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = f
           <span>Needs me only</span>
           <span className="brain-needs-count">{model.needsCount}</span>
         </button>
+        <div className="brain-zoom" role="group" aria-label="Zoom">
+          <button type="button" aria-label="Zoom out" disabled={percent <= 100} onClick={handlers.onZoomOut}>
+            −
+          </button>
+          <button type="button" aria-label="Reset zoom" onClick={handlers.onZoomReset}>
+            {zoomPercent}
+          </button>
+          <button type="button" aria-label="Zoom in" disabled={percent >= 600} onClick={handlers.onZoomIn}>
+            +
+          </button>
+        </div>
         <div className="brain-seg" role="radiogroup" aria-label="View">
           <button type="button" role="radio" aria-checked={!ui.is3d} className={ui.is3d ? '' : 'on'} onClick={() => handlers.onChooseView(false)}>
             2D
@@ -126,10 +146,11 @@ export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = f
               onFocus={() => handlers.onHover(n.id)}
               onBlur={() => handlers.onLeave(n.id)}
             >
-              {n.look === 'waiting' ? <span className="brain-wait-label">{`${n.title} · needs you`}</span> : null}
+              {n.look === 'waiting' && level === 0 ? <span className="brain-wait-label">{`${n.title} · needs you`}</span> : null}
             </button>
           )
         })}
+        <BrainTags model={model} level={level} />
         {model.neurons.length === 0 ? <p className="brain-empty">No open sessions. Start one with Cmd+N.</p> : null}
         {hover ? <BrainCard neuron={hover} model={model} waiting={waiting} light={light} x={ui.hx} y={ui.hy} /> : null}
         {open ? <BrainPanel neuron={open} model={model} waiting={waiting} light={light} answerError={ui.answerError} handlers={handlers} /> : null}
@@ -137,7 +158,7 @@ export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = f
       <footer className="brain-foot">
         <Legend light={light} />
         <div className="brain-grow" />
-        <span className="brain-muted">{ui.is3d ? 'Drag to turn · pauses on hover' : 'Hover for detail · click to open'}</span>
+        <span className="brain-muted">{ui.is3d ? 'Drag to turn · pinch or scroll to zoom · click to chat' : 'Pinch or scroll to zoom · drag to move · click to chat'}</span>
       </footer>
     </section>
   )
@@ -153,6 +174,12 @@ export function BrainScreen(): React.JSX.Element {
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set())
   const [is3d, setIs3d] = useState(false)
   const is3dTouched = useRef(false)
+  // Slice 105a B2.1: the zoom lives in a ref for the frame loop; the label and the detail level in state, set only when they change.
+  const zoom = useRef<BrainZoom>(initialZoom)
+  const [zoomPercent, setZoomPercent] = useState(zoomLabel(1))
+  const [level, setLevel] = useState<DetailLevel>(0)
+  const pan = useRef<{ sx: number; sy: number; lx: number; ly: number; moved: boolean } | null>(null)
+  const dragged = useRef(false)
 
   useEffect(() => onThemeChange(setPalette), [])
   useEffect(() => {
@@ -201,6 +228,15 @@ export function BrainScreen(): React.JSX.Element {
     []
   )
 
+  const stageSize = (): { w: number; h: number } => ({ w: stage.current?.clientWidth || 1000, h: stage.current?.clientHeight || 600 })
+  const setZoom = useCallback((next: BrainZoom): void => {
+    zoom.current = next
+    setZoomPercent(zoomLabel(next.z))
+    setLevel(detailLevel(next.z))
+  }, [])
+  /** 2D: the clamped zoom; 3D: always centred (B2.3). */
+  const effectiveZoom = (is3d: boolean, w: number, h: number): BrainZoom => (is3d ? centred(zoom.current.z, w, h) : clampZoom(zoom.current, w, h))
+
   // The frame loop: one canvas, real buttons moved onto their neurons.
   const stage = useRef<HTMLDivElement | null>(null)
   const canvas = useRef<HTMLCanvasElement | null>(null)
@@ -245,8 +281,10 @@ export function BrainScreen(): React.JSX.Element {
         fontMono: l.palette.fontMono,
         waiting: l.waiting,
         reads: reads.current,
-        bg: l.palette.bg
+        bg: l.palette.bg,
+        zoom: effectiveZoom(l.ui.is3d, W, H)
       }
+      if (!view.is3d) zoom.current = view.zoom!
       scr.current = drawFrame(ctx, M, view, ts)
       for (const el of Array.from(st.querySelectorAll<HTMLElement>('[data-session]'))) {
         const q = scr.current[el.getAttribute('data-session') ?? '']
@@ -259,9 +297,43 @@ export function BrainScreen(): React.JSX.Element {
         if (view.is3d) el.style.zIndex = String(2000 - Math.round(q.d))
         else el.style.zIndex = ''
       }
+      // The detail tags (B3.3): under the neuron, same z-index, the hovered one on top.
+      for (const el of Array.from(st.querySelectorAll<HTMLElement>('[data-tag]'))) {
+        const id = el.getAttribute('data-tag') ?? ''
+        const q = scr.current[id]
+        const node = M.by[id]
+        if (!q || !node || (view.is3d && q.d > 0)) {
+          el.style.display = 'none'
+          continue
+        }
+        el.style.display = ''
+        el.style.opacity = String(Math.max(0, Math.min(1, node.vis * node.p.f)))
+        el.style.transform = `translate(${q.x.toFixed(1)}px,${(q.y + q.r + 6).toFixed(1)}px) translateX(-50%)`
+        if (view.hoverId === id) el.style.zIndex = '5000'
+        else if (view.is3d) el.style.zIndex = String(2000 - Math.round(q.d))
+        else el.style.zIndex = ''
+      }
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
+  }, [])
+
+  // B2.4: wheel and pinch (a wheel with ctrlKey) zoom around the pointer; native and not passive so preventDefault works.
+  useEffect(() => {
+    const st = stage.current
+    if (!st) return
+    const onWheel = (event: WheelEvent): void => {
+      if (event.target instanceof Element && event.target.closest('.brain-panel')) return
+      event.preventDefault()
+      const { w, h } = stageSize()
+      const is3d = live.current.ui.is3d
+      const rect = st.getBoundingClientRect()
+      const px = is3d ? w / 2 : event.clientX - rect.left
+      const py = is3d ? h / 2 : event.clientY - rect.top
+      setZoom(zoomAt(effectiveZoom(is3d, w, h), wheelFactor(event.deltaY), px, py, w, h))
+    }
+    st.addEventListener('wheel', onWheel, { passive: false })
+    return () => st.removeEventListener('wheel', onWheel)
   }, [])
 
   // Escape closes the panel (B7.1).
@@ -286,7 +358,14 @@ export function BrainScreen(): React.JSX.Element {
         dispatch({ type: 'hover', id, ...pos })
       },
       onLeave: (id) => dispatch({ type: 'leave', id }),
-      onOpen: (id) => dispatch({ type: 'open', id }),
+      onOpen: (id) => {
+        // A drag that ended on a neuron is not a click (P17).
+        if (dragged.current) {
+          dragged.current = false
+          return
+        }
+        dispatch({ type: 'open', id })
+      },
       onClose: () => dispatch({ type: 'close' }),
       onToggleNeeds: () => dispatch({ type: 'toggleNeeds' }),
       onChooseView: (next) => {
@@ -297,16 +376,38 @@ export function BrainScreen(): React.JSX.Element {
       onAnswer: () => undefined,
       onOpenSession: (id) => selectSession(id),
       onPointerDown: (event) => {
+        if (event.target instanceof Element && event.target.closest('.brain-panel')) return
+        dragged.current = false
         if (live.current.ui.is3d) drag.current = { x: event.clientX, base: base.current }
+        else pan.current = { sx: event.clientX, sy: event.clientY, lx: event.clientX, ly: event.clientY, moved: false }
       },
       onPointerMove: (event) => {
         if (drag.current) base.current = drag.current.base + (event.clientX - drag.current.x) * 0.006
+        const p = pan.current
+        if (!p) return
+        if (!p.moved && Math.hypot(event.clientX - p.sx, event.clientY - p.sy) <= DRAG_CLICK_PX) return
+        p.moved = true
+        dragged.current = true
+        const { w, h } = stageSize()
+        setZoom(panBy(effectiveZoom(false, w, h), event.clientX - p.lx, event.clientY - p.ly, w, h))
+        p.lx = event.clientX
+        p.ly = event.clientY
       },
       onPointerUp: () => {
         drag.current = null
-      }
+        pan.current = null
+      },
+      onZoomIn: () => {
+        const { w, h } = stageSize()
+        setZoom(zoomAt(effectiveZoom(live.current.ui.is3d, w, h), ZOOM_STEP, w / 2, h / 2, w, h))
+      },
+      onZoomOut: () => {
+        const { w, h } = stageSize()
+        setZoom(zoomAt(effectiveZoom(live.current.ui.is3d, w, h), 1 / ZOOM_STEP, w / 2, h / 2, w, h))
+      },
+      onZoomReset: () => setZoom(initialZoom)
     }),
-    [selectSession]
+    [selectSession, setZoom]
   )
   const onAnswer = useCallback(
     (choice: 'allow' | 'deny') => {
@@ -318,5 +419,5 @@ export function BrainScreen(): React.JSX.Element {
     [model, ui.openId]
   )
 
-  return <BrainScreenView model={model} ui={uiNow} handlers={{ ...handlers, onAnswer }} sizes={{}} waiting={waiting} light={light} stageRef={stage} canvasRef={canvas} />
+  return <BrainScreenView model={model} ui={uiNow} handlers={{ ...handlers, onAnswer }} sizes={{}} waiting={waiting} light={light} stageRef={stage} canvasRef={canvas} zoomPercent={zoomPercent} level={level} />
 }

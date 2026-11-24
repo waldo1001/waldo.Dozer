@@ -43,7 +43,7 @@ export interface SidebarProps {
 /** The Needs me slot, the session tree and the footer. Profiles and Accounts live on the Settings screen (slice 103). */
 export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
   const { state, select } = useShell()
-  // Slice 97b (B5.2): the amber count on the Agent Brain row.
+  // Slice 97b (B5.2): the amber count on the Agents row.
   const needYou = needsYouCount(useOverview().summaries)
   // Slice 103 (P4, P7): the amber count of lost logins, and the row stays lit on the profile and account screens.
   const attention = attentionCount(state.accounts, state.authByAccount)
@@ -55,7 +55,7 @@ export function Sidebar({ top, tree }: SidebarProps): React.JSX.Element {
       <div className="sidebar-footer">
         <UpdateLine />
         <button className={state.route.kind === 'brain' ? 'footer-row selected' : 'footer-row'} onClick={() => select({ kind: 'brain' })} aria-current={state.route.kind === 'brain' ? 'page' : undefined}>
-          Agent Brain
+          Agents
           {needYou > 0 ? (
             <span className="brain-pill" aria-label={`${needYou} need you`}>
               {needYou}

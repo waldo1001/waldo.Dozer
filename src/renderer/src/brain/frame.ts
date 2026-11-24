@@ -1,6 +1,7 @@
 import type { SessionId } from '../../../shared/contracts'
 import { DESIGN_H, DESIGN_W, reap, SHRINK_S, type LayoutModel, type Projected } from './layout'
 import { doneFade, sparkKey } from './model'
+import { applyZoom, initialZoom, type BrainZoom } from './zoom'
 
 /**
  * Slice 97b B6: the prototype's `frame` (docs/slices/97-agent-brain/Main.dc.html) on one 2D canvas: projection (2D or 3D),
@@ -30,6 +31,8 @@ export interface FrameView {
   bg?: string
   /** Epoch ms for the Done fade; the real clock when absent. */
   wallMs?: number
+  /** Slice 105a: the zoom after the projection; absent = `{ z: 1, ox: 0, oy: 0 }`. */
+  zoom?: BrainZoom
 }
 
 export interface ScreenPoint {
@@ -78,7 +81,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
   const s = Math.sin(th)
   const cp = Math.cos(0.24)
   const sp = Math.sin(0.24)
-  const P = (x: number, y: number, z: number): Projected => {
+  const zoom = view.zoom ?? initialZoom
+  const P0 = (x: number, y: number, z: number): Projected => {
     if (!is3d) return { x: x * kx, y: y * ky, s: 1, f: 1, d: 0 }
     const X0 = x - 500
     const Y0 = y - 300
@@ -89,6 +93,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
     const sc = 1600 / (1600 + Z2)
     return { x: W / 2 + X * sc * kx * 0.92, y: H / 2 + Y * sc * ky * 0.92, s: sc, f: Math.max(0.4, Math.min(1, 1 - Z2 / 1100)), d: Z2 }
   }
+  const P = (x: number, y: number, z: number): Projected => applyZoom(P0(x, y, z), zoom)
 
   const e1 = 1 - Math.exp(-dt * 3.2)
   const e2 = 1 - Math.exp(-dt * 6)

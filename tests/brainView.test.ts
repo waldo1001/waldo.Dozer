@@ -33,9 +33,9 @@ const input = (over: Partial<BrainInput> = {}): BrainInput => ({
   ...over
 })
 const noop = (): void => undefined
-const handlers: BrainScreenHandlers = { onHover: noop, onLeave: noop, onOpen: noop, onClose: noop, onToggleNeeds: noop, onChooseView: noop, onAnswer: noop, onOpenSession: noop, onPointerDown: noop, onPointerMove: noop, onPointerUp: noop }
-const view = (model = toBrainModel(input()), ui: Partial<BrainUi> = {}, opts: { waiting?: string[] } = {}): string =>
-  renderToStaticMarkup(createElement(BrainScreenView, { model, ui: { ...initialBrainUi, is3d: false, ...ui }, handlers, sizes: {}, waiting: new Set(opts.waiting ?? []) }))
+const handlers: BrainScreenHandlers = { onHover: noop, onLeave: noop, onOpen: noop, onClose: noop, onToggleNeeds: noop, onChooseView: noop, onAnswer: noop, onOpenSession: noop, onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onZoomIn: noop, onZoomOut: noop, onZoomReset: noop }
+const view = (model = toBrainModel(input()), ui: Partial<BrainUi> = {}, opts: { waiting?: string[]; level?: 0 | 1 | 2 | 3; zoomPercent?: string } = {}): string =>
+  renderToStaticMarkup(createElement(BrainScreenView, { model, ui: { ...initialBrainUi, is3d: false, ...ui }, handlers, sizes: {}, waiting: new Set(opts.waiting ?? []), zoomPercent: opts.zoomPercent ?? '100%', level: opts.level ?? 0 }))
 
 describe('BrainScreenView (slice 97b B5, B7)', () => {
   it('one button[data-session] per neuron with the aria-label of B7.1', () => {
@@ -53,7 +53,9 @@ describe('BrainScreenView (slice 97b B5, B7)', () => {
   })
   it('the top bar: icon, h1, summary, Needs me only with its count, the View radiogroup, no theme toggle', () => {
     const out = view()
-    expect(out).toContain('<h1>Agent Brain</h1>')
+    expect(out).toContain('<h1>Agents</h1>')
+    expect(out).toContain('aria-label="Agents"')
+    expect(out).not.toContain('Agent Brain')
     expect(out).toContain('4 agents · 2 accounts')
     expect(out).toMatch(/aria-pressed="false"[^>]*>[^]*Needs me only[^]*>2</)
     expect(out).toContain('role="radiogroup"')
@@ -67,8 +69,24 @@ describe('BrainScreenView (slice 97b B5, B7)', () => {
     expect(view(undefined, { needsOnly: true })).toContain('aria-pressed="true"')
     const out = view(undefined, { is3d: true })
     expect(out).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>3D</)
-    expect(out).toContain('Drag to turn · pauses on hover')
-    expect(view()).toContain('Hover for detail · click to open')
+    expect(out).toContain('Drag to turn · pinch or scroll to zoom · click to chat')
+    expect(view()).toContain('Pinch or scroll to zoom · drag to move · click to chat')
+  })
+  it('level 1 shows needs you in a brain-tag, not in a brain-wait-label; level 0 keeps the label', () => {
+    const l1 = view(undefined, {}, { level: 1 })
+    expect(l1).toContain('brain-tag')
+    expect(l1).not.toContain('brain-wait-label')
+    const l0 = view()
+    expect(l0).toContain('brain-wait-label')
+    expect(l0).not.toContain('data-tag=')
+  })
+  it('the zoom group: Zoom out is disabled at 100%, the reset button shows the percent', () => {
+    const out = view()
+    expect(out).toContain('aria-label="Zoom"')
+    expect(out).toMatch(/<button[^>]*aria-label="Zoom out"[^>]*disabled=""/)
+    expect(out).toMatch(/aria-label="Reset zoom"[^>]*>100%</)
+    expect(out).not.toMatch(/<button[^>]*aria-label="Zoom in"[^>]*disabled/)
+    expect(view(undefined, {}, { zoomPercent: '600%' })).toMatch(/<button[^>]*aria-label="Zoom in"[^>]*disabled=""/)
   })
   it('the footer has the legend', () => {
     const out = view()
@@ -215,6 +233,16 @@ describe('drawing (B6)', () => {
       for (const s of styles) expect(s).not.toMatch(/e[+-]\d/)
       expect(text).toContain('Test-a1')
       expect(text).toContain('5h 72%  ·  7d 41%')
+    }
+  })
+  it('zoom is one affine step after the projection: r doubles and x = ox + 2 * x0', () => {
+    const model = toBrainModel(input())
+    const a = drawFrame(recorder().ctx, build(model), frameView(), 1000)
+    const b = drawFrame(recorder().ctx, build(model), frameView({ zoom: { z: 2, ox: -500, oy: -300 } }), 1000)
+    for (const id of Object.keys(a)) {
+      expect(b[id]!.r).toBeCloseTo(a[id]!.r * 2, 6)
+      expect(b[id]!.x).toBeCloseTo(-500 + 2 * a[id]!.x, 6)
+      expect(b[id]!.y).toBeCloseTo(-300 + 2 * a[id]!.y, 6)
     }
   })
   it('a neuron spawned during the run draws without error and grows from its parent', () => {
