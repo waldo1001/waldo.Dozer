@@ -10,7 +10,7 @@ describe('connectorHint (P24)', () => {
     expect(connectorHint(row({ source: 'this account' }), '/cfg/dir')).toEqual(needsAuthHint('/cfg/dir', 'srv'))
   })
   it('a needs-auth row from anywhere else shows the literal text', () => {
-    const literal = 'This server asks for a login. Claunes cannot log in to it yet. A server from ~/.claude or a profile has no working login command.'
+    const literal = 'This server asks for a login. Claunes cannot sign in to it yet.'
     expect(connectorHint(row({ source: 'user' }), '/cfg/dir')).toBe(literal)
     expect(connectorHint(row({ source: null }), '/cfg/dir')).toBe(literal)
   })

@@ -131,6 +131,21 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     },
     [id, openTerminal, visibleIfOpened]
   )
+  // Slice 96, B6.3: the Sign in button of a Connectors row types `claude` into the shell (main fixes the command, no capture, no composer draft).
+  // A result that did not go through is the notice line; with the panel hidden by the narrow rule it is the error line instead. Never rethrows.
+  const signIn = useCallback((): void => {
+    setTerminalNotice(null)
+    openTerminal()
+    const shown = visibleIfOpened()
+    const show = (outcome: TerminalRunResult | Error): void => {
+      setTerminalNotice(noticeText(outcome))
+      if (!shown) setError(narrowNoticeText(outcome))
+    }
+    api.terminal
+      .signIn(id)
+      .then(show)
+      .catch((e: unknown) => show(e instanceof Error ? e : new Error(String(e))))
+  }, [id, openTerminal, visibleIfOpened])
   // Slice 17b, P20: a click on a path opens the panel on Files; in a pane too narrow for it the click still registers and the error line says why.
   const { openFiles } = panel
   const openPath = useCallback(
@@ -321,6 +336,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 copilotModel={summary.model}
                 copilotEffort={summary.effort ?? null}
                 copilotMode={summary.copilotMode ?? null}
+                onSignIn={hasTerminal && !codex && !copilot ? signIn : undefined}
               />
             }
             files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}

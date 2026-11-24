@@ -19,7 +19,7 @@
  *   contains "outside paths" -> a streamed reply with a folder and a `file://` link outside the project, one with a space, and a project folder (slice 91 smoke)
  *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
  *   anything else          -> a short streamed markdown reply and a success result
- *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected
+ *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected, `fake-signin` (project), `fake-profile` (dynamic) and `fake-plugin` (plugin) needing a login, `fake-signin` connected once reconnected (slice 96b)
  *   usage()                -> 5h 24 % (100 % after "usage limit"), 7d 60 %, Fable 0 % (slice 27)
  *
  * Title requests (one turn, no tools, see overview/titles.ts) get a short fake title and never run the scripts.
@@ -112,13 +112,18 @@ function fakeContextUsage(total: number, cwd: string): SDKControlGetContextUsage
   } as unknown as SDKControlGetContextUsageResponse
 }
 
-/** Two servers: one connected, one failed until it is reconnected. */
+/** Two servers: one connected, one failed until it is reconnected; slice 96b: three that need a login (`fake-signin` heals when reconnected). */
 function fakeConnectors(reconnected: ReadonlySet<string>): McpServerStatus[] {
   return [
     { name: 'fake-docs', status: 'connected', source: 'user', tools: [{ name: 'search' }, { name: 'fetch' }] },
     reconnected.has('fake-broken')
       ? { name: 'fake-broken', status: 'connected', source: 'user', tools: [{ name: 'ping' }] }
-      : { name: 'fake-broken', status: 'failed', source: 'user', error: 'Connection closed (fake)' }
+      : { name: 'fake-broken', status: 'failed', source: 'user', error: 'Connection closed (fake)' },
+    reconnected.has('fake-signin')
+      ? { name: 'fake-signin', status: 'connected', source: 'project', tools: [{ name: 'ping' }] }
+      : { name: 'fake-signin', status: 'needs-auth', source: 'project' },
+    { name: 'fake-profile', status: 'needs-auth', source: 'dynamic' },
+    { name: 'fake-plugin', status: 'needs-auth', source: 'plugin' }
   ] as McpServerStatus[]
 }
 

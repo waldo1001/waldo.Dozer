@@ -33,6 +33,8 @@ export interface OverviewTabProps {
   copilotModel?: string | null
   copilotEffort?: string | null
   copilotMode?: CopilotMode | null
+  /** Slice 96 (B6.1): the Sign in button of a Connectors row; given only for a Claude session with a terminal. */
+  onSignIn?: () => void
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
@@ -40,7 +42,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message.replace(
 /**
  * Slice 17b: the Overview tab (a Codex session too, slice 76b): Environment (folder, branch, profile, account), then slice 17c's Context and Connectors, each a `<details open>`. The branch is read again each time the tab is shown (it mounts) and after every turn.
  */
-function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false, codex = false, codexModel, codexEffort, codexMode, copilot = false, copilotModel, copilotEffort, copilotMode }: OverviewTabProps): React.JSX.Element {
+function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false, codex = false, codexModel, codexEffort, codexMode, copilot = false, copilotModel, copilotEffort, copilotMode, onSignIn }: OverviewTabProps): React.JSX.Element {
   const [branch, setBranch] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
@@ -126,7 +128,7 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
         </details>
       )}
       <Context sessionId={sessionId} />
-      <Connectors sessionId={sessionId} configDir={accountConfigDir} account={accountEmail} codex={codex || copilot} />
+      <Connectors sessionId={sessionId} configDir={accountConfigDir} account={accountEmail} codex={codex || copilot} onSignIn={onSignIn} />
     </div>
   )
 }
