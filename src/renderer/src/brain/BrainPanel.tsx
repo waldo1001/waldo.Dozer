@@ -1,15 +1,13 @@
-import { footText, kindClass } from './BrainCard'
+import { footText } from './BrainCard'
 import { metaLine, RUNTIME_COLOR, type BrainModelInput, type BrainNeuron } from './model'
 
 export interface BrainPanelHandlers {
   onClose(): void
-  onAnswer(choice: 'allow' | 'deny'): void
   onOpenSession(id: string): void
 }
 
-/** B7.3: the side panel, 340 px, right. Allow and Deny only for a pending permission; a question has its text and Open session. */
-export function BrainPanel({ neuron, model, waiting, light, answerError, handlers }: { neuron: BrainNeuron; model: BrainModelInput; waiting: ReadonlySet<string>; light: boolean; answerError: string | null; handlers: BrainPanelHandlers }): React.JSX.Element {
-  const attention = neuron.kind !== 'Last output'
+/** Slice 105b B4: the side panel, 480 px, right: head, meta, foot text with Open session, and the agent's live chat (`chat`). */
+export function BrainPanel({ neuron, model, waiting, light, chat, handlers }: { neuron: BrainNeuron; model: BrainModelInput; waiting: ReadonlySet<string>; light: boolean; chat?: React.ReactNode; handlers: BrainPanelHandlers }): React.JSX.Element {
   return (
     <aside className="brain-panel" aria-label={`Agent ${neuron.title}`}>
       <div className="brain-panel-head">
@@ -22,31 +20,13 @@ export function BrainPanel({ neuron, model, waiting, light, answerError, handler
         </button>
       </div>
       <div className="brain-muted">{metaLine(neuron)}</div>
-      <div className={attention ? 'brain-block brain-block-amber' : 'brain-block'}>
-        <div className={kindClass(neuron)}>{neuron.kind}</div>
-        <div className="brain-text">{neuron.text}</div>
-        {neuron.requestId !== null ? (
-          <div className="brain-actions">
-            <button type="button" className="brain-allow" onClick={() => handlers.onAnswer('allow')}>
-              Allow
-            </button>
-            <button type="button" className="brain-deny" onClick={() => handlers.onAnswer('deny')}>
-              Deny
-            </button>
-          </div>
-        ) : null}
-        {answerError !== null ? (
-          <div className="brain-error" role="alert">
-            {`Could not answer: ${answerError}`}
-          </div>
-        ) : null}
-      </div>
-      <div className="brain-muted">{footText(neuron, model, waiting)}</div>
-      <div className="brain-actions">
+      <div className="brain-panel-foot">
+        <div className="brain-muted">{footText(neuron, model, waiting)}</div>
         <button type="button" className="brain-open" onClick={() => handlers.onOpenSession(neuron.id)}>
           Open session
         </button>
       </div>
+      <div className="brain-panel-chat">{chat}</div>
     </aside>
   )
 }

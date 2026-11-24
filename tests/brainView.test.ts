@@ -6,7 +6,7 @@ vi.mock('../src/renderer/src/lib/api', () => ({ api: { on: () => () => undefined
 vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: () => ({}) }))
 
 import type { Account, BrainSnapshot, ClaunesApi, SessionSummary } from '../src/shared/contracts'
-import { answerOpen, answerPermission, chooseView } from '../src/renderer/src/brain/actions'
+import { chooseView } from '../src/renderer/src/brain/actions'
 import { alphaColor, drawFrame, type FrameView } from '../src/renderer/src/brain/frame'
 import { build, spawn } from '../src/renderer/src/brain/layout'
 import { toBrainModel, type BrainInput } from '../src/renderer/src/brain/model'
@@ -33,7 +33,7 @@ const input = (over: Partial<BrainInput> = {}): BrainInput => ({
   ...over
 })
 const noop = (): void => undefined
-const handlers: BrainScreenHandlers = { onHover: noop, onLeave: noop, onOpen: noop, onClose: noop, onToggleNeeds: noop, onChooseView: noop, onAnswer: noop, onOpenSession: noop, onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onZoomIn: noop, onZoomOut: noop, onZoomReset: noop }
+const handlers: BrainScreenHandlers = { onHover: noop, onLeave: noop, onOpen: noop, onClose: noop, onToggleNeeds: noop, onChooseView: noop, onOpenSession: noop, onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onZoomIn: noop, onZoomOut: noop, onZoomReset: noop }
 const view = (model = toBrainModel(input()), ui: Partial<BrainUi> = {}, opts: { waiting?: string[]; level?: 0 | 1 | 2 | 3; zoomPercent?: string } = {}): string =>
   renderToStaticMarkup(createElement(BrainScreenView, { model, ui: { ...initialBrainUi, is3d: false, ...ui }, handlers, sizes: {}, waiting: new Set(opts.waiting ?? []), zoomPercent: opts.zoomPercent ?? '100%', level: opts.level ?? 0 }))
 
@@ -112,28 +112,12 @@ describe('BrainScreenView (slice 97b B5, B7)', () => {
     expect(view(undefined, { hoverId: 's4' })).toContain('tokens: not reported')
     expect(view(undefined, { hoverId: 's4' })).toContain('No output yet')
   })
-  it('the panel of a permission has Allow, Deny, Open session and Close agent', () => {
+  it('the panel has the head, Open session and Close agent; the chat is the chat slot (slice 105b)', () => {
     const out = view(undefined, { openId: 's1' })
-    expect(out).toContain('Pending permission')
-    expect(out).toContain('>Allow<')
-    expect(out).toContain('>Deny<')
     expect(out).toContain('>Open session<')
     expect(out).toContain('aria-label="Close agent"')
-    expect(out).not.toContain('Hover card')
-  })
-  it('the panel of a question has no Allow and no Deny, only its text and Open session', () => {
-    const out = view(undefined, { openId: 's3' })
-    expect(out).toContain('Question')
-    expect(out).toContain('A or B?')
     expect(out).not.toContain('>Allow<')
-    expect(out).not.toContain('>Deny<')
-    expect(out).toContain('>Open session<')
-  })
-  it('the panel of any other session shows Last output; a failed answer shows Could not answer and stays', () => {
-    expect(view(undefined, { openId: 's2' })).toContain('Edited the table')
-    const out = view(undefined, { openId: 's1', answerError: 'Request is gone' })
-    expect(out).toContain('Could not answer: Request is gone')
-    expect(out).toContain('>Allow<')
+    expect(out).not.toContain('Hover card')
   })
 })
 
@@ -148,36 +132,6 @@ describe('what the clicks do', () => {
   it('Needs me only starts off and toggles', () => {
     expect(initialBrainUi.needsOnly).toBe(false)
     expect(brainUiReducer(initialBrainUi, { type: 'toggleNeeds' }).needsOnly).toBe(true)
-  })
-  it('Allow calls sessions.answer with allow_once; Deny with deny; a rejection returns the message', async () => {
-    const answer = vi.fn(async () => undefined)
-    const api = { sessions: { answer } } as unknown as ClaunesApi
-    expect(await answerPermission(api, 's1', 'req-1', 'allow')).toBeNull()
-    expect(answer).toHaveBeenCalledWith('s1', 'req-1', { kind: 'allow_once' })
-    expect(await answerPermission(api, 's1', 'req-1', 'deny')).toBeNull()
-    expect(answer).toHaveBeenLastCalledWith('s1', 'req-1', { kind: 'deny' })
-    const failing = { sessions: { answer: async () => { throw new Error('Request is gone') } } } as unknown as ClaunesApi
-    expect(await answerPermission(failing, 's1', 'req-1', 'allow')).toBe('Request is gone')
-  })
-  it('the panel answers with the OPEN neuron\'s request id, never another one', async () => {
-    const answer = vi.fn(async () => undefined)
-    const api = { sessions: { answer } } as unknown as ClaunesApi
-    const snapshot: BrainSnapshot = { ...SNAP, pending: { ...SNAP.pending, s2: { requestId: 'req-2', kind: 'permission', text: 'Edit: a.ts' } } }
-    const model = toBrainModel(input({ snapshot, summaries: [sess('s1', { status: 'waiting', waitingKind: 'permission' }), sess('s2', { status: 'waiting', waitingKind: 'permission' }), sess('s3', { status: 'waiting', waitingKind: 'question' })] }))
-    expect(await answerOpen(api, model, 's2', 'allow')).toBeNull()
-    expect(answer).toHaveBeenLastCalledWith('s2', 'req-2', { kind: 'allow_once' })
-    expect(await answerOpen(api, model, 's1', 'deny')).toBeNull()
-    expect(answer).toHaveBeenLastCalledWith('s1', 'req-1', { kind: 'deny' })
-    expect(answer).toHaveBeenCalledTimes(2)
-  })
-  it('nothing is answered for a question, a neuron that left, or no open neuron', async () => {
-    const answer = vi.fn(async () => undefined)
-    const api = { sessions: { answer } } as unknown as ClaunesApi
-    const model = toBrainModel(input())
-    expect(await answerOpen(api, model, 's3', 'allow')).toBeUndefined()
-    expect(await answerOpen(api, model, 'gone', 'allow')).toBeUndefined()
-    expect(await answerOpen(api, model, null, 'allow')).toBeUndefined()
-    expect(answer).not.toHaveBeenCalled()
   })
   it('3D saves brain3d through settings.update', async () => {
     const update = vi.fn(async () => ({}))

@@ -10,11 +10,9 @@ export interface BrainUi {
   /** Position of the hover card in the stage, CSS pixels. */
   hx: number
   hy: number
-  /** B7.3: set when Allow or Deny was rejected. */
-  answerError: string | null
 }
 
-export const initialBrainUi: BrainUi = { hoverId: null, openId: null, needsOnly: false, is3d: false, hx: 12, hy: 12, answerError: null }
+export const initialBrainUi: BrainUi = { hoverId: null, openId: null, needsOnly: false, is3d: false, hx: 12, hy: 12 }
 
 export type BrainUiAction =
   | { type: 'hover'; id: SessionId; hx: number; hy: number }
@@ -23,7 +21,6 @@ export type BrainUiAction =
   | { type: 'close' }
   | { type: 'toggleNeeds' }
   | { type: 'set3d'; is3d: boolean }
-  | { type: 'answerError'; message: string | null }
 
 export function brainUiReducer(state: BrainUi, action: BrainUiAction): BrainUi {
   switch (action.type) {
@@ -32,15 +29,13 @@ export function brainUiReducer(state: BrainUi, action: BrainUiAction): BrainUi {
     case 'leave':
       return state.hoverId === action.id ? { ...state, hoverId: null } : state
     case 'open':
-      return { ...state, openId: action.id, hoverId: null, answerError: null }
+      return { ...state, openId: action.id, hoverId: null }
     case 'close':
-      return { ...state, openId: null, answerError: null }
+      return { ...state, openId: null }
     case 'toggleNeeds':
       return { ...state, needsOnly: !state.needsOnly }
     case 'set3d':
       return state.is3d === action.is3d ? state : { ...state, is3d: action.is3d }
-    case 'answerError':
-      return { ...state, answerError: action.message }
   }
 }
 

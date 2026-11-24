@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isChatPath } from '../../../shared/chat'
 import type { PathRef } from '../../../shared/chatPaths'
-import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
+import type { Account, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
-import { foldEvent, reduceEvents } from '../chat/model'
+import { reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
+import { useSessionEvents } from '../chat/useSessionEvents'
 import { codexModeMenu } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
 import { copilotModeMenu } from '../chat/copilot/copilotModes'
@@ -50,7 +51,7 @@ const CHAT_PANEL_TABS: readonly PanelTab[] = ['overview']
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
 export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
   const id = summary.id
-  const [events, setEvents] = useState<ChatEvent[]>([])
+  const events = useSessionEvents(id)
   const [error, setError] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
   // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
@@ -75,21 +76,6 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null)
   // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
   const usage = figures(useAccountUsage(summary.accountId ?? null))
-
-  useEffect(() => {
-    // Events that reach the renderer before the snapshot's answer were emitted before the snapshot was taken (one ordered
-    // pipe), so they are already inside it. Everything after is appended.
-    let ready = false
-    setEvents([])
-    const off = api.on('session:event', ({ sessionId, event }) => {
-      if (sessionId === id && ready) setEvents((current) => foldEvent(current, event))
-    })
-    void api.sessions.events(id).then((snapshot) => {
-      setEvents(snapshot)
-      ready = true
-    })
-    return off
-  }, [id])
 
   // Slice 94b, B5: the output of a Run in this session is in the composer; nothing is shown while the command runs.
   useEffect(

@@ -6,11 +6,12 @@ import { useOverview } from '../overview/OverviewProvider'
 import { BrainCard } from './BrainCard'
 import { BrainPanel } from './BrainPanel'
 import { BrainTags, type DetailLevel } from './BrainTags'
-import { answerOpen, chooseView } from './actions'
+import { BrainChat } from './BrainChat'
+import { chooseView } from './actions'
 import { doneTracker } from './doneStore'
 import { drawFrame, type FrameView, type ScreenPoint } from './frame'
 import { build, syncLayout, type LayoutModel } from './layout'
-import { RUNTIME_COLOR, sparkKey, toBrainModel, type BrainModelInput } from './model'
+import { RUNTIME_COLOR, sparkKey, toBrainModel, type BrainModelInput, type BrainNeuron } from './model'
 import { brainUiReducer, cardPosition, initialBrainUi, type BrainUi } from './uiState'
 import { useBrainData } from './useBrainData'
 import { centred, clampZoom, detailLevel, DRAG_CLICK_PX, initialZoom, panBy, ZOOM_STEP, zoomAt, zoomLabel, wheelFactor, type BrainZoom } from './zoom'
@@ -23,7 +24,6 @@ export interface BrainScreenHandlers {
   onClose(): void
   onToggleNeeds(): void
   onChooseView(is3d: boolean): void
-  onAnswer(choice: 'allow' | 'deny'): void
   onOpenSession(id: SessionId): void
   onPointerDown(event: React.PointerEvent): void
   onPointerMove(event: React.PointerEvent): void
@@ -47,6 +47,8 @@ export interface BrainScreenViewProps {
   /** Slice 105a: the zoom label (`zoomLabel`) and the detail level of the tags. */
   zoomPercent: string
   level: DetailLevel
+  /** Slice 105b: the chat inside the open panel; absent (static tests) = an empty area. */
+  renderChat?: (n: BrainNeuron) => React.ReactNode
 }
 
 const MIN_HIT = 36
@@ -91,8 +93,17 @@ function Legend({ light }: { light: boolean }): React.JSX.Element {
   )
 }
 
+/** Slice 105b B5.6 (P5): Escape closes the panel unless something handled it or the focus is in a text field. */
+export function escapeCloses(event: { defaultPrevented: boolean }, active: Element | null): boolean {
+  if (event.defaultPrevented) return false
+  if (!active) return true
+  const tag = active.tagName.toLowerCase()
+  if (tag === 'textarea' || tag === 'input') return false
+  return !active.closest('[contenteditable]')
+}
+
 /** B5, B7: the screen without state or effects; `BrainScreen` feeds it. */
-export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef, zoomPercent, level }: BrainScreenViewProps): React.JSX.Element {
+export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef, zoomPercent, level, renderChat }: BrainScreenViewProps): React.JSX.Element {
   const hover = ui.openId === null && ui.hoverId !== null ? model.neurons.find((n) => n.id === ui.hoverId) : undefined
   const open = ui.openId !== null ? model.neurons.find((n) => n.id === ui.openId) : undefined
   const percent = Number.parseInt(zoomPercent, 10)
@@ -153,7 +164,7 @@ export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = f
         <BrainTags model={model} level={level} />
         {model.neurons.length === 0 ? <p className="brain-empty">No open sessions. Start one with Cmd+N.</p> : null}
         {hover ? <BrainCard neuron={hover} model={model} waiting={waiting} light={light} x={ui.hx} y={ui.hy} /> : null}
-        {open ? <BrainPanel neuron={open} model={model} waiting={waiting} light={light} answerError={ui.answerError} handlers={handlers} /> : null}
+        {open ? <BrainPanel neuron={open} model={model} waiting={waiting} light={light} chat={renderChat?.(open)} handlers={handlers} /> : null}
       </div>
       <footer className="brain-foot">
         <Legend light={light} />
@@ -340,7 +351,7 @@ export function BrainScreen(): React.JSX.Element {
   useEffect(() => {
     if (ui.openId === null) return
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') dispatch({ type: 'close' })
+      if (event.key === 'Escape' && escapeCloses(event, document.activeElement)) dispatch({ type: 'close' })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -373,7 +384,6 @@ export function BrainScreen(): React.JSX.Element {
         setIs3d(next)
         void chooseView(api, next).catch(() => setIs3d(!next))
       },
-      onAnswer: () => undefined,
       onOpenSession: (id) => selectSession(id),
       onPointerDown: (event) => {
         if (event.target instanceof Element && event.target.closest('.brain-panel')) return
@@ -409,15 +419,11 @@ export function BrainScreen(): React.JSX.Element {
     }),
     [selectSession, setZoom]
   )
-  const onAnswer = useCallback(
-    (choice: 'allow' | 'deny') => {
-      void answerOpen(api, model, ui.openId, choice).then((message) => {
-        if (message === null) dispatch({ type: 'close' })
-        else if (message !== undefined) dispatch({ type: 'answerError', message })
-      })
-    },
-    [model, ui.openId]
+  // Slice 105b B5.2: the open agent's chat; keyed by session so switching remounts it (draft, focus, error line).
+  const renderChat = useCallback(
+    (n: BrainNeuron): React.ReactNode => <BrainChat key={n.id} sessionId={n.id} title={n.title} codex={n.runtime === 'codex'} unread={n.unread} />,
+    []
   )
 
-  return <BrainScreenView model={model} ui={uiNow} handlers={{ ...handlers, onAnswer }} sizes={{}} waiting={waiting} light={light} stageRef={stage} canvasRef={canvas} zoomPercent={zoomPercent} level={level} />
+  return <BrainScreenView model={model} ui={uiNow} handlers={handlers} sizes={{}} waiting={waiting} light={light} stageRef={stage} canvasRef={canvas} zoomPercent={zoomPercent} level={level} renderChat={renderChat} />
 }
