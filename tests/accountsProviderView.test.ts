@@ -10,8 +10,8 @@ const status = (over: Partial<AccountStatus> = {}): AccountStatus => ({ state: '
 
 describe('the cards of an account screen (B11)', () => {
   it('a Claude account keeps its six cards in today order, a Codex account has five (the Usage card since slice 76b)', () => {
-    expect(accountCards(claude)).toEqual(['login', 'usage', 'folder', 'extensions', 'profiles', 'delete'])
-    expect(accountCards(codex)).toEqual(['login', 'usage', 'folder', 'profiles', 'delete'])
+    expect(accountCards(claude)).toEqual(['login', 'usage', 'nesting', 'folder', 'extensions', 'profiles', 'delete'])
+    expect(accountCards(codex)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
   })
 
   it('the subtitle and the Folder card say Codex for a Codex account and keep today texts for Claude', () => {

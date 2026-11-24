@@ -17,12 +17,12 @@ export const CODEX_TYPE_HINT = 'A ChatGPT login for Codex. It gets its own folde
 /** Slice 70b, B9.2: under the radio group while GitHub Copilot is selected. */
 export const COPILOT_TYPE_HINT = 'A GitHub login for Copilot. It gets its own folder; your own Copilot CLI and gh login are not touched.'
 
-export type AccountCardKind = 'login' | 'usage' | 'folder' | 'extensions' | 'profiles' | 'delete'
+export type AccountCardKind = 'login' | 'usage' | 'nesting' | 'folder' | 'extensions' | 'profiles' | 'delete'
 
-/** B11.2, P3: a Codex account shows only what works today (slice 76b: its Usage card too; slice 81b: a Copilot account's too); a Claude account keeps its six cards in today's order. */
+/** B11.2, P3: a Codex account shows only what works today (slice 76b: its Usage card too; slice 81b: a Copilot account's too); a Claude account keeps its cards in today's order. Slice 100 (B8, P9): every provider has a Nested sessions card right after Usage. */
 export function accountCards(account: Pick<Account, 'provider'>): AccountCardKind[] {
-  if (isCodexAccount(account)) return ['login', 'usage', 'folder', 'profiles', 'delete']
-  return isCopilotAccount(account) ? ['login', 'usage', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'folder', 'extensions', 'profiles', 'delete']
+  if (isCodexAccount(account)) return ['login', 'usage', 'nesting', 'folder', 'profiles', 'delete']
+  return isCopilotAccount(account) ? ['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'] : ['login', 'usage', 'nesting', 'folder', 'extensions', 'profiles', 'delete']
 }
 
 /** B11.1: the line under the label of the account screen. */

@@ -17,7 +17,7 @@ describe('the Add account choices and the cards (B9, B11)', () => {
   })
 
   it('a Copilot account has the cards Login, Usage, Folder, Profiles, Delete and the texts of B11', () => {
-    expect(accountCards(copilot)).toEqual(['login', 'usage', 'folder', 'profiles', 'delete'])
+    expect(accountCards(copilot)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
     expect(accountSubtitle(copilot)).toBe('Account · one GitHub login for Copilot, shared by the profiles that use it')
     expect(folderCard(copilot)).toEqual({ label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Claunes writes nothing into it.' })
   })

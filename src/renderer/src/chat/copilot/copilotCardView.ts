@@ -53,7 +53,7 @@ const TITLES: Record<CopilotRequestKind, string> = {
   start: 'Copilot wants to start a nested session'
 }
 
-/** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once and Deny only (no session button, no note box, no Stop). */
+/** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once, Allow for this session (slice 100, B6) and Deny (no note box, no Stop). */
 function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>): CopilotCardView {
   const title = asText(request.input['title']).trim()
   const prompt = asText(request.input['prompt']).trim()
@@ -68,6 +68,7 @@ function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>)
     reason: request.decisionReason,
     buttons: [
       { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+      { label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' },
       { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
     ]
   }
@@ -107,7 +108,10 @@ export function copilotDenyAnswer(note: string): PermissionAnswer {
 }
 
 /** The line of a resolved card. */
-export function copilotAnsweredLabel(answer: PermissionAnswer): string {
+export function copilotAnsweredLabel(answer: PermissionAnswer, request?: Pick<PermissionRequest, 'autoAllowed'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request?.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request?.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'

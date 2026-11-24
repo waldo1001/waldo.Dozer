@@ -11,7 +11,10 @@ interface Props {
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
-function answeredLabel(answer: PermissionAnswer): string {
+function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'
@@ -32,7 +35,7 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
   const summary = toolSummary(request.toolName, request.input)
 
   if (answer !== null || !active || readOnly) {
-    const label = answer !== null ? answeredLabel(answer) : 'Not answered'
+    const label = answer !== null ? answeredLabel(answer, request) : 'Not answered'
     const tone = answer === null ? 'muted' : answer.kind === 'deny' ? 'denied' : 'allowed'
     return (
       <div className={`permission resolved ${tone}`}>
@@ -60,7 +63,7 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         <button type="button" className="btn primary" onClick={() => onAnswer(request.id, { kind: 'allow_once' })}>
           Allow once
         </button>
-        {request.hasSuggestions && (
+        {(request.hasSuggestions || request.offersSession === true) && (
           <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
             Allow for this session
           </button>

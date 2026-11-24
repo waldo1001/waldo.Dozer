@@ -23,7 +23,7 @@ export function CopilotPermissionCard({ request, answer, active, readOnly, onAns
     const tone = answer === null ? 'muted' : answer.kind === 'deny' || answer.kind === 'stop' ? 'denied' : 'allowed'
     return (
       <div className={`permission resolved copilot-card ${tone}`}>
-        <span className="permission-state">{answer !== null ? copilotAnsweredLabel(answer) : 'Not answered'}</span>
+        <span className="permission-state">{answer !== null ? copilotAnsweredLabel(answer, request) : 'Not answered'}</span>
         <span className="permission-tool">{view.title}</span>
         <span className="permission-summary">{Array.from((view.prompt ?? view.shown).replace(/\s+/g, ' ')).slice(0, 120).join('')}</span>
       </div>

@@ -88,6 +88,7 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
       reason: request.decisionReason,
       buttons: [
         { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+        { label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' },
         { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
       ]
     }
@@ -128,7 +129,10 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
 }
 
 /** The line of a resolved card. */
-export function codexAnsweredLabel(answer: PermissionAnswer): string {
+export function codexAnsweredLabel(answer: PermissionAnswer, request?: Pick<PermissionRequest, 'autoAllowed'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request?.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request?.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'

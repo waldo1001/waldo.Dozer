@@ -22,7 +22,7 @@ export function CodexPermissionCard({ request, answer, active, readOnly, onAnswe
     const summary = view.command ?? (view.prompt !== null ? view.prompt.replace(/\s+/g, ' ').slice(0, 120) : view.params !== null ? view.params.replace(/\s+/g, ' ').slice(0, 120) : view.files.map((f) => f.path).join(', '))
     return (
       <div className={`permission resolved codex-card ${tone}`}>
-        <span className="permission-state">{answer !== null ? codexAnsweredLabel(answer) : 'Not answered'}</span>
+        <span className="permission-state">{answer !== null ? codexAnsweredLabel(answer, request) : 'Not answered'}</span>
         <span className="permission-tool">{view.title}</span>
         <span className="permission-summary">{summary}</span>
       </div>
