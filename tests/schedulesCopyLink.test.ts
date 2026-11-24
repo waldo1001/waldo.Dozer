@@ -33,7 +33,7 @@ describe('Copy link to a scheduled run (follow-up of slice 88c)', () => {
     const run = summary({ id: 'run1', scheduleId: 'sch1', status: 'idle', origin: 'claunes' })
     const onRunMenu = vi.fn()
     const tree = ScheduledSectionView({
-      entries: scheduledOf([schedule({ id: 'sch1' })], [run], null, [profile()]),
+      entries: scheduledOf([schedule({ id: 'sch1' })], [run]),
       activeId: null,
       activeScheduleId: null,
       onOpenSchedule: () => undefined,

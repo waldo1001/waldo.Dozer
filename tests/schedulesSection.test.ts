@@ -11,7 +11,7 @@ import { summary } from './overviewHelpers'
 import { profile, schedule } from './schedulesHelpers'
 
 const view = (list: ReturnType<typeof schedule>[], runs: ReturnType<typeof summary>[] = [], activeId: string | null = null): string =>
-  renderToStaticMarkup(createElement(ScheduledSectionView, { entries: scheduledOf(list, runs, null, [profile()]), activeId, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined }))
+  renderToStaticMarkup(createElement(ScheduledSectionView, { entries: scheduledOf(list, runs), activeId, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined }))
 
 describe('ScheduledSectionView (slice 88c, B9.1 and B9.2)', () => {
   it('renders nothing while no schedule is visible', () => {

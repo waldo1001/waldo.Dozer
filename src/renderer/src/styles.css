@@ -163,7 +163,7 @@ select {
   background: var(--hover);
   color: var(--text);
 }
-/* Foldable sidebar sections and the filtered profile/account row (slice 23) */
+/* Foldable sidebar sections (slice 23) */
 .section-toggle {
   display: flex;
   align-items: center;
@@ -185,9 +185,6 @@ select {
   display: inline-block;
   width: 10px;
   font-size: 10px;
-}
-.profile-row.filtering {
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .profile-list {
   list-style: none;

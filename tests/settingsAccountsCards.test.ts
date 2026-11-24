@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -41,5 +41,14 @@ describe('Profiles and Accounts under Settings (slice 103a, source)', () => {
     const sidebar = src('shell/Sidebar.tsx')
     expect(sidebar).toContain('attentionLabel(')
     expect(sidebar).toContain('settingsSelected(state.route.kind)')
+  })
+
+  it('103b: no file under src/renderer/src mentions the removed session filter', () => {
+    const root = join(__dirname, '../src/renderer/src')
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
+    const hits = walk(root)
+      .filter((f) => /\.(ts|tsx)$/.test(f))
+      .filter((f) => /sessionFilter|filterSessions|expandSection/.test(readFileSync(f, 'utf8')))
+    expect(hits).toEqual([])
   })
 })

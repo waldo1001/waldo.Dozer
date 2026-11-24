@@ -1,8 +1,7 @@
 import { isChatPath } from '../../../shared/chat'
-import type { Account, AccountId, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
+import type { Account, AccountId, AccountStatus, SessionSummary } from '../../../shared/contracts'
 import { CODEX_TAG, COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
-import { authStateOf, type SessionFilter } from '../shell/store'
-import { sessionAccountId } from '../spaces/sessionFilter'
+import { authStateOf } from '../shell/store'
 
 /** Slice 45b (B13, B14, B19): pure rules of the Chats section and the New chat dialog; the components only wire them. */
 
@@ -21,25 +20,11 @@ function byActivity(a: SessionSummary, b: SessionSummary): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/**
- * B14, P18, P19. Live chats (Claunes, not done) newest activity first with no limit; Done ones (everything else in the chat folder)
- * newest 50 with the total in `doneCount`. An account filter keeps that account's live chats and no Done group (P28); a profile
- * filter shows nothing, because a chat has no profile.
- */
-export function chatsOf(
-  summaries: readonly SessionSummary[],
-  chatFolder: string,
-  filter: SessionFilter | null,
-  profiles: readonly Pick<Profile, 'id' | 'accountId'>[]
-): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
-  if (filter?.kind === 'profile') return { live: [], done: [], doneCount: 0 }
+/** B14, P18, P19. Live chats (Claunes, not done) newest activity first with no limit; Done ones (everything else in the chat folder) newest 50 with the total in `doneCount`. */
+export function chatsOf(summaries: readonly SessionSummary[], chatFolder: string): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
   const chats = summaries.filter((s) => isChatPath(s.projectPath, chatFolder))
   const isLive = (s: SessionSummary): boolean => s.origin === 'claunes' && s.status !== 'done'
-  const live = chats
-    .filter(isLive)
-    .filter((s) => filter === null || sessionAccountId(s, profiles) === filter.accountId)
-    .sort(byActivity)
-  if (filter !== null) return { live, done: [], doneCount: 0 }
+  const live = chats.filter(isLive).sort(byActivity)
   const all = chats.filter((s) => !isLive(s)).sort(byActivity)
   return { live, done: all.slice(0, CHAT_DONE_LIMIT), doneCount: all.length }
 }
@@ -90,12 +75,4 @@ export function chatAccountLabel(summary: Pick<SessionSummary, 'accountId'>, acc
 export function chatRowSub(summary: Pick<SessionSummary, 'accountId'>, accounts: readonly Pick<Account, 'id' | 'label' | 'deletedAt'>[], extra?: string): string {
   const base = `${chatAccountLabel(summary, accounts)} · Chat`
   return extra === undefined ? base : `${base} · ${extra}`
-}
-
-/** B14: the note under the section head when it has no row. */
-export function chatsNote(filter: SessionFilter | null, accounts: readonly Pick<Account, 'id' | 'label'>[]): string {
-  if (filter === null) return 'No chats yet.'
-  if (filter.kind === 'profile') return 'No chats for a profile filter.'
-  const label = accounts.find((a) => a.id === filter.accountId)?.label ?? 'an unknown account'
-  return `No chats on ${label}.`
 }

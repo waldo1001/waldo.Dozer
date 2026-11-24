@@ -87,11 +87,10 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
 
 /** Layout slot `tree`, between Chats and Spaces (decision 1028, amends P27): the schedules and their open runs. */
 export function ScheduledSection(): React.JSX.Element | null {
-  const { summaries, selectedId, selectSession, profiles } = useOverview()
+  const { summaries, selectedId, selectSession } = useOverview()
   const { state, select } = useShell()
   const { schedules } = useSchedules()
-  const filter = state.sessionFilter
-  const entries = useMemo(() => scheduledOf(schedules, summaries, filter, profiles), [schedules, summaries, filter, profiles])
+  const entries = useMemo(() => scheduledOf(schedules, summaries), [schedules, summaries])
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
   const rowMenu = useSessionRowMenu()

@@ -15,7 +15,6 @@ import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
-import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
@@ -143,7 +142,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
   const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
-  const { state, filterSessions, collapsedSections } = useShell()
+  const { state, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
@@ -157,11 +156,9 @@ export function SpacesSection(): React.JSX.Element {
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
-  const filter = state.sessionFilter
-  const filtered = useMemo(() => filterSpacesBySession(spaces, filter, state.profiles), [spaces, filter, state.profiles])
-  // While filtered every match is shown and the name filter still narrows it (B8). Otherwise only open spaces and the one being looked at (slice 51).
+  // Only open spaces and the one being looked at, until Show all (slice 51).
   const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
-  const { shown, more, collapsible } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll, keepPath }), [filtered, query, showAll, filter, keepPath])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(spaces, { query, showAll, keepPath }), [spaces, query, showAll, keepPath])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -210,7 +207,7 @@ export function SpacesSection(): React.JSX.Element {
     }
   }, [menuFor])
 
-  const toggle = headToggle({ folded: collapsedSections.has('spaces'), filtered: filter !== null, query, showAll, more, collapsible })
+  const toggle = headToggle({ folded: collapsedSections.has('spaces'), query, showAll, more, collapsible })
 
   return (
     <nav className="sp-section" aria-label="Spaces">
@@ -225,14 +222,6 @@ export function SpacesSection(): React.JSX.Element {
       </div>
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
-          {filter !== null && (
-            <div className="sp-filter-chip" role="status">
-              <span>{filterLabel(filter, state.profiles, state.accounts)}</span>
-              <button className="sp-chip-clear" aria-label="Show all spaces" title="Show all spaces" onClick={() => filterSessions(null)}>
-                ×
-              </button>
-            </div>
-          )}
           <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
           {shown.map((space) => (
             <SpaceBlock
@@ -248,9 +237,9 @@ export function SpacesSection(): React.JSX.Element {
             />
           ))}
           {spacesLoaded && shown.length === 0 && (
-            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
+            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}
-          {filter === null && hidden.length > 0 && (
+          {hidden.length > 0 && (
             <div className="sp-hidden">
               <button className="sp-done-toggle" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
                 <span className="sp-caret" aria-hidden>

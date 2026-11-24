@@ -1,4 +1,4 @@
-import type { Account, AccountId, AccountStatus, AuthState, Profile, ProfileId } from '../../../shared/contracts'
+import type { Account, AccountId, AccountStatus, AuthState, Profile } from '../../../shared/contracts'
 
 /**
  * Where the detail area points. Add-only: slice 08 and later add their own kinds (a session, the archive).
@@ -11,9 +11,6 @@ export type Route =
   | { kind: 'settings' }
   | { kind: string; [key: string]: unknown }
 
-/** Narrows the Spaces section to the open sessions of one account or one profile (slice 23). Independent of the route. */
-export type SessionFilter = { kind: 'account'; accountId: AccountId } | { kind: 'profile'; profileId: ProfileId }
-
 export interface ShellState {
   /** Live accounts (decision 62): one Claude login each. */
   accounts: Account[]
@@ -25,8 +22,6 @@ export interface ShellState {
   /** Message of the last failed load, cleared by the next successful one. */
   error: string | null
   route: Route
-  /** Which open sessions Spaces shows; null = all. Not persisted. */
-  sessionFilter: SessionFilter | null
 }
 
 export type ShellAction =
@@ -34,9 +29,8 @@ export type ShellAction =
   | { type: 'loadFailed'; message: string }
   | { type: 'authUpdated'; accountId: AccountId; status: AccountStatus }
   | { type: 'select'; route: Route }
-  | { type: 'filterSessions'; filter: SessionFilter | null }
 
-export const initialShellState: ShellState = { accounts: [], profiles: [], authByAccount: {}, loaded: false, error: null, route: { kind: 'home' }, sessionFilter: null }
+export const initialShellState: ShellState = { accounts: [], profiles: [], authByAccount: {}, loaded: false, error: null, route: { kind: 'home' } }
 
 export function shellReducer(state: ShellState, action: ShellAction): ShellState {
   switch (action.type) {
@@ -49,10 +43,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
       const { route } = state
       const gone =
         (route.kind === 'profile' && !profileIds.has(String(route['profileId']))) || (route.kind === 'account' && !accountIds.has(String(route['accountId'])))
-      const { sessionFilter } = state
-      const filterGone =
-        sessionFilter !== null && (sessionFilter.kind === 'account' ? !accountIds.has(sessionFilter.accountId) : !profileIds.has(sessionFilter.profileId))
-      return { ...state, accounts, profiles, authByAccount, loaded: true, error: null, route: gone ? ({ kind: 'home' } as Route) : route, sessionFilter: filterGone ? null : sessionFilter }
+      return { ...state, accounts, profiles, authByAccount, loaded: true, error: null, route: gone ? ({ kind: 'home' } as Route) : route }
     }
     case 'loadFailed':
       return { ...state, error: action.message }
@@ -62,8 +53,6 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
     }
     case 'select':
       return { ...state, route: action.route }
-    case 'filterSessions':
-      return { ...state, sessionFilter: action.filter }
   }
 }
 

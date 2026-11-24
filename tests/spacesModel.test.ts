@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, buildQuery } from '../src/renderer/src/archive/model'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, filterSpaces, preselectProfileOf, historyMarker, pathHint, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces } from '../src/renderer/src/spaces/model'
-import { filterSpacesBySession } from '../src/renderer/src/spaces/sessionFilter'
 import type { Space } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 import { makeAccount, makeProfile } from './fakes/sessionsHarness'
@@ -151,12 +150,6 @@ describe('collapsible spaces (decision 103)', () => {
     expect(canExpand(space('a'))).toBe(false)
   })
 
-  it('a filtered space has nothing to expand (slice 23)', () => {
-    const result = filterSpacesBySession([space('a', { active: [summary({ profileId: 'p1' })], done: [summary({ id: 'd1', status: 'done' })], historyCount: 1 })], { kind: 'profile', profileId: 'p1' }, [])
-    expect(result).toHaveLength(1)
-    expect(canExpand(result[0]!)).toBe(false)
-  })
-
   it('toggleExpanded adds then removes and never mutates', () => {
     const s = new Set(['/w/a'])
     expect(toggleExpanded(s, '/w/b')).toEqual(new Set(['/w/a', '/w/b']))
@@ -192,14 +185,6 @@ describe('archiveRouteOf (slice 30)', () => {
   it('T29 carries the worktree paths of the space', () => {
     expect(archiveRouteOf(space('a', { worktreePaths: ['/w/a/.claude/worktrees/x'] }))).toEqual({ kind: 'archive', projectPath: '/w/a', alsoProjectPaths: ['/w/a/.claude/worktrees/x'] })
     expect(archiveRouteOf(space('a'))).toEqual({ kind: 'archive', projectPath: '/w/a', alsoProjectPaths: [] })
-  })
-
-  it('T30 filterSpacesBySession keeps worktreePaths and hides the link', () => {
-    const s = space('a', { worktreePaths: ['/w/a/.claude/worktrees/x'], historyCount: 3, active: [summary({ id: 'l', profileId: 'p1' })] })
-    const [filtered] = filterSpacesBySession([s], { kind: 'profile', profileId: 'p1' }, [])
-    expect(filtered?.worktreePaths).toEqual(['/w/a/.claude/worktrees/x'])
-    expect(filtered?.historyCount).toBe(0)
-    expect(shouldOfferArchiveLink(filtered!)).toBe(false)
   })
 })
 
