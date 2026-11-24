@@ -87,7 +87,7 @@ describe('translate', () => {
 
   it('result success and result error become turn_result', () => {
     expect(translate(resultSuccess('s1', { numTurns: 3, costUsd: 0.5 }), undefined, now)).toEqual([
-      { type: 'turn_result', success: true, numTurns: 3, costUsd: 0.5, durationMs: 1200, errors: [], at: '2026-11-05T12:00:00.000Z' }
+      { type: 'turn_result', success: true, numTurns: 3, costUsd: 0.5, durationMs: 1200, errors: [], at: '2026-11-05T12:00:00.000Z', tokens: 200 }
     ])
     expect(translate(resultError('s1', ['boom']), undefined, now)).toEqual([
       { type: 'turn_result', success: false, numTurns: 1, costUsd: 0, durationMs: 10, errors: ['boom'], at: '2026-11-05T12:00:00.000Z' }

@@ -7,6 +7,8 @@ export interface LinkGrants {
   has(readerId: string, targetId: string): boolean
   /** Gives `toReaderId` every target of `fromReaderId` (a handover of the reader). */
   copy(fromReaderId: string, toReaderId: string, at: string): void
+  /** Slice 97 (B3.3): every grant, oldest first. */
+  list(): { readerId: string; targetId: string; createdAt: string }[]
 }
 
 export function makeLinkGrants(cdb: ClaunesDb): LinkGrants {
@@ -20,6 +22,9 @@ export function makeLinkGrants(cdb: ClaunesDb): LinkGrants {
     },
     copy(fromReaderId, toReaderId, at) {
       db.prepare('INSERT OR IGNORE INTO session_links (reader_id, target_id, created_at) SELECT ?, target_id, ? FROM session_links WHERE reader_id = ?').run(toReaderId, at, fromReaderId)
+    },
+    list() {
+      return (db.prepare('SELECT reader_id, target_id, created_at FROM session_links ORDER BY created_at, reader_id, target_id').all() as { reader_id: string; target_id: string; created_at: string }[]).map((r) => ({ readerId: r.reader_id, targetId: r.target_id, createdAt: r.created_at }))
     }
   }
 }

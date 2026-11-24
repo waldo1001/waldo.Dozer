@@ -13,6 +13,7 @@ import { migration011 } from './011_codex_session'
 import { migration012 } from './012_copilot_session'
 import { migration013 } from './013_schedules'
 import { migration014 } from './014_space_removal'
+import { migration015 } from './015_session_tokens'
 
 /** Strictly increasing by version. Slice 10 added `002_archive_fts.ts` here. */
 export const ALL_MIGRATIONS: readonly Migration[] = [
@@ -29,5 +30,6 @@ export const ALL_MIGRATIONS: readonly Migration[] = [
   migration011,
   migration012,
   migration013,
-  migration014
+  migration014,
+  migration015
 ]

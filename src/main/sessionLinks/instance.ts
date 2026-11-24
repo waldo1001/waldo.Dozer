@@ -2,6 +2,7 @@ import type { SessionSummary } from '../../shared/contracts'
 import { findSessionLinks } from '../../shared/sessionLinks'
 import type { ScheduleHandlers } from '../schedules/tools'
 import type { SessionLinksPort, SessionManager } from '../sessions/manager'
+import type { BrainActivity } from '../brain/activity'
 import type { LinkGrants } from './grants'
 import { linkServer } from './server'
 import { LinkService, WAIT_POLL_MS } from './service'
@@ -18,6 +19,10 @@ export interface SessionLinksDeps {
   sleep?(ms: number): Promise<void>
   /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
   scheduleHandlers?: () => ScheduleHandlers | undefined
+  /** Slice 97 (B2.4): the brain's sparks for every read and wait. */
+  activity?: BrainActivity
+  /** Slice 97 (B3.2): a grant was added or copied. */
+  brainChanged?: () => void
 }
 
 export type SessionLinks = SessionLinksPort & { service: LinkService }
@@ -45,6 +50,7 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       return status === 'working' || status === 'waiting'
     },
     startNested: (parentId, input, signal) => deps.manager().startNested(parentId, input, signal),
+    ...(deps.activity ? { activity: deps.activity } : {}),
     now,
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms ?? WAIT_POLL_MS)))
   })
@@ -56,15 +62,19 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
         if (id === reader.id) continue
         const target = deps.getSummary(id)
         if (!target || target.origin !== 'claunes') continue
-        out.push({ target, isNew: deps.grants.add(reader.id, id, new Date(now()).toISOString()) })
+        const isNew = deps.grants.add(reader.id, id, new Date(now()).toISOString())
+        if (isNew) deps.brainChanged?.()
+        out.push({ target, isNew })
       }
       return out
     },
     copyGrants(fromId, toId) {
       deps.grants.copy(fromId, toId, new Date(now()).toISOString())
+      deps.brainChanged?.()
     },
     grantChild(parentId, childId) {
       deps.grants.add(parentId, childId, new Date(now()).toISOString())
+      deps.brainChanged?.()
     },
     schedule: deps.scheduleHandlers !== undefined,
     serverFor(readerId, opts) {

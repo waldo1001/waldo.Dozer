@@ -242,6 +242,35 @@ export interface SessionSummary {
   runSummary?: string | null
   /** Slice 90 (add-only): set when the session's space was moved to the Trash; such a session is in no list, search or index. Read only; an upsert never writes it. */
   trashedAt?: IsoDate
+  /** Slice 97 (P2, P10): input plus output tokens of the session, cache excluded; null or absent when never reported. */
+  tokens?: number | null
+}
+
+// ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------
+
+/** Slice 97 (B3): a grant between two open sessions: the reader may read the target. */
+export interface BrainLink {
+  readerId: SessionId
+  targetId: SessionId
+}
+/** Slice 97 (B3): the oldest request a live session waits on; `text` is the tool and its input, or the question without its prefix. */
+export interface BrainPending {
+  requestId: string
+  kind: 'permission' | 'question'
+  text: string
+}
+/** Slice 97 (B3): what the brain screen asks of main besides the summaries. */
+export interface BrainSnapshot {
+  links: BrainLink[]
+  pending: Record<SessionId, BrainPending>
+  lastOutput: Record<SessionId, string>
+}
+/** Slice 97 (B2): one `read_session` (read) or the two ends of a `wait_for_session`. Memory only. */
+export interface BrainSpark {
+  readerId: SessionId
+  targetId: SessionId
+  kind: 'read' | 'wait-start' | 'wait-end'
+  at: IsoDate
 }
 
 // ---- remove and trash hidden spaces (slice 90) ---------------------------------------------------------------------
@@ -456,7 +485,7 @@ export type ChatEvent =
   | { type: 'permission_request'; request: PermissionRequest }
   | { type: 'permission_resolved'; requestId: string; answer: PermissionAnswer }
   | { type: 'status'; status: SessionStatus; waitingKind: WaitingKind | null; at: IsoDate }
-  | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate }
+  | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate; /** Slice 97 (add-only): Claude's cumulative `modelUsage` input + output; absent when the result carried none. */ tokens?: number }
   | { type: 'session_init'; claudeSessionId: SessionId; model: string; tools: string[]; claudeCodeVersion: string }
   | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
   /** Slice 68 follow-up (decision 702, add-only): Codex only. A piece of the output of a command that still runs; the `tool_result` of the same `toolUseId` replaces them all. */
@@ -608,6 +637,8 @@ export interface AppSettings {
   customThemes: CustomTheme[]
   /** Slice 58: the id of the selected custom theme, or null when a built-in theme is selected. Default null. When set, `theme` holds its base. */
   customTheme: string | null
+  /** Slice 97 (P20): Agent Brain in 3D. Default false. */
+  brain3d: boolean
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
@@ -888,6 +919,11 @@ export interface ClaunesApi {
     /** B6.7: a closed scheduled run goes back to idle. */
     reopenRun(sessionId: SessionId): Promise<void>
   }
+  /** Slice 97: Agent Brain. */
+  brain: {
+    /** Slice 97: grants between open sessions, pending requests and last output of live sessions. */
+    snapshot(): Promise<BrainSnapshot>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -923,6 +959,10 @@ export interface ClaunesEvents {
   'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
   /** Slice 88b: a schedule or one of its runs changed; the payload is the whole list. */
   'schedules:changed': ScheduleView[]
+  /** Slice 97 (B2): a session read or waits on another. Memory only. */
+  'brain:spark': BrainSpark
+  /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */
+  'brain:changed': Record<string, never>
 }
 
 /** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */

@@ -45,6 +45,8 @@ import { chatHandoverTargets, handoverTargets } from '../handover/targets'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
 import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
+import { createBrainChangeNotifier, type BrainChangeNotifier } from '../brain/changed'
+import { TokenCounter } from '../brain/tokens'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
@@ -204,6 +206,8 @@ export interface SessionManagerDeps {
   archiveRoot?: () => string
   /** Slice 88b (B6.6, P35): a handover re-points the schedules whose source session it continues. */
   schedules?: { repointSource(fromId: string, toId: string): void }
+  /** Slice 97 (B3.2): a pending request, a resolved one or a new assistant text changed what the brain shows; the caller coalesces. */
+  brainChanged?: () => void
 }
 
 interface LiveSession {
@@ -2029,6 +2033,7 @@ export class SessionManager {
 
   private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
     this.append(live, event)
+    if (typeof event.tokens === 'number') this.addTokens(live, this.counterOf(live).cumulative(event.tokens)) // slice 97 (B1.3)
     this.denyPending(live, 'The turn ended')
     if (!this.isCodexLive(live) && !this.isCopilotLive(live)) this.usageRefresh(live, 'turn_end') // slice 68: the usage meter asks Claude
     if (!event.success && live.staleResults > 0) {
@@ -2547,6 +2552,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.codexSetupFor(live, account),
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
+      onTokens: (cumulative) => this.addTokens(live, this.counterOf(live).cumulative(cumulative)), // slice 97 (B1.3)
       configuredServers: () => this.codexConfiguredServers(live, account),
       links: this.codexLinks(live) // slice 78a (B2)
     })
@@ -2665,6 +2671,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
+      onTokenDelta: (delta) => this.addTokens(live, delta), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Claunes writes the pictures Copilot makes
       links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
@@ -2814,6 +2821,48 @@ export class SessionManager {
     }
     live.events.push(event)
     this.safeEmit('session:event', { sessionId: live.summary.id, event })
+    // Slice 97 (B3.2): what the brain shows changed: a request came or went, or a session said something new.
+    if (event.type === 'permission_request' || event.type === 'permission_resolved' || (event.type === 'assistant_message' && !event.parentToolUseId && event.blocks.some((b) => b.type === 'text'))) this.brainChanged()
+  }
+
+  // ---- Agent Brain (slice 97) ----
+
+  private brainChanged(): void {
+    try {
+      this.deps.brainChanged?.()
+    } catch (error) {
+      log('warn', 'sessions', 'brainChanged failed', { error: String(error) })
+    }
+  }
+
+  /** B1.1: per live session, the last cumulative figure a runtime reported. */
+  private readonly tokenCounters = new WeakMap<LiveSession, TokenCounter>()
+  private counterOf(live: LiveSession): TokenCounter {
+    let counter = this.tokenCounters.get(live)
+    if (!counter) this.tokenCounters.set(live, (counter = new TokenCounter()))
+    return counter
+  }
+  /** B1.3: the `session:summary` of a token change is sent at most once per second per session (trailing); the row is written at once. */
+  private readonly tokenEmitters = new WeakMap<LiveSession, BrainChangeNotifier>()
+
+  /** B1.3: `delta > 0` only. */
+  private addTokens(live: LiveSession, delta: number): void {
+    if (!(delta > 0)) return
+    live.summary.tokens = (live.summary.tokens ?? 0) + delta
+    this.deps.repository.upsert({ ...live.summary })
+    let emitter = this.tokenEmitters.get(live)
+    if (!emitter) this.tokenEmitters.set(live, (emitter = createBrainChangeNotifier(() => this.safeEmit('session:summary', { ...live.summary }))))
+    emitter.notify()
+  }
+
+  /** B3.1: the requests a live session waits on, oldest first; none for a session that is not in memory. */
+  brainPending(id: SessionId): PermissionRequest[] {
+    return this.sessions.has(id) ? this.broker.pending(id) : []
+  }
+
+  /** B3.1: the event log of a live session, undefined when it is not in memory. Nothing is loaded. */
+  brainEvents(id: SessionId): readonly ChatEvent[] | undefined {
+    return this.sessions.get(id)?.events
   }
 
   private notice(live: LiveSession, level: 'info' | 'warning' | 'error', text: string): void {

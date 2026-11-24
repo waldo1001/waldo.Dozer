@@ -75,7 +75,7 @@ export function textDelta(sessionId: string, text: string, index = 0): SDKMessag
   } as unknown as SDKMessage
 }
 
-export function resultSuccess(sessionId: string, extra: Partial<{ numTurns: number; costUsd: number }> = {}): SDKMessage {
+export function resultSuccess(sessionId: string, extra: Partial<{ numTurns: number; costUsd: number; modelUsage: Record<string, Record<string, number>> }> = {}): SDKMessage {
   return {
     type: 'result',
     subtype: 'success',
@@ -89,6 +89,8 @@ export function resultSuccess(sessionId: string, extra: Partial<{ numTurns: numb
     result: 'done',
     stop_reason: 'end_turn',
     usage: { input_tokens: 1, output_tokens: 1 },
+    // Slice 97: cumulative per model, like the SDK's `modelUsage`; the default is 200 input + output tokens (cache fields are never counted).
+    modelUsage: extra.modelUsage ?? { 'fake-model': { inputTokens: 120, outputTokens: 80, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } },
     permission_denials: [],
     errors: []
   } as unknown as SDKMessage

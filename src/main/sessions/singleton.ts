@@ -1,6 +1,8 @@
 import { app, BrowserWindow } from 'electron'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
+import { createBrainActivity } from '../brain/activity'
+import { createBrainChangeNotifier } from '../brain/changed'
 import { emitEvent } from '../ipc/registry'
 import { handleAuthFailure } from '../overview/authFailure'
 import { TitleService } from '../overview/titles'
@@ -89,7 +91,11 @@ export function sessionManager(): SessionManager {
         manager?.setGeneratedTitle(id, title)
       }
     })
+    // Slice 97 (B2, B3.2): one coalescer for every source of `brain:changed`, and the sparks of `read_session` and `wait_for_session`.
+    const brainChanged = createBrainChangeNotifier(() => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:changed', {}))
+    const brainActivity = createBrainActivity((spark) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:spark', spark), () => new Date())
     manager = new SessionManager({
+      brainChanged: () => brainChanged.notify(),
       sdk: { start: (params) => currentSdk().start(params) },
       getProfile,
       getAccount,
@@ -145,6 +151,8 @@ export function sessionManager(): SessionManager {
         grants: makeLinkGrants(getDb()),
         getSummary: (id) => sessionsRepo.get(id),
         manager: () => sessionManager(),
+        activity: brainActivity,
+        brainChanged: () => brainChanged.notify(),
         // Slice 88b (B4.3): the schedule tools' logic, built on first use.
         scheduleHandlers: () => scheduleRuntime().handlers
       }),

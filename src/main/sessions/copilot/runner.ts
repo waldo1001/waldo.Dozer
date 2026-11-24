@@ -3,6 +3,7 @@ import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import { stopCopilotClient } from '../../copilot/client'
 import type { CopilotAccountClient } from '../../copilot/connection'
+import { copilotCallTokens } from '../../brain/tokens'
 import { log } from '../../platform/log'
 import { copilotAnswer, copilotPolicy, isInside, outsidePaths, unhandledText } from './approvals'
 import { linkInstruction } from '../codex/linkTools'
@@ -39,6 +40,8 @@ export interface CopilotRunnerDeps {
   setup?: () => CopilotSetup
   /** Slice 81a (B2.1): the plan windows of a quota check of the running session; the manager feeds the usage meter with them (decision 800). */
   onUsage?: (windows: UsageWindow[]) => void
+  /** Slice 97 (B1.3): input plus output tokens of one model call (`assistant.usage`); the manager adds them to the session's count. */
+  onTokenDelta?: (delta: number) => void
   /**
    * Slice 83a (B2.1): the link tools of this session (`read_session`, `wait_for_session` and, with `nest`, `start_session`). Optional so a runner
    * without a manager (tests) runs without tools and without the instruction sentence.
@@ -405,6 +408,9 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       contextInfo = usageInfoOf(event.data, event.timestamp ?? now().toISOString()) ?? contextInfo
     } else if (event.type === 'session.usage_checkpoint') {
       credits = creditsOf(event.data) ?? credits
+    } else if (event.type === 'assistant.usage') {
+      const delta = copilotCallTokens(event.data) // slice 97 (B1.3)
+      if (delta !== null) deps.onTokenDelta?.(delta)
     }
   }
 

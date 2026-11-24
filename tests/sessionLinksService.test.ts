@@ -20,7 +20,8 @@ function setup(opts: { granted?: Array<[string, string]> } = {}) {
   const grants: LinkGrants = {
     add: (r, t) => !pairs.has(`${r}>${t}`) && !!pairs.add(`${r}>${t}`),
     has: (r, t) => pairs.has(`${r}>${t}`),
-    copy: () => undefined
+    copy: () => undefined,
+    list: () => []
   }
   const state = {
     clock: 1_000_000,

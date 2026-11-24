@@ -1,5 +1,6 @@
 import { parseSessionLink } from '../../shared/sessionLinks'
 import type { ChatEvent } from '../../shared/contracts'
+import type { BrainActivity } from '../brain/activity'
 import type { LinkGrants } from './grants'
 import { renderRead, renderWait, type LinkSubject } from './view'
 
@@ -21,6 +22,8 @@ export interface LinkServiceDeps {
   sleep(ms: number): Promise<void>
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 97 (B2): told of every read and wait, for the brain's sparks. Absent where the brain is not wired. */
+  activity?: BrainActivity
 }
 
 export type LinkResult = { text: string; isError: boolean }
@@ -55,6 +58,7 @@ export class LinkService {
     const subject = this.deps.subject(checked.id)
     if (!subject) return refuse(GONE)
     if ([input.before, input.after, input.entry].filter((v) => v !== undefined).length > 1) return refuse('Use only one of before, after and entry.')
+    this.deps.activity?.read(readerId, checked.id) // slice 97 (B2.2): the access check passed and the session exists
     const events = await this.deps.loadEvents(checked.id)
     const out = renderRead(subject, events, { before: input.before, after: input.after, entry: input.entry })
     return 'error' in out ? refuse(out.error) : { text: out.text, isError: false }
@@ -64,13 +68,18 @@ export class LinkService {
     const checked = this.check(readerId, input.link)
     if ('text' in checked) return checked
     const started = this.deps.now()
-    for (;;) {
-      if (!this.deps.readerBusy(readerId) || signal?.aborted) return { text: 'Wait cancelled.', isError: false }
-      const subject = this.deps.subject(checked.id)
-      if (!subject) return refuse(GONE)
-      const reason = this.reasonToStop(subject, this.deps.now() - started)
-      if (reason !== null) return { text: renderWait(subject, await this.deps.loadEvents(checked.id), reason), isError: false }
-      await this.deps.sleep(WAIT_POLL_MS)
+    this.deps.activity?.waitStart(readerId, checked.id) // slice 97 (B2.2)
+    try {
+      for (;;) {
+        if (!this.deps.readerBusy(readerId) || signal?.aborted) return { text: 'Wait cancelled.', isError: false }
+        const subject = this.deps.subject(checked.id)
+        if (!subject) return refuse(GONE)
+        const reason = this.reasonToStop(subject, this.deps.now() - started)
+        if (reason !== null) return { text: renderWait(subject, await this.deps.loadEvents(checked.id), reason), isError: false }
+        await this.deps.sleep(WAIT_POLL_MS)
+      }
+    } finally {
+      this.deps.activity?.waitEnd(readerId, checked.id)
     }
   }
 

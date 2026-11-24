@@ -126,7 +126,7 @@ function statusLine(summary: SessionSummary, pending: readonly PermissionRequest
   return line
 }
 
-function questionText(input: Record<string, unknown>): string {
+export function questionText(input: Record<string, unknown>): string {
   const questions = input['questions']
   if (Array.isArray(questions)) {
     const texts = questions.flatMap((q) => (typeof q === 'object' && q !== null && typeof (q as { question?: unknown }).question === 'string' ? [(q as { question: string }).question] : []))
@@ -135,7 +135,7 @@ function questionText(input: Record<string, unknown>): string {
   return typeof input['question'] === 'string' ? input['question'] : JSON.stringify(input)
 }
 
-function waitingOn(request: PermissionRequest): string {
+export function waitingOn(request: PermissionRequest): string {
   if (request.toolName === 'AskUserQuestion') return `Question: ${oneLine(redact(questionText(request.input)))}`
   const input = redact(JSON.stringify(request.input))
   return `${request.toolName}: ${input.length > TOOL_INPUT_MAX ? input.slice(0, TOOL_INPUT_MAX) + '…' : input}`
