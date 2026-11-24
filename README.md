@@ -3,7 +3,7 @@
 Personal Mac app: one window for several Claude accounts, chat-first Claude Code sessions, a Needs me queue and a
 permanent searchable archive. Private and not for distribution (see `DECISIONS.md`, decision 38).
 
-Status: the window has a sidebar (Needs me, Profiles, Accounts, session tree) and a detail area that shows a profile or account screen, settings, the archive or the chat of the selected session (slices 05, 08, 14c).
+Status: the window has a sidebar (Needs me, session tree, footer; Profiles and Accounts live under Settings since slice 103) and a detail area that shows a profile or account screen, settings, the archive or the chat of the selected session (slices 05, 08, 14c).
 
 ## Setup injection and the session manager (slice 14b, decisions 62-64)
 
@@ -55,9 +55,11 @@ Try it: `CLAUNES_HOME=<scratch> CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh
 
 ## Accounts and profiles in the window (slice 14c, decisions 61 to 64, 73 to 75)
 
-The sidebar has two sections. **Profiles**: icon, name, the label of its account and that account's login badge, "+" for a new one.
-**Accounts**: label, email and plan when reported, a state badge (green dot, orange "needs login", "changed" while an account change
-waits for you), "+" to add one. Drag the edge to resize (200..400 px, remembered).
+Since slice 103a the Profiles and Accounts sections are not in the sidebar: **Settings** opens with two cards, Profiles and Accounts.
+**Profiles**: icon, name, the label of its account and that account's login badge, "+ New profile". **Accounts**: label, email and
+plan when reported, a state badge (green dot, orange "needs login", "changed" while an account change waits for you), "+ Add account".
+A row opens its screen, which has a "‹ Settings" link back; the Settings row stays highlighted there and carries an amber count
+pill when an account needs a login or its check failed. Drag the sidebar edge to resize (200..400 px, remembered).
 
 - **Account screen**: Log in / Log out / Check now, the login sheet (a hint about the browser session, the streamed
   `account:auth-output`, then "Signed in as" with "That's right" or "Wrong account, log out"), a sticky banner when the login behind the
