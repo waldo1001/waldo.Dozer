@@ -183,7 +183,7 @@ The error text `Sign in is only for a Claude session.` (B3.1.2) guards untrusted
 - `tests/terminalSignIn.test.ts`: after `signIn`, advance fake time past `RUN_WAIT_MS` and exit the pty → no `terminal:runOutput` was emitted; a following `run(id, 'ls')` is not refused for an existing capture.
 - `tests/terminalSignIn.test.ts`: a shell whose `busyName` is `vim` → `{ ok: false, reason: 'busy', process: 'vim' }` and nothing written; a second `signIn` while the shell starts → `{ ok: false, reason: 'starting' }`.
 - `tests/terminalSignIn.test.ts`: a session on a Codex account and one on a Copilot account → rejects `Sign in is only for a Claude session.`, no spawn; a chat folder → rejects `A chat has no terminal.`.
-- `tests/terminalSignIn.test.ts`: `terminalHandlers(() => service).signIn('not-an-id')` rejects (parseId), and the handler passes only the id to the service.
+- `tests/terminalSignIn.test.ts`: `terminalHandlers(() => service).signIn(42)` and `.signIn('')` reject `Invalid id` (parseId accepts any non-empty string, so `'not-an-id'` would pass), and the handler passes only the id to the service.
 
 **Mutation 96a:** in `signIn`, start a `RunCapture` as `run()` does → "no `terminal:runOutput` was emitted" in `tests/terminalSignIn.test.ts` fails.
 
