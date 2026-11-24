@@ -10,6 +10,7 @@ import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
 import { assistantText, resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 import type { SessionSummary } from '../src/shared/contracts'
+import { summary } from './overviewHelpers'
 
 // Slice 97a, B1.3 and B4: the session manager counts tokens of Claude, Codex and Copilot sessions; the setting brain3d.
 const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
@@ -98,6 +99,80 @@ describe('Claude tokens', () => {
     expect(h.manager.brainPending(s.id)).toEqual([])
     expect(h.manager.brainEvents(s.id)?.some((e) => e.type === 'assistant_message')).toBe(true)
     expect(h.manager.brainEvents('unknown')).toBeUndefined()
+  })
+})
+
+const stored = (over: Partial<SessionSummary>): SessionSummary => summary({ profileId: 'pc', accountId: 'c1', projectPath: '/tmp/project', status: 'idle', ...over })
+
+describe('Claude tokens after a restart or a handover (review F1, F2)', () => {
+  it('a rehydrated session stored at 1000 whose first result reports 1050 ends at 1050, not 2050', async () => {
+    const h = setup()
+    h.repository.upsert(stored({ id: 'sess-old', title: 'Old', tokens: 1000 }))
+    await h.manager.send('sess-old', 'again')
+    const run = h.runs[h.runs.length - 1]!
+    run.emit(resultSuccess('sess-old', { modelUsage: { m: { inputTokens: 900, outputTokens: 150 } } }))
+    await flush()
+    expect(h.current('sess-old').tokens).toBe(1050)
+    expect(h.repository.get('sess-old')?.tokens).toBe(1050)
+  })
+
+  it('a handover continuation counts only what it adds to the total of its source', async () => {
+    const h = setup()
+    h.repository.upsert(stored({ id: 'sess-src', title: 'Source', tokens: 400, status: 'done' }))
+    h.repository.upsert(stored({ id: 'sess-mid', title: 'Mid', tokens: 100, continuedFromId: 'sess-src', status: 'done' }))
+    h.repository.upsert(stored({ id: 'sess-cont', title: 'Continuation', continuedFromId: 'sess-mid', started: false }))
+    await h.manager.send('sess-cont', 'go on')
+    const run = h.runs[h.runs.length - 1]!
+    // The fork's first result carries the whole chain: 400 + 100 + 30 own.
+    run.emit(resultSuccess('sess-cont', { modelUsage: { m: { inputTokens: 500, outputTokens: 30 } } }))
+    await flush()
+    expect(h.current('sess-cont').tokens).toBe(30)
+    expect(h.current('sess-src').tokens).toBe(400)
+  })
+
+  it('a continuation that reports less than its source total counts nothing negative', async () => {
+    const h = setup()
+    h.repository.upsert(stored({ id: 'sess-src', title: 'Source', tokens: 400, status: 'done' }))
+    h.repository.upsert(stored({ id: 'sess-cont', title: 'Continuation', continuedFromId: 'sess-src', started: false }))
+    await h.manager.send('sess-cont', 'go on')
+    h.runs[h.runs.length - 1]!.emit(resultSuccess('sess-cont', { modelUsage: { m: { inputTokens: 10, outputTokens: 5 } } }))
+    await flush()
+    expect(h.current('sess-cont').tokens).toBe(15) // a lower figure is a reset: it counts whole
+  })
+})
+
+describe('summary emits and brain:changed sources (review F4)', () => {
+  it('token changes send session:summary at most once per second (fake clock)', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
+    const run = h.runs[h.runs.length - 1]!
+    run.emit(resultSuccess(s.id, { modelUsage: { m: { inputTokens: 60, outputTokens: 40 } } }))
+    await flush()
+    await h.manager.send(s.id, 'again')
+    await flush()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const before = h.summaries(s.id).filter((x) => x.tokens === 250).length
+    run.emit(resultSuccess(s.id, { modelUsage: { m: { inputTokens: 150, outputTokens: 100 } } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.current(s.id).tokens).toBe(250)
+    await vi.advanceTimersByTimeAsync(3000)
+    // the turn end publishes once; the token path adds one trailing emit, never a stream of them
+    expect(h.summaries(s.id).filter((x) => x.tokens === 250).length - before).toBeLessThanOrEqual(2)
+  })
+
+  it('a permission_request and a permission_resolved each tell the brain', async () => {
+    const changed = vi.fn()
+    const h = setup({ brainChanged: changed })
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
+    const run = h.runs[h.runs.length - 1]!
+    changed.mockClear()
+    void run.requestPermission('Bash', { command: 'ls' })
+    await flush()
+    expect(changed).toHaveBeenCalledTimes(1)
+    const request = h.requests(s.id)[0]!
+    changed.mockClear()
+    await h.manager.answer(s.id, request.id, { kind: 'allow_once' })
+    expect(changed).toHaveBeenCalledTimes(1)
   })
 })
 

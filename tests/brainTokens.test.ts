@@ -43,4 +43,11 @@ describe('TokenCounter', () => {
     const c = new TokenCounter()
     expect([c.cumulative(100), c.cumulative(150), c.cumulative(40)]).toEqual([100, 50, 40])
   })
+  it('add returns the delta unchanged', () => {
+    expect(new TokenCounter().add(30)).toBe(30)
+  })
+  it('starts from an initial figure: the first report counts only what is above it', () => {
+    const c = new TokenCounter(1000)
+    expect([c.cumulative(1050), c.cumulative(1100)]).toEqual([50, 50])
+  })
 })

@@ -2671,7 +2671,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
-      onTokenDelta: (delta) => this.addTokens(live, delta), // slice 97 (B1.3)
+      onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Claunes writes the pictures Copilot makes
       links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
@@ -2839,8 +2839,26 @@ export class SessionManager {
   private readonly tokenCounters = new WeakMap<LiveSession, TokenCounter>()
   private counterOf(live: LiveSession): TokenCounter {
     let counter = this.tokenCounters.get(live)
-    if (!counter) this.tokenCounters.set(live, (counter = new TokenCounter()))
+    if (!counter) this.tokenCounters.set(live, (counter = new TokenCounter(this.reportedBefore(live))))
     return counter
+  }
+
+  /**
+   * What a process of this session already counts in its first cumulative figure. A reopened session resumes with its own earlier total (review
+   * F1); a Claude continuation forks from its source, so its figures also carry the total of the sessions it continues (F2, chain of at most 21).
+   */
+  private reportedBefore(live: LiveSession): number {
+    let seed = live.summary.tokens ?? 0
+    if (this.isCodexLive(live) || this.isCopilotLive(live)) return seed
+    const seen = new Set<SessionId>([live.summary.id])
+    let id = live.summary.continuedFromId
+    while (id && !seen.has(id) && seen.size < 22) {
+      seen.add(id)
+      const source = this.deps.repository.get(id)
+      seed += source?.tokens ?? 0
+      id = source?.continuedFromId
+    }
+    return seed
   }
   /** B1.3: the `session:summary` of a token change is sent at most once per second per session (trailing); the row is written at once. */
   private readonly tokenEmitters = new WeakMap<LiveSession, BrainChangeNotifier>()

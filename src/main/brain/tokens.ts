@@ -31,12 +31,22 @@ export function copilotCallTokens(data: unknown): number | null {
 
 /** Per live process: turns a cumulative figure into the part that is new. */
 export class TokenCounter {
-  private last = 0
+  private last: number
+
+  /** `initial`: what a resumed process already counts as its own past (the total the session had when it was reopened). */
+  constructor(initial = 0) {
+    this.last = initial
+  }
 
   /** The first call returns the whole value; a value lower than the last one is a reset (a new process) and counts whole. */
   cumulative(reported: number): number {
     const delta = reported >= this.last ? reported - this.last : reported
     this.last = reported
+    return delta
+  }
+
+  /** A figure that is already a delta (Copilot's one model call): returned unchanged. */
+  add(delta: number): number {
     return delta
   }
 }
