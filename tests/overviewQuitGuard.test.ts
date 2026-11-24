@@ -17,6 +17,24 @@ describe('shouldPreventQuit (decision 22)', () => {
   })
 })
 
+describe('running tasks keep a session busy (slice 98, P6)', () => {
+  it('busySessions lists an idle session with running tasks, in input order', () => {
+    const list = [
+      summary({ id: 'a', status: 'idle', runningTasks: 1 }),
+      summary({ id: 'b', status: 'idle', runningTasks: 0 }),
+      summary({ id: 'c', status: 'idle' }),
+      summary({ id: 'd', status: 'working' })
+    ]
+    expect(busySessions(list).map((s) => s.id)).toEqual(['a', 'd'])
+  })
+  it('shouldPreventQuit is true for an idle session with running tasks', () => {
+    expect(shouldPreventQuit([summary({ status: 'idle', runningTasks: 2 })])).toBe(true)
+  })
+  it('only idle counts: an error session with running tasks does not', () => {
+    expect(shouldPreventQuit([summary({ status: 'error', runningTasks: 2 })])).toBe(false)
+  })
+})
+
 describe('QuitGuard', () => {
   function setup(sessions: SessionSummary[]) {
     const calls: string[] = []

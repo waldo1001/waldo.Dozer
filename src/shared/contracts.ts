@@ -244,6 +244,8 @@ export interface SessionSummary {
   trashedAt?: IsoDate
   /** Slice 97 (P2, P10): input plus output tokens of the session, cache excluded; null or absent when never reported. */
   tokens?: number | null
+  /** Slice 98: tasks of this session in state 'running' (every type). In memory only; absent = 0. Claude sessions only. */
+  runningTasks?: number
 }
 
 // ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------

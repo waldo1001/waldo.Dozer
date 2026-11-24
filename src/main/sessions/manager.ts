@@ -338,6 +338,17 @@ const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
+/**
+ * Slice 98 (B2.3): a frame that starts the SDK's own follow-up turn: top-level assistant output. A `system`, `user`, `result` frame or any
+ * frame with a `parent_tool_use_id` (a subagent's own output) does not.
+ */
+function isFollowUpFrame(message: unknown): boolean {
+  const m = message as { type?: unknown; parent_tool_use_id?: unknown } | null
+  if (typeof m !== 'object' || m === null) return false
+  if (m.type !== 'assistant' && m.type !== 'stream_event') return false
+  return m.parent_tool_use_id === null || m.parent_tool_use_id === undefined
+}
+
 function assertOffered(mode: PermissionMode): void {
   if (!(PERMISSION_MODES as readonly string[]).includes(mode)) throw new Error(`Unknown permission mode ${mode}`)
   // docs/SDK-FACTS.md: Claunes never offers bypassPermissions.
@@ -1993,8 +2004,16 @@ export class SessionManager {
     if (pushed.type === 'system' && pushed.subtype === 'commands_changed' && Array.isArray(pushed.commands)) {
       this.setCommandRows(live.summary, toCommandRows(pushed.commands as Parameters<typeof toCommandRows>[0]))
     }
+    // Slice 98 (B2): the SDK runs a turn of its own when a background task ends; its first top-level assistant output starts it here.
+    if (isFollowUpFrame(message) && live.summary.status === 'idle' && live.run !== null && live.staleResults === 0) {
+      this.apply(live, 'turn_started')
+      this.publish(live)
+    }
     // Slice 17c: `translate` drops every `system` subtype but `init` and `compact_boundary`, so the task frames have their own reader.
-    if (live.tasks.apply(message)) this.scheduleTasks(live)
+    if (live.tasks.apply(message)) {
+      this.scheduleTasks(live)
+      this.syncRunningTasks(live)
+    }
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
       else this.append(live, event)
@@ -2179,7 +2198,7 @@ export class SessionManager {
       summary,
       accountLabel: label,
       pending: live ? this.broker.pending(id) : [],
-      runningSubagents: provider !== 'claude' || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running' && t.subagentType !== null).length,
+      runningSubagents: provider !== 'claude' || !live ? 0 : live.tasks.list().filter((t) => t.state === 'running').length,
       continuedAs: this.deps.repository.list().find((s) => s.continuedFromId === id)?.id ?? null,
       provider
     }
@@ -2363,6 +2382,15 @@ export class SessionManager {
   private endTasks(live: LiveSession): void {
     live.tasks.endAll()
     this.scheduleTasks(live)
+    this.syncRunningTasks(live)
+  }
+
+  /** Slice 98 (B1): the number of running tasks of every type goes on the summary (in memory); published only when it changed. */
+  private syncRunningTasks(live: LiveSession): void {
+    const n = live.tasks.list().filter((t) => t.state === 'running').length
+    if (n === (live.summary.runningTasks ?? 0)) return
+    live.summary.runningTasks = n
+    this.publish(live)
   }
 
   /** `session:tasks` at most every 500 ms per session: the first change goes out at once, changes during the window go out once when it ends. */

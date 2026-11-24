@@ -797,3 +797,16 @@ Probed 2026-11-20 by `tests/terminalShellInit.real.test.ts` (real `/bin/zsh` 5.9
 - P-2 (observed): a multi-line block through `runBytes(text, entry.output.bracketedPaste)` gives one end pair in zsh (bracketed paste on) and one pair PER LINE in macOS `/bin/bash` 3.2 (no bracketed paste, so the lines are typed joined with `\r`). Counts after one Run, zsh / bash: `echo one\necho two` 1 / 2; three `echo` lines 1 / 3; `echo a`, blank line, `echo b` 1 / 3; a `for ... do ... done` over three lines 1 / 1 (one command, one prompt).
   Consequence: B2.4 ("one Run = one end pair") does not hold for bash with a multi-line block of several commands; the capture would end at the first line's prompt with that line's exit code and a partial output.
   Decided (decision 1113, waldo 2026-11-20): keep the one-pair rule. One Run ends at the first status+prompt pair; in a shell without bracketed paste (macOS bash 3.2) a multi-line block of several commands gives the first line's draft; zsh and single-line Runs are exact.
+
+## P-A slice 98: the SDK's follow-up turn after a background task (PENDING, probe not yet run)
+
+Slice 98a (B2) builds on an inference (Caveat 1 above): when a background subagent ends while the session is idle, the SDK runs a turn of its own, starting with
+top-level `assistant` or `stream_event` frames and ending with a `result`. `isFollowUpFrame` in `src/main/sessions/manager.ts` implements exactly that.
+`scripts/probe-followup-turn.ts` answers it (spec B5, manual step M1, waldo only, from a normal Terminal, scratch config dir of a `Test-*` account).
+Output of the run, to be pasted here by the coder before 98a lands:
+
+- (a) first top-level `assistant`/`stream_event` after the first `result`: _pending_
+- (b) such a frame between the first `result` and the subagent's `task_notification`: _pending_
+- (c) a second `result` follows: _pending_
+
+Stop condition (spec B5.5): (a) missing, (b) yes, or (c) no means B2 is wrong; do not land, the rule goes back to waldo.

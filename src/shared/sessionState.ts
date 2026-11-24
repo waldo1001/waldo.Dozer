@@ -13,6 +13,8 @@ export type SessionEvent =
   | 'mark_done'
   /** Slice 88b: a closed scheduled run goes back to idle. */
   | 'reopen'
+  /** Slice 98: the SDK's own follow-up turn (after a background task ended) starts while the session is idle. */
+  | 'turn_started'
 
 export class InvalidTransition extends Error {
   constructor(
@@ -35,7 +37,8 @@ const TABLE: Record<SessionEvent, Partial<Record<SessionStatus, SessionStatus>>>
   interrupt: { working: 'idle', waiting: 'idle' },
   app_quit: { working: 'interrupted', waiting: 'interrupted', idle: 'idle', error: 'error', interrupted: 'interrupted', done: 'done' },
   mark_done: { idle: 'done', error: 'done', interrupted: 'done' },
-  reopen: { done: 'idle' }
+  reopen: { done: 'idle' },
+  turn_started: { idle: 'working' }
 }
 
 /** Pure. Throws InvalidTransition for combinations the UI must prevent (e.g. Done while working). */
