@@ -1587,3 +1587,5 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1169 | Switch text (slice 100, P8) | Label "Start nested sessions without asking" with the warning hint of spec 100 B8. | The trade-off is explained where it is turned on. | waldo, 2026-11-24 |
 | 1170 | Placement (slice 100, P9) | Its own card "Nested sessions" right after Usage, on every provider. | Easy to find, apart from login and folder. | waldo, 2026-11-24 |
 | 1171 | Cut (slice 100, P10) | 100a main, then 100b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
+| 1172 | List overlay (slice 101, P1) | `SessionManager.list()` copies only the open session's in-memory `runningTasks` onto its stored row; no other live field. | The Spaces sidebar and the Quit dialog read `list()`, not the event payload; smallest change for the other callers. | waldo, 2026-11-24 |
+| 1173 | Parallel (slice 101, P2) | Slice 101 may run beside 100b (no shared file). | The fix should not wait on an unrelated renderer part. | waldo, 2026-11-24 |
