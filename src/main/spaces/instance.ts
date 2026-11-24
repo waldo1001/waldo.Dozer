@@ -8,6 +8,7 @@ import { getProfileStore } from '../profiles/instance'
 import { moveToTrash } from '../profiles/trash'
 import { scheduleRuntime } from '../schedules/instance'
 import { chatFolder } from '../sessions/chat'
+import { sessionManager } from '../sessions/singleton'
 import { spaceBranch } from './branch'
 import { createDeleteSpace, type DeleteSpace } from './deleteSpace'
 import { trashRefusal } from './deleteGuard'
@@ -20,7 +21,9 @@ let instance: SpacesService | undefined
 export function spacesService(): SpacesService {
   const tempRoots = defaultTempRoots(tmpdir(), homedir())
   instance ??= createSpacesService({
-    sessions: sessionsRepo,
+    // Slice 101 hotfix: the manager, not `sessionsRepo`. Only `SessionManager.list()` puts the live `runningTasks` on a stored row, so
+    // reading the repository showed an idle session with a running subagent as ⚪ in the sidebar. Lazy, so module load order does not matter.
+    sessions: { list: () => sessionManager().list() },
     projects: projectsRepo,
     profiles: () => getProfileStore().list(),
     readBranch: spaceBranch,
