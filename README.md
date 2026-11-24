@@ -648,6 +648,8 @@ Running tasks keep a session green, main process (slice 98a, decisions 1149-1160
 
 Running tasks keep a session green, renderer (slice 98b): an `idle` session with running tasks now shows 🟢 in every row, tab, Needs me entry, the quick switcher and the session header (ahead of 🔵 for an unread turn; `error` stays 🔴 and `waiting` 🟠), and its tooltip reads `idle · 1 task running` or `idle (unread) · 2 tasks running`. The Quit dialog says `Quitting interrupts these sessions and stops their running tasks. They resume when you send a message.` and adds ` · N task(s) running` to an idle row. Try it in the installed build: ask a session to start a background subagent and end its turn, the row turns 🟢; when the subagent ends, the follow-up turn shows 🟢 working, then 🔵 and a Finished notification.
 
+Running tasks in the session list (slice 101, bug fix for 98, decisions 1172-1173): `SessionManager.list()` now carries the open session's in-memory `runningTasks` on its row (a copy, nothing is written, a session that is not open is unchanged), so the Spaces sidebar, which re-reads `sessions.spaces()` built from `list()`, shows 🟢 with `idle · N task(s) running`, and the Quit dialog lists an idle session with running tasks. To try: start a session that runs a background subagent and ends its turn; its row in the Spaces sidebar is 🟢.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
