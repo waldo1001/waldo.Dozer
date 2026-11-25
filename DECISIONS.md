@@ -1694,3 +1694,19 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1256 | Chats pill and the + icon (slice 110, P2) | The pill sits 4 px left of the New chat (+) icon; the + stays at the edge. | The + keeps its place, in line with the Spaces header icon. | waldo, 2026-11-25 |
 | 1257 | Scheduled pill column (slice 110, P3) | An empty 22 px slot (`.section-icon-slot`) where Chats has the +, so both pills form one column. | Pills line up. | waldo, 2026-11-25 |
 | 1258 | Header fold area (slice 110, P4) | The fold button stretches up to the icon (`.section-toggle.stretch`) and holds the pill; a click on label, gap or pill folds. Spaces keeps its fold area. | Bigger click target, the pill is part of the header. | waldo, 2026-11-25 |
+
+## Permissions that last (waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1259 | Lasting grant scope (slice 111, P1; revises 21 and 320) | "Always allow" on a Claude card for an `mcp__` tool lasts per account: every session and chat on it, across restarts. | Connectors belong to the account; matches the per-account nested switch. | waldo, 2026-11-25 |
+| 1260 | Session fix (slice 111, P2) | For `mcp__` tools Claunes keeps its own in-memory session grant by exact tool name; other tools keep the SDK path and show "Allow for this session" only when the SDK offers a `session` rule. | The SDK's MCP suggestions are not `session`, so the button did nothing. | waldo, 2026-11-25 |
+| 1261 | Grant granularity (slice 111, P3) | One exact tool name per grant; no whole connector, no input patterns. | Smallest blast radius. | waldo, 2026-11-25 |
+| 1262 | Waiting cards (slice 111, P4) | "Allow for this session" or "Always allow" on one card resolves every other waiting card of that session for the same tool. | One click for parallel calls. | waldo, 2026-11-25 |
+| 1263 | Grant storage (slice 111, P5) | Field `alwaysAllowedTools` on the account in `profiles.json`; never in a config dir. | Same path as `nestWithoutAsking`; decisions 62, 63, 69. | waldo, 2026-11-25 |
+| 1264 | Granted call visibility (slice 111, P6) | A call allowed by a grant shows only its normal tool card. | A line per call is noise. | waldo, 2026-11-25 |
+| 1265 | Account card rows (slice 111, P7) | Friendly name with the raw name muted below, sorted by raw name A-Z. | Readable and exact. | waldo, 2026-11-25 |
+| 1266 | Providers (slice 111, P8) | Claude sessions and chats only; Codex and Copilot unchanged. | Their requests differ; a later slice can follow. | waldo, 2026-11-25 |
+| 1267 | Session grant lifetime (slice 111, P9) | Until Claunes quits, in memory; survives a stop and restart of the session. | Same as decision 1164. | waldo, 2026-11-25 |
+| 1268 | Texts (slice 111, P10) | Button `Always allow on <account>`, resolved `Always allowed on <account>`, card `Always allowed tools` with the hint and empty text of the spec (B12). | Says where it lasts. | waldo, 2026-11-25 |
+| 1269 | Remove and cut (slice 111, P11) | Remove is instant, no confirmation; one part. | Undo is one click on the next card. | waldo, 2026-11-25 |
