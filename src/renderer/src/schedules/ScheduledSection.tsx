@@ -5,7 +5,7 @@ import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import type { SessionSummary } from '../../../shared/contracts'
-import { scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
+import { openRunCount, scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
 import { useSchedules } from './useSchedules'
 import './schedules.css'
 
@@ -33,7 +33,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
   return (
     <nav className="sp-section sch-section" aria-label="Scheduled">
       <div className="section-head">
-        <SectionToggle id="scheduled" label="Scheduled" />
+        <SectionToggle id="scheduled" label="Scheduled" count={openRunCount(entries)} />
       </div>
       {collapsedSections.has('scheduled') ? null : (
         <div id="section-scheduled">

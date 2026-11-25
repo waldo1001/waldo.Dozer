@@ -41,7 +41,7 @@ export function ChatsSection(): React.JSX.Element {
   return (
     <nav className="sp-section chats-section" aria-label="Chats">
       <div className="section-head">
-        <SectionToggle id="chats" label="Chats" />
+        <SectionToggle id="chats" label="Chats" count={live.length} />
         <button className="icon-button" onClick={() => openNewChat()} title="New chat (⌘⇧N)" aria-label="New chat">
           <ActionIcon kind="chat" />
         </button>

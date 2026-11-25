@@ -34,6 +34,11 @@ export function scheduledOf(schedules: readonly ScheduleView[], summaries: reado
   return entries.sort(byName)
 }
 
+/** Slice 107 (B4): the open runs shown in the Scheduled section, for its header count. */
+export function openRunCount(entries: readonly ScheduledEntry[]): number {
+  return entries.reduce((sum, entry) => sum + entry.openRuns.length, 0)
+}
+
 /** B9.5: the label of a row in the last-runs list. */
 export function runLabel(row: ScheduleRunRow): string {
   let label: string

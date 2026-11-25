@@ -22,7 +22,7 @@ export function ProfileIcon({ profile, size = 22 }: { profile: Pick<Profile, 'co
 }
 
 /** The caret button of a section header; the "+" of the header stays a sibling, never inside it. */
-export function SectionToggle({ id, label }: { id: SidebarSectionId; label: string }): React.JSX.Element {
+export function SectionToggle({ id, label, count }: { id: SidebarSectionId; label: string; count?: number }): React.JSX.Element {
   const { collapsedSections, toggleSection } = useShell()
   const collapsed = collapsedSections.has(id)
   return (
@@ -31,6 +31,11 @@ export function SectionToggle({ id, label }: { id: SidebarSectionId; label: stri
         {collapsed ? '▸' : '▾'}
       </span>
       {label}
+      {count !== undefined && Number.isFinite(count) && count > 0 && (
+        <span className="section-count" title={`${count} open`} aria-label={`${count} open`}>
+          {count}
+        </span>
+      )}
     </button>
   )
 }
