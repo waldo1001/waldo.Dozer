@@ -22,6 +22,8 @@ for mode in nowait wait; do
     done
     if kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null
+      sleep 1
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
       wait "$pid" 2>/dev/null
       code=hang
     else
