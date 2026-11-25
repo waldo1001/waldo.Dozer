@@ -39,3 +39,14 @@
   justify-content: center;
   padding: 4px 6px;
 }
+
+/* Slice 108: the rings of one account inside its Settings row. */
+.account-row-usage {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 280px;
+}
