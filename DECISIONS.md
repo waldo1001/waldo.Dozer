@@ -1672,3 +1672,13 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1239 | When the count shows (slice 107, P5) | Always, expanded or collapsed; hidden at 0. | One rule, also useful on a folded section. | waldo, 2026-11-25 |
 | 1240 | Count cap (slice 107, P6) | No cap; the exact number. | The header has room. | waldo, 2026-11-25 |
 | 1241 | Count text (slice 107, P7) | `title` and `aria-label` `<n> open` on the number, the same for both sections. | Short, matches "unread or open". | waldo, 2026-11-25 |
+| 1242 | Row form (slice 108, P1; revises 390) | The Settings Accounts card shows usage in every logged-in row as the right panel's rings (`UsageRing`), one per window, between the account text and the status dot. | All accounts' usage on one screen without clicking through them. | waldo, 2026-11-25 |
+| 1243 | Fetch (slice 108, P2) | On open, `usage.fetch(id, 'open')` for every logged-in account at once; figures younger than 60 s are reused (decision 399). | Fastest; main already throttles. | waldo, 2026-11-25 |
+| 1244 | Refresh all (slice 108, P3) | A refresh icon in the Accounts card head, left of `+ Add account`, calls `usage.fetch(id, 'refresh')` for every logged-in account. | One click for a fresh overview. | waldo, 2026-11-25 |
+| 1245 | Profiles (slice 108, P4) | The Profiles card shows no usage. | Two profiles on one account would repeat the same rings. | waldo, 2026-11-25 |
+| 1246 | No figures in a row (slice 108, P5) | Short muted text in the ring area: `Loading…`, `No plan limits`, `Usage unavailable`. | No empty spot that looks like a bug (decision 403). | waldo, 2026-11-25 |
+| 1247 | Row freshness (slice 108, P6) | Tooltip only: each ring's tooltip ends with `Updated 14:32`, plus `Refresh failed.` after a failed refresh. No visible line. | Rows stay compact. | waldo, 2026-11-25 |
+| 1248 | Row ring size (slice 108, P7) | The same 44 px rings as the right panel; rows grow to fit. | One look across the app. | waldo, 2026-11-25 |
+| 1249 | Ring click (slice 108, P8) | The rings sit inside the row button; a click anywhere opens the account screen. | No accidental refreshes. | waldo, 2026-11-25 |
+| 1250 | Refresh icon state (slice 108, P9) | Shown only when the meter is on and at least one account is logged in; tooltip `Refresh usage`; spins and is disabled while any row is loading or refreshing. | No button that does nothing. | waldo, 2026-11-25 |
+| 1251 | Parts (slice 108, P10) | One renderer part; no main or contract change. | Main already fetches for every provider. | waldo, 2026-11-25 |
