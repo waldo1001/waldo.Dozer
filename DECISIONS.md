@@ -1660,7 +1660,6 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1232 | Quit wait logging (slice 106, P6) | Info `waiting for shells before quit` {count} and `shells ended before quit` {ms, killed}. | A slow quit can be traced to the shells. | waldo, 2026-11-25 |
 | 1233 | Shell start during the quit wait (slice 106, P7) | Refused with `The app is quitting.` before spawning. | No pty may be spawned after the wait began. | waldo, 2026-11-25 |
 | 1234 | Cut (slice 106, P8) | One part, main process only. | Small fix; never beside a slice editing `src/main/index.ts` or `src/main/terminal/**`. | waldo, 2026-11-25 |
-11-25 |
 
 ## Open count on the Chats and Scheduled headers (slice 107; waldo, 2026-11-25)
 
