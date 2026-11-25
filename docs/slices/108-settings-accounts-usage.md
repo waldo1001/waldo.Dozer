@@ -3,7 +3,7 @@ slice: 108
 title: Usage in the Settings accounts list
 parts: 108
 depends: 49, 60, 103
-owns.108: src/renderer/src/usage/{AccountRowUsage.tsx,rowUsageRules.ts,useUsageStatuses.ts}, tests/{settingsAccountsUsage,settingsAccountsUsageView}.test.ts
+owns.108: src/renderer/src/usage/AccountRowUsage.tsx, src/renderer/src/usage/rowUsageRules.ts, src/renderer/src/usage/useUsageStatuses.ts, tests/settingsAccountsUsage.test.ts, tests/settingsAccountsUsageView.test.ts
 edits.108: src/renderer/src/shell/SettingsAccountsCards.tsx, src/renderer/src/usage/UsageRing.tsx, src/renderer/src/usage/usage.css
 ---
 
