@@ -1682,3 +1682,6 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1249 | Ring click (slice 108, P8) | The rings sit inside the row button; a click anywhere opens the account screen. | No accidental refreshes. | waldo, 2026-11-25 |
 | 1250 | Refresh icon state (slice 108, P9) | Shown only when the meter is on and at least one account is logged in; tooltip `Refresh usage`; spins and is disabled while any row is loading or refreshing. | No button that does nothing. | waldo, 2026-11-25 |
 | 1251 | Parts (slice 108, P10) | One renderer part; no main or contract change. | Main already fetches for every provider. | waldo, 2026-11-25 |
+| 1252 | Header count look (slice 109, P1; revises 1236) | The open count on the Chats and Scheduled headers is the amber pill of the Agents row (same colour, background, shape, size). | waldo saw the plain grey number in 0.15.0 and hated it; amber now also means "open". | waldo, 2026-11-25 |
+| 1253 | Header count position (slice 109, P2) | Right after the label, where the grey number was; not pushed to the right edge. | Stays next to what it counts; clear of the header icons. | waldo, 2026-11-25 |
+| 1254 | Parts (slice 109, P3) | One renderer part, through the coder and review cycle. | Small CSS change. | waldo, 2026-11-25 |
