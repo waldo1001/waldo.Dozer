@@ -1647,3 +1647,16 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1224 | Placeholder (slice 105, P18) | Composer placeholder `Message <title>`. | Shows which agent you write to. | waldo, 2026-11-24 |
 | 1225 | Cut (slice 105, P19) | 105a rename, zoom and tags, then 105b the chat panel; may run beside 103a. | Two smaller reviews; the Sidebar edit is one text line. | waldo, 2026-11-24 |
 | 1226 | Running tasks in the brain (hotfix 105; supersedes 1134) | Every neuron that is not Done shows one orbiting satellite per running task from `runningTasks` (all task types, as decision 1150), at most 8 plus `+N`; an idle neuron with tasks pulses as working; the state words get ` · N task(s) running`. No per-subagent neuron or card. | Renderer only, the same count as the sidebar's green. A subagent cannot be hovered on its own. | waldo, 2026-11-25 |
+
+## Quit waits for Terminal shells (slice 106; waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1227 | Quit sequence (slice 106, P1) | One `will-quit` listener (`src/main/quit/sequence.ts`) ends the Terminal shells and waits first, then runs the other quit steps once, in order. | Cancelling `will-quit` in one of several listeners would still close the database, start the update helper and kill logins before the wait. | waldo, 2026-11-25 |
+| 1228 | Shell wait limits at quit (slice 106, P2) | SIGHUP, up to 2 s, SIGKILL the rest, at most 2 s more; worst case 4 s. | Same as Terminal restart; no shell exits during Node teardown (node-pty SIGABRT). | waldo, 2026-11-25 |
+| 1229 | Busy shells at quit (slice 106, P3) | Unchanged: SIGHUP ends them; the quit dialog does not list them (slice 24 P11). | This slice only fixes the crash. | waldo, 2026-11-25 |
+| 1230 | Second quit during the shell wait (slice 106, P4) | Keeps waiting; `app.exit()` and crashes keep the immediate SIGHUP on `process` `exit`. | One wait, never a second race. | waldo, 2026-11-25 |
+| 1231 | Proof of the quit fix (slice 106, P5) | Probe first: 20 quits without the wait vs 20 with it, counting SIGABRT; results in SDK-FACTS. | Unit tests with a fake pty cannot show the abort is gone. | waldo, 2026-11-25 |
+| 1232 | Quit wait logging (slice 106, P6) | Info `waiting for shells before quit` {count} and `shells ended before quit` {ms, killed}. | A slow quit can be traced to the shells. | waldo, 2026-11-25 |
+| 1233 | Shell start during the quit wait (slice 106, P7) | Refused with `The app is quitting.` before spawning. | No pty may be spawned after the wait began. | waldo, 2026-11-25 |
+| 1234 | Cut (slice 106, P8) | One part, main process only. | Small fix; never beside a slice editing `src/main/index.ts` or `src/main/terminal/**`. | waldo, 2026-11-25 |
