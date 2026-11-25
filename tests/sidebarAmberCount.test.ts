@@ -22,9 +22,9 @@ describe('slice 109: amber open count pill', () => {
     }
   })
 
-  it('T4: it stays after the label: no auto margin, no inherited color', () => {
+  it('T4: it sits at the right: auto margin, no inherited color', () => {
     expect(block).not.toBe('')
-    expect(block).not.toContain('margin-left: auto')
+    expect(block).toContain('margin-left: auto')
     expect(block).not.toContain('color: inherit')
   })
 

@@ -26,7 +26,7 @@ export function SectionToggle({ id, label, count }: { id: SidebarSectionId; labe
   const { collapsedSections, toggleSection } = useShell()
   const collapsed = collapsedSections.has(id)
   return (
-    <button className="section-toggle" aria-expanded={!collapsed} aria-controls={`section-${id}`} onClick={() => toggleSection(id)}>
+    <button className={count !== undefined ? 'section-toggle stretch' : 'section-toggle'} aria-expanded={!collapsed} aria-controls={`section-${id}`} onClick={() => toggleSection(id)}>
       <span className="section-caret" aria-hidden>
         {collapsed ? '▸' : '▾'}
       </span>

@@ -181,15 +181,26 @@ select {
 .section-toggle:hover {
   color: var(--text);
 }
+.section-toggle.stretch {
+  flex: 1;
+  min-width: 0;
+}
+/* Slice 110: an empty icon-sized slot, so a header without an icon keeps its count in the same column as Chats */
+.section-icon-slot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
 .section-caret {
   display: inline-block;
   width: 10px;
   font-size: 10px;
 }
-/* Slice 109: the open count after a section label, as the amber pill of the Agents row (brain.css .brain-pill), kept next to the label */
+/* Slices 109, 110: the open count of a section, as the amber pill of the Agents row (brain.css .brain-pill), at the right of the header */
 .section-count {
   flex: none;
-  margin-left: 2px;
+  margin-left: auto;
+  margin-right: 4px;
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;

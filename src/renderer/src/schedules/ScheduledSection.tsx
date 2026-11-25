@@ -34,6 +34,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
     <nav className="sp-section sch-section" aria-label="Scheduled">
       <div className="section-head">
         <SectionToggle id="scheduled" label="Scheduled" count={openRunCount(entries)} />
+        <span className="section-icon-slot" aria-hidden="true" />
       </div>
       {collapsedSections.has('scheduled') ? null : (
         <div id="section-scheduled">
