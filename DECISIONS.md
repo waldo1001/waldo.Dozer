@@ -1685,3 +1685,12 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1252 | Header count look (slice 109, P1; revises 1236) | The open count on the Chats and Scheduled headers is the amber pill of the Agents row (same colour, background, shape, size). | waldo saw the plain grey number in 0.15.0 and hated it; amber now also means "open". | waldo, 2026-11-25 |
 | 1253 | Header count position (slice 109, P2) | Right after the label, where the grey number was; not pushed to the right edge. | Stays next to what it counts; clear of the header icons. | waldo, 2026-11-25 |
 | 1254 | Parts (slice 109, P3) | One renderer part, through the coder and review cycle. | Small CSS change. | waldo, 2026-11-25 |
+
+## Header count pills at the right edge (slice 110; waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1255 | Header count direction (slice 110, P1; revises 1253) | The Chats and Scheduled count pills move to the right of the header, like the Agents and Settings pills; the footer stays. | Right after the label was not consistent with the footer pills. | waldo, 2026-11-25 |
+| 1256 | Chats pill and the + icon (slice 110, P2) | The pill sits 4 px left of the New chat (+) icon; the + stays at the edge. | The + keeps its place, in line with the Spaces header icon. | waldo, 2026-11-25 |
+| 1257 | Scheduled pill column (slice 110, P3) | An empty 22 px slot (`.section-icon-slot`) where Chats has the +, so both pills form one column. | Pills line up. | waldo, 2026-11-25 |
+| 1258 | Header fold area (slice 110, P4) | The fold button stretches up to the icon (`.section-toggle.stretch`) and holds the pill; a click on label, gap or pill folds. Spaces keeps its fold area. | Bigger click target, the pill is part of the header. | waldo, 2026-11-25 |
