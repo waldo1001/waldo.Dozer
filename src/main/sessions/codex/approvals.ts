@@ -14,6 +14,7 @@ export type CodexDecision = 'accept' | 'acceptForSession' | 'decline' | 'cancel'
 export function codexDecision(answer: PermissionAnswer): CodexDecision {
   switch (answer.kind) {
     case 'allow_once':
+    case 'allow_always': // slice 111 (B9): never sent (the manager refuses it for Codex); treated like allow once
       return 'accept'
     case 'allow_session':
       return 'acceptForSession'
@@ -26,7 +27,7 @@ export function codexDecision(answer: PermissionAnswer): CodexDecision {
 
 /** Slice 73a, B4.2 (P1): the answer of an MCP call card, back to Codex (CODEX-FACTS X-1). Allow once accepts, Stop cancels, anything else declines; never a session grant. */
 export function elicitationAnswer(answer: PermissionAnswer): { action: 'accept' | 'decline' | 'cancel'; content: Record<string, never> | null; _meta: null } {
-  if (answer.kind === 'allow_once') return { action: 'accept', content: {}, _meta: null }
+  if (answer.kind === 'allow_once' || answer.kind === 'allow_always') return { action: 'accept', content: {}, _meta: null }
   if (answer.kind === 'stop') return { action: 'cancel', content: null, _meta: null }
   return { action: 'decline', content: null, _meta: null }
 }

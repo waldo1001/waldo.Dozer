@@ -391,12 +391,12 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   async function* scriptTurn(text: string, signal: AbortSignal, blocks: string[] = []): AsyncGenerator<SDKMessage> {
     const lower = text.toLowerCase()
     const canUseTool = options.canUseTool
-    const ask = async (toolName: string, input: Record<string, unknown>, toolUseID: string): Promise<PermissionResult | null> =>
+    const ask = async (toolName: string, input: Record<string, unknown>, toolUseID: string, destination: 'session' | 'localSettings' = 'session'): Promise<PermissionResult | null> =>
       canUseTool
         ? canUseTool(toolName, input, {
             signal,
             toolUseID,
-            suggestions: [{ type: 'addRules', rules: [{ toolName }], behavior: 'allow', destination: 'session' }]
+            suggestions: [{ type: 'addRules', rules: [{ toolName }], behavior: 'allow', destination }]
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
@@ -515,6 +515,24 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       } else {
         yield toolResult(sessionId, toolUseId, decision?.behavior === 'deny' ? decision.message : 'The plan was not approved.', true)
         yield* streamed('Understood, I will keep planning.', signal)
+      }
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 111 (B13): a connector tool whose only suggestion is `localSettings`, the shape that hid the "Allow for this session" bug.
+    if (lower.includes('connector')) {
+      yield* streamed('I will search the fake docs connector.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = { query: 'claunes' }
+      yield assistantToolUse(sessionId, toolUseId, 'mcp__fake_docs__search', input, model)
+      const decision = await ask('mcp__fake_docs__search', input, toolUseId, 'localSettings')
+      if (signal.aborted) return yield* interrupted()
+      if (decision?.behavior === 'allow') {
+        yield toolResult(sessionId, toolUseId, '3 fake results')
+        yield* streamed('Found 3 results (fake).', signal)
+      } else {
+        yield toolResult(sessionId, toolUseId, 'The user declined this tool call.', true)
+        yield* streamed('Understood, I did not run it.', signal)
       }
       yield resultSuccess(sessionId)
       return

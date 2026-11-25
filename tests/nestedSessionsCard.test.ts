@@ -23,7 +23,7 @@ function inputs(node: ReactNode, out: ReactElement<InputProps>[] = []): ReactEle
 
 describe('accountCards (B8)', () => {
   it('nesting follows usage on a Claude, a Codex and a Copilot account', () => {
-    expect(accountCards(claude)).toEqual(['login', 'usage', 'nesting', 'folder', 'extensions', 'profiles', 'delete'])
+    expect(accountCards(claude)).toEqual(['login', 'usage', 'nesting', 'always', 'folder', 'extensions', 'profiles', 'delete'])
     expect(accountCards(codex)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
     expect(accountCards(copilot)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
   })

@@ -35,7 +35,7 @@ describe('B6 the start card buttons', () => {
   it('the Claude card shows Allow for this session with offersSession, without suggestions', () => {
     const html = (req: PermissionRequest): string => renderToStaticMarkup(createElement(PermissionCard, { request: req, answer: null, active: true, readOnly: false, onAnswer: () => undefined }))
     expect(html(claude({ offersSession: true, hasSuggestions: false }))).toContain('>Allow for this session</button>')
-    expect(html(claude({ hasSuggestions: true }))).toContain('>Allow for this session</button>')
+    expect(html(claude({ hasSuggestions: true }))).not.toContain('Allow for this session') // slice 111 (P2): SDK suggestions alone no longer show it
     expect(html(claude({ hasSuggestions: false }))).not.toContain('Allow for this session')
     expect(html(claude({ offersSession: false, hasSuggestions: false }))).not.toContain('Allow for this session')
   })

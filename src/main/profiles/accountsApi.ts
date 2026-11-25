@@ -54,6 +54,10 @@ export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts']
     },
     update: async (id, changes) => store.updateAccount(parseId(id), { label: parseLabel(changes) }),
     setNestWithoutAsking: async (id, on) => store.updateAccount(parseId(id), { nestWithoutAsking: parseBoolean(on) }),
+    removeAlwaysAllowedTool: async (id, toolName) => {
+      if (typeof toolName !== 'string') throw new ProfileError('Invalid tool name')
+      return store.removeAlwaysAllowedTool(parseId(id), toolName)
+    },
     delete: async (id) => deleteAccount(parseId(id), { store, isBusy: deps.isBusy, trash: deps.trash, env: deps.env }),
     status: async (id) => deps.auth().status(parseId(id)),
     login: async (id) => deps.auth().login(parseId(id)),

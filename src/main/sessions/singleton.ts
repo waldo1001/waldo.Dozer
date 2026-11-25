@@ -99,6 +99,8 @@ export function sessionManager(): SessionManager {
       sdk: { start: (params) => currentSdk().start(params) },
       getProfile,
       getAccount,
+      // Slice 111 (B11): a lasting grant of a connector tool, stored in profiles.json only; a store error throws through to the card.
+      addAlwaysAllowedTool: (accountId, tool) => void getProfileStore().addAlwaysAllowedTool(accountId, tool),
       readMcpServerConfigs,
       // Slice 19b (decision 113): the servers added to the account of the session.
       readAccountMcpServers: (accountId) => readAccountServerConfigs(paths.accountMcpFile(accountId)),

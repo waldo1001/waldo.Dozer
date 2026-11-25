@@ -19,6 +19,7 @@ import {
 import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { isGrantableTool } from '../sessions/toolGrants'
 import { applyLinks, inspectPath, planLinks } from './links'
 import { migrateV1, type StoredProfile, type V1Document, type V2Document } from './migrateV1'
 
@@ -368,10 +369,43 @@ export class ProfileStore {
     }
   }
 
+  /** Slice 111 (B10): adds a connector tool to the account's always allowed list (idempotent, sorted A-Z by raw name). */
+  addAlwaysAllowedTool(id: AccountId, toolName: string): Account {
+    const account = this.data.accounts.find((a) => a.id === id && a.deletedAt === null)
+    if (!account) throw new ProfileError('This account no longer exists.')
+    const current = account.alwaysAllowedTools ?? []
+    if (current.includes(toolName)) return this.getAccount(id)!
+    return this.setAlwaysAllowedTools(id, [...current, toolName].sort((a, b) => a.localeCompare(b)))
+  }
+
+  /** Slice 111 (B10): removes a tool from the list; an absent name is a no-op. An empty list is stored as the field removed. */
+  removeAlwaysAllowedTool(id: AccountId, toolName: string): Account {
+    const account = this.data.accounts.find((a) => a.id === id && a.deletedAt === null)
+    if (!account) throw new ProfileError('This account no longer exists.')
+    const current = account.alwaysAllowedTools ?? []
+    if (!current.includes(toolName)) return this.getAccount(id)!
+    return this.setAlwaysAllowedTools(id, current.filter((t) => t !== toolName))
+  }
+
+  private setAlwaysAllowedTools(id: AccountId, tools: string[]): Account {
+    const index = this.data.accounts.findIndex((a) => a.id === id && a.deletedAt === null)
+    const previous = this.data.accounts[index]!
+    const next: Account = { ...previous }
+    if (tools.length > 0) next.alwaysAllowedTools = tools
+    else delete next.alwaysAllowedTools
+    this.validateAccount(next)
+    this.data.accounts[index] = next
+    this.persist(() => (this.data.accounts[index] = previous))
+    return this.getAccount(id)!
+  }
+
   private validateAccount(account: Account): void {
     if (account.provider !== undefined && !(ACCOUNT_PROVIDERS as readonly string[]).includes(account.provider)) throw new ProfileError('Unknown account type.')
     const label = account.label
     if (label.length < 1 || label.length > NAME_MAX) throw new ProfileError(`An account label needs 1 to ${NAME_MAX} characters.`)
+    const tools = account.alwaysAllowedTools ?? []
+    if (tools.length > 500) throw new ProfileError('An account can always allow at most 500 tools.')
+    if (tools.some((tool) => !isGrantableTool(tool))) throw new ProfileError('Only connector tools (mcp__...) can be always allowed.')
     const others = this.data.accounts.filter((a) => a.deletedAt === null && a.id !== account.id)
     if (others.some((a) => a.label.toLowerCase() === label.toLowerCase())) throw new ProfileError(`An account called "${label}" already exists.`)
   }

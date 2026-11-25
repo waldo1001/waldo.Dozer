@@ -117,6 +117,8 @@ export function copilotAnsweredLabel(answer: PermissionAnswer, request?: Pick<Pe
       return 'Allowed once'
     case 'allow_session':
       return 'Allowed for the session'
+    case 'allow_always':
+      return 'Always allowed' // slice 111 (B9): never sent to a Codex or Copilot session
     case 'deny':
       return 'Denied'
     case 'stop':

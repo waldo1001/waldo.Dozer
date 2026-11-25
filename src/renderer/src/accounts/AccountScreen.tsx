@@ -10,6 +10,7 @@ import { blankProfileValues } from '../profiles/validation'
 import { AccountCard } from './AccountCard'
 import { RenameAccountSheet } from './AccountSheets'
 import { ExtensionsCard } from './ExtensionsCard'
+import { AlwaysAllowedCard } from './AlwaysAllowedCard'
 import { NestedSessionsCard } from './NestedSessionsCard'
 import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
@@ -250,6 +251,8 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
             return <UsageCard key={kind} account={account} />
           case 'nesting':
             return <NestedSessionsCard key={kind} account={account} set={(id, on) => api.accounts.setNestWithoutAsking(id, on)} refresh={refresh} />
+          case 'always':
+            return <AlwaysAllowedCard key={kind} account={account} remove={(id, tool) => api.accounts.removeAlwaysAllowedTool(id, tool)} refresh={refresh} />
           case 'folder':
             return <FolderCard key={kind} account={account} />
           case 'extensions':

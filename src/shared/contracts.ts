@@ -53,6 +53,8 @@ export interface Account {
   provider?: AccountProvider
   /** Slice 100 (B2): start nested sessions of this account's sessions without a card. Absent = off. Stored in profiles.json only. */
   nestWithoutAsking?: boolean
+  /** Slice 111 (B10): mcp__ tool names allowed without a card on every session and chat of this account. Absent = none. */
+  alwaysAllowedTools?: string[]
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
@@ -468,12 +470,16 @@ export interface PermissionRequest {
   offersSession?: boolean
   /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
   autoAllowed?: 'session' | 'account'
+  /** Slice 111 (B4): the card offers "Always allow on <alwaysOn>"; the account label. Claude, mcp__ tools only. */
+  alwaysOn?: string
 }
 
 export type PermissionAnswer =
   | { kind: 'allow_once' }
   /** Decision 21: applies the SDK's suggested rules with destination "session" only. */
   | { kind: 'allow_session' }
+  /** Slice 111: lasting grant of this mcp__ tool on the session's account (stored in profiles.json, never in a config dir). */
+  | { kind: 'allow_always' }
   /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
   | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
@@ -714,6 +720,8 @@ export interface ClaunesApi {
     update(id: AccountId, changes: Partial<NewAccount>): Promise<Account>
     /** Slice 100 (B2): turns the account switch "Start nested sessions without asking" on or off; returns the account. */
     setNestWithoutAsking(id: AccountId, on: boolean): Promise<Account>
+    /** Slice 111 (B11): takes a connector tool off the account's always allowed list. Adding happens only through a card answer. */
+    removeAlwaysAllowedTool(id: AccountId, toolName: string): Promise<Account>
     /** Refuses while a session of the account runs or a profile is attached; moves the config dir to the Trash. */
     delete(id: AccountId): Promise<void>
     status(id: AccountId): Promise<AccountStatus>

@@ -11,7 +11,7 @@ interface Props {
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
-function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed'>): string {
+function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed' | 'alwaysOn'>): string {
   // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
   if (request.autoAllowed === 'account') return 'Allowed by the account setting'
   if (request.autoAllowed === 'session') return 'Allowed for this session'
@@ -20,6 +20,8 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
       return 'Allowed once'
     case 'allow_session':
       return 'Allowed for this session'
+    case 'allow_always':
+      return `Always allowed on ${request.alwaysOn || 'this account'}` // slice 111 (B6)
     case 'deny':
       return answer.note ? `Denied: ${answer.note}` : 'Denied'
     case 'answer':
@@ -63,9 +65,14 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         <button type="button" className="btn primary" onClick={() => onAnswer(request.id, { kind: 'allow_once' })}>
           Allow once
         </button>
-        {(request.hasSuggestions || request.offersSession === true) && (
+        {request.offersSession === true && (
           <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
             Allow for this session
+          </button>
+        )}
+        {typeof request.alwaysOn === 'string' && request.alwaysOn !== '' && (
+          <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_always' })}>
+            Always allow on {request.alwaysOn}
           </button>
         )}
         <span className="permission-deny">

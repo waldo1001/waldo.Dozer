@@ -81,6 +81,7 @@ import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
+import { SessionToolGrants, isGrantableTool } from './toolGrants'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
@@ -161,6 +162,8 @@ export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
 export interface SessionManagerDeps {
   sdk: SdkClient
+  /** Slice 111 (B7): stores a lasting grant on the account; throws on a store error. Absent in tests that do not need it: allow_always then throws `Always allow is not available.` */
+  addAlwaysAllowedTool?(accountId: AccountId, toolName: string): void
   getProfile(id: ProfileId): Profile
   /** Decision 62: the account (login and config dir) of a profile or session. `undefined` for an unknown or deleted account. */
   getAccount(id: AccountId): Account | undefined
@@ -739,9 +742,28 @@ export class SessionManager {
     if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
     const hosted = this.isCodexLive(live) || this.isCopilotLive(live)
     if (answer.kind === 'stop' && !hosted) throw new Error('Stop is only an answer for Codex cards.')
+    // Slice 111 (B7): a lasting grant only for a connector tool of a Claude session whose card offered it; refused before anything is resolved.
+    const grantable = !hosted && isGrantableTool(request.toolName)
+    if (answer.kind === 'allow_always') {
+      if (!grantable || !request.alwaysOn) throw new Error('Always allow is only offered for connector tools.')
+      const add = this.deps.addAlwaysAllowedTool
+      if (!add) throw new Error('Always allow is not available.')
+      const accountId = live.summary.accountId
+      if (!accountId) throw new Error('Always allow is not available.')
+      add.call(this.deps, accountId, request.toolName) // a store error rethrows here: nothing is resolved, the card stays open
+    }
     if (hosted || request.toolName === NEST_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
+    if (grantable && answer.kind === 'allow_session') this.toolGrants.add(id, request.toolName)
     this.broker.answer(requestId, answer)
     this.append(live, { type: 'permission_resolved', requestId, answer })
+    // Slice 111 (B7, P4): the other waiting cards of this tool in this session get the same answer, oldest first.
+    if (grantable && (answer.kind === 'allow_session' || answer.kind === 'allow_always')) {
+      for (const other of this.broker.pending(id)) {
+        if (other.toolName !== request.toolName) continue
+        this.broker.answer(other.id, answer)
+        this.append(live, { type: 'permission_resolved', requestId: other.id, answer })
+      }
+    }
     this.afterRequestsChanged(live)
   }
 
@@ -1913,10 +1935,15 @@ export class SessionManager {
       ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
       ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
-      canUseTool: (toolName, input, canUseOptions) =>
-        links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))
-          ? Promise.resolve({ behavior: 'allow', updatedInput: input })
-          : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
+      canUseTool: (toolName, input, canUseOptions) => {
+        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 111 (B3, B4): a connector tool granted for this session or on this account asks nothing; no card, no event, no notice (P6).
+        if (isGrantableTool(toolName)) {
+          if (this.toolGrants.has(summary.id, toolName) || this.deps.getAccount(summary.accountId ?? account.id)?.alwaysAllowedTools?.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+          return this.broker.ask(summary.id, toolName, input, { ...canUseOptions, alwaysOn: account.label })
+        }
+        return this.broker.ask(summary.id, toolName, input, canUseOptions)
+      }, // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
@@ -2495,6 +2522,9 @@ export class SessionManager {
 
   /** Raw answers of Codex cards, by request id: the broker's own result cannot tell `allow_once` from `allow_session`. */
   private readonly codexAnswers = new Map<string, PermissionAnswer>()
+
+  /** Slice 111 (B2): connector tools granted with "Allow for this session", by session id and exact tool name. In memory only, until Claunes quits. */
+  private readonly toolGrants = new SessionToolGrants()
 
   /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Claunes quits (decisions 21, 1164). */
   private readonly nestGrants = new Set<SessionId>()
