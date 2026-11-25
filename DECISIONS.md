@@ -1425,7 +1425,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
 ## Reveal and VS Code in the space menu (slice 89; waldo, 2026-11-20)
 
-| # | Decision | Chosen | Why | Date |
+| # | Decision | Choice | Why | By |
 |---|---|---|---|---|
 | 1032 | Order (slice 89, P1) | Space menu: `Copy path`, `Reveal in Finder`, `Open in VS Code`, `Default profile ▸`, `Hide space`. | The folder actions together on top, Hide last. | waldo, 2026-11-20 |
 | 1033 | Labels (slice 89, P2) | `Reveal in Finder` and `Open in VS Code`. | Same wording as the Codex picture menu and the diff window. | waldo, 2026-11-20 |
@@ -1438,7 +1438,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
 ## Remove and trash hidden spaces (slice 90; waldo, 2026-11-20)
 
-| # | Decision | Chosen | Why | Date |
+| # | Decision | Choice | Why | By |
 |---|---|---|---|---|
 | 1040 | What delete means (slice 90, P1) | Two actions on a hidden space. Remove forgets the space (`projects.removed_at`) and changes nothing on disk. Trash moves the project folder and its chat history to the macOS Trash. | Cleaning the list and cleaning the disk are different wishes. | waldo, 2026-11-20 |
 | 1041 | Where (slice 90, P2) | Only on the rows under Hidden spaces; the space menu is unchanged. | Hide first, then delete: two steps make an accident unlikely. | waldo, 2026-11-20 |
@@ -1479,7 +1479,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
 ## Icon buttons for hidden spaces and the right panel (slice 93; waldo, 2026-11-20)
 
-| # | Decision | Chosen | Why | Date |
+| # | Decision | Choice | Why | By |
 |---|---|---|---|---|
 | 1076 | Hidden-row icons (slice 93, P1) | Eye for Unhide, plain X for Remove, trash can for Trash; inline SVG in `UiIcon`. Replaces the visible words of 1047, which stay as aria-labels and tooltips. | Picked from a mockup; X is the familiar remove sign. | waldo, 2026-11-20 |
 | 1077 | Hidden-row icon visibility (slice 93, P2) | Always visible, not hover-only. | A disabled action is seen at a glance. | waldo, 2026-11-20 |
@@ -1497,7 +1497,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
 ## Run output to the composer (slice 94; waldo, 2026-11-20)
 
-| # | Decision | Chosen | Why | Date |
+| # | Decision | Choice | Why | By |
 |---|---|---|---|---|
 | 1089 | Run output: what lands (slice 94, P1) | A Run click's command and its captured terminal output become a chat draft; not a pointer note, not a note for the user only. | Claude cannot see the Claunes terminal (decision 100 P9: output only in main memory), so a pointer alone gives it nothing to look at. | waldo, 2026-11-20 |
 | 1090 | Run output: how it reaches the model (slice 94, P2) | Into the session's composer as a draft; waldo presses Send. Never sent automatically. | Output may hold secrets or noise; no surprise turns or token spend. | waldo, 2026-11-20 |
@@ -1660,6 +1660,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1232 | Quit wait logging (slice 106, P6) | Info `waiting for shells before quit` {count} and `shells ended before quit` {ms, killed}. | A slow quit can be traced to the shells. | waldo, 2026-11-25 |
 | 1233 | Shell start during the quit wait (slice 106, P7) | Refused with `The app is quitting.` before spawning. | No pty may be spawned after the wait began. | waldo, 2026-11-25 |
 | 1234 | Cut (slice 106, P8) | One part, main process only. | Small fix; never beside a slice editing `src/main/index.ts` or `src/main/terminal/**`. | waldo, 2026-11-25 |
+11-25 |
 
 ## Open count on the Chats and Scheduled headers (slice 107; waldo, 2026-11-25)
 
