@@ -815,3 +815,11 @@ Answers:
 The B5.5 stop condition is not hit.
 
 Note for running the probe: it resolves its paths with `realpath`, so a login made through `/tmp/...` sits under a different keychain key than `/private/tmp/...`. The first attempt failed with "not logged in" for that reason; log in with the resolved path.
+
+## Quit with live ptys (slice 106; probed 2026-11-25, Electron 45.2.3, node-pty 1.1.0)
+
+Run with `scripts/probe-quit-shells.sh 20` (8 `/bin/zsh -f` shells on node-pty in an unpackaged Electron, `app.quit()` after 500 ms, scratch HOME; the Electron binary is started directly, with `-ApplePersistenceIgnoreState YES` after the script: given first it is taken for the app path, and without it a crash makes macOS ask "reopen windows?" in a modal dialog that holds the next probe run forever).
+
+- Q1 `mode=nowait` (today's `endShellsOnQuit`: SIGHUP at `will-quit`, no wait): `runs=20 sigabrt=10 other=0 clean=10`. Every abort report has the stack of the 0.14.0 crash: `abort` <- `__cxa_throw` <- `Napi::Error::ThrowAsJavaScriptException` <- `Napi::ThreadSafeFunction::CallJS` (pty.node). Reproduced: the SIGABRT is the exit of a shell delivered to JS after Node's teardown began.
+- Q1 `mode=wait` (first `will-quit` cancelled, SIGHUP all, wait for every exit, then `app.quit()` again): `runs=20 sigabrt=0 other=0 clean=20`.
+- Q2 (`wait`): `before-quit=2 will-quit=2 exits=8 ms=3`. After `event.preventDefault()` in `will-quit`, a later `app.quit()` from the windowless main process emits `before-quit` and `will-quit` again, and the app quits.
