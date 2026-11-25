@@ -185,12 +185,6 @@ select {
   flex: 1;
   min-width: 0;
 }
-/* Slice 110: an empty icon-sized slot, so a header without an icon keeps its count in the same column as Chats */
-.section-icon-slot {
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
 .section-caret {
   display: inline-block;
   width: 10px;
@@ -209,6 +203,12 @@ select {
   letter-spacing: 0;
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+/* Slice 110: an empty icon-sized slot, so a header without an icon keeps its count in the same column as Chats */
+.section-icon-slot {
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 .profile-list {
   list-style: none;
