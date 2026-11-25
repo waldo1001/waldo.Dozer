@@ -8,18 +8,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 describe('endShellsOnQuit (T22)', () => {
-  it('calls endAll once for will-quit and exit, and does nothing without a service', () => {
-    const app = new EventEmitter()
+  it('T15: calls endAll once for exit, however often it fires, and does nothing without a service', () => {
     const proc = new EventEmitter()
     const endAll = vi.fn()
-    endShellsOnQuit(app, proc, () => ({ endAll }))
-    app.emit('will-quit')
+    endShellsOnQuit(proc, () => ({ endAll }))
+    proc.emit('exit', 0)
     proc.emit('exit', 0)
     expect(endAll).toHaveBeenCalledTimes(1)
 
-    const app2 = new EventEmitter()
-    endShellsOnQuit(app2, new EventEmitter(), () => null)
-    expect(() => app2.emit('will-quit')).not.toThrow()
+    const proc2 = new EventEmitter()
+    endShellsOnQuit(proc2, () => null)
+    expect(() => proc2.emit('exit', 0)).not.toThrow()
   })
 
   it('endAll sends SIGHUP to each running shell and leaves exited ones alone', async () => {

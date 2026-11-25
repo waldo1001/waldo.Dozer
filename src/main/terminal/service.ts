@@ -40,8 +40,12 @@ export interface TerminalService {
   restart(id: SessionId): Promise<TerminalSnapshot>
   /** B6.2: a summary was published; a Done session ends its shell. */
   onSummary(summary: SessionSummary): void
-  /** B6.3: SIGHUP to every shell, no wait. */
+  /** B6.3: SIGHUP to every shell, no wait (the `process` `exit` path; slice 106: `will-quit` uses `endAllAndWait`). */
   endAll(): void
+  /** Slice 106: shells not exited plus starts in flight. */
+  liveCount(): number
+  /** Slice 106: SIGHUP all, wait up to hupMs, SIGKILL the rest, wait up to killMs; refuses new starts from the first call on. */
+  endAllAndWait(limits?: { hupMs: number; killMs: number }): Promise<{ ended: number; killed: number }>
 }
 
 interface ShellEntry {
@@ -90,6 +94,9 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   const starts = new Map<SessionId, Promise<ShellEntry>>()
   const generations = new Map<SessionId, number>()
   const sizes = new Map<SessionId, { cols: number; rows: number }>()
+  /** Slice 106 (P7): set by `endAllAndWait`; from then on no pty is spawned. */
+  let quitting = false
+  let ending: Promise<{ ended: number; killed: number }> | undefined
 
   // A test copy writes no shell history (the user's real ~/.zsh_history would otherwise collect the smoke's commands).
   writeShellInit(deps.initDir, { noHistory: isTestCopy(deps.base) })
@@ -194,6 +201,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   async function startShell(id: SessionId): Promise<ShellEntry> {
     const { summary, account } = resolveTarget(id)
     const loginShellPath = await deps.loginShellPath()
+    if (quitting) throw new Error('The app is quitting.')
     const shell = pickShell(deps.base['SHELL'])
     const env = buildShellEnv({ base: deps.base, configDir: account.configDir, loginShellPath, initDir: deps.initDir, shellName: shell.name, provider: providerOf(account) })
     const size = sizes.get(id) ?? DEFAULT_SIZE
@@ -302,6 +310,50 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     }, IDLE_POLL_MS)
   }
 
+  async function endAllAndWait(limits: { hupMs: number; killMs: number }): Promise<{ ended: number; killed: number }> {
+    await Promise.allSettled([...starts.values()])
+    const waited: ShellEntry[] = []
+    const waits: Promise<void>[] = []
+    for (const entry of entries.values()) {
+      stopIdleWatch(entry)
+      dropCapture(entry)
+      if (entry.state === 'exited') continue
+      waited.push(entry)
+      waits.push(new Promise<void>((resolve) => entry.exitWaiters.push(resolve)))
+      try {
+        entry.pty.kill('SIGHUP')
+      } catch {
+        // already gone
+      }
+    }
+    if (waited.length === 0) return { ended: 0, killed: 0 }
+    let killed = 0
+    await new Promise<void>((resolve) => {
+      let first: ReturnType<typeof setTimeout> | undefined
+      let second: ReturnType<typeof setTimeout> | undefined
+      const done = (): void => {
+        timer.clear(first)
+        timer.clear(second)
+        resolve()
+      }
+      void Promise.all(waits).then(done)
+      first = timer.set(() => {
+        for (const entry of waited) {
+          if (entry.state === 'exited') continue
+          killed++
+          try {
+            entry.pty.kill('SIGKILL')
+          } catch {
+            // already gone
+          }
+        }
+        // After the SIGKILL the shells are as good as gone: go on at the latest killMs later.
+        second = timer.set(done, limits.killMs)
+      }, limits.hupMs)
+    })
+    return { ended: waited.length, killed }
+  }
+
   return {
     async attach(id) {
       resolveTarget(id)
@@ -391,6 +443,18 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     },
 
     onSummary,
+
+    liveCount() {
+      let count = starts.size
+      for (const entry of entries.values()) if (entry.state !== 'exited') count++
+      return count
+    },
+
+    endAllAndWait(limits = { hupMs: RESTART_WAIT_MS, killMs: RESTART_WAIT_MS }) {
+      quitting = true
+      ending ??= endAllAndWait(limits)
+      return ending
+    },
 
     endAll() {
       for (const entry of entries.values()) {

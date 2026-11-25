@@ -8,6 +8,7 @@ import { themeQuery } from '../shared/customThemes'
 import { windowBackground } from '../shared/themes'
 import { getAuthService, startAuthService } from './ipc/auth'
 import { killLoginsOnQuit } from './auth/quit'
+import { createQuitSequence } from './quit/sequence'
 import { endShellsOnQuit } from './terminal/quit'
 import { runningTerminalService } from './terminal/instance'
 import { createCodexAuth } from './codex/auth'
@@ -107,18 +108,20 @@ function main(): void {
   getDb()
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
   sweepRunFiles('start')
-  app.on('will-quit', () => {
+  // Slice 106: one will-quit listener ends the Terminal shells and waits for them, then runs the quit steps below once, in order.
+  const quit = createQuitSequence({ app, shells: runningTerminalService })
+  quit.steps.on('will-quit', () => {
     stopKeepAwake()
     stopSchedules()
     closeDb()
     sweepRunFiles('quit')
   })
   // Slice 50: with an update ready, a quit that really goes ahead starts the detached helper that swaps the bundle.
-  installUpdateOnQuit(app, process.pid, updateService)
+  installUpdateOnQuit(quit.steps, process.pid, updateService)
   // A running `claude auth login` never outlives the app (auth/quit.ts).
-  killLoginsOnQuit(app, process, getAuthService)
-  // Slice 24a, decision 94: the shells of the Terminal tab are children of the app; quitting ends them.
-  endShellsOnQuit(app, process, runningTerminalService)
+  killLoginsOnQuit(quit.steps, process, getAuthService)
+  // Slice 24a, decision 94: the shells of the Terminal tab are children of the app; `app.exit()` ends them (will-quit: the sequence above).
+  endShellsOnQuit(process, runningTerminalService)
 
   // Decisions 62 and 65: open the store (this migrates a version 1 profiles.json once, decision 66). ~/.claude is only a
   // read-only source now: there is no default profile to adopt and no link to repair.

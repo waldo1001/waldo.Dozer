@@ -355,3 +355,96 @@ describe('a test copy writes no shell history (isTestCopy rule)', () => {
   })
 })
 
+
+describe('endAllAndWait (slice 106, T8-T14)', () => {
+  const addSession = (sessions: SessionSummary[], project: string, id: string): void => {
+    sessions.push(makeSummary({ id, projectPath: project }))
+  }
+
+  it('T8: SIGHUPs every shell and resolves when all have exited, without timers', async () => {
+    const { service, fake, sessions, project } = setup()
+    addSession(sessions, project, 's2')
+    await service.attach('s1')
+    await service.attach('s2')
+    const ended = service.endAllAndWait()
+    await tick()
+    expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
+    expect(fake.ptys[1]!.kills).toEqual(['SIGHUP'])
+    let settled = false
+    void ended.then(() => (settled = true))
+    await tick()
+    expect(settled).toBe(false)
+    fake.ptys[0]!.exit(0)
+    fake.ptys[1]!.exit(0)
+    expect(await ended).toEqual({ ended: 2, killed: 0 })
+  })
+
+  it('T9: a shell that never exits is SIGKILLed after 2000 ms and the wait gives up 2000 ms later', async () => {
+    vi.useFakeTimers()
+    const { service, fake } = setup()
+    await service.attach('s1')
+    const ended = service.endAllAndWait()
+    let result: unknown
+    void ended.then((r) => (result = r))
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fake.ptys[0]!.kills).toEqual(['SIGHUP', 'SIGKILL'])
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(result).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toEqual({ ended: 1, killed: 1 })
+  })
+
+  it('T10: an exited shell gets no signal and is not live', async () => {
+    const { service, fake, sessions, project } = setup()
+    addSession(sessions, project, 's2')
+    await service.attach('s1')
+    await service.attach('s2')
+    fake.ptys[0]!.exit(0)
+    expect(service.liveCount()).toBe(1)
+    const ended = service.endAllAndWait()
+    await tick()
+    expect(fake.ptys[0]!.kills).toEqual([])
+    expect(fake.ptys[1]!.kills).toEqual(['SIGHUP'])
+    fake.ptys[1]!.exit(0)
+    expect(await ended).toEqual({ ended: 1, killed: 0 })
+  })
+
+  it('T11: no shell starts once the quit wait began', async () => {
+    const { service, fake, sessions, project } = setup()
+    addSession(sessions, project, 's3')
+    void service.endAllAndWait()
+    await expect(service.attach('s3')).rejects.toThrow('The app is quitting.')
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('T12: a start in flight counts as live and is refused before the spawn', async () => {
+    let release!: (value: string | undefined) => void
+    const { service, fake } = setup({ loginShellPath: () => new Promise((resolve) => (release = resolve)) })
+    const attached = service.attach('s1').then(
+      () => null,
+      (e: Error) => e
+    )
+    await tick()
+    expect(service.liveCount()).toBe(1)
+    const ended = service.endAllAndWait()
+    release(undefined)
+    expect((await attached)?.message).toBe('The app is quitting.')
+    expect(fake.calls).toHaveLength(0)
+    expect(await ended).toEqual({ ended: 0, killed: 0 })
+  })
+
+  it('T13: a second call while one runs returns the same promise', async () => {
+    const { service } = setup()
+    await service.attach('s1')
+    const first = service.endAllAndWait()
+    expect(service.endAllAndWait()).toBe(first)
+  })
+
+  it('T14: nothing to end resolves at once', async () => {
+    const { service } = setup()
+    expect(service.liveCount()).toBe(0)
+    expect(await service.endAllAndWait()).toEqual({ ended: 0, killed: 0 })
+  })
+})
