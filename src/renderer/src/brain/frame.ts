@@ -52,6 +52,24 @@ export function alphaColor(prefix: string, a: number): string {
   return prefix + v.toFixed(3) + ')'
 }
 
+/** Hotfix 105: at most this many satellites per neuron; the rest is a `+N` beside it. */
+export const SATELLITE_MAX = 8
+
+/**
+ * Hotfix 105: one satellite per running task, evenly round the neuron just outside its rays (`1.55 r`), orbiting slowly.
+ * Offsets from the neuron centre in screen pixels; `more` is the count past `SATELLITE_MAX`.
+ */
+export function satellites(tasks: number, r: number, t: number, ph: number): { dots: Array<{ dx: number; dy: number }>; more: number } {
+  const n = Math.max(0, Math.min(SATELLITE_MAX, Math.floor(tasks)))
+  const orbit = r * 1.9 + 6
+  const dots: Array<{ dx: number; dy: number }> = []
+  for (let k = 0; k < n; k++) {
+    const ang = ph + t * 0.9 + (k * Math.PI * 2) / n
+    dots.push({ dx: Math.cos(ang) * orbit, dy: Math.sin(ang) * orbit })
+  }
+  return { dots, more: Math.max(0, Math.floor(tasks) - n) }
+}
+
 const RT_DARK = { claude: 'rgba(238,136,98,', codex: 'rgba(52,201,166,', copilot: 'rgba(172,142,255,' }
 const RT_LIGHT = { claude: 'rgba(201,84,44,', codex: 'rgba(10,140,114,', copilot: 'rgba(112,80,214,' }
 const GREY = 'rgba(138,147,166,'
@@ -344,6 +362,28 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
       ctx.beginPath()
       ctx.arc(p.x, p.y, r + 2.5, 0, TAU)
       ctx.stroke()
+    }
+    if (n.tasks > 0) {
+      const sat = satellites(n.tasks, r, t, n.ph)
+      const dr = Math.max(2, r * 0.16)
+      for (const d of sat.dots) {
+        ctx.globalCompositeOperation = add
+        blob(p.x + d.dx, p.y + d.dy, dr * 3.2, col, 0.5 * a)
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.fillStyle = A(light ? col : ink, 0.95 * a)
+        ctx.beginPath()
+        ctx.arc(p.x + d.dx, p.y + d.dy, dr, 0, TAU)
+        ctx.fill()
+      }
+      if (sat.more > 0) {
+        ctx.fillStyle = A(ink, 0.8 * a)
+        ctx.font = `600 10px ${view.fontUi}`
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(`+${sat.more}`, p.x + r * 1.9 + 10, p.y + r * 1.9)
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'alphabetic'
+      }
     }
     if (view.hoverId === n.id) {
       ctx.lineWidth = 1.5

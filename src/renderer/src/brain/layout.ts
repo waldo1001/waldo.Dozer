@@ -27,6 +27,8 @@ export interface LNode {
   look: Look
   needsMe: boolean
   unread: boolean
+  /** Hotfix 105: running tasks, drawn as satellites. */
+  tasks: number
   doneAt: number | null
   r: number
   parent: SessionId | null
@@ -139,6 +141,7 @@ function addNode(M: LayoutModel, n: BrainNeuron, i: number): LNode {
     look: n.look,
     needsMe: n.needsMe,
     unread: n.unread,
+    tasks: n.tasks,
     doneAt: n.doneAt,
     r: n.r,
     parent: n.parentId,
@@ -354,6 +357,7 @@ export function syncLayout(M: LayoutModel, model: BrainModelInput, now: number):
     node.look = n.look
     node.needsMe = n.needsMe
     node.unread = n.unread
+    node.tasks = n.tasks
     node.doneAt = n.doneAt
     node.r = n.r
     node.parent = n.parentId

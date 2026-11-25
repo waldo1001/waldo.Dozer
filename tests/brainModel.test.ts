@@ -58,6 +58,22 @@ describe('what draws as what (B6.4)', () => {
     expect(n).toMatchObject({ look: 'waiting', needsMe: true, kind: 'Out of usage', text: limitLabel(limit), stateWords: 'out of usage' })
     expect(n.aria).toBe('Test-s1, Claude, out of usage, Test-a1')
   })
+  it('hotfix 105: an idle session with running tasks pulses as working, keeps idle in its words and needs nobody', () => {
+    const n = one({ status: 'idle', runningTasks: 2 })
+    expect(n).toMatchObject({ look: 'working', needsMe: false, tasks: 2, stateWords: 'idle · 2 tasks running' })
+    expect(n.aria).toBe('Test-s1, Claude, idle · 2 tasks running, Test-a1')
+  })
+  it('hotfix 105: a working or waiting session counts its tasks too; one task is singular', () => {
+    expect(one({ status: 'working', runningTasks: 1 })).toMatchObject({ look: 'working', tasks: 1, stateWords: 'working · 1 task running' })
+    expect(one({ status: 'waiting', waitingKind: 'question', runningTasks: 3 })).toMatchObject({ look: 'waiting', needsMe: true, tasks: 3, stateWords: 'waiting for you · 3 tasks running' })
+  })
+  it('hotfix 105: no running tasks, zero, negative or a Done session give tasks 0 and the plain words', () => {
+    expect(one({ status: 'idle' })).toMatchObject({ look: 'idle', tasks: 0, stateWords: 'idle' })
+    expect(one({ status: 'idle', runningTasks: 0 })).toMatchObject({ look: 'idle', tasks: 0 })
+    expect(one({ status: 'idle', runningTasks: -1 })).toMatchObject({ look: 'idle', tasks: 0 })
+    const m = toBrainModel(input({ summaries: [sess('s1', { status: 'done', runningTasks: 2 })], doneSeenAt: { s1: T0 - 1000 } }))
+    expect(m.neurons[0]).toMatchObject({ look: 'done', tasks: 0, stateWords: 'done' })
+  })
   it('error counts; interrupted does not; idle does not', () => {
     expect(one({ status: 'error' })).toMatchObject({ look: 'error', needsMe: true })
     expect(one({ status: 'interrupted' })).toMatchObject({ look: 'interrupted', needsMe: false })

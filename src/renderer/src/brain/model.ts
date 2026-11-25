@@ -34,6 +34,8 @@ export interface BrainNeuron {
   /** B6.4: it stays lit under "Needs me only". */
   needsMe: boolean
   unread: boolean
+  /** Hotfix 105: running tasks (subagents, shells, monitors, workflows, decision 1150), drawn as satellites; 0 when Done. */
+  tasks: number
   tokens: number | null
   /** Prototype `addNode`: radius from tokens / maxTokens. */
   r: number
@@ -125,13 +127,21 @@ export function needsYouCount(summaries: readonly SessionSummary[]): number {
   return summaries.filter((s) => s.origin === 'claunes' && s.trashedAt === undefined && needsYou(s)).length
 }
 
+/** Hotfix 105: the running tasks of a session that is not Done (the live overlay of slices 98 and 101). */
+function tasksOf(s: SessionSummary): number {
+  const n = s.runningTasks ?? 0
+  return s.status !== 'done' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
 function lookOf(s: SessionSummary): Look {
   if (s.status === 'done') return 'done'
   if (s.usageLimit) return 'waiting'
+  // Hotfix 105: an idle session whose subagents still run is busy, as the sidebar's green says.
+  if (s.status === 'idle' && tasksOf(s) > 0) return 'working'
   return s.status
 }
 
-function stateWordsOf(s: SessionSummary): string {
+function baseWordsOf(s: SessionSummary): string {
   if (s.status !== 'done' && s.usageLimit) return 'out of usage'
   switch (s.status) {
     case 'waiting':
@@ -139,6 +149,13 @@ function stateWordsOf(s: SessionSummary): string {
     default:
       return s.status
   }
+}
+
+/** Hotfix 105: plus ` · N task(s) running` on every state but Done (the sidebar says it on idle only). */
+function stateWordsOf(s: SessionSummary): string {
+  const n = tasksOf(s)
+  const suffix = n === 0 ? '' : n === 1 ? ' · 1 task running' : ` · ${n} tasks running`
+  return baseWordsOf(s) + suffix
 }
 
 function percentText(value: number): string {
@@ -219,6 +236,7 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
       look: lookOf(s),
       needsMe: needsYou(s),
       unread: s.unread,
+      tasks: tasksOf(s),
       tokens: typeof s.tokens === 'number' ? s.tokens : null,
       r: radiusFor(s.tokens, maxTokens, big),
       parentId: s.parentSessionId && shownIds.has(s.parentSessionId) ? s.parentSessionId : null,

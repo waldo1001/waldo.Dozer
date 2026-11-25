@@ -7,7 +7,7 @@ vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: (
 
 import type { Account, BrainSnapshot, ClaunesApi, SessionSummary } from '../src/shared/contracts'
 import { chooseView } from '../src/renderer/src/brain/actions'
-import { alphaColor, drawFrame, type FrameView } from '../src/renderer/src/brain/frame'
+import { alphaColor, drawFrame, satellites, SATELLITE_MAX, type FrameView } from '../src/renderer/src/brain/frame'
 import { build, spawn } from '../src/renderer/src/brain/layout'
 import { toBrainModel, type BrainInput } from '../src/renderer/src/brain/model'
 import { BrainScreenView, type BrainScreenHandlers } from '../src/renderer/src/brain/BrainScreen'
@@ -188,6 +188,31 @@ describe('drawing (B6)', () => {
       expect(text).toContain('Test-a1')
       expect(text).toContain('5h 72%  ·  7d 41%')
     }
+  })
+  it('hotfix 105: one satellite per running task, up to SATELLITE_MAX, evenly round the neuron outside its rays', () => {
+    expect(satellites(0, 10, 0, 0)).toEqual({ dots: [], more: 0 })
+    const two = satellites(2, 10, 0, 0)
+    expect(two.dots).toHaveLength(2)
+    expect(two.more).toBe(0)
+    for (const d of two.dots) expect(Math.hypot(d.dx, d.dy)).toBeGreaterThan(10 * 1.55)
+    expect(Math.hypot(two.dots[0]!.dx + two.dots[1]!.dx, two.dots[0]!.dy + two.dots[1]!.dy)).toBeLessThan(1e-9)
+    const many = satellites(SATELLITE_MAX + 4, 10, 0, 0)
+    expect(many.dots).toHaveLength(SATELLITE_MAX)
+    expect(many.more).toBe(4)
+    const a = satellites(1, 10, 0, 0).dots[0]!
+    const b = satellites(1, 10, 1, 0).dots[0]!
+    expect(Math.hypot(a.dx - b.dx, a.dy - b.dy)).toBeGreaterThan(0.1)
+  })
+  it('hotfix 105: drawFrame draws the +N of the tasks over SATELLITE_MAX, and nothing for a session without tasks', () => {
+    const withTasks = toBrainModel(input({ summaries: [sess('s1', { status: 'idle', runningTasks: SATELLITE_MAX + 3 })] }))
+    const M = build(withTasks)
+    const { ctx, text } = recorder()
+    for (let i = 0; i < 12; i++) drawFrame(ctx, M, frameView(), 1000 + i * 700)
+    expect(text).toContain('+3')
+    const plain = recorder()
+    const M2 = build(toBrainModel(input({ summaries: [sess('s1', { status: 'idle' })] })))
+    for (let i = 0; i < 12; i++) drawFrame(plain.ctx, M2, frameView(), 1000 + i * 700)
+    expect(plain.text.some((t) => t.startsWith('+'))).toBe(false)
   })
   it('zoom is one affine step after the projection: r doubles and x = ox + 2 * x0', () => {
     const model = toBrainModel(input())
