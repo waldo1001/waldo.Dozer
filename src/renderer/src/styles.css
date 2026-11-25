@@ -186,12 +186,18 @@ select {
   width: 10px;
   font-size: 10px;
 }
-/* Slice 107: the open count after a section label, in the header's own muted color */
+/* Slice 109: the open count after a section label, as the amber pill of the Agents row (brain.css .brain-pill), kept next to the label */
 .section-count {
-  margin-left: 4px;
+  flex: none;
+  margin-left: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: normal;
   letter-spacing: 0;
-  color: inherit;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
 }
 .profile-list {
   list-style: none;
