@@ -91,7 +91,9 @@ describe('Accounts card source (slice 108 B1, B4, B5)', () => {
     expect(text).toBeGreaterThan(-1)
     expect(block).toBeGreaterThan(text)
     expect(badge).toBeGreaterThan(block)
-    expect(accounts.indexOf('Refresh usage')).toBeLessThan(accounts.indexOf('+ Add account'))
+    const icon = accounts.indexOf('<UiIcon name="refresh"')
+    expect(icon).toBeGreaterThan(-1)
+    expect(icon).toBeLessThan(accounts.indexOf('+ Add account'))
   })
 })
 
