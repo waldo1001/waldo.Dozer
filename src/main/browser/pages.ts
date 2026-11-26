@@ -32,11 +32,19 @@ export interface BrowserPagesDeps {
   /** `<session folder>/downloads`; null for a chat (no downloads). */
   downloadDirOf(sessionId: SessionId): string | null
   isViewed(sessionId: SessionId): boolean
+  /** 112c (B8): the window of a session's page. Absent in tests that need none. `open`'s `onClosed` is called when the user closes the window. */
+  window?: BrowserWindowPort
   publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: ClaunesEvents[K]): void
   /** `<userData>/browser-downloads` (decision 1292): a download is written here, in a folder per download, until the user answers. */
   stagingRoot: string
   fs?: Partial<BrowserFs>
   now?: () => number
+}
+
+export interface BrowserWindowPort {
+  open(sessionId: SessionId, onClosed: () => void): void
+  /** Closes the window of a session if it has one; never calls `onClosed`. */
+  close(sessionId: SessionId): void
 }
 
 export type LoadResult = { kind: 'loaded'; url: string; title: string } | { kind: 'failed'; url: string; description: string } | { kind: 'timeout'; url: string }
@@ -131,6 +139,13 @@ export class Page {
   }
 }
 
+/** B10.3, B10.7: the turn of one jar. `holder` is the page whose action runs (null when none does). */
+interface Turn {
+  running: boolean
+  holder: Page | null
+  waiting: Array<{ page: Page; grant(): void; timer: ReturnType<typeof setTimeout>; reject(error: Error): void }>
+}
+
 const isFiniteWithin = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= BOUNDS_MAX
 
 export class BrowserPages {
@@ -142,7 +157,7 @@ export class BrowserPages {
   private readonly carried = new Map<SessionId, string[]>()
   private readonly timers = new Map<SessionId, ReturnType<typeof setTimeout>>()
   /** B10.3: the turn of each jar. `running` is true from the grant to the release; `waiting` is the queue, oldest first. */
-  private readonly turns = new Map<string, { running: boolean; waiting: Array<{ grant(): void; timer: ReturnType<typeof setTimeout>; reject(error: Error): void }> }>()
+  private readonly turns = new Map<string, Turn>()
   private readonly fs: BrowserFs
 
   constructor(private readonly deps: BrowserPagesDeps) {
@@ -175,7 +190,7 @@ export class BrowserPages {
 
   /** B2.3: the order matters (docs/SDK-FACTS.md): parked, a blank load, then the debugger. */
   private async start(sessionId: SessionId, owner: JarOwner): Promise<Page> {
-    const view = await this.deps.host.create(owner, (item, from) => this.onDownload(item, from))
+    const view = await this.deps.host.create(owner, (item, from) => this.onDownload(item, from), sessionId)
     const page = new Page(sessionId, view, jarPartition(owner))
     try {
       view.place('parking', PARKED, 1)
@@ -210,7 +225,7 @@ export class BrowserPages {
     view.on('loaded', () => {
       page.settleLoaded()
       this.changed(page)
-      this.reapplyZoom(page)
+      this.eventReapply(page)
     })
     view.on('failed', (code: number, description: string, url: string) => {
       if (code === -3) return // an aborted load: the load that replaced it decides
@@ -219,9 +234,9 @@ export class BrowserPages {
     })
     view.on('navigated', () => {
       this.changed(page)
-      this.reapplyZoom(page)
+      this.eventReapply(page)
     })
-    view.on('zoom-changed', () => this.reapplyZoom(page))
+    view.on('zoom-changed', () => this.eventReapply(page))
     view.on('title', () => this.changed(page))
     view.on('loading', () => this.changed(page))
     view.on('console', (params: { type?: string; args?: Array<{ value?: unknown; description?: string }> }) => {
@@ -263,13 +278,34 @@ export class BrowserPages {
     }
   }
 
+  /** The pages of one jar that are on screen (panel or window): their zoom is the one a user sees. */
+  private shownPagesOf(jar: string): Page[] {
+    return [...this.pages.values()].filter((p) => p.jar === jar && (p.placement === 'panel' || p.placement === 'window'))
+  }
+
+  /**
+   * B10.7 (decisions 1315-1316): the zoom re-apply that an event of the page starts, outside any tool action. While another page holds the turn of the jar
+   * it does nothing (the holder's `act` restores the shown pages at its end). Otherwise the page puts its own zoom back and, when it is parked, the shown
+   * pages of its jar get theirs back (a parked page shares the zoom of its origin with them). The holder's own events leave the shown pages alone until
+   * its action ends: restoring them in the middle would change the zoom under its own click (P-c1).
+   */
+  private eventReapply(page: Page): void {
+    const turn = this.turns.get(page.jar)
+    const holder = turn?.running === true ? turn.holder : null
+    if (holder !== null && holder !== page) return
+    this.reapplyZoom(page)
+    if (holder === null && page.placement === 'parked') {
+      for (const shown of this.shownPagesOf(page.jar)) this.reapplyZoom(shown)
+    }
+  }
+
   /**
    * B10.3 (decisions 1293, 1295-1296): the only way a tool reaches a page. One action at a time per jar, in call order; the page puts its own zoom back
    * before the action (Electron keeps zoom per partition and origin, so another page of the jar may have changed it); after it, the other shown pages of
    * the jar get theirs back. A call that waited `JAR_WAIT_MS` rejects as busy and its action never runs.
    */
   async act<T>(page: Page, action: () => Promise<T>): Promise<T> {
-    await this.takeTurn(page.jar)
+    await this.takeTurn(page)
     try {
       this.reapplyZoom(page)
       try {
@@ -279,27 +315,31 @@ export class BrowserPages {
       }
       return await action()
     } finally {
-      for (const other of this.pages.values()) {
-        if (other !== page && other.jar === page.jar && (other.placement === 'panel' || other.placement === 'window')) this.reapplyZoom(other)
-      }
+      // B10.7: every shown page of the jar, the acting one included (its action may have left it on an origin with another zoom).
+      for (const shown of this.shownPagesOf(page.jar)) this.reapplyZoom(shown)
       this.releaseTurn(page.jar)
     }
   }
 
-  private takeTurn(jar: string): Promise<void> {
-    let turn = this.turns.get(jar)
+  private takeTurn(page: Page): Promise<void> {
+    let turn = this.turns.get(page.jar)
     if (!turn) {
-      turn = { running: false, waiting: [] }
-      this.turns.set(jar, turn)
+      turn = { running: false, holder: null, waiting: [] }
+      this.turns.set(page.jar, turn)
     }
     if (!turn.running && turn.waiting.length === 0) {
       turn.running = true
+      turn.holder = page
       return Promise.resolve()
     }
     const queue = turn
     return new Promise<void>((resolve, reject) => {
       const entry = {
-        grant: () => resolve(),
+        page,
+        grant: () => {
+          queue.holder = page
+          resolve()
+        },
         reject,
         timer: setTimeout(() => {
           const at = queue.waiting.indexOf(entry)
@@ -317,6 +357,7 @@ export class BrowserPages {
     const next = turn.waiting.shift()
     if (!next) {
       turn.running = false
+      turn.holder = null
       this.turns.delete(jar)
       return
     }
@@ -346,6 +387,8 @@ export class BrowserPages {
     const page = this.pages.get(sessionId)
     if (!page) return 'no-page'
     if (host === 'panel' && page.placement === 'window') return 'elsewhere'
+    // A late call of a window that is closing (or closed) must not move the page back into it.
+    if (host === 'window' && page.placement !== 'window' && rect !== null) return 'elsewhere'
     const target = host === 'panel' ? 'main' : 'own'
     const park = (result: 'hidden' | 'too-narrow'): BrowserBoundsResult => {
       this.place(page, 'parking', PARKED, 1)
@@ -366,6 +409,31 @@ export class BrowserPages {
       this.changed(page)
     }
     return 'shown'
+  }
+
+  /**
+   * B8.1: the page of the session in a window of its own (made first when there is none). The window is opened before the placement changes, so a window
+   * that cannot open leaves the page where it was; the view goes to the parking window until the window's surface places it.
+   */
+  async popOut(sessionId: SessionId): Promise<void> {
+    const page = await this.ensure(sessionId)
+    this.deps.window?.open(sessionId, () => this.bringBack(sessionId))
+    this.place(page, 'parking', PARKED, 1)
+    if (page.placement !== 'window') {
+      page.placement = 'window'
+      this.changed(page)
+    }
+  }
+
+  /** B8.4: the page goes back to the parking window and its window closes; the panel's surface places it at its next `setBounds`. */
+  bringBack(sessionId: SessionId): void {
+    const page = this.pages.get(sessionId)
+    if (page !== undefined && page.placement === 'window') {
+      page.placement = 'parked'
+      this.place(page, 'parking', PARKED, 1) // before the window goes: a view that is a child of a closing window can go with it
+      this.changed(page)
+    }
+    this.deps.window?.close(sessionId)
   }
 
   private key(window: string, bounds: BrowserBounds, zoom: number): string {
@@ -605,6 +673,7 @@ export class BrowserPages {
     }
     page.settleFailed('The page was closed.', '')
     this.closeView(page.view)
+    this.deps.window?.close(sessionId) // B8.4
     this.deps.publish('browser:state', { sessionId, state: this.state(sessionId) })
   }
 

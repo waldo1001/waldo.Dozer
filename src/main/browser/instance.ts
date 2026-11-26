@@ -10,6 +10,7 @@ import { sweepStaging } from './downloads'
 import { ElectronPageHost } from './electronHost'
 import { jarOwnerOf, type JarOwner } from './jar'
 import { BrowserPages } from './pages'
+import { browserWindowOf, closeBrowserWindow, openBrowserWindow } from './window'
 import { browserServer, type BrowserPort } from './server'
 import type { SessionSummary } from '../../shared/contracts'
 
@@ -32,7 +33,7 @@ export function sweepBrowserStaging(): void {
 
 export function browserPages(): BrowserPages {
   pages ??= new BrowserPages({
-    host: new ElectronPageHost({ mainWindow }),
+    host: new ElectronPageHost({ mainWindow, ownWindow: browserWindowOf }),
     ownerOf: (sessionId): JarOwner | null => {
       const summary = summaryOf(sessionId)
       return summary ? jarOwnerOf(summary, isChat(summary)) : null
@@ -43,6 +44,10 @@ export function browserPages(): BrowserPages {
     },
     stagingRoot: stagingRoot(),
     isViewed: isViewedSession,
+    window: {
+      open: (sessionId, onClosed) => openBrowserWindow(sessionId, summaryOf(sessionId)?.title ?? 'Session', onClosed),
+      close: closeBrowserWindow
+    },
     publish: (event, payload) => emitEvent(() => BrowserWindow.getAllWindows(), event, payload)
   })
   return pages

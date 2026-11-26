@@ -13,11 +13,15 @@ const browser = vi.hoisted(() => ({
   forward: vi.fn(),
   reload: vi.fn(),
   setBounds: vi.fn(),
-  answerDownload: vi.fn()
+  answerDownload: vi.fn(),
+  popOut: vi.fn(),
+  bringBack: vi.fn()
 }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { browser, on: () => () => undefined } }))
 
 import { BrowserTabView } from '../src/renderer/src/browser/BrowserTab'
+import { BrowserToolbar } from '../src/renderer/src/browser/BrowserToolbar'
+import { effectiveResult } from '../src/renderer/src/browser/browserModel'
 import { DownloadBar } from '../src/renderer/src/browser/DownloadBar'
 
 const NO_PAGE = 'No page yet. Type an address above, or ask Claude to open one.'
@@ -45,6 +49,8 @@ function find(node: ReactNode, match: (element: ReactElement) => boolean, found:
 beforeEach(() => {
   vi.clearAllMocks()
   browser.answerDownload.mockResolvedValue(undefined)
+  browser.popOut.mockResolvedValue(undefined)
+  browser.bringBack.mockResolvedValue(undefined)
 })
 
 describe('the Browser tab body (T40, B7.2)', () => {
@@ -109,5 +115,55 @@ describe('the download bar (T42, B7.7)', () => {
     expect(buttons).toHaveLength(2)
     for (const button of buttons) (button.props as { onClick: () => void }).onClick()
     expect(answers).toEqual(['save', 'refuse'])
+  })
+})
+
+const ELSEWHERE = 'The browser of this session is open in its own window.'
+
+describe('the browser in its own window (T49, B7.2, B8.5)', () => {
+  it('a setBounds answer elsewhere shows the note and Bring back, and draws no surface', () => {
+    const out = html({ ...page, placement: 'window' }, 'elsewhere')
+    expect(out).toContain(ELSEWHERE)
+    expect(out).toMatch(/<button[^>]*>Bring back<\/button>/)
+    expect(out).not.toContain('browser-surface')
+    expect(out).not.toContain(NO_PAGE)
+    expect(out).not.toContain(TOO_NARROW)
+  })
+
+  it('Bring back calls bringBack for the session', () => {
+    const tree = BrowserTabView({ sessionId: 's1', state: { ...page, placement: 'window' }, result: 'elsewhere', visible: true, onResult: () => undefined })
+    const button = find(tree, (el) => el.type === 'button' && (el.props as { children?: ReactNode }).children === 'Bring back')[0]!
+    ;(button.props as { onClick: () => void }).onClick()
+    expect(browser.bringBack).toHaveBeenCalledWith('s1')
+  })
+
+  it('the toolbar of the tab has Open in window, which calls popOut', () => {
+    expect(html(page, 'shown')).toContain('Open in window')
+    const tree = BrowserTabView({ sessionId: 's1', state: page, result: 'shown', visible: true, onResult: () => undefined })
+    const toolbar = find(tree, (el) => el.type === BrowserToolbar)[0]!
+    const button = (toolbar.props as { windowButton: { label: string; onClick: () => void } }).windowButton
+    expect(button.label).toBe('Open in window')
+    button.onClick()
+    expect(browser.popOut).toHaveBeenCalledWith('s1')
+  })
+
+  it('without a page there is nothing to open: no Bring back and the note of no page', () => {
+    const out = html(blank, 'elsewhere')
+    expect(out).toContain(NO_PAGE)
+    expect(out).not.toContain('Bring back')
+  })
+})
+
+describe('what the tab acts on (effectiveResult, B7.2, B8.4)', () => {
+  it('a page in its own window is elsewhere whatever the last answer was (the tab may open after the window)', () => {
+    for (const result of [null, 'shown', 'hidden', 'too-narrow', 'elsewhere'] as const) expect(effectiveResult('window', result)).toBe('elsewhere')
+  })
+
+  it('once the page is back an old elsewhere is no answer, so the surface is drawn and asks again; other answers stand', () => {
+    expect(effectiveResult('parked', 'elsewhere')).toBeNull()
+    expect(effectiveResult('panel', 'elsewhere')).toBeNull()
+    expect(effectiveResult('panel', 'shown')).toBe('shown')
+    expect(effectiveResult('parked', 'too-narrow')).toBe('too-narrow')
+    expect(effectiveResult('parked', null)).toBeNull()
   })
 })

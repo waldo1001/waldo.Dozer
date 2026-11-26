@@ -46,15 +46,9 @@ export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'
       if (answer !== 'save' && answer !== 'refuse') throw new Error('Invalid answer.')
       pages().answerDownload(id, download, answer)
     },
-    // Slice 112c.
-    popOut: async (sessionId) => {
-      parseId(sessionId, 'session id')
-      throw new Error('Not available yet.')
-    },
-    bringBack: async (sessionId) => {
-      parseId(sessionId, 'session id')
-      throw new Error('Not available yet.')
-    }
+    // Slice 112c (B8).
+    popOut: async (sessionId) => pages().popOut(parseId(sessionId, 'session id')),
+    bringBack: async (sessionId) => pages().bringBack(parseId(sessionId, 'session id'))
   }
 }
 

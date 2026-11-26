@@ -1,11 +1,12 @@
 import { openableUrl } from '../../../shared/browser'
-import type { BrowserBounds, BrowserBoundsResult } from '../../../shared/contracts'
+import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement } from '../../../shared/contracts'
 import type { PanelTab } from '../panel/panelState'
 
 /** Slice 112b (B7): the pure rules of the Browser tab. No React and no DOM here, so the tests need neither. */
 
 export const NO_PAGE_TEXT = 'No page yet. Type an address above, or ask Claude to open one.'
 export const TOO_NARROW_TEXT = 'The panel is too narrow to show the browser. Widen it, or open the browser in a window.'
+export const ELSEWHERE_TEXT = 'The browser of this session is open in its own window.'
 export const ADDRESS_ERROR = 'Only http and https addresses can be opened.'
 
 /**
@@ -28,12 +29,22 @@ export function surfaceHidden(doc: Document): boolean {
   return doc.querySelector('[role="dialog"]') !== null
 }
 
-export type BodyKind = 'no-page' | 'too-narrow' | 'surface'
+export type BodyKind = 'no-page' | 'too-narrow' | 'elsewhere' | 'surface'
 
-/** B7.2: what the body of the tab shows. The surface stays mounted when the panel is too narrow, so widening it is noticed. */
+/** B7.2: what the body of the tab shows. The surface stays mounted when the panel is too narrow, so widening it is noticed; in its own window there is none. */
 export function bodyKind(exists: boolean, result: BrowserBoundsResult | null): BodyKind {
   if (!exists) return 'no-page'
+  if (result === 'elsewhere') return 'elsewhere'
   return result === 'too-narrow' ? 'too-narrow' : 'surface'
+}
+
+/**
+ * B7.2, B8.4: the answer the tab acts on. A page in its own window is `elsewhere` whatever the last `setBounds` said (the tab may be opened after the
+ * window, with no surface to ask); when the page is back, an old `elsewhere` is no answer any more, so the surface is drawn and asks again.
+ */
+export function effectiveResult(placement: BrowserPlacement, result: BrowserBoundsResult | null): BrowserBoundsResult | null {
+  if (placement === 'window') return 'elsewhere'
+  return result === 'elsewhere' ? null : result
 }
 
 /** B7.3: what Enter in the address field does with what is in it. */

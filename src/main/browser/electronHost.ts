@@ -49,7 +49,8 @@ class ElectronView implements PageView {
 
   constructor(
     readonly view: WebContentsView,
-    private readonly host: ElectronPageHost
+    private readonly host: ElectronPageHost,
+    private readonly sessionId: string
   ) {
     const wc = view.webContents
     wc.on('did-stop-loading', () => this.emit('loaded'))
@@ -152,7 +153,7 @@ class ElectronView implements PageView {
   }
 
   place(window: 'parking' | 'main' | 'own', bounds: BrowserBounds, zoom: number): void {
-    const target = this.host.windowFor(window)
+    const target = this.host.windowFor(window, this.sessionId)
     if (this.parent !== null && this.parent !== target && !this.parent.isDestroyed()) this.parent.contentView.removeChildView(this.view)
     if (this.parent !== target) {
       target.contentView.addChildView(this.view)
@@ -183,6 +184,8 @@ class ElectronView implements PageView {
 export interface ElectronHostDeps {
   /** `mainWindow()`: the window the panel's view is placed in. */
   mainWindow(): BrowserWindow | undefined
+  /** 112c: the browser window of a session, while it is open. */
+  ownWindow(sessionId: string): BrowserWindow | undefined
 }
 
 export class ElectronPageHost implements PageHost {
@@ -198,14 +201,16 @@ export class ElectronPageHost implements PageHost {
     return this.parking
   }
 
-  windowFor(window: 'parking' | 'main' | 'own'): BrowserWindow {
+  windowFor(window: 'parking' | 'main' | 'own', sessionId: string): BrowserWindow {
     if (window === 'parking') return this.parkingWindow()
     if (window === 'main') {
       const main = this.deps.mainWindow()
       if (main === undefined) throw new Error('The main window is not open.')
       return main
     }
-    throw new Error('Not available yet.') // the session's own window is slice 112c
+    const own = this.deps.ownWindow(sessionId)
+    if (own === undefined) throw new Error('The browser window is not open.')
+    return own
   }
 
   forget(webContentsId: number): void {
@@ -227,19 +232,19 @@ export class ElectronPageHost implements PageHost {
     })
   }
 
-  async create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void): Promise<PageView> {
+  async create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void, sessionId: string): Promise<PageView> {
     const ses = session.fromPartition(jarPartition(owner))
     this.prepareJar(ses, onDownload)
     // B2.2: sandboxed, no preload, no Node: the page cannot reach the app's bridge (docs/SDK-FACTS.md).
     const view = new WebContentsView({ webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } })
-    const made = new ElectronView(view, this)
+    const made = new ElectronView(view, this, sessionId)
     this.views.set(view.webContents.id, made)
     return made
   }
 
-  hostZoom(window: 'main' | 'own'): number {
+  hostZoom(window: 'main' | 'own', sessionId: string): number {
     if (window === 'main') return this.deps.mainWindow()?.webContents.getZoomFactor() ?? 1
-    return 1
+    return this.deps.ownWindow(sessionId)?.webContents.getZoomFactor() ?? 1
   }
 
   dispose(): void {

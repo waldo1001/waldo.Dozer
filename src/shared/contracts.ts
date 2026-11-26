@@ -958,9 +958,9 @@ export interface ClaunesApi {
     reload(sessionId: SessionId): Promise<void>
     setBounds(sessionId: SessionId, host: 'panel' | 'window', rect: BrowserBounds | null): Promise<BrowserBoundsResult>
     answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): Promise<void>
-    /** Slice 112c. Rejects `Not available yet.` until then. */
+    /** Slice 112c (B8.1): the page of the session in a window of its own (made first when there is none). */
     popOut(sessionId: SessionId): Promise<void>
-    /** Slice 112c. Rejects `Not available yet.` until then. */
+    /** Slice 112c (B8.4): the page back to the panel; its window closes. */
     bringBack(sessionId: SessionId): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
