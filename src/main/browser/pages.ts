@@ -388,7 +388,7 @@ export class BrowserPages {
     if (!page) return 'no-page'
     if (host === 'panel' && page.placement === 'window') return 'elsewhere'
     // A late call of a window that is closing (or closed) must not move the page back into it.
-    if (host === 'window' && page.placement !== 'window' && rect !== null) return 'elsewhere'
+    if (host === 'window' && page.placement !== 'window') return 'elsewhere'
     const target = host === 'panel' ? 'main' : 'own'
     const park = (result: 'hidden' | 'too-narrow'): BrowserBoundsResult => {
       this.place(page, 'parking', PARKED, 1)
@@ -418,11 +418,11 @@ export class BrowserPages {
   async popOut(sessionId: SessionId): Promise<void> {
     const page = await this.ensure(sessionId)
     this.deps.window?.open(sessionId, () => this.bringBack(sessionId))
+    // Already in its window: only the window is focused. Parking it again would leave it behind a blank window (its surface sends no new rect).
+    if (page.placement === 'window') return
     this.place(page, 'parking', PARKED, 1)
-    if (page.placement !== 'window') {
-      page.placement = 'window'
-      this.changed(page)
-    }
+    page.placement = 'window'
+    this.changed(page)
   }
 
   /** B8.4: the page goes back to the parking window and its window closes; the panel's surface places it at its next `setBounds`. */

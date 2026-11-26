@@ -69,6 +69,27 @@ describe('browserWindowTitle (T45)', () => {
   })
 })
 
+describe('openBrowserWindow in a test copy (CLAUDE.md: a test launch hides its window)', () => {
+  it('is made without showing, still loads its page, and a second open neither shows nor focuses it', () => {
+    const { created, deps } = harness(true)
+    openBrowserWindow('w-tc', 'T', () => undefined, deps)
+    expect(created[0]?.options['show']).toBe(false)
+    expect(created[0]?.query).toMatchObject({ view: 'browser', session: 'w-tc' })
+    openBrowserWindow('w-tc', 'T', () => undefined, deps)
+    expect(created).toHaveLength(1)
+    expect(created[0]?.window.show).not.toHaveBeenCalled()
+    expect(created[0]?.window.focus).not.toHaveBeenCalled()
+    closeBrowserWindow('w-tc')
+  })
+
+  it('outside a test copy the window shows as usual', () => {
+    const { created, deps } = harness(false)
+    openBrowserWindow('w-real', 'T', () => undefined, deps)
+    expect(created[0]?.options['show']).not.toBe(false)
+    closeBrowserWindow('w-real')
+  })
+})
+
 describe('openBrowserWindow (T46)', () => {
   it('a second open of one session focuses the window instead of creating another', () => {
     const { created, deps } = harness()

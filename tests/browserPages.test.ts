@@ -530,7 +530,24 @@ describe('the page in its own window (T47, B8.1, B8.4)', () => {
     const before = view.placements.length
     expect(pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })).toBe('elsewhere')
     expect(view.placements).toHaveLength(before)
-    expect(pages.setBounds('s1', 'window', null)).toBe('hidden')
+    // Not even a null rect parks it: the page is not the window's any more.
+    expect(pages.setBounds('s1', 'window', null)).toBe('elsewhere')
+    expect(view.placements).toHaveLength(before)
+  })
+
+  it('a second popOut of a page that is already in its window only focuses the window: no park, no placement change (review round 1)', async () => {
+    const { pages, host, opened } = windowKit()
+    await pages.popOut('s1')
+    const view = host.views[0]!
+    expect(pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })).toBe('shown')
+    const before = view.placements.length
+    const log = view.log.length
+    await pages.popOut('s1')
+    expect(opened).toEqual(['s1', 's1']) // the window port is asked again: it focuses the window it has
+    expect(view.placements).toHaveLength(before)
+    expect(view.log.slice(log)).toEqual([])
+    expect(view.placements.at(-1)).toMatchObject({ window: 'own', zoom: 1 })
+    expect(pages.state('s1').placement).toBe('window')
   })
 
   it('bringBack for a page that is not in a window only closes the window; for no page it does nothing', async () => {
