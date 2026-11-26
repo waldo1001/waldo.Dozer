@@ -160,12 +160,14 @@ export interface Profile {
   mcpServerNames?: string[]
   /** Slice 63 (P1, P2): sessions of this profile start with --chrome (the Claude in Chrome extension's browser tools). Absent = off. */
   chromeEnabled?: boolean
+  /** Slice 112 (P3): sessions of this profile get the built-in browser. Absent = on. */
+  browserEnabled?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -946,6 +948,21 @@ export interface ClaunesApi {
     /** Slice 97: grants between open sessions, pending requests and last output of live sessions. */
     snapshot(): Promise<BrainSnapshot>
   }
+  /** Slice 112: the built-in browser (decisions 1270-1291). Main validates every argument; the renderer is untrusted. */
+  browser: {
+    state(sessionId: SessionId): Promise<BrowserState>
+    /** An address that `openableUrl` refuses rejects with `Only http and https addresses can be opened.` Makes the page when there is none. */
+    navigate(sessionId: SessionId, url: string): Promise<void>
+    back(sessionId: SessionId): Promise<void>
+    forward(sessionId: SessionId): Promise<void>
+    reload(sessionId: SessionId): Promise<void>
+    setBounds(sessionId: SessionId, host: 'panel' | 'window', rect: BrowserBounds | null): Promise<BrowserBoundsResult>
+    answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): Promise<void>
+    /** Slice 112c. Rejects `Not available yet.` until then. */
+    popOut(sessionId: SessionId): Promise<void>
+    /** Slice 112c. Rejects `Not available yet.` until then. */
+    bringBack(sessionId: SessionId): Promise<void>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -985,7 +1002,33 @@ export interface ClaunesEvents {
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */
   'brain:changed': Record<string, never>
+  /** Slice 112 (B2.6): the state of a session's page changed; at most one per 100 ms per session. */
+  'browser:state': { sessionId: SessionId; state: BrowserState }
+  /** Slice 112 (B5.5): a browser tool ran or a download waits; `reveal` asks the panel to open on the Browser tab. */
+  'browser:activity': { sessionId: SessionId; reveal: boolean }
 }
+
+/** Slice 112 (B6): a download that waits for the user's answer. */
+export interface PendingDownload {
+  id: string
+  name: string
+  site: string
+  bytes: number | null
+}
+export type BrowserPlacement = 'parked' | 'panel' | 'window'
+export interface BrowserState {
+  exists: boolean
+  /** '' when there is no page or it shows about:blank. */
+  url: string
+  title: string
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  placement: BrowserPlacement
+  downloads: PendingDownload[]
+}
+export type BrowserBounds = { x: number; y: number; width: number; height: number }
+export type BrowserBoundsResult = 'shown' | 'hidden' | 'too-narrow' | 'elsewhere' | 'no-page'
 
 /** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */
 export interface CommandRow {

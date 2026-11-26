@@ -169,6 +169,7 @@ export class ProfileStore {
       defaultPermissionMode: input.defaultPermissionMode ?? 'default',
       telemetryEnabled: input.telemetryEnabled ?? true,
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
+      browserEnabled: input.browserEnabled ?? true, // slice 112, P3
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -198,6 +199,7 @@ export class ProfileStore {
     if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
+    if (changes.browserEnabled !== undefined) next.browserEnabled = changes.browserEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
@@ -251,6 +253,7 @@ export class ProfileStore {
       ...(this.providerOfAccountId(p.accountId) === 'copilot' ? { defaultCopilotMode: p.defaultCopilotMode ?? 'ask', defaultEffort: p.defaultEffort ?? null } : {}), // slice 74b (B11.4)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
+      browserEnabled: p.browserEnabled ?? true, // slice 112
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,

@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER } from '../src/shared/browser'
+import { browserHandlersOf, browserInstructions, browserServer } from '../src/main/browser/server'
+import { createBrowserKit } from './fakes/fakeBrowserHost'
+
+// Slice 112a, B4.7 and B5.5: the instructions word for word, the twelve handlers, and when the tab is revealed.
+
+const SESSION =
+  'This session has its own browser inside Claunes: one page of 1280x800, with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click.'
+const CHAT =
+  'This chat has its own browser inside Claunes: one page of 1280x800, with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat.'
+const CHROME = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
+
+describe('browserInstructions (T29)', () => {
+  it('a session and a chat get their own word-for-word paragraph', () => {
+    expect(browserInstructions({ chat: false, chrome: false })).toBe(SESSION)
+    expect(browserInstructions({ chat: true, chrome: false })).toBe(CHAT)
+  })
+  it('with Claude in Chrome on, each ends with the Chrome sentence', () => {
+    expect(browserInstructions({ chat: false, chrome: true })).toBe(SESSION + CHROME)
+    expect(browserInstructions({ chat: true, chrome: true })).toBe(CHAT + CHROME)
+  })
+})
+
+describe('browserServer (T30)', () => {
+  it('is named claunes-browser and has exactly the twelve handlers', () => {
+    const { pages } = createBrowserKit()
+    const config = browserServer(pages, 's1', { chat: false, chrome: false })
+    expect(config.name).toBe(BROWSER_SERVER)
+    expect(Object.keys(browserHandlersOf(config)!).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
+    expect(browserHandlersOf(config)).toBeDefined()
+    expect(browserHandlersOf({})).toBeUndefined()
+    expect(browserHandlersOf(undefined)).toBeUndefined()
+    expect(browserHandlersOf('x')).toBeUndefined()
+  })
+
+  it('the first call while the session is in view reveals the tab, the second does not', async () => {
+    const { pages, activity } = createBrowserKit({ viewed: () => true })
+    const handlers = browserHandlersOf(browserServer(pages, 's1', { chat: false, chrome: false }))!
+    await handlers.read_console({})
+    await handlers.read_console({})
+    expect(activity()).toEqual([
+      { sessionId: 's1', reveal: true },
+      { sessionId: 's1', reveal: false }
+    ])
+  })
+
+  it('a first call while not in view reveals nothing; the next call in view does', async () => {
+    let viewed = false
+    const { pages, activity } = createBrowserKit({ viewed: () => viewed })
+    const handlers = browserHandlersOf(browserServer(pages, 's1', { chat: false, chrome: false }))!
+    await handlers.read_console({})
+    viewed = true
+    await handlers.read_console({})
+    await handlers.read_console({})
+    expect(activity().map((a) => a.reveal)).toEqual([false, true, false])
+  })
+
+  it('a failed call counts too, and each server (one per launch) starts with revealed = false', async () => {
+    const { pages, activity } = createBrowserKit({ viewed: () => true })
+    const first = browserHandlersOf(browserServer(pages, 'nobody', { chat: false, chrome: false }))!
+    await first.navigate({ url: 'ftp://x' })
+    const second = browserHandlersOf(browserServer(pages, 'nobody', { chat: false, chrome: false }))!
+    await second.navigate({ url: 'ftp://x' })
+    expect(activity().map((a) => a.reveal)).toEqual([true, true])
+  })
+
+  it('a handler never throws, whatever the input', async () => {
+    const { pages } = createBrowserKit()
+    const handlers = browserHandlersOf(browserServer(pages, 's1', { chat: false, chrome: false }))!
+    for (const name of Object.keys(handlers) as Array<keyof typeof handlers>) {
+      const result = await handlers[name](null)
+      expect(typeof result.text).toBe('string')
+    }
+  })
+})

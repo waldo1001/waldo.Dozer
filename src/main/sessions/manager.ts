@@ -82,6 +82,8 @@ import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
 import { SessionToolGrants, isGrantableTool } from './toolGrants'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, browserToolName } from '../../shared/browser'
+import type { BrowserPort } from '../browser/server'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
@@ -211,6 +213,8 @@ export interface SessionManagerDeps {
   schedules?: { repointSource(fromId: string, toId: string): void }
   /** Slice 97 (B3.2): a pending request, a resolved one or a new assistant text changed what the brain shows; the caller coalesces. */
   brainChanged?: () => void
+  /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
+  browser?: BrowserPort
 }
 
 interface LiveSession {
@@ -797,6 +801,7 @@ export class SessionManager {
     const live = this.require(id)
     this.apply(live, 'mark_done') // throws while working or waiting
     this.closeRun(live)
+    this.deps.browser?.close(id) // slice 112 (B5.4): the page of a finished session goes with it
     live.summary.usageLimit = null
     live.summary.endedAt = this.now().toISOString()
     live.summary.unread = false
@@ -1483,6 +1488,7 @@ export class SessionManager {
   private finishHandover(sourceLive: LiveSession, source: SessionSummary, continuation: LiveSession, account: Account, chat: boolean, now: Date, continuationNotice: string): SessionSummary {
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
+    this.deps.browser?.close(source.id) // slice 112 (B5.4): the continuation exists; the page of the session it leaves is closed (its own starts blank)
     try {
       this.deps.sessionLinks?.copyGrants(source.id, continuation.summary.id) // slice 48 (B13): what this session may read, its continuation may read
     } catch (error) {
@@ -1917,11 +1923,19 @@ export class SessionManager {
     // the command-list run uses it too (P6).
     const chrome = chromeLaunch({ chat, chromeEnabled: profile?.chromeEnabled === true, allowed: this.deps.chromeAllowed === true })
     live.chromeCheck = chrome === 'on'
-    const note = chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
+    // Slice 112 (B5.1, B5.2): a Claude session of a profile that has the switch on, and every chat, gets the built-in browser; then the slice 64 note is not sent.
+    const browser = this.deps.browser
+    const browserOn = browser !== undefined && (chat || profile?.browserEnabled !== false)
+    const note = browserOn ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
     }
+    const sdkServers: NonNullable<Options['mcpServers']> = {
+      ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
+      ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
+    }
+    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] : []), ...(browserOn ? BROWSER_READ_TOOLS.map(browserToolName) : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -1932,11 +1946,18 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
-      // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
-      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
+      ...(chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
+      // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
+      // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
+      ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
+      ...(allowedTools.length > 0 ? { allowedTools } : {}),
       canUseTool: (toolName, input, canUseOptions) => {
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
+        if (browserOn && (BROWSER_ACTION_TOOLS as readonly string[]).map(browserToolName).includes(toolName)) {
+          if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+          return this.broker.ask(summary.id, toolName, input, canUseOptions)
+        }
         // Slice 111 (B3, B4): a connector tool granted for this session or on this account asks nothing; no card, no event, no notice (P6).
         if (isGrantableTool(toolName)) {
           if (this.toolGrants.has(summary.id, toolName) || this.deps.getAccount(summary.accountId ?? account.id)?.alwaysAllowedTools?.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })

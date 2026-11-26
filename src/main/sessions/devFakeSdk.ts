@@ -48,6 +48,8 @@ import {
 } from './fakeMessages'
 import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
+import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
+import { browserHandlersOf } from '../browser/server'
 import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
@@ -479,6 +481,30 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed(out.isError ? 'The schedule tool refused (fake).' : 'Done with the schedule tool (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 112 (B5.8): `browse <address>` navigates and reads the page, `browser click <x> <y>` clicks. The fake calls a handler directly, so an action tool raises no card here.
+    const browseCall = /\bbrowse (\S+)/i.exec(text)
+    const clickCall = /\bbrowser click (\d+) (\d+)/i.exec(text)
+    if (browseCall || clickCall) {
+      const handlers = browserHandlersOf(options.mcpServers?.[BROWSER_SERVER])
+      if (!handlers) {
+        yield* streamed('This run has no browser tools (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const steps: Array<{ tool: keyof typeof handlers; input: Record<string, unknown> }> = browseCall
+        ? [{ tool: 'navigate', input: { url: browseCall[1] as string } }, { tool: 'read_page', input: {} }]
+        : [{ tool: 'click', input: { x: Number(clickCall![1]), y: Number(clickCall![2]) } }]
+      for (const step of steps) {
+        const toolUseId = `toolu_fake_${nextId()}`
+        yield assistantToolUse(sessionId, toolUseId, browserToolName(step.tool), step.input, model)
+        const out = await handlers[step.tool](step.input)
+        yield toolResult(sessionId, toolUseId, out.text, out.isError)
+        if (signal.aborted) return yield* interrupted()
+      }
+      yield* streamed(browseCall ? 'Browsed (fake).' : 'Clicked (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }

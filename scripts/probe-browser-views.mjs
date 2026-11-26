@@ -1,16 +1,21 @@
 // Built-in browser, probe P-1: can two embedded browsers work at the same time, each with its own cookie jar, driven over
 // webContents.debugger (CDP), with no Claude login and no Chrome extension involved?
-// Usage: npx electron scripts/probe-browser-views.mjs --user-data-dir=$(mktemp -d) [--visible]
+// Usage: npx electron scripts/probe-browser-views.mjs --user-data-dir=$(mktemp -d) [--visible] [--jar-run=1|2]
+// Slice 112 B0: focus emulation and the two-frame wait before a click are the default now (the old flags --focus-emulation and --raf-wait stay accepted;
+// --no-focus-emulation and --no-raf-wait turn them off for a comparison). `--jar-run=1` stores the cookie `kept=yes` in the persistent partition and
+// `--jar-run=2` (same --user-data-dir) must read it back; without the flag one run stores and reads it.
 // Loads only pages of its own server on 127.0.0.1 (no outside network), in-memory partitions, a hidden window. Prints one line per check
 // ("ok" or "FAIL"), then "RESULT: ..." and exits 0 when every check passed, 1 otherwise.
 import { app, BrowserWindow, WebContentsView, session } from 'electron'
 import { createServer } from 'node:http'
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const visible = process.argv.includes('--visible')
-const focusEmulation = process.argv.includes('--focus-emulation')
+const focusEmulation = !process.argv.includes('--no-focus-emulation')
+const rafWait = !process.argv.includes('--no-raf-wait')
+const jarRun = process.argv.find((a) => a.startsWith('--jar-run='))?.slice(10)
 const STEP_TIMEOUT_MS = 10_000
 const results = []
 const check = (name, ok, detail = '') => {
@@ -25,12 +30,34 @@ const PAGE = `<!doctype html><title>start</title><body style="margin:0">
 <input id="i" style="position:absolute;left:40px;top:120px;width:200px;height:30px">
 <script>const who=new URLSearchParams(location.search).get('who');document.cookie='who='+who+';path=/';console.log('hello from '+who)</script>`
 const READ = `<!doctype html><title>read</title><body><pre id="c"></pre><script>document.getElementById('c').textContent=document.cookie</script>`
+const FORM = `<!doctype html><title>form</title><body style="margin:0"><form onsubmit="document.title='submitted';return false"><input id="i" style="position:absolute;left:40px;top:40px;width:200px;height:30px"></form>`
+const TALL = `<!doctype html><title>tall</title><body style="margin:0"><div style="height:3000px">tall</div>`
+const DOWNLOAD_BYTES = 10_485_760
 
 function startServer() {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
+      if (req.url.startsWith('/dl')) {
+        // /dl?bytes=<n>&delay=<ms>: n bytes of zeros in chunks of 64 KB, one chunk per `delay` ms (0 = as fast as the socket takes them).
+        const query = new URL(req.url, 'http://x').searchParams
+        const bytes = Number(query.get('bytes') ?? DOWNLOAD_BYTES)
+        const delay = Number(query.get('delay') ?? 0)
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="big.bin"', 'content-length': String(bytes) })
+        let sent = 0
+        const pump = () => {
+          while (sent < bytes) {
+            const n = Math.min(65536, bytes - sent)
+            sent += n
+            const ok = res.write(Buffer.alloc(n))
+            if (delay > 0) return void setTimeout(pump, delay)
+            if (!ok) return void res.once('drain', pump)
+          }
+          res.end()
+        }
+        return pump()
+      }
       res.setHeader('content-type', 'text/html')
-      res.end(req.url.startsWith('/read') ? READ : PAGE)
+      res.end(req.url.startsWith('/read') ? READ : req.url.startsWith('/form') ? FORM : req.url.startsWith('/tall') ? TALL : PAGE)
     })
     server.listen(0, '127.0.0.1', () => resolve(server))
   })
@@ -57,7 +84,7 @@ async function navigate(view, url) {
 
 async function click(view, selector) {
   // --raf-wait: let the page paint two frames first, so the compositor's hit test knows the layout.
-  if (process.argv.includes('--raf-wait')) await send(view, 'Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
+  if (rafWait) await send(view, 'Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
   const box = await evaluate(view, `(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`)
   if (process.argv.includes('--send-input')) {
     // Electron's own input path; coordinates are view pixels, so CSS pixels times the zoom factor.
@@ -103,6 +130,11 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({ width: 1024, height: 768, show: false })
   if (visible) window.showInactive()
   let exit = 1
+  const size = async (view) => evaluate(view, "innerWidth+'x'+innerHeight")
+  const pngSize = async (view, params = {}) => {
+    const png = Buffer.from((await send(view, 'Page.captureScreenshot', { format: 'png', ...params })).data, 'base64')
+    return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`
+  }
   try {
     const a = await makeView(window, 'probe-a')
     const b = await makeView(window, 'probe-b')
@@ -126,15 +158,8 @@ app.whenReady().then(async () => {
     check('control: no Node, no app bridge in the page', leak === 'undefined,undefined,undefined', leak)
 
     // --- Part 2: what the slice builds on beyond the parallel case ---
-    const size = async (view) => evaluate(view, "innerWidth+'x'+innerHeight")
-    const pngSize = async (view, params = {}) => {
-      const png = Buffer.from((await send(view, 'Page.captureScreenshot', { format: 'png', ...params })).data, 'base64')
-      return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`
-    }
-    // 2a. A jar at a path of our choosing (session.fromPath), kept on disk.
-    const jarArg = process.argv.find((a) => a.startsWith('--jar='))?.slice(6)
-    const jarDir = jarArg ?? mkdtempSync(join(tmpdir(), 'probe-jar-'))
-    const jar = session.fromPath(jarDir)
+    // 2a. A jar that is a persistent partition: `persist:` partitions live under userData and are kept on disk (session.fromPath outside userData wrote no Cookies file).
+    const jar = session.fromPartition('persist:claunes-browser-probe')
     const d = new WebContentsView({ webPreferences: { session: jar, sandbox: true, contextIsolation: true, nodeIntegration: false } })
     window.contentView.addChildView(d)
     d.setBounds({ x: 0, y: 0, width: 512, height: 320 })
@@ -143,14 +168,14 @@ app.whenReady().then(async () => {
     await send(d, 'Runtime.enable')
     await send(d, 'Emulation.setFocusEmulationEnabled', { enabled: true })
     const keptBefore = (await jar.cookies.get({ name: 'kept' })).map((c) => c.value).join(',')
-    if (jarArg) check('2a: a second run of the app finds the cookie the first run stored (empty on the first run)', true, `kept=${keptBefore || '(none)'}`)
-    await jar.cookies.set({ url: 'http://127.0.0.1:9', name: 'kept', value: 'yes', expirationDate: Date.now() / 1000 + 3600 })
+    if (jarRun === '2') check('2a: run 2 finds the cookie run 1 stored in the persistent partition', keptBefore === 'yes', `kept=${keptBefore || '(none)'}`)
+    else check('2a: (finding) the persistent partition starts without the cookie on a first run', true, `kept=${keptBefore || '(none)'}`)
+    if (jarRun !== '2') await jar.cookies.set({ url: 'https://example.com', name: 'kept', value: 'yes', expirationDate: Date.now() / 1000 + 3600 })
     await jar.cookies.flushStore()
     await new Promise((r) => setTimeout(r, 500))
-    const jarFiles = readdirSync(jarDir, { recursive: true }).map(String)
-    const cookieFile = jarFiles.find((f) => /(^|\/)Cookies$/.test(f))
-    check('2a: (finding) cookie file under the given folder', true, cookieFile ?? `no file named Cookies among ${jarFiles.length} entries`)
-    check('2a: storagePath is that folder', jar.storagePath === jarDir, String(jar.storagePath))
+    const partitionDir = join(app.getPath('userData'), 'Partitions', 'claunes-browser-probe')
+    check('2a: a Cookies file exists under userData/Partitions', existsSync(join(partitionDir, 'Cookies')), partitionDir)
+    check('2a: storagePath is that partition folder', jar.storagePath === partitionDir, String(jar.storagePath))
     // 2b. A 1280x800 page in a 512x320 view, by zoom factor.
     await navigate(d, `${base}/?who=D`)
     d.webContents.setZoomFactor(512 / 1280)
@@ -209,6 +234,93 @@ app.whenReady().then(async () => {
     await new Promise((r) => setTimeout(r, 500))
     const after = await evaluate(d, 'location.href').catch((e) => `error ${e.message}`)
     check('2f: (finding, not pass/fail) Page.navigate to file: over CDP', true, `before ${before} | after ${after} | handler saw ${blocked || 'nothing'}`)
+
+    // --- Part 3 (slice 112 B0): the rest of what the tools build on ---
+    // 3a. Enter submits a form: keyDown with text "\r", then keyUp.
+    await navigate(d, `${base}/form`)
+    await click(d, '#i')
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
+    await send(d, 'Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' })
+    await send(d, 'Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
+    await new Promise((r) => setTimeout(r, 200))
+    check('3a key press: Enter in a form field submits it', (await evaluate(d, 'document.title')) === 'submitted', await evaluate(d, 'document.title'))
+    // 3b. Scroll by a mouse wheel at the middle of the page.
+    await navigate(d, `${base}/tall`)
+    await send(d, 'Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
+    await send(d, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 400, deltaX: 0, deltaY: 600 })
+    await send(d, 'Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
+    check('3b scroll: a wheel of 600 at (640, 400) scrolls the page by 600', (await evaluate(d, 'scrollY')) === 600, await evaluate(d, 'scrollY'))
+    // 3c. Downloads: setSavePath then pause() in will-download; the `done` listener is added before pause(). FINDING (2026-11-26, this run): pause() holds a download only
+    // while the server is slower than the network stack's first reads: a fast local server delivers 50 KB, 1 MB and 10 MB complete into the save path while isPaused() is true.
+    const dlDir = mkdtempSync(join(tmpdir(), 'probe-dl-'))
+    let mode = 'slow-resume'
+    const seen = {}
+    jar.on('will-download', (_event, item) => {
+      const target = join(dlDir, `${mode}.bin`)
+      seen.target = target
+      seen.item = item
+      seen.done = new Promise((resolve) => item.on('done', (_e, state) => resolve(state)))
+      item.setSavePath(target)
+      item.pause()
+    })
+    const slow = `${base}/dl?delay=20`
+    d.webContents.downloadURL(slow)
+    await new Promise((r) => setTimeout(r, 1000))
+    check('3c download: (slow server) paused after setSavePath, not complete after 1 s', seen.item?.isPaused() === true && seen.item.getState() === 'progressing' && seen.item.getReceivedBytes() < DOWNLOAD_BYTES, `paused ${seen.item?.isPaused()}, ${seen.item?.getState()}, ${seen.item?.getReceivedBytes()} bytes`)
+    check('3c download: (finding) the file while waiting', true, existsSync(seen.target) ? `${statSync(seen.target).size} bytes on disk (the spec expected 0)` : 'no file')
+    seen.item.resume()
+    const completed = await withTimeout(seen.done, 'download done')
+    check('3c download: (slow server) resume() completes it with every byte', completed === 'completed' && statSync(seen.target).size === DOWNLOAD_BYTES, `${completed}, ${existsSync(seen.target) ? statSync(seen.target).size : 'no file'} bytes`)
+    mode = 'slow-cancel'
+    d.webContents.downloadURL(slow)
+    await new Promise((r) => setTimeout(r, 1000))
+    seen.item.cancel()
+    const cancelled = await withTimeout(seen.done, 'download cancelled')
+    await new Promise((r) => setTimeout(r, 300))
+    check('3c download: (slow server) cancel() ends cancelled and the file is gone', cancelled === 'cancelled' && !existsSync(seen.target), `${cancelled}, file ${existsSync(seen.target) ? 'present' : 'gone'}`)
+    for (const [label, bytes] of [['50 KB', 51_200], ['1 MB', 1_048_576], ['10 MB', DOWNLOAD_BYTES]]) {
+      mode = `fast-${bytes}`
+      d.webContents.downloadURL(`${base}/dl?bytes=${bytes}`)
+      await new Promise((r) => setTimeout(r, 1000))
+      check(`3c download: (finding) fast local server, ${label}, paused in will-download`, true, `isPaused ${seen.item.isPaused()}, state ${seen.item.getState()}, ${seen.item.getReceivedBytes()} bytes received, file ${existsSync(seen.target) ? statSync(seen.target).size : 'none'} bytes`)
+      if (seen.item.getState() === 'progressing') seen.item.cancel()
+      await withTimeout(seen.done, 'finding download done')
+    }
+    jar.removeAllListeners('will-download')
+    // 3d. Parking: a view in a hidden 1280x800 window, moved to a second window at 512x320 with zoom 0.4, then back at zoom 1; a click and a 1280x800 screenshot after each move.
+    const parking = new BrowserWindow({ show: false, width: 1280, height: 800 })
+    const viewing = new BrowserWindow({ show: false, width: 1280, height: 800 })
+    if (visible) viewing.showInactive()
+    const p = new WebContentsView({ webPreferences: { session: jar, sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    parking.contentView.addChildView(p)
+    p.setBounds({ x: 0, y: 0, width: 1280, height: 800 })
+    p.webContents.setZoomFactor(1)
+    await p.webContents.loadURL('about:blank')
+    p.webContents.debugger.attach('1.3')
+    await send(p, 'Runtime.enable')
+    await send(p, 'Emulation.setFocusEmulationEnabled', { enabled: true })
+    await navigate(p, `${base}/?who=P`)
+    const clickAndShoot = async (label) => {
+      await evaluate(p, "document.title='start'")
+      await click(p, '#b')
+      const hit = (await evaluate(p, 'document.title')) === 'clicked-P'
+      const dprNow = await evaluate(p, 'devicePixelRatio')
+      const shot = await pngSize(p, { clip: { x: 0, y: 0, width: 1280, height: 800, scale: p.webContents.getZoomFactor() / dprNow } })
+      check(`3d parking: ${label}: the click hits and the screenshot is 1280x800`, hit && shot === '1280x800', `hit ${hit}, ${shot}, innerSize ${await size(p)}`)
+    }
+    await clickAndShoot('in the parking window at zoom 1')
+    parking.contentView.removeChildView(p)
+    viewing.contentView.addChildView(p)
+    p.setBounds({ x: 0, y: 0, width: 512, height: 320 })
+    p.webContents.setZoomFactor(512 / 1280)
+    await new Promise((r) => setTimeout(r, 300))
+    await clickAndShoot('moved to a 512x320 place at zoom 0.4')
+    viewing.contentView.removeChildView(p)
+    parking.contentView.addChildView(p)
+    p.setBounds({ x: 0, y: 0, width: 1280, height: 800 })
+    p.webContents.setZoomFactor(1)
+    await new Promise((r) => setTimeout(r, 300))
+    await clickAndShoot('back in the parking window at zoom 1')
     exit = results.every(Boolean) ? 0 : 1
   } catch (error) {
     check('probe ran to the end', false, String(error?.message ?? error))

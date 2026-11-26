@@ -5,6 +5,7 @@
 import { registerAccounts } from './accounts'
 import { registerArchive } from './archive'
 import { registerBrain } from './brain'
+import { registerBrowser } from './browser'
 import { registerDiagnostics } from './diagnostics'
 import { registerExtensions } from './extensions'
 import { registerFiles } from './files'
@@ -34,4 +35,5 @@ export function registerAllIpc(): void {
   registerGit()
   registerSchedules()
   registerBrain()
+  registerBrowser()
 }

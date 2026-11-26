@@ -1,0 +1,409 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DOWNLOAD_MAX_BYTES, PAGE_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
+import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
+import { safeFileName, uniqueName } from './downloads'
+import type { DownloadLike, PageHost, PageView } from './host'
+import type { JarOwner } from './jar'
+
+/** Slice 112 (B2, B3, B6): one page per session, on the jar of its profile (its account for a chat). Electron only behind `PageHost`. */
+
+export const NOT_AVAILABLE = 'The browser is not available for this session.'
+export const CRASH_NOTE = 'The page crashed and was closed.'
+/** B4.2. */
+export const LOAD_TIMEOUT_MS = 30_000
+/** B2.6. */
+export const STATE_INTERVAL_MS = 100
+/** B2.9. */
+const CONSOLE_KEEP = 200
+const CONSOLE_TEXT_MAX = 500
+const BOUNDS_MAX = 10_000
+
+const PARKED: BrowserBounds = { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT }
+
+export interface BrowserPagesDeps {
+  host: PageHost
+  ownerOf(sessionId: SessionId): JarOwner | null
+  /** `<session folder>/downloads`; null for a chat (no downloads). */
+  downloadDirOf(sessionId: SessionId): string | null
+  isViewed(sessionId: SessionId): boolean
+  publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: ClaunesEvents[K]): void
+  fs?: { exists(path: string): boolean; mkdir(path: string): void }
+  now?: () => number
+}
+
+export type LoadResult = { kind: 'loaded'; url: string; title: string } | { kind: 'failed'; url: string; description: string } | { kind: 'timeout'; url: string }
+
+export interface ConsoleEntry {
+  level: string
+  text: string
+}
+
+interface TrackedDownload {
+  item: DownloadLike
+  pending: PendingDownload
+}
+
+interface LoadWaiter {
+  requested: string | null
+  resolve(result: LoadResult): void
+}
+
+/** The page of one session. Created by `BrowserPages.ensure`; the tools read and drive it through `view`. */
+export class Page {
+  /** B2.10: what the model is told with its next tool result. */
+  readonly notes: string[] = []
+  readonly console: ConsoleEntry[] = []
+  placement: BrowserPlacement = 'parked'
+  readonly downloads: TrackedDownload[] = []
+  /** The last `place` call, so the same call twice does not move the view twice. */
+  lastPlaced = ''
+  private readonly waiters = new Set<LoadWaiter>()
+
+  constructor(
+    readonly sessionId: SessionId,
+    readonly view: PageView
+  ) {}
+
+  note(text: string): void {
+    this.notes.push(text)
+  }
+
+  takeNotes(): string[] {
+    return this.notes.splice(0, this.notes.length)
+  }
+
+  /**
+   * B4.2: runs `start` (which begins a load) and waits for the page to stop loading, for a main-frame failure or for 30 s. The waiter is in place before
+   * `start` runs, so an event that fires at once is not lost. `requested` is the address the caller asked for (null for back, forward and reload).
+   */
+  load(start: () => void, requested: string | null): Promise<LoadResult> {
+    return new Promise<LoadResult>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const waiter: LoadWaiter = {
+        requested,
+        resolve: (result) => {
+          if (timer !== undefined) clearTimeout(timer)
+          this.waiters.delete(waiter)
+          resolve(result)
+        }
+      }
+      timer = setTimeout(() => waiter.resolve({ kind: 'timeout', url: requested ?? this.view.url() }), LOAD_TIMEOUT_MS)
+      this.waiters.add(waiter)
+      try {
+        start()
+      } catch (error) {
+        waiter.resolve({ kind: 'failed', url: requested ?? this.view.url(), description: error instanceof Error ? error.message : String(error) })
+      }
+    })
+  }
+
+  settleLoaded(): void {
+    for (const waiter of [...this.waiters]) waiter.resolve({ kind: 'loaded', url: this.view.url(), title: this.view.title() })
+  }
+
+  settleFailed(description: string, url: string): void {
+    for (const waiter of [...this.waiters]) waiter.resolve({ kind: 'failed', url: url || waiter.requested || this.view.url(), description })
+  }
+}
+
+const isFiniteWithin = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= BOUNDS_MAX
+
+export class BrowserPages {
+  private readonly pages = new Map<SessionId, Page>()
+  private readonly starting = new Map<SessionId, Promise<Page>>()
+  /** Sessions closed while their page was still starting: the page is closed when it is up. */
+  private readonly cancelled = new Set<SessionId>()
+  /** B2.7: notes for the next page of a session whose page crashed. */
+  private readonly carried = new Map<SessionId, string[]>()
+  private readonly timers = new Map<SessionId, ReturnType<typeof setTimeout>>()
+  private readonly fs: { exists(path: string): boolean; mkdir(path: string): void }
+
+  constructor(private readonly deps: BrowserPagesDeps) {
+    this.fs = deps.fs ?? { exists: (path) => existsSync(path), mkdir: (path) => void mkdirSync(path, { recursive: true }) }
+  }
+
+  /** The page of a session if it has one; never makes one. */
+  peek(sessionId: SessionId): Page | undefined {
+    return this.pages.get(sessionId)
+  }
+
+  /** B2.1: the page of a session, made on the first call. A session without an owner (B1.2) is refused. */
+  ensure(sessionId: SessionId): Promise<Page> {
+    const existing = this.pages.get(sessionId)
+    if (existing) return Promise.resolve(existing)
+    const starting = this.starting.get(sessionId)
+    if (starting) return starting
+    let owner: JarOwner | null
+    try {
+      owner = this.deps.ownerOf(sessionId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    if (owner === null) return Promise.reject(new Error(NOT_AVAILABLE))
+    this.cancelled.delete(sessionId)
+    const promise = this.start(sessionId, owner).finally(() => this.starting.delete(sessionId))
+    this.starting.set(sessionId, promise)
+    return promise
+  }
+
+  /** B2.3: the order matters (docs/SDK-FACTS.md): parked, a blank load, then the debugger. */
+  private async start(sessionId: SessionId, owner: JarOwner): Promise<Page> {
+    const view = await this.deps.host.create(owner, (item, from) => this.onDownload(item, from))
+    const page = new Page(sessionId, view)
+    try {
+      view.place('parking', PARKED, 1)
+      await view.load('about:blank')
+      await view.send('Runtime.enable')
+      await view.send('Page.enable')
+      await view.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    } catch (error) {
+      this.closeView(view)
+      throw error
+    }
+    page.lastPlaced = this.key('parking', PARKED, 1)
+    if (this.cancelled.delete(sessionId)) {
+      this.closeView(view)
+      throw new Error(NOT_AVAILABLE)
+    }
+    const carried = this.carried.get(sessionId)
+    if (carried) {
+      page.notes.push(...carried)
+      this.carried.delete(sessionId)
+    }
+    this.wire(page)
+    this.pages.set(sessionId, page)
+    this.changed(page)
+    return page
+  }
+
+  /** B2.4, B2.5, B2.6, B2.7, B2.9: what the view reports. */
+  private wire(page: Page): void {
+    const { view } = page
+    view.on('loaded', () => {
+      page.settleLoaded()
+      this.changed(page)
+    })
+    view.on('failed', (code: number, description: string, url: string) => {
+      if (code === -3) return // an aborted load: the load that replaced it decides
+      page.settleFailed(description, url)
+      this.changed(page)
+    })
+    view.on('navigated', () => this.changed(page))
+    view.on('title', () => this.changed(page))
+    view.on('loading', () => this.changed(page))
+    view.on('console', (params: { type?: string; args?: Array<{ value?: unknown; description?: string }> }) => {
+      const text = (params.args ?? [])
+        .map((arg) => (arg.value !== undefined ? String(arg.value) : (arg.description ?? '')))
+        .join(' ')
+        .slice(0, CONSOLE_TEXT_MAX)
+      page.console.push({ level: params.type ?? 'log', text })
+      if (page.console.length > CONSOLE_KEEP) page.console.splice(0, page.console.length - CONSOLE_KEEP)
+    })
+    view.on('gone', () => {
+      if (this.pages.get(page.sessionId) !== page) return
+      this.close(page.sessionId)
+      this.carried.set(page.sessionId, [CRASH_NOTE])
+    })
+    view.on('popup', (url: string) => {
+      const target = openableUrl(String(url))
+      if (target !== null) void view.load(target)
+    })
+    view.on('will-leave', (url: string) => {
+      let protocol = ''
+      try {
+        protocol = new URL(String(url)).protocol
+      } catch {
+        // an address that does not parse is not one to follow
+      }
+      if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'about:') view.stop()
+    })
+  }
+
+  state(sessionId: SessionId): BrowserState {
+    const page = this.pages.get(sessionId)
+    if (!page) return { exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [] }
+    const url = page.view.url()
+    return {
+      exists: true,
+      url: url === 'about:blank' ? '' : url,
+      title: page.view.title(),
+      loading: page.view.loading(),
+      canGoBack: page.view.canGoBack(),
+      canGoForward: page.view.canGoForward(),
+      placement: page.placement,
+      downloads: page.downloads.map((d) => ({ ...d.pending }))
+    }
+  }
+
+  /** B3.3. */
+  setBounds(sessionId: SessionId, host: 'panel' | 'window', rect: BrowserBounds | null): BrowserBoundsResult {
+    if (rect !== null && !(typeof rect === 'object' && isFiniteWithin(rect.x) && isFiniteWithin(rect.y) && isFiniteWithin(rect.width) && isFiniteWithin(rect.height))) throw new Error('Invalid bounds.')
+    const page = this.pages.get(sessionId)
+    if (!page) return 'no-page'
+    if (host === 'panel' && page.placement === 'window') return 'elsewhere'
+    const target = host === 'panel' ? 'main' : 'own'
+    const park = (result: 'hidden' | 'too-narrow'): BrowserBoundsResult => {
+      this.place(page, 'parking', PARKED, 1)
+      if (host === 'panel' && page.placement !== 'parked') {
+        page.placement = 'parked'
+        this.changed(page)
+      }
+      return result
+    }
+    if (rect === null) return park('hidden')
+    const hostZoom = this.deps.host.hostZoom(target, sessionId)
+    const fit = fitPage(rect.width * hostZoom, rect.height * hostZoom)
+    if (fit === null) return park('too-narrow')
+    this.place(page, target, { x: Math.round(rect.x * hostZoom), y: Math.round(rect.y * hostZoom), width: fit.width, height: fit.height }, fit.zoom)
+    const placement: BrowserPlacement = host === 'panel' ? 'panel' : 'window'
+    if (page.placement !== placement) {
+      page.placement = placement
+      this.changed(page)
+    }
+    return 'shown'
+  }
+
+  private key(window: string, bounds: BrowserBounds, zoom: number): string {
+    return `${window} ${bounds.x},${bounds.y} ${bounds.width}x${bounds.height} ${zoom}`
+  }
+
+  private place(page: Page, window: 'parking' | 'main' | 'own', bounds: BrowserBounds, zoom: number): void {
+    const key = this.key(window, bounds, zoom)
+    if (key === page.lastPlaced) return
+    page.view.place(window, bounds, zoom)
+    page.lastPlaced = key
+  }
+
+  /** B6.4 to B6.7: a download of one of the pages. */
+  private onDownload(item: DownloadLike, view: PageView): void {
+    const page = [...this.pages.values()].find((p) => p.view === view)
+    if (!page) {
+      item.cancel() // B6.1
+      return
+    }
+    const name = safeFileName(item.filename())
+    const dir = this.deps.downloadDirOf(page.sessionId)
+    if (dir === null) {
+      item.cancel() // B6.2
+      page.note('Downloads are not available in a chat.')
+      return
+    }
+    const tooBig = `The download of ${name} was cancelled: it is larger than 500 MB.`
+    if (item.totalBytes() > DOWNLOAD_MAX_BYTES) {
+      item.cancel() // B6.3
+      page.note(tooBig)
+      return
+    }
+    this.fs.mkdir(dir)
+    const unique = uniqueName(name, (candidate) => this.fs.exists(join(dir, candidate)))
+    if (unique === null) {
+      item.cancel()
+      page.note(`The download of ${name} was cancelled: too many files with that name.`)
+      return
+    }
+    let site = ''
+    try {
+      site = new URL(item.url()).host
+    } catch {
+      // a blob: or data: address has no host to show
+    }
+    const total = item.totalBytes()
+    const pending: PendingDownload = { id: randomUUID(), name: unique, site, bytes: total > 0 ? total : null }
+    const tracked: TrackedDownload = { item, pending }
+    let capped = false
+    // The listeners go in before the pause: a listener added after cancel() never fires (docs/SDK-FACTS.md).
+    item.on('done', (state) => {
+      const at = page.downloads.indexOf(tracked)
+      if (at >= 0) page.downloads.splice(at, 1)
+      if (this.pages.get(page.sessionId) !== page) return
+      if (state === 'completed') page.note(`Saved ${unique} to downloads/${unique}.`)
+      else if (state === 'interrupted') page.note(`The download of ${unique} failed.`)
+      this.changed(page)
+    })
+    item.on('updated', () => {
+      if (!capped && item.receivedBytes() > DOWNLOAD_MAX_BYTES) {
+        capped = true
+        item.cancel() // B6.6
+        page.note(`The download of ${unique} was cancelled: it is larger than 500 MB.`)
+      }
+    })
+    item.setSavePath(join(dir, unique))
+    item.pause()
+    page.downloads.push(tracked)
+    page.note(`A download of ${unique} is waiting for the user in the Browser tab.`)
+    this.changed(page)
+    this.publishActivity(page.sessionId, this.deps.isViewed(page.sessionId))
+  }
+
+  /** B6.5. */
+  answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): void {
+    const page = this.pages.get(sessionId)
+    const tracked = page?.downloads.find((d) => d.pending.id === downloadId)
+    if (!page || !tracked) throw new Error('Unknown download.')
+    if (answer === 'save') {
+      tracked.item.resume()
+      return
+    }
+    tracked.item.cancel()
+    page.note(`The user refused the download of ${tracked.pending.name}.`)
+  }
+
+  /** B5.5: for the server, which owns the `revealed` flag of one launch. */
+  isViewed(sessionId: SessionId): boolean {
+    return this.deps.isViewed(sessionId)
+  }
+
+  publishActivity(sessionId: SessionId, reveal: boolean): void {
+    this.deps.publish('browser:activity', { sessionId, reveal })
+  }
+
+  /** B2.6: at most one `browser:state` per 100 ms per session, the last state wins (trailing edge). */
+  private changed(page: Page): void {
+    const id = page.sessionId
+    if (this.timers.has(id)) return
+    this.timers.set(
+      id,
+      setTimeout(() => {
+        this.timers.delete(id)
+        if (this.pages.get(id) === page) this.deps.publish('browser:state', { sessionId: id, state: this.state(id) })
+      }, STATE_INTERVAL_MS)
+    )
+  }
+
+  private closeView(view: PageView): void {
+    try {
+      view.close()
+    } catch {
+      // the view may be gone already (a crashed page)
+    }
+  }
+
+  /** B2.7: waiting downloads are cancelled, the view is closed, the session's next `ensure` starts a blank page. */
+  close(sessionId: SessionId): void {
+    if (this.starting.has(sessionId)) this.cancelled.add(sessionId)
+    const page = this.pages.get(sessionId)
+    if (!page) return
+    this.pages.delete(sessionId)
+    const timer = this.timers.get(sessionId)
+    if (timer !== undefined) clearTimeout(timer)
+    this.timers.delete(sessionId)
+    for (const { item } of page.downloads.splice(0, page.downloads.length)) {
+      try {
+        item.cancel()
+      } catch {
+        // already finished
+      }
+    }
+    page.settleFailed('The page was closed.', '')
+    this.closeView(page.view)
+    this.deps.publish('browser:state', { sessionId, state: this.state(sessionId) })
+  }
+
+  /** On `will-quit`. */
+  closeAll(): void {
+    for (const id of [...this.pages.keys()]) this.close(id)
+    this.deps.host.dispose?.()
+  }
+}

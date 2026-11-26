@@ -21,6 +21,7 @@ import { readJsonFile } from '../setups/options'
 import { copyHandoverFiles } from '../handover/copy'
 import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
 import { loadSessionHistory } from './history'
+import { browserPort } from '../browser/instance'
 import { makeLinkGrants } from '../sessionLinks/grants'
 import { createSessionLinks } from '../sessionLinks/instance'
 import { scheduleRuntime } from '../schedules/instance'
@@ -158,6 +159,8 @@ export function sessionManager(): SessionManager {
         // Slice 88b (B4.3): the schedule tools' logic, built on first use.
         scheduleHandlers: () => scheduleRuntime().handlers
       }),
+      // Slice 112 (B5.1): the built-in browser; its pages are made on the first tool call, not here.
+      browser: browserPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

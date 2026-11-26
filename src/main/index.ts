@@ -31,6 +31,7 @@ import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
+import { browserPages } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
@@ -113,6 +114,7 @@ function main(): void {
   quit.steps.on('will-quit', () => {
     stopKeepAwake()
     stopSchedules()
+    browserPages().closeAll() // slice 112 (B2.7): the pages and the parking window go before the database closes
     closeDb()
     sweepRunFiles('quit')
   })
