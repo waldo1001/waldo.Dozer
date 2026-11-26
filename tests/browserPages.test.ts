@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserTools } from '../src/main/browser/tools'
-import { FakeDownload, createBrowserKit } from './fakes/fakeBrowserHost'
+import { BrowserPages } from '../src/main/browser/pages'
+import { FakeBrowserHost, FakeDownload, createBrowserKit } from './fakes/fakeBrowserHost'
 
 // Slice 112a, B2 and B3: one page per session, its start-up, the address guard, placement, the throttled state, closing and crashing.
 
@@ -438,5 +439,210 @@ describe('act (T50 to T54, B10.3)', () => {
     expect((await pages.ensure('s1')).jar).toBe('persist:claunes-browser-profile-p1')
     expect((await pages.ensure('s2')).jar).toBe('persist:claunes-browser-profile-p2')
     expect((await pages.ensure('chat')).jar).toBe('persist:claunes-browser-account-a1')
+  })
+})
+
+// Slice 112c, B8 (T47): the page in its own window. `BrowserPages` knows the window only through the port `deps.window`.
+
+function windowKit() {
+  const host = new FakeBrowserHost()
+  const opened: string[] = []
+  const closed: string[] = []
+  const reports = new Map<string, () => void>()
+  const pages = new BrowserPages({
+    host,
+    ownerOf: () => ({ kind: 'profile', id: 'p1' }),
+    downloadDirOf: () => null,
+    isViewed: () => false,
+    stagingRoot: '/tmp/claunes-browser-test-window',
+    publish: () => undefined,
+    window: {
+      open: (id, onClosed) => {
+        opened.push(id)
+        reports.set(id, onClosed)
+      },
+      close: (id) => void closed.push(id)
+    }
+  })
+  return { host, pages, opened, closed, reports }
+}
+
+describe('the page in its own window (T47, B8.1, B8.4)', () => {
+  it('popOut opens the window, the placement is window at once, the panel gets elsewhere and nothing moves', async () => {
+    const { pages, host, opened } = windowKit()
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('no-page')
+    await pages.popOut('s1')
+    const view = host.views[0]!
+    expect(opened).toEqual(['s1'])
+    expect(pages.state('s1').placement).toBe('window')
+    const before = view.placements.length
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('elsewhere')
+    expect(pages.setBounds('s1', 'panel', null)).toBe('elsewhere')
+    expect(view.placements).toHaveLength(before)
+  })
+
+  it('the window surface places the view in the own window at zoom 1', async () => {
+    const { pages, host } = windowKit()
+    await pages.popOut('s1')
+    const view = host.views[0]!
+    expect(pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })).toBe('shown')
+    expect(view.placements.at(-1)).toEqual({ window: 'own', bounds: { x: 0, y: 72, width: 1280, height: 800 }, zoom: 1 })
+    expect(pages.state('s1').placement).toBe('window')
+  })
+
+  it('a page that was shown in the panel leaves it when it pops out', async () => {
+    const { pages, host } = windowKit()
+    await pages.ensure('s1')
+    const view = host.views[0]!
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    await pages.popOut('s1')
+    expect(view.placements.at(-1)).toMatchObject({ window: 'parking', zoom: 1 })
+  })
+
+  it('bringBack parks the page, closes the window and the next panel call places it again', async () => {
+    const { pages, host, closed } = windowKit()
+    await pages.popOut('s1')
+    const view = host.views[0]!
+    pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })
+    pages.bringBack('s1')
+    expect(pages.state('s1').placement).toBe('parked')
+    expect(view.placements.at(-1)).toEqual({ window: 'parking', bounds: { x: 0, y: 0, width: 1280, height: 800 }, zoom: 1 })
+    expect(closed).toEqual(['s1'])
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    expect(view.placements.at(-1)).toMatchObject({ window: 'main', zoom: 0.5 })
+  })
+
+  it('the window closing by itself does the same', async () => {
+    const { pages, host, reports } = windowKit()
+    await pages.popOut('s1')
+    const view = host.views[0]!
+    pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })
+    reports.get('s1')!()
+    expect(pages.state('s1').placement).toBe('parked')
+    expect(view.placements.at(-1)).toMatchObject({ window: 'parking', zoom: 1 })
+  })
+
+  it('a late call of the closing window never moves the page back into it', async () => {
+    const { pages, host } = windowKit()
+    await pages.popOut('s1')
+    pages.bringBack('s1')
+    const view = host.views[0]!
+    const before = view.placements.length
+    expect(pages.setBounds('s1', 'window', { x: 0, y: 72, width: 1280, height: 800 })).toBe('elsewhere')
+    expect(view.placements).toHaveLength(before)
+    expect(pages.setBounds('s1', 'window', null)).toBe('hidden')
+  })
+
+  it('bringBack for a page that is not in a window only closes the window; for no page it does nothing', async () => {
+    const { pages, closed } = windowKit()
+    pages.bringBack('s1')
+    await pages.ensure('s1')
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    pages.bringBack('s1')
+    expect(pages.state('s1').placement).toBe('panel')
+    expect(closed).toEqual(['s1', 's1'])
+  })
+
+  it('closing the page of the session closes its window too', async () => {
+    const { pages, closed } = windowKit()
+    await pages.popOut('s1')
+    pages.close('s1')
+    expect(closed).toContain('s1')
+    expect(pages.state('s1').exists).toBe(false)
+  })
+
+  it('popOut for a session without a browser rejects and opens nothing', async () => {
+    const kit = createBrowserKit()
+    await expect(kit.pages.popOut('nobody')).rejects.toThrow('The browser is not available for this session.')
+  })
+
+  it('without a window port popOut still sets the placement (the IPC tests run without one)', async () => {
+    const { pages } = createBrowserKit()
+    await pages.popOut('s1')
+    expect(pages.state('s1').placement).toBe('window')
+    pages.bringBack('s1')
+    expect(pages.state('s1').placement).toBe('parked')
+  })
+})
+
+// Slice 112c, B10.7 (decisions 1315-1316, T57 to T60): a zoom re-apply that an event of the page starts, outside any tool action.
+
+const shownAtHalf = { x: 10, y: 50, width: 640, height: 900 }
+const halfPlacement = { window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 }
+
+describe('re-applies outside the queue (T57 to T60, B10.7)', () => {
+  it('T57: a load that ends after the action of a parked page restores the shown page of the jar', async () => {
+    const { pages, a, b } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const pageB = await pages.ensure('s3')
+    await pages.act(pageB, async () => undefined)
+    b.fire('loaded')
+    expect(a.placements.at(-1)).toEqual(halfPlacement)
+    expect(a.zoom()).toBe(0.5)
+  })
+
+  it('T58: while another page holds the jar an event of a shown page changes nothing; the end of the action restores it', async () => {
+    const { pages, a } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const pageB = await pages.ensure('s3')
+    const gate = deferred()
+    const running = pages.act(pageB, () => gate.promise)
+    await new Promise((r) => setTimeout(r, 0))
+    const before = a.placements.length
+    a.fire('loaded')
+    a.fire('navigated', 'https://a.example/')
+    a.fire('zoom-changed')
+    expect(a.placements).toHaveLength(before)
+    gate.resolve()
+    await running
+    expect(a.placements.at(-1)).toEqual(halfPlacement)
+    expect(a.zoom()).toBe(0.5)
+  })
+
+  it('T59: the page that acted is restored too, after an action that left it on an origin with another zoom', async () => {
+    const { pages, a } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const pageA = await pages.ensure('s1')
+    await pages.act(pageA, async () => {
+      a.currentUrl = 'https://b.example/' // no event: nothing but the end of the action can put the zoom back
+      expect(a.zoom()).toBe(1)
+    })
+    expect(a.zoom()).toBe(0.5)
+    expect(a.placements.at(-1)).toEqual(halfPlacement)
+  })
+
+  it('T60: a parked page of another jar emitting loaded places nothing on the pages of this jar', async () => {
+    const { pages, a, viewOf } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const c = await viewOf('s2')
+    const before = a.placements.length
+    c.fire('loaded')
+    expect(a.placements).toHaveLength(before)
+    expect(c.placements.at(-1)).toMatchObject({ window: 'parking', zoom: 1 })
+  })
+
+  it('an event of the page that holds the jar puts its own zoom back and leaves the shown pages alone until the end of its action', async () => {
+    const { pages, a, b } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const pageB = await pages.ensure('s3')
+    const gate = deferred()
+    const running = pages.act(pageB, () => gate.promise)
+    await new Promise((r) => setTimeout(r, 0))
+    const aBefore = a.placements.length
+    b.fire('loaded')
+    expect(b.placements.at(-1)).toMatchObject({ window: 'parking', zoom: 1 })
+    expect(a.placements).toHaveLength(aBefore)
+    expect(b.zoom()).toBe(1)
+    gate.resolve()
+    await running
+  })
+
+  it('with the jar free, the event of a shown page puts only its own zoom back', async () => {
+    const { pages, a } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', shownAtHalf)).toBe('shown')
+    const before = a.placements.length
+    a.fire('loaded')
+    expect(a.placements.length).toBe(before + 1)
+    expect(a.placements.at(-1)).toEqual(halfPlacement)
   })
 })

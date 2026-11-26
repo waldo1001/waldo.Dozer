@@ -89,9 +89,23 @@ describe('browser IPC (T35)', () => {
     await expect(handlers.answerDownload('s1', 'nope', 'save')).rejects.toThrow('Unknown download.')
   })
 
-  it('popOut and bringBack say they are not available until slice 112c', async () => {
+  it('popOut ensures the page and puts it in its own window; bringBack takes it back (112c)', async () => {
+    const { handlers, pages } = setup()
+    await handlers.popOut('s1')
+    expect(pages.state('s1')).toMatchObject({ exists: true, placement: 'window' })
+    await handlers.bringBack('s1')
+    expect(pages.state('s1').placement).toBe('parked')
+  })
+
+  it('popOut for a session without a browser rejects with the refusal; both refuse an id that is not one', async () => {
     const { handlers } = setup()
-    await expect(handlers.popOut('s1')).rejects.toThrow('Not available yet.')
-    await expect(handlers.bringBack('s1')).rejects.toThrow('Not available yet.')
+    await expect(handlers.popOut('nobody')).rejects.toThrow('The browser is not available for this session.')
+    await expect(handlers.popOut('../x')).rejects.toThrow()
+    await expect(handlers.bringBack('')).rejects.toThrow()
+  })
+
+  it('bringBack for a session with no page does nothing', async () => {
+    const { handlers } = setup()
+    await expect(handlers.bringBack('s1')).resolves.toBeUndefined()
   })
 })

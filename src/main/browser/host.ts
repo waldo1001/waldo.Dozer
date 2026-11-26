@@ -42,7 +42,7 @@ export interface DownloadLike {
 
 export interface PageHost {
   /** B2.2 (the view and its `webPreferences`), B1.4 (the jar's session, once): a view that is not yet in any window. `onDownload` gets every `will-download` of its jar. */
-  create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void): Promise<PageView>
+  create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void, sessionId: string): Promise<PageView>
   hostZoom(window: 'main' | 'own', sessionId: string): number
   /** Closes what the host made besides views (the parking window); called on quit. */
   dispose?(): void

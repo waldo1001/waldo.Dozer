@@ -14,8 +14,15 @@ export function submitFromToolbar(sessionId: SessionId, model: AddressModel, sho
   return { model: step.model }
 }
 
+/** B7.3, B8: the one more button after the address field: `Open in window` in the tab, `Back to panel` in the window. */
+export interface WindowButton {
+  label: string
+  onClick: () => void
+}
+
 interface ToolbarViewProps {
   state: BrowserState
+  windowButton?: WindowButton
   /** What the field shows: the user's own typing, else the page's address. */
   address: string
   error: string | null
@@ -28,7 +35,7 @@ interface ToolbarViewProps {
 }
 
 /** B7.3: three icon buttons, the address field and, under them, the one-line alert. Pure: the handlers are props. */
-export function BrowserToolbarView({ state, address, error, onType, onSubmit, onBlur, onBack, onForward, onReload }: ToolbarViewProps): React.JSX.Element {
+export function BrowserToolbarView({ state, windowButton, address, error, onType, onSubmit, onBlur, onBack, onForward, onReload }: ToolbarViewProps): React.JSX.Element {
   return (
     <div className="browser-toolbar-wrap">
       <div className="browser-toolbar">
@@ -60,6 +67,17 @@ export function BrowserToolbarView({ state, address, error, onType, onSubmit, on
           }}
           onBlur={onBlur}
         />
+        {windowButton ? (
+          <button className="browser-icon" title={windowButton.label} aria-label={windowButton.label} onClick={windowButton.onClick}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+              {windowButton.label === 'Back to panel' ? (
+                <path d="M2.5 3.5h11v9h-11zM9.5 3.5v9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+              ) : (
+                <path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M6.5 3.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              )}
+            </svg>
+          </button>
+        ) : null}
       </div>
       {error !== null ? (
         <div className="browser-error" role="alert">
@@ -71,12 +89,13 @@ export function BrowserToolbarView({ state, address, error, onType, onSubmit, on
 }
 
 /** B7.3: the toolbar of one session's page. */
-export function BrowserToolbar({ sessionId, state }: { sessionId: SessionId; state: BrowserState }): React.JSX.Element {
+export function BrowserToolbar({ sessionId, state, windowButton }: { sessionId: SessionId; state: BrowserState; windowButton?: WindowButton }): React.JSX.Element {
   const [model, setModel] = useState<AddressModel>({ draft: null, error: null })
   const ignore = (): void => undefined
   return (
     <BrowserToolbarView
       state={state}
+      {...(windowButton ? { windowButton } : {})}
       address={model.draft ?? state.url}
       error={model.error}
       onType={(value) => setModel(addressStep(model, { type: 'type', value }).model)}

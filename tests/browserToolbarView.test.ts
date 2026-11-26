@@ -65,8 +65,14 @@ describe('BrowserToolbarView (T43)', () => {
     expect(html(page)).not.toMatch(/class="[^"]*\bloading\b/)
   })
 
-  it('the button Open in window is not there in 112b', () => {
+  it('the window button is there only when it is given (112c: Open in window in the tab, Back to panel in the window)', () => {
     expect(html(page)).not.toContain('Open in window')
+    const clicks: string[] = []
+    const withButton = { windowButton: { label: 'Open in window', onClick: () => void clicks.push('open') } }
+    expect(html(page, withButton)).toMatch(/<button[^>]*aria-label="Open in window"[^>]*>/)
+    const button = byLabel(BrowserToolbarView(props(page, withButton)), 'Open in window')!
+    ;(button.props as { onClick: () => void }).onClick()
+    expect(clicks).toEqual(['open'])
   })
 
   it('an error is shown under the toolbar with role="alert"', () => {
