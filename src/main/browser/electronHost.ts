@@ -63,6 +63,7 @@ class ElectronView implements PageView {
     })
     wc.on('page-title-updated', () => this.emit('title'))
     wc.on('render-process-gone', () => this.emit('gone'))
+    wc.on('zoom-changed', () => this.emit('zoom-changed'))
     // B2.4: nothing opens a window; an address that may be opened loads in this same page (the page does that on `popup`).
     wc.setWindowOpenHandler(({ url }) => {
       this.emit('popup', url)

@@ -139,6 +139,7 @@ export class FakeView implements PageView {
   }
   /** A main-frame navigation finished: the url changes and `navigated` fires. */
   navigate(url: string): void {
+    this.zoomFactor = 1 // Electron keeps zoom per partition and origin: a navigation to another origin resets it (docs/SDK-FACTS.md, slice 112a review)
     this.currentUrl = url
     this.fire('navigated', url)
   }

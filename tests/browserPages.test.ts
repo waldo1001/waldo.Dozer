@@ -120,6 +120,43 @@ describe('setBounds (T9)', () => {
   })
 })
 
+describe('the zoom survives what resets it (review of 112a)', () => {
+  it('a navigation, a load and a zoom change put the placed zoom back', async () => {
+    const { pages, viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    expect(view.zoom()).toBe(0.5)
+    view.navigate('https://other.example/') // the fake resets the zoom to 1, as Electron does for another origin
+    expect(view.zoom()).toBe(0.5)
+    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+    view.zoomFactor = 1
+    view.fire('loaded')
+    expect(view.zoom()).toBe(0.5)
+    view.zoomFactor = 0.9 // the user's wheel
+    view.fire('zoom-changed')
+    expect(view.zoom()).toBe(0.5)
+  })
+
+  it('a parked page keeps zoom 1 and 1280x800 after a navigation', async () => {
+    const { viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    view.navigate('https://other.example/')
+    expect(view.zoom()).toBe(1)
+    expect(view.placements.at(-1)).toEqual({ window: 'parking', bounds: { x: 0, y: 0, width: 1280, height: 800 }, zoom: 1 })
+  })
+
+  it('the next setBounds with the same rect is still skipped, a different one moves the view', async () => {
+    const { pages, viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 900 })
+    const n = view.placements.length
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 900 })
+    expect(view.placements).toHaveLength(n)
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 800, height: 900 })
+    expect(view.placements).toHaveLength(n + 1)
+  })
+})
+
 describe('the address guard (T10, T11)', () => {
   it('T10: a popup loads in the same page when the address is openable and opens nothing else', async () => {
     const { viewOf } = createBrowserKit()

@@ -73,6 +73,8 @@ export class Page {
   readonly saving: TrackedDownload[] = []
   /** The last `place` call, so the same call twice does not move the view twice. */
   lastPlaced = ''
+  /** What `place` was last called with: Electron resets a view's zoom on a navigation, so it is put back (docs/SDK-FACTS.md). */
+  lastPlace: { window: 'parking' | 'main' | 'own'; bounds: BrowserBounds; zoom: number } | null = null
   private readonly waiters = new Set<LoadWaiter>()
 
   constructor(
@@ -177,6 +179,7 @@ export class BrowserPages {
       throw error
     }
     page.lastPlaced = this.key('parking', PARKED, 1)
+    page.lastPlace = { window: 'parking', bounds: PARKED, zoom: 1 }
     if (this.cancelled.delete(sessionId)) {
       this.closeView(view)
       throw new Error(NOT_AVAILABLE)
@@ -196,6 +199,7 @@ export class BrowserPages {
   private wire(page: Page): void {
     const { view } = page
     view.on('loaded', () => {
+      this.reapplyZoom(page)
       page.settleLoaded()
       this.changed(page)
     })
@@ -204,7 +208,11 @@ export class BrowserPages {
       page.settleFailed(description, url)
       this.changed(page)
     })
-    view.on('navigated', () => this.changed(page))
+    view.on('navigated', () => {
+      this.reapplyZoom(page)
+      this.changed(page)
+    })
+    view.on('zoom-changed', () => this.reapplyZoom(page))
     view.on('title', () => this.changed(page))
     view.on('loading', () => this.changed(page))
     view.on('console', (params: { type?: string; args?: Array<{ value?: unknown; description?: string }> }) => {
@@ -233,6 +241,12 @@ export class BrowserPages {
       }
       if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'about:') view.stop()
     })
+  }
+
+  /** Zoom is kept per partition and origin, and a navigation to another origin resets it: the zoom the page was placed with goes back on, every time. */
+  private reapplyZoom(page: Page): void {
+    const last = page.lastPlace
+    if (last !== null) page.view.place(last.window, last.bounds, last.zoom)
   }
 
   state(sessionId: SessionId): BrowserState {
@@ -288,6 +302,7 @@ export class BrowserPages {
     if (key === page.lastPlaced) return
     page.view.place(window, bounds, zoom)
     page.lastPlaced = key
+    page.lastPlace = { window, bounds, zoom }
   }
 
   /** B6.4 to B6.7 (decision 1292): a download of one of the pages. It is written to a staging folder and reaches the project folder only on Save. */
@@ -363,9 +378,22 @@ export class BrowserPages {
       }
     })
     // Pause is best effort: a fast or small download is complete before it takes hold (docs/SDK-FACTS.md), so nothing is written to the project folder here.
-    this.fs.mkdir(stagingDir)
-    item.setSavePath(tracked.staged)
-    item.pause()
+    try {
+      this.fs.mkdir(stagingDir)
+      item.setSavePath(tracked.staged)
+      item.pause()
+    } catch {
+      // Without a save path Electron would ask the user with its own dialog or save to its default folder: cancel it and say so.
+      tracked.discarded = true
+      try {
+        item.cancel()
+      } catch {
+        // already gone
+      }
+      this.removeStaging(tracked)
+      page.note(`The download of ${unique} failed.`)
+      return
+    }
     page.downloads.push(tracked)
     page.note(`A download of ${unique} is waiting for the user in the Browser tab.`)
     this.changed(page)
@@ -404,13 +432,21 @@ export class BrowserPages {
     const live = this.pages.get(page.sessionId) === page
     try {
       this.fs.mkdir(tracked.finalDir)
-      const final = uniqueName(tracked.baseName, (candidate) => this.fs.exists(join(tracked.finalDir, candidate)))
-      if (final === null) {
-        if (live) page.note(`The download of ${tracked.baseName} was cancelled: too many files with that name.`)
-      } else {
-        this.fs.move(tracked.staged, join(tracked.finalDir, final))
-        if (live) page.note(`Saved ${final} to downloads/${final}.`)
+      // A name can appear between the check and the move (the move never overwrites): ask again, a few times.
+      let moved: string | null = null
+      for (let attempt = 0; attempt < 5 && moved === null; attempt++) {
+        const final = uniqueName(tracked.baseName, (candidate) => this.fs.exists(join(tracked.finalDir, candidate)))
+        if (final === null) break
+        try {
+          this.fs.move(tracked.staged, join(tracked.finalDir, final))
+          moved = final
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+        }
       }
+      if (moved === null) {
+        if (live) page.note(`The download of ${tracked.baseName} was cancelled: too many files with that name.`)
+      } else if (live) page.note(`Saved ${moved} to downloads/${moved}.`)
     } catch {
       if (live) page.note(`The download of ${tracked.pending.name} failed.`)
     }

@@ -52,33 +52,47 @@ const kitIn = () => createBrowserKit({ stagingRoot: STAGING(), downloadDirs: { s
 const stagedOf = (pendingId: string, name: string): string => join(STAGING(), pendingId, name)
 
 describe('moveFile and sweepStaging (B6.5, B6.8)', () => {
-  it('renames when it can', () => {
+  it('links the file to its new name and removes the old name, so a name that exists is never overwritten', () => {
     const calls: string[] = []
-    moveFile('/a/x', '/b/x', { rename: (a, b) => void calls.push(`rename ${a} ${b}`), copyFile: () => void calls.push('copy'), remove: () => void calls.push('remove') })
-    expect(calls).toEqual(['rename /a/x /b/x'])
+    moveFile('/a/x', '/b/x', { link: (a, b) => void calls.push(`link ${a} ${b}`), copyFile: () => void calls.push('copy'), remove: (a) => void calls.push(`remove ${a}`) })
+    expect(calls).toEqual(['link /a/x /b/x', 'remove /a/x'])
   })
-  it('copies then removes the staged file when the folders are on two devices (EXDEV)', () => {
+  it('copies then removes the staged file when a link is not possible (EXDEV, or a disk without links)', () => {
+    for (const code of ['EXDEV', 'EPERM', 'ENOTSUP']) {
+      const calls: string[] = []
+      moveFile('/a/x', '/b/x', {
+        link: () => {
+          throw Object.assign(new Error('no link'), { code })
+        },
+        copyFile: (a, b) => void calls.push(`copy ${a} ${b}`),
+        remove: (a) => void calls.push(`remove ${a}`)
+      })
+      expect(calls, code).toEqual(['copy /a/x /b/x', 'remove /a/x'])
+    }
+  })
+  it('a name that exists is an error (EEXIST) and nothing is copied or removed', () => {
     const calls: string[] = []
-    const exdev = Object.assign(new Error('cross-device'), { code: 'EXDEV' })
-    moveFile('/a/x', '/b/x', {
-      rename: () => {
-        throw exdev
-      },
-      copyFile: (a, b) => void calls.push(`copy ${a} ${b}`),
-      remove: (a) => void calls.push(`remove ${a}`)
-    })
-    expect(calls).toEqual(['copy /a/x /b/x', 'remove /a/x'])
-  })
-  it('any other error of rename is thrown', () => {
     expect(() =>
       moveFile('/a/x', '/b/x', {
-        rename: () => {
-          throw Object.assign(new Error('no'), { code: 'EACCES' })
+        link: () => {
+          throw Object.assign(new Error('exists'), { code: 'EEXIST' })
         },
-        copyFile: () => undefined,
-        remove: () => undefined
+        copyFile: () => void calls.push('copy'),
+        remove: () => void calls.push('remove')
       })
-    ).toThrow('no')
+    ).toThrow('exists')
+    expect(calls).toEqual([])
+  })
+  it('on the real disk it moves a file and never overwrites one', () => {
+    mkdirSync(join(dir, 'real'), { recursive: true })
+    writeFileSync(join(dir, 'real', 'from.txt'), 'new')
+    moveFile(join(dir, 'real', 'from.txt'), join(dir, 'real', 'to.txt'))
+    expect(readFileSync(join(dir, 'real', 'to.txt'), 'utf8')).toBe('new')
+    expect(existsSync(join(dir, 'real', 'from.txt'))).toBe(false)
+    writeFileSync(join(dir, 'real', 'again.txt'), 'other')
+    expect(() => moveFile(join(dir, 'real', 'again.txt'), join(dir, 'real', 'to.txt'))).toThrow(/EEXIST/)
+    expect(readFileSync(join(dir, 'real', 'to.txt'), 'utf8')).toBe('new')
+    expect(existsSync(join(dir, 'real', 'again.txt'))).toBe(true)
   })
   it('sweepStaging empties the browser-downloads folder and nothing else', () => {
     const root = join(dir, 'userData', 'browser-downloads')
@@ -268,6 +282,91 @@ describe('answering (T27)', () => {
     const id = pages.state('s1').downloads[0]!.id
     pages.answerDownload('s1', id, 'save')
     expect(() => pages.answerDownload('s1', id, 'save')).toThrow('Unknown download.')
+  })
+})
+
+describe('what goes wrong (B6.10, review of 112a)', () => {
+  it('a move that fails says the download failed, removes the staged file and leaves nothing in the project folder', async () => {
+    const { pages, viewOf } = createBrowserKit({
+      stagingRoot: STAGING(),
+      downloadDirs: { s1: FINAL() },
+      fs: {
+        move: () => {
+          throw new Error('disk full')
+        }
+      }
+    })
+    const view = await viewOf('s1')
+    const item = new FakeDownload('f.bin')
+    view.onDownload(item, view)
+    item.write('x')
+    item.fire('done', 'completed')
+    const pending = pages.state('s1').downloads[0]!
+    pages.answerDownload('s1', pending.id, 'save')
+    expect(existsSync(join(STAGING(), pending.id))).toBe(false)
+    expect(existsSync(join(FINAL(), 'f.bin'))).toBe(false)
+    expect(pages.state('s1').downloads).toEqual([])
+    expect((await browserTools(pages, 's1').read_console({})).text).toContain('Note: The download of f.bin failed.')
+  })
+
+  it('a name that appears between the check and the move is not overwritten: the next free name is used', async () => {
+    let first = true
+    const { pages, viewOf } = createBrowserKit({
+      stagingRoot: STAGING(),
+      downloadDirs: { s1: FINAL() },
+      fs: {
+        move: (from, to) => {
+          if (first) {
+            first = false
+            writeFileSync(to, 'someone else') // the file appears just before the move
+          }
+          moveFile(from, to)
+        }
+      }
+    })
+    const view = await viewOf('s1')
+    const item = new FakeDownload('r.bin')
+    view.onDownload(item, view)
+    item.write('mine')
+    item.fire('done', 'completed')
+    mkdirSync(FINAL(), { recursive: true })
+    pages.answerDownload('s1', pages.state('s1').downloads[0]!.id, 'save')
+    expect(readFileSync(join(FINAL(), 'r.bin'), 'utf8')).toBe('someone else')
+    expect(readFileSync(join(FINAL(), 'r (2).bin'), 'utf8')).toBe('mine')
+  })
+
+  it('a staging folder that cannot be made cancels the download and says it failed, so Electron never saves it by itself', async () => {
+    const { pages, viewOf } = createBrowserKit({
+      stagingRoot: STAGING(),
+      downloadDirs: { s1: FINAL() },
+      fs: {
+        mkdir: () => {
+          throw new Error('EACCES')
+        }
+      }
+    })
+    const view = await viewOf('s1')
+    const item = new FakeDownload('g.bin')
+    view.onDownload(item, view)
+    expect(item.log.at(-1)).toBe('cancel')
+    expect(item.log.some((line) => line.startsWith('setSavePath'))).toBe(false)
+    expect(pages.state('s1').downloads).toEqual([])
+    expect(existsSync(join(dir, 'project'))).toBe(false)
+    expect((await browserTools(pages, 's1').read_console({})).text).toContain('Note: The download of g.bin failed.')
+  })
+
+  it('a pause that throws after the save path was set cancels it too', async () => {
+    const { pages, viewOf } = kitIn()
+    const view = await viewOf('s1')
+    const item = new FakeDownload('h.bin')
+    item.pause = () => {
+      throw new Error('gone')
+    }
+    view.onDownload(item, view)
+    expect(item.log.at(-1)).toBe('cancel')
+    expect(pages.state('s1').downloads).toEqual([])
+    expect(readdirSync(STAGING())).toEqual([])
+    expect((await browserTools(pages, 's1').read_console({})).text).toContain('Note: The download of h.bin failed.')
   })
 })
 
