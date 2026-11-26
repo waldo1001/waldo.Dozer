@@ -1,0 +1,2 @@
+# Test files that do not pass on Windows yet (slice 113, P5). Skipped on win32 only; the Mac runs them all.
+# Only ever remove a line (when its file passes on Windows); never add one. docs/WINDOWS-ROADMAP.md names the slice that fixes each group.

@@ -4,7 +4,8 @@
 //   FAKE_NPM_LOG           file; every `install` call is appended as one JSON line (the argv)
 //   FAKE_NPM_INSTALL_EXIT  exit code of `install` (default 0); on a non-zero code nothing is written
 // `view <pkg> dist-tags.<tag>` and `view <pkg>@<v> <field>` print the value; an unknown package, tag or version prints nothing and exits 1.
-// `install --save-exact <specs...>` writes each spec into ./package.json `dependencies` (the cwd is the repo root).
+// `install --save-exact <specs...>` writes each spec into ./package.json `dependencies` (the cwd is the repo root); with `--save-optional` it writes
+// them into `optionalDependencies` and deletes the same names from `dependencies` (slice 113, B6).
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
@@ -38,10 +39,18 @@ if (args[0] === 'install') {
     process.exit(code)
   }
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+  const optional = args.includes('--save-optional')
   pkg.dependencies ??= {}
+  if (optional) pkg.optionalDependencies ??= {}
   for (const spec of args.slice(1).filter((a) => !a.startsWith('--'))) {
     const at = spec.indexOf('@', 1)
-    pkg.dependencies[spec.slice(0, at)] = spec.slice(at + 1)
+    const name = spec.slice(0, at)
+    if (optional) {
+      delete pkg.dependencies[name]
+      pkg.optionalDependencies[name] = spec.slice(at + 1)
+    } else {
+      pkg.dependencies[name] = spec.slice(at + 1)
+    }
   }
   writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
   process.exit(0)

@@ -66,6 +66,21 @@ describe('ci.yml', () => {
   })
 })
 
+describe('the windows job (slice 113, P7, P9)', () => {
+  const job = ciYml.slice(ciYml.indexOf('\n  windows:'))
+
+  it('is report only, on a pinned GitHub-hosted image, and runs the Windows script', () => {
+    expect(ciYml).toContain('\n  windows:')
+    expect(job).toContain('runs-on: windows-2025')
+    expect(job).toContain('continue-on-error: true')
+    expect(job).toContain('run: node scripts/ci-windows.mjs')
+  })
+
+  it('leaves the Mac build job on the self-hosted runner', () => {
+    expect(ciYml).toContain('runs-on: [self-hosted, claunes]')
+  })
+})
+
 describe('workflow and script hygiene', () => {
   it('pins every action to a commit SHA with the version in a comment', () => {
     for (const [name, text] of [['ci.yml', ciYml], ['release.yml', release], ['agents-bump.yml', bump], ['ci-checks/action.yml', action]] as const) {

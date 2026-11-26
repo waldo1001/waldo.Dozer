@@ -15,10 +15,13 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
+// Slice 113 (B3, B6): the two darwin-only packages live in optionalDependencies.
 const PINS = {
   '@anthropic-ai/claude-agent-sdk': '0.3.318',
+  '@github/copilot-sdk': '1.0.34'
+}
+const OPTIONAL_PINS = {
   '@openai/codex-darwin-arm64': 'npm:@openai/codex@0.169.0-darwin-arm64',
-  '@github/copilot-sdk': '1.0.34',
   '@github/copilot-sdk-darwin-arm64': '1.0.34'
 }
 
@@ -60,7 +63,13 @@ interface Scratch {
 function scratch(opts: { pins?: Record<string, string>; data?: Data } = {}): Scratch {
   const dir = mkdtempSync(join(tmpdir(), 'claunes-bump-agents-'))
   dirs.push(dir)
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', dependencies: { ...PINS, ...opts.pins, zod: '4.0.0' } }, null, 2) + '\n')
+  const all = { ...PINS, ...OPTIONAL_PINS, ...opts.pins }
+  const optional = Object.fromEntries(Object.entries(all).filter(([k]) => k in OPTIONAL_PINS))
+  const regular = Object.fromEntries(Object.entries(all).filter(([k]) => !(k in OPTIONAL_PINS)))
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: 'fixture', dependencies: { ...regular, zod: '4.0.0' }, optionalDependencies: optional }, null, 2) + '\n'
+  )
   writeFileSync(join(dir, 'package-lock.json'), '{}\n')
   mkdirSync(join(dir, 'src/main/codex'), { recursive: true })
   mkdirSync(join(dir, 'src/main/copilot'), { recursive: true })
@@ -239,7 +248,10 @@ describe('bump-agents bump (86a, B1.6)', () => {
     const before = read(s, 'src/main/codex/binary.ts')
     const r = run(s, ['bump', 'codex', '--json'])
     expect(r.code).toBe(0)
-    expect(installs(s)).toEqual([['install', '--save-exact', '@openai/codex-darwin-arm64@npm:@openai/codex@0.170.0-darwin-arm64']])
+    expect(installs(s)).toEqual([['install', '--save-exact', '--save-optional', '@openai/codex-darwin-arm64@npm:@openai/codex@0.170.0-darwin-arm64']])
+    const pkg = JSON.parse(read(s, 'package.json')) as { dependencies: Record<string, string>; optionalDependencies: Record<string, string> }
+    expect(pkg.optionalDependencies['@openai/codex-darwin-arm64']).toBe('npm:@openai/codex@0.170.0-darwin-arm64')
+    expect(pkg.dependencies['@openai/codex-darwin-arm64']).toBeUndefined()
     expect(read(s, 'src/main/codex/binary.ts')).toBe(before.replace("PINNED_CODEX_VERSION = '0.169.0'", "PINNED_CODEX_VERSION = '0.170.0'"))
     expect(read(s, 'src/main/codex/binary.ts')).toContain("PINNED_CODEX_VERSION = '0.170.0'")
     const out = JSON.parse(r.out)
@@ -248,18 +260,31 @@ describe('bump-agents bump (86a, B1.6)', () => {
     expect(out.branch).toBe('agents/codex-0.170.0')
   })
 
-  it('copilot: both specs in one install and both constants rewritten', () => {
+  it('copilot: two installs in order, the platform package optional, and both constants rewritten', () => {
     const s = scratch()
     const before = read(s, 'src/main/copilot/runtime.ts')
     const r = run(s, ['bump', 'copilot', '--json'])
     expect(r.code).toBe(0)
-    expect(installs(s)).toEqual([['install', '--save-exact', '@github/copilot-sdk@1.0.35', '@github/copilot-sdk-darwin-arm64@1.0.35']])
+    expect(installs(s)).toEqual([
+      ['install', '--save-exact', '@github/copilot-sdk@1.0.35'],
+      ['install', '--save-exact', '--save-optional', '@github/copilot-sdk-darwin-arm64@1.0.35']
+    ])
     expect(read(s, 'src/main/copilot/runtime.ts')).toBe(
       before.replace("PINNED_COPILOT_SDK_VERSION = '1.0.34'", "PINNED_COPILOT_SDK_VERSION = '1.0.35'").replace("PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'", "PINNED_COPILOT_RUNTIME_VERSION = '1.0.113'")
     )
     const out = JSON.parse(r.out)
     expect(out.packages).toHaveLength(2)
     expect(out.extra).toEqual({ label: 'runtime', from: '1.0.112', to: '1.0.113' })
+  })
+
+  it('copilot: a failed first install stops before the second and leaves runtime.ts alone', () => {
+    const s = scratch()
+    const before = read(s, 'src/main/copilot/runtime.ts')
+    const r = run(s, ['bump', 'copilot'], { FAKE_NPM_INSTALL_EXIT: '1' })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('npm install failed (exit 1)')
+    expect(installs(s)).toHaveLength(1)
+    expect(read(s, 'src/main/copilot/runtime.ts')).toBe(before)
   })
 
   it('copilot: text output names the runtime', () => {

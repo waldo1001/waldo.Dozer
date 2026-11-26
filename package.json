@@ -10,16 +10,14 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
+    "test": "node scripts/run-tests.mjs",
     "rebuild-native": "electron-builder install-app-deps",
-    "postinstall": "electron-builder install-app-deps && (chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper node_modules/node-pty/build/Release/spawn-helper 2>/dev/null || true)",
+    "postinstall": "node scripts/postinstall.mjs",
     "app": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir -c.mac.identity=null -c.mac.hardenedRuntime=false"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.327",
     "@github/copilot-sdk": "1.0.34",
-    "@github/copilot-sdk-darwin-arm64": "1.0.34",
-    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.170.0-darwin-arm64",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "better-sqlite3": "13.0.3",
@@ -31,6 +29,10 @@
     "rehype-highlight": "7.0.2",
     "remark-gfm": "4.0.1",
     "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "@github/copilot-sdk-darwin-arm64": "1.0.34",
+    "@openai/codex-darwin-arm64": "npm:@openai/codex@0.170.0-darwin-arm64"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",

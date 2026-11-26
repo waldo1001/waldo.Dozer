@@ -12,6 +12,10 @@ describe('copilot runtime package (slice 69a, B1)', () => {
     expect(() => copilotRuntimePackage('linux', 'arm64')).toThrow(/Unsupported platform/)
   })
 
+  it('says Copilot runs on Apple Silicon Macs only, also on Windows', () => {
+    expect(() => copilotRuntimePackage('win32', 'x64')).toThrow('Unsupported platform: win32-x64. Copilot runs on Apple Silicon Macs only.')
+  })
+
   it('resolves the runtime inside app.asar.unpacked', () => {
     const asked: string[] = []
     const path = resolveCopilotRuntime((request) => {
@@ -25,9 +29,12 @@ describe('copilot runtime package (slice 69a, B1)', () => {
   })
 
   it('pins both packages exactly and the constants match the installed SDK', () => {
-    const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>
+      optionalDependencies: Record<string, string>
+    }
     expect(pkg.dependencies['@github/copilot-sdk']).toBe(PINNED_COPILOT_SDK_VERSION)
-    expect(pkg.dependencies['@github/copilot-sdk-darwin-arm64']).toBe(PINNED_COPILOT_SDK_VERSION)
+    expect(pkg.optionalDependencies['@github/copilot-sdk-darwin-arm64']).toBe(PINNED_COPILOT_SDK_VERSION)
     const sdk = JSON.parse(readFileSync(resolve(root, 'node_modules/@github/copilot-sdk/package.json'), 'utf8')) as {
       version: string
       copilotCliVersion: string

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { loginShellPathNow } from '../profiles/loginShell'
 
 /** Slice 57 (P1, amends decision 486): the user's git, hardened, for the open space and the diff window only. */
@@ -32,9 +32,16 @@ function isExecutable(file: string): boolean {
   }
 }
 
-function findGit(path: string | undefined): string | undefined {
-  for (const dir of (path ?? '').split(':')) {
-    if (dir && isExecutable(join(dir, 'git'))) return join(dir, 'git')
+/**
+ * First `git` on `path`. Windows: PATH entries split on `;` (a `C:\` entry holds a colon) and the file is `git.exe`; elsewhere `:` and `git`.
+ * `platform` and `executable` are for tests.
+ */
+export function findGit(path: string | undefined, platform: NodeJS.Platform = process.platform, executable: (file: string) => boolean = isExecutable): string | undefined {
+  const windows = platform === 'win32'
+  const joinPath = windows ? win32.join : posix.join
+  const name = windows ? 'git.exe' : 'git'
+  for (const dir of (path ?? '').split(windows ? ';' : ':')) {
+    if (dir && executable(joinPath(dir, name))) return joinPath(dir, name)
   }
   return undefined
 }

@@ -11,7 +11,7 @@ export const PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'
 
 export function copilotRuntimePackage(platform: string, arch: string): string {
   if (platform !== 'darwin' || arch !== 'arm64') {
-    throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Apple Silicon Macs only.`)
+    throw new Error(`Unsupported platform: ${platform}-${arch}. Copilot runs on Apple Silicon Macs only.`)
   }
   return '@github/copilot-sdk-darwin-arm64'
 }
