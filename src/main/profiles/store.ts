@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   ACCOUNT_PROVIDERS,
@@ -19,6 +19,7 @@ import {
 import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { renameWithRetry } from '../platform/renameRetry'
 import { isGrantableTool } from '../sessions/toolGrants'
 import { applyLinks, inspectPath, planLinks } from './links'
 import { migrateV1, type StoredProfile, type V1Document, type V2Document } from './migrateV1'
@@ -223,7 +224,7 @@ export class ProfileStore {
     const temp = `${this.file}.tmp`
     const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data))
     write(temp, JSON.stringify(this.data, null, 2) + '\n')
-    renameSync(temp, this.file)
+    renameWithRetry(temp, this.file)
   }
 
   private persist(rollback: () => unknown): void {

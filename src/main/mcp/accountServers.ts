@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { AccountMcpServerInput, McpServerOption } from '../../shared/contracts'
 import { log } from '../platform/log'
+import { renameWithRetry } from '../platform/renameRetry'
 import { transportOf } from './servers'
 import { serverHasSecrets } from './secrets'
 
@@ -134,7 +135,7 @@ function writeServers(file: string, servers: Servers): void {
   try {
     writeFileSync(temp, JSON.stringify(servers), { mode: 0o600, flag: 'wx' })
     chmodSync(temp, 0o600)
-    renameSync(temp, file)
+    renameWithRetry(temp, file)
   } catch (error) {
     rmSync(temp, { force: true })
     throw error
