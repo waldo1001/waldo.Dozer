@@ -2,19 +2,19 @@
 slice: 113
 title: Windows foundation: install, build, tests and the Claude binary
 parts: 113
-owns.113: .gitattributes, scripts/run-tests.mjs, scripts/postinstall.mjs, scripts/ci-windows.mjs, scripts/lib/windowsKnownFailures.mjs, scripts/lib/windowsKnownFailures.d.mts, tests/windows-known-failures.txt, tests/windowsKnownFailures.test.ts, tests/npmScripts.test.ts, docs/WINDOWS-ROADMAP.md
+owns.113: .gitattributes, scripts/run-tests.mjs, scripts/postinstall.mjs, scripts/install-windows.mjs, scripts/ci-windows.mjs, scripts/lib/windowsKnownFailures.mjs, scripts/lib/windowsKnownFailures.d.mts, tests/windows-known-failures.txt, tests/windowsKnownFailures.test.ts, tests/npmScripts.test.ts, docs/WINDOWS-ROADMAP.md
 edits.113: package.json, package-lock.json, vitest.config.mts, src/main/platform/bundledBinary.ts, src/main/codex/binary.ts, src/main/copilot/runtime.ts, tests/bundledBinary.test.ts, tests/codexBinary.test.ts, tests/copilotRuntime.test.ts, scripts/bump-agents.mjs, tests/bumpAgentsScript.test.ts, tests/fakes/fakeNpm.mjs, .github/workflows/ci.yml, tests/ciWorkflow.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
 ---
 
 # Slice 113: Windows foundation: install, build, tests and the Claude binary
 
-`queued`, released by Gunter for waldo 2026-11-26. Depends on: nothing. Decisions: 6, 80, 83, 444, 447, 494, 623, 650, 705, 972 stand; 1298-1312 (P1-P15 below, in order) add to them (P7 makes an exception to
+`queued`, released by Gunter for waldo 2026-11-26. Depends on: nothing. Decisions: 6, 80, 83, 444, 447, 494, 623, 650, 705, 972 stand; 1298-1314 (P1-P17 below, in order) add to them (P7 makes an exception to
 444 for one CI job). Owns: see the frontmatter. One part. Slices 86 and 87 (owners of `scripts/bump-agents.mjs`) are done, so no `notWith`.
 First slice of the Windows port (`docs/WINDOWS-ROADMAP.md`, written by this slice).
 
 ## Goal
 
-After this slice a developer on a Windows x64 PC can run `npm ci`, `npm run typecheck`, `npm run build` and `npm test` in this repo, and the
+After this slice a developer on a Windows x64 PC, without Visual Studio, can run `node scripts/install-windows.mjs` (P17), `npm run typecheck`, `npm run build` and `npm test` in this repo, and the
 Claude binary resolver returns the bundled `claude.exe`. A report-only GitHub-hosted Windows CI job shows on every push whether that still holds,
 and `tests/windows-known-failures.txt` records the test files that do not pass on Windows yet (only ever shrinking).
 
@@ -41,6 +41,13 @@ the roadmap); fixing any test on the known-failures list.
 | The fake npm writes every installed spec into `dependencies` | `tests/fakes/fakeNpm.mjs:33-47` | It must write a `--save-optional` install into `optionalDependencies` (B6). |
 | `test` script is `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run`; `postinstall` is `electron-builder install-app-deps && (chmod +x ... 2>/dev/null \|\| true)` | `package.json:13,15` | Both fail under cmd.exe, which npm uses on Windows; replaced by Node scripts (P6, B4). |
 | The Mac CI action calls `npm test -- --exclude "$TEST_EXCLUDE"` | `.github/actions/ci-checks/action.yml:30-34` | `scripts/run-tests.mjs` passes every extra argument through to vitest. |
+| `package-lock.json` marks `better-sqlite3@13.0.3` `"hasInstallScript": true` although its `package.json` says `"gypfile": false` and has no install script | `package-lock.json:2866-2869`; `npm view better-sqlite3@13.0.3 gypfile` → `false` | `npm ci` runs `node-gyp rebuild` for it on every platform (the Mac compiles it with Xcode). |
+| A plain `npm ci --force` on a Windows PC without Visual Studio fails in `better-sqlite3`'s install step, before any `postinstall` | npm debug log 2026-11-26T12_21_15: `run better-sqlite3@13.0.3 install ... node-gyp rebuild` → `code: 1`, "Could not find any Visual Studio installation to use"; `node-pty@1.1.0 install` → `code: 0` | Windows installs with `--ignore-scripts` plus the needed scripts (P17, B4b). |
+| `electron-builder install-app-deps` on that PC fails the same way (`@electron/rebuild` builds `better-sqlite3` from source) | `npx electron-builder install-app-deps` → "node-gyp failed to rebuild ... better-sqlite3" | `postinstall` skips it on Windows (P16). |
+| `better-sqlite3@13.0.3` ships N-API binaries `prebuilds/{darwin,linux,linuxmusl,win32}-{x64,arm64}.node`; `node-pty@1.1.0` ships `prebuilds/{darwin,win32}-{x64,arm64}/` | `ls node_modules/better-sqlite3/prebuilds node_modules/node-pty/prebuilds` | No native rebuild is needed on Windows. |
+| After `npm ci --force --ignore-scripts` and `node node_modules/electron/install.js`, both load under Electron 45.2.3 on Windows x64: `better-sqlite3` answers `select sqlite_version()` with `3.53.4`, `node-pty` exports `spawn` | `ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe -e "..."` on Gunter's PC, 2026-11-26 | The install of B4b is enough for the main process. |
+| `--ignore-scripts` also skips `electron`'s `install.js` (no `dist/electron.exe` without it) and `node-pty`'s `scripts/post-install.js`, which on win32 copies `third_party/conpty/<v>/win10-<arch>/{conpty.dll,OpenConsole.exe}` into `build/Release/conpty/` | `ls node_modules/electron/dist/electron.exe` before and after; `node_modules/node-pty/scripts/post-install.js:48-75` | B4b runs both explicitly. |
+| With B1 applied by hand (uncommitted, reverted after), `npm run typecheck` and `npm run build` passed and the built app started on Windows as a test copy (scratch `CLAUNES_HOME` and `--user-data-dir`, `CLAUNES_TEST_COPY=1`, `CLAUNES_FAKE_SDK=1`, `CLAUNES_FAKE_LOGIN=1`) with no error; without B1 it logged "Unsupported platform: win32-x64" from `sessionManager` in `startOverview` | Gunter's PC, 2026-11-26; Gunter: "it works" | B1 is the only code change the main process needs to start on Windows. |
 | `electron-builder@26.18.0` has bin `cli.js` | `npm view electron-builder@26.18.0 bin` | `postinstall.mjs` runs `node_modules/electron-builder/cli.js install-app-deps` with `process.execPath`. |
 | The vitest config is `vitest.config.mts`, read as text by a test; it has no `exclude` today | `vitest.config.mts`, `tests/vitestConfig.test.ts:9-10` | Add `exclude` (B5) without touching the timeouts. |
 | `tests/ciWorkflow.test.ts` asserts `ci.yml` does not contain `npm run typecheck` and that every non-local `uses:` is pinned to a SHA | `tests/ciWorkflow.test.ts:60-66,70-79` | The Windows job runs `node scripts/ci-windows.mjs` and reuses the pinned checkout/setup-node SHAs (B7). |
@@ -76,7 +83,17 @@ unchanged (exact pins). Regenerate the lockfile with `npm install` on the Mac; n
   1. `process.execPath node_modules/electron-builder/cli.js install-app-deps` (stdio inherit); a non-zero status ends the script with that status.
   2. darwin only: for each existing file among `node_modules/node-pty/prebuilds/darwin-*/spawn-helper` and
      `node_modules/node-pty/build/Release/spawn-helper`, `chmodSync(file, 0o755)`; errors are ignored (same as the `|| true` today).
-  `postinstallSteps('darwin')` returns `['install-app-deps', 'chmod spawn-helper']`, every other platform `['install-app-deps']`.
+  `postinstallSteps('darwin')` returns `['install-app-deps', 'chmod spawn-helper']`, `postinstallSteps('win32')` returns `[]` (P16: the shipped N-API
+  binaries are used, nothing is rebuilt; the script prints `postinstall: nothing to do on Windows (prebuilt binaries)` and exits 0), every other
+  platform `['install-app-deps']`.
+
+**B4b. Windows install** (P17, `scripts/install-windows.mjs`). The documented way to install on Windows, used by `scripts/ci-windows.mjs` too.
+On a platform other than `win32` it prints `install-windows: Windows only; use npm ci` to stderr and exits 2. On Windows it runs, in order, each with
+`stdio: 'inherit'`, stopping with the first non-zero status:
+1. `npm ci --ignore-scripts` (`shell: true`; skips the `node-gyp rebuild` of `better-sqlite3` that the lockfile asks for);
+2. `process.execPath node_modules/electron/install.js` (downloads `dist/electron.exe`);
+3. `process.execPath node_modules/node-pty/scripts/post-install.js` (copies `conpty.dll` and `OpenConsole.exe`; the terminal slice needs them).
+It exports `installSteps()` returning the three `[command, args]` pairs. No `--force`: after B3 nothing needs it.
 - `scripts.app` and every other script stay unchanged.
 
 **B5. Known failures** (P5). `tests/windows-known-failures.txt` lists test files skipped on Windows only. Format: one repo-relative path per line
@@ -130,7 +147,7 @@ trimmed. It starts with this header, then the paths sorted ascending:
 
 The image is pinned to `windows-2025`, not `windows-latest`, under CLAUDE.md's exact-pin rule. `scripts/ci-windows.mjs` runs, in this order, each with
 `stdio: 'inherit'` and `shell: true` (npm is `npm.cmd` on Windows; the arguments are fixed literals):
-`npm ci`, `npm run typecheck`, `npm run build`, then `npm test -- --reporter=default --reporter=json --outputFile.json=<RUNNER_TEMP or os.tmpdir()>/vitest-windows.json`.
+`node scripts/install-windows.mjs`, `npm run typecheck`, `npm run build`, then `npm test -- --reporter=default --reporter=json --outputFile.json=<RUNNER_TEMP or os.tmpdir()>/vitest-windows.json`.
 The first three stop the script with their status. After the test step it reads the JSON report (when present), prints
 `formatKnownFailuresBlock(failedFilesFromReport(report, process.cwd()))` to stdout, and exits with the test step's status. A missing report prints
 `windows-known-failures: no report` and exits 1. It exports `ciSteps(reportPath)` (the four `[command, args]` pairs) for the test.
@@ -152,7 +169,7 @@ listed in its body.
 **B9. Baseline list** (P14). The coder pushes the branch, runs `gh workflow run ci.yml --ref <branch>`, waits for the `windows` job, reads its log
 (`gh run view <id> --log --job <job id>`), and copies the block between the markers into `tests/windows-known-failures.txt` under the header. It
 reruns the job once with the list in place: `npm test` on Windows must then exit 0. A file that still fails after it is on the list (a crash
-outside a test file) is reported to Gunter, not hidden. When `npm ci`, `typecheck` or `build` fails on Windows, that is a defect of this slice and
+outside a test file) is reported to Gunter, not hidden. When the install, `typecheck` or `build` fails on Windows, that is a defect of this slice and
 is fixed, not listed.
 
 **B10. Roadmap** (P11). `docs/WINDOWS-ROADMAP.md`, written in this spec session: not a spec, the cut of the Windows port. The coder only updates
@@ -181,9 +198,11 @@ export function formatKnownFailuresBlock(files: string[]): string
 // scripts/run-tests.mjs
 export function testCommand(electronPath, argv, env) // -> { command: electronPath, args: ['node_modules/vitest/vitest.mjs', 'run', ...argv], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
 // scripts/postinstall.mjs
-export function postinstallSteps(platform) // -> ['install-app-deps', 'chmod spawn-helper'] on darwin, ['install-app-deps'] otherwise
+export function postinstallSteps(platform) // -> ['install-app-deps', 'chmod spawn-helper'] on darwin, [] on win32, ['install-app-deps'] otherwise
+// scripts/install-windows.mjs
+export function installSteps() // -> [['npm', ['ci', '--ignore-scripts']], [process.execPath, ['node_modules/electron/install.js']], [process.execPath, ['node_modules/node-pty/scripts/post-install.js']]]
 // scripts/ci-windows.mjs
-export function ciSteps(reportPath) // -> [['npm', ['ci']], ['npm', ['run', 'typecheck']], ['npm', ['run', 'build']], ['npm', ['test', '--', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`]]]
+export function ciSteps(reportPath) // -> [[process.execPath, ['scripts/install-windows.mjs']], ['npm', ['run', 'typecheck']], ['npm', ['run', 'build']], ['npm', ['test', '--', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`]]]
 ```
 
 Each script runs its main only when it is the entry file (`import.meta.url === pathToFileURL(process.argv[1]).href`), so tests can import it.
@@ -210,6 +229,12 @@ Copilot pins). Answers by Gunter, acting for waldo (P1), 2026-11-26:
 - **P14** The coder writes the first baseline from the Windows job's log (`gh workflow run` on the branch).
 - **P15** `.gitattributes` with `* text=auto eol=lf`; existing Windows clones renormalise once (manual step M1).
 
+Revision 2026-11-26 (after a local compile and test launch on Gunter's PC), Gunter for waldo:
+
+- **P16** `postinstall` does nothing on Windows: no `electron-builder install-app-deps`, because it needs Visual Studio and the shipped N-API binaries work.
+- **P17** Windows installs with `node scripts/install-windows.mjs` (`npm ci --ignore-scripts`, Electron's `install.js`, node-pty's `post-install.js`), not plain
+  `npm ci`; Visual Studio Build Tools are not required. The Windows CI job uses the same script.
+
 ## Tests (Red first)
 
 - `tests/bundledBinary.test.ts`: `bundledBinaryPackage('win32','x64')` → `'@anthropic-ai/claude-agent-sdk-win32-x64'`.
@@ -231,8 +256,10 @@ Copilot pins). Answers by Gunter, acting for waldo (P1), 2026-11-26:
 - `tests/npmScripts.test.ts`: `package.json` `scripts.test === 'node scripts/run-tests.mjs'`, `scripts.postinstall === 'node scripts/postinstall.mjs'`.
 - `tests/npmScripts.test.ts`: `Object.keys(package.json optionalDependencies).sort()` equals `['@github/copilot-sdk-darwin-arm64','@openai/codex-darwin-arm64']`, each value matches an exact pin (`/^(npm:@openai\/codex@)?\d+\.\d+\.\d+(-darwin-arm64)?$/`), and neither key is in `dependencies`. Values are not asserted, so an automated agents bump (slice 86b) never breaks this test.
 - `tests/npmScripts.test.ts`: `testCommand('/e', ['--exclude', 'x'], { A: '1' })` → `{ command: '/e', args: ['node_modules/vitest/vitest.mjs','run','--exclude','x'], env: { A: '1', ELECTRON_RUN_AS_NODE: '1' } }`.
-- `tests/npmScripts.test.ts`: `postinstallSteps('darwin')` → `['install-app-deps','chmod spawn-helper']`; `postinstallSteps('win32')` → `['install-app-deps']`.
-- `tests/npmScripts.test.ts`: `ciSteps('/t/v.json')` → exactly the four pairs of the Interfaces block.
+- `tests/npmScripts.test.ts`: `postinstallSteps('darwin')` → `['install-app-deps','chmod spawn-helper']`; `postinstallSteps('win32')` → `[]`; `postinstallSteps('linux')` → `['install-app-deps']`.
+- `tests/npmScripts.test.ts`: `installSteps()` → exactly the three pairs of the Interfaces block (`process.execPath` for the last two).
+- `tests/npmScripts.test.ts`: on a non-win32 host, `spawnSync(process.execPath, ['scripts/install-windows.mjs'])` → status 2, stderr `install-windows: Windows only; use npm ci` (`it.skipIf(process.platform === 'win32')`).
+- `tests/npmScripts.test.ts`: `ciSteps('/t/v.json')` → exactly the four pairs of the Interfaces block, the first being `[process.execPath, ['scripts/install-windows.mjs']]`.
 - `tests/npmScripts.test.ts`: `.gitattributes` contains the line `* text=auto eol=lf` and `*.icns binary`.
 - `tests/bumpAgentsScript.test.ts`: the fixture puts `@github/copilot-sdk-darwin-arm64` and `@openai/codex-darwin-arm64` in `optionalDependencies`; `check --json` reports the codex and copilot pinned versions as before.
 - `tests/bumpAgentsScript.test.ts`: `bump codex` → the fake npm log has exactly one install `['install','--save-exact','--save-optional','@openai/codex-darwin-arm64@npm:@openai/codex@<v>-darwin-arm64']`, and `package.json` has the new pin in `optionalDependencies`, not in `dependencies`.
@@ -251,17 +278,17 @@ No app launch on Windows (P4). On the Mac (the coder's machine):
 2. `npm test`, `npm run typecheck`, `npm run build` → all exit 0 (the full Mac suite, nothing excluded on darwin).
 3. `scripts/smoke.sh` as in every slice (scratch `CLAUNES_HOME`, `--user-data-dir` in scratch, `CLAUNES_TEST_COPY=1`, fake SDK): the test copy starts
    and a fake session runs. This proves the Mac app still resolves `claude` after B1.
-4. Windows: B9 — the `windows` job of `gh workflow run ci.yml --ref <branch>` shows `npm ci`, `typecheck`, `build` passing and, on the second run with the
+4. Windows: B9 — the `windows` job of `gh workflow run ci.yml --ref <branch>` shows the install, `typecheck` and `build` passing and, on the second run with the
    list, `npm test` exiting 0. Paste the job URL and the block count into the commit body.
 
 ## Manual steps for Gunter
 
 - **M1** (after landing, not blocking): in an existing Windows clone, `git rm --cached -r . && git reset --hard` once (renormalises to LF), then
-  `npm ci && npm test` on this PC → exit 0 with the list in place.
+  `node scripts/install-windows.mjs && npm test` on this PC (no Visual Studio) → exit 0 with the list in place.
 
 ## Files
 
-Owned: `.gitattributes`, `scripts/run-tests.mjs`, `scripts/postinstall.mjs`, `scripts/ci-windows.mjs`, `scripts/lib/windowsKnownFailures.mjs`,
+Owned: `.gitattributes`, `scripts/run-tests.mjs`, `scripts/postinstall.mjs`, `scripts/install-windows.mjs`, `scripts/ci-windows.mjs`, `scripts/lib/windowsKnownFailures.mjs`,
 `scripts/lib/windowsKnownFailures.d.mts`, `tests/windows-known-failures.txt`, `tests/windowsKnownFailures.test.ts`, `tests/npmScripts.test.ts`,
 `docs/WINDOWS-ROADMAP.md`.
 
@@ -272,8 +299,8 @@ One-concern edits:
 - `scripts/bump-agents.mjs`, `tests/fakes/fakeNpm.mjs`, `tests/bumpAgentsScript.test.ts`: B6 only.
 - `.github/workflows/ci.yml`: the `windows` job (B7); `tests/ciWorkflow.test.ts`: its assertions.
 - `docs/SDK-FACTS.md`: append a section "Windows packages (slice 113)" with the facts of the verification table rows on the win32 packages, plus what B9
-  found (first `npm ci` on `windows-2025`: native rebuilds of `better-sqlite3` and `node-pty` OK or not).
-- `README.md`: one line under development that Windows supports install, build and tests only (no app yet), pointing at `docs/WINDOWS-ROADMAP.md`.
+  found, and the rows of the verification table on the Windows install (lockfile `hasInstallScript`, prebuilt N-API binaries, the two scripts `--ignore-scripts` skips).
+- `README.md`: one line under development that Windows supports install (`node scripts/install-windows.mjs`), build and tests only (no app yet), pointing at `docs/WINDOWS-ROADMAP.md`.
 - `docs/slices/STATUS.md`: the 113 row.
 
 ## Done when

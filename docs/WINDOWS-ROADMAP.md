@@ -17,7 +17,7 @@ on chat history. The decisions of the first slice are P1-P15 in `docs/slices/113
 |---|---|---|---|
 | a | Foundation: install, build, tests, the Claude binary, a report-only Windows CI job, `tests/windows-known-failures.txt` | **slice 113** | nothing |
 | b | Secrets on Windows: ACLs (or DPAPI) instead of `0600`/`0700` for every file decision 80 and slices 19b, 24, 69, 85, 112 write with a mode; the blocked file types of `src/main/files/boundary.ts` for Windows (`.exe`, `.bat`, `.cmd`, `.ps1`, `.lnk`, `.msi`, `.vbs`, ...) | not written | a |
-| c | Terminal and shells: PowerShell start-up instead of the zsh/bash init of `src/main/terminal/shellInit.ts`; node-pty on ConPTY; the login-shell PATH | not written | b |
+| c | Terminal and shells: PowerShell start-up instead of the zsh/bash init of `src/main/terminal/shellInit.ts`; node-pty on ConPTY (`conpty.dll` and `OpenConsole.exe`, placed by node-pty's `post-install.js` in `scripts/install-windows.mjs` of 113); the login-shell PATH | not written | b |
 | d | Packaging and launch: `electron-builder` `win` target, `asarUnpack` of the win32 packages, a Windows `smoke`, the test-copy guards (`CLAUNES_AGENTS_APP` has no `.app` bundle on Windows), taskbar instead of Dock badge, keep-awake, fonts (216, 515) | not written | b, c |
 | e | Updates on Windows: signing and an installer instead of `src/main/updates/helper.ts` (codesign, spctl, ditto, osascript, lsregister) | not written | d |
 | f | Codex and Copilot on Windows: `codex.exe` at `vendor/x86_64-pc-windows-msvc/bin/`, `copilot-runtime.exe` at `prebuilds/win32-x64/`; re-verify "no keychain" against Windows Credential Manager (`docs/CODEX-FACTS.md`, `docs/COPILOT-FACTS.md`) | not written | d |
@@ -28,4 +28,5 @@ Each slice from (b) on removes the files it fixes from `tests/windows-known-fail
 
 - The Claude Agent SDK, `@github/copilot-sdk` and `@openai/codex` all publish `win32-x64` and `win32-arm64` builds of the pinned versions.
 - The Claude Windows package is already in `package-lock.json` through the SDK's optional dependencies.
+- Windows installs without Visual Studio through `node scripts/install-windows.mjs` (113 P16, P17): `better-sqlite3` and `node-pty` ship N-API binaries for win32-x64, but the lockfile makes `npm ci` compile `better-sqlite3`. A local test (2026-11-26) started the app on Windows as a test copy with only the Claude resolver changed.
 - The CI runner of decision 444 is a Mac; the Windows job of 113 runs on GitHub's `windows-2025` and is report only (113 P7, P9).
