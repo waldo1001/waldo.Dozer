@@ -157,6 +157,27 @@ describe('the zoom survives what resets it (review of 112a)', () => {
   })
 })
 
+describe('a placement that is gone never blocks a load or a state event (review of 112a, round 2)', () => {
+  it('a place that throws on the reapply (the main window was closed) still settles the load and publishes the state', async () => {
+    vi.useFakeTimers()
+    const { pages, states, viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 900 })).toBe('shown')
+    await vi.advanceTimersByTimeAsync(500)
+    view.place = () => {
+      throw new Error('The main window is not open.')
+    }
+    const page = await pages.ensure('s1')
+    const loaded = page.load(() => view.fire('loaded'), 'https://a.example/')
+    expect(await loaded).toMatchObject({ kind: 'loaded' })
+    const before = states('s1').length
+    view.navigate('https://b.example/')
+    await vi.advanceTimersByTimeAsync(150)
+    expect(states('s1')).toHaveLength(before + 1)
+    expect(states('s1').at(-1)!.state.url).toBe('https://b.example/')
+  })
+})
+
 describe('the address guard (T10, T11)', () => {
   it('T10: a popup loads in the same page when the address is openable and opens nothing else', async () => {
     const { viewOf } = createBrowserKit()

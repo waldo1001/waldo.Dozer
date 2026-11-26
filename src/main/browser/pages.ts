@@ -199,9 +199,9 @@ export class BrowserPages {
   private wire(page: Page): void {
     const { view } = page
     view.on('loaded', () => {
-      this.reapplyZoom(page)
       page.settleLoaded()
       this.changed(page)
+      this.reapplyZoom(page)
     })
     view.on('failed', (code: number, description: string, url: string) => {
       if (code === -3) return // an aborted load: the load that replaced it decides
@@ -209,8 +209,8 @@ export class BrowserPages {
       this.changed(page)
     })
     view.on('navigated', () => {
-      this.reapplyZoom(page)
       this.changed(page)
+      this.reapplyZoom(page)
     })
     view.on('zoom-changed', () => this.reapplyZoom(page))
     view.on('title', () => this.changed(page))
@@ -246,7 +246,12 @@ export class BrowserPages {
   /** Zoom is kept per partition and origin, and a navigation to another origin resets it: the zoom the page was placed with goes back on, every time. */
   private reapplyZoom(page: Page): void {
     const last = page.lastPlace
-    if (last !== null) page.view.place(last.window, last.bounds, last.zoom)
+    if (last === null) return
+    try {
+      page.view.place(last.window, last.bounds, last.zoom)
+    } catch {
+      // Best effort: the window it was placed in may be gone (the main window was closed); that never blocks a load result or a state event.
+    }
   }
 
   state(sessionId: SessionId): BrowserState {
