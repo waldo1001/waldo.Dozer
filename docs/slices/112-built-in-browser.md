@@ -7,7 +7,7 @@ notWith: 63, 64
 owns.112a: src/shared/browser.ts, src/main/browser/jar.ts, src/main/browser/host.ts, src/main/browser/electronHost.ts, src/main/browser/pages.ts, src/main/browser/tools.ts, src/main/browser/server.ts, src/main/browser/downloads.ts, src/main/browser/instance.ts, src/main/ipc/browser.ts, scripts/probe-browser-views.mjs, tests/browserShared.test.ts, tests/browserJar.test.ts, tests/browserPages.test.ts, tests/browserTools.test.ts, tests/browserDownloads.test.ts, tests/browserServer.test.ts, tests/browserManager.test.ts, tests/browserIpc.test.ts, tests/profilesBrowser.test.ts, tests/fakes/fakeBrowserHost.ts
 edits.112a: src/shared/contracts.ts, src/shared/ipc.ts, src/main/ipc/index.ts, src/main/ipc/profiles.ts, src/main/profiles/store.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/devFakeSdk.ts, src/main/index.ts, CLAUDE.md, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
 owns.112b: src/renderer/src/browser/browserModel.ts, src/renderer/src/browser/BrowserTab.tsx, src/renderer/src/browser/BrowserToolbar.tsx, src/renderer/src/browser/BrowserSurface.tsx, src/renderer/src/browser/DownloadBar.tsx, src/renderer/src/browser/useBrowser.ts, src/renderer/src/browser/browser.css, tests/browserModel.test.ts, tests/browserTabView.test.ts, tests/browserToolbarView.test.ts, tests/browserPanelTabs.test.ts, tests/profileFormBrowser.test.ts
-edits.112b: src/renderer/src/panel/panelState.ts, src/renderer/src/panel/RightPanel.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/profiles/ProfileForm.tsx, src/renderer/src/profiles/ProfileScreen.tsx, src/renderer/src/profiles/validation.ts, src/renderer/src/accounts/provider.ts, tests/panelState.test.ts, docs/slices/STATUS.md, README.md
+edits.112b: src/renderer/src/panel/panelState.ts, src/renderer/src/panel/RightPanel.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/profiles/ProfileForm.tsx, src/renderer/src/profiles/ProfileScreen.tsx, src/renderer/src/profiles/validation.ts, src/renderer/src/accounts/provider.ts, tests/panelState.test.ts, src/main/browser/pages.ts, src/main/browser/tools.ts, scripts/probe-browser-views.mjs, tests/fakes/fakeBrowserHost.ts, tests/browserPages.test.ts, tests/browserTools.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
 owns.112c: src/main/browser/window.ts, src/renderer/src/browser/BrowserWindowApp.tsx, tests/browserWindow.test.ts, tests/browserWindowApp.test.ts
 edits.112c: src/main/browser/pages.ts, src/main/browser/instance.ts, src/main/ipc/browser.ts, src/shared/contracts.ts, src/renderer/src/main.tsx, src/renderer/src/browser/BrowserTab.tsx, src/renderer/src/browser/BrowserToolbar.tsx, src/renderer/src/browser/useBrowser.ts, src/renderer/src/browser/browserModel.ts, tests/browserPages.test.ts, tests/browserTabView.test.ts, docs/slices/STATUS.md, README.md
 ---
@@ -327,6 +327,48 @@ Until 112b lands there is no bar: a download waits until its page is closed. Tha
    does the same. `close(sessionId)` of the page closes the window too.
 5. The toolbar of the tab gains `Open in window` (`api.browser.popOut`).
 
+### B10. Shared zoom (112b, `src/main/browser/pages.ts`, `src/main/browser/tools.ts`; revision of 2026-11-26, P23-P27, decisions 1293-1297)
+
+Verified on `origin/main` c8eb9d6 (112a landed):
+
+| Fact | Where | Consequence |
+|---|---|---|
+| Electron keeps zoom per partition and origin, not per view: `setZoomFactor(0.5)` on view A also gave view B on the same `persist:` partition and origin zoom 0.5; a navigation to another origin gave 1 | `docs/SDK-FACTS.md:843` (112a review probe) | Two pages of one jar on one origin cannot hold two zooms at once: each page puts its own zoom back before its tool action (P23). |
+| Every tool goes through `run()`: `ensure`, then the action, errors become `fail(message)`, notes appended | `src/main/browser/tools.ts:78-95` | The queue and the re-zoom go into `run()`, around `action`. |
+| `reapplyZoom(page)` re-places `page.lastPlace` with `page.view.place`, best effort (try/catch) | `src/main/browser/pages.ts:247-255` | B10.2 and B10.4 reuse it, made callable. |
+| `place()` skips a call whose key equals `page.lastPlaced` | `src/main/browser/pages.ts:305-310` | The re-zoom calls `page.view.place` directly (as `reapplyZoom` does), never `place()`. |
+| `Page` knows its session and view, not its jar | `src/main/browser/pages.ts:65-77`; `start(sessionId, owner)` at `:168` | `Page` gains `readonly jar: string` = `jarPartition(owner)` (`jar.ts:8`). |
+| `read_console` reads only `page.console`, kept in memory | `src/main/browser/tools.ts:172` | It skips the queue and the re-zoom (P27). |
+| The server's tool timeout is 60,000 ms; a load waits at most 30,000 ms | B4 above; `tools.ts` `loadResult` | The queue wait is capped at 20,000 ms (P26). |
+| Electron documents `zoom-changed` as emitted when the user asks for a zoom change with the mouse wheel; not probed whether `setZoomFactor` on one view emits it on another view of the same partition and origin | Electron docs (web-contents, event `zoom-changed`); not in SDK-FACTS | Probe step 1 below: if it is emitted, 112a's `zoom-changed` re-apply would ping-pong between two pages. |
+
+1. **Step 1 of 112b, before any product code: probe 4a** in `scripts/probe-browser-views.mjs` (same run line as B0, scratch `--user-data-dir`, pages of its own server on
+   127.0.0.1). Two views A and B on one `persist:` partition, both on the same origin, both in the hidden 1280x800 window, a `zoom-changed` listener on each:
+   - 4a-1: `A.setZoomFactor(0.5)`; after 500 ms, no `zoom-changed` on A or B. Record `B.webContents.getZoomFactor()` (whatever it is).
+   - 4a-2: `B.setZoomFactor(1)`, two `requestAnimationFrame`s in B, then B's `innerWidth` x `innerHeight` is `1280x800` and a CDP click at (100, 100) on a button there hits.
+   - 4a-3: `A.setZoomFactor(0.5)` again: A's `innerWidth` is 2560.
+   Record every result in `docs/SDK-FACTS.md` under "Built-in browser (slice 112)", add-only, as `(probe 4a)`. If 4a-1 sees a `zoom-changed`, or 4a-2 does not give
+   1280x800 and a hit: stop, set the STATUS row to `blocked (probe 4a: <what>)` and report; do not code B10.
+2. `Page` gains `readonly jar: string`, set in `start()` to `jarPartition(owner)`.
+3. `BrowserPages.act<T>(page: Page, action: () => Promise<T>): Promise<T>`, the only way a tool reaches a page:
+   1. Wait for the turn of `page.jar`: one action at a time per jar, in call order (FIFO); actions of different jars never wait for each other. When the turn has not come
+      after `JAR_WAIT_MS = 20_000` ms, the call leaves the queue and rejects with `The browser is busy with another session on this profile. Try again.`; its action never
+      runs (P26). (For a chat the jar is the account's, and the text still says "profile".)
+   2. Re-zoom, always (no check of the current zoom first): `page.view.place(last.window, last.bounds, last.zoom)` for `last = page.lastPlace`, in a try/catch that
+      ignores the error (the window may be gone, as in `reapplyZoom`); then the two-frame wait of B4.5 (`Runtime.evaluate` of the double `requestAnimationFrame`,
+      `awaitPromise: true`); an error of that wait is ignored too.
+   3. Run `action()`.
+   4. In a `finally`, whatever the action did: `reapplyZoom(p)` for every other page `p` with `p.jar === page.jar` and `p.placement` `'panel'` or `'window'`, each best
+      effort (P25); then the turn is released and the next queued call of that jar starts. `act` resolves or rejects with the action's own result or error.
+4. `tools.ts` `run()`: after `ensure`, every tool except `read_console` runs as `await pages.act(page, () => action(page, input))`; `read_console` runs its action
+   directly (P27). The busy rejection becomes the error result `{ isError: true, text: 'The browser is busy with another session on this profile. Try again.' }` through
+   the existing catch; notes are appended as before.
+5. Not changed: a navigation typed by waldo in the toolbar (`browser.navigate` IPC) and `setBounds` do not queue and do not re-zoom before; the `navigated` / `loaded` /
+   `zoom-changed` re-apply of 112a stays. A page shown in the panel may flicker while another page of its jar runs an action; that is accepted (P24).
+6. `tests/fakes/fakeBrowserHost.ts`: zoom becomes shared like Electron's. The fake host keeps `zooms: Map<string, number>` keyed `<partition> <origin>` (`about:blank`
+   is its own origin); a view's `place` sets the entry of its partition and current origin, `zoom()` reads it (1 when missing), and `navigate` changes only the origin it
+   reads. Every existing test stays green.
+
 ### B9. The safety rule (`CLAUDE.md`, edited by 112a)
 
 The bullet "No telemetry or network calls of the app's own." gains this sentence at its end: `A second exception (slice 112): the built-in browser loads the http and
@@ -435,7 +477,9 @@ export class BrowserPages {
   answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): void
   close(sessionId: SessionId): void
   closeAll(): void
+  act<T>(page: Page, action: () => Promise<T>): Promise<T>   // 112b, B10.3
 }
+// Page (112b): gains `readonly jar: string` (B10.2). pages.ts exports `JAR_WAIT_MS = 20_000` and `JAR_BUSY = 'The browser is busy with another session on this profile. Try again.'`
 
 // src/main/browser/server.ts
 export interface BrowserPort {
@@ -486,6 +530,16 @@ Asked of waldo on 2026-11-26; P1-P22 are decisions 1270-1291 in `DECISIONS.md`, 
 | P20 | Parts | Three parts, 112a, 112b, 112c, in that order, never in parallel. |
 | P21 | Claude in Chrome | Keep both switches as they are; a session with the built-in browser no longer gets the slice 64 note; with both on the model is told which is which. |
 | P22 | Chat wording | "...with the website logins kept for the chats of this account." plus "Downloads are not available in a chat." |
+
+Asked of waldo on 2026-11-26 after 112a landed (the zoom finding of its review); P23-P27 are decisions 1293-1297 in `DECISIONS.md`, in order:
+
+| P | Choice | waldo's answer |
+|---|---|---|
+| P23 | Two pages of one jar on one origin want different zooms | Each page sets its own zoom again before every tool action; a briefly flickering panel is acceptable. |
+| P24 | Which part carries it | Fold into 112b: `pages.ts`, `tools.ts` and their tests join 112b's edits (the parts never run in parallel). |
+| P25 | Concurrent actions of one jar | One at a time per jar, in call order; after each action the other shown pages of that jar get their own zoom back. |
+| P26 | Queue limit | Give up after 20 s with `The browser is busy with another session on this profile. Try again.`; the action never runs. |
+| P27 | `read_console` | Skips the queue and the re-zoom; the other eleven tools use both. |
 
 ## Tests (Red first)
 
@@ -544,7 +598,17 @@ answers scripted CDP results and fires events on demand, plus a `FakeDownload`).
 - `tests/browserToolbarView.test.ts` T43: typing `ftp://x` and Enter shows `Only http and https addresses can be opened.` with `role="alert"` and calls nothing; typing `example.com` and Enter calls `navigate(id, 'https://example.com/')`; `Back` is disabled when `canGoBack` is false; the button `Open in window` is absent.
 - `tests/profileFormBrowser.test.ts` T44: the form of a Claude profile shows the switch `Built-in browser`, checked for a profile without the field, with the hint of B7.9; a Codex profile's form does not show it; submitting after a click sends `browserEnabled: false`.
 
+- `tests/browserPages.test.ts` (edit) T50 (fake host with shared zoom, B10.6): pages A and B of one jar, both navigated to `https://a.example/`; `setBounds(A, 'panel', { x: 10, y: 50, width: 640, height: 900 })` with host zoom 1; then `act(B, fn)` where `fn` records `B.view.zoom()`: `fn` saw 1; the fake log of B shows `place parking 1280x800 zoom 1` and then the two-frame `Runtime.evaluate` before anything `fn` sent; after `act` resolves, the last placement of A is `main 10,50 640x400 zoom 0.5` and `A.view.zoom()` is 0.5.
+- `tests/browserPages.test.ts` (edit) T51: two `act` calls on one jar whose first `fn` waits on a deferred: the second `fn` has not started; resolving the first starts the second. An `act` on a page of another jar started meanwhile runs at once.
+- `tests/browserPages.test.ts` (edit) T52 (fake timers): an `act` queued behind one that never resolves rejects after 20,000 ms with `The browser is busy with another session on this profile. Try again.` and its `fn` never ran; it does not reject at 19,999 ms; after the first resolves, a third `act` on that jar runs (the timed-out call left the queue).
+- `tests/browserPages.test.ts` (edit) T53: when the re-zoom `place` throws (`The main window is not open.`), `act` still runs `fn` and resolves with its value; when the restore of a shown page of the jar throws, `act` still resolves.
+- `tests/browserPages.test.ts` (edit) T54: an `act` whose `fn` rejects with `boom`: the shown page of the jar is still restored, the next queued `act` runs, and the call rejects with `boom`.
+- `tests/browserTools.test.ts` (edit) T55: `click { x: 5, y: 5 }` for B sends, in order, B's re-zoom `place`, the two-frame `Runtime.evaluate`, then the click's own frames and three mouse events; `read_console` for B while an `act` of its jar is held by a deferred answers at once and sends no `place`.
+- `tests/browserTools.test.ts` (edit) T56 (fake timers): `navigate { url: 'https://b.example/' }` for B while its jar is held for 20,000 ms returns `{ isError: true, text: 'The browser is busy with another session on this profile. Try again.' }` and loads nothing.
+
 **Mutation 112b (named `M-tabs`):** in `panelTabsFor`, drop the `claude` condition for a session. `tests/browserPanelTabs.test.ts` T37 must fail (Codex row).
+
+**Mutation 112b (named `M-rezoom`, B10):** in `act`, remove the re-zoom `place` before the action. `tests/browserPages.test.ts` T50 must fail. Both mutations are run and reverted.
 
 112c:
 
@@ -580,6 +644,9 @@ Never `npm run app` from inside a Claunes session (it writes `dist/`).
 112b: open the session; the panel shows the tab `Browser`; after `browse http://127.0.0.1:8765/` in a session in view the panel is open on that tab; `read-window` shows the
 address `http://127.0.0.1:8765/` in the field; type `127.0.0.1:8765` and Enter through `eval-window`: the state's URL follows. In the profile form of `Test-Browser` the
 switch `Built-in browser` is on; turn it off, start a new session: no `Browser` tab, and `browse ...` answers `This run has no browser tools (fake).`
+Shared zoom (B10), switch back on: two sessions A and B of `Test-Browser`; first widen the panel and pick the tab (`node scripts/eval-window.mjs <port> 'localStorage.setItem("claunes.panel", JSON.stringify({ open: true, width: 640, tab: "browser" })); location.reload()' index.html`); A in view, sent
+`browse http://127.0.0.1:8765/?a`; then B sent `browse http://127.0.0.1:8765/?b`. After B's answer: `node scripts/eval-window.mjs <port> 'innerWidth+"x"+innerHeight' '?a'`
+is `1280x800`, and the same with `'?b'` is `1280x800`. Before B's message, A's `browser.state` must say `placement: 'panel'`; otherwise the smoke did not test anything.
 
 112c: click `Open in window` through `eval-window`: `node scripts/eval-window.mjs <port> 'document.title' view=browser` answers; the tab shows
 `The browser of this session is open in its own window.`; `Bring back` closes that page target.
@@ -612,6 +679,8 @@ Owned and edited: the frontmatter. One-concern edits to shared files:
 - `CLAUDE.md` (112a): B9. `docs/SDK-FACTS.md` (112a): B0. `README.md`: one paragraph per part under the feature list.
 - `src/renderer/src/panel/panelState.ts`, `RightPanel.tsx`, `src/renderer/src/overview/SessionView.tsx`, the profile files (112b): B7.1, B7.8, B7.9.
 - `src/renderer/src/main.tsx` (112c): the `view === 'browser'` branch.
+- `src/main/browser/pages.ts`, `src/main/browser/tools.ts`, `tests/fakes/fakeBrowserHost.ts`, `tests/browserPages.test.ts`, `tests/browserTools.test.ts` (112b): B10 only.
+  `scripts/probe-browser-views.mjs` (112b): check 4a only. `docs/SDK-FACTS.md` (112b): the 4a results, add-only.
 
 Not edited by any part: `src/preload/**`, `src/main/sessions/chrome.ts`, `src/main/sessionLinks/**`, `src/renderer/src/chat/PermissionCard.tsx`, `src/main/sessions/toolGrants.ts`.
 
@@ -628,5 +697,5 @@ every expected result, and `docs/SDK-FACTS.md` has the new section. The slice is
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
 - [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.
-- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (B0 is step 1 of 112a; the one thing no probe without a login can show is M1.)
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (B0 is step 1 of 112a; probe 4a of B10.1 is step 1 of 112b; the one thing no probe without a login can show is M1.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
