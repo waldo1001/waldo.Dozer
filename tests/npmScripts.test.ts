@@ -81,6 +81,12 @@ describe('ci-windows', () => {
   })
 })
 
+describe('ci-windows spawn options', () => {
+  it('uses a shell for npm only, so a node path with spaces still runs', () => {
+    expect(readFileSync(resolve(root, 'scripts/ci-windows.mjs'), 'utf8')).toContain("shell: command === 'npm'")
+  })
+})
+
 describe('.gitattributes', () => {
   it('checks out LF and keeps binaries binary', () => {
     const lines = readFileSync(resolve(root, '.gitattributes'), 'utf8').split('\n')

@@ -18,8 +18,9 @@ export function ciSteps(reportPath) {
 }
 
 function run([command, args]) {
-  // The arguments are fixed literals; shell: true because npm is npm.cmd on Windows.
-  return spawnSync(command, args, { stdio: 'inherit', shell: true }).status ?? 1
+  // The arguments are fixed literals; a shell only for npm (npm.cmd on Windows), so a node path with spaces
+  // (C:\Program Files\nodejs\node.exe) is not split.
+  return spawnSync(command, args, { stdio: 'inherit', shell: command === 'npm' }).status ?? 1
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
