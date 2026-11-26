@@ -1,25 +1,22 @@
 ---
 slice: 114
-title: Windows secrets: private home and the Open guard
-parts: 114a, 114b
+title: Windows secrets: private home
+parts: 114a
 owns.114a: src/main/platform/privateHome.ts, tests/privateHome.test.ts, tests/privateHomeStart.test.ts
-edits.114a: src/main/index.ts, docs/SDK-FACTS.md, docs/WINDOWS-ROADMAP.md, docs/slices/STATUS.md, README.md
-owns.114b: tests/filesOpenWindows.test.ts
-edits.114b: src/main/files/boundary.ts, docs/slices/STATUS.md
+edits.114a: src/main/index.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
 ---
 
-# Slice 114: Windows secrets: private home and the Open guard
+# Slice 114: Windows secrets: private home
 
 `queued`, released by Gunter for waldo 2026-11-26. Depends on: nothing (P9). Decisions: 8, 40 (home guard, exit 78), 63, 80, 84, 113, 135, 1292 and 1298-1314 stand; 1317-1327 (P1-P11 below, in order) add to them
-(P7 extends 135's list). Owns: see the frontmatter. Parts 114a and 114b share no file and may run in parallel (P5). Second slice of the Windows port
-(`docs/WINDOWS-ROADMAP.md`, row b).
+(P7 extends 135's list). Owns: see the frontmatter. One part, 114a. The Open guard (P7, P10), first written here as part 114b, is slice 115: the queue runs
+the parts of one slice in order, and P5 wants the two to run in parallel. Second slice of the Windows port (`docs/WINDOWS-ROADMAP.md`, row b).
 
 ## Goal
 
 On Windows, every file Claunes keeps secrets in (run files of decision 80, account MCP files, terminal init files, handover copies, Copilot pictures,
 the built-in browser's cookies) is readable only by the user, SYSTEM and Administrators, because Claunes makes its two data folders private at every
-start and refuses to start when it cannot (114a). And a click on a path that would run a program on Windows (`.exe`, `.bat`, `.lnk`, ...) gives Reveal
-only, as decision 135 already does for the Mac (114b).
+start and refuses to start when it cannot. (The Open guard for Windows is slice 115.)
 
 Out of scope, by name: the Mac's per-file modes (unchanged, P1); the POSIX mode tests on `tests/windows-known-failures.txt` (stay there, P4); the
 archive export to a folder the user picks (P11); resetting rights of existing files inside the home (P2); the updater's helper script (roadmap row e);
@@ -42,9 +39,6 @@ Codex and Copilot on Windows (row f); an app launch on Windows before 113 has la
 | `dialog.showErrorBox` may be called before `ready` | `node_modules/electron/electron.d.ts:8224-8229` | The refusal dialog of B3 works before the window exists. |
 | The home guard of slice 40 runs first, then the single-instance lock, then `main()`; a refusal writes a line to stderr and `app.exit(78)` | `src/main/index.ts:44-46,91,256-262` | The private-folder step goes in the `primary` branch before `main()` (B3); `main()` opens the database and writes run files (`index.ts:104-111`). |
 | `tests/homeGuard.test.ts` T11 reads `index.ts` as text and checks the guard comes before the lock and the `refusal !== null` branch | `tests/homeGuard.test.ts:124-131` | B3 must not move or reword that branch. |
-| Decision 135's list and check | `src/main/files/boundary.ts:92-102` | B5 adds types and the name trim; the reasons keep their wording. |
-| `isOpenable` is used by `files.open` and the file list | `src/main/files/service.ts:259,339-349` | No caller changes. |
-| The existing tests of `isOpenable` | `tests/filesOpen.test.ts:42-56` | 114b adds a new test file and leaves this one alone. |
 
 ## Behaviour
 
@@ -69,18 +63,8 @@ failure log `('error', 'app', 'a data folder is not private', { folder, reason }
 `dialog.showErrorBox('Claunes Agents could not start', 'Claunes Agents could not make <folder> private: <reason>. Nothing was started.')`, write the same
 text as one line to stderr, and `app.exit(78)` (P6). The home-guard branch above it stays byte for byte. On macOS and Linux nothing changes.
 
-**B4. Docs.** `docs/SDK-FACTS.md` gets a section "Windows folder rights (slice 114)" with the table rows above on icacls, whoami and modes. `docs/WINDOWS-ROADMAP.md`
-row b gets "slice 114". `README.md`: one line that on Windows the Claunes folder and the app data folder are private to the user at every start.
-
-### 114b: the Open guard on Windows
-
-**B5. `isOpenable(stat, name)`** (`src/main/files/boundary.ts`), on every platform (P7, P10):
-1. The name used for the extension has trailing dots and spaces removed first (`name.replace(/[. ]+$/, '')`); `setup.exe.` and `setup.exe ` give `.exe`.
-2. `LAUNCHABLE_EXTENSIONS` gets, beside its 21 entries:
-   `.exe .com .bat .cmd .ps1 .psm1 .vbs .vbe .js .jse .wsf .wsh .msi .msp .msc .scr .pif .cpl .lnk .hta .reg .inf .appref-ms .application .appx .msix .appinstaller .settingcontent-ms .library-ms .diagcab .chm .scf .gadget .iso .img .vhd .vhdx`
-   (37 entries; 58 in all). The comment above it names decision 135 and slice 114.
-3. The execute-bit check and both reason texts stay as they are: `This file is executable, so opening it would run it. Use Reveal.` and
-   ``A ${ext} file runs when opened. Use Reveal.`` (with the trimmed extension, lower case).
+**B4. Docs.** `docs/SDK-FACTS.md` gets a section "Windows folder rights (slice 114)" with the table rows above on icacls, whoami and modes (the roadmap row was
+updated in the spec session). `README.md`: one line that on Windows the Claunes folder and the app data folder are private to the user at every start.
 
 ## Interfaces
 
@@ -100,11 +84,6 @@ export function ensurePrivateFolders(folders: string[], deps: PrivateHomeDeps): 
 export function defaultPrivateHomeDeps(): PrivateHomeDeps // node:fs mkdirSync recursive, node:child_process spawnSync without a shell
 ```
 
-```ts
-// src/main/files/boundary.ts (signature unchanged)
-export function isOpenable(stat: { mode: number }, name: string): { openable: boolean; reason: string | null }
-```
-
 ## Decisions
 
 Followed: 8, 40 (exit 78), 63, 80, 84, 113, 135, 1292, 1298-1314. Answers by Gunter for waldo (decision 1298), 2026-11-26:
@@ -114,12 +93,12 @@ Followed: 8, 40 (exit 78), 63, 80, 84, 113, 135, 1292, 1298-1314. Answers by Gun
 - **P2** Only the root, at every start; nothing inside is reset.
 - **P3** Electron's userData folder gets the same rule (it holds the browser's cookies).
 - **P4** The POSIX mode tests stay Mac-only on `tests/windows-known-failures.txt`; 114 adds only its own tests.
-- **P5** Two parts, 114a and 114b, which may run in parallel.
+- **P5** Two pieces that may run in parallel: the private home (114a) and the Open guard (slice 115, split off for that reason).
 - **P6** When a folder cannot be made private, Claunes refuses to start: a dialog, then exit 78.
-- **P7** The Open guard keeps decision 135's blocklist and adds the fixed Windows list of B5 on every platform.
+- **P7** The Open guard keeps decision 135's blocklist and adds a fixed Windows list on every platform (built by slice 115).
 - **P8** The private ACL holds the user, SYSTEM and Administrators.
 - **P9** No dependency on slice 113.
-- **P10** `isOpenable` strips trailing dots and spaces before it takes the extension, on every platform.
+- **P10** `isOpenable` strips trailing dots and spaces before it takes the extension, on every platform (built by slice 115).
 - **P11** The archive export keeps the rights of the folder the user picks.
 
 ## Tests (Red first)
@@ -144,20 +123,12 @@ Followed: 8, 40 (exit 78), 63, 80, 84, 113, 135, 1292, 1298-1314. Answers by Gun
 - the failure path contains `'Claunes Agents could not start'`, `'could not make '`, `'. Nothing was started.'`, `dialog.showErrorBox(` and `app.exit(78)`.
 - the folder list is `paths.home(process.env)` then `app.getPath('userData')`.
 
-114b, `tests/filesOpenWindows.test.ts`:
-- `it.each` over the 37 Windows extensions of B5: `isOpenable({ mode: 0o100644 }, 'x' + ext).openable` is `false`, also upper case, and the reason is ``A ${ext} file runs when opened. Use Reveal.``.
-- `isOpenable({ mode: 0o100666 }, 'setup.exe.')` and `'setup.exe  '` → `{ openable: false, reason: 'A .exe file runs when opened. Use Reveal.' }`.
-- `isOpenable({ mode: 0o100666 }, 'notes.txt.')` → `{ openable: true, reason: null }` (Windows-style mode `666`, no execute bit).
-- `isOpenable({ mode: 0o100666 }, 'readme.md')` and `'page.html'` → openable (the list is still a blocklist, decision 135).
-
-**Mutations.** 114a M1: in `ensurePrivateFolder`, drop `'/inheritance:r'` from the icacls arguments; the "exactly …" test must fail. 114b M2: remove `.lnk`
-from the list; the `it.each` case for `.lnk` must fail.
+**Mutation M1:** in `ensurePrivateFolder`, drop `'/inheritance:r'` from the icacls arguments; the "exactly …" test must fail.
 
 ## Smoke
 
 114a on the Mac: `scripts/smoke.sh` as in every slice (scratch `CLAUNES_HOME`, `--user-data-dir` in scratch, `CLAUNES_TEST_COPY=1`, fake SDK): the test copy
-starts (the step is a no-op on darwin). 114b on the Mac: the same smoke, then in the test copy's chat fixture a path `x.lnk` in a scratch project offers Reveal
-only (DevTools protocol on the smoke port, as slice 17 did for `.sh`).
+starts (the step is a no-op on darwin).
 
 ## Manual steps for Gunter
 
@@ -170,15 +141,12 @@ only (DevTools protocol on the smoke port, as slice 17 did for `.sh`).
 ## Files
 
 114a owns `src/main/platform/privateHome.ts`, `tests/privateHome.test.ts`, `tests/privateHomeStart.test.ts`; one-concern edits: `src/main/index.ts` (the
-`primary` branch and one import of `dialog`/`ensurePrivateFolders`), `docs/SDK-FACTS.md` (append), `docs/WINDOWS-ROADMAP.md` (row b), `README.md` (one line),
-`docs/slices/STATUS.md` (row 114a).
-114b owns `tests/filesOpenWindows.test.ts`; one-concern edits: `src/main/files/boundary.ts` (`LAUNCHABLE_EXTENSIONS`, the trim in `isOpenable`),
-`docs/slices/STATUS.md` (row 114b).
+`primary` branch and one import of `dialog`/`ensurePrivateFolders`), `docs/SDK-FACTS.md` (append), `README.md` (one line), `docs/slices/STATUS.md` (row 114a).
 
 ## Done when
 
-Each part: its tests green on the Mac, its mutation fails its named test, the Mac smoke passes, its `STATUS.md` row is `review (branch <name>)`,
-`claunes-reviewer` returned LAND, then the coder lands and sets the row to `done`. Slice 114 is done when both rows are `done`; M1 follows when 113 is in.
+Tests green on the Mac, the mutation fails its named test, the Mac smoke passes, `STATUS.md` row 114a is `review (branch <name>)`, `claunes-reviewer`
+returned LAND, then the coder lands and sets the row to `done`. M1 follows when 113 is in.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
