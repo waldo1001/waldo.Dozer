@@ -1775,3 +1775,15 @@ Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "B
 | 1325 | Order of slice 114 (slice 114, P9) | No dependency on slice 113. | Neither part shares code with 113. | Gunter for waldo, 2026-11-26 |
 | 1326 | Trailing dots and spaces (slice 114, P10) | `isOpenable` strips trailing dots and spaces before it takes the extension, on every platform. | Windows drops them, so `setup.exe.` runs as an .exe. | Gunter for waldo, 2026-11-26 |
 | 1327 | Archive export on Windows (slice 114, P11) | The exported file keeps the rights of the folder the user picks. | The user chose the place. | Gunter for waldo, 2026-11-26 |
+| 1328 | Windows terminal shell (slice 116, P1) | PowerShell 7 (`pwsh.exe` on PATH) when installed, else the built-in Windows PowerShell 5.1. | Works on every Windows PC; not Git Bash or cmd. | Gunter for waldo, 2026-11-26 |
+| 1329 | PowerShell profile (slice 116, P2) | The user's PowerShell profiles load first (their own execution policy), then Claunes puts the account back, again before every prompt. | As the Mac loads the rc files. | Gunter for waldo, 2026-11-26 |
+| 1330 | How the init reaches PowerShell (slice 116, P3) | `-NoExit -EncodedCommand`; on Windows slice 24's rule "argv holds only the init location" becomes "argv holds no secret and no env value". | Works under the default Restricted policy; not -File with Bypass. | Gunter for waldo, 2026-11-26 |
+| 1331 | Busy on Windows (slice 116, P4) | From a sent Enter until the next Claunes prompt marker. | node-pty cannot name the foreground program on Windows. | Gunter for waldo, 2026-11-26 |
+| 1332 | Busy notice on Windows (slice 116, P5) | The notice names `a command is running`. | No process name on Windows. | Gunter for waldo, 2026-11-26 |
+| 1333 | Run languages on Windows (slice 116, P6) | On Windows Run shows on unlabelled, console, powershell, pwsh, ps1 and ps blocks; not on bash, sh, zsh or shell. The Mac keeps its list. | Bash syntax fails in PowerShell. | Gunter for waldo, 2026-11-26 |
+| 1334 | PATH on Windows (slice 116, P7) | The app's own PATH; the login-shell capture is skipped there and nothing is read from the registry. | Windows gives GUI apps the full PATH. | Gunter for waldo, 2026-11-26 |
+| 1335 | UTF-8 in the Windows terminal (slice 116, P8) | Input, output and `$OutputEncoding` switch to UTF-8 after the profile. | PowerShell 5.1 garbles UTF-8 output of native programs. | Gunter for waldo, 2026-11-26 |
+| 1336 | PowerShell prompts in console blocks (slice 116, P9) | `PS> ` and `PS <path>> ` count as console prompts on every platform. | Pasted PowerShell transcripts run only their commands. | Gunter for waldo, 2026-11-26 |
+| 1337 | Parts of slice 116 (slice 116, P10) | 116a (main), then 116b (renderer). | Separate reviews. | Gunter for waldo, 2026-11-26 |
+| 1338 | Order of slice 116 (slice 116, P11) | After 113 and 114a. | A real Windows check needs both. | Gunter for waldo, 2026-11-26 |
+| 1339 | ConPTY on Windows (slice 116, P12) | node-pty's bundled ConPTY (`useConptyDll: true`); packaging ships `build/Release/conpty/` unpacked. | The same ConPTY on every Windows build. | Gunter for waldo, 2026-11-26 |
