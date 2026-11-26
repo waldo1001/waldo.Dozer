@@ -284,7 +284,7 @@ Until 112b lands there is no bar: a download waits until its page is closed. Tha
    - `state.exists === false`: the text `No page yet. Type an address above, or ask Claude to open one.`
    - result of the last `setBounds` is `'too-narrow'`: `The panel is too narrow to show the browser. Widen it, or open the browser in a window.`
    - `'elsewhere'` (112c): `The browser of this session is open in its own window.` and a button `Bring back`
-   - else the `BrowserSurface`.
+   - else the `BrowserSurface`. (As landed in 112b: the surface stays mounted beside the too-narrow text, so a wider panel is noticed.)
 3. `BrowserToolbar`: icon buttons with `title` and `aria-label` `Back` (disabled unless `state.canGoBack`), `Forward` (unless `canGoForward`), `Reload` (disabled when no
    page), an `<input type="text" aria-label="Address" placeholder="Address">` showing `state.url` (empty for `about:blank`; the user's own typing wins until Enter or
    blur), and `Open in window` (112c; in 112b the button is not rendered). Enter in the field: `openableUrl(value)` null shows `Only http and https addresses can be
@@ -368,6 +368,16 @@ Verified on `origin/main` c8eb9d6 (112a landed):
 6. `tests/fakes/fakeBrowserHost.ts`: zoom becomes shared like Electron's. The fake host keeps `zooms: Map<string, number>` keyed `<partition> <origin>` (`about:blank`
    is its own origin); a view's `place` sets the entry of its partition and current origin, `zoom()` reads it (1 when missing), and `navigate` changes only the origin it
    reads. Every existing test stays green.
+7. **112c (revision 2, 2026-11-26, P28-P29, decisions 1315-1316): re-applies outside the queue.** The 112b review found that a re-apply from `wire()` (`loaded`, `navigated`,
+   `zoom-changed`) runs outside the queue: a page B whose link click finished loading after its `act` released re-applies B's zoom and leaves page A, shown in the
+   panel on the same origin, wrong until A's own next event; and a shown page's own `loaded` can change the zoom under another page's click. Rules (`pages.ts`):
+   1. The turn of a jar records its holder: `turns` entries gain `holder: Page | null` (set in `takeTurn` when the turn is granted, `null` in `releaseTurn` when no
+      one is waiting).
+   2. `wire()`'s three re-applies call `eventReapply(page)` in place of `reapplyZoom(page)`: when the turn of `page.jar` is running and its holder is another page, do
+      nothing (the holder's `act` restores the shown pages at its end). Otherwise `reapplyZoom(page)`; then, when `page.placement` is `'parked'`, `reapplyZoom(p)` for
+      every page `p` of `page.jar` with placement `'panel'` or `'window'` (all of them, whatever their origin, P29).
+   3. `act`'s `finally` restores every page of the jar with placement `'panel'` or `'window'`, the acting page included (112b skipped it), each best effort, then
+      releases the turn.
 
 ### B9. The safety rule (`CLAUDE.md`, edited by 112a)
 
@@ -541,6 +551,13 @@ Asked of waldo on 2026-11-26 after 112a landed (the zoom finding of its review);
 | P26 | Queue limit | Give up after 20 s with `The browser is busy with another session on this profile. Try again.`; the action never runs. |
 | P27 | `read_console` | Skips the queue and the re-zoom; the other eleven tools use both. |
 
+Asked of waldo on 2026-11-26 after 112b landed (the zoom gap of its review); P28-P29 are decisions 1315-1316 in `DECISIONS.md`, in order:
+
+| P | Choice | waldo's answer |
+|---|---|---|
+| P28 | Re-applies outside the queue (B10.7) | Fix it in 112c: an event re-apply is skipped while another page of the jar holds the queue, and the action's end restores every shown page of the jar including the acting one; a re-apply of a page that is not shown, with the queue free, restores every shown page of its jar. |
+| P29 | Which shown pages are restored | All shown pages of the jar, whatever their origin. |
+
 ## Tests (Red first)
 
 Vitest, no Electron: every main test builds `BrowserPages` on `tests/fakes/fakeBrowserHost.ts` (a `PageHost` whose `PageView` records `send`, `load` and `place` calls,
@@ -618,6 +635,13 @@ answers scripted CDP results and fires events on demand, plus a `FakeDownload`).
 - `tests/browserWindowApp.test.ts` T48 (jsdom): `BrowserWindowApp` renders the toolbar with `Back to panel` and no `Open in window`; clicking it calls `bringBack`.
 - `tests/browserTabView.test.ts` (edit) T49: a `setBounds` answer `elsewhere` renders `The browser of this session is open in its own window.` and `Bring back`; the toolbar of the tab now has `Open in window`, which calls `popOut`.
 
+- `tests/browserPages.test.ts` (edit) T57 (fake host with shared zoom): A shown in the panel at zoom 0.5 on `https://a.example/`, B parked on the same jar and origin; after an `act(B, ...)` has resolved, B's view emits `loaded`: A's last placement is again `main ... zoom 0.5` and `A.view.zoom()` is 0.5.
+- `tests/browserPages.test.ts` (edit) T58: while `act(B, fn)` holds the jar (fn waits on a deferred), A's view emits `loaded`: no `place` is logged for A until the deferred resolves; after `act` resolves, A's last placement is its panel placement at 0.5.
+- `tests/browserPages.test.ts` (edit) T59: A shown in the panel performs `act(A, fn)` in which `fn` navigates A to `https://b.example/` (fake zoom of that origin is 1): after `act` resolves, `A.view.zoom()` is 0.5 (the acting page is restored too).
+- `tests/browserPages.test.ts` (edit) T60: a parked page C on another jar emitting `loaded` places nothing on the pages of jar J.
+
+**Mutation 112c (named `M-late`, B10.7):** in `eventReapply`, drop the restore of the shown pages after a parked page's re-apply. `tests/browserPages.test.ts` T57 must fail. Both 112c mutations are run and reverted.
+
 **Mutation 112c (named `M-elsewhere`):** in `pages.ts` `setBounds`, remove the `'elsewhere'` early return. `tests/browserPages.test.ts` T47 must fail.
 
 ## Smoke
@@ -646,8 +670,9 @@ address `http://127.0.0.1:8765/` in the field; type `127.0.0.1:8765` and Enter t
 switch `Built-in browser` is on; turn it off, start a new session: no `Browser` tab, and `browse ...` answers `This run has no browser tools (fake).`
 Shared zoom (B10), switch back on: two sessions A and B of `Test-Browser`; first widen the panel and pick the tab (`node scripts/eval-window.mjs <port> 'localStorage.setItem("claunes.panel", JSON.stringify({ open: true, width: 640, tab: "browser" })); location.reload()' index.html`); A in view, sent
 `browse http://127.0.0.1:8765/?a`; then B sent `browse http://127.0.0.1:8765/?b`. After B's answer: `node scripts/eval-window.mjs <port> 'innerWidth+"x"+innerHeight' '?a'`
-is `1280x800`, and the same with `'?b'` is `1280x800`. Before B's message, A's `browser.state` must say `placement: 'panel'`; otherwise the smoke did not test anything.
+is `1280x800` (B, parked, takes the shared zoom of the origin afterwards and is not 1280x800 then; B is 1280x800 during its own action: `browser click` on a button of B's page hits). Before B's message, A's `browser.state` must say `placement: 'panel'`; otherwise the smoke did not test anything.
 
+112c, late load (B10.7): as the B10 smoke of 112b (panel 640 wide, or 500 when the hidden window is too small, A shown), serve a `b.html` with a link `<a href="/?late">` at (100, 100); B sends `browse http://127.0.0.1:8765/b.html`, then `browser click 100 100`; 2 s after B's answer, the `'?a'` page is `1280x800`.
 112c: click `Open in window` through `eval-window`: `node scripts/eval-window.mjs <port> 'document.title' view=browser` answers; the tab shows
 `The browser of this session is open in its own window.`; `Bring back` closes that page target.
 
