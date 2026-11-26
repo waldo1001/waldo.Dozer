@@ -1806,3 +1806,13 @@ Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "B
 | 1356 | Windows update download (slice 118, P7) | The user's `gh`, as decision 406. | No network calls of the app's own; no token in the app. | Gunter for waldo, 2026-11-26 |
 | 1357 | Windows no-gh line (slice 118, P8) | `gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.` | The Mac line is unchanged. | Gunter for waldo, 2026-11-26 |
 | 1358 | Windows unsupported line (slice 118, P9) | `Updates only for the installed copy (Claunes Agents Setup).` | The Mac line is unchanged. | Gunter for waldo, 2026-11-26 |
+| 1359 | Shortcut modifier on Windows (slice 119, P1) | Every Cmd shortcut is the same Ctrl shortcut on Windows, through one helper; Ctrl+Tab stays next tab. | One set of shortcuts to learn and test. | Gunter for waldo, 2026-11-26 |
+| 1360 | Shortcut labels on Windows (slice 119, P2) | Windows labels read `Ctrl+Shift+N`; the Mac keeps ⌘⇧N. | Windows convention. | Gunter for waldo, 2026-11-26 |
+| 1361 | Terminal keys on Windows (slice 119, P3) | Only app-only combos go to the app (Ctrl+1..9, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Shift+N/B/D/[/], Ctrl+\); Ctrl+C copies a selection, else interrupts; Ctrl+V pastes; every other Ctrl key goes to the shell. | Ctrl+K and friends keep working in the shell. | Gunter for waldo, 2026-11-26 |
+| 1362 | Waiting count on Windows (slice 119, P4) | A taskbar overlay icon. | The Windows counterpart of the Dock badge (decision 24). | Gunter for waldo, 2026-11-26 |
+| 1363 | Fonts on Windows (slice 119, P5) | The shared stacks get Windows system fallbacks (Segoe UI Variable, Segoe UI; Cascadia Mono, Consolas); nothing bundled; amends 216 and 515 to "macOS fonts plus Windows system fallbacks". No Windows picker fonts. | Not Arial on Windows. | Gunter for waldo, 2026-11-26 |
+| 1364 | Keep awake wording on Windows (slice 119, P6) | "Keep PC awake" wording on Windows; the Mac text stays. | The card names the right machine. | Gunter for waldo, 2026-11-26 |
+| 1365 | Badge image (slice 119, P7) | Drawn by the renderer on a canvas and sent to main as a PNG. | Sharp at every scaling; no image files. | Gunter for waldo, 2026-11-26 |
+| 1366 | Badge look (slice 119, P8) | A red circle (#C42B1C) with a white bold number (1-9, 9+). | As Teams and Outlook. | Gunter for waldo, 2026-11-26 |
+| 1367 | Parts of slice 119 (slice 119, P9) | 119a (renderer), then 119b (badge). | Separate reviews. | Gunter for waldo, 2026-11-26 |
+| 1368 | Order of slice 119 (slice 119, P10) | After 117a. | A Windows build is needed to check it. | Gunter for waldo, 2026-11-26 |
