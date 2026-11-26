@@ -10,6 +10,7 @@ function controller(tab: PanelTab): PanelController {
     state: { open: true, width: 340, tab },
     openTerminal: noop,
     openFiles: noop,
+    openBrowser: noop,
     setTab: noop,
     toggle: noop,
     setWidth: noop,

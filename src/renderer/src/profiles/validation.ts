@@ -13,6 +13,8 @@ export interface ProfileFormValues {
   telemetryEnabled: boolean
   /** Slice 63: sessions of the profile start with --chrome. */
   chromeEnabled: boolean
+  /** Slice 112: sessions of the profile get the built-in browser. On unless switched off. */
+  browserEnabled: boolean
   defaultModel: string
   defaultPermissionMode: PermissionMode
 }
@@ -27,7 +29,7 @@ export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
 
 /** The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode. */
 export function blankProfileValues(accountId: string | null): ProfileFormValues {
-  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, defaultModel: '', defaultPermissionMode: 'default' }
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserEnabled: true, defaultModel: '', defaultPermissionMode: 'default' }
 }
 
 export const NAME_MAX = 40

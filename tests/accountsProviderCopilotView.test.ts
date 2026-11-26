@@ -25,7 +25,7 @@ describe('the Add account choices and the cards (B9, B11)', () => {
 
 describe('the profile form on a Copilot account (slice 74c, B12.6)', () => {
   it('hides only telemetry and Claude in Chrome; model, effort and mode show Copilot\'s own choices', () => {
-    expect(hiddenProfileFields('copilot')).toEqual(['telemetryEnabled', 'chromeEnabled'])
+    expect(hiddenProfileFields('copilot')).toEqual(['telemetryEnabled', 'chromeEnabled', 'browserEnabled'])
   })
 
   it('names Copilot in the move note', () => {

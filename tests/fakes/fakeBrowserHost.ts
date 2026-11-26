@@ -12,6 +12,16 @@ export type LoadOutcome = { kind: 'loaded'; title?: string } | { kind: 'failed';
 
 const fmt = (n: number): string => String(Math.round(n * 1000) / 1000)
 
+/** B10.6: Electron keeps zoom per partition and origin (docs/SDK-FACTS.md). `about:blank` and anything that is not http(s) is one origin of its own. */
+const originOf = (url: string): string => {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : 'about:blank'
+  } catch {
+    return 'about:blank'
+  }
+}
+
 export class FakeView implements PageView {
   /** One line per call, in order: `place ...`, `load <url>`, `attach` (before the first CDP command), then the CDP method names. */
   readonly log: string[] = []
@@ -22,7 +32,6 @@ export class FakeView implements PageView {
   currentUrl = ''
   currentTitle = ''
   isLoading = false
-  zoomFactor = 1
   back = false
   forward = false
   closed = false
@@ -39,9 +48,23 @@ export class FakeView implements PageView {
 
   constructor(
     readonly owner: JarOwner,
-    readonly onDownload: (item: DownloadLike, view: PageView) => void
+    readonly onDownload: (item: DownloadLike, view: PageView) => void,
+    /** `<partition> <origin>` to zoom, shared by every view of the host (B10.6). */
+    private readonly zooms: Map<string, number> = new Map()
   ) {
     this.partition = jarPartition(owner)
+  }
+
+  private get zoomKey(): string {
+    return `${this.partition} ${originOf(this.currentUrl)}`
+  }
+
+  /** The zoom of this view's partition and current origin, 1 when none was set; assigning sets it for every view of that partition and origin. */
+  get zoomFactor(): number {
+    return this.zooms.get(this.zoomKey) ?? 1
+  }
+  set zoomFactor(value: number) {
+    this.zooms.set(this.zoomKey, value)
   }
 
   /** Answers every `Runtime.evaluate` whose expression `match`es with `value`; the first match wins. */
@@ -139,8 +162,7 @@ export class FakeView implements PageView {
   }
   /** A main-frame navigation finished: the url changes and `navigated` fires. */
   navigate(url: string): void {
-    this.zoomFactor = 1 // Electron keeps zoom per partition and origin: a navigation to another origin resets it (docs/SDK-FACTS.md, slice 112a review)
-    this.currentUrl = url
+    this.currentUrl = url // zoom follows the origin it reads (B10.6): another origin has its own, 1 until set
     this.fire('navigated', url)
   }
   /** A console message as CDP sends it (`Runtime.consoleAPICalled`). */
@@ -206,8 +228,10 @@ export class FakeDownload implements DownloadLike {
 export class FakeBrowserHost implements PageHost {
   readonly views: FakeView[] = []
   readonly zooms = { main: 1, own: 1 }
+  /** B10.6: the zoom Electron keeps per partition and origin, shared by every view. */
+  readonly sharedZooms = new Map<string, number>()
   async create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void): Promise<PageView> {
-    const view = new FakeView(owner, onDownload)
+    const view = new FakeView(owner, onDownload, this.sharedZooms)
     this.views.push(view)
     return view
   }

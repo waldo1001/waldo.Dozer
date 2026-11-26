@@ -56,6 +56,7 @@ function initial(profile: Profile | undefined, accountIds: string[], prefill?: P
     mcpServerNames: profile.mcpServerNames ?? [],
     telemetryEnabled: profile.telemetryEnabled,
     chromeEnabled: profile.chromeEnabled ?? false,
+    browserEnabled: profile.browserEnabled ?? true,
     defaultModel: profile.defaultModel ?? '',
     defaultPermissionMode: profile.defaultPermissionMode
   }
@@ -318,6 +319,16 @@ export function ProfileForm({
           <span>
             <span className="label inline">Claude in Chrome</span>
             <span className="hint block">Sessions of this profile start with --chrome and can use the browser tools of the Claude in Chrome extension. Takes effect when a session starts, and only in the app in /Applications.</span>
+          </span>
+        </label>
+      ) : null}
+
+      {!hidden.includes('browserEnabled') ? (
+        <label className="field row">
+          <input type="checkbox" role="switch" checked={values.browserEnabled} onChange={(e) => set('browserEnabled', e.target.checked)} />
+          <span>
+            <span className="label inline">Built-in browser</span>
+            <span className="hint block">Sessions of this profile get a browser of their own inside Claunes, with this profile's website logins. Takes effect when a session starts.</span>
           </span>
         </label>
       ) : null}

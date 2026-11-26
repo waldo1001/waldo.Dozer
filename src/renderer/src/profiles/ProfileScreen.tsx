@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AccountPlugin, McpServerOption, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
+import { hiddenProfileFields } from '../accounts/provider'
+import { providerOf } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
@@ -52,6 +54,9 @@ function AccountSummary({ profile }: { profile: Profile }): React.JSX.Element {
 }
 
 function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
+  const { state } = useShell()
+  // Slice 112b (B7.9): the built-in browser is for Claude profiles; a Codex or Copilot profile has no such row.
+  const showBrowser = !hiddenProfileFields(providerOf(accountOfProfile(profile, state.accounts))).includes('browserEnabled')
   return (
     <section className="card" aria-label="Setup of this profile">
       <div className="card-head">
@@ -85,6 +90,12 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
         <dd>{profile.telemetryEnabled ? 'As configured in settings' : 'Off for sessions of this profile'}</dd>
         <dt>Claude in Chrome</dt>
         <dd>{profile.chromeEnabled ? 'On for sessions of this profile' : 'Off'}</dd>
+        {showBrowser ? (
+          <>
+            <dt>Built-in browser</dt>
+            <dd>{profile.browserEnabled !== false ? 'On for sessions of this profile' : 'Off'}</dd>
+          </>
+        ) : null}
       </dl>
     </section>
   )

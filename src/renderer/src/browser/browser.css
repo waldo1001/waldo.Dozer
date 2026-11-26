@@ -1,0 +1,97 @@
+/* Slice 112b (B7.10): the Browser tab. Nothing is drawn inside .browser-surface: the native view covers it. */
+.browser-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.browser-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.browser-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.browser-icon:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.browser-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.browser-icon.loading svg {
+  animation: browser-spin 0.9s linear infinite;
+}
+@keyframes browser-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.browser-address {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+.browser-error {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--warn);
+  border-bottom: 1px solid var(--line);
+}
+.browser-downloads {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.browser-download-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.browser-note {
+  margin: 0;
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.panel-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}

@@ -19,7 +19,9 @@ import { api } from '../lib/api'
 import { FilesTab } from '../panel/files/FilesTab'
 import { OverviewTab } from '../panel/overview/OverviewTab'
 import { TasksSection } from '../panel/overview/Tasks'
-import type { PanelTab } from '../panel/panelState'
+import { panelTabsFor } from '../browser/browserModel'
+import { BrowserTab } from '../browser/BrowserTab'
+import { useBrowserActivity } from '../browser/useBrowser'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { RUN_READY_NOTICE } from '../terminal/runOutputDraft'
@@ -45,8 +47,6 @@ export interface SessionViewProps {
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
-/** Slice 45b (B16): a chat's panel has the Overview tab only (Context, Connectors, usage). */
-const CHAT_PANEL_TABS: readonly PanelTab[] = ['overview']
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
 export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
@@ -72,6 +72,10 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
+  // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: profile?.browserEnabled !== false })
+  const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
+  const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
   const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null)
   // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
@@ -302,7 +306,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         {hasPanel && panel.visible && (
           <RightPanel
             controller={panel}
-            tabs={isChat ? CHAT_PANEL_TABS : undefined}
+            tabs={tabs}
+            browser={tabs.includes('browser') ? <BrowserTab key={id} sessionId={id} active={browserShown} panelVisible={panel.visible} /> : undefined}
+            browserDot={browserDot}
             tasks={isChat || codex || copilot ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={

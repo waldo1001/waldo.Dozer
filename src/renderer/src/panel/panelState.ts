@@ -8,7 +8,7 @@ export const PANEL_DEFAULT = 340
 export const PANEL_CHAT_MIN = 420
 const PANEL_EDGE = 6
 
-export const PANEL_TABS = ['overview', 'files', 'terminal'] as const
+export const PANEL_TABS = ['overview', 'files', 'terminal', 'browser'] as const
 export type PanelTab = (typeof PANEL_TABS)[number]
 export interface PanelState {
   open: boolean

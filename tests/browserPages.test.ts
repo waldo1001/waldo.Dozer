@@ -305,3 +305,138 @@ describe('a crashed page (T14)', () => {
     expect(second.text).toBe('No console messages.')
   })
 })
+
+// Slice 112b, B10 (decisions 1293-1297): two pages of one jar on one origin share one zoom in Electron; every tool action puts its own page's zoom back first,
+// runs alone on its jar, and the other shown pages of the jar get theirs back after it.
+
+const TWO_FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
+const BUSY = 'The browser is busy with another session on this profile. Try again.'
+
+/** Sessions s1 and s3 are both on profile p1: one jar. Both pages are on `https://a.example/`. */
+async function twoPagesOfOneJar() {
+  const kit = createBrowserKit()
+  const a = await kit.viewOf('s1')
+  const b = await kit.viewOf('s3')
+  a.navigate('https://a.example/')
+  b.navigate('https://a.example/')
+  return { ...kit, a, b }
+}
+
+const deferred = <T = void>() => {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('act (T50 to T54, B10.3)', () => {
+  it('T50: the page of the action gets its own zoom back first, and the shown page of the jar gets its zoom back after', async () => {
+    const { pages, a, b } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    expect(b.zoom()).toBe(0.5) // the zoom of one origin on one partition is shared: B sees A's
+    const page = await pages.ensure('s3')
+    const before = b.log.length
+    let seen = -1
+    await pages.act(page, async () => {
+      seen = b.zoom()
+      await b.send('Runtime.evaluate', { expression: 'fn' })
+    })
+    expect(seen).toBe(1)
+    const own = b.log.slice(before)
+    expect(own.slice(0, 3)).toEqual(['place parking 1280x800 zoom 1', 'Runtime.evaluate', 'Runtime.evaluate'])
+    expect(b.sent.at(-2)!.params).toMatchObject({ expression: TWO_FRAMES, awaitPromise: true })
+    expect(b.sent.at(-1)!.params).toEqual({ expression: 'fn' })
+    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+    expect(a.zoom()).toBe(0.5)
+  })
+
+  it('T51: one action at a time per jar, in call order; another jar runs at once', async () => {
+    const { pages } = await twoPagesOfOneJar()
+    const first = deferred()
+    const order: string[] = []
+    const pageA = await pages.ensure('s1')
+    const pageB = await pages.ensure('s3')
+    const pageOther = await pages.ensure('s2')
+    const one = pages.act(pageA, async () => {
+      order.push('first start')
+      await first.promise
+      order.push('first end')
+    })
+    const two = pages.act(pageB, async () => void order.push('second'))
+    const three = pages.act(pageB, async () => void order.push('third'))
+    await pages.act(pageOther, async () => void order.push('other jar'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(order).toEqual(['first start', 'other jar'])
+    first.resolve()
+    await Promise.all([one, two, three])
+    expect(order).toEqual(['first start', 'other jar', 'first end', 'second', 'third'])
+  })
+
+  it('T52: a call that waited 20,000 ms rejects as busy, its action never runs, and it leaves the queue', async () => {
+    vi.useFakeTimers()
+    const { pages } = await twoPagesOfOneJar()
+    const pageA = await pages.ensure('s1')
+    const pageB = await pages.ensure('s3')
+    const never = deferred()
+    void pages.act(pageA, () => never.promise)
+    let ran = false
+    const waiting = pages.act(pageB, async () => void (ran = true))
+    const outcome = waiting.then(
+      () => 'resolved',
+      (error: Error) => error.message
+    )
+    let settled = false
+    void outcome.then(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await outcome).toBe(BUSY)
+    expect(ran).toBe(false)
+    let third = false
+    const later = pages.act(pageB, async () => void (third = true))
+    never.resolve()
+    await later
+    expect(third).toBe(true)
+    expect(ran).toBe(false)
+  })
+
+  it('T53: a re-zoom that throws, or a restore that throws, never stops the action or its result', async () => {
+    const { pages, a, b } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 400 })).toBe('shown')
+    const pageB = await pages.ensure('s3')
+    const place = b.place.bind(b)
+    b.place = () => {
+      throw new Error('The main window is not open.')
+    }
+    expect(await pages.act(pageB, async () => 'value')).toBe('value')
+    b.place = place
+    a.place = () => {
+      throw new Error('The main window is not open.')
+    }
+    expect(await pages.act(pageB, async () => 'again')).toBe('again')
+  })
+
+  it('T54: an action that rejects still restores the shown page, releases the jar and rejects with its own error', async () => {
+    const { pages, a } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    const pageB = await pages.ensure('s3')
+    const failing = pages.act(pageB, async () => {
+      throw new Error('boom')
+    })
+    const next = pages.act(pageB, async () => 'next ran')
+    await expect(failing).rejects.toThrow('boom')
+    expect(await next).toBe('next ran')
+    expect(a.zoom()).toBe(0.5)
+    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+  })
+
+  it('the page records its jar partition', async () => {
+    const { pages } = await twoPagesOfOneJar()
+    expect((await pages.ensure('s1')).jar).toBe('persist:claunes-browser-profile-p1')
+    expect((await pages.ensure('s2')).jar).toBe('persist:claunes-browser-profile-p2')
+    expect((await pages.ensure('chat')).jar).toBe('persist:claunes-browser-account-a1')
+  })
+})

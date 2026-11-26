@@ -4,7 +4,7 @@ import { DOWNLOAD_MAX_BYTES, PAGE_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } fro
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
-import type { JarOwner } from './jar'
+import { jarPartition, type JarOwner } from './jar'
 
 /** Slice 112 (B2, B3, B6): one page per session, on the jar of its profile (its account for a chat). Electron only behind `PageHost`. */
 
@@ -14,6 +14,11 @@ export const CRASH_NOTE = 'The page crashed and was closed.'
 export const LOAD_TIMEOUT_MS = 30_000
 /** B2.6. */
 export const STATE_INTERVAL_MS = 100
+/** B10.3 (P26): the longest a tool action waits for the turn of its jar; the SDK's own tool timeout is 60 s. */
+export const JAR_WAIT_MS = 20_000
+export const JAR_BUSY = 'The browser is busy with another session on this profile. Try again.'
+/** B4.5, B10.3: two animation frames, so a click or a re-zoom has painted before the next step. */
+export const TWO_FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
 /** B2.9. */
 const CONSOLE_KEEP = 200
 const CONSOLE_TEXT_MAX = 500
@@ -79,7 +84,9 @@ export class Page {
 
   constructor(
     readonly sessionId: SessionId,
-    readonly view: PageView
+    readonly view: PageView,
+    /** B10.2: the partition of the page's jar; zoom is kept per partition and origin, and one action runs at a time per jar. */
+    readonly jar: string
   ) {}
 
   note(text: string): void {
@@ -134,6 +141,8 @@ export class BrowserPages {
   /** B2.7: notes for the next page of a session whose page crashed. */
   private readonly carried = new Map<SessionId, string[]>()
   private readonly timers = new Map<SessionId, ReturnType<typeof setTimeout>>()
+  /** B10.3: the turn of each jar. `running` is true from the grant to the release; `waiting` is the queue, oldest first. */
+  private readonly turns = new Map<string, { running: boolean; waiting: Array<{ grant(): void; timer: ReturnType<typeof setTimeout>; reject(error: Error): void }> }>()
   private readonly fs: BrowserFs
 
   constructor(private readonly deps: BrowserPagesDeps) {
@@ -167,7 +176,7 @@ export class BrowserPages {
   /** B2.3: the order matters (docs/SDK-FACTS.md): parked, a blank load, then the debugger. */
   private async start(sessionId: SessionId, owner: JarOwner): Promise<Page> {
     const view = await this.deps.host.create(owner, (item, from) => this.onDownload(item, from))
-    const page = new Page(sessionId, view)
+    const page = new Page(sessionId, view, jarPartition(owner))
     try {
       view.place('parking', PARKED, 1)
       await view.load('about:blank')
@@ -252,6 +261,67 @@ export class BrowserPages {
     } catch {
       // Best effort: the window it was placed in may be gone (the main window was closed); that never blocks a load result or a state event.
     }
+  }
+
+  /**
+   * B10.3 (decisions 1293, 1295-1296): the only way a tool reaches a page. One action at a time per jar, in call order; the page puts its own zoom back
+   * before the action (Electron keeps zoom per partition and origin, so another page of the jar may have changed it); after it, the other shown pages of
+   * the jar get theirs back. A call that waited `JAR_WAIT_MS` rejects as busy and its action never runs.
+   */
+  async act<T>(page: Page, action: () => Promise<T>): Promise<T> {
+    await this.takeTurn(page.jar)
+    try {
+      this.reapplyZoom(page)
+      try {
+        await page.view.send('Runtime.evaluate', { expression: TWO_FRAMES, awaitPromise: true })
+      } catch {
+        // a page that cannot answer a two-frame wait still gets its action; the action reports its own failure
+      }
+      return await action()
+    } finally {
+      for (const other of this.pages.values()) {
+        if (other !== page && other.jar === page.jar && (other.placement === 'panel' || other.placement === 'window')) this.reapplyZoom(other)
+      }
+      this.releaseTurn(page.jar)
+    }
+  }
+
+  private takeTurn(jar: string): Promise<void> {
+    let turn = this.turns.get(jar)
+    if (!turn) {
+      turn = { running: false, waiting: [] }
+      this.turns.set(jar, turn)
+    }
+    if (!turn.running && turn.waiting.length === 0) {
+      turn.running = true
+      return Promise.resolve()
+    }
+    const queue = turn
+    return new Promise<void>((resolve, reject) => {
+      const entry = {
+        grant: () => resolve(),
+        reject,
+        timer: setTimeout(() => {
+          const at = queue.waiting.indexOf(entry)
+          if (at >= 0) queue.waiting.splice(at, 1)
+          reject(new Error(JAR_BUSY))
+        }, JAR_WAIT_MS)
+      }
+      queue.waiting.push(entry)
+    })
+  }
+
+  private releaseTurn(jar: string): void {
+    const turn = this.turns.get(jar)
+    if (!turn) return
+    const next = turn.waiting.shift()
+    if (!next) {
+      turn.running = false
+      this.turns.delete(jar)
+      return
+    }
+    clearTimeout(next.timer)
+    next.grant() // the turn passes on: `running` stays true
   }
 
   state(sessionId: SessionId): BrowserState {

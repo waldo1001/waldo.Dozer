@@ -67,6 +67,7 @@ describe('Claude in Chrome switch (slice 63b, B7)', () => {
     expect(screen(makeProfile({ chromeEnabled: true, accountId: 'a1' }))).toMatch(/<dt>Claude in Chrome<\/dt><dd>On for sessions of this profile<\/dd>/)
     const off = screen(makeProfile({ accountId: 'a1' }))
     expect(off).toMatch(/<dt>Claude in Chrome<\/dt><dd>Off<\/dd>/)
-    expect(off).not.toContain('On for sessions of this profile')
+    // Slice 112b: the Built-in browser row below says the same words when it is on, so only the Chrome row is checked.
+    expect(off).not.toMatch(/<dt>Claude in Chrome<\/dt><dd>On for sessions of this profile<\/dd>/)
   })
 })

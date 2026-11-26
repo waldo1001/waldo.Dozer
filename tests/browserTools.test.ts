@@ -6,6 +6,12 @@ import { createBrowserKit } from './fakes/fakeBrowserHost'
 
 afterEach(() => vi.useRealTimers())
 
+// Slice 112b (B10.4): every tool but read_console first puts its page's zoom back and waits two frames, so each action starts with one
+// Runtime.evaluate of its own that these tests step over.
+const REZOOM_FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
+const onlyTheFrameWait = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }, start: number): boolean =>
+  view.sent.slice(start).every((s) => s.method === 'Runtime.evaluate' && s.params['expression'] === REZOOM_FRAMES)
+
 async function setup() {
   const kit = createBrowserKit()
   const view = await kit.viewOf('s1')
@@ -99,9 +105,10 @@ describe('click (T17)', () => {
     const result = await tools.click({ x: 100, y: 60 })
     expect(result).toEqual({ text: 'Clicked at (100, 60).' })
     const sent = view.sent.slice(start)
-    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
-    expect(sent[0]!.params).toMatchObject({ expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
-    expect(sent.slice(1).map((s) => s.params)).toEqual([
+    // The first two are the frame waits of `act` (B10.3) and of the click itself (B4.5).
+    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(sent[1]!.params).toMatchObject({ expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
+    expect(sent.slice(2).map((s) => s.params)).toEqual([
       { type: 'mouseMoved', x: 100, y: 60 },
       { type: 'mousePressed', x: 100, y: 60, button: 'left', clickCount: 1 },
       { type: 'mouseReleased', x: 100, y: 60, button: 'left', clickCount: 1 }
@@ -114,15 +121,15 @@ describe('click (T17)', () => {
     for (const [x, y] of [[1280, 0], [0, 800], [-1, 0], [0, -1], [Infinity, 1]] as const) {
       expect(await tools.click({ x, y })).toEqual({ text: 'Coordinates must be inside the 1280x800 page.', isError: true })
     }
-    expect(view.sent).toHaveLength(start)
+    expect(onlyTheFrameWait(view, start)).toBe(true) // nothing of its own: only the frame wait of `act`
     expect(await tools.click({ x: 1279, y: 799 })).toEqual({ text: 'Clicked at (1279, 799).' })
   })
 })
 
 describe('screenshot (T18)', () => {
   it('clips 1280x800 at the zoom factor over the device pixel ratio and returns the picture then a line', async () => {
-    const { view, tools } = await setup()
-    view.zoomFactor = 0.5
+    const { pages, view, tools } = await setup()
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 400 })).toBe('shown') // zoom 0.5; `act` puts it back before the shot
     view.evaluate('devicePixelRatio', 1)
     view.answers.set('Page.captureScreenshot', { data: 'QUJD' })
     const result = await tools.screenshot({})
@@ -133,10 +140,10 @@ describe('screenshot (T18)', () => {
   })
 
   it('divides the zoom by the ratio the page reports', async () => {
-    const { view, tools } = await setup()
-    view.zoomFactor = 0.5
+    const { pages, view, tools } = await setup()
+    view.navigate('https://a.example/') // zoom is per origin (B10.6): the page is on its origin before it is placed
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 400 })).toBe('shown')
     view.evaluate('devicePixelRatio', 0.8)
-    view.currentUrl = 'https://a.example/'
     await tools.screenshot({})
     expect(view.sentTo('Page.captureScreenshot')[0]!['clip']).toMatchObject({ scale: 0.625 })
   })
@@ -193,7 +200,7 @@ describe('type (T20)', () => {
     const { view, tools } = await setup()
     const start = view.sent.length
     expect(await tools.type({ text: 'a'.repeat(10_001) })).toEqual({ text: 'Text is longer than 10,000 characters.', isError: true })
-    expect(view.sent).toHaveLength(start)
+    expect(onlyTheFrameWait(view, start)).toBe(true) // nothing of its own: only the frame wait of `act`
   })
   it('inserts the text', async () => {
     const { view, tools } = await setup()
@@ -228,7 +235,7 @@ describe('press_key (T21)', () => {
     expect(result.isError).toBe(true)
     expect(result.text.startsWith('Unknown key. Use one of: Enter, Tab,')).toBe(true)
     expect(result.text.endsWith('PageDown, Space.')).toBe(true)
-    expect(view.sent).toHaveLength(start)
+    expect(onlyTheFrameWait(view, start)).toBe(true) // nothing of its own: only the frame wait of `act`
   })
 })
 
@@ -238,7 +245,7 @@ describe('scroll (T22)', () => {
     const start = view.sent.length
     expect(await tools.scroll({ dy: 6000 })).toEqual({ text: 'Scroll by at most 5,000 pixels.', isError: true })
     expect(await tools.scroll({ dy: 0, dx: -5001 })).toEqual({ text: 'Scroll by at most 5,000 pixels.', isError: true })
-    expect(view.sent).toHaveLength(start)
+    expect(onlyTheFrameWait(view, start)).toBe(true) // nothing of its own: only the frame wait of `act`
   })
   it('wheels at the middle of the page, waits two frames and reports where the page is', async () => {
     const { view, tools } = await setup()
@@ -258,7 +265,7 @@ describe('run_javascript (T23)', () => {
     const result = await tools.run_javascript({ code: '1' })
     expect(result.text).toBe(`${JSON.stringify('x'.repeat(30_000)).slice(0, 20_000)}\n(cut at 20,000 characters)`)
     expect(result.text.endsWith('(cut at 20,000 characters)')).toBe(true)
-    expect(view.sentTo('Runtime.evaluate')[0]).toMatchObject({ expression: '1', awaitPromise: true, returnByValue: true, userGesture: true, timeout: 10_000 })
+    expect(view.sentTo('Runtime.evaluate').at(-1)).toMatchObject({ expression: '1', awaitPromise: true, returnByValue: true, userGesture: true, timeout: 10_000 })
   })
   it('an exception is an error with its description, else its text', async () => {
     const { view, tools } = await setup()
@@ -304,5 +311,62 @@ describe('notes (B4.1)', () => {
     const page = await pages.ensure('s1')
     page.notes.push('n')
     expect(await tools.navigate({ url: 'ftp://x' })).toEqual({ text: 'Only http and https addresses can be opened.\n\nNote: n', isError: true })
+  })
+})
+
+// Slice 112b, B10.4 (decisions 1293-1297): every tool but read_console goes through `act`.
+
+const FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
+const BUSY = 'The browser is busy with another session on this profile. Try again.'
+
+async function twoPagesOfOneJar() {
+  const kit = createBrowserKit()
+  const a = await kit.viewOf('s1')
+  const b = await kit.viewOf('s3')
+  a.navigate('https://a.example/')
+  b.navigate('https://a.example/')
+  const toolsB = browserTools(kit.pages, 's3')
+  return { ...kit, a, b, toolsB }
+}
+
+describe('shared zoom and the queue in the tools (T55, T56)', () => {
+  it('T55: a click puts its own zoom back first, then waits two frames, then runs its own frames and the three mouse events', async () => {
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    expect(b.zoom()).toBe(0.5)
+    const start = b.log.length
+    const start2 = b.sent.length
+    expect(await toolsB.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
+    expect(b.log.slice(start, start + 2)).toEqual(['place parking 1280x800 zoom 1', 'Runtime.evaluate'])
+    const sent = b.sent.slice(start2)
+    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(sent[0]!.params).toMatchObject({ expression: FRAMES, awaitPromise: true })
+    expect(sent[1]!.params).toMatchObject({ expression: FRAMES, awaitPromise: true })
+  })
+
+  it('T55: read_console answers at once while an action of its jar is held, and sends no place', async () => {
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    const pageA = await pages.ensure('s1')
+    let release!: () => void
+    const held = pages.act(pageA, () => new Promise<void>((resolve) => (release = resolve)))
+    const placed = b.placements.length
+    const sent = b.sent.length
+    expect(await toolsB.read_console({})).toEqual({ text: 'No console messages.' })
+    expect(b.placements).toHaveLength(placed)
+    expect(b.sent).toHaveLength(sent)
+    release()
+    await held
+  })
+
+  it('T56: a tool that waited 20,000 ms for its jar is a busy error and loads nothing', async () => {
+    vi.useFakeTimers()
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    const pageA = await pages.ensure('s1')
+    const never = new Promise<void>(() => undefined)
+    void pages.act(pageA, () => never)
+    const pending = toolsB.navigate({ url: 'https://b.example/' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await pending).toEqual({ text: BUSY, isError: true })
+    expect(b.loads).toEqual(['about:blank'])
   })
 })

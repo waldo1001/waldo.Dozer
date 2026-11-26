@@ -32,6 +32,7 @@ const PAGE = `<!doctype html><title>start</title><body style="margin:0">
 const READ = `<!doctype html><title>read</title><body><pre id="c"></pre><script>document.getElementById('c').textContent=document.cookie</script>`
 const FORM = `<!doctype html><title>form</title><body style="margin:0"><form onsubmit="document.title='submitted';return false"><input id="i" style="position:absolute;left:40px;top:40px;width:200px;height:30px"></form>`
 const TALL = `<!doctype html><title>tall</title><body style="margin:0"><div style="height:3000px">tall</div>`
+const BIG = `<!doctype html><title>big</title><body style="margin:0"><button id="b" style="position:absolute;left:0;top:0;width:400px;height:400px" onclick="document.title='clicked'">Go</button>`
 const DOWNLOAD_BYTES = 10_485_760
 
 function startServer() {
@@ -57,7 +58,7 @@ function startServer() {
         return pump()
       }
       res.setHeader('content-type', 'text/html')
-      res.end(req.url.startsWith('/read') ? READ : req.url.startsWith('/form') ? FORM : req.url.startsWith('/tall') ? TALL : PAGE)
+      res.end(req.url.startsWith('/read') ? READ : req.url.startsWith('/form') ? FORM : req.url.startsWith('/tall') ? TALL : req.url.startsWith('/big') ? BIG : PAGE)
     })
     server.listen(0, '127.0.0.1', () => resolve(server))
   })
@@ -321,6 +322,44 @@ app.whenReady().then(async () => {
     p.webContents.setZoomFactor(1)
     await new Promise((r) => setTimeout(r, 300))
     await clickAndShoot('back in the parking window at zoom 1')
+    // --- Part 4 (slice 112b, B10.1): zoom is shared by two views of one partition and origin. Two views A and B on `jar`, same origin, one hidden 1280x800 window. ---
+    // 4a-1: A.setZoomFactor(0.5) fires no zoom-changed on A or B (record B's zoom). 4a-2: B.setZoomFactor(1) lays B out at 1280x800 and a click at (100, 100) hits.
+    // 4a-3: A.setZoomFactor(0.5) again lays A out at 2560 wide.
+    const zoomWindow = new BrowserWindow({ show: false, width: 1280, height: 800 })
+    const makeShared = async (who) => {
+      const v = new WebContentsView({ webPreferences: { session: jar, sandbox: true, contextIsolation: true, nodeIntegration: false } })
+      zoomWindow.contentView.addChildView(v)
+      v.setBounds({ x: 0, y: 0, width: 1280, height: 800 })
+      await v.webContents.loadURL('about:blank')
+      v.webContents.debugger.attach('1.3')
+      await send(v, 'Runtime.enable')
+      await send(v, 'Emulation.setFocusEmulationEnabled', { enabled: true })
+      v.zoomEvents = 0
+      v.webContents.on('zoom-changed', () => void (v.zoomEvents += 1))
+      await navigate(v, `${base}/big?who=${who}`)
+      return v
+    }
+    const frames2 = (v) => send(v, 'Runtime.evaluate', { expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
+    const viewA = await makeShared('A')
+    const viewB = await makeShared('B')
+    viewA.webContents.setZoomFactor(0.5)
+    await new Promise((r) => setTimeout(r, 500))
+    check('4a-1: setZoomFactor(0.5) on A fires no zoom-changed on A or B', viewA.zoomEvents === 0 && viewB.zoomEvents === 0, `A ${viewA.zoomEvents}, B ${viewB.zoomEvents}`)
+    check('4a-1: (finding, not pass/fail) B zoom factor after A.setZoomFactor(0.5)', true, String(viewB.webContents.getZoomFactor()))
+    viewB.webContents.setZoomFactor(1)
+    await frames2(viewB)
+    const sizeB = await size(viewB)
+    await evaluate(viewB, "document.title='start'")
+    await send(viewB, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 100, y: 100 })
+    for (const type of ['mousePressed', 'mouseReleased']) await send(viewB, 'Input.dispatchMouseEvent', { type, x: 100, y: 100, button: 'left', clickCount: 1 })
+    await new Promise((r) => setTimeout(r, 100))
+    const hitB = await evaluate(viewB, 'document.title')
+    check('4a-2: after B.setZoomFactor(1) B lays out at 1280x800 and a click at (100, 100) hits', sizeB === '1280x800' && hitB === 'clicked', `${sizeB}, title ${hitB}`)
+    viewA.webContents.setZoomFactor(0.5)
+    await frames2(viewA)
+    const widthA = await evaluate(viewA, 'innerWidth')
+    check('4a-3: A.setZoomFactor(0.5) again lays A out at 2560 wide', widthA === 2560, `innerWidth ${widthA}`)
+    check('4a: (finding, not pass/fail) no zoom-changed event over the whole step', true, `A ${viewA.zoomEvents}, B ${viewB.zoomEvents}`)
     exit = results.every(Boolean) ? 0 : 1
   } catch (error) {
     check('probe ran to the end', false, String(error?.message ?? error))

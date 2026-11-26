@@ -1,5 +1,6 @@
 import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, PAGE_HEIGHT, PAGE_WIDTH, openableUrl } from '../../shared/browser'
 import type { SessionId } from '../../shared/contracts'
+import { TWO_FRAMES } from './pages'
 import type { LoadResult, BrowserPages, Page } from './pages'
 
 /** Slice 112 (B4): the twelve tools, as functions of one session's page. No tool throws: every failure is an `isError` result. */
@@ -57,8 +58,6 @@ export const READ_PAGE_SCRIPT = `(() => {
   return { url: location.href, title: document.title, text: text.slice(0, 20000), cut: text.length > 20000, elements }
 })()`
 
-const TWO_FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
-
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const fail = (text: string): BrowserResult => ({ text, isError: true })
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -77,7 +76,7 @@ const cut = (text: string): string => (text.length > TEXT_CUT ? `${text.slice(0,
 /** The twelve handlers of one session. `ensure` runs first in each; its refusal and every exception become an error result; the page's notes are appended. */
 export function browserTools(pages: BrowserPages, sessionId: SessionId): BrowserHandlers {
   const run =
-    (action: (page: Page, input: Record<string, unknown>) => Promise<BrowserResult>) =>
+    (action: (page: Page, input: Record<string, unknown>) => Promise<BrowserResult>, opts: { queued?: boolean } = {}) =>
     async (input: unknown): Promise<BrowserResult> => {
       let page: Page
       try {
@@ -87,7 +86,9 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
       }
       let result: BrowserResult
       try {
-        result = await action(page, typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {})
+        const args = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+        // B10.4 (P27): every tool but read_console takes the turn of its jar and puts its page's zoom back first; the busy rejection is an error result below.
+        result = opts.queued === false ? await action(page, args) : await pages.act(page, () => action(page, args))
       } catch (error) {
         result = fail(message(error))
       }
@@ -169,6 +170,6 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
       if (answer?.exceptionDetails) return fail(String(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text ?? 'The script failed.'))
       return { text: cut(String(JSON.stringify(answer?.result?.value))) }
     }),
-    read_console: run(async (page) => ({ text: page.console.length === 0 ? 'No console messages.' : page.console.map((entry) => `${entry.level}: ${entry.text}`).join('\n') }))
+    read_console: run(async (page) => ({ text: page.console.length === 0 ? 'No console messages.' : page.console.map((entry) => `${entry.level}: ${entry.text}`).join('\n') }), { queued: false })
   }
 }

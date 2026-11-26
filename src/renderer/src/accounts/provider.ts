@@ -47,11 +47,11 @@ export function accountOptionText(account: Pick<Account, 'label' | 'provider'>):
   return isCodexAccount(account) ? `${account.label} · Codex` : account.label
 }
 
-export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled' | 'defaultModel' | 'defaultPermissionMode'
+export type HiddenProfileField = 'telemetryEnabled' | 'chromeEnabled' | 'browserEnabled' | 'defaultModel' | 'defaultPermissionMode'
 
 /** Slice 68c (B12.6; slice 74c, B12.6: Copilot too): the fields of the profile form a Codex or Copilot account has no use for; the model, effort and mode fields show the provider's own choices. */
 export function hiddenProfileFields(provider: AccountProvider): readonly HiddenProfileField[] {
-  return provider === 'codex' || provider === 'copilot' ? ['telemetryEnabled', 'chromeEnabled'] : []
+  return provider === 'codex' || provider === 'copilot' ? ['telemetryEnabled', 'chromeEnabled', 'browserEnabled'] : []
 }
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
@@ -121,6 +121,7 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
     mcpServerNames: values.mcpServerNames,
     telemetryEnabled: values.telemetryEnabled,
     chromeEnabled: values.chromeEnabled,
+    browserEnabled: values.browserEnabled,
     defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
     defaultPermissionMode: values.defaultPermissionMode
   }
