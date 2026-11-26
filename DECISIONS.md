@@ -1787,3 +1787,13 @@ Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "B
 | 1337 | Parts of slice 116 (slice 116, P10) | 116a (main), then 116b (renderer). | Separate reviews. | Gunter for waldo, 2026-11-26 |
 | 1338 | Order of slice 116 (slice 116, P11) | After 113 and 114a. | A real Windows check needs both. | Gunter for waldo, 2026-11-26 |
 | 1339 | ConPTY on Windows (slice 116, P12) | node-pty's bundled ConPTY (`useConptyDll: true`); packaging ships `build/Release/conpty/` unpacked. | The same ConPTY on every Windows build. | Gunter for waldo, 2026-11-26 |
+| 1340 | Scope of Windows packaging (slice 117, P1) | (d) is run and package; Ctrl shortcuts and labels, taskbar badge, keep-awake wording and fonts become roadmap row g, a later spec. | A usable Windows build sooner. | Gunter for waldo, 2026-11-26 |
+| 1341 | Windows build format (slice 117, P2) | An unpacked folder plus a zip; unsigned, no installer (SmartScreen warns on first start). | Installer and signing are row e. | Gunter for waldo, 2026-11-26 |
+| 1342 | Where Windows builds are made (slice 117, P3) | Locally with `scripts/build-windows.mjs`; the report-only Windows CI job packages and smokes too and uploads nothing (494 stands). | No artifact storage. | Gunter for waldo, 2026-11-26 |
+| 1343 | Session env on Windows (slice 117, P4) | Sessions on Windows keep a Windows allowlist of 26 system variables (SystemRoot, USERPROFILE, APPDATA, TEMP, ...); credentials stay scrubbed. | claude.exe, git and node need them; not the whole environment. | Gunter for waldo, 2026-11-26 |
+| 1344 | CLAUNES_AGENTS_APP on Windows (slice 117, P5) | The folder of `Claunes Agents.exe`. | A folder, like the .app bundle. | Gunter for waldo, 2026-11-26 |
+| 1345 | Menu bar on Windows (slice 117, P6) | Hidden (`autoHideMenuBar`); Alt shows Electron's default menu. | Not removed, not kept visible. | Gunter for waldo, 2026-11-26 |
+| 1346 | Title bar on Windows (slice 117, P7) | The native Windows title bar. | No custom overlay to maintain. | Gunter for waldo, 2026-11-26 |
+| 1347 | Old Windows builds (slice 117, P8) | `build-windows.mjs` keeps the newest 3 and moves older ones to the Recycle Bin, skipping one in use. | As the Mac script; never a hard delete. | Gunter for waldo, 2026-11-26 |
+| 1348 | Parts of slice 117 (slice 117, P9) | 117a (main), then 117b (packaging, build script, smoke, CI). | The smoke launches a build with 117a in it. | Gunter for waldo, 2026-11-26 |
+| 1349 | Order of slice 117 (slice 117, P10) | After 113 and 114a; may run beside 116. | A real launch needs the install and the private home. | Gunter for waldo, 2026-11-26 |
