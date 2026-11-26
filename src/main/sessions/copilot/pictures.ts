@@ -5,6 +5,7 @@ import { imageMediaType } from '../../../shared/attachmentKinds'
 import type { ChatEvent } from '../../../shared/contracts'
 import { SESSION_DIR } from '../../archive/copy/copilotLayout'
 import { log } from '../../platform/log'
+import { renameWithRetry } from '../../platform/renameRetry'
 import { MAX_PICTURE_BYTES, pictureSize } from '../codex/pictures'
 import type { CopilotEvent } from './translate'
 
@@ -61,7 +62,7 @@ export function storeCopilotPicture(root: string, dir: string, pictureId: string
   }
   const temp = join(realDir, `.${name}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`)
   fs.writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600 })
-  fs.renameSync(temp, final)
+  renameWithRetry(temp, final)
   return join(target, name)
 }
 

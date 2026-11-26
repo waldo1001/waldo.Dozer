@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { AppSettings } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
 import { DEFAULT_THEME, isThemeId } from '../../shared/themes'
 import { paths } from '../platform/paths'
+import { renameWithRetry } from '../platform/renameRetry'
 
 /** Decision 104: app-wide settings. */
 export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false }
@@ -63,5 +64,5 @@ export function saveAppSettings(file: string, settings: AppSettings): void {
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')
-  renameSync(temp, file)
+  renameWithRetry(temp, file)
 }

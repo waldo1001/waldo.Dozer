@@ -1,5 +1,6 @@
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { renameWithRetry } from '../platform/renameRetry'
 import { SCRUBBED_ENV_NAMES, SCRUBBED_ENV_PREFIXES } from '../profiles/env'
 
 /**
@@ -211,6 +212,6 @@ export function writeShellInit(initDir: string, options: ShellInitOptions = {}):
     const temp = `${target}.tmp-${process.pid}`
     writeFileSync(temp, content, { mode: 0o600 })
     chmodSync(temp, 0o600)
-    renameSync(temp, target)
+    renameWithRetry(temp, target)
   }
 }
