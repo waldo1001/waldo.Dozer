@@ -75,7 +75,7 @@ describe('Copy path of a space (slice 54)', () => {
 
   it('CopyPathItem is used only by the space menu', () => {
     const files = (readdirSync(ROOT, { recursive: true }) as string[]).filter((f) => /\.(tsx?|css)$/.test(f) && statSync(join(ROOT, f)).isFile())
-    const users = files.filter((f) => readFileSync(join(ROOT, f), 'utf8').includes('CopyPathItem')).sort()
+    const users = files.map((f) => f.replaceAll('\\', '/')).filter((f) => readFileSync(join(ROOT, f), 'utf8').includes('CopyPathItem')).sort()
     expect(users).toEqual(['spaces/CopyPathItem.tsx', 'spaces/SpacesSection.tsx'])
   })
 })

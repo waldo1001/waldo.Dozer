@@ -27,7 +27,7 @@ function listFiles(dir: string, base = dir): string[] {
   for (const e of entries) {
     const p = join(dir, e.name)
     if (e.isDirectory()) out.push(...listFiles(p, base))
-    else out.push(p.slice(base.length + 1))
+    else out.push(p.slice(base.length + 1).replaceAll('\\', '/'))
   }
   return out.sort()
 }
@@ -93,9 +93,9 @@ describe('copilotArchivable', () => {
 describe('copilotArchiveDirFor', () => {
   it('maps to <archive>/<account>/copilot/<folder below the home> and throws for anything refused', () => {
     const r = root('/h/copilot')
-    expect(copilotArchiveDirFor('/arch', r, '/h/copilot/session-state/s1/events.jsonl')).toBe('/arch/p1/copilot/session-state/s1')
-    expect(copilotArchiveDirFor('/arch', r, '/h/copilot/session-state/s1/files/out.txt')).toBe('/arch/p1/copilot/session-state/s1/files')
-    expect(archiveDirFor('/arch', r, '/h/copilot/session-state/s1/events.jsonl')).toBe('/arch/p1/copilot/session-state/s1')
+    expect(copilotArchiveDirFor('/arch', r, '/h/copilot/session-state/s1/events.jsonl')).toBe(join('/arch/p1/copilot/session-state/s1'))
+    expect(copilotArchiveDirFor('/arch', r, '/h/copilot/session-state/s1/files/out.txt')).toBe(join('/arch/p1/copilot/session-state/s1/files'))
+    expect(archiveDirFor('/arch', r, '/h/copilot/session-state/s1/events.jsonl')).toBe(join('/arch/p1/copilot/session-state/s1'))
     for (const bad of ['/h/copilot/config.json', '/h/copilot/session-state/s1/session.db', '/h/copilot/session-state/../config.json', '/elsewhere/session-state/s1/events.jsonl', '/h/copilot']) {
       expect(() => copilotArchiveDirFor('/arch', r, bad), bad).toThrow('source is not a Copilot session file below the Copilot home')
     }

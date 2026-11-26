@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copilotAnswer, copilotPolicy, isInside, type CopilotPolicy } from '../src/main/sessions/copilot/approvals'
 import { agentModeFor, type CopilotRunMode } from '../src/main/sessions/copilot/modes'
@@ -141,7 +141,7 @@ describe('isInside (B5.1)', () => {
   })
 
   it('the injected realpath decides when the path exists', () => {
-    expect(isInside('/p/link/a', '/p', (path) => (path === '/p/link/a' ? '/q/a' : path))).toBe(false)
+    expect(isInside('/p/link/a', '/p', (path) => (path === resolve('/p/link/a') ? resolve('/q/a') : path))).toBe(false)
   })
 })
 

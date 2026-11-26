@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { realSpawnPty } from '../src/main/terminal/ptyHost'
 
 // T23: the real node-pty, /bin/sh, a temp cwd. No claude, no account.
-describe('realSpawnPty (T23)', () => {
+// Skipped on Windows: needs /bin/sh; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('realSpawnPty (T23)', () => {
   it('echoes, resizes and ends on kill', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'claunes-pty-'))
     const pty = realSpawnPty('/bin/sh', [], { name: 'xterm-256color', cols: 80, rows: 24, cwd, env: { PATH: '/usr/bin:/bin', HOME: cwd, TERM: 'xterm-256color' } })

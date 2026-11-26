@@ -115,7 +115,8 @@ describe('importExisting', () => {
     expect((await run).stopped).toBe(true)
   })
 
-  it('one unreadable file does not stop the import', async () => {
+  // chmod 000 does not make a file unreadable on Windows (no Unix modes)
+  it.skipIf(process.platform === 'win32')('one unreadable file does not stop the import', async () => {
     const base = join(s.dir(), `i${++n}`)
     const cfg = makeConfigDir(base, 'cfg', 2)
     const archive = join(base, 'archive')

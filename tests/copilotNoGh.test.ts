@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { openCopilotClient } from '../src/main/copilot/connection'
 import { buildCopilotEnv, COPILOT_GH_STUB, ensureCopilotGhStub } from '../src/main/copilot/env'
@@ -22,8 +22,8 @@ describe('the gh stand-in (decision 753)', () => {
     const file = ensureCopilotGhStub(bin)
     expect(file).toBe(join(bin, 'gh'))
     expect(readFileSync(file, 'utf8')).toBe(COPILOT_GH_STUB)
-    expect(statSync(file).mode & 0o777).toBe(0o755)
-    expect(statSync(bin).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o755) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(statSync(bin).mode & 0o777).toBe(0o700) // Unix file modes do not exist on Windows
     writeFileSync(file, '#!/bin/sh\necho changed\n')
     ensureCopilotGhStub(bin)
     expect(readFileSync(file, 'utf8')).toBe(COPILOT_GH_STUB)
@@ -34,10 +34,10 @@ describe('the gh stand-in (decision 753)', () => {
     const home = join(root, 'accounts', 'a', 'copilot')
     mkdirSync(home, { recursive: true })
     const env = buildCopilotEnv({ base: { HOME: root }, copilotHome: home, cacheHome: join(root, 'cache'), loginShellPath: '/opt/x/bin:/usr/bin', binDir: join(root, 'copilot-bin'), homes: [join(root, 'h')] })
-    expect(env['PATH']).toBe(`${join(root, 'copilot-bin')}:/opt/x/bin:/usr/bin`)
+    expect(env['PATH']).toBe(`${join(root, 'copilot-bin')}${delimiter}/opt/x/bin:/usr/bin`)
   })
 
-  it('gh auth token --user resolves to the stand-in, fails with 127 and never reaches a real gh later on the PATH', () => {
+  it.skipIf(process.platform === 'win32')('gh auth token --user resolves to the stand-in, fails with 127 and never reaches a real gh later on the PATH', () => {
     const root = temp()
     const bin = join(root, 'copilot-bin')
     const real = join(root, 'real-bin')
@@ -63,7 +63,7 @@ describe('the gh stand-in (decision 753)', () => {
     }) as unknown as NonNullable<Parameters<typeof openCopilotClient>[0]['Client']>
     openCopilotClient({ account, runtimePath: '/x/copilot-runtime', baseEnv: { HOME: root, PATH: '/usr/bin' }, version: '0.0.0', env: { CLAUNES_HOME: root }, Client })
     expect(readFileSync(join(root, 'copilot-bin', 'gh'), 'utf8')).toBe(COPILOT_GH_STUB)
-    expect(seen.env?.['PATH']?.split(':')[0]).toBe(join(root, 'copilot-bin'))
+    expect(seen.env?.['PATH']?.split(delimiter)[0]).toBe(join(root, 'copilot-bin'))
   })
 })
 
@@ -84,13 +84,13 @@ describe('the gh stand-in refuses what it must not write through (decision 753, 
     const bin = join(temp(), 'copilot-bin')
     mkdirSync(bin, { mode: 0o755 })
     ensureCopilotGhStub(bin)
-    expect(statSync(bin).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') expect(statSync(bin).mode & 0o777).toBe(0o700) // Unix file modes do not exist on Windows
   })
 
   it('a binDir with a colon is refused, so the stand-in can never lose its first place on PATH', () => {
     const root = temp()
     const home = join(root, 'accounts', 'a', 'copilot')
     mkdirSync(home, { recursive: true })
-    expect(() => buildCopilotEnv({ base: { HOME: root }, copilotHome: home, cacheHome: join(root, 'cache'), loginShellPath: '/usr/bin', binDir: '/tmp/a:b', homes: [join(root, 'h')] })).toThrow(/cannot go on PATH/)
+    expect(() => buildCopilotEnv({ base: { HOME: root }, copilotHome: home, cacheHome: join(root, 'cache'), loginShellPath: '/usr/bin', binDir: `/tmp/a${delimiter}b`, homes: [join(root, 'h')] })).toThrow(/cannot go on PATH/)
   })
 })

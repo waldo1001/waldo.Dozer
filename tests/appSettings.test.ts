@@ -43,7 +43,7 @@ describe('loadAppSettings', () => {
   })
 
   it('the file lives in CLAUNES_HOME', () => {
-    expect(appSettingsFile({ CLAUNES_HOME: '/tmp/scratch-home' })).toBe('/tmp/scratch-home/app-settings.json')
+    expect(appSettingsFile({ CLAUNES_HOME: '/tmp/scratch-home' })).toBe(join('/tmp/scratch-home', 'app-settings.json'))
   })
 })
 

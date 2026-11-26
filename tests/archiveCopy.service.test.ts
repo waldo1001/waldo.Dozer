@@ -9,7 +9,7 @@ const s = useScratch()
 
 describe('archiveRoots', () => {
   it('without CLAUNES_HOME and without accounts the only root is ~/.claude; with CLAUNES_HOME nothing', () => {
-    expect(archiveRoots({}, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: '/Users/x/.claude' }])
+    expect(archiveRoots({}, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: join('/Users/x/.claude') }])
     expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' })).toEqual([])
   })
   it('takes every live account config dir under the account id, and ~/.claude only when CLAUNES_HOME is unset (decisions 62 and 65)', () => {
@@ -17,7 +17,7 @@ describe('archiveRoots', () => {
     expect(archiveRoots({}, accounts, '/Users/x/.claude')).toEqual([
       { profileId: 'acc-1', configDir: '/h/accounts/acc-1/claude' },
       { profileId: 'acc-2', configDir: '/h/accounts/acc-2/claude' },
-      { profileId: 'claude-home', configDir: '/Users/x/.claude' }
+      { profileId: 'claude-home', configDir: join('/Users/x/.claude') }
     ])
     expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, accounts, '/Users/x/.claude')).toEqual([
       { profileId: 'acc-1', configDir: '/h/accounts/acc-1/claude' },
@@ -28,7 +28,7 @@ describe('archiveRoots', () => {
     expect(archiveRoots({ CLAUNES_HOME: '/tmp/h' }, () => { throw new Error('boom') })).toEqual([])
   })
   it('honours the fixture root only together with CLAUNES_HOME', () => {
-    expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f' }, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: '/Users/x/.claude' }])
+    expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f' }, () => [], '/Users/x/.claude')).toEqual([{ profileId: 'claude-home', configDir: join('/Users/x/.claude') }])
     expect(archiveRoots({ [FIXTURE_ROOT_ENV]: '/tmp/f', CLAUNES_HOME: '/tmp/h' })).toEqual([{ profileId: 'fixture', configDir: '/tmp/f' }])
   })
 })

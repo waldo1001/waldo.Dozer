@@ -33,7 +33,7 @@ function listFiles(dir: string, base = dir): string[] {
   for (const e of entries) {
     const p = join(dir, e.name)
     if (e.isDirectory()) out.push(...listFiles(p, base))
-    else out.push(p.slice(base.length + 1))
+    else out.push(p.slice(base.length + 1).replaceAll('\\', '/'))
   }
   return out.sort()
 }
@@ -253,15 +253,15 @@ describe('codexLayout', () => {
 
   it('codexArchiveDirFor maps a source to <archive>/<id>/codex/<folder below the home> and refuses anything else', () => {
     const root: ArchiveRoot = { profileId: 'x1', configDir: '/h', layout: 'codex' }
-    expect(codexArchiveDirFor('/arch', root, `/h/sessions/2026/11/16/${ROLLOUT}`)).toBe('/arch/x1/codex/sessions/2026/11/16')
-    expect(codexArchiveDirFor('/arch', root, `/h/archived_sessions/${ROLLOUT}`)).toBe('/arch/x1/codex/archived_sessions')
-    expect(archiveDirFor('/arch', root, '/h/generated_images/t/a.png')).toBe('/arch/x1/codex/generated_images/t')
+    expect(codexArchiveDirFor('/arch', root, `/h/sessions/2026/11/16/${ROLLOUT}`)).toBe(join('/arch/x1/codex/sessions/2026/11/16'))
+    expect(codexArchiveDirFor('/arch', root, `/h/archived_sessions/${ROLLOUT}`)).toBe(join('/arch/x1/codex/archived_sessions'))
+    expect(archiveDirFor('/arch', root, '/h/generated_images/t/a.png')).toBe(join('/arch/x1/codex/generated_images/t'))
     expect(() => codexArchiveDirFor('/arch', root, '/h/auth.json')).toThrow()
     expect(() => codexArchiveDirFor('/arch', root, '/h/sessions/auth.json')).toThrow()
     expect(() => codexArchiveDirFor('/arch', root, '/h/sessions/../auth.json')).toThrow()
     expect(() => codexArchiveDirFor('/arch', root, '/other/sessions/a.jsonl')).toThrow()
     // a Claude root is unchanged
-    expect(archiveDirFor('/arch', { profileId: 'p1', configDir: '/cfg' }, '/cfg/projects/slug/a.jsonl')).toBe('/arch/p1/projects/slug')
+    expect(archiveDirFor('/arch', { profileId: 'p1', configDir: '/cfg' }, '/cfg/projects/slug/a.jsonl')).toBe(join('/arch/p1/projects/slug'))
   })
 })
 

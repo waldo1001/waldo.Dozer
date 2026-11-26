@@ -7,6 +7,8 @@ const SETUP = '/fixture/home/profiles/p1/setup'
 const ACCOUNT = { id: 'a1', configDir: '/fixture/home/accounts/a1/claude' }
 const ALL: SharedItem[] = ['skills', 'agents', 'commands', 'CLAUDE.md', 'plugins', 'settings.json']
 
+const slash = (p: string): string => p.replaceAll(String.fromCharCode(92), '/')
+
 interface Files {
   [path: string]: unknown
 }
@@ -20,13 +22,14 @@ function input(over: Partial<SetupContentInput> & { files?: Files; sharedItems?:
     sourceDir: SOURCE,
     setupDir: SETUP,
     base: { PATH: '/usr/bin', HOME: '/home/x', ANTHROPIC_API_KEY: 'sk-leak', CLAUDE_CODE_OAUTH_TOKEN: 'tok-leak' },
-    readJson: (path) => {
+    readJson: (raw) => {
+      const path = slash(raw) // fixtures are keyed with '/', Windows joins with backslashes
       if (!(path in files)) return undefined
       const value = files[path]
       if (value instanceof Error) throw value
       return value
     },
-    exists: (path) => existing.has(path),
+    exists: (path) => existing.has(slash(path)),
     mcpConfigs: over.mcpConfigs ?? (() => ({})),
     warn: over.warn ?? ((message) => over.warnings?.push(message)),
     ...(over.loginShellPath ? { loginShellPath: over.loginShellPath } : {})
@@ -291,7 +294,7 @@ describe('sessionSetupContent: servers added to the account (slice 19b, decision
     const read: string[] = []
     const files: Files = { [`${ACCOUNT.configDir}/.claude.json`]: { mcpServers: { sneaky: { type: 'stdio', command: 'x' } } } }
     const base = input({ files })
-    const o = sessionSetupContent({ ...base, readJson: (path) => (read.push(path), base.readJson(path)), accountMcpConfigs: () => ({}) })
+    const o = sessionSetupContent({ ...base, readJson: (path) => (read.push(slash(path)), base.readJson(path)), accountMcpConfigs: () => ({}) })
     expect(o.mcpServers).toEqual({})
     // Slice 19c reads two files of the account dir for plugins; `.claude.json` (where its servers would be) is never one of them.
     const fromAccount = read.filter((p) => p.startsWith(ACCOUNT.configDir))
@@ -393,7 +396,7 @@ describe('sessionSetupContent: plugins installed on the account', () => {
     for (const purpose of ['title', 'bare'] as const) {
       const read: string[] = []
       const base = input({ files: acct({ 'x@m': true }, { 'x@m': user('/acct/x') }), existing: ['/acct/x'] })
-      const o = sessionSetupContent({ ...base, purpose, readJson: (path) => (read.push(path), base.readJson(path)) })
+      const o = sessionSetupContent({ ...base, purpose, readJson: (path) => (read.push(slash(path)), base.readJson(path)) })
       expect(o.plugins).toBeUndefined()
       expect(read).toEqual([])
     }

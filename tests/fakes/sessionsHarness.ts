@@ -75,7 +75,8 @@ export function fakeSetupDeps(accounts: Account[] = [makeAccount()], files: Reco
         return testSetupDir(profile.id)
       },
       readJson: (path) => {
-        const value = files[path]
+        // Windows joins with backslashes while the fixtures are keyed with '/': look the path up in both spellings.
+        const value = path in files ? files[path] : files[path.replaceAll(String.fromCharCode(92), '/')]
         if (value instanceof Error) throw value
         return value
       },

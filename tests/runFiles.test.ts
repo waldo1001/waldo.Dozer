@@ -19,10 +19,10 @@ describe('RunFiles.write', () => {
     const paths = files.write('s1', { settings: { env: { A: '1' } }, mcpServers: { x: { type: 'stdio', command: 'x', env: { T: 'FAKE-SECRET-1' } } } })
     expect(paths.settings).toBe(join(root, 's1', 'settings.json'))
     expect(paths.mcpConfig).toBe(join(root, 's1', 'mcp.json'))
-    expect(mode(root)).toBe(0o700)
-    expect(mode(join(root, 's1'))).toBe(0o700)
-    expect(mode(paths.settings!)).toBe(0o600)
-    expect(mode(paths.mcpConfig!)).toBe(0o600)
+    if (process.platform !== 'win32') expect(mode(root)).toBe(0o700) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(mode(join(root, 's1'))).toBe(0o700) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(mode(paths.settings!)).toBe(0o600) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(mode(paths.mcpConfig!)).toBe(0o600) // Unix file modes do not exist on Windows
     expect(JSON.parse(readFileSync(paths.settings!, 'utf8'))).toEqual({ env: { A: '1' } })
     expect(JSON.parse(readFileSync(paths.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { x: { type: 'stdio', command: 'x', env: { T: 'FAKE-SECRET-1' } } } })
   })
@@ -33,9 +33,9 @@ describe('RunFiles.write', () => {
       mkdirSync(join(root, 's1'), { recursive: true, mode: 0o755 })
       writeFileSync(join(root, 's1', 'settings.json'), 'old', { mode: 0o644 })
       const paths = createRunFiles({ root }).write('s1', { settings: { a: 1 } })
-      expect(mode(root)).toBe(0o700)
-      expect(mode(join(root, 's1'))).toBe(0o700)
-      expect(mode(paths.settings!)).toBe(0o600)
+      if (process.platform !== 'win32') expect(mode(root)).toBe(0o700) // Unix file modes do not exist on Windows
+      if (process.platform !== 'win32') expect(mode(join(root, 's1'))).toBe(0o700) // Unix file modes do not exist on Windows
+      if (process.platform !== 'win32') expect(mode(paths.settings!)).toBe(0o600) // Unix file modes do not exist on Windows
       expect(readFileSync(paths.settings!, 'utf8')).toBe('{"a":1}')
     } finally {
       process.umask(previous)

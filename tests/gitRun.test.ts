@@ -23,6 +23,9 @@ afterAll(() => {
 const OPTS = { timeoutMs: 10_000, maxBytes: 1_000_000 }
 const PATH = process.env['PATH']
 
+// R3-R6 use a /bin/sh script as the fake git (and /dev/zero, /usr/bin/env): not runnable on Windows
+const itSh = it.skipIf(process.platform === 'win32')
+
 describe('runGit', () => {
   it('R1 runs the real git', async () => {
     const result = await runGit(temp(), ['--version'], OPTS, { path: PATH })
@@ -35,14 +38,14 @@ describe('runGit', () => {
     expect(await runGit(temp(), ['status'], OPTS, { path: temp() })).toEqual({ kind: 'missing' })
   })
 
-  it('R3 a timeout kills and fails with "timed out"', async () => {
+  itSh('R3 a timeout kills and fails with "timed out"', async () => {
     const started = Date.now()
     const result = await runGit(temp(), ['status'], { timeoutMs: 200, maxBytes: 1000 }, { git: script('exec sleep 5') })
     expect(result).toEqual({ kind: 'failed', reason: 'timed out' })
     expect(Date.now() - started).toBeLessThan(1000)
   })
 
-  it('R4 output past maxBytes is cut and flagged', async () => {
+  itSh('R4 output past maxBytes is cut and flagged', async () => {
     const result = await runGit(temp(), ['status'], { timeoutMs: 10_000, maxBytes: 1000 }, { git: script('exec head -c 100000 /dev/zero') })
     expect(result.kind).toBe('ok')
     if (result.kind === 'ok') {
@@ -51,7 +54,7 @@ describe('runGit', () => {
     }
   })
 
-  it('R5 argv starts with HARDEN; the env is minimal and carries no secret', async () => {
+  itSh('R5 argv starts with HARDEN; the env is minimal and carries no secret', async () => {
     const out = join(temp(), 'out.txt')
     const envOut = join(temp(), 'env.txt')
     process.env['CLAUNES_TEST_SECRET'] = 'sekret'
@@ -76,7 +79,7 @@ describe('runGit', () => {
     expect(names).toEqual(expect.arrayContaining(['GIT_TERMINAL_PROMPT', 'GIT_OPTIONAL_LOCKS', 'GIT_PAGER', 'LC_ALL']))
   })
 
-  it('R6 a failing exit keeps the first stderr line and the code', async () => {
+  itSh('R6 a failing exit keeps the first stderr line and the code', async () => {
     const result = await runGit(temp(), ['status'], OPTS, { git: script(`printf '\\nboom\\nmore' >&2\nexit 3`) })
     expect(result).toEqual({ kind: 'failed', reason: 'boom', exitCode: 3 })
   })

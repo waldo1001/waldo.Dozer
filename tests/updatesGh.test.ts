@@ -42,7 +42,8 @@ describe('updateGhEnv', () => {
   })
 })
 
-describe('runGh', () => {
+// The stand-in gh is a zsh script (tests/updatesHelpers.ts writeScript); Windows cannot execute it.
+describe.skipIf(process.platform === 'win32')('runGh', () => {
   const opts = (gh: string, timeoutMs = 5000) => ({ gh, env: { PATH: '/usr/bin:/bin' }, timeoutMs, cwd: scratch() })
 
   it('a missing executable gives missing', async () => {

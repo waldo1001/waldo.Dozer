@@ -95,7 +95,7 @@ describe('source guard', () => {
       }
     }
     walk(join(__dirname, '..', 'src'))
-    expect(hits.map((h) => h.file.replace(/^.*\/src\//, 'src/'))).toEqual(['src/main/sessions/sdkClient.ts'])
+    expect(hits.map((h) => h.file.replaceAll('\\', '/').replace(/^.*\/src\//, 'src/'))).toEqual(['src/main/sessions/sdkClient.ts'])
     expect(hits[0]!.lines.some((l) => l.includes('skipBehaviors: true'))).toBe(true)
   })
 })

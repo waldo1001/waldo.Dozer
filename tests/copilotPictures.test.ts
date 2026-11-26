@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, symlinkSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copilotReplay } from '../src/main/archive/copilotReplay'
 import { toMarkdown } from '../src/main/archive/export'
@@ -212,11 +212,11 @@ describe('a Copilot picture turn in the manager (B3, B4, B7)', () => {
     expect(JSON.stringify(h.emitted)).not.toContain(FAKE_PICTURE_PNG_BASE64)
     const copilotSessionId = h.current(s.id).copilotSessionId!
     const file = join(pictureDir(copilotSessionId), `${PICTURE_ID}.png`)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600) // Node reports 0o666 on Windows; the private home is slice 114
     expect(await h.manager.picture(s.id, PICTURE_ID)).toEqual({ dataUrl: `data:image/png;base64,${PNG.toString('base64')}`, bytes: PNG.length, width: 16, height: 16 })
     const located = await h.manager.pictureFile(s.id, PICTURE_ID)
     expect(located).toMatchObject({ prefix: 'copilot', ext: 'png', bytes: PNG.length, root: join(home, 'pictures', 'k1') })
-    expect(located.path.startsWith(join(home, 'pictures', 'k1') + '/')).toBe(true)
+    expect(located.path.startsWith(join(home, 'pictures', 'k1') + sep)).toBe(true)
     expect(log.filter((e) => e.type === 'notice' && /picture/i.test(e.text))).toEqual([])
   })
 

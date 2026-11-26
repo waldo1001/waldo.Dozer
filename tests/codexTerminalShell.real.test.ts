@@ -71,7 +71,8 @@ const NO_CLAUDE_DIR = '/dev/null/claunes-codex-terminal'
 const LEAKS = 'export OPENAI_API_KEY=leak-1234\nexport OPENAI_BASE_URL=https://leak.example\nexport CODEX_HOME=/tmp/not-the-account\nexport CODEX_API_KEY=leak-cx\nexport CLAUDE_CONFIG_DIR=/tmp/other\n'
 const PROBE = 'echo "key=[$OPENAI_API_KEY] base=[$OPENAI_BASE_URL] cx=[$CODEX_API_KEY] claude=[$CLAUDE_CONFIG_DIR]"; echo "home=$CODEX_HOME"'
 
-describe('a Codex terminal keeps its account after the user rc files', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('a Codex terminal keeps its account after the user rc files', () => {
   it('zsh: an rc file exporting OPENAI_* and CODEX_HOME is undone; a manual export is undone at the next prompt', async () => {
     const { service, configDir } = start('/bin/zsh', { '.zshrc': LEAKS }, 'codex')
     try {
@@ -105,7 +106,8 @@ describe('a Codex terminal keeps its account after the user rc files', () => {
   }, 60_000)
 })
 
-describe('a Claude terminal stays as it is', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('a Claude terminal stays as it is', () => {
   it('zsh: OPENAI_* and CODEX_* are not touched, CLAUDE_CONFIG_DIR is the account', async () => {
     const { service, configDir } = start('/bin/zsh', { '.zshrc': LEAKS }, 'claude')
     try {
@@ -141,7 +143,8 @@ const CLAUDE_VARIANTS = (marker: string) =>
     path: { rc: { alias: 'export PATH=$HOME/bin:$PATH\n' }, bin: { 'bin/claude': `#!/bin/sh\ntouch ${marker}\n` } }
   }) as const
 
-describe('claude in a Codex terminal is blocked', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('claude in a Codex terminal is blocked', () => {
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     for (const variant of ['alias', 'path'] as const) {
       it(`${shell.slice(5)}: with an rc ${variant} for claude it prints the message, returns 1 and runs nothing`, async () => {
@@ -168,7 +171,8 @@ describe('claude in a Codex terminal is blocked', () => {
   }
 })
 
-describe('claude in a Claude terminal stays as it is', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('claude in a Claude terminal stays as it is', () => {
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     it(`${shell.slice(5)}: the rc alias still runs, and no message appears`, async () => {
       const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-marker-')), 'claude-ran')
@@ -201,7 +205,8 @@ describe('claude in a Claude terminal stays as it is', () => {
   }
 })
 
-describe('a Codex terminal cannot point claude at a real config dir (decision 697)', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('a Codex terminal cannot point claude at a real config dir (decision 697)', () => {
   const stub = (marker: string): string => `#!/bin/sh\nprintf '%s' "$CLAUDE_CONFIG_DIR" > ${marker}\n`
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     it(`${shell.slice(5)}: after an rc file exporting CLAUDE_CONFIG_DIR=$HOME/.claude it is the /dev/null value, also for command claude, also after a manual export`, async () => {
@@ -239,7 +244,8 @@ describe('a Codex terminal cannot point claude at a real config dir (decision 69
 })
 
 // Release 0.8.0: the closed stderr of `unalias claude 2>&-` made an interactive zsh print "write error" at start and after every command.
-describe('a Codex terminal prints no shell errors of its own', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('a Codex terminal prints no shell errors of its own', () => {
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     for (const withAlias of [false, true]) {
       it(`${shell.slice(5)}: ${withAlias ? 'with an rc alias for claude' : 'without any claude alias'}, no "write error" at start or across three prompts, claude still blocked`, async () => {

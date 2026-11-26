@@ -51,6 +51,8 @@ describe('updatesAllowed', () => {
 })
 
 const scratch = useScratch()
+// updateSeams honours only a POSIX target (it starts with '/'); the updater is macOS-only until slice 118, so a scratch target on Windows is refused.
+const posixTarget = it.skipIf(process.platform === 'win32')
 
 describe('updateSeams', () => {
   const home = homedir()
@@ -74,7 +76,7 @@ describe('updateSeams', () => {
     expect(updateSeams({ ...base, CLAUNES_UPDATE_TARGET: `${home}/Applications/Claunes Agents.app` }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
     expect(updateSeams({ ...base, CLAUNES_FAKE_SDK: '1', CLAUNES_TEST_COPY: undefined, CLAUNES_UPDATE_TARGET: '/Applications/Claunes Agents.app/' }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
   })
-  it('honours all of them for a test copy with a scratch target', () => {
+  posixTarget('honours all of them for a test copy with a scratch target', () => {
     const scratchTarget = targetIn(scratch())
     expect(updateSeams({ ...all, CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget }, home)).toEqual({
       target: scratchTarget,
@@ -86,7 +88,7 @@ describe('updateSeams', () => {
       version: '0.7.2'
     })
   })
-  it('drops an unusable first-check delay or version', () => {
+  posixTarget('drops an unusable first-check delay or version', () => {
     const scratchTarget = targetIn(scratch())
     const s = updateSeams({ CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget, CLAUNES_UPDATE_FIRST_MS: 'soon', CLAUNES_UPDATE_VERSION: 'x' }, home)
     expect(s.firstMs).toBeUndefined()
@@ -105,14 +107,14 @@ describe('updateSeams', () => {
     it('refuses a target whose parent folder does not exist', () => {
       expect(updateSeams(env(targetIn(join(scratch(), 'missing'))), home)).toEqual(none)
     })
-    it('refuses a target below a symbolic link, also one to a harmless folder', () => {
+    posixTarget('refuses a target below a symbolic link, also one to a harmless folder', () => {
       const root = scratch()
       mkdirSync(join(root, 'real'))
       symlinkSync(join(root, 'real'), join(root, 'link'))
       expect(updateSeams(env(targetIn(join(root, 'link'))), home)).toEqual(none)
       expect(updateSeams(env(targetIn(join(root, 'real'))), home).target).toBe(targetIn(join(root, 'real')))
     })
-    it('refuses the folder a scratch ~/Applications points to, through the link and by its own name', () => {
+    posixTarget('refuses the folder a scratch ~/Applications points to, through the link and by its own name', () => {
       const root = scratch()
       const stand = join(root, 'stand-in')
       const fakeHome = join(root, 'home')

@@ -1,7 +1,16 @@
+import { sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { planLinks } from '../src/main/profiles/links'
+import { planLinks as planLinksRaw } from '../src/main/profiles/links'
 
 type Kind = 'missing' | 'symlink' | 'real'
+// planLinks joins with the platform separator; the expectations are posix-style, so paths are compared with '/' (a no-op off Windows)
+const slash = (p: string): string => p.replaceAll(sep, '/')
+const native = (p: string | undefined): string | undefined => p?.replaceAll('/', sep)
+const planLinks = (...args: Parameters<typeof planLinksRaw>): ReturnType<typeof planLinksRaw> => {
+  const [configDir, sourceDir, items, existing, readLink] = args
+  const actions = planLinksRaw(configDir, sourceDir, items, (p) => existing(slash(p)), readLink && ((p) => native(readLink(slash(p)))))
+  return actions.map((a) => ({ ...a, path: slash(a.path), ...('target' in a ? { target: slash(String((a as { target?: string }).target)) } : {}) }) as typeof a)
+}
 const fs = (map: Record<string, Kind>) => (p: string): Kind => map[p] ?? 'missing'
 
 describe('planLinks', () => {

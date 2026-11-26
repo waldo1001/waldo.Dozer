@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, unlinkSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { rmGitTree } from './fakes/rmGitTree'
 import type { DiffFile, SpaceDiff } from '../src/shared/contracts'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined }, BrowserWindow: { getAllWindows: () => [] } }))
@@ -16,7 +17,7 @@ function temp(): string {
   return d
 }
 afterAll(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+  for (const d of dirs) rmGitTree(d)
 })
 
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid']
@@ -205,7 +206,8 @@ describe('spaceDiff hardening of git log', () => {
 })
 
 describe('spaceDiff quoted names', () => {
-  it('D9 a file name with a double quote, a backslash or a tab is listed with its real name', async () => {
+  // Windows forbids a double quote, a backslash and a tab in file names
+  it.skipIf(process.platform === 'win32')('D9 a file name with a double quote, a backslash or a tab is listed with its real name', async () => {
     const d = repo()
     const names = ['q"x.ts', 'back\\slash.ts', 'tab\tname.ts']
     for (const n of names) {
@@ -219,7 +221,7 @@ describe('spaceDiff quoted names', () => {
     for (const f of result.uncommitted) expect(f.patch).toContain('+two')
   })
 
-  it('D9b a renamed file with a quote in both names, and one in a commit', async () => {
+  it.skipIf(process.platform === 'win32')('D9b a renamed file with a quote in both names, and one in a commit', async () => {
     const d = clone()
     writeFileSync(join(d, 'old"a.ts'), 'content that is long enough to be a rename\nline 2\nline 3\n')
     git(d, 'add', '.')

@@ -142,7 +142,7 @@ describe('profiles on accounts (decisions 62 and 63)', () => {
 
   it('sourceDir() is the read-only ~/.claude (overridable for tests)', () => {
     expect(store({ sourceDir: join(home, 'fake-dot-claude') }).sourceDir()).toBe(join(home, 'fake-dot-claude'))
-    expect(store().sourceDir()).toMatch(/\/\.claude$/)
+    expect(store().sourceDir()).toMatch(/[\\/]\.claude$/)
   })
 
   it('persists create, update and markDeleted and keeps the old validation rules', () => {

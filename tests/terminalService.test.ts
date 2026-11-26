@@ -55,7 +55,8 @@ describe('attach and the spawn (T5, T16)', () => {
     expect(snapshot).toMatchObject({ sessionId: 's1', generation: 1, state: 'running', seq: 0, buffer: '', shell: 'zsh', exitCode: null, busyProcess: null })
   })
 
-  it('bash gets --rcfile and no ZDOTDIR', async () => {
+  // A POSIX shell by absolute path: Windows starts PowerShell instead (slice 116).
+  it.skipIf(process.platform === 'win32')('bash gets --rcfile and no ZDOTDIR', async () => {
     const { service, fake } = setup({ base: { HOME: '/h', SHELL: '/bin/bash', PATH: '/usr/bin' } })
     await service.attach('s1')
     expect(fake.calls[0]!.file).toBe('/bin/bash')

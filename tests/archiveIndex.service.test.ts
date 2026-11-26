@@ -23,7 +23,7 @@ describe('archiveRoots and ~/.claude', () => {
   it('includes ~/.claude (as claude-home) when CLAUNES_HOME is not set', () => {
     expect(archiveRoots({}, accounts, '/Users/x/.claude')).toEqual([
       { profileId: 'test-i', configDir: '/h/accounts/test-i/claude' },
-      { profileId: 'claude-home', configDir: '/Users/x/.claude' }
+      { profileId: 'claude-home', configDir: join('/Users/x/.claude') }
     ])
   })
   it('leaves ~/.claude out when CLAUNES_HOME is set, so a scratch home never imports the real folder', () => {
