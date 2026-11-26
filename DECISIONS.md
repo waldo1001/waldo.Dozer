@@ -313,7 +313,7 @@ Run on 2026-11-05 with SDK and bundled CLI 2.1.318. Probes used fixture config d
 
 Spec `docs/slices/17-right-panel.md`, each as recommended there. Its P6 is decision 100 (P2) and has no number of its own.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 133 | The file viewer is read-only (slice 17, P1) | Preview, Open in the default app, Reveal in Finder. No editing; Claunes writes nothing into project folders. | waldo's request. | waldo, 2026-11-05 |
 | 134 | What the file panel can reach (slice 17, P2) | The tree shows the project only. `files.read`, `open`, `reveal` and `watch` accept a path whose real path is inside the project's real path, or is in the session's grant list, the paths mentioned in its log. Anything else is refused with "not part of this session". | Project plus chat paths. Main validates, so the renderer can never read an arbitrary file. | waldo, 2026-11-05 |
@@ -363,7 +363,7 @@ Spec `docs/slices/17-right-panel.md`, each as recommended there. Its P6 is decis
 
 Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 171 | The conversation shows inside the `Agent` tool card (slice 34, P1) | In the existing nested block, as text, thinking and tool steps. Not a panel tab, not a separate view. | Same renderer, and slice 17c's task rows already jump there. Cost: deep nesting gets narrow. | waldo, 2026-11-06 |
 | 172 | Restored subagent turns load with the history (slice 34, P2; supersedes 101 P6 for sessions) | Read from `<id>/subagents/` when the session's history loads, into the same log. Decision 101 P6 still holds for replay. | Step counts, the jump and chat-path grants work at once, with no new IPC. Cost: more to read at first open and more in memory. | waldo, 2026-11-06 |
@@ -549,7 +549,7 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 
 Spec `docs/slices/46-keep-mac-awake.md`.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 345 | The rule (slice 46, P1) | The Mac is kept awake while a session runs. When all are complete or all remaining ones wait for input, it may sleep. A `waiting` session does not hold by status. | waldo: sessions must complete, and a session waiting for him is not working. | waldo, 2026-11-06 |
 | 346 | Default (slice 46, P2) | The setting is on by default. | Long sessions finish without setup. | waldo, 2026-11-06 |
@@ -1331,7 +1331,7 @@ Spec `docs/slices/85-copilot-pictures.md`. Recommended by the spec session and a
 
 Spec `docs/slices/86-agent-cli-bump.md`. P<n> is decision 963 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 964 | Spec model (slice 86, P1) | Model: this spec is written on Opus; decision 89 stays (waldo asked for Fable, then chose Opus when shown 89). | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 965 | What the pipeline produces (slice 86, P2) | Output: the workflow opens a PR; waldo merges. No auto-merge, no notification-only mode. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1358,7 +1358,7 @@ Spec `docs/slices/86-agent-cli-bump.md`. P<n> is decision 963 + n.
 
 Spec `docs/slices/86-agent-cli-bump.md`, review round 2 of part 86b. Four points the review left to waldo.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 984 | Token scope of the bump job (slice 86, 86b review D1) | The bump job checks out with `persist-credentials: false` and has no job-level `GH_TOKEN`. `GH_TOKEN: ${{ github.token }}` is set only on the push step and the open-PR step. The push is `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"`: no token in argv, nothing written to any gitconfig, and `-c core.hooksPath=/dev/null` so no git hook runs with the token. The detect job keeps its read-only token for `gh pr list` and the branch listing. | The job runs a bumped package's install scripts, tests and probes; the write token should reach only the two steps that need it (safety rules: no secret in argv). This reduces exposure but does not isolate the token: the bumped code runs as waldo in the same workspace. | waldo, 2026-11-18 |
 | 985 | The argvSecrets tripwire as its own row (slice 86, 86b review D2) | In a claude bump the composite action's optional input `test-exclude` is passed to `npm test -- --exclude <path>` (vitest adds it to the config's excludes), and the bump job passes `tests/argvSecrets.test.ts`. A step `id: tripwire` (`continue-on-error`, `!cancelled()`) runs `npm test -- tests/argvSecrets.test.ts`. `agents-pr.mjs open` gets `--tripwire <outcome>` (required for claude, ignored for the others): body row `tripwire argvSecrets` after `test`; the PR is a draft when it is not `success`. ci.yml passes no input and behaves as before. Amends decision 980. | The expected failure of the tripwire no longer hides a real failure of the other tests: `test` stays a clean row. | waldo, 2026-11-18 |
@@ -1369,7 +1369,7 @@ Spec `docs/slices/86-agent-cli-bump.md`, review round 2 of part 86b. Four points
 
 Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 988 | Old CLI version in a Claude bump PR (slice 87, P1) | Old CLI version: `npm view <sdk>@<pinned> claudeCodeVersion`; a failed or non-stable answer prints `unknown`, never a refusal. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 989 | Quiet tripwire step (slice 87, P2) | Both annotations go: the tripwire step runs Vitest with `--reporter=default`, always exits 0 and reports its result as a step output that the open step passes to `agents-pr.mjs`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1381,7 +1381,7 @@ Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
 
 Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 993 | Creation (slice 88, P1) | a `schedule_prompt` tool in a session, approved on a card; managed in a schedule screen. No create form. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 994 | Context (slice 88, P2) | the prompt plus a link to the previous run of the same schedule, readable. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1710,3 +1710,32 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1267 | Session grant lifetime (slice 111, P9) | Until Claunes quits, in memory; survives a stop and restart of the session. | Same as decision 1164. | waldo, 2026-11-25 |
 | 1268 | Texts (slice 111, P10) | Button `Always allow on <account>`, resolved `Always allowed on <account>`, card `Always allowed tools` with the hint and empty text of the spec (B12). | Says where it lasts. | waldo, 2026-11-25 |
 | 1269 | Remove and cut (slice 111, P11) | Remove is instant, no confirmation; one part. | Undo is one click on the next card. | waldo, 2026-11-25 |
+
+## Built-in browser (slice 112; waldo, 2026-11-26)
+
+Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "Built-in browser (slice 112)" (added by part 112a).
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1270 | Where the built-in browser shows (slice 112, P1) | A right-panel tab `Browser`, with `Open in window` to unhook it into its own window and `Bring back`. | waldo wants it inside Claunes and able to stand alone. | waldo, 2026-11-26 |
+| 1271 | Who shares website logins (slice 112, P2) | One cookie jar per profile, kept on disk. | Log in once per profile; profiles stay separate. | waldo, 2026-11-26 |
+| 1272 | When a session gets the browser (slice 112, P3) | A profile switch `Built-in browser` (`browserEnabled`), on by default for new and existing profiles. | Unlike `--chrome` it writes nothing global and costs nothing until first use. | waldo, 2026-11-26 |
+| 1273 | Which sessions (slice 112, P4) | Claude sessions (nested ones too, each its own page) and plain chats. Not Codex, not Copilot. | The tools are an in-process Claude SDK server. | waldo, 2026-11-26 |
+| 1274 | Chats (slice 112, P5) | One kept jar per account for its chats; always on, no switch. | A chat has no profile. | waldo, 2026-11-26 |
+| 1275 | Page size (slice 112, P6) | Always 1280x800, scaled to fit the place it is shown. | The model sees the same layout and coordinates everywhere. | waldo, 2026-11-26 |
+| 1276 | Tools (slice 112, P7) | Twelve: navigate, go_back, go_forward, reload, screenshot, read_page, click, type, press_key, scroll, run_javascript, read_console. | Enough to browse, fill forms and test a web app. | waldo, 2026-11-26 |
+| 1277 | Approvals (slice 112, P8) | screenshot, read_page and read_console never ask; the nine action tools ask like a connector tool; other permission modes follow their own rule. | Looking is harmless, acting is not. | waldo, 2026-11-26 |
+| 1278 | Addresses and the network rule (slice 112, P9) | http and https to any host, localhost and LAN included; every other scheme refused. `CLAUDE.md` gets a second written exception to "no network calls of the app's own". | A session must reach a dev server it started. | waldo, 2026-11-26 |
+| 1279 | Left out (slice 112, P10) | Multiple tabs, uploads, site permission prompts (all denied) and a clear-website-data button are out; downloads are in. | Smallest slice that solves two subscriptions at once. | waldo, 2026-11-26 |
+| 1280 | Lifetime of a page (slice 112, P11) | Until the session is marked Done or Claunes quits; no cap, no idle timeout; blank after a restart, logins kept. | A parked login or form must not disappear. | waldo, 2026-11-26 |
+| 1281 | Lasting grant (slice 112, P12) | None: Allow once, Allow for this session, Deny. No `Always allow on <account>` for browser tools. | A logged-in browser is where a silent click can post, buy or delete. | waldo, 2026-11-26 |
+| 1282 | The save question of a download (slice 112, P13) | A bar in the browser (tab and window), for the model's and the user's own downloads, in every permission mode. | A chat card cannot be answered while the session is idle. | waldo, 2026-11-26 |
+| 1283 | Download rules (slice 112, P14) | Always ask; 500 MB cap; an existing name gets ` (2)`, ` (3)`; saved to `<session folder>/downloads/`; refused in a chat. | A chat cannot touch the disk (slice 45). | waldo, 2026-11-26 |
+| 1284 | Tab UI and auto-open (slice 112, P15) | Toolbar with back, forward, reload, a typable address and Open in window. The first browser tool call of a launch opens the panel on the Browser tab, only for a session in view, once per launch; else a dot on the tab. | waldo sees what the model does without losing his view later. | waldo, 2026-11-26 |
+| 1285 | Small rules (slice 112, P16) | Page created at the first tool call or submitted address, not on tab open; the address field adds https:// (http:// for localhost and 127.0.0.1), no search; jars under Electron userData (Partitions/claunes-browser-*), a deleted profile's jar stays; the switch applies at the next start; continuing on another profile closes the page; the limits of the spec's B4; the page hides behind Claunes dialogs; a refused download may leave an empty folder; screenshots to the model are checked in M1. | Probe: cookies persist only under userData; the rest keeps the coder from guessing. | waldo, 2026-11-26 |
+| 1286 | User agent (slice 112, P17) | Plain Chrome: the Electron and app tokens are removed. | Sites that sniff the user agent. | waldo, 2026-11-26 |
+| 1287 | The browser window (slice 112, P18) | The page plus the same toolbar with `Back to panel`; closing the window brings the page back. | Navigate without the panel. | waldo, 2026-11-26 |
+| 1288 | Wording (slice 112, P19) | Every string of the spec's B4.7, B7 and B8 as approved in the question's preview. | Chosen by waldo. | waldo, 2026-11-26 |
+| 1289 | Parts (slice 112, P20) | 112a main, 112b tab and profile switch, 112c window; in that order, never in parallel. | b and c share the toolbar component. | waldo, 2026-11-26 |
+| 1290 | Claude in Chrome beside it (slice 112, P21) | Both switches stay. A session with the built-in browser no longer gets the slice 64 note (revises 619, 620); with both on the model is told which is which. | Real Chrome keeps its use: extensions, Google sign-in. | waldo, 2026-11-26 |
+| 1291 | Chat wording (slice 112, P22) | `...with the website logins kept for the chats of this account.` plus `Downloads are not available in a chat.` | A chat has no profile. | waldo, 2026-11-26 |
