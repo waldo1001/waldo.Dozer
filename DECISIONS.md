@@ -1816,3 +1816,15 @@ Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "B
 | 1366 | Badge look (slice 119, P8) | A red circle (#C42B1C) with a white bold number (1-9, 9+). | As Teams and Outlook. | Gunter for waldo, 2026-11-26 |
 | 1367 | Parts of slice 119 (slice 119, P9) | 119a (renderer), then 119b (badge). | Separate reviews. | Gunter for waldo, 2026-11-26 |
 | 1368 | Order of slice 119 (slice 119, P10) | After 117a. | A Windows build is needed to check it. | Gunter for waldo, 2026-11-26 |
+| 1369 | How the page fills the frame (slice 120, P1) | Always 1280 CSS px wide, zoomed to the frame width; the height follows the frame (revises 1270's fixed 1280x800). | Frame size at zoom 1 (mobile layouts in a narrow panel). | waldo, 2026-11-26 |
+| 1370 | Frame narrower than 320 px (slice 120, P2) | Keep the too-narrow text. | Show the page cut off at zoom 0.25. | waldo, 2026-11-26 |
+| 1371 | Page taller than 1600 (slice 120, P3) | Full width, 1600 high, the strip below stays empty. | Shrink to fit, empty strip at the right. | waldo, 2026-11-26 |
+| 1372 | Page lower than 400 (slice 120, P4) | Zoom by height, 1280x400, the strip at the right stays empty. | Full width, cut at the bottom. | waldo, 2026-11-26 |
+| 1373 | Which actions show the pointer (slice 120, P5) | Click only. | Click, scroll and type. | waldo, 2026-11-26 |
+| 1374 | Size of a parked page (slice 120, P6) | The last shown size (1280x800 before it was ever shown). | Always 1280x800. | waldo, 2026-11-26 |
+| 1375 | Pointer colour (slice 120, P7) | The theme's accent with a thin outline in its text colour; follows a theme change. | The theme's warn colour. | waldo, 2026-11-26 |
+| 1376 | Pointer look (slice 120, P8) | A mouse arrow that glides to the point, then a pulse ring at the tip. | A dot with a ripple. | waldo, 2026-11-26 |
+| 1377 | After the click (slice 120, P9) | The pointer stays 2 s, then fades out. | Stays until the next click. | waldo, 2026-11-26 |
+| 1378 | How the model learns the size (slice 120, P10) | In every result: instructions, the Size line of read_page, the screenshot text, the click error. | Only in the screenshot text. | waldo, 2026-11-26 |
+| 1379 | Pointer timing (slice 120, P11) | Glide 300 ms, then click; no wait for a parked page. | Click at once. | waldo, 2026-11-26 |
+| 1380 | Parts (slice 120, P12) | Two: 120a scaling and the screenshot, 120b the pointer; the probe may show one visible window for at most 10 s. | One part. | waldo, 2026-11-26 |
