@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledBinaryPackage, resolveBundledBinary, toUnpackedPath } from '../src/main/platform/bundledBinary'
+import { bundledBinaryFile, bundledBinaryPackage, resolveBundledBinary, toUnpackedPath } from '../src/main/platform/bundledBinary'
 
 describe('toUnpackedPath', () => {
   it('points into the unpacked folder for a packaged path', () => {
@@ -28,11 +28,25 @@ describe('bundledBinaryPackage', () => {
     expect(bundledBinaryPackage('darwin', 'arm64')).toBe('@anthropic-ai/claude-agent-sdk-darwin-arm64')
   })
 
+  it('uses the Windows x64 package', () => {
+    expect(bundledBinaryPackage('win32', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-win32-x64')
+  })
+
   it.each([
+    ['win32', 'arm64'],
     ['darwin', 'x64'],
-    ['linux', 'arm64']
+    ['linux', 'x64']
   ])('refuses %s-%s', (platform, arch) => {
-    expect(() => bundledBinaryPackage(platform, arch)).toThrow(/Unsupported platform/)
+    expect(() => bundledBinaryPackage(platform, arch)).toThrow(
+      `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Apple Silicon Macs and Windows x64 only.`
+    )
+  })
+})
+
+describe('bundledBinaryFile', () => {
+  it('is claude.exe on Windows and claude elsewhere', () => {
+    expect(bundledBinaryFile('win32')).toBe('claude.exe')
+    expect(bundledBinaryFile('darwin')).toBe('claude')
   })
 })
 
@@ -49,5 +63,19 @@ describe('resolveBundledBinary', () => {
     )
     expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-darwin-arm64/claude'])
     expect(result).toBe('/A.app/Contents/Resources/app.asar.unpacked/node_modules/pkg/claude')
+  })
+
+  it('requests claude.exe on Windows and unpacks the result', () => {
+    const requests: string[] = []
+    const result = resolveBundledBinary(
+      (request) => {
+        requests.push(request)
+        return 'C:\\Claunes\\resources\\app.asar\\node_modules\\pkg\\claude.exe'
+      },
+      'win32',
+      'x64'
+    )
+    expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe'])
+    expect(result).toBe('C:\\Claunes\\resources\\app.asar.unpacked\\node_modules\\pkg\\claude.exe')
   })
 })

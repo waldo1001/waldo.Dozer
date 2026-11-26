@@ -14,6 +14,10 @@ describe('codexBinaryPackage', () => {
     expect(() => codexBinaryPackage('darwin', 'x64')).toThrow(/Unsupported platform/)
     expect(() => codexBinaryPackage('linux', 'arm64')).toThrow(/Unsupported platform/)
   })
+
+  it('says Codex runs on Apple Silicon Macs only, also on Windows', () => {
+    expect(() => codexBinaryPackage('win32', 'x64')).toThrow('Unsupported platform: win32-x64. Codex runs on Apple Silicon Macs only.')
+  })
 })
 
 describe('resolveCodexBinary', () => {
@@ -33,7 +37,7 @@ describe('resolveCodexBinary', () => {
 describe('the pinned package', () => {
   it('is the exact npm alias of the spec', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-    expect(pkg.dependencies['@openai/codex-darwin-arm64']).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-arm64`)
+    expect(pkg.optionalDependencies['@openai/codex-darwin-arm64']).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-arm64`)
   })
 
   it('matches the version recorded in the installed package', () => {

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.icns binary
+*.ttf binary
+*.png binary
+*.node binary
+*.exe binary

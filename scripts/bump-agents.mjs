@@ -101,7 +101,7 @@ const compare = (a, b) => {
 
 function readState(root, provider) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  const [rawPinned, pinned] = provider.pinned(pkg.dependencies ?? {})
+  const [rawPinned, pinned] = provider.pinned({ ...pkg.dependencies, ...pkg.optionalDependencies })
   if (!STABLE.test(pinned ?? '')) refuse(`cannot read the pinned ${provider.label} version from package.json ('${rawPinned ?? ''}')`)
   const raw = npmView(root, [provider.package, `dist-tags.${provider.tag}`])
   const latest = provider.latest(raw)
@@ -158,7 +158,7 @@ function bump(opts) {
   }
 
   // Validate everything before the first write.
-  let specs
+  let installs
   let packages
   let extra
   let rewrite = () => {}
@@ -167,12 +167,12 @@ function bump(opts) {
     // The old CLI is the pinned SDK's claudeCodeVersion from the registry: node_modules does not exist yet in the bump job (slice 87, P1).
     const oldRaw = npmView(root, [`${SDK_PACKAGE}@${pinned}`, 'claudeCodeVersion'])
     const oldCli = STABLE.test(oldRaw) ? oldRaw : 'unknown'
-    specs = [`${SDK_PACKAGE}@${latest}`]
+    installs = [[`${SDK_PACKAGE}@${latest}`]]
     packages = [{ name: SDK_PACKAGE, from: pinned, to: latest }]
     extra = { label: 'bundled CLI', from: oldCli, to: newCli }
   } else if (provider.id === 'codex') {
     const current = constantOf(root, CODEX_FILE, 'PINNED_CODEX_VERSION')
-    specs = [`${CODEX_ALIAS}@npm:@openai/codex@${latest}-darwin-arm64`]
+    installs = [['--save-optional', `${CODEX_ALIAS}@npm:@openai/codex@${latest}-darwin-arm64`]]
     packages = [{ name: '@openai/codex', from: pinned, to: latest }]
     rewrite = () => writeFileSync(join(root, CODEX_FILE), setConstant(current.text, 'PINNED_CODEX_VERSION', latest))
   } else {
@@ -180,7 +180,7 @@ function bump(opts) {
     const runtime = stableField(root, `${COPILOT_SDK}@${latest}`, 'copilotCliVersion')
     const sdkConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_SDK_VERSION')
     const runtimeConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_RUNTIME_VERSION')
-    specs = [`${COPILOT_SDK}@${latest}`, `${COPILOT_PLATFORM}@${latest}`]
+    installs = [[`${COPILOT_SDK}@${latest}`], ['--save-optional', `${COPILOT_PLATFORM}@${latest}`]]
     packages = [
       { name: COPILOT_SDK, from: pinned, to: latest },
       { name: COPILOT_PLATFORM, from: pinned, to: latest }
@@ -190,11 +190,14 @@ function bump(opts) {
       writeFileSync(join(root, COPILOT_FILE), setConstant(setConstant(sdkConst.text, 'PINNED_COPILOT_SDK_VERSION', latest), 'PINNED_COPILOT_RUNTIME_VERSION', runtime))
   }
 
-  try {
-    execFileSync(npmBinary(), ['install', '--save-exact', ...specs], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER })
-  } catch (error) {
-    if (error.stderr) process.stderr.write(String(error.stderr))
-    throw new Refusal(`npm install failed (exit ${error.status ?? 'unknown'})`)
+  // Slice 113 (B6): the darwin-only platform packages are optionalDependencies, so they are installed with --save-optional, one call each.
+  for (const args of installs) {
+    try {
+      execFileSync(npmBinary(), ['install', '--save-exact', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER })
+    } catch (error) {
+      if (error.stderr) process.stderr.write(String(error.stderr))
+      throw new Refusal(`npm install failed (exit ${error.status ?? 'unknown'})`)
+    }
   }
   rewrite()
 

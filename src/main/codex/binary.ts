@@ -9,7 +9,7 @@ export const PINNED_CODEX_VERSION = '0.170.0'
 
 export function codexBinaryPackage(platform: string, arch: string): string {
   if (platform !== 'darwin' || arch !== 'arm64') {
-    throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Apple Silicon Macs only.`)
+    throw new Error(`Unsupported platform: ${platform}-${arch}. Codex runs on Apple Silicon Macs only.`)
   }
   return '@openai/codex-darwin-arm64'
 }
