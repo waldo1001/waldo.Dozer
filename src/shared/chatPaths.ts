@@ -19,6 +19,10 @@ export function pathFromToolInput(name: string, input: Record<string, unknown>):
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+/** Windows only (main process): `C:\x` and `C:/x` are paths, not a `C:` scheme. Elsewhere they stay refused, as before. */
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/
+const isWindows = (): boolean => typeof process !== 'undefined' && process.platform === 'win32'
+
 /** `scheme:` at the start (http, https, mailto, file, javascript ...): never a path. */
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 const LINE_SUFFIX = /:(\d+)$/
@@ -42,14 +46,15 @@ export function parsePathRef(text: string): PathRef | null {
 /** The shape rules of `parsePathRef` without its whitespace test: length, scheme, anchoring, a `:<digits>` suffix. */
 function shapePathRef(text: string): PathRef | null {
   if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
-  if (SCHEME.test(text)) return null
+  const drivePath = isWindows() && DRIVE_PATH.test(text)
+  if (!drivePath && SCHEME.test(text)) return null
   const suffix = LINE_SUFFIX.exec(text)
   const path = suffix ? text.slice(0, suffix.index) : text
   const line = suffix ? Number.parseInt(suffix[1] as string, 10) : null
   if (line !== null && !Number.isSafeInteger(line)) return null
-  const anchored = path.startsWith('/') || path.startsWith('~/') || path.startsWith('./') || path.startsWith('../')
+  const anchored = drivePath || path.startsWith('/') || path.startsWith('~/') || path.startsWith('./') || path.startsWith('../')
   if (anchored) {
-    const rest = path.startsWith('/') ? path.slice(1) : path.slice(path.indexOf('/') + 1)
+    const rest = drivePath ? path.slice(3) : path.startsWith('/') ? path.slice(1) : path.slice(path.indexOf('/') + 1)
     if (rest.length === 0) return null
   } else if (!path.includes('/')) {
     return null

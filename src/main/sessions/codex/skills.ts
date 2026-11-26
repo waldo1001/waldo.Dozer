@@ -35,9 +35,12 @@ export function enabledSkills(data: unknown): Array<SkillRef & { description: st
   return result
 }
 
+// On Windows the separator is a backslash and volumes are case-insensitive; Codex may report either spelling. POSIX compares exactly as before.
+const norm = (p: string): string => (sep === '\\' ? p.replaceAll('\\', '/').toLowerCase() : p)
 const under = (path: string, root: string): boolean => {
-  const base = root.endsWith(sep) ? root : root + sep
-  return path.startsWith(base)
+  const r = norm(root)
+  const base = r.endsWith('/') ? r : r + '/'
+  return norm(path).startsWith(base)
 }
 
 export function skillRows(data: unknown, roots: { user: string[]; system: string }): CommandRow[] {

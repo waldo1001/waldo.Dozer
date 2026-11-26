@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join, parse, sep } from 'node:path'
 import { loginHomes, resolveDeep } from '../platform/homeGuard'
 import {
   KEPT_ENV_NAMES,
@@ -76,7 +76,7 @@ export function assertCodexHome(codexHome: string, homes: string[], realpath: (p
       const realFolder = resolveDeep(join(home, name), realpath)
       const real = realFolder.toLowerCase()
       const overlaps =
-        candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
+        candidate === real || candidate.startsWith(real + sep) || candidate === parse(candidate).root.toLowerCase() || real.startsWith(candidate + sep)
       if (overlaps) throw new Error(`Refusing to run Codex on ${codexHome}: ${realFolder} is not a Claunes Codex home`)
     }
   }

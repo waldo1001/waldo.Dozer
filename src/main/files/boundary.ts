@@ -2,6 +2,8 @@
  * Slice 17b (decisions 134-136): where a path may be read from. Pure over real paths (after `fs.realpathSync.native`), so a link cannot lead out;
  * the file system enters only through the injected `idOf`. `refused` outranks everything: the token rule beats reach.
  */
+import * as nodePath from 'node:path'
+
 export type PathClass = 'project' | 'granted' | 'refused' | 'outside'
 
 export interface BoundaryContext {
@@ -22,8 +24,19 @@ export interface BoundaryContext {
   idOf?: (path: string) => string | null
 }
 
+/** Windows: the separators are '\' and '/', and the volume ignores case; the guards below walk '/' segments, so a Windows path is first made one (no-op elsewhere, where '\' is a legal file name character). */
+function slashed(path: string): string {
+  return process.platform === 'win32' ? path.replaceAll('\\', '/') : path
+}
+
 /** `child` is `parent` or below it, by whole path segments. */
 export function isInside(child: string, parent: string): boolean {
+  if (process.platform === 'win32') {
+    const c = foldKey(slashed(child))
+    const p = foldKey(slashed(parent))
+    if (p.endsWith('/')) return c.startsWith(p)
+    return c === p || c.startsWith(p + '/')
+  }
   if (parent === '/') return child.startsWith('/')
   return child === parent || child.startsWith(parent + '/')
 }
@@ -42,13 +55,24 @@ const REFUSED_PREFIXES: readonly string[] = ['/.vol', '/system/volumes/data']
 const CREDENTIALS_NAME = '.credentials.json'
 
 function lastSegment(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
+  const flat = slashed(path)
+  return flat.slice(flat.lastIndexOf('/') + 1)
 }
 
-/** `path` and each of its ancestors, deepest first, down to `/`. */
+/** `path` and each of its ancestors, deepest first, down to `/` (Windows: down to the drive root, `C:\`). */
 function selfAndAncestors(path: string, selfOnly: boolean): string[] {
   const out = [path]
   if (selfOnly) return out
+  if (process.platform === 'win32') {
+    let current = path
+    for (;;) {
+      const parent = nodePath.win32.dirname(current)
+      if (parent === current) break
+      out.push(parent)
+      current = parent
+    }
+    return out
+  }
   let current = path
   while (current.length > 1) {
     const cut = current.lastIndexOf('/')
@@ -63,7 +87,7 @@ function selfAndAncestors(path: string, selfOnly: boolean): string[] {
  * Pure over `ctx`: the file system enters only through `ctx.idOf`.
  */
 export function isRefused(realPath: string, ctx: BoundaryContext, selfOnly = false): boolean {
-  const key = foldKey(realPath)
+  const key = slashed(foldKey(realPath))
   if (lastSegment(key) === CREDENTIALS_NAME) return true
   if (REFUSED_PREFIXES.some((prefix) => isInside(key, prefix))) return true
   if (ctx.refusedRoots.some((root) => isInside(key, foldKey(root)))) return true

@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, parse, resolve, sep } from 'node:path'
 import { isTestCopy } from '../../shared/testCopy'
 
 /**
@@ -61,7 +61,7 @@ export function homeRefusal(
     for (const name of REAL_FOLDERS) {
       const real = resolveDeep(join(home, name), realpath).toLowerCase()
       const overlaps =
-        candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
+        candidate === real || candidate.startsWith(real + sep) || candidate === parse(candidate).root.toLowerCase() || real.startsWith(candidate.endsWith(sep) ? candidate : candidate + sep)
       if (overlaps) return `CLAUNES_HOME overlaps ~/${name}`
     }
   }
