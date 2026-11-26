@@ -66,9 +66,12 @@ export function browserWindowTitle(title: string, testCopy: boolean): string {
 export function openBrowserWindow(sessionId: string, title: string, onClosed: () => void, deps: BrowserWindowDeps = defaultDeps()): void {
   const existing = windows.get(sessionId)
   if (existing !== undefined && !existing.done && !existing.window.isDestroyed()) {
-    if (existing.window.isMinimized()) existing.window.restore()
-    existing.window.show()
-    existing.window.focus()
+    // A test launch hides its windows (CLAUDE.md): the window still exists and works, it is only never shown.
+    if (!deps.testCopy) {
+      if (existing.window.isMinimized()) existing.window.restore()
+      existing.window.show()
+      existing.window.focus()
+    }
     return
   }
   const query = deps.themeQuery()
@@ -77,6 +80,7 @@ export function openBrowserWindow(sessionId: string, title: string, onClosed: ()
     height: 872,
     minWidth: 360,
     minHeight: 300,
+    show: !deps.testCopy,
     title: browserWindowTitle(title, deps.testCopy),
     backgroundColor: windowBackground(query['theme'] ?? 'system', deps.dark()),
     webPreferences: {
