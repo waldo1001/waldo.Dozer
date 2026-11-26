@@ -249,20 +249,26 @@ Server name `claunes-browser`, server `timeout` 60,000 ms. Tool names are `mcp__
 1. No page owns `webContents`: `item.cancel()`.
 2. The session is a chat (`deps.downloadDirOf(sessionId) === null`): `item.cancel()`, note `Downloads are not available in a chat.`
 3. `item.getTotalBytes() > 524_288_000`: `item.cancel()`, note `The download of <name> was cancelled: it is larger than 500 MB.`
-4. Else: `dir = join(summary.projectPath, 'downloads')`, `mkdirSync(dir, { recursive: true })`; `name = safeFileName(item.getFilename())` (the base name; `/`, `\`, `:` and
-   control characters become `_`; a leading `.` becomes `_`; empty gives `download`; cut at 200 characters keeping the extension);
-   `uniqueName(name, exists)` = the name, else `<stem> (2)<ext>`, `(3)` ... up to `(999)`, then `item.cancel()` with the note of step 3's form
-   `The download of <name> was cancelled: too many files with that name.`; add the `done` and `updated` listeners; `item.setSavePath(join(dir, unique))`; `item.pause()`.
-   The page gets a `PendingDownload { id (randomUUID), name: unique, site: new URL(item.getURL()).host, bytes: total > 0 ? total : null }`, the oldest first in
+4. Else (revised by decision 1292, waldo 2026-11-26, after probe 3c: `pause()` does not hold a small or fast download): `finalDir = join(summary.projectPath, 'downloads')`, not made yet;
+   `name = safeFileName(item.getFilename())` (the base name; `/`, `\`, `:` and control characters become `_`; a leading `.` becomes `_`; empty gives `download`; cut at 200
+   characters keeping the extension); `uniqueName(name, taken)` = the name, else `<stem> (2)<ext>`, `(3)` ... up to `(999)`, where a name is taken when it exists in `finalDir` or
+   another download of this page waits or saves under it; null: `item.cancel()` with the note `The download of <name> was cancelled: too many files with that name.`
+   The download is written to a staging folder: `id = randomUUID()`, `stagingDir = <userData>/browser-downloads/<id>` (made), add the `done` and `updated` listeners,
+   `item.setSavePath(join(stagingDir, unique))`, `item.pause()` (best effort). Nothing is written to the project folder in this step.
+   The page gets a `PendingDownload { id, name: unique, site: new URL(item.getURL()).host, bytes: total > 0 ? total : null }`, the oldest first in
    `BrowserState.downloads`. Note `A download of <name> is waiting for the user in the Browser tab.`
-5. `answerDownload(sessionId, downloadId, 'save' | 'refuse')` (IPC, from the bar): unknown id throws `Error('Unknown download.')`. `save`: `item.resume()`. `refuse`:
-   `item.cancel()`, note `The user refused the download of <name>.`
-6. `updated` while saving: `item.getReceivedBytes() > 524_288_000`: `item.cancel()` and the note of step 3.
-7. `done`: the download leaves `BrowserState.downloads`. State `completed`: note `Saved <name> to downloads/<name>.` State `interrupted`: note
-   `The download of <name> failed.` State `cancelled`: no further note.
-8. A refused or cancelled download can leave an empty `downloads` folder (rule 8). A waiting download holds a 0-byte file with its name until it is answered; Chromium
-   removes it on cancel (probe).
+5. `answerDownload(sessionId, downloadId, 'save' | 'refuse')` (IPC, from the bar): unknown id throws `Error('Unknown download.')`. `save`: the download leaves
+   `BrowserState.downloads` at once; when it is complete (now, or at its `done completed`) `finalDir` is made and the staged file moves to `downloads/<unique>` (the name is
+   made again against what exists then; rename, and on EXDEV copy then remove the staged file); a download that is not complete gets `item.resume()`. `refuse`: it leaves
+   `BrowserState.downloads` at once, `item.cancel()`, the staged file and its folder are removed, note `The user refused the download of <name>.`
+6. `updated`: `item.getReceivedBytes() > 524_288_000`: `item.cancel()`, the staging folder is removed, the download leaves the list, and the note of step 3.
+7. `done`: State `completed` while it waits: nothing (it stays staged until the answer); after Save: the move of step 5 and the note `Saved <name> to downloads/<name>.`
+   State `interrupted`: it leaves the list, its staging folder is removed, note `The download of <name> failed.` State `cancelled`: it leaves the list and its staging
+   folder is removed, no further note.
+8. Staged files are app temp data (decision 1292): they are removed on Refuse, cancel, the close of the page and the end of the session, and `<userData>/browser-downloads`
+   is emptied at app start. Nothing reaches `finalDir` before Save. A refused download makes no `downloads` folder.
 9. `formatBytes(bytes: number | null): string`: null gives `size unknown`; under 1,048,576: `<n> KB` (rounded up, at least 1); else `<n.n> MB` (one decimal).
+10. Moving a file that cannot be moved (a full disk) gives the note `The download of <name> failed.` and removes the staged file.
 
 Until 112b lands there is no bar: a download waits until its page is closed. That is accepted between the parts.
 
@@ -471,7 +477,7 @@ Asked of waldo on 2026-11-26; P1-P22 are decisions 1270-1291 in `DECISIONS.md`, 
 | P11 | Lifetime | Until the session is marked Done or Claunes quits; no cap, no idle timeout; after a restart a blank page, logins kept. |
 | P12 | Lasting grant | Session grant only: Allow once, Allow for this session, Deny. No "Always allow on <account>". |
 | P13 | The save question of a download | A bar in the browser (tab and window), for the model's downloads and waldo's own, in every permission mode; the dot, auto-open when in view, and the model is told. |
-| P14 | Download rules | Always ask; 500 MB cap; an existing name gets ` (2)`, ` (3)`; saved to `<session folder>/downloads/`; refused in a chat. |
+| P14 | Download rules | Always ask; 500 MB cap; an existing name gets ` (2)`, ` (3)`; saved to `<session folder>/downloads/`; refused in a chat. Revised 2026-11-26 (decision 1292): the file waits in a staging folder under userData and moves to `downloads/` only on Save. |
 | P15 | Tab UI and auto-open | Toolbar with back, forward, reload, an address field waldo can type in, Open in window. The first browser tool call of a launch opens the panel on the Browser tab, only for a session in view, once per launch; else the dot. |
 | P16 | Small rules 1-9 | Approved all nine: page created at the first tool call or address, not on tab open; address field adds https:// (http:// for localhost and 127.0.0.1), no search; jars under Electron userData, a deleted profile's jar stays; the switch applies at the next start, the tab follows at once; continuing on another profile closes the page; the limits of B4; the page hides behind Claunes dialogs; a refused download may leave an empty folder; screenshots to the model are checked in M1. |
 | P17 | User agent | Plain Chrome: the Electron and app tokens removed. |

@@ -31,7 +31,7 @@ import { setArchiveIndex } from './archive/index/instance'
 import { createArchiveIndex, type ArchiveIndex } from './archive/index/service'
 import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
-import { browserPages } from './browser/instance'
+import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
@@ -109,6 +109,12 @@ function main(): void {
   getDb()
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
   sweepRunFiles('start')
+  // Slice 112 (decision 1292): downloads an earlier run left in the staging folder are app temp data and go, like the run files.
+  try {
+    sweepBrowserStaging()
+  } catch (error) {
+    log('warn', 'browser', 'sweeping the download staging folder failed', { error: String(error) })
+  }
   // Slice 106: one will-quit listener ends the Terminal shells and waits for them, then runs the quit steps below once, in order.
   const quit = createQuitSequence({ app, shells: runningTerminalService })
   quit.steps.on('will-quit', () => {

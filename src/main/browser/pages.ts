@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DOWNLOAD_MAX_BYTES, PAGE_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
-import { safeFileName, uniqueName } from './downloads'
+import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
 import type { JarOwner } from './jar'
 
@@ -29,7 +28,9 @@ export interface BrowserPagesDeps {
   downloadDirOf(sessionId: SessionId): string | null
   isViewed(sessionId: SessionId): boolean
   publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: ClaunesEvents[K]): void
-  fs?: { exists(path: string): boolean; mkdir(path: string): void }
+  /** `<userData>/browser-downloads` (decision 1292): a download is written here, in a folder per download, until the user answers. */
+  stagingRoot: string
+  fs?: Partial<BrowserFs>
   now?: () => number
 }
 
@@ -43,6 +44,16 @@ export interface ConsoleEntry {
 interface TrackedDownload {
   item: DownloadLike
   pending: PendingDownload
+  /** The safe name before a number was added; the final name is made again when the file moves. */
+  baseName: string
+  finalDir: string
+  stagingDir: string
+  staged: string
+  /** The user said Save (B6.5): it left the list but its file is still being written. */
+  saving: boolean
+  /** Refused, capped or its page closed: what Chromium reports afterwards is ignored. */
+  discarded: boolean
+  finished: 'completed' | 'cancelled' | 'interrupted' | null
 }
 
 interface LoadWaiter {
@@ -56,7 +67,10 @@ export class Page {
   readonly notes: string[] = []
   readonly console: ConsoleEntry[] = []
   placement: BrowserPlacement = 'parked'
+  /** The downloads that wait for the answer, the oldest first (`BrowserState.downloads`). */
   readonly downloads: TrackedDownload[] = []
+  /** The downloads the user said Save to, until their file is moved. */
+  readonly saving: TrackedDownload[] = []
   /** The last `place` call, so the same call twice does not move the view twice. */
   lastPlaced = ''
   private readonly waiters = new Set<LoadWaiter>()
@@ -118,10 +132,10 @@ export class BrowserPages {
   /** B2.7: notes for the next page of a session whose page crashed. */
   private readonly carried = new Map<SessionId, string[]>()
   private readonly timers = new Map<SessionId, ReturnType<typeof setTimeout>>()
-  private readonly fs: { exists(path: string): boolean; mkdir(path: string): void }
+  private readonly fs: BrowserFs
 
   constructor(private readonly deps: BrowserPagesDeps) {
-    this.fs = deps.fs ?? { exists: (path) => existsSync(path), mkdir: (path) => void mkdirSync(path, { recursive: true }) }
+    this.fs = { ...realBrowserFs, ...(deps.fs ?? {}) }
   }
 
   /** The page of a session if it has one; never makes one. */
@@ -276,7 +290,7 @@ export class BrowserPages {
     page.lastPlaced = key
   }
 
-  /** B6.4 to B6.7: a download of one of the pages. */
+  /** B6.4 to B6.7 (decision 1292): a download of one of the pages. It is written to a staging folder and reaches the project folder only on Save. */
   private onDownload(item: DownloadLike, view: PageView): void {
     const page = [...this.pages.values()].find((p) => p.view === view)
     if (!page) {
@@ -284,8 +298,8 @@ export class BrowserPages {
       return
     }
     const name = safeFileName(item.filename())
-    const dir = this.deps.downloadDirOf(page.sessionId)
-    if (dir === null) {
+    const finalDir = this.deps.downloadDirOf(page.sessionId)
+    if (finalDir === null) {
       item.cancel() // B6.2
       page.note('Downloads are not available in a chat.')
       return
@@ -296,8 +310,8 @@ export class BrowserPages {
       page.note(tooBig)
       return
     }
-    this.fs.mkdir(dir)
-    const unique = uniqueName(name, (candidate) => this.fs.exists(join(dir, candidate)))
+    const held = (candidate: string): boolean => page.downloads.some((d) => d.pending.name === candidate) || page.saving.some((d) => d.pending.name === candidate)
+    const unique = uniqueName(name, (candidate) => held(candidate) || this.fs.exists(join(finalDir, candidate)))
     if (unique === null) {
       item.cancel()
       page.note(`The download of ${name} was cancelled: too many files with that name.`)
@@ -310,26 +324,47 @@ export class BrowserPages {
       // a blob: or data: address has no host to show
     }
     const total = item.totalBytes()
-    const pending: PendingDownload = { id: randomUUID(), name: unique, site, bytes: total > 0 ? total : null }
-    const tracked: TrackedDownload = { item, pending }
-    let capped = false
+    const id = randomUUID()
+    const stagingDir = join(this.deps.stagingRoot, id)
+    const tracked: TrackedDownload = {
+      item,
+      pending: { id, name: unique, site, bytes: total > 0 ? total : null },
+      baseName: name,
+      finalDir,
+      stagingDir,
+      staged: join(stagingDir, unique),
+      saving: false,
+      discarded: false,
+      finished: null
+    }
     // The listeners go in before the pause: a listener added after cancel() never fires (docs/SDK-FACTS.md).
     item.on('done', (state) => {
-      const at = page.downloads.indexOf(tracked)
-      if (at >= 0) page.downloads.splice(at, 1)
+      if (state === 'progressing') return
+      tracked.finished = state
+      if (tracked.discarded) return
+      if (state === 'completed') {
+        // Waiting: the file stays staged until the answer. Saved: it is complete, so it moves now.
+        if (tracked.saving) this.finalize(page, tracked)
+        return
+      }
+      this.forget(page, tracked)
       if (this.pages.get(page.sessionId) !== page) return
-      if (state === 'completed') page.note(`Saved ${unique} to downloads/${unique}.`)
-      else if (state === 'interrupted') page.note(`The download of ${unique} failed.`)
+      if (state === 'interrupted') page.note(`The download of ${unique} failed.`)
       this.changed(page)
     })
+    let capped = false
     item.on('updated', () => {
-      if (!capped && item.receivedBytes() > DOWNLOAD_MAX_BYTES) {
+      if (!capped && !tracked.discarded && item.receivedBytes() > DOWNLOAD_MAX_BYTES) {
         capped = true
         item.cancel() // B6.6
-        page.note(`The download of ${unique} was cancelled: it is larger than 500 MB.`)
+        this.discard(page, tracked)
+        page.note(tooBig.replace(name, unique))
+        this.changed(page)
       }
     })
-    item.setSavePath(join(dir, unique))
+    // Pause is best effort: a fast or small download is complete before it takes hold (docs/SDK-FACTS.md), so nothing is written to the project folder here.
+    this.fs.mkdir(stagingDir)
+    item.setSavePath(tracked.staged)
     item.pause()
     page.downloads.push(tracked)
     page.note(`A download of ${unique} is waiting for the user in the Browser tab.`)
@@ -337,17 +372,77 @@ export class BrowserPages {
     this.publishActivity(page.sessionId, this.deps.isViewed(page.sessionId))
   }
 
-  /** B6.5. */
+  private removeStaging(tracked: TrackedDownload): void {
+    try {
+      this.fs.removeDir(tracked.stagingDir)
+    } catch {
+      // the next app start sweeps what is left
+    }
+  }
+
+  /** Off the lists and its staging folder removed. */
+  private forget(page: Page, tracked: TrackedDownload): void {
+    for (const list of [page.downloads, page.saving]) {
+      const at = list.indexOf(tracked)
+      if (at >= 0) list.splice(at, 1)
+    }
+    this.removeStaging(tracked)
+  }
+
+  /** Refused, capped or closed: whatever Chromium says later is ignored. */
+  private discard(page: Page, tracked: TrackedDownload): void {
+    tracked.discarded = true
+    this.forget(page, tracked)
+  }
+
+  /** B6.5, B6.7: the file is complete and the user said Save: it moves to `downloads/` under a name that is free now, and the staging folder goes. */
+  private finalize(page: Page, tracked: TrackedDownload): void {
+    for (const list of [page.downloads, page.saving]) {
+      const at = list.indexOf(tracked)
+      if (at >= 0) list.splice(at, 1)
+    }
+    const live = this.pages.get(page.sessionId) === page
+    try {
+      this.fs.mkdir(tracked.finalDir)
+      const final = uniqueName(tracked.baseName, (candidate) => this.fs.exists(join(tracked.finalDir, candidate)))
+      if (final === null) {
+        if (live) page.note(`The download of ${tracked.baseName} was cancelled: too many files with that name.`)
+      } else {
+        this.fs.move(tracked.staged, join(tracked.finalDir, final))
+        if (live) page.note(`Saved ${final} to downloads/${final}.`)
+      }
+    } catch {
+      if (live) page.note(`The download of ${tracked.pending.name} failed.`)
+    }
+    this.removeStaging(tracked)
+    if (live) this.changed(page)
+  }
+
+  /** B6.5: Save drops the download from the list at once (decision 1292); its file is moved when it is complete. Refuse cancels it and removes what was staged. */
   answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): void {
     const page = this.pages.get(sessionId)
     const tracked = page?.downloads.find((d) => d.pending.id === downloadId)
     if (!page || !tracked) throw new Error('Unknown download.')
-    if (answer === 'save') {
-      tracked.item.resume()
+    if (answer === 'refuse') {
+      try {
+        tracked.item.cancel()
+      } catch {
+        // already complete: only its staged file is left to remove
+      }
+      this.discard(page, tracked)
+      page.note(`The user refused the download of ${tracked.pending.name}.`)
+      this.changed(page)
       return
     }
-    tracked.item.cancel()
-    page.note(`The user refused the download of ${tracked.pending.name}.`)
+    tracked.saving = true
+    page.downloads.splice(page.downloads.indexOf(tracked), 1)
+    if (tracked.finished === 'completed') {
+      this.finalize(page, tracked)
+      return
+    }
+    page.saving.push(tracked)
+    tracked.item.resume()
+    this.changed(page)
   }
 
   /** B5.5: for the server, which owns the `revealed` flag of one launch. */
@@ -389,12 +484,13 @@ export class BrowserPages {
     const timer = this.timers.get(sessionId)
     if (timer !== undefined) clearTimeout(timer)
     this.timers.delete(sessionId)
-    for (const { item } of page.downloads.splice(0, page.downloads.length)) {
+    for (const tracked of [...page.downloads, ...page.saving]) {
       try {
-        item.cancel()
+        tracked.item.cancel()
       } catch {
         // already finished
       }
+      this.discard(page, tracked) // B6.8: nothing staged outlives its page
     }
     page.settleFailed('The page was closed.', '')
     this.closeView(page.view)

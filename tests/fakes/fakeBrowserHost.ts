@@ -1,4 +1,8 @@
 /** Slice 112: a `PageHost` for tests. Nothing here loads a page or touches the network; CDP answers are scripted and events fire on demand. */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { BrowserBounds, ClaunesEvents } from '../../src/shared/contracts'
 import { BrowserPages, type BrowserPagesDeps } from '../../src/main/browser/pages'
 import type { DownloadLike, PageHost, PageView } from '../../src/main/browser/host'
@@ -151,6 +155,8 @@ export class FakeDownload implements DownloadLike {
   readonly log: string[] = []
   private readonly listeners = new Map<string, Array<(state: any) => void>>()
   received = 0
+  /** Where `setSavePath` was told to write; `write` plays Chromium and puts bytes there. */
+  savePath: string | null = null
   constructor(
     private readonly file = 'report.bin',
     private readonly size = 1000,
@@ -170,6 +176,13 @@ export class FakeDownload implements DownloadLike {
   }
   setSavePath(path: string): void {
     this.log.push(`setSavePath ${path}`)
+    this.savePath = path
+  }
+  /** What Chromium does with the save path: the file appears (a fast download is complete while still "paused"). */
+  write(content = 'data'): void {
+    if (this.savePath === null) throw new Error('no save path yet')
+    mkdirSync(dirname(this.savePath), { recursive: true })
+    writeFileSync(this.savePath, content)
   }
   pause(): void {
     this.log.push('pause')
@@ -205,7 +218,7 @@ export class FakeBrowserHost implements PageHost {
 export type PublishedEvent = { event: keyof ClaunesEvents; payload: unknown }
 
 /** A `BrowserPages` on the fake host, with sessions mapped to owners. `s1` and `s2` are on profile p1 and p2; `chat` is on account a1; `nobody` has no owner. */
-export function createBrowserKit(over: Partial<BrowserPagesDeps> & { owners?: Record<string, JarOwner | null>; downloadDirs?: Record<string, string | null>; viewed?: () => boolean } = {}) {
+export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot?: string; owners?: Record<string, JarOwner | null>; downloadDirs?: Record<string, string | null>; viewed?: () => boolean } = {}) {
   const host = new FakeBrowserHost()
   const published: PublishedEvent[] = []
   const owners: Record<string, JarOwner | null> = {
@@ -222,6 +235,7 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { owners?: Re
     ownerOf: (id) => owners[id] ?? null,
     downloadDirOf: (id) => downloadDirs[id] ?? null,
     isViewed: over.viewed ?? (() => false),
+    stagingRoot: over.stagingRoot ?? join(tmpdir(), `claunes-browser-test-staging-${process.pid}`, 'browser-downloads'),
     publish: (event, payload) => void published.push({ event, payload }),
     ...(over.fs ? { fs: over.fs } : {}),
     ...(over.now ? { now: over.now } : {})
