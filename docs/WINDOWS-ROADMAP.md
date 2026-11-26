@@ -16,7 +16,7 @@ on chat history. The decisions of the first slice are P1-P15 in `docs/slices/113
 | # | Spec | State | Starts from |
 |---|---|---|---|
 | a | Foundation: install, build, tests, the Claude binary, a report-only Windows CI job, `tests/windows-known-failures.txt` | **slice 113** | nothing |
-| b | Secrets on Windows: ACLs (or DPAPI) instead of `0600`/`0700` for every file decision 80 and slices 19b, 24, 69, 85, 112 write with a mode; the blocked file types of `src/main/files/boundary.ts` for Windows (`.exe`, `.bat`, `.cmd`, `.ps1`, `.lnk`, `.msi`, `.vbs`, ...) | not written | a |
+| b | **slice 114** (spec). Secrets on Windows: ACLs (or DPAPI) instead of `0600`/`0700` for every file decision 80 and slices 19b, 24, 69, 85, 112 write with a mode; the blocked file types of `src/main/files/boundary.ts` for Windows (`.exe`, `.bat`, `.cmd`, `.ps1`, `.lnk`, `.msi`, `.vbs`, ...) | not written | a |
 | c | Terminal and shells: PowerShell start-up instead of the zsh/bash init of `src/main/terminal/shellInit.ts`; node-pty on ConPTY (`conpty.dll` and `OpenConsole.exe`, placed by node-pty's `post-install.js` in `scripts/install-windows.mjs` of 113); the login-shell PATH | not written | b |
 | d | Packaging and launch: `electron-builder` `win` target, `asarUnpack` of the win32 packages, a Windows `smoke`, the test-copy guards (`CLAUNES_AGENTS_APP` has no `.app` bundle on Windows), taskbar instead of Dock badge, keep-awake, fonts (216, 515) | not written | b, c |
 | e | Updates on Windows: signing and an installer instead of `src/main/updates/helper.ts` (codesign, spctl, ditto, osascript, lsregister) | not written | d |
