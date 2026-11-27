@@ -48,7 +48,7 @@ describe('ci.yml', () => {
   })
 
   it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
-    expect(ciX64).toContain('name: CI x64 (optional)')
+    expect(ciX64).toContain('name: CI x64\n')
     for (const s of ['runs-on: [self-hosted, claunes-x64]', 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
     expect(code(ciX64Yml)).not.toContain('npm run typecheck')
     expect(code(ciX64Yml)).not.toContain('secrets.')

@@ -85,7 +85,7 @@ Register (on Gunter's Mac):
 Jobs there can read Gunter's home folder (accepted). The x64 jobs get no secret: `build-x64` builds an unsigned app and uploads it,
 the Mac Mini signs, notarizes and adds it to the release.
 
-Offline (decision 549, amends 464): x64 is optional. `CI x64 (optional)` is its own workflow: its check stays pending and blocks nothing
+Offline (decision 549, amends 464): x64 is optional. `CI x64` is its own workflow: its check stays pending and blocks nothing
 (never make it a required check). A release is published with the arm64 assets; `publish-x64` adds the intel zip once this runner has
 built it. GitHub cancels a run queued 24 hours; then re-run `gh workflow run release.yml -f tag=vX.Y.Z` (assets are replaced) when the runner is back.
 
