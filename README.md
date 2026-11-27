@@ -475,7 +475,7 @@ npm run typecheck
 npm run app        # unsigned dist/mac-arm64/Claunes Agents.app
 ```
 
-Windows x64 (slice 113): install (`node scripts/install-windows.mjs`, no Visual Studio needed), `npm run typecheck`, `npm run build` and `npm test` work; there is no app on Windows yet. Test files that do not pass there are listed in `tests/windows-known-failures.txt`. The plan is in `docs/WINDOWS-ROADMAP.md`.
+Windows x64 (slice 113): install (`node scripts/install-windows.mjs`, no Visual Studio needed), `npm run typecheck`, `npm run build` and `npm test` work; there is no app on Windows yet. The known-failures list `tests/windows-known-failures.txt` is empty: every test file passes there. The plan is in `docs/WINDOWS-ROADMAP.md`.
 
 Build a copy beside a running app (self-hosting, never touches `dist/` or `dist-next/`):
 
