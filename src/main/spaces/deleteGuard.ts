@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs'
-import { parse, sep } from 'node:path'
-import { resolveDeep } from '../platform/homeGuard'
+import { sep } from 'node:path'
+import { isFilesystemRoot, resolveDeep } from '../platform/homeGuard'
 
 export const TRASH_REFUSED = 'This folder cannot be moved to the Trash.'
 
@@ -32,7 +32,7 @@ export function trashRefusal(path: string, deps: TrashGuardDeps): string | null 
   const resolve = (p: string): string => resolveDeep(p, realpath).toLowerCase()
   const inside = (child: string, parent: string): boolean => child.startsWith(parent.endsWith(sep) ? parent : parent + sep)
   const target = resolve(path)
-  if (target === parse(target).root.toLowerCase()) return TRASH_REFUSED
+  if (isFilesystemRoot(target)) return TRASH_REFUSED
   const home = resolve(deps.home)
   if (target === home || inside(home, target)) return TRASH_REFUSED
   for (const dir of deps.protectedDirs) {

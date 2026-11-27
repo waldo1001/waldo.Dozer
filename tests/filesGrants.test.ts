@@ -29,7 +29,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 const assistant = (text: string): ChatEvent => ({ type: 'assistant_message', messageId: 'm', blocks: [{ type: 'text', text }], model: 'm', at: '2026-11-06T00:00:00.000Z' })
 
-/** A chat mention of a path. Windows: a `C:\...` code span is not parsed as a path yet (chatPaths treats `C:` as a scheme), so the same grant arrives as a Read tool_use. */
+/** A chat mention of a path. Windows: the grant arrives as a Read tool_use. The main process parses a `C:\...` code span since slice 113 (505ad69), so this branch could use the code span too; it was not re-checked on Windows, so it stays. */
 const mention = (before: string, path: string): ChatEvent =>
   process.platform === 'win32'
     ? { type: 'assistant_message', messageId: 'm', blocks: [{ type: 'tool_use', id: 't' + Math.random(), name: 'Read', input: { file_path: path } }], model: 'm', at: '2026-11-06T00:00:00.000Z' }

@@ -3,9 +3,14 @@
  * The component only wires them to its state.
  */
 
-/** An absolute folder as the main process accepts it: POSIX `/…`, a Windows drive (`C:\` or `C:/`), or a UNC share (`\\server\share`). */
-export function isAbsoluteFolder(path: string): boolean {
-  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+import { isWindowsHost } from '../lib/hostPlatform'
+
+/**
+ * An absolute folder as the main process accepts it on this host: POSIX `/…` everywhere; a Windows drive (`C:\` or `C:/`) or a UNC
+ * share (`\\server\share`) only on Windows, so the Mac keeps a disabled Start for a path its main process would refuse.
+ */
+export function isAbsoluteFolder(path: string, windows: boolean = isWindowsHost()): boolean {
+  return path.startsWith('/') || (windows && (/^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')))
 }
 
 export type PinAction = { kind: 'set'; profileId: string } | { kind: 'clear' } | { kind: 'none' }

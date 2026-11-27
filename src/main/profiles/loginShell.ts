@@ -15,8 +15,7 @@ export function captureLoginShellPath(shell: string | undefined = process.env['S
 
 /** Cached for the life of the app (slice 06 passes this to buildSessionEnv as loginShellPath). */
 export function getLoginShellPath(): Promise<string | undefined> {
-  // Windows: a GUI app inherits the user's PATH; a login shell (Git Bash when SHELL is set) would answer with a POSIX-style PATH no lookup can use.
-  cached ??= process.platform === 'win32' ? Promise.resolve(undefined) : captureLoginShellPath().then((value) => (resolved = value))
+  cached ??= captureLoginShellPath().then((value) => (resolved = value))
   return cached
 }
 
