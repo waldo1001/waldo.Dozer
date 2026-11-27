@@ -161,7 +161,7 @@ export interface SessionLinksPort {
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -1830,13 +1830,20 @@ export class SessionManager {
     const title = oneLine(redact(target.title))
     const link = sessionLinkOf(again.id)
     const status = this.statusForNesting(receiver)
-    if (status === 'waiting' || receiver.handingOver) {
-      receiver.pendingMessages.push({ senderId, text })
+    const queued = (): { text: string; isError: boolean } => {
       const what = this.broker.pending(again.id).map(waitingOn).join(' | ') || 'a handover'
       return { text: `Queued for "${title}": it is waiting for the user (${what}). It is delivered when the user has answered. Tell the user.`, isError: false }
     }
+    if (status === 'waiting' || receiver.handingOver) {
+      receiver.pendingMessages.push({ senderId, text })
+      return queued()
+    }
     try {
-      await this.deliverMessage(receiver, senderId, text)
+      // 121a review, finding 1: the receiver may have raised a card while the delivery awaited; then the entry is queued after all.
+      if (!(await this.deliverMessage(receiver, senderId, text))) {
+        receiver.pendingMessages.push({ senderId, text })
+        return queued()
+      }
     } catch (error) {
       return refuse(`Could not send the message: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -1846,34 +1853,40 @@ export class SessionManager {
 
   /**
    * B6.4: a message from another session as a turn of `receiver`: the three branches of `sendNotice`, from any status that takes a typed
-   * message, without the idle checks. A working session takes it into its running turn. Throws when the turn cannot start.
+   * message, without the idle checks. A working session takes it into its running turn. Throws when the turn cannot start. Returns false,
+   * with nothing done, when the receiver began waiting for the user (or a handover) during the awaits: the caller queues the entry (121a review, finding 1).
    */
-  private async deliverMessage(receiver: LiveSession, senderId: SessionId, text: string): Promise<void> {
+  private async deliverMessage(receiver: LiveSession, senderId: SessionId, text: string): Promise<boolean> {
     const from = this.noticeFrom(text)
+    const blocked = (): boolean => this.statusForNesting(receiver) === 'waiting' || receiver.handingOver
     let had: boolean
     if (this.isCodexLive(receiver)) {
       await this.codexHistory(receiver)
       const built = await buildCodexInputWithNotes(text, [], { chat: false })
+      if (blocked()) return false
       delete receiver.summary.started // a thread will exist (absent = started), as `send` does
       had = this.beginTurnKeeping(receiver, text, null, from, built.files)
       this.armSender(receiver, senderId, had)
       await this.sendToCodex(receiver, built.input)
-      return
+      return true
     }
     if (this.isCopilotLive(receiver)) {
       await this.copilotHistory(receiver)
       const built = await this.buildCopilotSend(receiver, text, [], false)
+      if (blocked()) return false
       delete receiver.summary.started
       had = this.beginTurnKeeping(receiver, text, null, from, built.files)
       this.armSender(receiver, senderId, had)
       await this.sendToCopilot(receiver, built.prompt, built.attachments)
-      return
+      return true
     }
     await receiver.history
     const built = await buildUserMessage(receiver.summary.id, text, [])
     if (receiver.launching || !receiver.run) await this.ensureRun(receiver)
+    if (blocked()) return false
     had = this.beginTurnKeeping(receiver, text, built, from)
     this.armSender(receiver, senderId, had)
+    return true
   }
 
   /** B6.6: tell the sender when the turn ends, unless the task notice of its own child already covers that turn (one notice, not two). */
@@ -1907,9 +1920,13 @@ export class SessionManager {
   }
 
   private async deliverQueued(live: LiveSession, entries: Array<{ senderId: SessionId; text: string }>): Promise<void> {
-    for (const entry of entries) {
+    for (const [index, entry] of entries.entries()) {
       try {
-        await this.deliverMessage(live, entry.senderId, entry.text)
+        if (!(await this.deliverMessage(live, entry.senderId, entry.text))) {
+          // The receiver asks the user again: this entry and the ones behind it go back to the front, in order.
+          live.pendingMessages.unshift(...entries.slice(index))
+          return
+        }
       } catch (error) {
         log('warn', 'sessions', 'delivering a queued session message failed', { sessionId: live.summary.id, error: String(error) })
         const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
@@ -1959,13 +1976,20 @@ export class SessionManager {
           const y = activityOf(b)
           return x < y ? 1 : x > y ? -1 : a.id < b.id ? -1 : 1
         })
+      // 121a review, finding 2: a row without a subject is dropped before it is counted and cut. `linkSubject` may load a stored session, so only the
+      // rows that are shown are asked for it; every row behind them comes from the live sessions or the repository with origin claunes, which is all a subject needs.
       const rows: ListRow[] = []
-      for (const s of open.slice(0, LIST_MAX)) {
+      let behind = 0
+      for (const s of open) {
+        if (rows.length >= LIST_MAX) {
+          behind++
+          continue
+        }
         const subject = this.linkSubject(s.id)
         if (!subject) continue
         rows.push({ subject, relation: s.parentSessionId === readerId ? 'child' : reader?.parentSessionId === s.id ? 'parent' : null })
       }
-      return { text: renderSessionList(rows, open.length), isError: false }
+      return { text: renderSessionList(rows, rows.length + behind), isError: false }
     } catch (error) {
       log('warn', 'sessions', 'listing the open sessions failed', { sessionId: readerId, error: String(error) })
       return { text: 'No other open Claunes sessions.', isError: false }
@@ -2964,8 +2988,10 @@ export class SessionManager {
     if (!service) return undefined
     const readerId = live.summary.id
     const nest = !this.isChat(live.summary) && !live.summary.parentSessionId
+    const message = !this.isChat(live.summary) && !live.summary.scheduleId // slice 121b (B2): as the Claude launch decides it
     return {
       nest,
+      message,
       call: (tool, args, signal) => {
         const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
         switch (tool) {
@@ -2975,6 +3001,10 @@ export class SessionManager {
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':
             return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']) }, signal)
+          case 'send_to_session':
+            return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
+          case 'list_sessions':
+            return service.list(readerId)
           default:
             return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
         }

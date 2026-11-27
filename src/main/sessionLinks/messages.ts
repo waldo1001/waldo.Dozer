@@ -1,5 +1,5 @@
 import type { ChatEvent, SessionStatus, SessionSummary } from '../../shared/contracts'
-import { nestedHeader, type NestedDirection } from '../../shared/nestedSessions'
+import { LIST_MAX, nestedHeader, type NestedDirection } from '../../shared/nestedSessions'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { redact } from '../archive/index/redact'
 import { lastReply } from '../nested/notice'
@@ -60,7 +60,7 @@ export function renderSessionList(rows: readonly ListRow[], total: number): stri
     const rel = relation === 'child' ? ' | nested under this session' : relation === 'parent' ? ' | parent of this session' : ''
     lines.push(`- "${oneLine(redact(summary.title))}" ${sessionLinkOf(summary.id)} | ${status} | ${subject.accountLabel} (${providerOf(subject)}) | ${summary.projectPath}${rel}`)
   }
-  if (total > rows.length) lines.push(`${total - rows.length} more not shown.`)
+  if (total > LIST_MAX) lines.push(`${total - LIST_MAX} more not shown.`) // rows are LIST_MAX at most; the caller dropped rows without a subject before counting
   return lines.join('\n')
 }
 

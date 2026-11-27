@@ -465,7 +465,7 @@ describe('B13.2: the dev fake (CLAUNES_FAKE_COPILOT=1) drives the runner', () =>
 })
 
 describe('slice 83a, B2: the link tools of the session', () => {
-  const links = (nest = true): CopilotLinks => ({ nest, call: async () => ({ text: 'T', isError: false }) })
+  const links = (nest = true): CopilotLinks => ({ nest, message: false, call: async () => ({ text: 'T', isError: false }) })
   const toolNames = (config: Record<string, unknown>): string[] => ((config['tools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
 
   it('createSession gets the three tools and the instruction as appended system message; without links neither key; a resume carries the same tools', async () => {
@@ -518,7 +518,7 @@ describe('slice 83a, B2: the link tools of the session', () => {
 
   it('Stop aborts a call in flight and the next call starts with a fresh signal', async () => {
     const signals: AbortSignal[] = []
-    const r = rig({ hold: true, links: { nest: true, call: async (_tool, _args, signal) => {
+    const r = rig({ hold: true, links: { nest: true, message: false, call: async (_tool, _args, signal) => {
         signals.push(signal!)
         return { text: 'T', isError: false }
       }

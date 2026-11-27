@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type ClaunesDb } from '../src/main/db/database'
 import { redact } from '../src/main/archive/index/redact'
 import { CHAT_TOOLS } from '../src/main/sessions/chat'
@@ -295,6 +295,42 @@ describe('a receiver that waits (B6, B7)', () => {
   })
 })
 
+describe('a receiver that raises a card while the delivery awaits (121a review, finding 1)', () => {
+  it('F1: the message is queued, not refused, and delivered after the card is answered', async () => {
+    const h = setup()
+    const sender = await startSession(h, 'Sender')
+    const receiver = await startSession(h, 'Receiver')
+    expect(get(h, receiver.id).status).toBe('working')
+    // The delivery awaits the history of the receiver; hold it, and let the receiver ask the user meanwhile.
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    ;(liveOf(h, receiver.id) as unknown as { history?: Promise<void> }).history = gate
+    const before = userMessages(h, receiver.id).length
+    const { promise, request } = await send(h, sender.id, receiver.id, 'while you ask')
+    await h.manager.answer(sender.id, request!.id, { kind: 'allow_once' })
+    await settle()
+    void runOf(h, receiver.id).requestPermission('AskUserQuestion', { questions: [{ question: 'Which branch?' }] })
+    await settle()
+    expect(get(h, receiver.id).status).toBe('waiting')
+    release()
+    const out = await promise
+    expect(out.isError).toBe(false)
+    expect(out.text.startsWith('Queued for "Receiver": it is waiting for the user (')).toBe(true)
+    expect(out.text).toContain('Question: Which branch?')
+    expect(userMessages(h, receiver.id)).toHaveLength(before)
+    expect(liveOf(h, receiver.id).pendingMessages).toHaveLength(1)
+    expect(get(h, receiver.id).status).toBe('waiting')
+
+    await h.manager.answer(receiver.id, pendingOf(h, receiver.id)[0]!.id, { kind: 'answer', updatedInput: { answers: {} } })
+    await settle()
+    const delivered = userMessages(h, receiver.id)
+    expect(delivered).toHaveLength(before + 1)
+    expect(delivered.at(-1)!.text.endsWith('\nwhile you ask')).toBe(true)
+    expect(delivered.at(-1)!.from?.direction).toBe('peer')
+    expect(liveOf(h, receiver.id).pendingMessages).toHaveLength(0)
+  })
+})
+
 describe('the grants and the brake (B5)', () => {
   it('T16: allow_session skips the next card with autoAllowed session; another receiver still shows the card', async () => {
     const h = setup()
@@ -359,7 +395,7 @@ describe('the grants and the brake (B5)', () => {
     const receiver = await startSession(h, 'Receiver', 'pb')
     const first = await send(h, sender.id, receiver.id, 'one')
     expect(first.request?.autoAllowed).toBeUndefined()
-    expect(first.request?.offersSession).not.toBe(true)
+    expect(first.request?.offersSession).toBeUndefined() // the broker leaves the flag out when no session grant is offered (permissions.ts:75); the renderer reads === true
     expect(first.request?.decisionReason).toContain('on Test-Beta (Claude)')
     await h.manager.answer(sender.id, first.request!.id, { kind: 'allow_session' })
     expect((await first.promise).isError).toBe(false)
@@ -533,6 +569,24 @@ describe('list_sessions (B9)', () => {
 
     const fromChild = (await h.manager.listSessions(child.id)).text
     expect(fromChild).toContain(`- "Reader" ${sessionLinkOf(reader.id)} | working | Test-Alpha (Claude) | /tmp/project | parent of this session`)
+  })
+
+  it('F2: a row without a subject is dropped before counting: no "more not shown" line for 10 open sessions of which one has none', async () => {
+    const h = setup()
+    const reader = await startSession(h, 'Reader')
+    const others: SessionSummary[] = []
+    for (let i = 1; i <= 10; i++) others.push(await idleSession(h, `Other ${i}`))
+    const lost = others[3]!.id
+    const original = h.manager.linkSubject.bind(h.manager)
+    const spy = vi.spyOn(h.manager, 'linkSubject').mockImplementation((id: string) => (id === lost ? undefined : original(id)))
+    const out = await h.manager.listSessions(reader.id)
+    spy.mockRestore()
+    expect(out.isError).toBe(false)
+    const lines = out.text.split('\n')
+    expect(lines[0]).toBe('Open Claunes sessions (9). Listing them gives no access to read them.')
+    expect(lines).toHaveLength(10)
+    expect(out.text).not.toContain('more not shown')
+    expect(out.text).not.toContain(sessionLinkOf(lost))
   })
 
   it('with nothing else open the text is the empty one', async () => {
