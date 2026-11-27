@@ -8,6 +8,7 @@ function links(nest: boolean, result: { text: string; isError: boolean } = { tex
     calls,
     links: {
       nest,
+      message: false,
       call: async (tool, args, signal) => {
         calls.push({ tool, args, signal })
         return result
@@ -48,7 +49,7 @@ describe('copilotLinkTools', () => {
   })
 
   it('a throwing service is a failure result, never a throw', async () => {
-    const boom = copilotLinkTools({ nest: true, call: async () => Promise.reject(new Error('boom')) }, () => new AbortController().signal)
+    const boom = copilotLinkTools({ nest: true, message: false, call: async () => Promise.reject(new Error('boom')) }, () => new AbortController().signal)
     expect(await tool(boom, 'wait_for_session').handler({ link: 'l' }, {})).toEqual({ textResultForLlm: 'boom', resultType: 'failure', error: 'boom' })
     expect(await tool(boom, 'start_session').handler({ title: 'a' }, {})).toMatchObject({ resultType: 'failure', textResultForLlm: 'start_session needs a title and a prompt as text.' })
   })

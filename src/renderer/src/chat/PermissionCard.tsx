@@ -31,10 +31,17 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
   }
 }
 
+/** Slice 121c (B13.2): the Claude send card names the receiver; the other tools keep the generic title. */
+const SEND_TOOL = 'mcp__claunes-links__send_to_session'
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 export function PermissionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
   const [note, setNote] = useState('')
   const [details, setDetails] = useState(false)
-  const summary = toolSummary(request.toolName, request.input)
+  const send = request.toolName === SEND_TOOL
+  const sendTitle = text(request.input['title'])
+  const summary = send ? `"${sendTitle}"` : toolSummary(request.toolName, request.input)
 
   if (answer !== null || !active || readOnly) {
     const label = answer !== null ? answeredLabel(answer, request) : 'Not answered'
@@ -51,9 +58,15 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
   return (
     <div className="permission pending" role="group" aria-label={`Permission for ${request.toolName}`}>
       <div className="permission-title">
-        Claude wants to use <strong>{request.toolName}</strong>
+        {send ? (
+          `Claude wants to send a message to "${sendTitle}"`
+        ) : (
+          <>
+            Claude wants to use <strong>{request.toolName}</strong>
+          </>
+        )}
       </div>
-      {summary && <pre className="permission-command">{summary}</pre>}
+      {send ? <pre className="permission-command">{text(request.input['message'])}</pre> : summary && <pre className="permission-command">{summary}</pre>}
       {request.decisionReason && <div className="permission-note">{request.decisionReason}</div>}
       {request.blockedPath && <div className="permission-note">Path: {request.blockedPath}</div>}
       <button type="button" className="disclosure small" aria-expanded={details} onClick={() => setDetails(!details)}>

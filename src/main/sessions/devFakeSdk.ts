@@ -50,7 +50,7 @@ import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { browserHandlersOf } from '../browser/server'
-import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -445,6 +445,27 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed('Done with the nested session (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 121 (B12): `tell <link>|<message>` calls the send tool and `list sessions` the list tool of this run.
+    const tellCall = /\btell (claunes:\/\/session\/\S+)\|([^\n]+)/i.exec(text)
+    const listCall = tellCall ? null : /\blist sessions\b/i.exec(text)
+    if (tellCall || listCall) {
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      const handler = tellCall ? handlers?.send : handlers?.list
+      if (!handler) {
+        yield* streamed('This run cannot message sessions (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = tellCall ? { link: tellCall[1] as string, message: (tellCall[2] as string).trim() } : {}
+      yield assistantToolUse(sessionId, toolUseId, MESSAGE_TOOLS[tellCall ? 0 : 1], input, model)
+      const out = await (tellCall ? handlers!.send!(input, signal) : handlers!.list!())
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(tellCall ? 'Done with the message (fake).' : 'Done with the list (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }

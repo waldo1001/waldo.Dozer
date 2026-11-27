@@ -105,12 +105,12 @@ describe('B1: a Claude session reads a Codex session', () => {
 })
 
 describe('B2: the link tools inside a Codex session', () => {
-  it('thread/start carries the three dynamic tools and the instruction; a chat and a nested session get two', async () => {
+  it('thread/start carries the dynamic tools and the instruction (slice 121b: five for a folder session); a chat gets two', async () => {
     const h = setup({ hold: true })
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'go' })
     await until(() => h.fakes[0]!.threads.threadStarts.length === 1, 'thread/start')
     const first = h.fakes[0]!.threads.threadStarts[0]!
-    expect(names(first)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(names(first)).toEqual(['read_session', 'wait_for_session', 'start_session', 'send_to_session', 'list_sessions'])
     expect(String(first['developerInstructions'])).toContain('claunes://session/<id>')
     expect(s.id).toBeTruthy()
     const chat = await h.manager.startChat({ accountId: 'x1', firstMessage: 'chat' })
@@ -150,7 +150,7 @@ describe('B2: the link tools inside a Codex session', () => {
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hello' })
     await until(() => h.current(s.id).status === 'idle' && h.current(s.id).turns === 1, 'the turn')
     expect(starts).toHaveLength(2)
-    expect(names(starts[0])).toHaveLength(3)
+    expect(names(starts[0])).toHaveLength(5)
     expect(starts[1]).not.toHaveProperty('dynamicTools')
     expect(String(starts[1]!['developerInstructions'] ?? '')).not.toContain('claunes://session/<id>')
     expect(h.notices(s.id)).toContain("warning: Codex could not load Claunes' session tools; links from this session are off.")
@@ -193,7 +193,7 @@ describe('B3: a nested Codex session from a Codex parent', () => {
     expect(child).toMatchObject({ title: 'Fix tests', accountId: 'x1', profileId: 'px', projectPath: '/tmp/project', codexMode: 'readOnly', model: 'fake-codex-small', effort: 'high' })
     await until(() => h.fakes[1]?.threads.turnStarts.length === 1, 'the child turn')
     expect(JSON.stringify(h.fakes[1]!.threads.turnStarts[0])).toContain('[Claunes] From parent session')
-    expect(names(h.fakes[1]!.threads.threadStarts[0])).toEqual(['read_session', 'wait_for_session']) // one level only
+    expect(names(h.fakes[1]!.threads.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'send_to_session', 'list_sessions']) // one level only; slice 121b: a nested session may message
     expect(h.grants.has(parent.id, child.id)).toBe(true)
 
     // The parent's turn ends first, then the child's: the notice goes out as a new turn of the idle parent, through the Codex send path.

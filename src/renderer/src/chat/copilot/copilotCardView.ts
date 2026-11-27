@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 74c, B12.4 (decisions 713, 788, 834): the Copilot approval card as data, so its texts and answers are testable without a DOM. */
-export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession']
+export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession', 'CopilotSendToSession']
 
 export function isCopilotApproval(toolName: string): boolean {
   return COPILOT_APPROVAL_TOOLS.includes(toolName)
@@ -74,8 +74,27 @@ function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>)
   }
 }
 
+/** Slice 121c (B13.4): the card of `CopilotSendToSession`: the receiver's title, the message as the prompt, and Allow for this session only when the broker offered it. */
+function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 'offersSession'>): CopilotCardView {
+  const message = asText(request.input['message'])
+  const buttons: CopilotCardButton[] = [{ label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' }]
+  if (request.offersSession === true) buttons.push({ label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' })
+  buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
+  return {
+    kind: 'start',
+    title: `Copilot wants to send a message to "${asText(request.input['title'])}"`,
+    shown: '',
+    diff: null,
+    detail: null,
+    prompt: message.trim() === '' ? null : message, // the whole message: main caps it at 20,000, and this card has no Details panel (121c review)
+    reason: request.decisionReason,
+    buttons
+  }
+}
+
 /** What the card shows of one request; the session button only for a write or a command Copilot offered it for (decision 834). */
-export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'> & { toolName?: string }): CopilotCardView {
+export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'> & Pick<Partial<PermissionRequest>, 'offersSession'> & { toolName?: string }): CopilotCardView {
+  if (request.toolName === 'CopilotSendToSession') return sendView(request)
   if (request.toolName === 'CopilotStartSession') return startView(request)
   const input = request.input
   const kind = kindOf(input)

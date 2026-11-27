@@ -11,6 +11,9 @@ export const LINK_SERVER = 'claunes-links'
 export const LINK_TOOLS = ['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'] as const
 /** Slice 62 (B2): the third tool, only on the server of a session that may start nested sessions. */
 export const NEST_TOOL = 'mcp__claunes-links__start_session'
+/** Slice 121 (B3.1): the two message tools, on the server of a session that has the `message` flag. */
+export const MESSAGE_TOOLS = ['mcp__claunes-links__send_to_session', 'mcp__claunes-links__list_sessions'] as const
+export const SEND_TOOL = MESSAGE_TOOLS[0]
 
 /** Holds a 10 minute wait (WAIT_MAX_MS) with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
 const SERVER_TIMEOUT_MS = 660_000
@@ -18,10 +21,12 @@ const SERVER_TIMEOUT_MS = 660_000
 const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
-export function linkInstructions(opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
+export function linkInstructions(opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
   // Slice 88b (B4.5): what the schedule tools are for, only where they are offered.
   const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? ' This is a scheduled run: call report_run before you finish.' : ''}`
-  const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}` : `${INSTRUCTIONS}${schedule} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+  // Slice 121 (B3.4): right after the schedule sentence, before the Chrome note.
+  const message = opts.message ? ' Use list_sessions to find open sessions and send_to_session to send one a message.' : ''
+  const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}${message}` : `${INSTRUCTIONS}${schedule}${message} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
   // Slice 96a (B2.1): the MCP sign-in note comes last, only for a real Claude session.
   return opts.signIn ? `${base} ${mcpSignInNote(opts.signIn)}` : base
 }
@@ -33,11 +38,18 @@ const WAIT_DESCRIPTION =
 const START_DESCRIPTION =
   'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user may have to approve it first. Returns its link at once; you get a message when that task ends.'
 
+const SEND_DESCRIPTION =
+  'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
+const LIST_DESCRIPTION = 'List the open Claunes sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
+
 export interface LinkHandlers {
   read(input: unknown): Promise<LinkResult>
   wait(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 62: only on a server built with `nest: true`. */
   start?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 121: only on a server built with `message: true`. */
+  send?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  list?(): Promise<LinkResult>
   /** Slice 88b: only on a server built with the matching schedule flag and handlers. */
   schedule?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   update?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -54,7 +66,7 @@ const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, 
 export function linkServer(
   service: LinkService,
   readerId: string,
-  opts: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote; scheduleHandlers?: ScheduleHandlers } = { nest: false }
+  opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote; scheduleHandlers?: ScheduleHandlers } = { nest: false }
 ): McpSdkServerConfigWithInstance {
   const read = (input: unknown): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
@@ -65,6 +77,11 @@ export function linkServer(
     const { title, prompt } = input as { title: string; prompt: string }
     return service.start(readerId, { title, prompt }, signal)
   }
+  const send = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
+    const { link, message } = input as { link: string; message: string }
+    return service.send(readerId, { link, message }, signal)
+  }
+  const list = (): Promise<LinkResult> => service.list(readerId)
   // Slice 88b (B4.3): the schedule tools only where the flag is set and the handlers exist; the reader id is fixed here too.
   const scheduleHandlers = opts.schedule && opts.scheduleHandlers ? opts.scheduleHandlers : undefined
   const flags: ScheduleFlags | undefined = opts.schedule && scheduleHandlers ? opts.schedule : undefined
@@ -88,6 +105,17 @@ export function linkServer(
             })
           ]
         : []),
+      ...(opts.message
+        ? [
+            tool('send_to_session', SEND_DESCRIPTION, { link: z.string(), message: z.string() }, async (args, extra) => asContent(await send(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
+              searchHint: 'claunes send message to another session'
+            }),
+            tool('list_sessions', LIST_DESCRIPTION, {}, async () => asContent(await list()), {
+              annotations: { readOnlyHint: true },
+              searchHint: 'claunes list find open sessions'
+            })
+          ]
+        : []),
       ...(flags && scheduleHandlers ? scheduleTools(readerId, flags, scheduleHandlers) : [])
     ]
   })
@@ -95,6 +123,7 @@ export function linkServer(
     read,
     wait,
     ...(opts.nest ? { start } : {}),
+    ...(opts.message ? { send, list } : {}),
     ...(flags?.create && scheduleHandlers ? { schedule: (input: unknown, signal?: AbortSignal) => scheduleHandlers.schedule(readerId, input, signal) } : {}),
     ...(flags?.update && scheduleHandlers ? { update: (input: unknown, signal?: AbortSignal) => scheduleHandlers.update(readerId, input, signal) } : {}),
     ...(flags?.report && scheduleHandlers ? { report: (input: unknown) => scheduleHandlers.report(readerId, input) } : {})

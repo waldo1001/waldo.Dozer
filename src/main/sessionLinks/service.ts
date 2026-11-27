@@ -22,6 +22,9 @@ export interface LinkServiceDeps {
   sleep(ms: number): Promise<void>
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 121 (B3.6): `manager.sendToSession` and `manager.listSessions`. Absent where messages are not wired. */
+  sendMessage?(senderId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult>
+  listSessions?(readerId: string): Promise<LinkResult>
   /** Slice 97 (B2): told of every read and wait, for the brain's sparks. Absent where the brain is not wired. */
   activity?: BrainActivity
 }
@@ -34,6 +37,7 @@ const NOT_A_LINK = 'That is not a session link. A link looks like claunes://sess
 const OWN_LINK = 'That link is this session itself.'
 const NO_ACCESS = "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
 const GONE = 'That session no longer exists in Claunes.'
+const MESSAGES_OFF = 'Messages between sessions are not available.'
 
 export class LinkService {
   constructor(private readonly deps: LinkServiceDeps) {}
@@ -87,6 +91,17 @@ export class LinkService {
   async start(readerId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult> {
     if (!this.deps.startNested) return refuse('Nested sessions are not available.')
     return this.deps.startNested(readerId, input, signal)
+  }
+
+  /** Slice 121 (B3.6): the sender is the reader of the server this tool was built on; the manager does the checks, the card and the delivery. */
+  async send(readerId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult> {
+    if (!this.deps.sendMessage) return refuse(MESSAGES_OFF)
+    return this.deps.sendMessage(readerId, input, signal)
+  }
+
+  async list(readerId: string): Promise<LinkResult> {
+    if (!this.deps.listSessions) return refuse(MESSAGES_OFF)
+    return this.deps.listSessions(readerId)
   }
 
   /** B9: the first row that matches, else null (keep waiting). */

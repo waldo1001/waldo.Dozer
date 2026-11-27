@@ -13,6 +13,11 @@
   border-left: 3px solid var(--accent);
   padding-left: 10px;
 }
+/* Slice 121c (B13.1): a message from another session looks like one from the parent (`.nested-message.parent` has no rule of its own, so this repeats the base). */
+.nested-message.peer {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+}
 .nested-head {
   margin-bottom: 4px;
   color: var(--muted);
