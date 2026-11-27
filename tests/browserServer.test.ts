@@ -6,9 +6,9 @@ import { createBrowserKit } from './fakes/fakeBrowserHost'
 // Slice 112a, B4.7 and B5.5: the instructions word for word, the twelve handlers, and when the tab is revealed.
 
 const SESSION =
-  'This session has its own browser inside Claunes: one page of 1280x800, with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click.'
+  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click."
 const CHAT =
-  'This chat has its own browser inside Claunes: one page of 1280x800, with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat.'
+  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat."
 const CHROME = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 describe('browserInstructions (T29)', () => {
@@ -19,6 +19,16 @@ describe('browserInstructions (T29)', () => {
   it('with Claude in Chrome on, each ends with the Chrome sentence', () => {
     expect(browserInstructions({ chat: false, chrome: true })).toBe(SESSION + CHROME)
     expect(browserInstructions({ chat: true, chrome: true })).toBe(CHAT + CHROME)
+  })
+})
+
+describe('T8: the size in the instructions', () => {
+  it('names the 1280 CSS px width and not 1280x800', () => {
+    for (const chat of [false, true]) {
+      const text = browserInstructions({ chat, chrome: false })
+      expect(text).toContain('one page 1280 CSS px wide')
+      expect(text).not.toContain('1280x800')
+    }
   })
 })
 

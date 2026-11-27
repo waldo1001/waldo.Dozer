@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, DOWNLOAD_MAX_BYTES, PAGE_HEIGHT, PAGE_MIN_WIDTH, PAGE_WIDTH, browserToolName, fitPage, formatBytes, openableUrl } from '../src/shared/browser'
+import * as shared from '../src/shared/browser'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_MAX_HEIGHT, PAGE_MIN_HEIGHT, PAGE_WIDTH, ZOOM_MIN, browserToolName, fitPage, formatBytes, openableUrl } from '../src/shared/browser'
 
 // Slice 112a, B2.5, B3.2, B6.9: the pure rules of the built-in browser.
 
@@ -38,22 +39,11 @@ describe('openableUrl (T1)', () => {
   })
 })
 
-describe('fitPage (T2)', () => {
-  it('fits a tall box by its width', () => {
-    expect(fitPage(640, 2000)).toEqual({ width: 640, height: 400, zoom: 0.5 })
-  })
-  it('fits a wide box by its height', () => {
-    expect(fitPage(2000, 500)).toEqual({ width: 800, height: 500, zoom: 0.625 })
-  })
-  it('is null under 320 wide', () => {
-    expect(fitPage(319, 900)).toBeNull()
-    expect(fitPage(900, 199)).toBeNull()
-  })
-  it('keeps the smallest size, 320x200 at zoom 0.25', () => {
-    expect(fitPage(320, 200)).toEqual({ width: 320, height: 200, zoom: 0.25 })
-  })
-  it('1280x800 is the page at zoom 1', () => {
-    expect(fitPage(1280, 800)).toEqual({ width: 1280, height: 800, zoom: 1 })
+describe('fitPage (T1 to T4 are in browserFit.test.ts)', () => {
+  it('the constants of the fit exist and the 16:10 ones are gone', () => {
+    expect([PAGE_WIDTH, PAGE_MIN_HEIGHT, PAGE_MAX_HEIGHT, PAGE_DEFAULT_HEIGHT, ZOOM_MIN]).toEqual([1280, 400, 1600, 800, 0.25])
+    expect('PAGE_HEIGHT' in shared).toBe(false)
+    expect('PAGE_MIN_WIDTH' in shared).toBe(false)
   })
 })
 
@@ -78,6 +68,6 @@ describe('constants', () => {
     expect([...BROWSER_READ_TOOLS]).toEqual(['screenshot', 'read_page', 'read_console'])
     expect([...BROWSER_ACTION_TOOLS]).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'])
     expect(browserToolName('click')).toBe('mcp__claunes-browser__click')
-    expect([PAGE_WIDTH, PAGE_HEIGHT, PAGE_MIN_WIDTH, DOWNLOAD_MAX_BYTES]).toEqual([1280, 800, 320, 524_288_000])
+    expect([PAGE_WIDTH, PAGE_DEFAULT_HEIGHT, DOWNLOAD_MAX_BYTES]).toEqual([1280, 800, 524_288_000])
   })
 })

@@ -115,37 +115,50 @@ describe('click (T17)', () => {
     ])
   })
 
-  it('a point outside 1280x800 is an error and sends nothing', async () => {
-    const { view, tools } = await setup()
+  it('T7: a point outside 1280 x the page height is an error and sends nothing; the last row of the page clicks', async () => {
+    const { pages, view, tools } = await setup()
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })).toBe('shown') // a page of 1280x1000
     const start = view.sent.length
-    for (const [x, y] of [[1280, 0], [0, 800], [-1, 0], [0, -1], [Infinity, 1]] as const) {
-      expect(await tools.click({ x, y })).toEqual({ text: 'Coordinates must be inside the 1280x800 page.', isError: true })
+    for (const [x, y] of [[1280, 0], [0, 1000], [-1, 0], [0, -1], [Infinity, 1]] as const) {
+      expect(await tools.click({ x, y })).toEqual({ text: 'Coordinates must be inside the 1280x1000 page.', isError: true })
     }
     expect(onlyTheFrameWait(view, start)).toBe(true) // nothing of its own: only the frame wait of `act`
-    expect(await tools.click({ x: 1279, y: 799 })).toEqual({ text: 'Clicked at (1279, 799).' })
+    expect(await tools.click({ x: 1279, y: 999 })).toEqual({ text: 'Clicked at (1279, 999).' })
+    expect(await tools.click({ x: 10, y: 999 })).toEqual({ text: 'Clicked at (10, 999).' })
+  })
+
+  it('a page never shown is 1280x800 for the click', async () => {
+    const { tools } = await setup()
+    expect(await tools.click({ x: 0, y: 800 })).toEqual({ text: 'Coordinates must be inside the 1280x800 page.', isError: true })
   })
 })
 
-describe('screenshot (T18)', () => {
-  it('clips 1280x800 at the zoom factor over the device pixel ratio and returns the picture then a line', async () => {
+describe('screenshot (T18, T7)', () => {
+  it('T7: captures 1280 x the page height (the view resized, not a CDP clip) and returns the picture then a line', async () => {
     const { pages, view, tools } = await setup()
-    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 400 })).toBe('shown') // zoom 0.5; `act` puts it back before the shot
-    view.evaluate('devicePixelRatio', 1)
-    view.answers.set('Page.captureScreenshot', { data: 'QUJD' })
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })).toBe('shown') // zoom 0.5, a page of 1280x1000
+    view.captureData = 'QUJD'
     const result = await tools.screenshot({})
-    expect(view.sentTo('Page.captureScreenshot')).toEqual([{ format: 'png', clip: { x: 0, y: 0, width: 1280, height: 800, scale: 0.5 } }])
+    expect(view.captures).toEqual([{ width: 1280, height: 1000 }])
+    expect(view.sentTo('Page.captureScreenshot')).toEqual([])
     expect(result.image).toBe('QUJD')
-    expect(result.text).toBe('Screenshot of about:blank (1280x800).')
+    expect(result.text).toBe('Screenshot of about:blank (1280x1000).')
     expect(result.isError).toBeUndefined()
   })
 
-  it('divides the zoom by the ratio the page reports', async () => {
+  it('a page parked at its last height is captured at that height; one never shown at 800', async () => {
     const { pages, view, tools } = await setup()
-    view.navigate('https://a.example/') // zoom is per origin (B10.6): the page is on its origin before it is placed
-    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 400 })).toBe('shown')
-    view.evaluate('devicePixelRatio', 0.8)
     await tools.screenshot({})
-    expect(view.sentTo('Page.captureScreenshot')[0]!['clip']).toMatchObject({ scale: 0.625 })
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
+    pages.setBounds('s1', 'panel', null)
+    await tools.screenshot({})
+    expect(view.captures).toEqual([{ width: 1280, height: 800 }, { width: 1280, height: 1000 }])
+  })
+
+  it('a capture that gives nothing is an error result', async () => {
+    const { view, tools } = await setup()
+    view.captureData = null
+    expect(await tools.screenshot({})).toEqual({ text: 'The screenshot failed.', isError: true })
   })
 })
 
@@ -165,6 +178,7 @@ describe('read_page (T19)', () => {
     const result = await tools.read_page({})
     expect(result.text).toBe(
       [
+        'Size: 1280x800',
         'URL: https://a.example/',
         'Title: A page',
         '',
@@ -181,10 +195,17 @@ describe('read_page (T19)', () => {
     expect(view.sentTo('Runtime.evaluate').at(-1)).toMatchObject({ expression: READ_PAGE_SCRIPT, returnByValue: true })
   })
 
+  it('T7: starts with Size: 1280x<height> on its own line, before URL:', async () => {
+    const { pages, view, tools } = await setup()
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
+    view.evaluate(READ_PAGE_SCRIPT, { url: 'https://a.example/', title: 'T', text: 'Hi', cut: false, elements: [] })
+    expect((await tools.read_page({})).text.startsWith('Size: 1280x1000\nURL: https://a.example/')).toBe(true)
+  })
+
   it('without a cut and without elements', async () => {
     const { view, tools } = await setup()
     view.evaluate(READ_PAGE_SCRIPT, { url: 'https://a.example/', title: 'T', text: 'Hi', cut: false, elements: [] })
-    expect((await tools.read_page({})).text).toBe('URL: https://a.example/\nTitle: T\n\nText:\nHi\n\nElements: none')
+    expect((await tools.read_page({})).text).toBe('Size: 1280x800\nURL: https://a.example/\nTitle: T\n\nText:\nHi\n\nElements: none')
   })
 
   it('the script reads at most 200 elements and 20,000 characters, as the spec says', () => {

@@ -77,16 +77,44 @@ describe('setBounds (T9)', () => {
     expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 900 })).toBe('no-page')
     const view = await viewOf('s1')
     expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
-    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
-    expect(view.log.at(-1)).toBe('place main 10,50 640x400 zoom 0.5')
+    // 640 wide is zoom 0.5; 900 high is a page of 1800, cut at 1600: the view is 640 x 800.
+    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 800 }, zoom: 0.5 })
+    expect(view.log.at(-1)).toBe('place main 10,50 640x800 zoom 0.5')
     expect(pages.state('s1').placement).toBe('panel')
     expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 300, height: 900 })).toBe('too-narrow')
-    expect(view.log.at(-1)).toBe('place parking 1280x800 zoom 1')
+    expect(view.log.at(-1)).toBe('place parking 1280x1600 zoom 1')
     expect(pages.state('s1').placement).toBe('parked')
     expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
     expect(pages.setBounds('s1', 'panel', null)).toBe('hidden')
-    expect(view.log.at(-1)).toBe('place parking 1280x800 zoom 1')
+    expect(view.log.at(-1)).toBe('place parking 1280x1600 zoom 1')
     expect(pages.state('s1').placement).toBe('parked')
+  })
+
+  it('T5: a panel of 640x500 is a page of 1000, and parking later keeps that height', async () => {
+    const { pages, viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 500 })).toBe('shown')
+    expect(view.log.at(-1)).toBe('place main 10,50 640x500 zoom 0.5')
+    expect((await pages.ensure('s1')).pageHeight).toBe(1000)
+    expect(pages.setBounds('s1', 'panel', null)).toBe('hidden')
+    expect(view.log.at(-1)).toBe('place parking 1280x1000 zoom 1')
+  })
+
+  it('T6: a page never shown parks at 1280x800; a change of pageHeight publishes one browser:state', async () => {
+    vi.useFakeTimers()
+    const { pages, viewOf, states } = createBrowserKit()
+    const view = await viewOf('s1')
+    expect((await pages.ensure('s1')).pageHeight).toBe(800)
+    expect(view.log[0]).toBe('place parking 1280x800 zoom 1')
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
+    await vi.advanceTimersByTimeAsync(500)
+    const afterShow = states('s1').length
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 450 }) // the placement stays, pageHeight 900
+    await vi.advanceTimersByTimeAsync(500)
+    expect(states('s1')).toHaveLength(afterShow + 1)
+    pages.setBounds('s1', 'panel', { x: 5, y: 0, width: 640, height: 450 }) // the same pageHeight: no state
+    await vi.advanceTimersByTimeAsync(500)
+    expect(states('s1')).toHaveLength(afterShow + 1)
   })
 
   it('a rect that is not finite or over 10,000 throws', async () => {
@@ -105,9 +133,9 @@ describe('setBounds (T9)', () => {
     const { pages, viewOf, host } = createBrowserKit()
     const view = await viewOf('s1')
     host.zooms.main = 1.25
-    // 400 x 800 CSS pixels at 1.25 are 500 x 1000 window pixels: the page is 500 wide.
-    expect(pages.setBounds('s1', 'panel', { x: 10, y: 20, width: 400, height: 800 })).toBe('shown')
-    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 13, y: 25, width: 500, height: 313 }, zoom: 500 / 1280 })
+    // 400 x 400 CSS pixels at 1.25 are 500 x 500 window pixels: zoom 500 / 1280, a page of 1280 wide and 1280 high.
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 20, width: 400, height: 400 })).toBe('shown')
+    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 13, y: 25, width: 500, height: 500 }, zoom: 500 / 1280 })
   })
 
   it('B3.3: a panel call for a page that is in its own window moves nothing (112c uses this)', async () => {
@@ -129,7 +157,7 @@ describe('the zoom survives what resets it (review of 112a)', () => {
     expect(view.zoom()).toBe(0.5)
     view.navigate('https://other.example/') // the fake resets the zoom to 1, as Electron does for another origin
     expect(view.zoom()).toBe(0.5)
-    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+    expect(view.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 800 }, zoom: 0.5 })
     view.zoomFactor = 1
     view.fire('loaded')
     expect(view.zoom()).toBe(0.5)
@@ -350,7 +378,7 @@ describe('act (T50 to T54, B10.3)', () => {
     expect(own.slice(0, 3)).toEqual(['place parking 1280x800 zoom 1', 'Runtime.evaluate', 'Runtime.evaluate'])
     expect(b.sent.at(-2)!.params).toMatchObject({ expression: TWO_FRAMES, awaitPromise: true })
     expect(b.sent.at(-1)!.params).toEqual({ expression: 'fn' })
-    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 800 }, zoom: 0.5 })
     expect(a.zoom()).toBe(0.5)
   })
 
@@ -431,7 +459,7 @@ describe('act (T50 to T54, B10.3)', () => {
     await expect(failing).rejects.toThrow('boom')
     expect(await next).toBe('next ran')
     expect(a.zoom()).toBe(0.5)
-    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 })
+    expect(a.placements.at(-1)).toEqual({ window: 'main', bounds: { x: 10, y: 50, width: 640, height: 800 }, zoom: 0.5 })
   })
 
   it('the page records its jar partition', async () => {
@@ -585,7 +613,7 @@ describe('the page in its own window (T47, B8.1, B8.4)', () => {
 // Slice 112c, B10.7 (decisions 1315-1316, T57 to T60): a zoom re-apply that an event of the page starts, outside any tool action.
 
 const shownAtHalf = { x: 10, y: 50, width: 640, height: 900 }
-const halfPlacement = { window: 'main', bounds: { x: 10, y: 50, width: 640, height: 400 }, zoom: 0.5 }
+const halfPlacement = { window: 'main', bounds: { x: 10, y: 50, width: 640, height: 800 }, zoom: 0.5 }
 
 describe('re-applies outside the queue (T57 to T60, B10.7)', () => {
   it('T57: a load that ends after the action of a parked page restores the shown page of the jar', async () => {

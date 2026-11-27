@@ -93,6 +93,12 @@ class ElectronView implements PageView {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener])
   }
 
+  async capture(width: number, height: number): Promise<string | null> {
+    const image = await this.view.webContents.capturePage()
+    if (image.isEmpty()) return null
+    return image.resize({ width, height }).toPNG().toString('base64')
+  }
+
   async send(method: string, params: Record<string, unknown> = {}): Promise<any> {
     const dbg = this.view.webContents.debugger
     // The first command comes after `load('about:blank')`: a command to a view that never loaded does not answer (docs/SDK-FACTS.md).
@@ -197,7 +203,7 @@ export class ElectronPageHost implements PageHost {
 
   /** B3.1: one hidden window for every page that is not on screen. Made on first use, never shown, closed on quit. */
   private parkingWindow(): BrowserWindow {
-    if (this.parking === undefined || this.parking.isDestroyed()) this.parking = new BrowserWindow({ show: false, width: 1280, height: 800, skipTaskbar: true, focusable: false })
+    if (this.parking === undefined || this.parking.isDestroyed()) this.parking = new BrowserWindow({ show: false, width: 1280, height: 1600, skipTaskbar: true, focusable: false })
     return this.parking
   }
 

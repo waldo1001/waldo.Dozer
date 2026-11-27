@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { DOWNLOAD_MAX_BYTES, PAGE_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
+import { DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
@@ -24,7 +24,8 @@ const CONSOLE_KEEP = 200
 const CONSOLE_TEXT_MAX = 500
 const BOUNDS_MAX = 10_000
 
-const PARKED: BrowserBounds = { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT }
+/** B2.2 (P6): a parked page is 1280 wide and as high as it was last shown (800 before it was ever shown), at zoom 1. */
+const parked = (page: Page): BrowserBounds => ({ x: 0, y: 0, width: PAGE_WIDTH, height: page.pageHeight })
 
 export interface BrowserPagesDeps {
   host: PageHost
@@ -80,6 +81,8 @@ export class Page {
   readonly notes: string[] = []
   readonly console: ConsoleEntry[] = []
   placement: BrowserPlacement = 'parked'
+  /** 120a B2.1: the page's height in CSS px as the frame it was last shown in made it; the width is always 1280. */
+  pageHeight: number = PAGE_DEFAULT_HEIGHT
   /** The downloads that wait for the answer, the oldest first (`BrowserState.downloads`). */
   readonly downloads: TrackedDownload[] = []
   /** The downloads the user said Save to, until their file is moved. */
@@ -193,7 +196,7 @@ export class BrowserPages {
     const view = await this.deps.host.create(owner, (item, from) => this.onDownload(item, from), sessionId)
     const page = new Page(sessionId, view, jarPartition(owner))
     try {
-      view.place('parking', PARKED, 1)
+      view.place('parking', parked(page), 1)
       await view.load('about:blank')
       await view.send('Runtime.enable')
       await view.send('Page.enable')
@@ -202,8 +205,8 @@ export class BrowserPages {
       this.closeView(view)
       throw error
     }
-    page.lastPlaced = this.key('parking', PARKED, 1)
-    page.lastPlace = { window: 'parking', bounds: PARKED, zoom: 1 }
+    page.lastPlaced = this.key('parking', parked(page), 1)
+    page.lastPlace = { window: 'parking', bounds: parked(page), zoom: 1 }
     if (this.cancelled.delete(sessionId)) {
       this.closeView(view)
       throw new Error(NOT_AVAILABLE)
@@ -391,7 +394,7 @@ export class BrowserPages {
     if (host === 'window' && page.placement !== 'window') return 'elsewhere'
     const target = host === 'panel' ? 'main' : 'own'
     const park = (result: 'hidden' | 'too-narrow'): BrowserBoundsResult => {
-      this.place(page, 'parking', PARKED, 1)
+      this.place(page, 'parking', parked(page), 1)
       if (host === 'panel' && page.placement !== 'parked') {
         page.placement = 'parked'
         this.changed(page)
@@ -404,10 +407,11 @@ export class BrowserPages {
     if (fit === null) return park('too-narrow')
     this.place(page, target, { x: Math.round(rect.x * hostZoom), y: Math.round(rect.y * hostZoom), width: fit.width, height: fit.height }, fit.zoom)
     const placement: BrowserPlacement = host === 'panel' ? 'panel' : 'window'
-    if (page.placement !== placement) {
-      page.placement = placement
-      this.changed(page)
-    }
+    // B2.4: a new placement or a new page height is one state event.
+    const moved = page.placement !== placement || page.pageHeight !== fit.pageHeight
+    page.placement = placement
+    page.pageHeight = fit.pageHeight
+    if (moved) this.changed(page)
     return 'shown'
   }
 
@@ -420,7 +424,7 @@ export class BrowserPages {
     this.deps.window?.open(sessionId, () => this.bringBack(sessionId))
     // Already in its window: only the window is focused. Parking it again would leave it behind a blank window (its surface sends no new rect).
     if (page.placement === 'window') return
-    this.place(page, 'parking', PARKED, 1)
+    this.place(page, 'parking', parked(page), 1)
     page.placement = 'window'
     this.changed(page)
   }
@@ -430,7 +434,7 @@ export class BrowserPages {
     const page = this.pages.get(sessionId)
     if (page !== undefined && page.placement === 'window') {
       page.placement = 'parked'
-      this.place(page, 'parking', PARKED, 1) // before the window goes: a view that is a child of a closing window can go with it
+      this.place(page, 'parking', parked(page), 1) // before the window goes: a view that is a child of a closing window can go with it
       this.changed(page)
     }
     this.deps.window?.close(sessionId)

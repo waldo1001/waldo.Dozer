@@ -5,8 +5,10 @@ export const BROWSER_READ_TOOLS = ['screenshot', 'read_page', 'read_console'] as
 export const BROWSER_ACTION_TOOLS = ['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'] as const
 export const browserToolName = (tool: string): string => `mcp__${BROWSER_SERVER}__${tool}`
 export const PAGE_WIDTH = 1280
-export const PAGE_HEIGHT = 800
-export const PAGE_MIN_WIDTH = 320
+export const PAGE_MIN_HEIGHT = 400
+export const PAGE_MAX_HEIGHT = 1600
+export const PAGE_DEFAULT_HEIGHT = 800
+export const ZOOM_MIN = 0.25
 export const DOWNLOAD_MAX_BYTES = 524_288_000
 
 const MAX_ADDRESS_LENGTH = 2048
@@ -34,11 +36,28 @@ export function openableUrl(input: string): string | null {
   return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
 }
 
-/** B3.2: the largest 16:10 page that fits a box, drawn at its top left; null under 320 px wide. The page is laid out at 1280x800 and scaled by `zoom`. */
-export function fitPage(width: number, height: number): { width: number; height: number; zoom: number } | null {
-  const w = Math.floor(Math.min(width, height * 1.6))
-  if (!(w >= PAGE_MIN_WIDTH)) return null
-  return { width: w, height: Math.round(w * 0.625), zoom: w / PAGE_WIDTH }
+/**
+ * Slice 120a, B1 (P1 to P4): the page is always 1280 CSS px wide and zoomed to the frame's width; its height follows the frame, from 400 to 1600. `width x height`
+ * is the view (the frame's top left corner; the rest of the frame stays empty), `pageHeight` the page's height in CSS px. Null when the zoom would be under 0.25.
+ */
+export function fitPage(width: number, height: number): { width: number; height: number; zoom: number; pageHeight: number } | null {
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return null
+  let zoom = width / PAGE_WIDTH
+  let pageHeight = height / zoom
+  let viewWidth = width
+  let viewHeight = height
+  if (pageHeight > PAGE_MAX_HEIGHT) {
+    pageHeight = PAGE_MAX_HEIGHT
+    viewHeight = Math.round(PAGE_MAX_HEIGHT * zoom)
+  } else if (pageHeight < PAGE_MIN_HEIGHT) {
+    zoom = height / PAGE_MIN_HEIGHT
+    pageHeight = PAGE_MIN_HEIGHT
+    viewWidth = Math.round(PAGE_WIDTH * zoom)
+  } else {
+    pageHeight = Math.round(pageHeight)
+  }
+  if (!(zoom >= ZOOM_MIN)) return null
+  return { width: viewWidth, height: viewHeight, zoom, pageHeight }
 }
 
 /** B6.9. */

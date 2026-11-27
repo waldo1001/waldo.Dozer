@@ -28,6 +28,9 @@ export class FakeView implements PageView {
   readonly sent: Array<{ method: string; params: Record<string, unknown> }> = []
   readonly placements: Array<{ window: 'parking' | 'main' | 'own'; bounds: BrowserBounds; zoom: number }> = []
   readonly loads: string[] = []
+  /** 120a B4: the `capture(width, height)` calls, and the base64 PNG one answers (null: the capture failed). */
+  readonly captures: Array<{ width: number; height: number }> = []
+  captureData: string | null = 'RkFLRVBORw=='
   readonly partition: string
   currentUrl = ''
   currentTitle = ''
@@ -88,8 +91,13 @@ export class FakeView implements PageView {
     if (typeof answer === 'function') return (answer as (p: Record<string, unknown>) => unknown)(params)
     if (answer !== undefined) return answer
     if (method === 'Runtime.evaluate' && String(params['expression']).includes('devicePixelRatio')) return { result: { value: 1 } }
-    if (method === 'Page.captureScreenshot') return { data: 'RkFLRVBORw==' }
     return { result: {} }
+  }
+
+  async capture(width: number, height: number): Promise<string | null> {
+    this.captures.push({ width, height })
+    this.log.push(`capture ${width}x${height}`)
+    return this.captureData
   }
 
   async load(url: string): Promise<void> {

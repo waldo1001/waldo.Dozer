@@ -1,4 +1,4 @@
-import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, PAGE_HEIGHT, PAGE_WIDTH, openableUrl } from '../../shared/browser'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, PAGE_WIDTH, openableUrl } from '../../shared/browser'
 import type { SessionId } from '../../shared/contracts'
 import { TWO_FRAMES } from './pages'
 import type { LoadResult, BrowserPages, Page } from './pages'
@@ -114,24 +114,23 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
     }),
     reload: run(async (page) => loadResult(await page.load(() => page.view.reload(), null))),
     screenshot: run(async (page) => {
-      // B4.4: the page is laid out at 1280x800 and scaled by the zoom factor, so the clip is scaled back by zoom / devicePixelRatio.
-      const ratio = (await page.view.send('Runtime.evaluate', { expression: 'devicePixelRatio', returnByValue: true }))?.result?.value
-      const scale = page.view.zoom() / (typeof ratio === 'number' && ratio > 0 ? ratio : 1)
-      const shot = await page.view.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT, scale } })
-      if (typeof shot?.data !== 'string') return fail('The screenshot failed.')
-      return { text: `Screenshot of ${page.view.url()} (${PAGE_WIDTH}x${PAGE_HEIGHT}).`, image: shot.data }
+      // 120a B4: the view is captured and resized to 1280 x the page's height (probe B0: a CDP clip is wrong when the page is shown on a Retina display).
+      const height = page.pageHeight
+      const data = await page.view.capture(PAGE_WIDTH, height)
+      if (typeof data !== 'string') return fail('The screenshot failed.')
+      return { text: `Screenshot of ${page.view.url()} (${PAGE_WIDTH}x${height}).`, image: data }
     }),
     read_page: run(async (page) => {
       const answer = await page.view.send('Runtime.evaluate', { expression: READ_PAGE_SCRIPT, returnByValue: true })
       const value = answer?.result?.value as { url: string; title: string; text: string; cut: boolean; elements: Array<{ role: string; name: string; x: number; y: number; off: boolean }> } | undefined
       if (answer?.exceptionDetails || !value) return fail('The page could not be read.')
       const elements = value.elements.length === 0 ? ['Elements: none'] : ['Elements:', ...value.elements.map((e, i) => `${i + 1}. ${e.role} "${e.name}" at (${e.x}, ${e.y})${e.off ? ' (off screen, scroll first)' : ''}`)]
-      return { text: [`URL: ${value.url}`, `Title: ${value.title}`, '', 'Text:', value.text, ...(value.cut ? ['(text cut at 20,000 characters)'] : []), '', ...elements].join('\n') }
+      return { text: [`Size: ${PAGE_WIDTH}x${page.pageHeight}`, `URL: ${value.url}`, `Title: ${value.title}`, '', 'Text:', value.text, ...(value.cut ? ['(text cut at 20,000 characters)'] : []), '', ...elements].join('\n') }
     }),
     click: run(async (page, input) => {
       const x = input['x']
       const y = input['y']
-      if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && x < PAGE_WIDTH && y >= 0 && y < PAGE_HEIGHT)) return fail('Coordinates must be inside the 1280x800 page.')
+      if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && x < PAGE_WIDTH && y >= 0 && y < page.pageHeight)) return fail(`Coordinates must be inside the ${PAGE_WIDTH}x${page.pageHeight} page.`)
       // B4.5: two animation frames first, then the three mouse events (a click sent at once after a load is sometimes lost: docs/SDK-FACTS.md).
       await frames(page)
       await press(page, 'mouseMoved', { x, y })

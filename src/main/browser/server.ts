@@ -19,9 +19,9 @@ export interface BrowserPort {
 const SERVER_TIMEOUT_MS = 60_000
 
 const SESSION_TEXT =
-  'This session has its own browser inside Claunes: one page of 1280x800, with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click.'
+  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click."
 const CHAT_TEXT =
-  'This chat has its own browser inside Claunes: one page of 1280x800, with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat.'
+  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat."
 const CHROME_TEXT = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 /** B4.7: word for word. With Claude in Chrome on as well, the model is told which browser is which. */
@@ -41,9 +41,9 @@ const DESCRIPTIONS: Record<(typeof BROWSER_READ_TOOLS)[number] | (typeof BROWSER
   go_back: 'Go back one page in the history of the browser.',
   go_forward: 'Go forward one page in the history of the browser.',
   reload: 'Reload the page.',
-  screenshot: 'Take a screenshot of the page: a PNG of 1280x800.',
+  screenshot: 'Take a screenshot of the page: a PNG 1280 px wide, as high as the page.',
   read_page: 'Read the page: its address, title, visible text and its links, buttons and fields with the coordinates of each.',
-  click: 'Click at a point of the page, in CSS pixels from its top left (0 to 1279, 0 to 799).',
+  click: 'Click at a point of the page, in CSS pixels from its top left (x 0 to 1279, y 0 to the page height minus 1; read_page and screenshot give the height).',
   type: 'Type text into the field that has the focus. Click the field first.',
   press_key: 'Press one key: Enter, Tab, Escape, Backspace, Delete, an arrow, Home, End, PageUp, PageDown or Space.',
   scroll: 'Scroll the page with the mouse wheel by dy pixels (down is positive), and dx sideways.',

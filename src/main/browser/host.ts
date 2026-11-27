@@ -6,6 +6,8 @@ import type { JarOwner } from './jar'
 export interface PageView {
   /** A CDP command over `webContents.debugger`. The debugger attaches at the first call, after `load('about:blank')` (docs/SDK-FACTS.md: before that a command never answers). */
   send(method: string, params?: Record<string, unknown>): Promise<any>
+  /** 120a B4 (docs/SDK-FACTS.md, probe B0): the view as a PNG of exactly `width x height` px (`capturePage()` resized), base64; null when nothing could be captured. */
+  capture(width: number, height: number): Promise<string | null>
   /** Starts a load and settles when it ended; never rejects (a failed load is the `failed` event). */
   load(url: string): Promise<void>
   stop(): void
