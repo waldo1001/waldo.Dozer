@@ -27,10 +27,15 @@ describe('package.json', () => {
     expect(pkg.scripts['postinstall']).toBe('node scripts/postinstall.mjs')
   })
 
-  it('keeps the two darwin-only packages optional, exactly pinned', () => {
-    expect(Object.keys(pkg.optionalDependencies).sort()).toEqual(['@github/copilot-sdk-darwin-arm64', '@openai/codex-darwin-arm64'])
+  it('keeps the four darwin-only packages (arm64 and x64) optional, exactly pinned', () => {
+    expect(Object.keys(pkg.optionalDependencies).sort()).toEqual([
+      '@github/copilot-sdk-darwin-arm64',
+      '@github/copilot-sdk-darwin-x64',
+      '@openai/codex-darwin-arm64',
+      '@openai/codex-darwin-x64'
+    ])
     for (const [name, value] of Object.entries(pkg.optionalDependencies)) {
-      expect(value, name).toMatch(/^(npm:@openai\/codex@)?\d+\.\d+\.\d+(-darwin-arm64)?$/)
+      expect(value, name).toMatch(/^(npm:@openai\/codex@)?\d+\.\d+\.\d+(-darwin-(arm64|x64))?$/)
       expect(pkg.dependencies[name], name).toBeUndefined()
     }
   })

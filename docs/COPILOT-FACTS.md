@@ -11,7 +11,7 @@ results at the end. When the pin changes, rerun `scripts/probe-copilot.ts` (defa
   `rquickjs`). No `LICENSE.md` of GitHub's own.
 - [npm] `@github/copilot-sdk-darwin-x64@1.0.34` (2026-11-17, `lipo -archs`: `copilot-runtime`, `runtime.node` are x86_64) has the same files under
   `prebuilds/darwin-x64/`, with `libmsalruntime_x64.dylib` instead of `libmsalruntime_arm64.dylib`. The SDK lists both packages as exact optional
-  dependencies; the root `package.json` pins both as `optionalDependencies` (decision 1101).
+  dependencies; the root `package.json` pins both as `optionalDependencies` (decision 1400).
 - [observed] `copilot-runtime --version` answers `copilot-runtime: unsupported argument '--version'` and `--help` prints nothing usable,
   run with `env -i` on scratch `HOME`, `COPILOT_HOME`, `COPILOT_CACHE_HOME`: the runtime is a server only, so a version is read with
   `getStatus()` over the protocol. The scratch `HOME` stayed empty.

@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest'
 // (the `yaml` package is not a dependency).
 const root = resolve(__dirname, '..')
 const ciYml = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
-const ciX64 = readFileSync(resolve(root, '.github/workflows/ci-x64.yml'), 'utf8')
+const ciX64Yml = readFileSync(resolve(root, '.github/workflows/ci-x64.yml'), 'utf8')
 // Slice 86b (P13): the build steps moved into the composite action, so the string checks read both files.
 const action = readFileSync(resolve(root, '.github/actions/ci-checks/action.yml'), 'utf8')
 const bump = readFileSync(resolve(root, '.github/workflows/agents-bump.yml'), 'utf8')
 const ci = `${ciYml}\n${action}`
+// ci-x64.yml runs the same composite action with `arch: x64` (the arch picks the packages inside it).
+const ciX64 = `${ciX64Yml}\n${action}`
 const release = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
 const releaseScript = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
@@ -39,15 +41,17 @@ describe('ci.yml', () => {
   })
 
   it('runs on the arm64 runner only, and checks the arch (decision 549: x64 lives in ci-x64.yml)', () => {
-    for (const s of ['runs-on: [self-hosted, claunes]', 'claude-agent-sdk-darwin-arm64', 'scripts/check-bundle-arch.sh "$APP" arm64']) expect(ci).toContain(s)
+    for (const s of ['runs-on: [self-hosted, claunes]', 'default: arm64', 'claude-agent-sdk-darwin-$ARCH', 'x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64', 'arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64', 'scripts/check-bundle-arch.sh "$APP" "$MACHO"']) expect(ci).toContain(s)
+    expect(code(ciYml)).not.toContain('arch: x64')
     expect(code(ci)).not.toContain('claunes-x64')
     expect(code(ci)).not.toContain('matrix')
   })
 
   it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
     expect(ciX64).toContain('name: CI x64 (optional)')
-    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'claude-agent-sdk-darwin-x64', 'scripts/check-bundle-arch.sh "$APP" x86_64', 'group: ci-x64-']) expect(ciX64).toContain(s)
-    expect(code(ciX64)).not.toContain('secrets.')
+    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
+    expect(code(ciX64Yml)).not.toContain('npm run typecheck')
+    expect(code(ciX64Yml)).not.toContain('secrets.')
   })
 
   it('uses no GitHub-hosted macOS runner in either workflow', () => {
@@ -55,18 +59,17 @@ describe('ci.yml', () => {
     expect(code(release)).not.toContain('macos-15')
   })
 
-  it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1101)', () => {
-    expect(ci).toContain('codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex')
-    expect(ciX64).toContain('codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex')
+  it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1400)', () => {
+    // One action serves both arches: the package and the target triple come from the arch input.
+    expect(action).toContain('codex-darwin-$ARCH/vendor/$TRIPLE/bin/codex')
     // The release script serves both arches (it signs the x64 app on the arm64 Mac): the path is built from the arch table.
     expect(releaseScript).toContain('@openai/$CODEX_PKG/vendor/$CODEX_TARGET/bin/codex')
     for (const s of ['codex-darwin-arm64 CODEX_TARGET=aarch64-apple-darwin', 'codex-darwin-x64 CODEX_TARGET=x86_64-apple-darwin']) expect(releaseScript).toContain(s)
     for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('CODEX_HOME=$(mktemp -d)')
   })
 
-  it('checks the bundled Copilot runtime over the protocol and its licence, here, in ci-x64 and in the release script (slice 69, decision 1101)', () => {
-    expect(ci).toContain('copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime')
-    expect(ciX64).toContain('copilot-sdk-darwin-x64/prebuilds/darwin-x64/copilot-runtime')
+  it('checks the bundled Copilot runtime over the protocol and its licence, here, in ci-x64 and in the release script (slice 69, decision 1400)', () => {
+    expect(action).toContain('copilot-sdk-darwin-$ARCH/prebuilds/darwin-$ARCH/copilot-runtime')
     expect(releaseScript).toContain('@github/$COPILOT_PKG/prebuilds/$COPILOT_DIR/copilot-runtime')
     for (const s of ['copilot-sdk-darwin-arm64 COPILOT_DIR=darwin-arm64', 'copilot-sdk-darwin-x64 COPILOT_DIR=darwin-x64']) expect(releaseScript).toContain(s)
     for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('scripts/check-copilot-runtime.mjs')

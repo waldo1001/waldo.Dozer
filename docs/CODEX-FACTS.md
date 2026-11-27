@@ -23,7 +23,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `bin/codex-code-mode-host` (70,426,256), `codex-path/rg`, `codex-resources/voice/**` (GStreamer and friends, with `NOTICE.md` and
   `licenses/`), `codex-package.json` (`version`, `entrypoint: "bin/codex"`, `resourcesDir`, `pathDir`).
 - [npm] `0.169.0-darwin-x64` (2026-11-17, `npm pack`) has the same layout under `vendor/x86_64-apple-darwin/` (`bin`, `codex-path`, `codex-resources`,
-  `codex-package.json`). The root `package.json` pins both aliases as `optionalDependencies` (decision 1101); `codexBinaryPackage` picks one by `process.arch`.
+  `codex-package.json`). The root `package.json` pins both aliases as `optionalDependencies` (decision 1400); `codexBinaryPackage` picks one by `process.arch`.
 - [npm] The launcher runs the binary with `CODEX_MANAGED_PACKAGE_ROOT` and one `CODEX_MANAGED_BY_<manager>=1`; it does not change `PATH`.
   Claunes starts the binary directly and sets neither.
 - [observed 0.167] ChatGPT.app carries its own copy at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`. Claunes never
