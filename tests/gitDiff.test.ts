@@ -147,7 +147,8 @@ describe('spaceDiff not pushed', () => {
     expect(first?.files.map((f) => [f.path, f.status])).toEqual([['f52.ts', 'A']])
     expect(first?.files[0]?.patch).toContain('+52')
     expect(result.notPushed[49]?.subject).toBe('commit 3')
-  })
+    // 52 sequential `git commit` calls: a slow git start-up (Windows, antivirus on the runner's work folder) can exceed the default 30 s.
+  }, 120_000)
 
   it('D6b no remote: no Not pushed section', async () => {
     const d = repo()
