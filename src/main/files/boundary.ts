@@ -117,14 +117,19 @@ export function classifyPath(realPath: string, context: BoundaryContext): PathCl
   return 'outside'
 }
 
-/** Decision 135: a file that runs when opened (an execute bit, or one of these types) gets Reveal only. */
+/** Decision 135 (slice 115, decisions 1323 and 1326): a file that runs when opened (an execute bit, or one of these types, Mac and Windows alike) gets Reveal only. */
 const LAUNCHABLE_EXTENSIONS: ReadonlySet<string> = new Set(
-  ['.app', '.command', '.tool', '.terminal', '.sh', '.zsh', '.bash', '.pkg', '.mpkg', '.dmg', '.scpt', '.workflow', '.webloc', '.inetloc', '.fileloc', '.jar', '.url', '.py', '.rb', '.pl', '.php']
+  ['.app', '.command', '.tool', '.terminal', '.sh', '.zsh', '.bash', '.pkg', '.mpkg', '.dmg', '.scpt', '.workflow', '.webloc', '.inetloc', '.fileloc', '.jar', '.url', '.py', '.rb', '.pl', '.php',
+    '.exe', '.com', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.msi', '.msp', '.msc', '.scr', '.pif', '.cpl',
+    '.lnk', '.hta', '.reg', '.inf', '.appref-ms', '.application', '.appx', '.msix', '.appinstaller', '.settingcontent-ms', '.library-ms',
+    '.diagcab', '.chm', '.scf', '.gadget', '.iso', '.img', '.vhd', '.vhdx']
 )
 
 export function isOpenable(stat: { mode: number }, name: string): { openable: boolean; reason: string | null } {
-  const dot = name.lastIndexOf('.')
-  const ext = dot >= 0 ? name.slice(dot).toLowerCase() : ''
+  // Windows drops trailing dots and spaces from a name, so `setup.exe.` runs as `setup.exe` (decision 1326).
+  const trimmed = name.replace(/[. ]+$/, '')
+  const dot = trimmed.lastIndexOf('.')
+  const ext = dot >= 0 ? trimmed.slice(dot).toLowerCase() : ''
   if ((stat.mode & 0o111) !== 0) return { openable: false, reason: 'This file is executable, so opening it would run it. Use Reveal.' }
   if (LAUNCHABLE_EXTENSIONS.has(ext)) return { openable: false, reason: `A ${ext} file runs when opened. Use Reveal.` }
   return { openable: true, reason: null }
