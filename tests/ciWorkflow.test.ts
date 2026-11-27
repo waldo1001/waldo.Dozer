@@ -69,9 +69,9 @@ describe('ci.yml', () => {
 describe('the windows job (slice 113, P7, P9)', () => {
   const job = ciYml.slice(ciYml.indexOf('\n  windows:'))
 
-  it('is report only, on a pinned GitHub-hosted image, and runs the Windows script', () => {
+  it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1382), and runs the Windows script', () => {
     expect(ciYml).toContain('\n  windows:')
-    expect(job).toContain('runs-on: windows-2025')
+    expect(job).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(job).toContain('continue-on-error: true')
     expect(job).toContain('run: node scripts/ci-windows.mjs')
   })
