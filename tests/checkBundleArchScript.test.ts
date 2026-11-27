@@ -45,7 +45,8 @@ function run(args: string[]) {
   return { status: r.status, out: r.stdout + r.stderr }
 }
 
-describe('scripts/check-bundle-arch.sh', () => {
+// These tests run a zsh script that checks a macOS bundle (needs zsh and Mach-O tools); not available on Windows.
+describe.skipIf(process.platform === 'win32')('scripts/check-bundle-arch.sh', () => {
   it('passes for the host arch on a complete fake app (4 files)', () => {
     const r = run([fakeApp(), HOST])
     expect(r.out).toContain(`arch ok: ${HOST} (4 files)`)

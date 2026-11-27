@@ -36,7 +36,8 @@ function run(root: string, args: string[]): { status: number | null; out: string
   return { status: r.status, out: `${r.stdout}${r.stderr}` }
 }
 
-describe('release.sh --prepackaged', () => {
+// These tests run release.sh under /bin/zsh on a fake macOS app; not available on Windows.
+describe.skipIf(process.platform === 'win32')('release.sh --prepackaged', () => {
   it('stages the app under dist/ for its arch and stops before signing', () => {
     const { root, app } = repo()
     const r = run(root, ['-', '--prepackaged', app])
