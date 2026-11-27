@@ -271,7 +271,8 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     stagingRoot: over.stagingRoot ?? join(tmpdir(), `claunes-browser-test-staging-${process.pid}`, 'browser-downloads'),
     publish: (event, payload) => void published.push({ event, payload }),
     ...(over.fs ? { fs: over.fs } : {}),
-    ...(over.now ? { now: over.now } : {})
+    ...(over.now ? { now: over.now } : {}),
+    ...(over.pointerColors ? { pointerColors: over.pointerColors } : {})
   })
   const viewOf = async (sessionId: string): Promise<FakeView> => {
     await pages.ensure(sessionId)

@@ -1,4 +1,4 @@
-import { BrowserWindow, app } from 'electron'
+import { BrowserWindow, app, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { sessionsRepo } from '../db'
 import { emitEvent } from '../ipc/registry'
@@ -6,10 +6,12 @@ import { isViewedSession } from '../overview/viewed'
 import { mainWindow } from '../platform/mainWindow'
 import { chatFolder } from '../sessions/chat'
 import { isChatPath } from '../../shared/chat'
+import { appSettings } from '../appSettings/instance'
 import { sweepStaging } from './downloads'
 import { ElectronPageHost } from './electronHost'
 import { jarOwnerOf, type JarOwner } from './jar'
 import { BrowserPages } from './pages'
+import { pointerColors } from './pointer'
 import { browserWindowOf, closeBrowserWindow, openBrowserWindow } from './window'
 import { browserServer, type BrowserPort } from './server'
 import type { SessionSummary } from '../../shared/contracts'
@@ -48,7 +50,8 @@ export function browserPages(): BrowserPages {
       open: (sessionId, onClosed) => openBrowserWindow(sessionId, summaryOf(sessionId)?.title ?? 'Session', onClosed),
       close: closeBrowserWindow
     },
-    publish: (event, payload) => emitEvent(() => BrowserWindow.getAllWindows(), event, payload)
+    publish: (event, payload) => emitEvent(() => BrowserWindow.getAllWindows(), event, payload),
+    pointerColors: () => pointerColors(appSettings(), nativeTheme.shouldUseDarkColors)
   })
   return pages
 }

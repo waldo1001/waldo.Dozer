@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserTools, READ_PAGE_SCRIPT } from '../src/main/browser/tools'
+import { REMOVE_POINTER, pointerScript } from '../src/main/browser/pointer'
 import { createBrowserKit } from './fakes/fakeBrowserHost'
 
 // Slice 112a, B4: the twelve tools, on the fake host.
@@ -13,7 +14,7 @@ const onlyTheFrameWait = (view: { sent: Array<{ method: string; params: Record<s
   view.sent.slice(start).every((s) => s.method === 'Runtime.evaluate' && s.params['expression'] === REZOOM_FRAMES)
 
 async function setup() {
-  const kit = createBrowserKit()
+  const kit = createBrowserKit({ pointerColors: () => ({ fill: '#112233', outline: '#445566' }) })
   const view = await kit.viewOf('s1')
   const tools = browserTools(kit.pages, 's1')
   return { ...kit, view, tools }
@@ -130,6 +131,47 @@ describe('click (T17)', () => {
   it('a page never shown is 1280x800 for the click', async () => {
     const { tools } = await setup()
     expect(await tools.click({ x: 0, y: 800 })).toEqual({ text: 'Coordinates must be inside the 1280x800 page.', isError: true })
+  })
+})
+
+describe('the pointer (T12, T13, T14)', () => {
+  const evals = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }, start: number) =>
+    view.sent.slice(start).filter((s) => s.method === 'Runtime.evaluate').map((s) => String(s.params['expression']))
+
+  it('T12: a shown page gets the pointer evaluate after the two frames and before the three mouse events; a parked page none', async () => {
+    const { pages, view, tools } = await setup()
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })).toBe('shown')
+    const start = view.sent.length
+    expect(await tools.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
+    const sent = view.sent.slice(start)
+    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(sent[2]!.params['expression']).toBe(pointerScript(5, 5, { fill: '#112233', outline: '#445566' }))
+    expect(sent[2]!.params).toMatchObject({ awaitPromise: true })
+    pages.setBounds('s1', 'panel', null)
+    const parkedStart = view.sent.length
+    await tools.click({ x: 5, y: 5 })
+    expect(view.sent.slice(parkedStart).map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+  })
+
+  it('T13: a pointer evaluate that rejects still lets the click go', async () => {
+    const { pages, view, tools } = await setup()
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
+    view.answers.set('Runtime.evaluate', (params: Record<string, unknown>) => {
+      if (String(params['expression']).includes('claunes.pointer')) throw new Error('boom')
+      return { result: {} }
+    })
+    const start = view.sent.length
+    expect(await tools.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
+    expect(view.sent.slice(start).filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(3)
+  })
+
+  it('T14: screenshot removes the pointer before it captures', async () => {
+    const { pages, view, tools } = await setup()
+    pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
+    const start = view.sent.length
+    await tools.screenshot({})
+    expect(evals(view, start)).toContain(REMOVE_POINTER)
+    expect(view.captures).toHaveLength(1)
   })
 })
 

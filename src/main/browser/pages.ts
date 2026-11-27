@@ -40,6 +40,8 @@ export interface BrowserPagesDeps {
   stagingRoot: string
   fs?: Partial<BrowserFs>
   now?: () => number
+  /** 120b (B5.5): the pointer's colours, read at every click. Absent in tests that do not care. */
+  pointerColors?(): { fill: string; outline: string }
 }
 
 export interface BrowserWindowPort {
@@ -162,6 +164,11 @@ export class BrowserPages {
   /** B10.3: the turn of each jar. `running` is true from the grant to the release; `waiting` is the queue, oldest first. */
   private readonly turns = new Map<string, Turn>()
   private readonly fs: BrowserFs
+
+  /** 120b (B5.5): the colours of the pointer for the next click; a fixed pair when the deps give none. */
+  pointerColors(): { fill: string; outline: string } {
+    return this.deps.pointerColors?.() ?? { fill: '#d97757', outline: '#ffffff' }
+  }
 
   constructor(private readonly deps: BrowserPagesDeps) {
     this.fs = { ...realBrowserFs, ...(deps.fs ?? {}) }

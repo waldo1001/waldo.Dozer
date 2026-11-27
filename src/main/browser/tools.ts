@@ -1,6 +1,7 @@
 import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, PAGE_WIDTH, openableUrl } from '../../shared/browser'
 import type { SessionId } from '../../shared/contracts'
 import { TWO_FRAMES } from './pages'
+import { REMOVE_POINTER, pointerScript } from './pointer'
 import type { LoadResult, BrowserPages, Page } from './pages'
 
 /** Slice 112 (B4): the twelve tools, as functions of one session's page. No tool throws: every failure is an `isError` result. */
@@ -116,6 +117,7 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
     screenshot: run(async (page) => {
       // 120a B4: the view is captured and resized to 1280 x the page's height (probe B0: a CDP clip is wrong when the page is shown on a Retina display).
       const height = page.pageHeight
+      await page.view.send('Runtime.evaluate', { expression: REMOVE_POINTER }).catch(() => undefined) // 120b B5.4: the model never sees the pointer
       const data = await page.view.capture(PAGE_WIDTH, height)
       if (typeof data !== 'string') return fail('The screenshot failed.')
       return { text: `Screenshot of ${page.view.url()} (${PAGE_WIDTH}x${height}).`, image: data }
@@ -133,6 +135,8 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
       if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && x < PAGE_WIDTH && y >= 0 && y < page.pageHeight)) return fail(`Coordinates must be inside the ${PAGE_WIDTH}x${page.pageHeight} page.`)
       // B4.5: two animation frames first, then the three mouse events (a click sent at once after a load is sometimes lost: docs/SDK-FACTS.md).
       await frames(page)
+      // 120b B5: waldo sees where the model clicks, on a shown page only; a failure of the pointer never stops the click.
+      if (page.placement !== 'parked') await page.view.send('Runtime.evaluate', { expression: pointerScript(x, y, pages.pointerColors()), awaitPromise: true }).catch(() => undefined)
       await press(page, 'mouseMoved', { x, y })
       await press(page, 'mousePressed', { x, y, button: 'left', clickCount: 1 })
       await press(page, 'mouseReleased', { x, y, button: 'left', clickCount: 1 })
