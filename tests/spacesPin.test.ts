@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { isPinned, pinActionOnStart, pinnedFor } from '../src/renderer/src/overview/pinDefault'
+import { isAbsoluteFolder, isPinned, pinActionOnStart, pinnedFor } from '../src/renderer/src/overview/pinDefault'
+
+describe('isAbsoluteFolder (the New session dialog accepts POSIX and Windows folders)', () => {
+  it('on Windows accepts a POSIX path, a drive path with either slash, and a UNC path', () => {
+    expect(['/Users/me/proj', 'C:\\Work\\proj', 'c:/Work/proj', 'D:\\', '\\\\server\\share\\proj'].map((p) => isAbsoluteFolder(p, true))).toEqual([true, true, true, true, true])
+  })
+  it('on the Mac accepts only a POSIX path (the main process refuses the Windows forms)', () => {
+    expect(['/Users/me/proj', 'C:\\Work\\proj', 'c:/Work/proj', '\\\\server\\share\\proj'].map((p) => isAbsoluteFolder(p, false))).toEqual([true, false, false, false])
+  })
+  it('refuses empty, relative and drive-relative paths on both', () => {
+    for (const windows of [true, false]) expect(['', 'proj', './proj', '..\\proj', 'C:proj', '~/proj'].map((p) => isAbsoluteFolder(p, windows))).toEqual([false, false, false, false, false, false])
+  })
+})
 
 describe('pinnedFor', () => {
   it('is null for an empty or unknown path and for an unpinned one', () => {

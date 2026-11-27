@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Manifest } from '../src/main/archive/copy/manifest'
 import { startArchiveWatcher } from '../src/main/archive/copy/watcher'
 import { append, line, makeConfigDir, useScratch, write } from './archiveCopy.helpers'
@@ -129,5 +129,27 @@ describe('startArchiveWatcher', () => {
     await w.stop()
     expect(existsSync(join(archive, 'p1', 'projects', 'slug', 'a.jsonl'))).toBe(true)
     expect((await Manifest.load(join(archive, 'manifest.json'))).sources()).toHaveLength(1)
+  })
+
+  it('a Claude config dir with no projects folder yet is not a warning, and is picked up once the folder exists', async () => {
+    const base = join(s.dir(), `w${++n}`)
+    const cfg = join(base, 'cfg')
+    mkdirSync(cfg, { recursive: true }) // a freshly logged-in account: no session yet, so no `projects`
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 40 })
+      await w.ready
+      expect(warn).not.toHaveBeenCalled()
+      mkdirSync(join(cfg, 'projects', 'slug'), { recursive: true })
+      write(join(cfg, 'projects', 'slug', 'a.jsonl'), line(1))
+      await w.flush() // a rescan attaches the watcher and sweeps the new file
+      expect(existsSync(join(archive, 'p1', 'projects', 'slug', 'a.jsonl'))).toBe(true)
+      expect(warn).not.toHaveBeenCalled()
+      await w.stop()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

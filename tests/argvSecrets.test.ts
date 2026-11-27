@@ -16,6 +16,8 @@ const SETUP = '/fixture/home/profiles/p1/setup'
 const ACCOUNT = { id: 'a1', configDir: '/fixture/home/accounts/a1/claude' }
 const ALL: SharedItem[] = ['skills', 'agents', 'commands', 'CLAUDE.md', 'plugins', 'settings.json']
 
+const fwd = (v: unknown): string => String(v).replaceAll(String.fromCharCode(92), '/') // fixtures are keyed with '/', Windows paths use backslashes
+
 const SECRETS = ['FAKE-SECRET-ENV', 'FAKE-SECRET-HEADER', 'FAKE-SECRET-SETTINGS', 'FAKE-SECRET-ARG']
 const MCP = {
   atlassian: { type: 'stdio', command: 'npx', args: ['mcp-atlassian'], env: { JIRA_TOKEN: SECRETS[0] } },
@@ -33,7 +35,7 @@ function content(over: { telemetry?: boolean; purpose?: SetupContentInput['purpo
     sourceDir: SOURCE,
     setupDir: SETUP,
     base: { PATH: '/usr/bin', HOME: '/home/x' },
-    readJson: (path: string) => FILES[path],
+    readJson: (path: string) => FILES[fwd(path)],
     exists: () => true,
     mcpConfigs: (names: string[]) => Object.fromEntries(names.map((n) => [n, (MCP as Record<string, unknown>)[n]])),
     warn: () => undefined,
@@ -100,8 +102,8 @@ describe('sessionSetupOptions: nothing secret in argv', () => {
     expect(secretsInArgv(options, SECRETS)).toEqual([])
     expect(typeof options.settings).toBe('string')
     expect(options.mcpServers).toBeUndefined()
-    expect(options.extraArgs?.['mcp-config']).toMatch(/\/run\/sess-1\/mcp\.json$/)
-    expect(String(options.settings)).toMatch(/\/run\/sess-1\/settings\.json$/)
+    expect(fwd(options.extraArgs?.['mcp-config'])).toMatch(/\/run\/sess-1\/mcp\.json$/)
+    expect(fwd(options.settings)).toMatch(/\/run\/sess-1\/settings\.json$/)
     expect(argvExposure(options).join(' ')).not.toMatch(/FAKE-SECRET|"env"|"headers"|mcpServers/)
   })
 
@@ -187,7 +189,7 @@ describe('a saved plugin option of an account plugin (slice 19c, decision 115)',
   it('travels in the 0600 settings run file and in no argument', () => {
     const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-plugin-')), 'run')
     const base = content({ names: [] })
-    const options = sessionSetupOptions({ ...base, readJson: (path) => files[path] ?? base.readJson(path), sessionId: 'sess-3', runFiles: createRunFiles({ root }) })
+    const options = sessionSetupOptions({ ...base, readJson: (path) => files[fwd(path)] ?? base.readJson(path), sessionId: 'sess-3', runFiles: createRunFiles({ root }) })
     expect(secretsInArgv(options, [OPTION_SECRET])).toEqual([])
     expect(argvExposure(options).join(' ')).not.toContain(OPTION_SECRET)
     expect(options.plugins?.some((p) => p.path === '/p/acct')).toBe(true)
@@ -197,7 +199,7 @@ describe('a saved plugin option of an account plugin (slice 19c, decision 115)',
 
   it('the inline form would have exposed it (the detector sees it)', () => {
     const base = content({ names: [] })
-    const raw = sessionSetupContent({ ...base, readJson: (path) => files[path] ?? base.readJson(path) })
+    const raw = sessionSetupContent({ ...base, readJson: (path) => files[fwd(path)] ?? base.readJson(path) })
     expect(secretsInArgv(raw, [OPTION_SECRET])).toContain(OPTION_SECRET)
   })
 })

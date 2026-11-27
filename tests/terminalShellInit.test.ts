@@ -37,12 +37,12 @@ describe('shell init files (T6)', () => {
   it('writeShellInit makes dirs 0700 and files 0600 and overwrites on a second call', () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'claunes-init-')), 'terminal', 'init')
     writeShellInit(dir)
-    for (const sub of ['', 'zsh', 'bash']) expect(statSync(join(dir, sub)).mode & 0o777).toBe(0o700)
-    for (const rel of Object.keys(files)) expect(statSync(join(dir, rel)).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') for (const sub of ['', 'zsh', 'bash']) expect(statSync(join(dir, sub)).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') for (const rel of Object.keys(files)) expect(statSync(join(dir, rel)).mode & 0o777).toBe(0o600)
     writeFileSync(join(dir, 'zsh/.zshrc'), 'tampered')
     writeShellInit(dir)
     expect(readFileSync(join(dir, 'zsh/.zshrc'), 'utf8')).toBe(files['zsh/.zshrc'])
-    expect(statSync(join(dir, 'zsh/.zshrc')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'zsh/.zshrc')).mode & 0o777).toBe(0o600) // Unix file modes do not exist on Windows
   })
 })
 

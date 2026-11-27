@@ -9,7 +9,8 @@ import { useScratch } from './updatesHelpers'
 const scratch = useScratch()
 const OPTS = { team: 'not set', skipGatekeeper: true, arch: 'arm64' }
 
-describe('verifyRelease', () => {
+// verifyRelease runs unzip/ditto/codesign/spctl/plutil (macOS only); the Windows updater is slice 118.
+describe.skipIf(process.platform === 'win32')('verifyRelease', () => {
   it('a good release gives ok with the unpacked app', async () => {
     const dir = scratch()
     writeFakeRelease(dir, '9.9.9')

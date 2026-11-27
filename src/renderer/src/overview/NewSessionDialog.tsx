@@ -3,7 +3,7 @@ import type { Account, AccountStatus, Profile, SessionSummary } from '../../../s
 import { accountOfProfile } from '../accounts/labels'
 import { sessionOption } from '../accounts/provider'
 import { api } from '../lib/api'
-import { isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
+import { isAbsoluteFolder, isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
 import { projectName } from './sessionTree'
 
@@ -62,7 +62,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   }, [context])
 
   const profile = live.find((p) => p.id === profileId && startableIds.includes(p.id))
-  const canPin = profile !== undefined && folder.startsWith('/')
+  const canPin = profile !== undefined && isAbsoluteFolder(folder)
   const ready = canPin && !busy
 
   async function submit(): Promise<void> {

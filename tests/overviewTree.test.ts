@@ -60,5 +60,8 @@ describe('statusBadge and projectName', () => {
   it('uses the folder name of a path', () => {
     expect(projectName('/Users/waldo/SourceCode/x/')).toBe('x')
     expect(projectName('/')).toBe('/')
+    expect(projectName('C:\\Work\\iFacto\\x\\', true)).toBe('x')
+    expect(projectName('C:\\', true)).toBe('C:')
+    expect(projectName('/Users/me/a\\b', false)).toBe('a\\b') // the Mac keeps a backslash as part of the name
   })
 })

@@ -6,6 +6,11 @@ import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
 
 const HOME = ['/h']
 const same = (p: string): string => p
+// The fake paths below are posix-style; on Windows `resolve` puts a drive and backslashes on them, so a fake realpath sees the posix form and answers with a resolved path (no-op elsewhere)
+const fake =
+  (fn: (p: string) => string) =>
+  (p: string): string =>
+    resolve(fn(p.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')))
 const tc = (home: string | undefined) => ({ CLAUNES_TEST_COPY: '1', CLAUNES_HOME: home })
 
 describe('homeRefusal (slice 40)', () => {
@@ -54,7 +59,7 @@ describe('homeRefusal (slice 40)', () => {
   })
 
   it('T9 a link into a real folder is refused', () => {
-    const real = (p: string): string => (p === '/tmp/link' ? '/h/.claude' : p)
+    const real = fake((p) => (p === '/tmp/link' ? '/h/.claude' : p))
     expect(homeRefusal(tc('/tmp/link'), HOME, real)).toBe('CLAUNES_HOME overlaps ~/.claude')
   })
 
@@ -63,30 +68,30 @@ describe('homeRefusal (slice 40)', () => {
   })
 
   it('T9a a missing leaf under a link is resolved through the link', () => {
-    const real = (p: string): string => {
+    const real = fake((p) => {
       if (p === '/x/link') return '/h/.claunes'
       if (p === '/x' || p === '/') return p
       throw new Error('ENOENT')
-    }
+    })
     expect(homeRefusal(tc('/x/link/new'), HOME, real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
   })
 
   it('T9b /tmp against /private/tmp compares equal', () => {
-    const real = (p: string): string => {
+    const real = fake((p) => {
       if (p === '/') return '/'
       if (p === '/tmp') return '/private/tmp'
       throw new Error('ENOENT')
-    }
+    })
     expect(homeRefusal(tc('/tmp/ref'), ['/tmp/ref/fake'], real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
   })
 
   it('T9c a home that is a link and a value that is its target', () => {
-    const real = (p: string): string => {
+    const real = fake((p) => {
       if (p === '/') return '/'
       if (p === '/sym') return '/real'
       if (p === '/real') return '/real'
       throw new Error('ENOENT')
-    }
+    })
     expect(homeRefusal(tc('/real/.claunes/x'), ['/sym'], real)).toBe('CLAUNES_HOME overlaps ~/.claunes')
   })
 

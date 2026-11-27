@@ -14,10 +14,11 @@ let protectedFile: string | undefined
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'claunes-history-'))
 })
-afterEach(() => {
+afterEach(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 50)) // let a stream that was cut short close its file first: Windows cannot delete an open file
   if (protectedFile) chmodSync(protectedFile, 0o644)
   protectedFile = undefined
-  rmSync(dir, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 let counter = 0
@@ -179,7 +180,7 @@ describe('loadSessionHistory (B1)', () => {
     expect(archiveFiles).not.toHaveBeenCalled()
   })
 
-  it('13: an unreadable transcript is a failed load that names the error', async () => {
+  it.skipIf(process.platform === 'win32')('13: an unreadable transcript is a failed load that names the error', async () => {
     const { configDir, transcript } = accountDir()
     chmodSync(transcript, 0o000)
     protectedFile = transcript

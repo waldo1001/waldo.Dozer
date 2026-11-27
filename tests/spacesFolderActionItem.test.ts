@@ -68,7 +68,7 @@ describe('FolderActionItem (slice 89)', () => {
   it('used only in SpacesSection', () => {
     const users = files(ROOT)
       .filter((f) => /\.tsx?$/.test(f) && readFileSync(f, 'utf8').includes('FolderActionItem'))
-      .map((f) => f.slice(ROOT.length + 1))
+      .map((f) => f.slice(ROOT.length + 1).replaceAll('\\', '/'))
       .sort()
     expect(users).toEqual(['spaces/FolderActionItem.tsx', 'spaces/SpacesSection.tsx'])
   })

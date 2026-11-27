@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { SETUP_CHECK_IDS, fillerInstructions, hasWord, maskSecrets, mayApproveMcp, parseSetupOnly, skillRootOf } from '../scripts/probe-copilot-setup'
 
@@ -41,19 +41,20 @@ describe('probe-copilot-setup: fillerInstructions', () => {
 })
 
 describe('probe-copilot-setup: skillRootOf', () => {
-  const roots = { skills: '/tmp/S/skills-root', project: '/tmp/S/work/C-6' }
+  const base = resolve('/tmp/S')
+  const roots = { skills: join(base, 'skills-root'), project: join(base, 'work', 'C-6') }
 
   it('says skills-root for a skill under the skills root', () => {
-    expect(skillRootOf('/tmp/S/skills-root/probe-skill/SKILL.md', roots)).toBe('skills-root')
+    expect(skillRootOf(join(base, 'skills-root', 'probe-skill', 'SKILL.md'), roots)).toBe('skills-root')
   })
 
   it('says project for a skill under the project folder', () => {
-    expect(skillRootOf('/tmp/S/work/C-6/.claude/skills/x/SKILL.md', roots)).toBe('project')
+    expect(skillRootOf(join(base, 'work', 'C-6', '.claude', 'skills', 'x', 'SKILL.md'), roots)).toBe('project')
   })
 
   it('says other for a folder that only starts with the same characters, and for no path', () => {
-    expect(skillRootOf('/tmp/S/skills-root-x/a', roots)).toBe('other')
-    expect(skillRootOf('/tmp/S/work/C-61/.claude/skills/x/SKILL.md', roots)).toBe('other')
+    expect(skillRootOf(join(base, 'skills-root-x', 'a'), roots)).toBe('other')
+    expect(skillRootOf(join(base, 'work', 'C-61', '.claude', 'skills', 'x', 'SKILL.md'), roots)).toBe('other')
     expect(skillRootOf('', roots)).toBe('other')
   })
 })
@@ -89,7 +90,8 @@ describe('probe-copilot --live-setup refuses a wrong command line before anythin
   beforeAll(() => {
     tmp = mkdtempSync(join(tmpdir(), 'claunes-copilot-setup-test-'))
     mkdirSync(join(process.cwd(), 'out', 'probe'), { recursive: true })
-    const built = spawnSync(join(process.cwd(), 'node_modules', '.bin', 'rolldown'), ['scripts/probe-copilot.ts', '--platform', 'node', '--format', 'cjs', '--file', bundle, '--no-codeSplitting'], { encoding: 'utf8' })
+    // The JS entry of rolldown, run by node: the .bin shim is a .cmd on Windows, which spawnSync cannot start without a shell.
+    const built = spawnSync(process.execPath, [join(process.cwd(), 'node_modules', 'rolldown', 'bin', 'cli.mjs'), 'scripts/probe-copilot.ts', '--platform', 'node', '--format', 'cjs', '--file', bundle, '--no-codeSplitting'], { encoding: 'utf8' })
     expect(built.status).toBe(0)
   }, 120_000)
   afterAll(() => {

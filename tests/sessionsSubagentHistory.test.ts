@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatEvent } from '../src/shared/contracts'
 import { reduceEvents } from '../src/renderer/src/chat/model'
@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => {
   if (protectedFile) chmodSync(protectedFile, 0o644)
   protectedFile = undefined
-  rmSync(dir, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
 
 let counter = 0
@@ -381,7 +381,7 @@ describe('loadSubagents: errors (R8)', () => {
     expect(load).toMatchObject({ events: [], failed: false, shortened: 0 })
   })
 
-  it('19: an unreadable transcript fails once, the others still load', async () => {
+  it.skipIf(process.platform === 'win32')('19: an unreadable transcript fails once, the others still load', async () => {
     const f = folder()
     protectedFile = agentFile(f, 'a1', [assistantText('s1', 'secret', side)], meta('t1'), 2_000)
     agentFile(f, 'a2', [assistantText('s2', 'readable', side)], meta('t1'), 1_000)
@@ -505,7 +505,7 @@ describe('loadSessionHistory with subagents', () => {
     expect(load.subagents).toBeUndefined()
   })
 
-  it('25: a failing subagent load leaves the main history loaded and unchanged', async () => {
+  it.skipIf(process.platform === 'win32')('25: a failing subagent load leaves the main history loaded and unchanged', async () => {
     const { projectDir } = transcripts()
     const lone = join(projectDir, ID, 'subagents', 'agent-a1.jsonl')
     chmodSync(lone, 0o000)
@@ -678,7 +678,7 @@ describe('probe-subagent-text refuses protected folders before any SDK call', ()
     spawnSync(process.execPath, [bundle, configDir, work], {
       // cwd in the temp folder: the probe looks for the `claude` binary under process.cwd(), so a regressed guard finds none and launches nothing.
       cwd: dir,
-      env: { ...process.env, HOME: home, ELECTRON_RUN_AS_NODE: '1' },
+      env: { ...process.env, HOME: home, USERPROFILE: home, ELECTRON_RUN_AS_NODE: '1' }, // USERPROFILE is os.homedir() on Windows
       encoding: 'utf8',
       timeout: 20_000
     })
@@ -688,9 +688,10 @@ describe('probe-subagent-text refuses protected folders before any SDK call', ()
     mkdirSync(join(home, '.claude'), { recursive: true })
     mkdirSync(join(dir, 'scratch'), { recursive: true })
     mkdirSync(join(process.cwd(), 'out', 'probe'), { recursive: true })
+    // The JS entry of rolldown, run by node: the .bin shim is a .cmd on Windows, which spawnSync cannot start without a shell.
     const built = spawnSync(
-      join(process.cwd(), 'node_modules', '.bin', 'rolldown'),
-      ['scripts/probe-subagent-text.ts', '--platform', 'node', '--format', 'esm', '--external', '@anthropic-ai/claude-agent-sdk', '--file', bundle],
+      process.execPath,
+      [join(process.cwd(), 'node_modules', 'rolldown', 'bin', 'cli.mjs'), 'scripts/probe-subagent-text.ts', '--platform', 'node', '--format', 'esm', '--external', '@anthropic-ai/claude-agent-sdk', '--file', bundle],
       {
         encoding: 'utf8'
       }
@@ -700,9 +701,10 @@ describe('probe-subagent-text refuses protected folders before any SDK call', ()
   afterEach(() => rmSync(bundle, { force: true }))
 
   it('31: the root, which contains the protected folders, is refused', () => {
-    const out = run('/', join(dir, 'scratch'))
+    const root = parse(dir).root // '/' on POSIX, the volume root on Windows
+    const out = run(root, join(dir, 'scratch'))
     expect(out.status).not.toBe(0)
-    expect(out.stderr).toContain('refusing /')
+    expect(out.stderr).toContain(`refusing ${root}`)
     expect(out.stdout).not.toContain('=== turn')
   })
 

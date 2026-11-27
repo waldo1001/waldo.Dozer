@@ -78,6 +78,8 @@ function parseArgs(argv) {
 }
 
 const npmBinary = () => process.env.AGENTS_BUMP_NPM || 'npm'
+// A test stand-in written in JavaScript runs through node: Windows cannot execute a .mjs file directly (EFTYPE). Any other binary is called as before.
+const viaNode = (bin, args) => (/\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args])
 
 const MAX_BUFFER = 64 * 1024 * 1024
 
@@ -85,7 +87,7 @@ const MAX_BUFFER = 64 * 1024 * 1024
  * (an unpublished version is a normal answer, not a crash). */
 function npmView(root, args) {
   try {
-    return execFileSync(npmBinary(), ['view', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER }).trim()
+    return execFileSync(...viaNode(npmBinary(), ['view', ...args]), { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER }).trim()
   } catch (error) {
     if (error.stderr) process.stderr.write(String(error.stderr))
     return ''
@@ -193,7 +195,7 @@ function bump(opts) {
   // Slice 113 (B6): the darwin-only platform packages are optionalDependencies, so they are installed with --save-optional, one call each.
   for (const args of installs) {
     try {
-      execFileSync(npmBinary(), ['install', '--save-exact', ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER })
+      execFileSync(...viaNode(npmBinary(), ['install', '--save-exact', ...args]), { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_BUFFER })
     } catch (error) {
       if (error.stderr) process.stderr.write(String(error.stderr))
       throw new Refusal(`npm install failed (exit ${error.status ?? 'unknown'})`)

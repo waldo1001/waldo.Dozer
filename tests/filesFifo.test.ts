@@ -14,6 +14,8 @@ import type { SessionSummary } from '../src/shared/contracts'
  * Everything is a temp dir with a fake home; the helpers are killed in a finally.
  */
 
+// Windows has no mkfifo, no /dev/zero and no `sh` helper: the FIFO and device tests are POSIX-only
+const itPosix = it.skipIf(process.platform === 'win32')
 const GUARD_MS = 2000
 const QUICK_MS = 1000
 let root: string
@@ -62,7 +64,7 @@ async function quickly<T>(run: () => Promise<T>): Promise<T> {
 }
 
 describe('F3: panel.environment reads through the gate', () => {
-  it('a FIFO at .git/HEAD gives no branch and does not block', async () => {
+  itPosix('a FIFO at .git/HEAD gives no branch and does not block', async () => {
     fifo(join(project, '.git', 'HEAD'))
     expect(await quickly(() => service().environment('s1'))).toMatchObject({ projectPath: project, branch: null })
     expect(GUARD_MS).toBeGreaterThan(QUICK_MS)
@@ -83,7 +85,7 @@ describe('F3: panel.environment reads through the gate', () => {
     })
     expect((await svc.environment('s1')).branch).toBeNull()
   })
-  it('a .git file pointing at a directory whose HEAD is a FIFO gives no branch and does not block', async () => {
+  itPosix('a .git file pointing at a directory whose HEAD is a FIFO gives no branch and does not block', async () => {
     const dir = join(root, 'proj-gitdir')
     const gitdir = join(root, 'elsewhere-git')
     mkdirSync(dir, { recursive: true })
@@ -121,7 +123,7 @@ describe('F3: panel.environment reads through the gate', () => {
     })
     expect((await svc.environment('s1')).branch).toBe('feat/wt')
   })
-  it('a .git/HEAD link to /dev/zero gives no branch and reads at most a few KB', async () => {
+  itPosix('a .git/HEAD link to /dev/zero gives no branch and reads at most a few KB', async () => {
     const dir = join(root, 'proj-zero')
     mkdirSync(join(dir, '.git'), { recursive: true })
     symlinkSync('/dev/zero', join(dir, '.git', 'HEAD'))
@@ -140,13 +142,13 @@ describe('F3: panel.environment reads through the gate', () => {
 })
 
 describe('F4: a FIFO in the project does not block the preview', () => {
-  it('read answers "missing" at once, and open and reveal refuse it', async () => {
+  itPosix('read answers "missing" at once, and open and reveal refuse it', async () => {
     fifo(join(project, 'pipe'))
     const svc = service()
     expect(await quickly(() => svc.read('s1', join(project, 'pipe')))).toMatchObject({ kind: 'none', reason: 'missing' })
     await expect(quickly(() => svc.open('s1', join(project, 'pipe')))).rejects.toThrow()
   })
-  it('the decision comes from the opened descriptor, not from an earlier stat of the path', async () => {
+  itPosix('the decision comes from the opened descriptor, not from an earlier stat of the path', async () => {
     const decoy = join(project, 'decoy.txt')
     writeFileSync(decoy, 'decoy\n')
     const pipe = join(project, 'pipe')
@@ -185,7 +187,7 @@ describe('F4: a FIFO in the project does not block the preview', () => {
     expect(preview).toMatchObject({ kind: 'none', reason: 'missing' })
     expect(JSON.stringify(preview)).not.toContain('LEAKED')
   })
-  it('the tree lists a FIFO without reading it', async () => {
+  itPosix('the tree lists a FIFO without reading it', async () => {
     const listing = await quickly(() => service().list('s1', project))
     expect(listing.entries.find((e) => e.name === 'pipe')).toMatchObject({ kind: 'file', locked: false })
   })

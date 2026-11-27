@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFilesService, type FilesService } from '../src/main/files/service'
 import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
@@ -109,7 +110,7 @@ describe('decision 136 and links still win below a grant root', () => {
 describe('file:// links and the environment', () => {
   it('a file:// link target grants its file, spaces decoded', async () => {
     const target = join(home, 'sp ace', 'r.md')
-    const svc = service(`[r](file://${encodeURI(target)})`)
+    const svc = service(`[r](${process.platform === 'win32' ? pathToFileURL(target).href : `file://${encodeURI(target)}`})`)
     expect(await svc.read('s1', target)).toMatchObject({ kind: 'text' })
   })
   it('environment carries the home folder', async () => {

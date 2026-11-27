@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 const root = resolve(__dirname, '..')
 const ciYml = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
 const ciX64Yml = readFileSync(resolve(root, '.github/workflows/ci-x64.yml'), 'utf8')
+const winYml = readFileSync(resolve(root, '.github/workflows/ci-windows.yml'), 'utf8')
 // Slice 86b (P13): the build steps moved into the composite action, so the string checks read both files.
 const action = readFileSync(resolve(root, '.github/actions/ci-checks/action.yml'), 'utf8')
 const bump = readFileSync(resolve(root, '.github/workflows/agents-bump.yml'), 'utf8')
@@ -59,7 +60,7 @@ describe('ci.yml', () => {
     expect(code(release)).not.toContain('macos-15')
   })
 
-  it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1400)', () => {
+  it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1404)', () => {
     // One action serves both arches: the package and the target triple come from the arch input.
     expect(action).toContain('codex-darwin-$ARCH/vendor/$TRIPLE/bin/codex')
     // The release script serves both arches (it signs the x64 app on the arm64 Mac): the path is built from the arch table.
@@ -68,7 +69,7 @@ describe('ci.yml', () => {
     for (const text of [ci, ciX64, releaseScript]) expect(text).toContain('CODEX_HOME=$(mktemp -d)')
   })
 
-  it('checks the bundled Copilot runtime over the protocol and its licence, here, in ci-x64 and in the release script (slice 69, decision 1400)', () => {
+  it('checks the bundled Copilot runtime over the protocol and its licence, here, in ci-x64 and in the release script (slice 69, decision 1404)', () => {
     expect(action).toContain('copilot-sdk-darwin-$ARCH/prebuilds/darwin-$ARCH/copilot-runtime')
     expect(releaseScript).toContain('@github/$COPILOT_PKG/prebuilds/$COPILOT_DIR/copilot-runtime')
     for (const s of ['copilot-sdk-darwin-arm64 COPILOT_DIR=darwin-arm64', 'copilot-sdk-darwin-x64 COPILOT_DIR=darwin-x64']) expect(releaseScript).toContain(s)
@@ -98,14 +99,24 @@ describe('ci.yml', () => {
   })
 })
 
-describe('the windows job (slice 113, P7, P9)', () => {
-  const job = ciYml.slice(ciYml.indexOf('\n  windows:'))
+describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
+  it('is its own workflow, so the CI run that release and dev-loop wait on never contains a Windows job', () => {
+    expect(ciYml).not.toContain('\n  windows:')
+    expect(code(ciYml)).not.toContain('Windows')
+    expect(winYml).toContain('name: CI Windows')
+    expect(winYml).not.toMatch(/^name: CI$/m)
+  })
 
-  it('is report only, on a pinned GitHub-hosted image, and runs the Windows script', () => {
-    expect(ciYml).toContain('\n  windows:')
-    expect(job).toContain('runs-on: windows-2025')
-    expect(job).toContain('continue-on-error: true')
-    expect(job).toContain('run: node scripts/ci-windows.mjs')
+  it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1404), and runs the Windows script', () => {
+    expect(winYml).toContain('runs-on: [self-hosted, Windows, X64]')
+    expect(winYml).toContain('continue-on-error: true')
+    expect(winYml).toContain('run: node scripts/ci-windows.mjs')
+  })
+
+  it('cancels superseded runs, so runs queued while the runner is offline do not pile up, and has read-only permissions', () => {
+    expect(winYml).toMatch(/concurrency:\s*\n\s+group: ci-windows-\$\{\{ github\.ref \}\}\s*\n\s+cancel-in-progress: true/)
+    expect(winYml).toMatch(/permissions:\s*\n\s+contents: read/)
+    expect(winYml).not.toContain('secrets.')
   })
 
   it('leaves the Mac build job on the self-hosted runner', () => {
@@ -115,7 +126,7 @@ describe('the windows job (slice 113, P7, P9)', () => {
 
 describe('workflow and script hygiene', () => {
   it('pins every action to a commit SHA with the version in a comment', () => {
-    for (const [name, text] of [['ci.yml', ciYml], ['ci-x64.yml', ciX64], ['release.yml', release], ['agents-bump.yml', bump], ['ci-checks/action.yml', action]] as const) {
+    for (const [name, text] of [['ci.yml', ciYml], ['ci-x64.yml', ciX64], ['ci-windows.yml', winYml], ['release.yml', release], ['agents-bump.yml', bump], ['ci-checks/action.yml', action]] as const) {
       const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l))
       // The composite action runs only shell steps, so it may have no `uses:` at all; if it ever gets one, it is pinned too.
       if (!name.includes('action')) expect(uses.length, name).toBeGreaterThan(0)

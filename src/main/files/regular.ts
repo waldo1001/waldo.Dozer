@@ -20,6 +20,14 @@ export interface OpenedFile {
 /** The open file when `path` is a regular file; `null` for a missing path, a folder, a link, a FIFO, a device (all closed again). Other errors throw. */
 export function openRegular(fs: typeof NodeFs, path: string): OpenedFile | null {
   const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
+  // Windows has no O_NOFOLLOW: a link at the last component is refused up front instead (lstat sees symlinks and junctions).
+  if (fs.constants.O_NOFOLLOW === undefined) {
+    try {
+      if (fs.lstatSync(path).isSymbolicLink()) return null
+    } catch {
+      // missing or unreadable: the open below answers
+    }
+  }
   let fd: number
   try {
     fd = fs.openSync(path, flags)

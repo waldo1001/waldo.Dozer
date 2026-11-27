@@ -1,4 +1,5 @@
 import type { Profile, SessionStatus, SessionSummary } from '../../../shared/contracts'
+import { isWindowsHost } from '../lib/hostPlatform'
 
 export interface TreeProject {
   path: string
@@ -34,8 +35,8 @@ export function statusTitle(s: Pick<SessionSummary, 'status' | 'unread' | 'runni
   return `${s.status}${s.unread ? ' (unread)' : ''}${runningTasksSuffix(s)}`
 }
 
-export function projectName(path: string): string {
-  const parts = path.split('/').filter((part) => part.length > 0)
+export function projectName(path: string, windows: boolean = isWindowsHost()): string {
+  const parts = path.split(windows ? /[\\/]/ : '/').filter((part) => part.length > 0)
   return parts.length === 0 ? path : parts[parts.length - 1]!
 }
 

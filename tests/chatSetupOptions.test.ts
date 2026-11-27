@@ -103,7 +103,7 @@ describe("sessionSetupOptions: purpose 'chat' (decision 80)", () => {
     expect(typeof mcpPath).toBe('string')
     expect((JSON.parse(readFileSync(mcpPath as string, 'utf8')) as { mcpServers: Record<string, unknown> }).mcpServers).toHaveProperty('acct-server')
     expect(JSON.parse(readFileSync(options.settings as string, 'utf8'))).toMatchObject({ disableAllHooks: true })
-    expect(statSync(mcpPath as string).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(mcpPath as string).mode & 0o777).toBe(0o600) // Unix file modes do not exist on Windows
     expect(options.mcpServers).toBeUndefined()
     expect(options.pluginDelivery).toBe('initialize')
     expect(secretsInArgv(options, [SECRET])).toEqual([])

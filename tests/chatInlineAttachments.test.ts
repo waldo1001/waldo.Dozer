@@ -30,7 +30,7 @@ describe('buildUserMessage with inlineOnly (B7)', () => {
 
   it('without the option the same zip still goes by path', async () => {
     const built = await buildUserMessage('s1', 'look at this', [{ path: zip, name: 'archive.zip', kind: 'other' }])
-    expect(JSON.stringify(built.message)).toContain(`Attached file: ${zip}`)
+    expect(JSON.stringify(built.message)).toContain(`Attached file: ${JSON.stringify(zip).slice(1, -1)}`) // JSON escapes the backslashes of a Windows path
     expect(built.skipped).toEqual([])
   })
 

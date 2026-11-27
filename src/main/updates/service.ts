@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { UpdateStatus } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { GH_DOWNLOAD_MS, GH_LOOKUP_MS, type GhResult } from './gh'
@@ -216,7 +216,7 @@ export class UpdateService {
 
   /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decision 87). */
   private removeDownload(dir: string): void {
-    const name = dir.split('/').pop() ?? ''
+    const name = basename(dir)
     if (DOWNLOAD_DIR.test(name) && dir === join(this.updatesDir, name)) rmSync(dir, { recursive: true, force: true })
   }
 

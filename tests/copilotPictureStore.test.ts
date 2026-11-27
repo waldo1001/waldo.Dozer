@@ -28,8 +28,11 @@ describe('storeCopilotPicture', () => {
     const path = storeCopilotPicture(root, dir, ID, 'png', PNG)
     expect(path).toBe(join(dir, `${ID}.png`))
     expect(readFileSync(path).equals(PNG)).toBe(true)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') {
+      // Node reports 0o666 / 0o777 on Windows; the private home is slice 114
+      expect(statSync(path).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
     expect(readdirSync(dir)).toEqual([`${ID}.png`])
   })
 
@@ -62,7 +65,8 @@ describe('storeCopilotPicture', () => {
     expect(() => storeCopilotPicture(root, dir, ID, 'png', PNG)).toThrow()
   })
 
-  it('a write error throws and leaves no final file', () => {
+  // chmod 0500 makes no folder read-only for writes on Windows
+  it.skipIf(process.platform === 'win32')('a write error throws and leaves no final file', () => {
     const dir = join(root, 'sess-5')
     mkdirSync(dir, { mode: 0o700 })
     chmodSync(dir, 0o500)

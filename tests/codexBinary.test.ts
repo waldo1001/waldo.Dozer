@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PINNED_CODEX_VERSION, codexBinaryPackage, resolveCodexBinary } from '../src/main/codex/binary'
 
 const root = resolve(__dirname, '..')
 
 describe('codexBinaryPackage', () => {
-  it('names the package of the Mac arch (decision 1400)', () => {
+  it('names the package of the Mac arch (decision 1404)', () => {
     expect(codexBinaryPackage('darwin', 'arm64')).toBe('@openai/codex-darwin-arm64')
     expect(codexBinaryPackage('darwin', 'x64')).toBe('@openai/codex-darwin-x64')
   })
@@ -33,12 +33,15 @@ describe('resolveCodexBinary', () => {
       return `/A.app/Contents/Resources/app.asar/node_modules/@openai/codex-darwin-${arch}/package.json`
     }, 'darwin', arch)
     expect(asked).toEqual([`@openai/codex-darwin-${arch}/package.json`])
-    expect(path).toBe(`/A.app/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-${arch}/vendor/${target}/bin/codex`)
+    // join: the resolver builds the path with the platform's separator.
+    expect(path).toBe(
+      join('/A.app/Contents/Resources/app.asar.unpacked', 'node_modules', '@openai', `codex-darwin-${arch}`, 'vendor', target, 'bin', 'codex')
+    )
   })
 })
 
 describe('the pinned packages', () => {
-  it('are the exact npm aliases of the spec, optional so npm ci installs the own arch only (decision 1400)', () => {
+  it('are the exact npm aliases of the spec, optional so npm ci installs the own arch only (decision 1404)', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
     for (const arch of ['arm64', 'x64']) {
       expect(pkg.optionalDependencies[`@openai/codex-darwin-${arch}`]).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-${arch}`)
@@ -46,7 +49,8 @@ describe('the pinned packages', () => {
     }
   })
 
-  it('match the version recorded in the installed package of this Mac', () => {
+  // The darwin-only optional package is not installed on Windows or Linux.
+  it.skipIf(process.platform !== 'darwin')('match the version recorded in the installed package of this Mac', () => {
     const target = process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
     const file = resolve(root, `node_modules/${codexBinaryPackage(process.platform, process.arch)}/vendor/${target}/codex-package.json`)
     expect(existsSync(file)).toBe(true)

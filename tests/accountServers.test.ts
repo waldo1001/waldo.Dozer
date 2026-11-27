@@ -44,16 +44,16 @@ describe('add: where and how it is written', () => {
     } finally {
       process.umask(previous)
     }
-    expect(mode(file)).toBe(0o600)
-    expect(mode(join(root, 'accounts', 'a1'))).toBe(0o700)
+    if (process.platform !== 'win32') expect(mode(file)).toBe(0o600) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(mode(join(root, 'accounts', 'a1'))).toBe(0o700) // Unix file modes do not exist on Windows
   })
 
   it('re-tightens a folder and a file that were looser before', () => {
     mkdirSync(join(root, 'accounts', 'a1'), { recursive: true, mode: 0o755 })
     writeFileSync(file, '{}', { mode: 0o644 })
     addAccountServer(file, stdio())
-    expect(mode(file)).toBe(0o600)
-    expect(mode(join(root, 'accounts', 'a1'))).toBe(0o700)
+    if (process.platform !== 'win32') expect(mode(file)).toBe(0o600) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(mode(join(root, 'accounts', 'a1'))).toBe(0o700) // Unix file modes do not exist on Windows
   })
 
   it('stores an object of name to config and nothing else', () => {
@@ -166,7 +166,7 @@ describe('remove', () => {
     expect(list.map((s) => s.name)).toEqual(['remote'])
     expect(readFileSync(file, 'utf8')).not.toContain(SECRET)
     expect(readdirSync(join(root, 'accounts', 'a1'))).toEqual(['mcp-servers.json'])
-    expect(mode(file)).toBe(0o600)
+    if (process.platform !== 'win32') expect(mode(file)).toBe(0o600) // Unix file modes do not exist on Windows
   })
 
   it('refuses a name the account does not have', () => {

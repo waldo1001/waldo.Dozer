@@ -1,7 +1,7 @@
 import type * as NodeFs from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { imageMediaType, isPdfBytes, looksLikeText } from '../../shared/attachmentKinds'
-import { mentionedPaths, resolvePathRef } from '../../shared/chatPaths'
+import { mentionedPaths, resolvePathRef as resolvePosixPathRef, type PathRef } from '../../shared/chatPaths'
 import type { ChatEvent, FileEntry, FileListing, FilePreview, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
 import { classifyPath, isInside, isOpenable, isRefused, type BoundaryContext } from './boundary'
 import { readBranch } from './git'
@@ -13,6 +13,16 @@ import { createFileWatchers, type WatchHandle } from './watcher'
  * so it works on empty and restored sessions. The renderer is untrusted: every path is resolved here, checked on its real path against the
  * project, the session's chat paths and the refused locations, and nothing else is read. File content is never logged.
  */
+
+/** The shared `resolvePathRef` walks '/' segments; on Windows the same three rules (rooted, `~/`, relative to the project) go through node path. POSIX is unchanged. */
+function resolvePathRef(ref: PathRef, projectPath: string, home: string): string {
+  if (process.platform !== 'win32') return resolvePosixPathRef(ref, projectPath, home)
+  // a `file:///C:/x` target decodes to `/C:/x`: the leading slash is the URL's, not a rooted path
+  const path = /^\/[A-Za-z]:[\\/]/.test(ref.path) ? ref.path.slice(1) : ref.path
+  if (isAbsolute(path)) return resolve(path)
+  if (path.startsWith('~/') || path.startsWith('~\\')) return resolve(home, path.slice(2))
+  return resolve(projectPath, path)
+}
 
 export interface FilesShell {
   /** `shell.openPath`: resolves to '' or an error message. */
@@ -84,6 +94,11 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     try {
       return fs.realpathSync.native(path)
     } catch {
+      if (process.platform === 'win32') {
+        const parent = dirname(path)
+        if (parent === path || path === '') return path
+        return join(realpathLoose(parent), basename(path))
+      }
       if (path === '/' || path === '') return path
       const cut = path.lastIndexOf('/')
       const parent = cut <= 0 ? '/' : path.slice(0, cut)

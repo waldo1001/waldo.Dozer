@@ -1,6 +1,6 @@
 import { lstatSync, mkdirSync, realpathSync, renameSync, rmdirSync } from 'node:fs'
 import { lstat } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { SessionSummary, Space, SpaceDeleteState } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { resolveDeep } from '../platform/homeGuard'
@@ -25,7 +25,7 @@ export interface DeleteSpaceDeps {
   now?: () => Date
 }
 
-const insideOf = (child: string, parent: string): boolean => child === parent || child.startsWith(parent.endsWith('/') ? parent : `${parent}/`)
+const insideOf = (child: string, parent: string): boolean => child === parent || child.startsWith(parent.endsWith(sep) ? parent : `${parent}${sep}`)
 
 async function exists(path: string): Promise<boolean> {
   try {

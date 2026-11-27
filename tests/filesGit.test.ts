@@ -1,7 +1,12 @@
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readBranch } from '../src/main/files/git'
 
-const fsOf = (files: Record<string, string>) => ({ readFile: (path: string): string | undefined => files[path] })
+// keys are posix-style; readBranch asks with `resolve`d paths (a drive and backslashes on Windows), so the keys are resolved the same way
+const fsOf = (files: Record<string, string>) => {
+  const resolved = new Map(Object.entries(files).map(([key, text]) => [resolve(key), text]))
+  return { readFile: (path: string): string | undefined => resolved.get(path) }
+}
 
 describe('readBranch', () => {
   it('ref: refs/heads/x gives x', () => {

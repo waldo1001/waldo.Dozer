@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, sy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { rmGitTree } from './fakes/rmGitTree'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined }, BrowserWindow: { getAllWindows: () => [] } }))
 vi.mock('../src/main/spaces/instance', () => ({ spacesService: () => ({ list: () => [] }) }))
@@ -18,7 +19,7 @@ function temp(): string {
   return d
 }
 afterAll(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+  for (const d of dirs) rmGitTree(d)
 })
 
 const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid']

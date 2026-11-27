@@ -2,6 +2,8 @@
  * Slice 17b (decisions 134-136): where a path may be read from. Pure over real paths (after `fs.realpathSync.native`), so a link cannot lead out;
  * the file system enters only through the injected `idOf`. `refused` outranks everything: the token rule beats reach.
  */
+import * as nodePath from 'node:path'
+
 export type PathClass = 'project' | 'granted' | 'refused' | 'outside'
 
 export interface BoundaryContext {
@@ -20,10 +22,23 @@ export interface BoundaryContext {
   refusedIds?: ReadonlySet<string>
   /** `dev:ino` of a path, `null` when it does not exist. A throw (any other error) means the identity cannot be told: the path is refused. */
   idOf?: (path: string) => string | null
+  /** Which platform's path rules apply (default: this one). Only tests pass it, so the Windows rules run on the Mac. */
+  platform?: NodeJS.Platform
+}
+
+/** Windows: the separators are '\' and '/', and the volume ignores case; the guards below walk '/' segments, so a Windows path is first made one (no-op elsewhere, where '\' is a legal file name character). */
+function slashed(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? path.replaceAll('\\', '/') : path
 }
 
 /** `child` is `parent` or below it, by whole path segments. */
-export function isInside(child: string, parent: string): boolean {
+export function isInside(child: string, parent: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform === 'win32') {
+    const c = foldKey(slashed(child, platform))
+    const p = foldKey(slashed(parent, platform))
+    if (p.endsWith('/')) return c.startsWith(p)
+    return c === p || c.startsWith(p + '/')
+  }
   if (parent === '/') return child.startsWith('/')
   return child === parent || child.startsWith(parent + '/')
 }
@@ -41,14 +56,25 @@ const REFUSED_PREFIXES: readonly string[] = ['/.vol', '/system/volumes/data']
 
 const CREDENTIALS_NAME = '.credentials.json'
 
-function lastSegment(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
+function lastSegment(path: string, platform: NodeJS.Platform): string {
+  const flat = slashed(path, platform)
+  return flat.slice(flat.lastIndexOf('/') + 1)
 }
 
-/** `path` and each of its ancestors, deepest first, down to `/`. */
-function selfAndAncestors(path: string, selfOnly: boolean): string[] {
+/** `path` and each of its ancestors, deepest first, down to `/` (Windows: down to the drive root, `C:\`). */
+function selfAndAncestors(path: string, selfOnly: boolean, platform: NodeJS.Platform): string[] {
   const out = [path]
   if (selfOnly) return out
+  if (platform === 'win32') {
+    let current = path
+    for (;;) {
+      const parent = nodePath.win32.dirname(current)
+      if (parent === current) break
+      out.push(parent)
+      current = parent
+    }
+    return out
+  }
   let current = path
   while (current.length > 1) {
     const cut = current.lastIndexOf('/')
@@ -63,13 +89,14 @@ function selfAndAncestors(path: string, selfOnly: boolean): string[] {
  * Pure over `ctx`: the file system enters only through `ctx.idOf`.
  */
 export function isRefused(realPath: string, ctx: BoundaryContext, selfOnly = false): boolean {
-  const key = foldKey(realPath)
-  if (lastSegment(key) === CREDENTIALS_NAME) return true
-  if (REFUSED_PREFIXES.some((prefix) => isInside(key, prefix))) return true
-  if (ctx.refusedRoots.some((root) => isInside(key, foldKey(root)))) return true
+  const platform = ctx.platform ?? process.platform
+  const key = slashed(foldKey(realPath), platform)
+  if (lastSegment(key, platform) === CREDENTIALS_NAME) return true
+  if (REFUSED_PREFIXES.some((prefix) => isInside(key, prefix, platform))) return true
+  if (ctx.refusedRoots.some((root) => isInside(key, foldKey(root), platform))) return true
   const { idOf, refusedIds } = ctx
   if (idOf && refusedIds && refusedIds.size > 0) {
-    for (const candidate of selfAndAncestors(realPath, selfOnly)) {
+    for (const candidate of selfAndAncestors(realPath, selfOnly, platform)) {
       try {
         const id = idOf(candidate)
         if (id !== null && refusedIds.has(id)) return true
@@ -83,9 +110,10 @@ export function isRefused(realPath: string, ctx: BoundaryContext, selfOnly = fal
 
 export function classifyPath(realPath: string, context: BoundaryContext): PathClass {
   if (isRefused(realPath, context)) return 'refused'
-  if (isInside(realPath, context.projectReal)) return 'project'
+  const platform = context.platform ?? process.platform
+  if (isInside(realPath, context.projectReal, platform)) return 'project'
   if (context.grants.has(realPath)) return 'granted'
-  if (context.grantRoots?.some((root) => isInside(realPath, root))) return 'granted'
+  if (context.grantRoots?.some((root) => isInside(realPath, root, platform))) return 'granted'
   return 'outside'
 }
 

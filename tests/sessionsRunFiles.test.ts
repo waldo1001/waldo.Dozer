@@ -32,9 +32,9 @@ describe('a session start', () => {
     expect(o.mcpServers).toBeUndefined()
     expect(h.runFile(s.id, 'settings.json')).toEqual({ env: { SOME_TOKEN: SECRETS[2], CLAUDE_CODE_ENABLE_TELEMETRY: '0' } })
     expect(h.runFile(s.id, 'mcp.json')).toEqual({ mcpServers: { atlassian: h.mcp['atlassian'], remote: h.mcp['remote'] } })
-    expect(statSync(join(h.runRoot, s.id)).mode & 0o777).toBe(0o700)
-    expect(statSync(join(h.runRoot, s.id, 'settings.json')).mode & 0o777).toBe(0o600)
-    expect(statSync(join(h.runRoot, s.id, 'mcp.json')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(join(h.runRoot, s.id)).mode & 0o777).toBe(0o700) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(statSync(join(h.runRoot, s.id, 'settings.json')).mode & 0o777).toBe(0o600) // Unix file modes do not exist on Windows
+    if (process.platform !== 'win32') expect(statSync(join(h.runRoot, s.id, 'mcp.json')).mode & 0o777).toBe(0o600) // Unix file modes do not exist on Windows
   })
 
   it('the bare resume of a session whose profile is gone keeps the telemetry override off the command line too', async () => {

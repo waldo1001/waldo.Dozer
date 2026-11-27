@@ -152,7 +152,7 @@ Asked of waldo, 2026-11-20, released as decisions 1100-1112:
 
 - P1 (decision 1100) Approach: keep the clipboard's plain text exactly and add each link's URL after finding its text, in order; a link whose text
   is not found is skipped. Not rebuilding from HTML, not full HTML to Markdown.
-- P2 (decision 1400) Format: Markdown `[text](url)`.
+- P2 (decision 1101) Format: Markdown `[text](url)`.
 - P3 (decision 1102) Outlook Safe Links: unwrapped to the `url=` parameter.
 - P4 (decision 1103) Plain paste: Cmd+Shift+V in the composer pastes the plain text.
 - P5 (decision 1104) A link whose text already shows the address, or whose URL already follows within 3 characters: left as it is.

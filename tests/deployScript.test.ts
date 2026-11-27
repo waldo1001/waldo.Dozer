@@ -72,7 +72,8 @@ async function sleeperFrom(path: string): Promise<ChildProcess> {
   return c
 }
 
-describe('scripts/deploy.sh', () => {
+// These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows. Windows install is slice 118.
+describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
   it('1: a corrupted .sha256 stops with a SHA-256 message and installs nothing', () => {
     const s = setup()
     writeFileSync(s.sha, `${'0'.repeat(64)}  waldo.Claunes.Agents-1.2.3.zip\n`)

@@ -10,6 +10,7 @@ import type {
   UsageLimit,
   WaitingKind
 } from '../../shared/contracts'
+import { sep } from 'node:path'
 import type { ClaunesDb } from './database'
 import { getDb } from './singleton'
 
@@ -204,13 +205,13 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       return (db.prepare(sql).all(...params) as SessionRow[]).map(toSummary)
     },
 
-    /** Slice 90 (B2.7): the sessions in `path` or inside it (never `<path>-other`), not trashed. */
+    /** Slice 90 (B2.7): the sessions (a '/' or the platform separator follows the folder; the same on POSIX) in `path` or inside it (never `<path>-other`), not trashed. */
     inFolder(path: string): SessionSummary[] {
       const rows = db
         .prepare(
-          `SELECT ${SESSION_COLUMNS} FROM sessions WHERE trashed_at IS NULL AND (project_path = @path OR substr(project_path, 1, length(@path) + 1) = @path || '/') ORDER BY started_at DESC, id`
+          `SELECT ${SESSION_COLUMNS} FROM sessions WHERE trashed_at IS NULL AND (project_path = @path OR substr(project_path, 1, length(@path) + 1) = @path || '/' OR substr(project_path, 1, length(@path) + 1) = @path || @sep) ORDER BY started_at DESC, id`
         )
-        .all({ path }) as SessionRow[]
+        .all({ path, sep }) as SessionRow[]
       return rows.map(toSummary)
     },
 
@@ -322,7 +323,7 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
     },
     /** Slice 90 (B2.4): flags the folder and every project row inside it (never `<path>-other`). */
     setRemovedInside(path: string, at: IsoDate | null): void {
-      db.prepare("UPDATE projects SET removed_at = @at WHERE path = @path OR substr(path, 1, length(@path) + 1) = @path || '/'").run({ path, at })
+      db.prepare("UPDATE projects SET removed_at = @at WHERE path = @path OR substr(path, 1, length(@path) + 1) = @path || '/' OR substr(path, 1, length(@path) + 1) = @path || @sep").run({ path, at, sep })
     },
     /** Decision 88: pins (`profileId`) or clears (`null`) the default profile of a space. A folder with no row yet gets one that is not a recent project. */
     setDefaultProfile(path: string, profileId: string | null): void {

@@ -127,10 +127,11 @@ describe('projects.removedAt', () => {
 
   it('setRemovedInside flags the folder and what lies inside it, not a sibling with the same prefix', () => {
     const projects = makeProjectsRepo(cdb)
-    for (const p of ['/w/a', '/w/a/sub', '/w/a-other']) projects.touch(p, '2026-11-10T10:00:00.000Z')
-    projects.setRemovedInside('/w/a', '2026-11-11T10:00:00.000Z')
+    const [a, sub, other] = [join('/w', 'a'), join('/w', 'a', 'sub'), join('/w', 'a-other')] as [string, string, string] // native separators
+    for (const p of [a, sub, other]) projects.touch(p, '2026-11-10T10:00:00.000Z')
+    projects.setRemovedInside(a, '2026-11-11T10:00:00.000Z')
     const removed = Object.fromEntries(projects.list().map((r) => [r.path, r.removedAt]))
-    expect(removed).toEqual({ '/w/a': '2026-11-11T10:00:00.000Z', '/w/a/sub': '2026-11-11T10:00:00.000Z', '/w/a-other': null })
+    expect(removed).toEqual({ [a]: '2026-11-11T10:00:00.000Z', [sub]: '2026-11-11T10:00:00.000Z', [other]: null })
   })
 })
 
