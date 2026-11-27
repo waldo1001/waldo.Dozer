@@ -35,7 +35,7 @@ export function statusTitle(s: Pick<SessionSummary, 'status' | 'unread' | 'runni
 }
 
 export function projectName(path: string): string {
-  const parts = path.split('/').filter((part) => part.length > 0)
+  const parts = path.split(/[\\/]/).filter((part) => part.length > 0)
   return parts.length === 0 ? path : parts[parts.length - 1]!
 }
 

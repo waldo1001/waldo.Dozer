@@ -3,6 +3,11 @@
  * The component only wires them to its state.
  */
 
+/** An absolute folder as the main process accepts it: POSIX `/…`, a Windows drive (`C:\` or `C:/`), or a UNC share (`\\server\share`). */
+export function isAbsoluteFolder(path: string): boolean {
+  return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
+}
+
 export type PinAction = { kind: 'set'; profileId: string } | { kind: 'clear' } | { kind: 'none' }
 
 /** The pin of a folder from the dialog's map (the path is trimmed first): null for '' or an unknown path. */

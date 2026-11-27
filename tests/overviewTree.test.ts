@@ -60,5 +60,7 @@ describe('statusBadge and projectName', () => {
   it('uses the folder name of a path', () => {
     expect(projectName('/Users/waldo/SourceCode/x/')).toBe('x')
     expect(projectName('/')).toBe('/')
+    expect(projectName('C:\\Work\\iFacto\\x\\')).toBe('x')
+    expect(projectName('C:\\')).toBe('C:')
   })
 })
