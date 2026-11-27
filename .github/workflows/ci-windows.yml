@@ -1,0 +1,34 @@
+name: CI Windows
+
+# Slice 113 (P7, P9): report only. No secrets, no artifact upload (decision 494).
+# Decision 1384: its own workflow, never a job in ci.yml. claunes-release and dev-loop wait on the CI run with
+# `gh run watch`; a Windows job queued while its runner is offline would hold that run open for up to 24 hours. Mac builds
+# and releases never wait on Windows.
+# Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner). The repo is
+# private, so only collaborators' pull requests reach it; do not point this at a public fork.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: [self-hosted, Windows, X64]
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Windows checks
+        run: node scripts/ci-windows.mjs

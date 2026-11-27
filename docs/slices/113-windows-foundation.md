@@ -3,7 +3,7 @@ slice: 113
 title: Windows foundation: install, build, tests and the Claude binary
 parts: 113
 owns.113: .gitattributes, scripts/run-tests.mjs, scripts/postinstall.mjs, scripts/install-windows.mjs, scripts/ci-windows.mjs, scripts/lib/windowsKnownFailures.mjs, scripts/lib/windowsKnownFailures.d.mts, tests/windows-known-failures.txt, tests/windowsKnownFailures.test.ts, tests/npmScripts.test.ts, docs/WINDOWS-ROADMAP.md
-edits.113: package.json, package-lock.json, vitest.config.mts, src/main/platform/bundledBinary.ts, src/main/codex/binary.ts, src/main/copilot/runtime.ts, tests/bundledBinary.test.ts, tests/codexBinary.test.ts, tests/copilotRuntime.test.ts, scripts/bump-agents.mjs, tests/bumpAgentsScript.test.ts, tests/fakes/fakeNpm.mjs, .github/workflows/ci.yml, tests/ciWorkflow.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
+edits.113: package.json, package-lock.json, vitest.config.mts, src/main/platform/bundledBinary.ts, src/main/codex/binary.ts, src/main/copilot/runtime.ts, tests/bundledBinary.test.ts, tests/codexBinary.test.ts, tests/copilotRuntime.test.ts, scripts/bump-agents.mjs, tests/bumpAgentsScript.test.ts, tests/fakes/fakeNpm.mjs, .github/workflows/ci.yml, .github/workflows/ci-windows.yml, docs/WINDOWS-ROADMAP.md, tests/ciWorkflow.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md, README.md
 ---
 
 # Slice 113: Windows foundation: install, build, tests and the Claude binary

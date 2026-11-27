@@ -30,4 +30,4 @@ Each slice from (b) on removes the files it fixes from `tests/windows-known-fail
 - The Claude Agent SDK, `@github/copilot-sdk` and `@openai/codex` all publish `win32-x64` and `win32-arm64` builds of the pinned versions.
 - The Claude Windows package is already in `package-lock.json` through the SDK's optional dependencies.
 - Windows installs without Visual Studio through `node scripts/install-windows.mjs` (113 P16, P17): `better-sqlite3` and `node-pty` ship N-API binaries for win32-x64, but the lockfile makes `npm ci` compile `better-sqlite3`. A local test (2026-11-26) started the app on Windows as a test copy with only the Claude resolver changed.
-- The CI runner of decision 444 is a Mac; the Windows job of 113 runs on GitHub's `windows-2025` and is report only (113 P7, P9).
+- The CI runner of decision 444 is a Mac; the Windows job of 113 runs in its own workflow `ci-windows.yml` on a self-hosted runner on Gunter's Windows PC, report only, and never gates Mac CI or Release (113 P7, P9; decision 1384).
