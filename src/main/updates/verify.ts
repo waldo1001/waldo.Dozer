@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { releaseZipName } from './asset'
 
 export type VerifyCheck = 'SHA-256' | 'unpack' | 'signature' | 'team' | 'Gatekeeper' | 'version'
 
@@ -38,9 +39,11 @@ function sha256Matches(zip: string): boolean {
 export async function verifyRelease(
   dir: string,
   version: string,
-  opts: { team: string; skipGatekeeper: boolean }
+  opts: { team: string; skipGatekeeper: boolean; arch: string }
 ): Promise<{ ok: true; app: string } | { ok: false; check: VerifyCheck }> {
-  const zip = join(dir, `waldo.Claunes.Agents-${version}.zip`)
+  const name = releaseZipName(version, opts.arch)
+  if (name === undefined) return { ok: false, check: 'unpack' }
+  const zip = join(dir, name)
   if (!sha256Matches(zip)) return { ok: false, check: 'SHA-256' }
   const unpacked = join(dir, 'x')
   const app = join(unpacked, 'Claunes Agents.app')

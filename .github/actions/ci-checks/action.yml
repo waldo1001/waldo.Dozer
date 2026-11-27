@@ -11,6 +11,10 @@ inputs:
     description: A test file to leave out of `npm test` (passed as `--exclude`); the bump workflow runs it as its own step. Empty runs everything.
     required: false
     default: ''
+  arch:
+    description: The Mac arch of the runner, `arm64` or `x64` (slice 53). Picks the bundled CLI, Codex and Copilot packages and the arch the bundle check demands.
+    required: false
+    default: arm64
 
 runs:
   using: composite
@@ -41,31 +45,38 @@ runs:
       shell: bash
       run: |
         scripts/build-app-copy.sh --adhoc
-        APP=$(ls -d builds/*/mac-arm64/Claunes\ Agents.app)
+        APP=$(ls -d builds/*/mac*/Claunes\ Agents.app)
         echo "APP=$APP" >> "$GITHUB_ENV"
         echo "package" >> "$RUNNER_TEMP/ci-checks.done"
     - name: Bundle check
       shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
       run: |
+        case "$ARCH" in
+          arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64 ;;
+          x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64 ;;
+          *) echo "::error::arch '$ARCH' is not arm64 or x64"; exit 1 ;;
+        esac
         plutil -lint "$APP/Contents/Info.plist"
         test -x "$APP/Contents/MacOS/Claunes Agents"
         codesign --verify --deep --strict "$APP"
         # The bundled CLI (unpacked from the asar) must be the one the SDK was built for.
-        CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude"
+        CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-$ARCH/claude"
         test -x "$CLI"
         WANT=$(node -p "require('./node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion")
         GOT=$("$CLI" --version)
         echo "bundled CLI: $GOT (SDK expects $WANT)"
         case "$GOT" in *"$WANT"*) ;; *) echo "::error::bundled CLI '$GOT' is not $WANT"; exit 1 ;; esac
         # The bundled Codex (slice 65): CODEX_HOME on a fresh folder, because `codex --version` writes a tmp folder into it.
-        CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
+        CODEX="$APP/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-$ARCH/vendor/$TRIPLE/bin/codex"
         test -x "$CODEX"
-        WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-package.json').version")
+        WANT_CODEX=$(node -p "require('./node_modules/@openai/codex-darwin-$ARCH/vendor/$TRIPLE/codex-package.json').version")
         GOT_CODEX=$(CODEX_HOME=$(mktemp -d) "$CODEX" --version) || GOT_CODEX=""
         echo "bundled Codex: $GOT_CODEX (pinned $WANT_CODEX)"
         case "$GOT_CODEX" in *"$WANT_CODEX"*) ;; *) echo "::error::bundled Codex '$GOT_CODEX' is not $WANT_CODEX"; exit 1 ;; esac
         # The bundled Copilot runtime (slice 69): it has no --version, so the SDK asks it over the protocol on scratch folders.
-        COPILOT_RT="$APP/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime"
+        COPILOT_RT="$APP/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-$ARCH/prebuilds/darwin-$ARCH/copilot-runtime"
         test -x "$COPILOT_RT"
         test -f "$APP/Contents/Resources/licenses/GitHub-Copilot-LICENSE.md"
         WANT_COPILOT=$(node -p "require('./node_modules/@github/copilot-sdk/package.json').copilotCliVersion")
@@ -75,6 +86,8 @@ runs:
         VERSION=$(cat VERSION)
         PLIST=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
         [ "$PLIST" = "$VERSION" ] || { echo "::error::Info.plist version $PLIST does not match VERSION $VERSION"; exit 1; }
+        # Every Mach-O in the bundle is of the runner's arch (slice 53).
+        scripts/check-bundle-arch.sh "$APP" "$MACHO"
         echo "bundle check" >> "$RUNNER_TEMP/ci-checks.done"
     - name: Smoke (launch on the fake SDK)
       shell: bash

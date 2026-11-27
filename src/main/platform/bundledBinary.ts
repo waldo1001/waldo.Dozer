@@ -7,8 +7,9 @@ export function toUnpackedPath(path: string): string {
 
 export function bundledBinaryPackage(platform: string, arch: string): string {
   if (platform === 'darwin' && arch === 'arm64') return '@anthropic-ai/claude-agent-sdk-darwin-arm64'
+  if (platform === 'darwin' && arch === 'x64') return '@anthropic-ai/claude-agent-sdk-darwin-x64'
   if (platform === 'win32' && arch === 'x64') return '@anthropic-ai/claude-agent-sdk-win32-x64'
-  throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Apple Silicon Macs and Windows x64 only.`)
+  throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) and Windows x64 only.`)
 }
 
 /** The executable's file name inside the platform package. */

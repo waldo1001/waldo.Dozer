@@ -116,7 +116,7 @@ const say = (line: string): void => console.log(line)
 // ---------------------------------------------------------------- helpers
 
 const repo = process.cwd()
-const runtimePath = join(repo, 'node_modules', copilotRuntimePackage(process.platform, process.arch), 'prebuilds', 'darwin-arm64', 'copilot-runtime')
+const runtimePath = join(repo, 'node_modules', copilotRuntimePackage(process.platform, process.arch), 'prebuilds', `darwin-${process.arch}`, 'copilot-runtime')
 const fixturePath = join(repo, 'scripts', 'probe-codex-mcp-fixture.mjs')
 const httpFixturePath = join(repo, 'scripts', 'probe-codex-mcp-http-fixture.mjs')
 const realCacheDir = join(homedir(), 'Library', 'Caches', 'copilot')

@@ -28,17 +28,22 @@ describe('bundledBinaryPackage', () => {
     expect(bundledBinaryPackage('darwin', 'arm64')).toBe('@anthropic-ai/claude-agent-sdk-darwin-arm64')
   })
 
+  it('uses the Intel package', () => {
+    expect(bundledBinaryPackage('darwin', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-darwin-x64')
+  })
+
   it('uses the Windows x64 package', () => {
     expect(bundledBinaryPackage('win32', 'x64')).toBe('@anthropic-ai/claude-agent-sdk-win32-x64')
   })
 
   it.each([
     ['win32', 'arm64'],
-    ['darwin', 'x64'],
-    ['linux', 'x64']
+    ['linux', 'arm64'],
+    ['linux', 'x64'],
+    ['darwin', 'ia32']
   ])('refuses %s-%s', (platform, arch) => {
     expect(() => bundledBinaryPackage(platform, arch)).toThrow(
-      `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Apple Silicon Macs and Windows x64 only.`
+      `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) and Windows x64 only.`
     )
   })
 })
@@ -63,6 +68,19 @@ describe('resolveBundledBinary', () => {
     )
     expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-darwin-arm64/claude'])
     expect(result).toBe('/A.app/Contents/Resources/app.asar.unpacked/node_modules/pkg/claude')
+  })
+
+  it('requests the x64 package for darwin-x64', () => {
+    const requests: string[] = []
+    resolveBundledBinary(
+      (request) => {
+        requests.push(request)
+        return '/A.app/Contents/Resources/app.asar/node_modules/pkg/claude'
+      },
+      'darwin',
+      'x64'
+    )
+    expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-darwin-x64/claude'])
   })
 
   it('requests claude.exe on Windows and unpacks the result', () => {

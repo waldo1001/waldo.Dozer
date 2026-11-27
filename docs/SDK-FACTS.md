@@ -672,6 +672,57 @@ The probe measures `ctx.measureText('mmmmmmmmmmlli')` (canvas, 12px) of the fami
 - `ui-sans-serif`, `ui-monospace`, `ui-serif`, `ui-rounded`, "SF Mono", "SF Pro Rounded" and "New York" all measure like the fallback after them. Only `system-ui` and `BlinkMacSystemFont` reach the system font (SF Pro).
 - Consequence in the app: the editor offers neither `sf-rounded` nor `new-york` (`MISSING_UI_FONTS` in `themeRecipe.ts`). `sf-mono` stays: the built-in recipes (`terminal-tomorrow` interface font, every default code font) use it and the pixel-neutral rule of 58a requires it; it renders Menlo, as it always did.
 
+## Intel build (slice 53b, P-1, local)
+
+Observed 2026-11-08 on an Intel Mac (`uname -m` = `x86_64`, i9-9900K), `scripts/build-app-copy.sh --adhoc` with electron-builder 26.18.0, Electron 45.2.3.
+CI was NOT run (the developer's GitHub account has no access to origin), so these are NOT verified: the runner label `macos-15-intel`
+(P-1) and the CI x64 smoke (P-2). Nothing below says anything about a GitHub runner.
+
+- Output folder for x64: `<output>/mac/Claunes Agents.app` (here `builds/<stamp>/mac/`; `npm run app` gives `dist/mac/`). electron-builder logs
+  `packaging platform=darwin arch=x64`.
+- `lipo -archs` in the built bundle:
+  - `Contents/MacOS/Claunes Agents`: `x86_64`
+  - `app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-x64/claude`: `x86_64` (the arm64 SDK package is absent)
+  - `node-pty/build/Release/pty.node`: `x86_64` (rebuilt by `install-app-deps`); `node-pty/prebuilds/darwin-x64/pty.node`: `x86_64`, `darwin-arm64/pty.node`: `arm64`
+- **`better-sqlite3` 13.0.3 has no `build/Release/` at all.** Its unpacked folder holds `deps lib prebuilds src package.json`; the loadable files
+  are `prebuilds/darwin-x64.node` (`x86_64`) and `prebuilds/darwin-arm64.node` (`arm64`), plus win32/linux ones. `find node_modules/better-sqlite3 -name '*.node'`
+  in the source tree shows the same (prebuilds only). Spec B14 and the tests assume `better-sqlite3/build/Release/*.node`, so B14 reports
+  `missing: .../better-sqlite3/build/Release/*.node` on a real bundle (exit 1) as first written. Decision P14 (Gunter, 2026-11-08): B14 checks the exact prebuild
+  the app loads (`lib/darwin-x64.js:2` requires `../prebuilds/darwin-x64.node`), exactly that arch. It is in `app.asar.unpacked` (path above), and with that
+  check `scripts/check-bundle-arch.sh <x64 app> x86_64` prints `arch ok: x86_64 (4 files)`; with `arm64` it exits 1.
+- smartUnpack: the SDK package `claude-agent-sdk-darwin-x64` is unpacked from the asar both with and without the B8 `asarUnpack` line
+  (checked with a scratch build whose config lacked that line). B8 is explicit but not load-bearing.
+
+## Intel build (slice 53c, P-3)
+
+Observed 2026-11-08 on an Intel Mac (`uname -m` = `x86_64`), electron-builder 26.18.0, `@electron/osx-sign` 1.3.3. No secret, ad hoc identity `-` only.
+
+- `electron-builder --prepackaged <app>` never signs (`app-builder-lib/out/macPackager.js:291-304`: `doPack`, which signs, is skipped when `prepackaged` is set).
+- Options electron-builder gives `signAsync` for this repo's `mac` config (`app-builder-lib/out/mac/MacTargetHelper.js` `buildSignOptions` lines 52-121 and
+  `getOptionsForFile` lines 143-188): `identityValidation: false`; `ignore(file)` = ends with `.kext`, or starts with `/Contents/PlugIns` after the app path,
+  or contains the puppeteer/playwright browser folders; `identity`; `type: 'distribution'`; `platform: 'darwin'`; `app`; `keychain`, `binaries`,
+  `strictVerify`, `provisioningProfile`, `version` all `undefined` here; `preAutoEntitlements: config.preAutoEntitlements` = `undefined`;
+  `optionsForFile(file)` = `{ entitlements, hardenedRuntime: true, timestamp: undefined, requirements: undefined, additionalArguments: [] }` where
+  `entitlements` is `resources/entitlements.mac.plist` for the app and for every other file (`entitlements` and `entitlementsInherit` are the same plist).
+  `scripts/sign-app.mjs` mirrors this, except `preAutoEntitlements: false` where electron-builder passes `undefined` (the spec's B19 value); osx-sign's
+  entitlement automation (`util-entitlements.js:41-60`) returns early without `com.apple.security.app-sandbox`, which our plist lacks, so both behave the same.
+  The browser-folder `ignore` clauses and `version` are not mirrored: this app contains neither.
+- Compare, run by a scratch script (`find` of every `*.app`, `*.framework` and Mach-O file in both apps, then per path relative to the `.app`):
+  `codesign -d --entitlements - --xml <f>` and the `flags=` of `codesign -dv <f>`. A = the arm64 release v0.7.4 (signed by electron-builder, Developer ID,
+  team `92A2K3Q7NH`), B = a local x64 `scripts/build-app-copy.sh --adhoc` copy re-signed with `node scripts/sign-app.mjs <app> -`.
+- Result: 31 files per app (every helper `.app`, `Electron Framework`, `Mantle`, `ReactiveObjC`, `Squirrel`, `ShipIt`, `libffmpeg`, `libswiftshader`, the node-pty
+  prebuilds and `pty.node`/`spawn-helper`, better-sqlite3's prebuild, the bundled `claude`). 30 paths exist in both and have byte-identical entitlements
+  (the two JIT/unsigned-memory keys on executables; none on the `.node` files and dylibs) and the same flags `0x10000(runtime)`. The 31st is the CLI of each arch
+  (`claude-agent-sdk-darwin-arm64/claude` in A, `-x64/claude` in B), compared by hand: same entitlements, same flags.
+  The only difference is the `adhoc` bit of the flags (`0x10002(adhoc,runtime)` vs `0x10000(runtime)`), which is what signing with identity `-` is, so the compare masks it.
+  Identity, team and timestamp differ by design. `codesign --verify --deep --strict` on the re-signed x64 app passes. Signing took about 25 s.
+- **Ad hoc plus hardened runtime does not launch (observed).** The x64 copy re-signed with `sign-app.mjs <app> -` (hardened runtime on, as release signing needs)
+  aborts at start (exit 134): dyld refuses `Electron Framework` with "mapping process and mapped file (non-platform) have different Team IDs", because library
+  validation needs one Team ID across the bundle and an ad hoc signature has none. A Developer ID signature gives every file the same team (the arm64 release runs),
+  so this is a property of `-`, not of the options. The launch smoke for 53c therefore used a scratch copy signed through `signOptions` with only
+  `hardenedRuntime: false` overridden in a one-off script: `codesign --verify --deep --strict` passed, `check-bundle-arch.sh` printed `arch ok: x86_64 (4 files)`,
+  and `scripts/smoke.sh` showed `Test copy — not your real app` and `Fake SDK`.
+
 ## A user message after a deny, without interrupt (slice 59, probe P-A; `scripts/probe-skip-question.ts`, `claude` 2.1.318, claude-haiku-5-5, macOS arm64, 2026-11-10)
 
 Run live by waldo on a `Test-*` account in a scratch `CLAUNES_HOME`, `node out/probe/skip-question.mjs --live <configDir> <work>`. The prompt asks for tea or coffee through `AskUserQuestion`; `canUseTool` resolves `{ behavior: 'deny', message }` (no `interrupt`) and pushes the user message "reply with the single word PINEAPPLE" in the same synchronous tick, the order of `SessionManager.send`.

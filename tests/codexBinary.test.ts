@@ -6,50 +6,59 @@ import { PINNED_CODEX_VERSION, codexBinaryPackage, resolveCodexBinary } from '..
 const root = resolve(__dirname, '..')
 
 describe('codexBinaryPackage', () => {
-  it('names the darwin-arm64 package', () => {
+  it('names the package of the Mac arch (decision 1404)', () => {
     expect(codexBinaryPackage('darwin', 'arm64')).toBe('@openai/codex-darwin-arm64')
+    expect(codexBinaryPackage('darwin', 'x64')).toBe('@openai/codex-darwin-x64')
   })
 
-  it('refuses every other platform', () => {
-    expect(() => codexBinaryPackage('darwin', 'x64')).toThrow(/Unsupported platform/)
-    expect(() => codexBinaryPackage('linux', 'arm64')).toThrow(/Unsupported platform/)
+  it('refuses every other platform with the decision 456 text', () => {
+    const unsupported: Array<[string, string]> = [['linux', 'arm64'], ['linux', 'x64'], ['win32', 'x64'], ['darwin', 'ia32']]
+    for (const [platform, arch] of unsupported) {
+      expect(() => codexBinaryPackage(platform, arch)).toThrow(
+        `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) only.`
+      )
+    }
   })
 
-  it('says Codex runs on Apple Silicon Macs only, also on Windows', () => {
-    expect(() => codexBinaryPackage('win32', 'x64')).toThrow('Unsupported platform: win32-x64. Codex runs on Apple Silicon Macs only.')
-  })
 })
 
 describe('resolveCodexBinary', () => {
-  it('points into app.asar.unpacked and asks for the package.json', () => {
+  it.each([
+    ['arm64', 'aarch64-apple-darwin'],
+    ['x64', 'x86_64-apple-darwin']
+  ])('points the %s Mac into app.asar.unpacked at the %s folder', (arch, target) => {
     const asked: string[] = []
     const path = resolveCodexBinary((request) => {
       asked.push(request)
-      return '/A.app/Contents/Resources/app.asar/node_modules/@openai/codex-darwin-arm64/package.json'
-    }, 'darwin', 'arm64')
-    expect(asked).toEqual(['@openai/codex-darwin-arm64/package.json'])
+      return `/A.app/Contents/Resources/app.asar/node_modules/@openai/codex-darwin-${arch}/package.json`
+    }, 'darwin', arch)
+    expect(asked).toEqual([`@openai/codex-darwin-${arch}/package.json`])
     // join: the resolver builds the path with the platform's separator.
     expect(path).toBe(
-      join('/A.app/Contents/Resources/app.asar.unpacked', 'node_modules', '@openai', 'codex-darwin-arm64', 'vendor', 'aarch64-apple-darwin', 'bin', 'codex')
+      join('/A.app/Contents/Resources/app.asar.unpacked', 'node_modules', '@openai', `codex-darwin-${arch}`, 'vendor', target, 'bin', 'codex')
     )
   })
 })
 
-describe('the pinned package', () => {
-  it('is the exact npm alias of the spec', () => {
+describe('the pinned packages', () => {
+  it('are the exact npm aliases of the spec, optional so npm ci installs the own arch only (decision 1404)', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-    expect(pkg.optionalDependencies['@openai/codex-darwin-arm64']).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-arm64`)
+    for (const arch of ['arm64', 'x64']) {
+      expect(pkg.optionalDependencies[`@openai/codex-darwin-${arch}`]).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-${arch}`)
+      expect(pkg.dependencies[`@openai/codex-darwin-${arch}`]).toBeUndefined()
+    }
   })
 
   // The darwin-only optional package is not installed on Windows or Linux.
-  it.skipIf(process.platform !== 'darwin')('matches the version recorded in the installed package', () => {
-    const file = resolve(root, 'node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-package.json')
+  it.skipIf(process.platform !== 'darwin')('match the version recorded in the installed package of this Mac', () => {
+    const target = process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
+    const file = resolve(root, `node_modules/${codexBinaryPackage(process.platform, process.arch)}/vendor/${target}/codex-package.json`)
     expect(existsSync(file)).toBe(true)
     expect(PINNED_CODEX_VERSION).toBe(JSON.parse(readFileSync(file, 'utf8')).version)
   })
 
-  it('is unpacked from the asar by electron-builder', () => {
+  it('are unpacked from the asar by electron-builder', () => {
     const yml = readFileSync(resolve(root, 'electron-builder.yml'), 'utf8')
-    expect(yml.split('\n')).toContain('  - node_modules/@openai/codex-darwin-arm64/**')
+    for (const arch of ['arm64', 'x64']) expect(yml.split('\n')).toContain(`  - node_modules/@openai/codex-darwin-${arch}/**`)
   })
 })

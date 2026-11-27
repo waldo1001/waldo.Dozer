@@ -42,7 +42,7 @@ interface Rig {
   verify: { result: Awaited<ReturnType<typeof verifyRelease>> | 'ok' }
 }
 
-function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: number } = {}): Rig {
+function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: number; arch?: string } = {}): Rig {
   const home = scratch()
   const trashDir = join(home, '..', `trash-${Math.random().toString(36).slice(2)}`)
   mkdirSync(trashDir, { recursive: true })
@@ -60,6 +60,7 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
     home,
     current: '0.7.2',
     allowed: opts.allowed ?? true,
+    arch: opts.arch ?? 'arm64',
     target: '/tmp/scratch/Claunes Agents.app',
     seams: { skipGatekeeper: false, noOpen: false, ...(opts.firstMs ? { firstMs: opts.firstMs } : {}) },
     autoUpdate: () => auto.on,
@@ -111,6 +112,27 @@ describe('which copy', () => {
     await r.service.check(true)
     expect(r.ghCalls).toEqual([])
     expect(r.service.status()).toEqual({ kind: 'unsupported' })
+  })
+})
+
+describe('arch', () => {
+  it('an x64 copy downloads the -intel zip and its .sha256', async () => {
+    const r = rig({ arch: 'x64' })
+    r.service.start()
+    await r.service.check(true)
+    const call = downloadCalls(r)[0]!
+    const patterns = call.filter((_, i) => call[i - 1] === '-p')
+    expect(patterns).toEqual(['waldo.Claunes.Agents-0.7.3-intel.zip', 'waldo.Claunes.Agents-0.7.3-intel.zip.sha256'])
+    expect(patterns).not.toContain('waldo.Claunes.Agents-0.7.3.zip')
+  })
+  it('an arch with no zip name is unsupported and never calls gh', async () => {
+    const r = rig({ arch: 'ia32' })
+    r.service.start()
+    expect(r.service.status()).toEqual({ kind: 'unsupported' })
+    expect(r.timers).toEqual([])
+    await r.service.check(true)
+    expect(r.service.status()).toEqual({ kind: 'unsupported' })
+    expect(r.ghCalls).toEqual([])
   })
 })
 

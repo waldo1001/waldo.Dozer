@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import type { UpdateStatus } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { GH_DOWNLOAD_MS, GH_LOOKUP_MS, type GhResult } from './gh'
+import { releaseZipName } from './asset'
 import { spawnHelper } from './helper'
 import { UPDATE_REPO, isNewer, tagVersion, type UpdateSeams } from './version'
 import type { verifyRelease } from './verify'
@@ -16,6 +17,8 @@ export interface UpdateDeps {
   home: string
   current: string
   allowed: boolean
+  /** `process.arch` in the app (B6); picks the release zip. */
+  arch: string
   target: string
   seams: UpdateSeams
   autoUpdate(): boolean
@@ -59,7 +62,12 @@ export class UpdateService {
   private staged: string | undefined
 
   constructor(private readonly deps: UpdateDeps) {
-    this.current = deps.allowed ? { kind: 'idle', current: deps.current, checkedAt: null } : { kind: 'unsupported' }
+    this.current = this.usable ? { kind: 'idle', current: deps.current, checkedAt: null } : { kind: 'unsupported' }
+  }
+
+  /** B5: allowed, and this arch has a release zip. */
+  private get usable(): boolean {
+    return this.deps.allowed && releaseZipName(this.deps.current, this.deps.arch) !== undefined
   }
 
   private get updatesDir(): string {
@@ -77,7 +85,7 @@ export class UpdateService {
 
   /** B3, B13. A copy that may not update stays `unsupported`: no timer and no `gh` ever. */
   start(): void {
-    if (!this.deps.allowed) {
+    if (!this.usable) {
       this.current = { kind: 'unsupported' }
       return
     }
@@ -100,7 +108,7 @@ export class UpdateService {
   }
 
   setAuto(on: boolean): void {
-    if (!this.deps.allowed) return
+    if (!this.usable) return
     if (on && this.timer) return
     this.timer?.clear()
     this.timer = undefined
@@ -114,7 +122,7 @@ export class UpdateService {
 
   /** B3-B10. Resolves when the check (and any download) ends. A second call while one runs returns at once. Never rejects. */
   check(manual: boolean): Promise<void> {
-    if (!this.deps.allowed) return Promise.resolve()
+    if (!this.usable) return Promise.resolve()
     this.inFlight ??= this.guarded(manual).finally(() => (this.inFlight = undefined))
     return this.inFlight
   }
@@ -167,7 +175,7 @@ export class UpdateService {
     const dir = join(this.updatesDir, `.download-${randomBytes(3).toString('hex')}`)
     mkdirSync(dir)
     if (this.current.kind !== 'ready') this.set({ kind: 'downloading', current, version })
-    const zip = `waldo.Claunes.Agents-${version}.zip`
+    const zip = releaseZipName(version, this.deps.arch)!
     const got = await this.deps.gh(['release', 'download', `v${version}`, '-R', UPDATE_REPO, '-p', zip, '-p', `${zip}.sha256`, '-D', dir], GH_DOWNLOAD_MS)
     if (got.kind !== 'ok') {
       log('info', 'updates', 'download failed', { exitCode: got.kind === 'failed' ? got.exitCode : undefined })

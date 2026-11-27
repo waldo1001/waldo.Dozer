@@ -680,6 +680,31 @@ Spec `docs/slices/46-keep-mac-awake.md`.
 | 446 | Runner offline | Jobs queue until the Mac Mini is back; no automatic fallback. Back to GitHub-hosted is the one-line revert `runs-on: macos-15` in both workflows. | No billed minutes by surprise. | waldo, 2026-11-08 |
 | 447 | Electron for packaging | `electronDist: node_modules/electron/dist` in `electron-builder.yml`: package the Electron npm installed; no second download. | GitHub's release downloads answered 504 for hours on 2026-11-08 and failed packaging on every runner; the npm copy is the same pinned version, checksum-checked at install. | waldo, 2026-11-08 |
 
+## Intel build (slice 53; Gunter, 2026-11-08)
+
+Spec `docs/slices/53-intel-build.md`. Answered by Gunter (PunkyGP); waldo reviews them in the slice 53 pull request.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 448 | Build shape (slice 53, P1) | Two zips: arm64 keeps `waldo.Claunes.Agents-X.Y.Z.zip`, Intel gets its own. Not universal. | Installed arm64 copies keep updating unchanged; half the download each. | Gunter, 2026-11-08 |
+| 449 | Who checks on Intel (slice 53, P2) | Gunter runs the manual check M1 on his Intel Mac (i9-9900K, `x86_64`). | The first Intel user. | Gunter, 2026-11-08 |
+| 450 | x64 fails during a release (slice 53, P3) | The whole release fails: a tag publishes both zips or none. | No version that exists for one arch only. | Gunter, 2026-11-08 |
+| 451 | Parts (slice 53, P4) | 53a app code and 53b packaging in parallel; 53c after 53b. | Disjoint files. | Gunter, 2026-11-08 |
+| 452 | Where CI proves x64 (slice 53, P5) | GitHub's Intel runner. **Superseded by 466** after decision 444. | Billed minutes ran out. | Gunter, 2026-11-08 |
+| 453 | Rosetta (slice 53, P6) | The updater follows `process.arch`; a translated x64 copy stays x64. | Simple; no arch switch in place. | Gunter, 2026-11-08 |
+| 454 | Local x64 builds (slice 53, P7) | No cross-build: local scripts build the host's own arch. | Native modules and Electron (decision 447) are the host's. | Gunter, 2026-11-08 |
+| 455 | Intel asset name (slice 53, P8) | `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `.zip.sha256`. | Readable; arm64 name unchanged. | Gunter, 2026-11-08 |
+| 456 | Unsupported-platform text (slice 53, P9) | `Unsupported platform: <platform>-<arch>. Claunes Agents runs on Macs (Apple Silicon or Intel) only.` | Names what does run. | Gunter, 2026-11-08 |
+| 457 | x64 bundle folder (slice 53, P10) | electron-builder's `mac/` (arm64 stays `mac-arm64/`), also under `builds/`. | electron-builder's own default. | Gunter, 2026-11-08 |
+| 458 | Install path on Intel (slice 53, P11) | First install from the release zip or `scripts/deploy.sh`, then the in-app updater by arch. | Same as arm64. | Gunter, 2026-11-08 |
+| 459 | Arch check (slice 53, P12) | `scripts/check-bundle-arch.sh` in CI and release on both arches: main executable, bundled `claude`, better-sqlite3, node-pty. | A wrong-arch native module only fails at run time. | Gunter, 2026-11-08 |
+| 460 | `DEPLOY_ARCH` (slice 53, P13) | A test switch, refused for a real install location. | Follows the rule at `deploy.sh:58-64`. | Gunter, 2026-11-08 |
+| 461 | better-sqlite3 in the arch check (slice 53, P14) | The exact prebuild the app loads, `prebuilds/darwin-<arch>.node`; node-pty stays on `build/Release`. | better-sqlite3 13 has no `build/Release`. | Gunter, 2026-11-08 |
+| 462 | Where the x64 jobs run (slice 53, P15) | Gunter's Intel Mac as a second self-hosted runner, as `gunterpeeters` in his GUI session via the runner's `svc.sh` (LaunchAgent). Accepted: jobs can read his home folder. | No billed minutes (decision 444); x64 must be packaged on Intel (447). | Gunter, 2026-11-08 |
+| 463 | Signing secrets (slice 53, P16) | Never on Gunter's Mac: `build-x64` builds unsigned with a read-only token; the Mac Mini signs (`scripts/sign-app.mjs`, `@electron/osx-sign` 1.3.3 with electron-builder's options), notarizes and zips. | waldo's Developer ID stays on waldo's machine; `--prepackaged` does not sign. | Gunter, 2026-11-08 |
+| 464 | x64 runner offline (slice 53, P17) | Queue and wait, as decision 446. | No billed fallback. | Gunter, 2026-11-08 |
+| 465 | Runner label (slice 53, P18) | `claunes-x64`, runner `gunter-intel-claunes`; never `claunes`. | The Mac Mini's label would hand it the signing job. | Gunter, 2026-11-08 |
+| 466 | Publish job and x64 CI (slice 53, P19) | Publish on `[self-hosted, claunes]`; the x64 CI and release legs on `[self-hosted, claunes-x64]`. | Follows 444; nothing left on billed `macos-15`. | Gunter, 2026-11-08 |
 ## Copy path of a space (slice 54; waldo, 2026-11-08)
 
 | # | Decision | Chosen | Why | Date |
@@ -1857,3 +1882,20 @@ Spec `docs/slices/121-messages-between-sessions.md`.
 | 1396 | End notice (slice 121, P16; extends 584) | Always: the end of the turn a message started or joined tells the sender and wakes an idle sender. | The sender can follow the answer. | waldo, 2026-11-27 |
 | 1397 | Parts (slice 121, P17) | Three in order: 121a main and Claude, 121b Codex and Copilot senders, 121c renderer. | manager.ts is touched by each main part. | waldo, 2026-11-27 |
 | 1398 | Wording (slice 121, P18) | The strings of B3 to B9 and B13 of the spec as drafted. | Chosen by waldo. | waldo, 2026-11-27 |
+
+## x64 is optional (slice 53; Gunter, 2026-11-10)
+
+Spec `docs/slices/53-intel-build.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1403 | x64 is optional (slice 53, amends 450, 464) | The x64 build never blocks: CI x64 is its own workflow (`ci-x64.yml`, not a required check); the release publishes with the arm64 assets and the intel assets are added afterwards (`publish-x64`), only when the Intel runner picks the build up. A release can exist without the intel zip; the updater then finds no asset for x64. | An offline Intel Mac must not hold up a PR or a release. | Gunter, 2026-11-10 |
+
+## Copilot and Codex on Intel (slice 53 follow-up; Gunter, 2026-11-17)
+
+Follow-up on the branch of `docs/slices/53-intel-build.md`; no spec file. Found when merging main into the branch: `@github/copilot-sdk-darwin-arm64` and `@openai/codex-darwin-arm64` were hard dependencies, so `npm ci` failed on the Intel runner (`EBADPLATFORM`), and both resolvers refused every arch but arm64.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1404 | Copilot and Codex on Intel (slice 53, amends 705, 650 and the arm64-only text of 623) | Both runtimes are arch-aware: the arm64 package and its pinned x64 twin (`@github/copilot-sdk-darwin-x64` 1.0.34, `npm:@openai/codex@0.170.0-darwin-x64`) are `optionalDependencies`, so `npm ci` installs the package of its own arch; `copilotRuntimePackage` and `codexBinaryPackage` name the package from `process.arch`; both twins are in `asarUnpack`; the bundled-binary checks cover both arches. Decision 650 now reads: the whole package of the app's arch, unchanged. | A hard arm64 pin broke `npm ci` on the Intel runner (ci-x64 and build-x64) and left Copilot and Codex unusable in the Intel build. | Gunter, 2026-11-17 (waldo to confirm at review) |
+| 1405 | Copilot and Codex on Intel, small choices of the coder (slice 53 follow-up, P-a to P-e) | (P-a) The refusal text of both resolvers is decision 456's, the same as `bundledBinary.ts`; a platform other than darwin arm64 or x64 still throws. (P-b) `package-lock.json` was edited by hand for the four packages only (root, the two `optional` flags, the new `codex-darwin-x64` entry, 25 lines): npm 11.6.2 on the Intel Mac rewrote the whole lock (dropped every `libc` and many `peer` fields, 149 lines), which is not a change of this slice. (P-c) `scripts/release.sh` builds the Codex and Copilot paths from `$ARCH` and takes the wanted Codex version from `package.json`, not `node_modules`: the Mac Mini signs the x64 app with only its own arch installed. (P-d) Where the signing Mac cannot start the other arch (x64 on arm64 without Rosetta, `arch -x86_64 /usr/bin/true` fails) `release.sh` still checks the files exist and prints that it skipped starting them, instead of failing the release; `ci-x64.yml` starts both on the unsigned app. (P-e) `ci-x64.yml` gained the Codex and Copilot start checks `ci.yml` has. | Smallest change that keeps both signed-release paths working; the lock noise would hide the real change in review. | the session, 2026-11-17 (waldo to confirm at review) |
