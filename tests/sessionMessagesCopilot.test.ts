@@ -126,3 +126,37 @@ describe('what the chat shows of a message tool call (B11.4)', () => {
     expect((listed as Extract<ChatEvent, { type: 'assistant_message' }>).blocks[0]).toEqual({ type: 'tool_use', id: 't1', name: 'ClaunesLink', input: { tool: 'list_sessions' } })
   })
 })
+
+describe('a Copilot receiver that asks while the delivery awaits (121b review, the Copilot copy of F1c)', () => {
+  it('F1c-copilot: the message is queued after all, then delivered into the turn when the card is answered', async () => {
+    const h = setup()
+    const internals = h.manager as unknown as { sessions: Map<string, { history?: Promise<void>; pendingMessages: unknown[] }>; broker: { ask(id: string, tool: string, input: Record<string, unknown>, opts: { signal: AbortSignal }): Promise<unknown>; pending(id: string): Array<{ id: string }> } }
+    const users = (id: string) => h.events(id).flatMap((e) => (e.type === 'user_message' ? [e] : []))
+
+    const receiver = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'count-live' })
+    await until(() => h.current(receiver.id).status === 'working', 'the working Copilot turn')
+    const sender = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'sender task' })
+    let release!: () => void
+    internals.sessions.get(receiver.id)!.history = new Promise<void>((resolve) => (release = resolve))
+    const before = users(receiver.id).length
+
+    const sending = h.manager.sendToSession(sender.id, { link: sessionLinkOf(receiver.id), message: 'while you ask' })
+    await until(() => h.requests(sender.id).length > 0, 'the send card')
+    await h.manager.answer(sender.id, h.requests(sender.id).at(-1)!.id, { kind: 'allow_once' })
+    await new Promise((resolve) => setTimeout(resolve, 30)) // the delivery now awaits the held history
+    void internals.broker.ask(receiver.id, 'AskUserQuestion', { questions: [{ question: 'Which branch?' }] }, { signal: new AbortController().signal })
+    await until(() => h.current(receiver.id).status === 'waiting', 'the receiver waiting')
+    release()
+    const out = await sending
+    expect(out.isError).toBe(false)
+    expect(out.text.startsWith('Queued for "')).toBe(true)
+    expect(internals.sessions.get(receiver.id)!.pendingMessages).toHaveLength(1)
+    expect(users(receiver.id)).toHaveLength(before)
+
+    await h.manager.answer(receiver.id, internals.broker.pending(receiver.id)[0]!.id, { kind: 'allow_once' })
+    await until(() => users(receiver.id).length === before + 1, 'the delivery after the answer')
+    expect(users(receiver.id).at(-1)!.from).toMatchObject({ direction: 'peer', sessionId: sender.id })
+    expect(users(receiver.id).at(-1)!.text.endsWith('\nwhile you ask')).toBe(true)
+    expect(internals.sessions.get(receiver.id)!.pendingMessages).toHaveLength(0)
+  })
+})

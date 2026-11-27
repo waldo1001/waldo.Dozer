@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
-export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession']
+export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession', 'CodexSendToSession']
 
 export function isCodexApproval(toolName: string): boolean {
   return CODEX_APPROVAL_TOOLS.includes(toolName)
@@ -76,7 +76,26 @@ function mcpTitle(input: Record<string, unknown>): string {
   return server === '' ? `Codex wants to use ${tool}` : `Codex wants to use ${tool} (${server})`
 }
 
-export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'>): CodexCardView {
+/** Slice 121c (B13.3): the card of `CodexSendToSession`: the receiver's title, the message as the prompt, and Allow for this session only when the broker offered it (another account never does). */
+function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 'offersSession'>): CodexCardView {
+  const buttons: CodexCardButton[] = [{ label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' }]
+  if (request.offersSession === true) buttons.push({ label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' })
+  buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
+  const title = asText(request.input['title'])
+  return {
+    title: `Codex wants to send a message to "${title}"`,
+    command: null,
+    files: [],
+    description: null,
+    params: null,
+    prompt: paramsText(request.input['message']),
+    reason: request.decisionReason,
+    buttons
+  }
+}
+
+export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'> & Pick<Partial<PermissionRequest>, 'offersSession'>): CodexCardView {
+  if (request.toolName === 'CodexSendToSession') return sendView(request)
   if (request.toolName === 'CodexStartSession') {
     return {
       title: startTitle(request.input),

@@ -3,8 +3,8 @@ import type { Account } from '../../../shared/contracts'
 import { NESTED_MAX_OPEN } from '../../../shared/nestedSessions'
 import { friendlyError } from '../shell/errors'
 
-/** Slice 100 (B8, P8): the hint above the switch; the 5 is `NESTED_MAX_OPEN`. */
-export const NEST_SWITCH_HINT = `Sessions on this account can start up to ${NESTED_MAX_OPEN} nested sessions each without a card. Off, a card asks first, which stops a prompt injection from starting sessions on this subscription.`
+/** Slice 100 (B8, P8), slice 121c (B13.5): the hint above the switch; the 5 is `NESTED_MAX_OPEN`. */
+export const NEST_SWITCH_HINT = `Sessions on this account can start up to ${NESTED_MAX_OPEN} nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A message to another account always asks.`
 
 interface ViewProps {
   account: Pick<Account, 'nestWithoutAsking'>
@@ -14,7 +14,7 @@ interface ViewProps {
   onToggle(on: boolean): void
 }
 
-/** The pure card: the switch "Start nested sessions without asking" of one account. */
+/** The pure card: the switch "Start and message sessions without asking" of one account. */
 export function NestedSessionsCardView({ account, busy, error, onToggle }: ViewProps): React.JSX.Element {
   return (
     <section className="card" aria-label="Nested sessions">
@@ -25,7 +25,7 @@ export function NestedSessionsCardView({ account, busy, error, onToggle }: ViewP
         </div>
       </div>
       <label>
-        <input type="checkbox" disabled={busy} checked={account.nestWithoutAsking === true} onChange={(e) => onToggle(e.target.checked)} /> Start nested sessions without asking
+        <input type="checkbox" disabled={busy} checked={account.nestWithoutAsking === true} onChange={(e) => onToggle(e.target.checked)} /> Start and message sessions without asking
       </label>
       {error ? (
         <p className="form-error" role="alert">

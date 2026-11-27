@@ -37,8 +37,10 @@ describe('NestedSessionsCardView (B8)', () => {
     expect(html).toContain('aria-label="Nested sessions"')
     expect(html).toContain('class="card"')
     expect(html).toContain('<h3>Nested sessions</h3>')
-    expect(html).toContain('Start nested sessions without asking')
-    expect(html).toContain('Sessions on this account can start up to 5 nested sessions each without a card. Off, a card asks first, which stops a prompt injection from starting sessions on this subscription.')
+    expect(html).toContain('Start and message sessions without asking')
+    expect(html).not.toContain('Start nested sessions without asking')
+    // Slice 121c (B13.5, T34): the hint names the messages too.
+    expect(html).toContain('Sessions on this account can start up to 5 nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A message to another account always asks.')
     expect(html).toMatch(/<input type="checkbox"/)
     expect(html).not.toContain('checked')
   })
