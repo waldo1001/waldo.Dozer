@@ -51,6 +51,10 @@ export interface Account {
   pendingAccountChange?: PendingAccountChange | null
   /** Slice 66: absent means 'claude'. Fixed when the account is created. For 'codex', `configDir` is the account's CODEX_HOME. For 'copilot', `configDir` is the account's COPILOT_HOME. */
   provider?: AccountProvider
+  /** Slice 100 (B2): start nested sessions of this account's sessions without a card. Absent = off. Stored in profiles.json only. */
+  nestWithoutAsking?: boolean
+  /** Slice 111 (B10): mcp__ tool names allowed without a card on every session and chat of this account. Absent = none. */
+  alwaysAllowedTools?: string[]
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
@@ -156,12 +160,14 @@ export interface Profile {
   mcpServerNames?: string[]
   /** Slice 63 (P1, P2): sessions of this profile start with --chrome (the Claude in Chrome extension's browser tools). Absent = off. */
   chromeEnabled?: boolean
+  /** Slice 112 (P3): sessions of this profile get the built-in browser. Absent = on. */
+  browserEnabled?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -242,6 +248,37 @@ export interface SessionSummary {
   runSummary?: string | null
   /** Slice 90 (add-only): set when the session's space was moved to the Trash; such a session is in no list, search or index. Read only; an upsert never writes it. */
   trashedAt?: IsoDate
+  /** Slice 97 (P2, P10): input plus output tokens of the session, cache excluded; null or absent when never reported. */
+  tokens?: number | null
+  /** Slice 98: tasks of this session in state 'running' (every type). In memory only; absent = 0. Claude sessions only. */
+  runningTasks?: number
+}
+
+// ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------
+
+/** Slice 97 (B3): a grant between two open sessions: the reader may read the target. */
+export interface BrainLink {
+  readerId: SessionId
+  targetId: SessionId
+}
+/** Slice 97 (B3): the oldest request a live session waits on; `text` is the tool and its input, or the question without its prefix. */
+export interface BrainPending {
+  requestId: string
+  kind: 'permission' | 'question'
+  text: string
+}
+/** Slice 97 (B3): what the brain screen asks of main besides the summaries. */
+export interface BrainSnapshot {
+  links: BrainLink[]
+  pending: Record<SessionId, BrainPending>
+  lastOutput: Record<SessionId, string>
+}
+/** Slice 97 (B2): one `read_session` (read) or the two ends of a `wait_for_session`. Memory only. */
+export interface BrainSpark {
+  readerId: SessionId
+  targetId: SessionId
+  kind: 'read' | 'wait-start' | 'wait-end'
+  at: IsoDate
 }
 
 // ---- remove and trash hidden spaces (slice 90) ---------------------------------------------------------------------
@@ -431,12 +468,20 @@ export interface PermissionRequest {
   blockedPath: string | null
   decisionReason: string | null
   createdAt: IsoDate
+  /** Slice 100 (B4): the start card offers "Allow for this session". */
+  offersSession?: boolean
+  /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
+  autoAllowed?: 'session' | 'account'
+  /** Slice 111 (B4): the card offers "Always allow on <alwaysOn>"; the account label. Claude, mcp__ tools only. */
+  alwaysOn?: string
 }
 
 export type PermissionAnswer =
   | { kind: 'allow_once' }
   /** Decision 21: applies the SDK's suggested rules with destination "session" only. */
   | { kind: 'allow_session' }
+  /** Slice 111: lasting grant of this mcp__ tool on the session's account (stored in profiles.json, never in a config dir). */
+  | { kind: 'allow_always' }
   /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
   | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
@@ -456,7 +501,7 @@ export type ChatEvent =
   | { type: 'permission_request'; request: PermissionRequest }
   | { type: 'permission_resolved'; requestId: string; answer: PermissionAnswer }
   | { type: 'status'; status: SessionStatus; waitingKind: WaitingKind | null; at: IsoDate }
-  | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate }
+  | { type: 'turn_result'; success: boolean; numTurns: number; costUsd: number; durationMs: number; errors: string[]; at: IsoDate; /** Slice 97 (add-only): Claude's cumulative `modelUsage` input + output; absent when the result carried none. */ tokens?: number }
   | { type: 'session_init'; claudeSessionId: SessionId; model: string; tools: string[]; claudeCodeVersion: string }
   | { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string; at: IsoDate }
   /** Slice 68 follow-up (decision 702, add-only): Codex only. A piece of the output of a command that still runs; the `tool_result` of the same `toolUseId` replaces them all. */
@@ -532,6 +577,8 @@ export interface Space {
   worktreePaths?: string[]
   /** Slice 56: the folder's current git branch from `.git/HEAD` (`<7 hex> (detached)` when detached); null when not a repo or unreadable. Set by `list()`; optional for fixtures. */
   branch?: string | null
+  /** Slice 102: marked as a favorite and not hidden; listed in the Favorites group. `buildSpaces` always sets it. Optional for fixtures. */
+  favorite?: boolean
 }
 
 export interface ArchiveSearchQuery {
@@ -608,6 +655,8 @@ export interface AppSettings {
   customThemes: CustomTheme[]
   /** Slice 58: the id of the selected custom theme, or null when a built-in theme is selected. Default null. When set, `theme` holds its base. */
   customTheme: string | null
+  /** Slice 97 (P20): Agent Brain in 3D. Default false. */
+  brain3d: boolean
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
@@ -671,6 +720,10 @@ export interface ClaunesApi {
     list(): Promise<Account[]>
     create(account: NewAccount): Promise<Account>
     update(id: AccountId, changes: Partial<NewAccount>): Promise<Account>
+    /** Slice 100 (B2): turns the account switch "Start nested sessions without asking" on or off; returns the account. */
+    setNestWithoutAsking(id: AccountId, on: boolean): Promise<Account>
+    /** Slice 111 (B11): takes a connector tool off the account's always allowed list. Adding happens only through a card answer. */
+    removeAlwaysAllowedTool(id: AccountId, toolName: string): Promise<Account>
     /** Refuses while a session of the account runs or a profile is attached; moves the config dir to the Trash. */
     delete(id: AccountId): Promise<void>
     status(id: AccountId): Promise<AccountStatus>
@@ -783,6 +836,8 @@ export interface ClaunesApi {
     trashedAt(sessionId: SessionId): Promise<IsoDate | null>
     /** Decision 88: pins `profileId` as the default profile of the space at `path`; null clears the pin. Unknown or deleted profile: rejected. */
     setSpaceDefaultProfile(path: string, profileId: ProfileId | null): Promise<void>
+    /** Slice 102: adds (true) or removes (false) a space from the favorites. A hidden space is refused: `Unhide the space first`. */
+    setSpaceFavorite(path: string, favorite: boolean): Promise<void>
     /** Decision 90: what a handover of `id` would copy and where it could go. Writes nothing. */
     handoverPreview(id: SessionId): Promise<HandoverPreview>
     /** Decision 90: copies the transcript to the profile's account, marks `id` Done and returns the new, not yet started session. */
@@ -832,6 +887,8 @@ export interface ClaunesApi {
   terminal: {
     attach(sessionId: SessionId): Promise<TerminalSnapshot>
     run(sessionId: SessionId, text: string): Promise<TerminalRunResult>
+    /** Slice 96: types the fixed command claude into the session's shell, with Run's checks but without Run's capture (no composer draft). Claude sessions only. */
+    signIn(sessionId: SessionId): Promise<TerminalRunResult>
     input(sessionId: SessionId, data: string): Promise<void>
     resize(sessionId: SessionId, cols: number, rows: number): Promise<void>
     restart(sessionId: SessionId): Promise<TerminalSnapshot>
@@ -886,6 +943,26 @@ export interface ClaunesApi {
     /** B6.7: a closed scheduled run goes back to idle. */
     reopenRun(sessionId: SessionId): Promise<void>
   }
+  /** Slice 97: Agent Brain. */
+  brain: {
+    /** Slice 97: grants between open sessions, pending requests and last output of live sessions. */
+    snapshot(): Promise<BrainSnapshot>
+  }
+  /** Slice 112: the built-in browser (decisions 1270-1291). Main validates every argument; the renderer is untrusted. */
+  browser: {
+    state(sessionId: SessionId): Promise<BrowserState>
+    /** An address that `openableUrl` refuses rejects with `Only http and https addresses can be opened.` Makes the page when there is none. */
+    navigate(sessionId: SessionId, url: string): Promise<void>
+    back(sessionId: SessionId): Promise<void>
+    forward(sessionId: SessionId): Promise<void>
+    reload(sessionId: SessionId): Promise<void>
+    setBounds(sessionId: SessionId, host: 'panel' | 'window', rect: BrowserBounds | null): Promise<BrowserBoundsResult>
+    answerDownload(sessionId: SessionId, downloadId: string, answer: 'save' | 'refuse'): Promise<void>
+    /** Slice 112c (B8.1): the page of the session in a window of its own (made first when there is none). */
+    popOut(sessionId: SessionId): Promise<void>
+    /** Slice 112c (B8.4): the page back to the panel; its window closes. */
+    bringBack(sessionId: SessionId): Promise<void>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -911,6 +988,8 @@ export interface ClaunesEvents {
   /** Decisions 93-96: output of a session's shell, coalesced for 8 ms; `seq` of the last chunk. Never persisted (P9). */
   'terminal:data': { sessionId: SessionId; generation: number; seq: number; data: string }
   'terminal:exit': { sessionId: SessionId; generation: number; exitCode: number | null; signal: number | null }
+  /** Slice 94: a Run click's command ended (or 2 minutes passed, or the shell went away): its captured output. Memory only (decision 100 P9). */
+  'terminal:runOutput': TerminalRunOutput
   /** Slice 17b (decision 152): the previewed file of this session changed or went away. */
   'files:changed': { sessionId: SessionId; path: string; deleted: boolean }
   /** Slice 17c: the tasks of a session, at most every 500 ms per session. */
@@ -919,7 +998,37 @@ export interface ClaunesEvents {
   'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
   /** Slice 88b: a schedule or one of its runs changed; the payload is the whole list. */
   'schedules:changed': ScheduleView[]
+  /** Slice 97 (B2): a session read or waits on another. Memory only. */
+  'brain:spark': BrainSpark
+  /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */
+  'brain:changed': Record<string, never>
+  /** Slice 112 (B2.6): the state of a session's page changed; at most one per 100 ms per session. */
+  'browser:state': { sessionId: SessionId; state: BrowserState }
+  /** Slice 112 (B5.5): a browser tool ran or a download waits; `reveal` asks the panel to open on the Browser tab. */
+  'browser:activity': { sessionId: SessionId; reveal: boolean }
 }
+
+/** Slice 112 (B6): a download that waits for the user's answer. */
+export interface PendingDownload {
+  id: string
+  name: string
+  site: string
+  bytes: number | null
+}
+export type BrowserPlacement = 'parked' | 'panel' | 'window'
+export interface BrowserState {
+  exists: boolean
+  /** '' when there is no page or it shows about:blank. */
+  url: string
+  title: string
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  placement: BrowserPlacement
+  downloads: PendingDownload[]
+}
+export type BrowserBounds = { x: number; y: number; width: number; height: number }
+export type BrowserBoundsResult = 'shown' | 'hidden' | 'too-narrow' | 'elsewhere' | 'no-page'
 
 /** Slice 42: one row of the slash command menu (decisions 268-290). `description` is the SDK's text, `(project)` suffix included. */
 export interface CommandRow {
@@ -993,6 +1102,22 @@ export interface TerminalSnapshot {
   busyProcess: string | null
 }
 export type TerminalRunResult = { ok: true } | { ok: false; reason: 'busy'; process: string } | { ok: false; reason: 'starting' }
+
+/** Slice 94: one Run click's captured output. Memory only; never logged or persisted (decision 100 P9). */
+export interface TerminalRunOutput {
+  sessionId: SessionId
+  /** The run text as written to the shell. */
+  command: string
+  end: 'ended' | 'running' | 'shellEnded'
+  /** Only for `ended`. */
+  exitCode: number | null
+  /** Escape codes stripped, at most 20,000 chars, starting at a line start when cut. */
+  output: string
+  /** Chars cut from the front of the stripped text (a lower bound when `cutKnown` is false). */
+  cutChars: number
+  /** False when the raw buffer (200,000 chars) overflowed. */
+  cutKnown: boolean
+}
 
 /** Slice 17c (P7): memory only, never persisted. */
 export interface ContextUsageView {

@@ -1,6 +1,8 @@
 import { app, BrowserWindow } from 'electron'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
+import { createBrainActivity } from '../brain/activity'
+import { createBrainChangeNotifier } from '../brain/changed'
 import { emitEvent } from '../ipc/registry'
 import { handleAuthFailure } from '../overview/authFailure'
 import { TitleService } from '../overview/titles'
@@ -19,6 +21,7 @@ import { readJsonFile } from '../setups/options'
 import { copyHandoverFiles } from '../handover/copy'
 import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
 import { loadSessionHistory } from './history'
+import { browserPort } from '../browser/instance'
 import { makeLinkGrants } from '../sessionLinks/grants'
 import { createSessionLinks } from '../sessionLinks/instance'
 import { scheduleRuntime } from '../schedules/instance'
@@ -89,10 +92,16 @@ export function sessionManager(): SessionManager {
         manager?.setGeneratedTitle(id, title)
       }
     })
+    // Slice 97 (B2, B3.2): one coalescer for every source of `brain:changed`, and the sparks of `read_session` and `wait_for_session`.
+    const brainChanged = createBrainChangeNotifier(() => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:changed', {}))
+    const brainActivity = createBrainActivity((spark) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:spark', spark), () => new Date())
     manager = new SessionManager({
+      brainChanged: () => brainChanged.notify(),
       sdk: { start: (params) => currentSdk().start(params) },
       getProfile,
       getAccount,
+      // Slice 111 (B11): a lasting grant of a connector tool, stored in profiles.json only; a store error throws through to the card.
+      addAlwaysAllowedTool: (accountId, tool) => void getProfileStore().addAlwaysAllowedTool(accountId, tool),
       readMcpServerConfigs,
       // Slice 19b (decision 113): the servers added to the account of the session.
       readAccountMcpServers: (accountId) => readAccountServerConfigs(paths.accountMcpFile(accountId)),
@@ -145,9 +154,13 @@ export function sessionManager(): SessionManager {
         grants: makeLinkGrants(getDb()),
         getSummary: (id) => sessionsRepo.get(id),
         manager: () => sessionManager(),
+        activity: brainActivity,
+        brainChanged: () => brainChanged.notify(),
         // Slice 88b (B4.3): the schedule tools' logic, built on first use.
         scheduleHandlers: () => scheduleRuntime().handlers
       }),
+      // Slice 112 (B5.1): the built-in browser; its pages are made on the first tool call, not here.
+      browser: browserPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

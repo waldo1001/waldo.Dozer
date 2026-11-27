@@ -134,6 +134,18 @@ owns.26b: .claude/skills/dev-loop/**
     const { errors } = parseFrontmatter(base('owns.17: a\ndepends: 7x'), '17-x.md')
     expect(errors.join('\n')).toContain('malformed id "7x"')
   })
+  it('accepts a three-digit slice with parts and a dependency on a two-digit slice (decision 118, slice 100+)', () => {
+    const text = `---\nslice: 100\ntitle: Three digits\nparts: 100a, 100b\ndepends: 98\nowns.100a: a\nowns.100b: b\n---\n`
+    const { spec: parsed, errors } = parseFrontmatter(text, '100-three.md')
+    expect(errors).toEqual([])
+    expect(parsed?.slice).toBe('100')
+    expect(parsed?.parts).toEqual(['100a', '100b'])
+    expect(parsed?.depends).toEqual(['98'])
+  })
+  it('a three-digit slice that does not match its file name is an error; four digits are malformed', () => {
+    expect(parseFrontmatter(`---\nslice: 101\ntitle: x\nowns.101: a\n---\n`, '100-x.md').errors.join('\n')).toContain('slice 101 does not match file name 100-x.md')
+    expect(parseFrontmatter(`---\nslice: 1000\ntitle: x\n---\n`, '1000-x.md').errors.join('\n')).toContain('malformed id "1000"')
+  })
   it('reports a missing owns.<part>', () => {
     const { errors } = parseFrontmatter(base('parts: 17a, 17b\nowns.17a: a'), '17-x.md')
     expect(errors.join('\n')).toContain('missing owns.17b')
@@ -302,6 +314,16 @@ describe('nextParts', () => {
     const second = spec('19', { parts: ['19a'], owns: { '19a': ['src/main/files/git.ts'] } })
     const out = nextParts(repo([running, second], rows('17a=todo', '19a=todo')), { running: ['17a'], limit: 4 })
     expect(out).toEqual({ start: [], waiting: [{ id: '19a', reason: 'overlaps 17a on src/main/files/**' }] })
+  })
+
+  it('a three-digit slice waits on a two-digit slice and starts once it is done', () => {
+    const old = spec('98', { parts: ['98a', '98b'], owns: { '98a': ['src/x/**'], '98b': ['src/y/**'] } })
+    const next = spec('100', { parts: ['100a', '100b'], depends: ['98'], owns: { '100a': ['src/z/**'], '100b': ['src/w/**'] } })
+    expect(nextParts(repo([old, next], rows('98a=done (a)', '98b=todo', '100a=todo', '100b=todo')), { limit: 4 }).start).toEqual(['98b'])
+    expect(nextParts(repo([old, next], rows('98a=done (a)', '98b=done (b)', '100a=todo', '100b=todo')), { limit: 4 })).toEqual({
+      start: ['100a'],
+      waiting: [{ id: '100b', reason: expect.stringContaining('100a') }]
+    })
   })
 
   it('edits count as touched files for the overlap', () => {
@@ -540,11 +562,21 @@ describe('reserveNumber (decision 118)', () => {
     expect(reserveNumber({ slicesDir: FIXTURE, registryDir: registry(), title: 'A', otherNames: ['50-on-main.md'] })).toBe('51')
   })
 
-  it('ignores 99-after-mvp and refuses to reach 99', () => {
+  it('ignores 99-after-mvp and skips 99: after 98 comes 100, then 101', () => {
     const d = copyFixture()
     writeFileSync(join(d, '99-after-mvp.md'), '# later\n')
     expect(reserveNumber({ slicesDir: d, registryDir: registry(), title: 'A' })).toBe('34')
     writeFileSync(join(d, '98-last.md'), '# last\n')
-    expect(() => reserveNumber({ slicesDir: d, registryDir: registry(), title: 'A' })).toThrow('no free slice number below 99')
+    const reg = registry()
+    expect(reserveNumber({ slicesDir: d, registryDir: reg, title: 'A' })).toBe('100')
+    expect(reserveNumber({ slicesDir: d, registryDir: reg, title: 'B' })).toBe('101')
+    writeFileSync(join(d, '101-on-disk.md'), '# three digits\n')
+    expect(reserveNumber({ slicesDir: d, registryDir: registry(), title: 'C' })).toBe('102')
+  })
+
+  it('refuses to go past 999', () => {
+    const d = copyFixture()
+    writeFileSync(join(d, '999-last.md'), '# last\n')
+    expect(() => reserveNumber({ slicesDir: d, registryDir: registry(), title: 'A' })).toThrow('no free slice number below 1000')
   })
 })

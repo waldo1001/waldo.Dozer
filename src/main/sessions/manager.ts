@@ -34,7 +34,8 @@ import {
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
 import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
-import { NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedFrom } from '../../shared/nestedSessions'
+import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
+import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
@@ -45,6 +46,8 @@ import { chatHandoverTargets, handoverTargets } from '../handover/targets'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
 import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
+import { createBrainChangeNotifier, type BrainChangeNotifier } from '../brain/changed'
+import { TokenCounter } from '../brain/tokens'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { sessionSetupOptions } from '../setups/options'
@@ -72,19 +75,25 @@ import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import type { SignInNote } from './mcpSignInNote'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
 import { createCommandCatalog } from './commandCatalog'
 import { runCommandList } from './commandList'
 import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
-import { LINK_SERVER, LINK_TOOLS, NEST_TOOL } from '../sessionLinks/server'
+import { SessionToolGrants, isGrantableTool } from './toolGrants'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, browserToolName } from '../../shared/browser'
+import type { BrowserPort } from '../browser/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
+import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
+import { redact } from '../archive/index/redact'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
 import type { ScheduleRecord } from '../schedules/store'
 import { scheduleToolNames, type ScheduleFlags } from '../schedules/tools'
 import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
-import type { LinkSubject } from '../sessionLinks/view'
+import { waitingOn, type LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
 import { codexModeWords, type CodexLinks } from './codex/linkTools'
 import { copilotModeWords } from './copilot/linkTools'
@@ -144,13 +153,15 @@ export interface SessionLinksPort {
   /** A handover of the reader: the continuation keeps its access. */
   copyGrants(fromId: string, toId: string): void
   /** A new in-process MCP server for one launch of `readerId`. */
-  serverFor(readerId: string, opts?: { nest: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags }): McpSdkServerConfigWithInstance
+  serverFor(readerId: string, opts?: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): McpSdkServerConfigWithInstance
   /** Slice 88b (B4.2): true when the schedule tools are wired, so a launch may offer them. */
   schedule?: boolean
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
   grantChild(parentId: string, childId: string): void
+  /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
+  grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -158,6 +169,8 @@ export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
 export interface SessionManagerDeps {
   sdk: SdkClient
+  /** Slice 111 (B7): stores a lasting grant on the account; throws on a store error. Absent in tests that do not need it: allow_always then throws `Always allow is not available.` */
+  addAlwaysAllowedTool?(accountId: AccountId, toolName: string): void
   getProfile(id: ProfileId): Profile
   /** Decision 62: the account (login and config dir) of a profile or session. `undefined` for an unknown or deleted account. */
   getAccount(id: AccountId): Account | undefined
@@ -203,6 +216,10 @@ export interface SessionManagerDeps {
   archiveRoot?: () => string
   /** Slice 88b (B6.6, P35): a handover re-points the schedules whose source session it continues. */
   schedules?: { repointSource(fromId: string, toId: string): void }
+  /** Slice 97 (B3.2): a pending request, a resolved one or a new assistant text changed what the brain shows; the caller coalesces. */
+  brainChanged?: () => void
+  /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
+  browser?: BrowserPort
 }
 
 interface LiveSession {
@@ -250,6 +267,10 @@ interface LiveSession {
   stopped: boolean
   /** Slice 62 (B15, B18): done notices for a busy parent, sent one by one when its turn ends. Memory only. */
   pendingNotices: string[]
+  /** Slice 121 (B7): messages from other sessions that wait because this session waits on the user or is handed over. Memory only (decision 1390). */
+  pendingMessages: Array<{ senderId: SessionId; text: string }>
+  /** Slice 121 (B8): the senders told when the turn they started or joined ends. Memory only. */
+  notifySenders: Set<SessionId>
   /** Slice 63 (B5): this launch passed `--chrome` and the first `result` still has to check that the bridge connected. */
   chromeCheck: boolean
   /** Slice 68 (B1.2): the Codex runner of a Codex session, made by its first message; `run` stays null for its whole life. */
@@ -333,6 +354,17 @@ const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
+/**
+ * Slice 98 (B2.3): a frame that starts the SDK's own follow-up turn: top-level assistant output. A `system`, `user`, `result` frame or any
+ * frame with a `parent_tool_use_id` (a subagent's own output) does not.
+ */
+function isFollowUpFrame(message: unknown): boolean {
+  const m = message as { type?: unknown; parent_tool_use_id?: unknown } | null
+  if (typeof m !== 'object' || m === null) return false
+  if (m.type !== 'assistant' && m.type !== 'stream_event') return false
+  return m.parent_tool_use_id === null || m.parent_tool_use_id === undefined
+}
+
 function assertOffered(mode: PermissionMode): void {
   if (!(PERMISSION_MODES as readonly string[]).includes(mode)) throw new Error(`Unknown permission mode ${mode}`)
   // docs/SDK-FACTS.md: Claunes never offers bypassPermissions.
@@ -378,8 +410,12 @@ export class SessionManager {
 
   // ---- queries ----
 
+  /** Slice 101 (P1): stored rows; an open session's in-memory `runningTasks` (never stored, slice 98) goes on its row as a copy. */
   list(): SessionSummary[] {
-    return this.deps.repository.list()
+    return this.deps.repository.list().map((row) => {
+      const runningTasks = this.sessions.get(row.id)?.summary.runningTasks
+      return runningTasks === undefined ? row : { ...row, runningTasks }
+    })
   }
 
   events(id: SessionId): ChatEvent[] {
@@ -573,6 +609,8 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
+      pendingMessages: [],
+      notifySenders: new Set<SessionId>(),
       chromeCheck: false,
       codex: null,
       copilot: null
@@ -719,9 +757,28 @@ export class SessionManager {
     if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
     const hosted = this.isCodexLive(live) || this.isCopilotLive(live)
     if (answer.kind === 'stop' && !hosted) throw new Error('Stop is only an answer for Codex cards.')
-    if (hosted) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session
+    // Slice 111 (B7): a lasting grant only for a connector tool of a Claude session whose card offered it; refused before anything is resolved.
+    const grantable = !hosted && isGrantableTool(request.toolName)
+    if (answer.kind === 'allow_always') {
+      if (!grantable || !request.alwaysOn) throw new Error('Always allow is only offered for connector tools.')
+      const add = this.deps.addAlwaysAllowedTool
+      if (!add) throw new Error('Always allow is not available.')
+      const accountId = live.summary.accountId
+      if (!accountId) throw new Error('Always allow is not available.')
+      add.call(this.deps, accountId, request.toolName) // a store error rethrows here: nothing is resolved, the card stays open
+    }
+    if (hosted || request.toolName === NEST_TOOL || request.toolName === SEND_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
+    if (grantable && answer.kind === 'allow_session') this.toolGrants.add(id, request.toolName)
     this.broker.answer(requestId, answer)
     this.append(live, { type: 'permission_resolved', requestId, answer })
+    // Slice 111 (B7, P4): the other waiting cards of this tool in this session get the same answer, oldest first.
+    if (grantable && (answer.kind === 'allow_session' || answer.kind === 'allow_always')) {
+      for (const other of this.broker.pending(id)) {
+        if (other.toolName !== request.toolName) continue
+        this.broker.answer(other.id, answer)
+        this.append(live, { type: 'permission_resolved', requestId: other.id, answer })
+      }
+    }
     this.afterRequestsChanged(live)
   }
 
@@ -755,6 +812,7 @@ export class SessionManager {
     const live = this.require(id)
     this.apply(live, 'mark_done') // throws while working or waiting
     this.closeRun(live)
+    this.deps.browser?.close(id) // slice 112 (B5.4): the page of a finished session goes with it
     live.summary.usageLimit = null
     live.summary.endedAt = this.now().toISOString()
     live.summary.unread = false
@@ -1431,6 +1489,8 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
+      pendingMessages: [],
+      notifySenders: new Set<SessionId>(),
       chromeCheck: false,
       codex: null,
       copilot: null
@@ -1441,12 +1501,18 @@ export class SessionManager {
   private finishHandover(sourceLive: LiveSession, source: SessionSummary, continuation: LiveSession, account: Account, chat: boolean, now: Date, continuationNotice: string): SessionSummary {
     this.sessions.set(continuation.summary.id, continuation)
     this.publish(continuation)
+    this.deps.browser?.close(source.id) // slice 112 (B5.4): the continuation exists; the page of the session it leaves is closed (its own starts blank)
     try {
       this.deps.sessionLinks?.copyGrants(source.id, continuation.summary.id) // slice 48 (B13): what this session may read, its continuation may read
     } catch (error) {
       log('warn', 'sessions', 'copying session link grants failed', { sessionId: source.id, error: String(error) })
     }
     this.reparentChildren(source.id, continuation.summary.id)
+    // Slice 121 (B7.4): the messages the source still held, and the senders to tell, go with its children to the continuation.
+    continuation.pendingMessages.push(...sourceLive.pendingMessages.splice(0))
+    for (const senderId of sourceLive.notifySenders) continuation.notifySenders.add(senderId)
+    sourceLive.notifySenders.clear()
+    this.settleMessages(continuation)
     try {
       this.deps.schedules?.repointSource(source.id, continuation.summary.id) // slice 88b (B6.6, P35): the schedules this session made follow its continuation
     } catch (error) {
@@ -1575,28 +1641,50 @@ export class SessionManager {
     const codexParent = this.isCodexLive(parent)
     // Slice 83a (B3.1, P9): a Copilot parent gets a Copilot card that names its Copilot mode; its child is a Copilot session (decision 581).
     const copilotParent = this.isCopilotLive(parent)
-    const asking = this.broker.ask(
-      parentId,
-      codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL,
-      { title: input.title, prompt: input.prompt },
-      {
-        signal: signal ?? new AbortController().signal,
-        decisionReason: codexParent
-          ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
-          : copilotParent
-            ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
-            : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+    const toolName = codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL
+    const nestInput = { title: input.title, prompt: input.prompt }
+    const decisionReason = codexParent
+      ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
+      : copilotParent
+        ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
+        : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+    // Slice 100 (B3, decisions 1162-1171): the session grant wins over the account switch; either one skips the card but leaves a resolved line.
+    const by: 'session' | 'account' | null = this.nestGrants.has(parentId)
+      ? 'session'
+      : this.deps.getAccount(parent.summary.accountId ?? '')?.nestWithoutAsking === true
+        ? 'account'
+        : null
+    if (by !== null) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: parentId,
+        toolName,
+        input: nestInput,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: by
       }
-    )
-    // `ask` registers the card before it returns: it is the newest of this session. The raw answer `answer()` keeps for a Codex card is dropped once the call settles.
-    const requestId = codexParent || copilotParent ? this.broker.pending(parentId).at(-1)?.id : undefined
-    let answer: Awaited<typeof asking>
-    try {
-      answer = await asking
-    } finally {
-      if (requestId) this.codexAnswers.delete(requestId)
+      this.append(parent, { type: 'permission_request', request })
+      this.append(parent, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(parent)
+    } else {
+      const asking = this.broker.ask(parentId, toolName, nestInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
+      // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer (decision 1167: Allow once and Allow for this session look alike to the broker); it is dropped once the call settles.
+      const requestId = this.broker.pending(parentId).at(-1)?.id
+      let answer: Awaited<typeof asking>
+      try {
+        answer = await asking
+      } finally {
+        if (requestId) {
+          const raw = this.codexAnswers.get(requestId)
+          this.codexAnswers.delete(requestId)
+          if (raw?.kind === 'allow_session') this.nestGrants.add(parentId)
+        }
+      }
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     }
-    if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
@@ -1627,6 +1715,284 @@ export class SessionManager {
       }
     } catch (error) {
       return refuse(`Could not start the nested session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Slice 121 (B6.5): `beginTurn` for a marked message that must not arm the task notice (`from.direction === 'parent'` sets it). Returns the flag as it was. */
+  private beginTurnKeeping(live: LiveSession, text: string, built: BuiltMessage | null, from?: NestedFrom, codexFiles?: AttachmentNote[]): boolean {
+    const had = live.notifyParent
+    this.beginTurn(live, text, built, from, codexFiles)
+    live.notifyParent = had
+    return had
+  }
+
+  /** B4.3 to B4.6: the receiver behind a link, following continuations; a refusal text otherwise. Run once before the card and once after. */
+  private messageReceiver(senderId: SessionId, startId: SessionId): { id: SessionId; subject: LinkSubject } | { text: string; isError: true } {
+    const refuse = (text: string): { text: string; isError: true } => ({ text, isError: true })
+    let id: SessionId = startId
+    for (let step = 0; step < 20; step++) {
+      const next = this.continuationOf(id)
+      if (next === null) break
+      id = next
+    }
+    if (id === senderId) return refuse('That link is this session itself.')
+    const subject = this.linkSubject(id)
+    if (!subject || subject.summary.origin !== 'claunes') return refuse('That session no longer exists in Claunes.')
+    if (this.isChat(subject.summary)) return refuse('That session is a plain chat. Messages go only to sessions in a folder.')
+    if (subject.summary.status === 'done') return refuse('That session is marked done. Ask the user to reopen it.')
+    return { id, subject }
+  }
+
+  /**
+   * Slice 121 (B4 to B6, decisions 1381-1398): the `send_to_session` tool of `senderId`. Every refusal is a result the model can read, never a throw.
+   * The card is raised here in every permission mode; `signal` is the tool call's, so Stop on the sender and the 660 s timeout cancel it.
+   */
+  async sendToSession(senderId: SessionId, input: { link: string; message: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const sender = this.sessions.get(senderId) ?? this.rehydrate(senderId)
+    if (!sender) return refuse(`Could not send the message: Unknown session ${senderId}`)
+    const parsed = typeof input.link === 'string' ? parseSessionLink(input.link) : null
+    if (parsed === null) return refuse('That is not a session link. A link looks like claunes://session/<id>.')
+    const first = this.messageReceiver(senderId, parsed)
+    if ('text' in first) return first
+    const message = typeof input.message === 'string' ? input.message.trim() : ''
+    if (message === '' || message.length > MESSAGE_MAX) return refuse(`Give a message of 1 to ${MESSAGE_MAX} characters.`)
+    const masked = redact(message) // P12: tokens must not cross subscriptions, and not into a card either
+
+    const { subject } = first
+    const receiverId = first.id
+    const crossAccount = (subject.summary.accountId ?? '') !== (sender.summary.accountId ?? '')
+    const codexSender = this.isCodexLive(sender)
+    const copilotSender = this.isCopilotLive(sender)
+    const toolName = codexSender ? 'CodexSendToSession' : copilotSender ? 'CopilotSendToSession' : SEND_TOOL
+    const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ')
+    const cardInput = { link: sessionLinkOf(receiverId), title: subject.summary.title, message: masked }
+    const decisionReason = `Sends this message to "${oneLine(redact(subject.summary.title))}" on ${subject.accountLabel} (${this.providerWord(subject.summary)}), in ${subject.summary.projectPath}. It runs on that subscription, and this session may read that session afterwards.`
+    const pairKey = `${senderId}>${receiverId}`
+    // B5.4: the card is skipped only inside one account, by the session grant (it wins) or the account switch, and only until the brake says five.
+    let by: 'session' | 'account' | null = null
+    if (!crossAccount && this.brake.count(pairKey) < MESSAGE_CARDLESS_MAX) {
+      if (this.sendGrants.has(pairKey)) by = 'session'
+      else if (this.deps.getAccount(sender.summary.accountId ?? '')?.nestWithoutAsking === true) by = 'account'
+    }
+    if (by !== null) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: senderId,
+        toolName,
+        input: cardInput,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: by
+      }
+      this.append(sender, { type: 'permission_request', request })
+      this.append(sender, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(sender)
+      this.brake.add(pairKey)
+    } else {
+      const asking = this.broker.ask(senderId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount })
+      // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer: the broker's result cannot tell Allow once from Allow for this session.
+      const requestId = this.broker.pending(senderId).at(-1)?.id
+      let answer: Awaited<typeof asking>
+      try {
+        answer = await asking
+      } finally {
+        if (requestId) {
+          const raw = this.codexAnswers.get(requestId)
+          this.codexAnswers.delete(requestId)
+          if (raw?.kind === 'allow_session' && !crossAccount) this.sendGrants.add(pairKey)
+        }
+      }
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this message.')
+      this.brake.reset(pairKey)
+    }
+
+    // B5.9: the receiver may have changed while the card waited.
+    const again = this.messageReceiver(senderId, receiverId)
+    if ('text' in again) return again
+    const target = again.subject.summary
+    const receiver = this.sessions.get(again.id) ?? this.rehydrate(again.id)
+    if (!receiver) return refuse('That session no longer exists in Claunes.')
+
+    // B5.10 (decision 1385): an allowed send lets the sender read the receiver; across accounts the sender is told, as slice 48 does for a typed link.
+    try {
+      if (this.deps.sessionLinks?.grantRead(senderId, again.id) && crossAccount) {
+        this.notice(sender, 'info', `This session can now read "${target.title}" on ${again.subject.accountLabel} (${this.providerWord(target)}). What it reads goes to this session's subscription.`)
+      }
+    } catch (error) {
+      log('warn', 'sessions', 'granting a sender access to its receiver failed', { sessionId: senderId, error: String(error) })
+    }
+
+    const direction: NestedDirection = target.parentSessionId === senderId ? 'parent' : sender.summary.parentSessionId === again.id ? 'child' : 'peer'
+    const text = `${nestedHeader({ direction, sessionId: senderId, title: sender.summary.title })}\n${masked}`
+    const title = oneLine(redact(target.title))
+    const link = sessionLinkOf(again.id)
+    const status = this.statusForNesting(receiver)
+    const queued = (): { text: string; isError: boolean } => {
+      const what = this.broker.pending(again.id).map(waitingOn).join(' | ') || 'a handover'
+      return { text: `Queued for "${title}": it is waiting for the user (${what}). It is delivered when the user has answered. Tell the user.`, isError: false }
+    }
+    if (status === 'waiting' || receiver.handingOver) {
+      receiver.pendingMessages.push({ senderId, text })
+      return queued()
+    }
+    try {
+      // 121a review, finding 1: the receiver may have raised a card while the delivery awaited; then the entry is queued after all.
+      if (!(await this.deliverMessage(receiver, senderId, text))) {
+        receiver.pendingMessages.push({ senderId, text })
+        return queued()
+      }
+    } catch (error) {
+      return refuse(`Could not send the message: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const how = status === 'working' ? 'It was working and got the message in its running turn.' : 'It was idle and started a turn.'
+    return { text: `Sent to "${title}": ${link}. ${how} You get a message when that turn ends. You can read it with read_session.`, isError: false }
+  }
+
+  /**
+   * B6.4: a message from another session as a turn of `receiver`: the three branches of `sendNotice`, from any status that takes a typed
+   * message, without the idle checks. A working session takes it into its running turn. Throws when the turn cannot start. Returns false,
+   * with nothing done, when the receiver began waiting for the user (or a handover) during the awaits: the caller queues the entry (121a review, finding 1).
+   */
+  private async deliverMessage(receiver: LiveSession, senderId: SessionId, text: string): Promise<boolean> {
+    const from = this.noticeFrom(text)
+    const blocked = (): boolean => this.statusForNesting(receiver) === 'waiting' || receiver.handingOver
+    let had: boolean
+    if (this.isCodexLive(receiver)) {
+      await this.codexHistory(receiver)
+      const built = await buildCodexInputWithNotes(text, [], { chat: false })
+      if (blocked()) return false
+      delete receiver.summary.started // a thread will exist (absent = started), as `send` does
+      had = this.beginTurnKeeping(receiver, text, null, from, built.files)
+      this.armSender(receiver, senderId, had)
+      await this.sendToCodex(receiver, built.input)
+      return true
+    }
+    if (this.isCopilotLive(receiver)) {
+      await this.copilotHistory(receiver)
+      const built = await this.buildCopilotSend(receiver, text, [], false)
+      if (blocked()) return false
+      delete receiver.summary.started
+      had = this.beginTurnKeeping(receiver, text, null, from, built.files)
+      this.armSender(receiver, senderId, had)
+      await this.sendToCopilot(receiver, built.prompt, built.attachments)
+      return true
+    }
+    await receiver.history
+    const built = await buildUserMessage(receiver.summary.id, text, [])
+    if (receiver.launching || !receiver.run) await this.ensureRun(receiver)
+    if (blocked()) return false
+    had = this.beginTurnKeeping(receiver, text, built, from)
+    this.armSender(receiver, senderId, had)
+    return true
+  }
+
+  /** B6.6: tell the sender when the turn ends, unless the task notice of its own child already covers that turn (one notice, not two). */
+  private armSender(receiver: LiveSession, senderId: SessionId, hadTaskNotice: boolean): void {
+    if (hadTaskNotice && receiver.summary.parentSessionId === senderId) return
+    receiver.notifySenders.add(senderId)
+  }
+
+  /** B7: after a transition of `live`: what waited for the user is delivered once it works or idles, and dropped, with a line for the sender, once it is done, stopped or failed. */
+  private settleMessages(live: LiveSession): void {
+    if (live.pendingMessages.length === 0 || live.handingOver) return
+    const status = this.statusForNesting(live)
+    if (status === 'waiting') return
+    const entries = live.pendingMessages.splice(0)
+    if (status === 'working' || status === 'idle') {
+      void this.deliverQueued(live, entries)
+      return
+    }
+    for (const entry of entries) {
+      try {
+        const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
+        if (!sender) {
+          log('warn', 'sessions', 'the sender of a session message is gone', { sessionId: live.summary.id, senderId: entry.senderId })
+          continue
+        }
+        this.notice(sender, 'info', renderNotDelivered(live.summary.title.replace(/\s*[\r\n]+\s*/g, ' '), status as 'done' | 'interrupted' | 'error'))
+      } catch (error) {
+        log('warn', 'sessions', 'telling a sender its message was not delivered failed', { sessionId: live.summary.id, error: String(error) })
+      }
+    }
+  }
+
+  private async deliverQueued(live: LiveSession, entries: Array<{ senderId: SessionId; text: string }>): Promise<void> {
+    for (const [index, entry] of entries.entries()) {
+      try {
+        if (!(await this.deliverMessage(live, entry.senderId, entry.text))) {
+          // The receiver asks the user again: this entry and the ones behind it go back to the front, in order.
+          live.pendingMessages.unshift(...entries.slice(index))
+          return
+        }
+      } catch (error) {
+        log('warn', 'sessions', 'delivering a queued session message failed', { sessionId: live.summary.id, error: String(error) })
+        const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
+        if (sender) this.notice(sender, 'warning', `Message to "${live.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')}" not delivered: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /** B8: the turn that a message started or joined ended; tell the sender (or its newest continuation) as decision 588 tells a parent. Never throws. */
+  private deliverToSender(receiver: LiveSession, senderId: SessionId): void {
+    try {
+      let targetId: SessionId = senderId
+      for (let step = 0; step < 20; step++) {
+        const next = this.continuationOf(targetId)
+        if (next === null) break
+        targetId = next
+      }
+      const sender = this.sessions.get(targetId) ?? this.rehydrate(targetId)
+      if (!sender || sender === receiver) {
+        log('warn', 'sessions', 'the sender of a session message is gone', { sessionId: receiver.summary.id, senderId: targetId })
+        return
+      }
+      const direction: NestedDirection = receiver.summary.parentSessionId === targetId ? 'child' : sender.summary.parentSessionId === receiver.summary.id ? 'parent' : 'peer'
+      const outcome = outcomeOf({ ...receiver.summary, status: this.statusForNesting(receiver) }, receiver.events, this.continuationOf(receiver.summary.id))
+      const text = renderMessageNotice(receiver.summary, direction, outcome, receiver.events)
+      const status = this.statusForNesting(sender)
+      const { started } = sender.summary
+      if (status === 'working' || status === 'waiting' || (status === 'idle' && sender.handingOver)) sender.pendingNotices.push(text)
+      else if (status === 'idle' && started !== false) void this.sendNotice(sender, text)
+      else this.notice(sender, 'info', renderMessageNotSent(receiver.summary.title, outcome, status, started !== false, this.providerWord(sender.summary)))
+    } catch (error) {
+      log('warn', 'sessions', 'telling a sender about the end of its message failed', { sessionId: receiver.summary.id, error: String(error) })
+    }
+  }
+
+  /** Slice 121 (B9, decisions 1389, 1391): the open project sessions of every account, newest activity first, at most LIST_MAX. Never an error result. */
+  async listSessions(readerId: SessionId): Promise<{ text: string; isError: boolean }> {
+    try {
+      const byId = new Map<SessionId, SessionSummary>()
+      for (const s of this.deps.repository.list()) byId.set(s.id, s)
+      for (const live of this.sessions.values()) byId.set(live.summary.id, live.summary)
+      const reader = byId.get(readerId)
+      const open = [...byId.values()]
+        .filter((s) => s.origin === 'claunes' && s.status !== 'done' && s.id !== readerId && !this.isChat(s))
+        .sort((a, b) => {
+          const x = activityOf(a)
+          const y = activityOf(b)
+          return x < y ? 1 : x > y ? -1 : a.id < b.id ? -1 : 1
+        })
+      // 121a review, finding 2: a row without a subject is dropped before it is counted and cut. `linkSubject` may load a stored session, so only the
+      // rows that are shown are asked for it; every row behind them comes from the live sessions or the repository with origin claunes, which is all a subject needs.
+      const rows: ListRow[] = []
+      let behind = 0
+      for (const s of open) {
+        if (rows.length >= LIST_MAX) {
+          behind++
+          continue
+        }
+        const subject = this.linkSubject(s.id)
+        if (!subject) continue
+        rows.push({ subject, relation: s.parentSessionId === readerId ? 'child' : reader?.parentSessionId === s.id ? 'parent' : null })
+      }
+      return { text: renderSessionList(rows, rows.length + behind), isError: false }
+    } catch (error) {
+      log('warn', 'sessions', 'listing the open sessions failed', { sessionId: readerId, error: String(error) })
+      return { text: 'No other open Claunes sessions.', isError: false }
     }
   }
 
@@ -1679,7 +2045,7 @@ export class SessionManager {
         await this.codexHistory(parent) // as `send` does: a reopened parent shows its earlier conversation before the notice turn
         const codexBuilt = await buildCodexInputWithNotes(text, [], { chat: false })
         if (!stillIdle()) return void parent.pendingNotices.unshift(text)
-        this.beginTurn(parent, text, null, from, codexBuilt.files)
+        this.beginTurnKeeping(parent, text, null, from, codexBuilt.files)
         await this.sendToCodex(parent, codexBuilt.input)
         return
       }
@@ -1688,7 +2054,7 @@ export class SessionManager {
         await this.copilotHistory(parent) // as `send` does: a reopened parent shows its earlier conversation before the notice turn
         const copilotBuilt = await this.buildCopilotSend(parent, text, [], false)
         if (!stillIdle()) return void parent.pendingNotices.unshift(text)
-        this.beginTurn(parent, text, null, from, copilotBuilt.files)
+        this.beginTurnKeeping(parent, text, null, from, copilotBuilt.files)
         await this.sendToCopilot(parent, copilotBuilt.prompt, copilotBuilt.attachments)
         return
       }
@@ -1696,7 +2062,7 @@ export class SessionManager {
       if (!stillIdle()) return void parent.pendingNotices.unshift(text)
       if (parent.launching || !parent.run) await this.ensureRun(parent)
       if (!stillIdle()) return void parent.pendingNotices.unshift(text)
-      this.beginTurn(parent, text, built, from)
+      this.beginTurnKeeping(parent, text, built, from)
     } catch (error) {
       log('warn', 'sessions', 'sending a nested session notice failed', { sessionId: parent.summary.id, error: String(error) })
       this.notice(parent, 'warning', `A nested session notice could not be delivered: ${error instanceof Error ? error.message : String(error)}`)
@@ -1711,7 +2077,12 @@ export class SessionManager {
   /** B15 (info row): what a notice would have said, in the log only. */
   private noticeNotSent(parent: LiveSession, text: string): void {
     const parts = splitNotice(text)
-    if (!parts) return
+    if (!parts) {
+      // Slice 121 (B8.3): the notice of a message a session sent.
+      const message = splitMessageNotice(text)
+      if (message) this.notice(parent, 'info', renderMessageNotSent(message.title, message.outcome, this.statusForNesting(parent), parent.summary.started !== false, this.providerWord(parent.summary)))
+      return
+    }
     this.notice(parent, 'info', renderNotSent(parts.title, parts.outcome, this.statusForNesting(parent), parent.summary.started !== false, this.providerWord(parent.summary)))
   }
 
@@ -1847,17 +2218,27 @@ export class SessionManager {
     // Slice 88b (B4.2): a run (a session with a schedule) gets no start_session (P22); create is for project sessions, nested children included (P18).
     const scheduled = Boolean(summary.scheduleId)
     const nest = links !== undefined && !chat && !summary.parentSessionId && !scheduled
+    // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats, not scheduled runs.
+    const message = links !== undefined && !chat && !scheduled
     const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
     const scheduleNames = scheduleFlags ? scheduleToolNames(scheduleFlags) : []
     // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
     // the command-list run uses it too (P6).
     const chrome = chromeLaunch({ chat, chromeEnabled: profile?.chromeEnabled === true, allowed: this.deps.chromeAllowed === true })
     live.chromeCheck = chrome === 'on'
-    const note = chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
+    // Slice 112 (B5.1, B5.2): a Claude session of a profile that has the switch on, and every chat, gets the built-in browser; then the slice 64 note is not sent.
+    const browser = this.deps.browser
+    const browserOn = browser !== undefined && (chat || profile?.browserEnabled !== false)
+    const note = browserOn ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
     }
+    const sdkServers: NonNullable<Options['mcpServers']> = {
+      ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
+      ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
+    }
+    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? BROWSER_READ_TOOLS.map(browserToolName) : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -1868,13 +2249,25 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(chat ? { tools: [...CHAT_TOOLS], allowedTools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
-      // Slice 48 (B15): the two read-only link tools, one new in-process server per launch. `sdk` servers never reach argv (decision 80).
-      ...(links ? { mcpServers: { [LINK_SERVER]: links.serverFor(summary.id, { nest, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}) }) }, allowedTools: [...(chat ? CHAT_TOOLS : []), ...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...scheduleNames] } : {}),
-      canUseTool: (toolName, input, canUseOptions) =>
-        links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || scheduleNames.includes(toolName))
-          ? Promise.resolve({ behavior: 'allow', updatedInput: input })
-          : this.broker.ask(summary.id, toolName, input, canUseOptions), // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
+      ...(chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
+      // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
+      // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
+      ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
+      ...(allowedTools.length > 0 ? { allowedTools } : {}),
+      canUseTool: (toolName, input, canUseOptions) => {
+        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
+        if (browserOn && (BROWSER_ACTION_TOOLS as readonly string[]).map(browserToolName).includes(toolName)) {
+          if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+          return this.broker.ask(summary.id, toolName, input, canUseOptions)
+        }
+        // Slice 111 (B3, B4): a connector tool granted for this session or on this account asks nothing; no card, no event, no notice (P6).
+        if (isGrantableTool(toolName)) {
+          if (this.toolGrants.has(summary.id, toolName) || this.deps.getAccount(summary.accountId ?? account.id)?.alwaysAllowedTools?.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+          return this.broker.ask(summary.id, toolName, input, { ...canUseOptions, alwaysOn: account.label })
+        }
+        return this.broker.ask(summary.id, toolName, input, canUseOptions)
+      }, // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
       // Decision 90: the first launch of a continuation forks the transcript copied from the other account under its own id;
@@ -1988,8 +2381,16 @@ export class SessionManager {
     if (pushed.type === 'system' && pushed.subtype === 'commands_changed' && Array.isArray(pushed.commands)) {
       this.setCommandRows(live.summary, toCommandRows(pushed.commands as Parameters<typeof toCommandRows>[0]))
     }
+    // Slice 98 (B2): the SDK runs a turn of its own when a background task ends; its first top-level assistant output starts it here.
+    if (isFollowUpFrame(message) && live.summary.status === 'idle' && live.run !== null && live.staleResults === 0) {
+      this.apply(live, 'turn_started')
+      this.publish(live)
+    }
     // Slice 17c: `translate` drops every `system` subtype but `init` and `compact_boundary`, so the task frames have their own reader.
-    if (live.tasks.apply(message)) this.scheduleTasks(live)
+    if (live.tasks.apply(message)) {
+      this.scheduleTasks(live)
+      this.syncRunningTasks(live)
+    }
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
       else this.append(live, event)
@@ -2028,6 +2429,7 @@ export class SessionManager {
 
   private onTurnResult(live: LiveSession, event: Extract<ChatEvent, { type: 'turn_result' }>): void {
     this.append(live, event)
+    if (typeof event.tokens === 'number') this.addTokens(live, this.counterOf(live).cumulative(event.tokens)) // slice 97 (B1.3)
     this.denyPending(live, 'The turn ended')
     if (!this.isCodexLive(live) && !this.isCopilotLive(live)) this.usageRefresh(live, 'turn_end') // slice 68: the usage meter asks Claude
     if (!event.success && live.staleResults > 0) {
@@ -2131,7 +2533,10 @@ export class SessionManager {
     const files = built ? built.files : (codexFiles ?? [])
     this.append(live, { type: 'user_message', id: randomUUID(), text, attachments: built?.legacy ?? [], ...(files.length > 0 ? { files } : {}), at, ...(from ? { from } : {}) })
     if (from?.direction === 'parent') live.notifyParent = true
-    if (!from) this.recordLinks(live, text)
+    if (!from) {
+      this.recordLinks(live, text)
+      this.brake.resetSession(live.summary.id) // slice 121 (B5.8): waldo typed in this session; the cardless count of its pairs restarts
+    }
     for (const reason of built?.skipped ?? []) this.notice(live, 'warning', `Not attached: ${reason}`)
     if (built) live.queue.push(built.message)
     this.publish(live)
@@ -2357,6 +2762,15 @@ export class SessionManager {
   private endTasks(live: LiveSession): void {
     live.tasks.endAll()
     this.scheduleTasks(live)
+    this.syncRunningTasks(live)
+  }
+
+  /** Slice 98 (B1): the number of running tasks of every type goes on the summary (in memory); published only when it changed. */
+  private syncRunningTasks(live: LiveSession): void {
+    const n = live.tasks.list().filter((t) => t.state === 'running').length
+    if (n === (live.summary.runningTasks ?? 0)) return
+    live.summary.runningTasks = n
+    this.publish(live)
   }
 
   /** `session:tasks` at most every 500 ms per session: the first change goes out at once, changes during the window go out once when it ends. */
@@ -2435,6 +2849,18 @@ export class SessionManager {
 
   /** Raw answers of Codex cards, by request id: the broker's own result cannot tell `allow_once` from `allow_session`. */
   private readonly codexAnswers = new Map<string, PermissionAnswer>()
+
+  /** Slice 111 (B2): connector tools granted with "Allow for this session", by session id and exact tool name. In memory only, until Claunes quits. */
+  private readonly toolGrants = new SessionToolGrants()
+
+  /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Claunes quits (decisions 21, 1164). */
+  private readonly nestGrants = new Set<SessionId>()
+
+  /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Claunes quits. */
+  private readonly sendGrants = new Set<string>()
+
+  /** Slice 121 (B5.8, decision 1385): messages sent without a card, per pair. */
+  private readonly brake = new CardlessBrake()
 
   private isCodexSummary(summary: SessionSummary): boolean {
     return isCodexAccount(summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)
@@ -2546,6 +2972,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.codexSetupFor(live, account),
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
+      onTokens: (cumulative) => this.addTokens(live, this.counterOf(live).cumulative(cumulative)), // slice 97 (B1.3)
       configuredServers: () => this.codexConfiguredServers(live, account),
       links: this.codexLinks(live) // slice 78a (B2)
     })
@@ -2560,9 +2987,11 @@ export class SessionManager {
     const service = this.deps.sessionLinks?.service
     if (!service) return undefined
     const readerId = live.summary.id
-    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId
+    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId && !live.summary.scheduleId // slice 88b P22: a run starts no sessions (121b review: the Codex and Copilot route followed Claude's rule only for messages)
+    const message = !this.isChat(live.summary) && !live.summary.scheduleId // slice 121b (B2): as the Claude launch decides it
     return {
       nest,
+      message,
       call: (tool, args, signal) => {
         const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
         switch (tool) {
@@ -2572,6 +3001,10 @@ export class SessionManager {
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':
             return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']) }, signal)
+          case 'send_to_session':
+            return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
+          case 'list_sessions':
+            return service.list(readerId)
           default:
             return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
         }
@@ -2664,6 +3097,7 @@ export class SessionManager {
       now: () => this.now(),
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
+      onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Claunes writes the pictures Copilot makes
       links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
@@ -2813,6 +3247,66 @@ export class SessionManager {
     }
     live.events.push(event)
     this.safeEmit('session:event', { sessionId: live.summary.id, event })
+    // Slice 97 (B3.2): what the brain shows changed: a request came or went, or a session said something new.
+    if (event.type === 'permission_request' || event.type === 'permission_resolved' || (event.type === 'assistant_message' && !event.parentToolUseId && event.blocks.some((b) => b.type === 'text'))) this.brainChanged()
+  }
+
+  // ---- Agent Brain (slice 97) ----
+
+  private brainChanged(): void {
+    try {
+      this.deps.brainChanged?.()
+    } catch (error) {
+      log('warn', 'sessions', 'brainChanged failed', { error: String(error) })
+    }
+  }
+
+  /** B1.1: per live session, the last cumulative figure a runtime reported. */
+  private readonly tokenCounters = new WeakMap<LiveSession, TokenCounter>()
+  private counterOf(live: LiveSession): TokenCounter {
+    let counter = this.tokenCounters.get(live)
+    if (!counter) this.tokenCounters.set(live, (counter = new TokenCounter(this.reportedBefore(live))))
+    return counter
+  }
+
+  /**
+   * What a process of this session already counts in its first cumulative figure. A reopened session resumes with its own earlier total (review
+   * F1); a Claude continuation forks from its source, so its figures also carry the total of the sessions it continues (F2, chain of at most 21).
+   */
+  private reportedBefore(live: LiveSession): number {
+    let seed = live.summary.tokens ?? 0
+    if (this.isCodexLive(live) || this.isCopilotLive(live)) return seed
+    const seen = new Set<SessionId>([live.summary.id])
+    let id = live.summary.continuedFromId
+    while (id && !seen.has(id) && seen.size < 22) {
+      seen.add(id)
+      const source = this.deps.repository.get(id)
+      seed += source?.tokens ?? 0
+      id = source?.continuedFromId
+    }
+    return seed
+  }
+  /** B1.3: the `session:summary` of a token change is sent at most once per second per session (trailing); the row is written at once. */
+  private readonly tokenEmitters = new WeakMap<LiveSession, BrainChangeNotifier>()
+
+  /** B1.3: `delta > 0` only. */
+  private addTokens(live: LiveSession, delta: number): void {
+    if (!(delta > 0)) return
+    live.summary.tokens = (live.summary.tokens ?? 0) + delta
+    this.deps.repository.upsert({ ...live.summary })
+    let emitter = this.tokenEmitters.get(live)
+    if (!emitter) this.tokenEmitters.set(live, (emitter = createBrainChangeNotifier(() => this.safeEmit('session:summary', { ...live.summary }))))
+    emitter.notify()
+  }
+
+  /** B3.1: the requests a live session waits on, oldest first; none for a session that is not in memory. */
+  brainPending(id: SessionId): PermissionRequest[] {
+    return this.sessions.has(id) ? this.broker.pending(id) : []
+  }
+
+  /** B3.1: the event log of a live session, undefined when it is not in memory. Nothing is loaded. */
+  brainEvents(id: SessionId): readonly ChatEvent[] | undefined {
+    return this.sessions.get(id)?.events
   }
 
   private notice(live: LiveSession, level: 'info' | 'warning' | 'error', text: string): void {
@@ -2840,6 +3334,13 @@ export class SessionManager {
       live.notifyParent = false
       this.deliverToParent(live)
     }
+    // Slice 121 (B8): the turn a message started or joined is over; tell the senders. Then (B7) what waited in the queue.
+    if (live.notifySenders.size > 0 && !isBusy(live.summary.status)) {
+      const senders = [...live.notifySenders]
+      live.notifySenders.clear()
+      for (const senderId of senders) this.deliverToSender(live, senderId)
+    }
+    this.settleMessages(live)
   }
 
   private safeEmit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void {
@@ -2882,6 +3383,8 @@ export class SessionManager {
       notifyParent: false,
       stopped: false,
       pendingNotices: [],
+      pendingMessages: [],
+      notifySenders: new Set<SessionId>(),
       chromeCheck: false,
       codex: null,
       copilot: null

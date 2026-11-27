@@ -5,6 +5,10 @@ import type { SessionStatus } from '../src/shared/contracts'
 const ALL: SessionStatus[] = ['working', 'waiting', 'idle', 'error', 'interrupted', 'done']
 
 describe('transition', () => {
+  it('turn_started (slice 98): idle goes to working, nothing else may start a follow-up turn', () => {
+    expect(transition('idle', 'turn_started')).toBe('working')
+    for (const from of ['working', 'waiting', 'error', 'interrupted', 'done'] as const) expect(canTransition(from, 'turn_started')).toBe(false)
+  })
   it('starts work on send from every resting state', () => {
     for (const from of ['idle', 'error', 'interrupted', 'done'] as const) expect(transition(from, 'send')).toBe('working')
   })

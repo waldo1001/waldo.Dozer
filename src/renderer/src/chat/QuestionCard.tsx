@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
-import { buildAnswerInput, isQuestionAnswerable, parseQuestions, questionOutcome } from './answers'
+import { NO_RECOMMENDED_TITLE, buildAnswerInput, isQuestionAnswerable, parseQuestions, questionOutcome, recommendedSelections } from './answers'
 import type { QuestionDef, QuestionSelection, Selections } from './answers'
 
 interface Props {
@@ -85,6 +85,7 @@ function QuestionBlock({
 
 export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
   const questions = useMemo(() => parseQuestions(request.input), [request.input])
+  const recommended = useMemo(() => recommendedSelections(questions), [questions])
   const [selections, setSelections] = useState<Selections>({})
 
   if (answer !== null || !active || readOnly) {
@@ -113,6 +114,17 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
         />
       ))}
       <div className="permission-actions">
+        <button
+          type="button"
+          className="btn"
+          disabled={recommended === null}
+          title={recommended === null ? NO_RECOMMENDED_TITLE : undefined}
+          onClick={() => {
+            if (recommended) onAnswer(request.id, { kind: 'answer', updatedInput: buildAnswerInput(request.input, recommended) })
+          }}
+        >
+          All recommended
+        </button>
         <button
           type="button"
           className="btn primary"

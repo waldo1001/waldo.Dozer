@@ -1,12 +1,16 @@
+import { useEffect } from 'react'
 import { ArchiveBrowser } from './archive/ArchiveBrowser'
+import { BrainScreen } from './brain/BrainScreen'
+import { useDoneTracking } from './brain/doneStore'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
+import { draftStore } from './chat/drafts'
+import { api } from './lib/api'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, TreeSlot } from './overview/Slots'
 import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
-import { ProfileRowActions } from './sidebarActions/ProfileRowActions'
 import { ScheduleScreen } from './schedules/ScheduleScreen'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
 import { Home } from './shell/Home'
@@ -15,6 +19,7 @@ import { SettingsScreen } from './shell/SettingsScreen'
 import { ShellProvider, useShell } from './shell/ShellProvider'
 import { WorkspaceProvider } from './workspace/WorkspaceProvider'
 import { WorkspaceRoute } from './workspace/WorkspaceRoute'
+import { installRunOutputDrafts } from './terminal/runOutputDraft'
 
 function Detail(): React.JSX.Element {
   const { state } = useShell()
@@ -23,6 +28,7 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'account') return <AccountScreen key={String(route['accountId'])} accountId={String(route['accountId'])} />
   if (route.kind === 'settings') return <SettingsScreen />
   if (route.kind === 'archive') return <ArchiveBrowser />
+  if (route.kind === 'brain') return <BrainScreen />
   if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
   if (route.kind === 'schedule') return <ScheduleScreen key={String(route['scheduleId'])} scheduleId={String(route['scheduleId'])} />
   if (route.kind === 'session' || route.kind === 'space') return <WorkspaceRoute route={route} />
@@ -39,16 +45,20 @@ function Detail(): React.JSX.Element {
 
 /**
  * Composition root (slice 05 owns it; later slices add one import and one element each).
- * Layout slots: `top` (above the profiles) holds slice 08's Needs me, `tree` (below them) its session tree; the detail
+ * Layout slots: `top` (above the session tree) holds slice 08's Needs me, `tree` (below it) its session tree; the detail
  * shows a session through the route `{ kind: 'session' }`.
  */
 export function App(): React.JSX.Element {
+  // Slice 94b: a Run click's output becomes a composer draft, whichever session is on screen.
+  useEffect(() => installRunOutputDrafts(api, draftStore), [])
+  // Slice 97b (P14): which sessions turned Done while this window ran, for the brain's fade.
+  useDoneTracking()
   return (
     <ShellProvider>
       <OverviewProvider>
         <SessionLinkProvider>
           <WorkspaceProvider>
-            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />} profileActions={(p) => <ProfileRowActions profile={p} />}>
+            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

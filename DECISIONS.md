@@ -313,7 +313,7 @@ Run on 2026-11-05 with SDK and bundled CLI 2.1.318. Probes used fixture config d
 
 Spec `docs/slices/17-right-panel.md`, each as recommended there. Its P6 is decision 100 (P2) and has no number of its own.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 133 | The file viewer is read-only (slice 17, P1) | Preview, Open in the default app, Reveal in Finder. No editing; Claunes writes nothing into project folders. | waldo's request. | waldo, 2026-11-05 |
 | 134 | What the file panel can reach (slice 17, P2) | The tree shows the project only. `files.read`, `open`, `reveal` and `watch` accept a path whose real path is inside the project's real path, or is in the session's grant list, the paths mentioned in its log. Anything else is refused with "not part of this session". | Project plus chat paths. Main validates, so the renderer can never read an arbitrary file. | waldo, 2026-11-05 |
@@ -363,7 +363,7 @@ Spec `docs/slices/17-right-panel.md`, each as recommended there. Its P6 is decis
 
 Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 171 | The conversation shows inside the `Agent` tool card (slice 34, P1) | In the existing nested block, as text, thinking and tool steps. Not a panel tab, not a separate view. | Same renderer, and slice 17c's task rows already jump there. Cost: deep nesting gets narrow. | waldo, 2026-11-06 |
 | 172 | Restored subagent turns load with the history (slice 34, P2; supersedes 101 P6 for sessions) | Read from `<id>/subagents/` when the session's history loads, into the same log. Decision 101 P6 still holds for replay. | Step counts, the jump and chat-path grants work at once, with no new IPC. Cost: more to read at first open and more in memory. | waldo, 2026-11-06 |
@@ -549,7 +549,7 @@ Spec `docs/slices/34-subagent-conversation-view.md`, each as recommended there.
 
 Spec `docs/slices/46-keep-mac-awake.md`.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 345 | The rule (slice 46, P1) | The Mac is kept awake while a session runs. When all are complete or all remaining ones wait for input, it may sleep. A `waiting` session does not hold by status. | waldo: sessions must complete, and a session waiting for him is not working. | waldo, 2026-11-06 |
 | 346 | Default (slice 46, P2) | The setting is on by default. | Long sessions finish without setup. | waldo, 2026-11-06 |
@@ -1356,7 +1356,7 @@ Spec `docs/slices/85-copilot-pictures.md`. Recommended by the spec session and a
 
 Spec `docs/slices/86-agent-cli-bump.md`. P<n> is decision 963 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 964 | Spec model (slice 86, P1) | Model: this spec is written on Opus; decision 89 stays (waldo asked for Fable, then chose Opus when shown 89). | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 965 | What the pipeline produces (slice 86, P2) | Output: the workflow opens a PR; waldo merges. No auto-merge, no notification-only mode. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1383,7 +1383,7 @@ Spec `docs/slices/86-agent-cli-bump.md`. P<n> is decision 963 + n.
 
 Spec `docs/slices/86-agent-cli-bump.md`, review round 2 of part 86b. Four points the review left to waldo.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 984 | Token scope of the bump job (slice 86, 86b review D1) | The bump job checks out with `persist-credentials: false` and has no job-level `GH_TOKEN`. `GH_TOKEN: ${{ github.token }}` is set only on the push step and the open-PR step. The push is `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "$BRANCH"`: no token in argv, nothing written to any gitconfig, and `-c core.hooksPath=/dev/null` so no git hook runs with the token. The detect job keeps its read-only token for `gh pr list` and the branch listing. | The job runs a bumped package's install scripts, tests and probes; the write token should reach only the two steps that need it (safety rules: no secret in argv). This reduces exposure but does not isolate the token: the bumped code runs as waldo in the same workspace. | waldo, 2026-11-18 |
 | 985 | The argvSecrets tripwire as its own row (slice 86, 86b review D2) | In a claude bump the composite action's optional input `test-exclude` is passed to `npm test -- --exclude <path>` (vitest adds it to the config's excludes), and the bump job passes `tests/argvSecrets.test.ts`. A step `id: tripwire` (`continue-on-error`, `!cancelled()`) runs `npm test -- tests/argvSecrets.test.ts`. `agents-pr.mjs open` gets `--tripwire <outcome>` (required for claude, ignored for the others): body row `tripwire argvSecrets` after `test`; the PR is a draft when it is not `success`. ci.yml passes no input and behaves as before. Amends decision 980. | The expected failure of the tripwire no longer hides a real failure of the other tests: `test` stays a clean row. | waldo, 2026-11-18 |
@@ -1394,7 +1394,7 @@ Spec `docs/slices/86-agent-cli-bump.md`, review round 2 of part 86b. Four points
 
 Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 988 | Old CLI version in a Claude bump PR (slice 87, P1) | Old CLI version: `npm view <sdk>@<pinned> claudeCodeVersion`; a failed or non-stable answer prints `unknown`, never a refusal. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 989 | Quiet tripwire step (slice 87, P2) | Both annotations go: the tripwire step runs Vitest with `--reporter=default`, always exits 0 and reports its result as a step output that the open step passes to `agents-pr.mjs`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1406,7 +1406,7 @@ Spec `docs/slices/87-bump-pr-polish.md`. P<n> is decision 987 + n.
 
 Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 
-| # | Decision | Choice | Why | Date |
+| # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
 | 993 | Creation (slice 88, P1) | a `schedule_prompt` tool in a session, approved on a card; managed in a schedule screen. No create form. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 994 | Context (slice 88, P2) | the prompt plus a link to the previous run of the same schedule, readable. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -1535,6 +1535,349 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1097 | Run output: echo kept (slice 94, P9) | The echoed command stays in the captured output, as the terminal showed it. | Stripping it is fragile with bracketed paste and zsh line editing. | waldo, 2026-11-20 |
 | 1098 | Run output: one Run, one draft (slice 94, P10) | After 120 s without the prompt back the draft holds the output so far and `The command was still running after 2 minutes.`; nothing is drafted later for that Run. The output is the last 20,000 characters, escape codes stripped; the exit code comes from a `claunes-status` OSC the init files print before the prompt marker. | Servers and watchers never end; the tail holds errors and summaries; the exit code shows failure even when the log is cut. | waldo, 2026-11-20 |
 | 1099 | Run output: parts (slice 94, P11) | Two parts: 94a main (capture, status OSC, `terminal:runOutput` event), then 94b renderer (draft, notice). | Each fits one review. | waldo, 2026-11-20 |
+| 1100 | Paste links: approach (slice 95, P1) | The composer keeps the clipboard's plain text exactly and adds each link's URL after finding its text, in order; a link whose text is not found is skipped. No rebuild from HTML, no HTML to Markdown. | Line breaks and wording stay what a paste gives today; small pure function. | waldo, 2026-11-20 |
+| 1101 | Paste links: format (slice 95, P2) | A link is written as Markdown `[text](url)`. | Claude reads it natively and the sent message shows a link. | waldo, 2026-11-20 |
+| 1102 | Paste links: Safe Links (slice 95, P3) | Outlook Safe Links (`*.safelinks.protection.outlook.com/?url=`) are unwrapped to the `url=` value. | Shorter, and Claude can fetch the real address. | waldo, 2026-11-20 |
+| 1103 | Paste links: plain paste (slice 95, P4) | Cmd+Shift+V in the composer pastes the plain text without URLs. | The Chrome and Slack habit; Cmd+Shift+V is free (slice 21b P-1). | waldo, 2026-11-20 |
+| 1104 | Paste links: visible URL (slice 95, P5) | A link whose text already shows the address, or whose URL already follows within 3 characters, is left as it is. | No `[https://x.be](https://x.be)` noise. | waldo, 2026-11-20 |
+| 1105 | Paste links: schemes (slice 95, P6) | Only `http` and `https` links get a URL; `mailto:`, `tel:` and every other scheme stay plain text. | Signatures and in-mail anchors stay clean. | waldo, 2026-11-20 |
+| 1106 | Paste links: code blocks (slice 95, P7) | Inside a fenced code block the paste stays plain. | Code is literal. | waldo, 2026-11-20 |
+| 1107 | Paste links: scope (slice 95, P8) | Only the chat composer; other text fields keep the browser's paste. | Markdown makes no sense in paths and names. | waldo, 2026-11-20 |
+| 1108 | Paste links: undo (slice 95, P9) | Cmd+Z after a converted paste removes the whole paste in one step (native undo through `insertText`). | Same as any paste; Cmd+Shift+V gives the plain version. | waldo, 2026-11-20 |
+| 1109 | Paste links: feedback (slice 95, P10) | No notice after a converted paste. | The links are visible in the text. | waldo, 2026-11-20 |
+| 1110 | Paste links: size limit (slice 95, P11) | Above 1,000,000 characters of `text/html` the paste stays plain. | A giant paste never stalls typing. | waldo, 2026-11-20 |
+| 1111 | Paste links: Cmd+Shift+V is text only (slice 95, P12) | Cmd+Shift+V inserts the clipboard text through `navigator.clipboard.readText()`; no files, nothing when there is no text. | Simple and predictable; Cmd+V still attaches files. | waldo, 2026-11-20 |
+| 1112 | Paste links: whole words only (slice 95, P13) | In `insertLinks` a link text that starts with a letter or digit is not matched right after a letter or digit, and one that ends with a letter or digit not right before one (Unicode `\p{L}\p{N}`); a rejected match keeps searching further on from the same cursor. | `here` must link the word `here`, not the end of `There` or `there`. | waldo, 2026-11-20 |
+| 1113 | Run output: one end pair per Run (slice 94a, P-2) | One Run ends at the first status+prompt pair. In a shell without bracketed paste (macOS bash 3.2) a multi-line block of several commands gives the first line's draft (its exit code and output); zsh and single-line Runs are exact. No line counting, no wrapping of the block. | Probe P-2 (2026-11-20): bash 3.2 prints one pair per typed line; every fix adds an undecided rule, and zsh is the macOS default. | waldo, 2026-11-20 |
+| 1114 | Encoded plain link targets (amends 1067 and 1064) | A markdown link target in the chat that is not `file://` is decoded once with `decodeURIComponent` after its query and fragment are cut off; the decoded path may contain spaces. `#L<n>` and `#L<n>-L<m>` give the line, as for `file://` (1064). A lone `%` (not followed by two letters or digits) is a literal percent, as micromark encodes it. A bad escape, any C0 control or DEL, a bidi override or isolate (U+202A-202E, U+2066-2069) or a backtick is `null`, for `file://` too; code spans keep the no-whitespace rule. One function, `parseLinkTarget`, serves the click (renderer) and the grant list (`mentionedPaths`), so both agree on the path; the grant list also reads CommonMark's `](<a b/c.md>)` form. Known gap, unchanged from before: a target with an HTML entity (`&amp;`) or a backslash escape (`\)`) can still differ between the two sides. | Bug in session 7b77cbeb: links like `/Users/.../iFacto%20Troubleshooting/README.md#L12` were inert, and `#L39` stayed part of the file name. The grant list read the raw `%20`, so a decoded click would also have answered `not part of this session`. | waldo, 2026-11-23 |
+| 1115 | Which rows get Sign in (slice 96, P1) | Needs-auth rows of source `project` and `local` only. Account rows keep their commands (113); profile and plugin rows get text (1120, 1124). | Only those servers are seen by a terminal `claude` in that folder on that account; the route is proven for them. | waldo, 2026-11-24 |
+| 1116 | What Sign in types (slice 96, P2) | A plain `claude`; the hint tells the user to type `/mcp`. No `claude "/mcp"`. | Exactly the route that worked on 2026-11-24; the other is unverified. | waldo, 2026-11-24 |
+| 1117 | After the sign-in (slice 96, P3) | The user clicks the existing Reconnect; no automatic reconnect. Telling the agent "try again" also works. | A Run capture stops watching after 120 s; an exit tracker would be new main code for little gain. | waldo, 2026-11-24 |
+| 1118 | Who gets the sign-in note (slice 96, P4) | Every real Claude session (nested and scheduled included) gets the note of slice 96 B1 in the `claunes-links` instructions, with the literal config dir and account label. Not chats, not Codex or Copilot. | The agent sent waldo to a plain `claude` three times on 2026-11-24; a path is not a secret. | waldo, 2026-11-24 |
+| 1119 | No M1 gate for slice 96 (P5) | waldo's sign-in of 2026-11-24 (interactive `/mcp`, real keychain, iFacto.Dev) counts as the real-keychain observation for this route. Decision 114 keeps holding for a Claunes-driven Authenticate. | Sign in only types `claude`; the sign-in itself is Claude Code's own flow, already seen working. | waldo, 2026-11-24 |
+| 1120 | Profile rows (slice 96, P6) | Needs-auth rows of source `dynamic` get the account-row commands of `needsAuthHint` (add-json + mcp login), no button. | SDK-FACTS P-3: tokens apply to the same name and URL through `--mcp-config`; servers with headers are not probed and may still fail. | waldo, 2026-11-24 |
+| 1121 | Sign in wording (slice 96, P7) | Button `Sign in`; the hint of slice 96 B5.3. | Chosen by waldo. | waldo, 2026-11-24 |
+| 1122 | Sign in has its own main call (slice 96, P8) | `terminal.signIn(sessionId)` types the fixed `claude` with Run's start and busy checks and no capture, so no composer draft; the renderer sends no command text. | Through Run, slice 94 would put the claude screen into the composer. | waldo, 2026-11-24 |
+| 1123 | Parts (slice 96, P9) | Two: 96a main (note, `terminal.signIn`), then 96b renderer (button, hints, dev fake rows). | Each fits one review; 96a is useful on its own. | waldo, 2026-11-24 |
+| 1124 | Plugin rows (slice 96, P10) | `This server comes from a plugin. Claunes cannot sign in to it yet.` | Not probed whether a terminal `claude` sees plugin servers passed by path. | waldo, 2026-11-24 |
+| 1125 | Other needs-auth rows (slice 96, P11) | `This server asks for a login. Claunes cannot sign in to it yet.` replaces `NEEDS_AUTH_FALLBACK`; the Codex text stays. | Today's text names ~/.claude and profiles, which is wrong now. | waldo, 2026-11-24 |
+| 1126 | Sign-in note text (slice 96, P12) | The literal of slice 96 B1.1, pointing to the row under Connectors (button or commands) and to `CLAUDE_CONFIG_DIR=<dir> claude` with `/mcp` for a server of the folder. | Not every row has a button (1120). | waldo, 2026-11-24 |
+
+## Agent Brain (slice 97; waldo, 2026-11-24)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1127 | Place (slice 97, P1) | Its own screen in the main window, route `brain`; not a separate window or a right-panel tab. | Full width for 30+ agents; reuses the route system. | waldo, 2026-11-24 |
+| 1128 | Neuron size (slice 97, P2) | Session tokens, persisted on the session (migration 15). | Size shows how much work a session did. | waldo, 2026-11-24 |
+| 1129 | Watching lines (slice 97, P3) | A thin line for every read grant between shown sessions; a spark per `read_session`, continuous sparks during `wait_for_session`, from a memory-only activity event. | Shows who may watch whom at rest and who watches now. | waldo, 2026-11-24 |
+| 1130 | Click (slice 97, P4) | A side panel: Allow and Deny inline for a permission; a question shows its text and `Open session` only; `Open session` always. | Triage without opening every session; questions need the full card. | waldo, 2026-11-24 |
+| 1131 | Scope (slice 97, P5) | Every open session across all spaces and accounts, Claude, Codex and Copilot, plain chats included; imported and outside never (28). | One picture of all live work. | waldo, 2026-11-24 |
+| 1132 | Done and interrupted (slice 97, P6) | Marked Done: hollow, fades over 10 minutes, then leaves. Interrupted: dimmed with a grey ring. A finished turn: idle with the blue unread dot. | Done work leaves gently; the brain does not fill up. | waldo, 2026-11-24 |
+| 1133 | 3D (slice 97, P7) | 2D by default plus a 3D orbit toggle in this slice; no sway option. | Same model and frame code; little extra work. | waldo, 2026-11-24 |
+| 1134 | Subagents (slice 97, P8) | Task-tool subagents are not shown in v1. | Keeps the picture readable; they stay in the Tasks pane. | waldo, 2026-11-24 |
+| 1135 | Missing tokens (slice 97, P9) | The smallest size and `tokens: not reported`; nothing blocks on it. | Old sessions and odd runtimes still show. | waldo, 2026-11-24 |
+| 1136 | Token sum (slice 97, P10) | Input plus output tokens, cache reads and writes excluded. | Reflects work done; cache re-reads would dwarf everything. | waldo, 2026-11-24 |
+| 1137 | Out of usage (slice 97, P11) | Drawn as waiting and counts for Needs me only. | It is blocked on the user (handover or wait). | waldo, 2026-11-24 |
+| 1138 | Needs me only (slice 97, P12) | Waiting sessions, errors and out-of-usage sessions stay lit. | An error also needs the user. | waldo, 2026-11-24 |
+| 1139 | Parts (slice 97, P13) | 97a main, then 97b renderer. | Main fully testable on the fakes first (as 48 and 62). | waldo, 2026-11-24 |
+| 1140 | Restart (slice 97, P14) | The Done fade is memory only; after a restart the brain shows open sessions only. | No new data for a cosmetic fade. | waldo, 2026-11-24 |
+| 1141 | No usage figures (slice 97, P15) | Neutral lobe, no arcs, `usage unknown`; the brain never starts a usage call. | No extra usage calls (106). | waldo, 2026-11-24 |
+| 1142 | Lobe color (slice 97, P16) | A fixed palette of 8 hues by account `createdAt` order. | Stable and never clashing; accounts have no color. | waldo, 2026-11-24 |
+| 1143 | Handover (slice 97, P17) | No special line; the continuation is a normal neuron in its own lobe. | Nothing new to learn. | waldo, 2026-11-24 |
+| 1144 | Last output (slice 97, P18) | The last assistant text, whitespace collapsed, first 160 characters; `No output yet` without one. | Fits the 300 px card. | waldo, 2026-11-24 |
+| 1145 | Entry (slice 97, P19) | Sidebar footer row `Agent Brain` above `Archive` with an amber count pill, plus Cmd+Shift+B that toggles back. | The sidebar has no header; screens live in the footer. | waldo, 2026-11-24 |
+| 1146 | Remembered (slice 97, P20) | The 2D/3D choice in `AppSettings.brain3d`; Needs me only always starts off. | Never miss neurons on open. | waldo, 2026-11-24 |
+| 1147 | 3D switch (slice 97, P21) | A segmented `2D | 3D` control in the top bar where the prototype's theme toggle was. | The app theme decides light or dark. | waldo, 2026-11-24 |
+| 1148 | Design (slice 97, P22) | The Claude Design prototype and handoff in `docs/slices/97-agent-brain/` are the reference for look, motion, layout and strings; theme toggle and demo spawn button dropped, fonts from the theme. | waldo: "Use that design - implement it!" | waldo, 2026-11-24 |
+| 1149 | Display only (slice 98, P1) | The status stays `idle` while tasks run; an add-only in-memory `SessionSummary.runningTasks` drives the badge. | Send, Done, Stop and Needs me keep their meaning; the state machine stays small. | waldo, 2026-11-24 |
+| 1150 | What counts (slice 98, P2) | Every running task counts for the badge: subagents, background shells, monitors, workflows. | What the Tasks panel calls running is what the row shows. | waldo, 2026-11-24 |
+| 1151 | Green over blue (slice 98, P3) | 🟢 wins over 🔵 while a task runs; an unread idle session stays in Needs me. | The main answer is there to read even while the coder runs. | waldo, 2026-11-24 |
+| 1152 | Tooltip (slice 98, P4) | The row tooltip appends ` · N task(s) running` to today's text, e.g. `idle (unread) · 2 tasks running`. | Honest about the real status, shows the count. | waldo, 2026-11-24 |
+| 1153 | Idle only (slice 98, P5) | The 🟢 override applies to `idle` only; `error` keeps 🔴, `waiting` 🟠. | A failure is never hidden. | waldo, 2026-11-24 |
+| 1154 | Quit list (slice 98, P6) | The Quit dialog also lists an idle session with running tasks. | Quitting kills those tasks. | waldo, 2026-11-24 |
+| 1155 | Quit text (slice 98, P7) | Rows get ` · N task(s) running`; the paragraph is `Quitting interrupts these sessions and stops their running tasks. They resume when you send a message.` | The old text said every row stays as interrupted, false for idle rows. | waldo, 2026-11-24 |
+| 1156 | Keep-awake (slice 98, P8) | Keep-awake stays as decided in 348 and 355 (subagents only). | A forgotten dev server shows 🟢 but never keeps the Mac up. | waldo, 2026-11-24 |
+| 1157 | Done (slice 98, P9) | Done on an idle session with running tasks is unchanged; it ends the process and the tasks. | The green badge already warns; no new error path. | waldo, 2026-11-24 |
+| 1158 | Follow-up turn (slice 98, P10) | Top-level assistant output while `idle` moves the session to `working` (`turn_started`, from `idle` only); its result ends it as any turn. Probe P-A by waldo before 98a lands. | The SDK's own turn after a background task was invisible: no 🟢, no unread. | waldo, 2026-11-24 |
+| 1159 | Tooltip scope (slice 98, P11) | The ` · N task(s) running` suffix appears on `idle` only, like the badge. | A working session is already green. | waldo, 2026-11-24 |
+| 1160 | Cut (slice 98, P12) | 98a main, then 98b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
+| 1161 | Three-digit slice ids (amends 108, 118) | Slice and part ids match `^\d{2,3}[a-z]?$`; `reserve` skips 99 (the after-MVP placeholder) and goes 100 to 999. | 01-98 were used up; renumbering would break history. | waldo, 2026-11-24 |
+| 1162 | Engines (slice 100, P1; revises 585, 826, 895) | Claude, Codex and Copilot parents all get the session button and the account switch for nested starts. | One rule per subscription. | waldo, 2026-11-24 |
+| 1163 | Account switch (slice 100, P2; revises 585) | Each account has "Start nested sessions without asking", default off, set only on the account screen, stored in profiles.json, never in a config dir. | A deliberate act away from the card; off keeps the prompt-injection guard. | waldo, 2026-11-24 |
+| 1164 | Grant lifetime (slice 100, P3) | "Allow for this session" on a start card holds for that parent until Claunes quits, in memory only. | Decision 21: session only, nothing written. | waldo, 2026-11-24 |
+| 1165 | Mode change (slice 100, P4) | A change of the parent's permission mode keeps the grant. | The looser mode is the user's own choice for the parent. | waldo, 2026-11-24 |
+| 1166 | Visibility (slice 100, P5) | A start without a card leaves a resolved line: "Allowed for this session" or "Allowed by the account setting". | The user always sees that a start happened and why. | waldo, 2026-11-24 |
+| 1167 | Button label (slice 100, P6) | "Allow for this session" on all three start cards. | Same words as the Claude card. | waldo, 2026-11-24 |
+| 1168 | Handover (slice 100, P7) | A continuation does not keep the grant. | It may run on another subscription. | waldo, 2026-11-24 |
+| 1169 | Switch text (slice 100, P8) | Label "Start nested sessions without asking" with the warning hint of spec 100 B8. | The trade-off is explained where it is turned on. | waldo, 2026-11-24 |
+| 1170 | Placement (slice 100, P9) | Its own card "Nested sessions" right after Usage, on every provider. | Easy to find, apart from login and folder. | waldo, 2026-11-24 |
+| 1171 | Cut (slice 100, P10) | 100a main, then 100b renderer. | Disjoint files, one review per layer. | waldo, 2026-11-24 |
+| 1172 | List overlay (slice 101, P1) | `SessionManager.list()` copies only the open session's in-memory `runningTasks` onto its stored row; no other live field. | The Spaces sidebar and the Quit dialog read `list()`, not the event payload; smallest change for the other callers. | waldo, 2026-11-24 |
+| 1173 | Parallel (slice 101, P2) | Slice 101 may run beside 100b (no shared file). | The fix should not wait on an unrelated renderer part. | waldo, 2026-11-24 |
+| 1174 | Shape (slice 103, P1; amends 62's sidebar) | Profiles and Accounts leave the sidebar for two cards on the Settings screen, rows as in the sidebar before, `+ New profile` / `+ Add account`; a row opens the existing profile or account screen. No Settings sub-navigation. | waldo: "Het heeft geen zin om die bovenaan te hebben staan - doe ik niets mee." | waldo, 2026-11-24 |
+| 1175 | Filter dropped (slice 103, P2; revises 92) | The account/profile session filter of Spaces is removed, with P7's unfold of Spaces. | The sidebar rows were its only entry point and waldo did not use it. | waldo, 2026-11-24 |
+| 1176 | Row icons dropped (slice 103, P3; revises 424) | The New session / New chat icons on profile rows are removed; Cmd+N, Cmd+Shift+N and the Spaces and Chats header icons remain. | The rows are gone; the dialogs already pick a profile or account. | waldo, 2026-11-24 |
+| 1177 | Login alert (slice 103, P4) | An amber count pill on the Settings row in the sidebar footer, styled as the Agent Brain pill. | A lost login stays visible without the Accounts section. | waldo, 2026-11-24 |
+| 1178 | Filter cut (slice 103, P5) | The filter is removed everywhere: shell store and provider, the Spaces chip, the Chats and Scheduled models, `spaces/sessionFilter.ts`. | No dead code for an unreachable feature. | waldo, 2026-11-24 |
+| 1179 | Card order (slice 103, P6) | Profiles, then Accounts, at the top of Settings, before Theme. | What is managed most comes first; the pill leads there. | waldo, 2026-11-24 |
+| 1180 | Back navigation (slice 103, P7) | Profile and account screens get a `‹ Settings` back link; the Settings row stays highlighted on them. | Clear where you are after leaving the sidebar. | waldo, 2026-11-24 |
+| 1181 | Pill count (slice 103, P8) | Accounts in `needs_login` or `error`; a pending account change does not count. | The same states as the old sidebar badges. | waldo, 2026-11-24 |
+| 1182 | Cut (slice 103, P9) | 103a cards, pill and back link, then 103b filter removal. | Small reviews; both touch the shell, so not in parallel. | waldo, 2026-11-24 |
+| 1183 | Disabled without advice (slice 104, P1) | `All recommended` is disabled when any question in the card has no option ending in `(Recommended)`. | Never sends a choice waldo has not seen. | waldo, 2026-11-24 |
+| 1184 | Send at once (slice 104, P2) | One click sends with the same `buildAnswerInput` as Submit; multiSelect gets every recommended option. | The point is one click. | waldo, 2026-11-24 |
+| 1185 | Card only (slice 104, P3) | Only the chat's question card; the Agent Brain side panel keeps decision 1130. | Small slice; triage still opens the session. | waldo, 2026-11-24 |
+| 1186 | Every provider (slice 104, P4) | Detection is on the label suffix only, for Claude, Codex and Copilot alike; no provider check. | One rule; providers that follow the convention get it. | waldo, 2026-11-24 |
+| 1187 | Recognition (slice 104, P5) | A label counts when, trimmed and lower-cased, it ends in `(recommended)`; `(Aanbevolen)` does not. | Catches case variants without a Dutch special case. | waldo, 2026-11-24 |
+| 1188 | Button text (slice 104, P6) | `All recommended`. | waldo's own words. | waldo, 2026-11-24 |
+| 1189 | Place (slice 104, P7) | Left of Submit, a plain `btn`; Submit stays primary. | Submit stays the main action. | waldo, 2026-11-24 |
+| 1190 | Ambiguous advice (slice 104, P8) | A single-select question with two or more recommended options disables the button. | Never guess. | waldo, 2026-11-24 |
+| 1191 | Tooltip (slice 104, P9) | Only when disabled: `Not every question has one recommended option`. | Explains the grey button only. | waldo, 2026-11-24 |
+| 1192 | Own picks ignored (slice 104, P10) | Picks and Other text already in the card are ignored; only the advice is sent. | The button does what its name says. | waldo, 2026-11-24 |
+| 1193 | Smoke trigger (slice 104, P11) | The dev fake gets a `recommended question` trigger with two questions; the `question` branch stays. | The enabled button can be smoked; slice 59's smoke is untouched. | waldo, 2026-11-24 |
+| 1194 | Cut (slice 104, P12) | One part. | Small, one layer. | waldo, 2026-11-24 |
+| 1195 | Favorites place (slice 102, P1; refines 426) | Favorite spaces form a group of their own at the top of the Spaces section, always listed (also without an open session and in the collapsed list); a favorite is not repeated in the list below. | A space waldo uses often no longer hides behind `Show all (n)`. | waldo, 2026-11-24 |
+| 1196 | Favorites order (slice 102, P2) | Inside the group: alphabetical by name, then path. | A fixed order, found blind; no drag or stored position. | waldo, 2026-11-24 |
+| 1197 | Favorites look (slice 102, P3) | A small label `Favorites` (the `Done (n)` style), the favorites, a thin rule, then the other spaces without a label; no caret of its own; no favorites means no label and no rule. | Clear split, one extra line. | waldo, 2026-11-24 |
+| 1198 | Favorites data (slice 102, P4) | Spaces only, as `projects.favorite_at` (migration 16), like `hidden_at`. Favorites of other kinds get their own slice. | Small, matches how spaces are stored. | waldo, 2026-11-24 |
+| 1199 | Hide clears a favorite (slice 102, P5) | Hide sets `favorite_at` to null; Unhide gives back a plain space. | No favorite flag lingers on a space that is later removed or trashed (Remove and Trash need Hide first, 1056). | waldo, 2026-11-24 |
+| 1200 | Favorite star (slice 102, P6) | A filled ★ in the accent colour between the caret and the name, always on favorites; a click removes the favorite; plain rows get no star, also not on hover. | The row says it is a favorite; one click undoes it. | waldo, 2026-11-24 |
+| 1201 | Favorites and the name filter (slice 102, P7) | The name filter applies to the favorites as to every space. waldo chose both filters; the account/profile part lapsed with 1178. | A filtered list shows only the matches. | waldo, 2026-11-24 |
+| 1202 | Favorites scope (slice 102, P8) | The Spaces sidebar only; the New session dialog is unchanged. | The `+` on a favorite already starts there with the right profile. | waldo, 2026-11-24 |
+| 1203 | Favorites menu item (slice 102, P9) | `Add to favorites` / `Remove from favorites` as the first item of the space menu, before `Copy path`. | The most used item first. | waldo, 2026-11-24 |
+| 1204 | Favorites without other spaces (slice 102, P10; refines 430) | Favorites shown but no other space in view: nothing below them (no rule, no note); `No open sessions.` only when the favorites group is empty too. | The header toggle already says there is more. | waldo, 2026-11-24 |
+| 1205 | Favorites details (slice 102, P11) | Main refuses a hidden space as favorite (`Unhide the space first`); IPC `sessions.setSpaceFavorite(path, favorite)`, `Space.favorite?` add-only; the star's tooltip `Remove from favorites`, aria-label `Remove <name> from favorites`; `Show all (n)` counts only non-favorites; a session start keeps the favorite; a favorite otherwise behaves as any space. One part. | Details found while writing the spec. | waldo, 2026-11-24 |
+| 1206 | Favorites after 103 (slice 102, P12) | Slice 102 depends on 103 and is written without the account/profile filter. | Both edit `SpacesSection.tsx`; 103b removes the filter 102 would otherwise have to handle. | waldo, 2026-11-24 |
+
+## Agents: zoom and chat (slice 105; waldo, 2026-11-24)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1207 | Rename (slice 105, P1; revises 1145) | Visible text only says `Agents`: sidebar row, the screen's `aria-label` and `h1`, README. Route `brain`, folder, classes, `brain:*` channels, `brain3d` and Cmd+Shift+B stay. | Small diff, no settings migration. | waldo, 2026-11-24 |
+| 1208 | Zoom input (slice 105, P2) | Trackpad pinch and scroll wheel zoom around the pointer; 2D drag pans, 3D drag turns; `−`, percent reset and `+` in the top bar. | Discoverable, works without a trackpad. | waldo, 2026-11-24 |
+| 1209 | Detail steps (slice 105, P3) | From 1.5x the title under every neuron, from 2.5x plus runtime · account · state · tokens, from 4x plus kind and its 160-character text. | More zoom shows more about each agent. | waldo, 2026-11-24 |
+| 1210 | Click (slice 105, P4; revises 1130) | The side panel shows the agent's live chat and composer. | Continue the conversation without leaving the screen. | waldo, 2026-11-24 |
+| 1211 | Escape (slice 105, P5) | Escape closes the panel unless focus is in a text field or something already handled it. | Never lose the panel while typing. | waldo, 2026-11-24 |
+| 1212 | No summary block (slice 105, P6) | The panel's Allow/Deny block goes; the permission and question cards in the chat answer. | No double set of buttons. | waldo, 2026-11-24 |
+| 1213 | Panel head (slice 105, P7) | Dot, title, close and `Open session` stay. | The full session view stays one click away. | waldo, 2026-11-24 |
+| 1214 | Zoom range (slice 105, P8) | 1x-6x, not remembered; every open starts at 100%. | Neurons move between visits; a saved spot may show nothing. | waldo, 2026-11-24 |
+| 1215 | 3D zoom (slice 105, P9) | Zoom works in 3D around the centre, no pan; tags hidden for neurons in the back half. | One code path; no text pile-up. | waldo, 2026-11-24 |
+| 1216 | Panel width (slice 105, P10) | 480 px overlay; the canvas does not move aside. | Room for tool cards without re-layout. | waldo, 2026-11-24 |
+| 1217 | Switch agent (slice 105, P11) | Clicking another neuron switches the panel; drafts stay per session. | Quick triage across agents. | waldo, 2026-11-24 |
+| 1218 | Zoom wording (slice 105, P12) | Buttons `−` / `<n>%` (reset) / `+`; hints `Pinch or scroll to zoom · drag to move · click to chat` (2D) and `Drag to turn · pinch or scroll to zoom · click to chat` (3D). | Compact top bar, current zoom visible. | waldo, 2026-11-24 |
+| 1219 | Zoom step (slice 105, P13) | Buttons x1.25; wheel and pinch `exp(-deltaY × 0.01)`. | Fine steps, smooth pinch. | waldo, 2026-11-24 |
+| 1220 | Tag overlap (slice 105, P14) | Overlapping tags are allowed; the hovered neuron's tag is on top. | No per-frame collision pass. | waldo, 2026-11-24 |
+| 1221 | Panel chat scope (slice 105, P15) | Messages, cards, composer and Stop only; opening marks the session read. No pickers, slash menu, Run or file links. | Those live in the full session view. | waldo, 2026-11-24 |
+| 1222 | Focus (slice 105, P16) | The composer is focused when the panel opens or switches. | Type immediately. | waldo, 2026-11-24 |
+| 1223 | Pan limit (slice 105, P17) | Pan is clamped to the edges of the zoomed brain; a drag under 4 px is still a click. | The brain never leaves the screen. | waldo, 2026-11-24 |
+| 1224 | Placeholder (slice 105, P18) | Composer placeholder `Message <title>`. | Shows which agent you write to. | waldo, 2026-11-24 |
+| 1225 | Cut (slice 105, P19) | 105a rename, zoom and tags, then 105b the chat panel; may run beside 103a. | Two smaller reviews; the Sidebar edit is one text line. | waldo, 2026-11-24 |
+| 1226 | Running tasks in the brain (hotfix 105; supersedes 1134) | Every neuron that is not Done shows one orbiting satellite per running task from `runningTasks` (all task types, as decision 1150), at most 8 plus `+N`; an idle neuron with tasks pulses as working; the state words get ` · N task(s) running`. No per-subagent neuron or card. | Renderer only, the same count as the sidebar's green. A subagent cannot be hovered on its own. | waldo, 2026-11-25 |
+
+## Quit waits for Terminal shells (slice 106; waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1227 | Quit sequence (slice 106, P1) | One `will-quit` listener (`src/main/quit/sequence.ts`) ends the Terminal shells and waits first, then runs the other quit steps once, in order. | Cancelling `will-quit` in one of several listeners would still close the database, start the update helper and kill logins before the wait. | waldo, 2026-11-25 |
+| 1228 | Shell wait limits at quit (slice 106, P2) | SIGHUP, up to 2 s, SIGKILL the rest, at most 2 s more; worst case 4 s. | Same as Terminal restart; no shell exits during Node teardown (node-pty SIGABRT). | waldo, 2026-11-25 |
+| 1229 | Busy shells at quit (slice 106, P3) | Unchanged: SIGHUP ends them; the quit dialog does not list them (slice 24 P11). | This slice only fixes the crash. | waldo, 2026-11-25 |
+| 1230 | Second quit during the shell wait (slice 106, P4) | Keeps waiting; `app.exit()` and crashes keep the immediate SIGHUP on `process` `exit`. | One wait, never a second race. | waldo, 2026-11-25 |
+| 1231 | Proof of the quit fix (slice 106, P5) | Probe first: 20 quits without the wait vs 20 with it, counting SIGABRT; results in SDK-FACTS. | Unit tests with a fake pty cannot show the abort is gone. | waldo, 2026-11-25 |
+| 1232 | Quit wait logging (slice 106, P6) | Info `waiting for shells before quit` {count} and `shells ended before quit` {ms, killed}. | A slow quit can be traced to the shells. | waldo, 2026-11-25 |
+| 1233 | Shell start during the quit wait (slice 106, P7) | Refused with `The app is quitting.` before spawning. | No pty may be spawned after the wait began. | waldo, 2026-11-25 |
+| 1234 | Cut (slice 106, P8) | One part, main process only. | Small fix; never beside a slice editing `src/main/index.ts` or `src/main/terminal/**`. | waldo, 2026-11-25 |
+
+## Open count on the Chats and Scheduled headers (slice 107; waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1235 | What the header count counts (slice 107, P1) | One count of the section's sessions that are not Done; unread sessions are always not Done, so never counted twice. | "One count, anything unread or open." | waldo, 2026-11-25 |
+| 1236 | Look of the header count (slice 107, P2) | A muted plain number right after the label (`.section-count`, `color: inherit`), no pill, no brackets. | Amber stays reserved for "needs you" (Agents, Settings). | waldo, 2026-11-25 |
+| 1237 | Sections with a count (slice 107, P3) | Only Chats and Scheduled; Spaces unchanged. | What was asked; Spaces can follow as its own slice. | waldo, 2026-11-25 |
+| 1238 | Scheduled count (slice 107, P4) | Only open runs; schedule attention (`!`) and `Paused` do not add. | One meaning per number. | waldo, 2026-11-25 |
+| 1239 | When the count shows (slice 107, P5) | Always, expanded or collapsed; hidden at 0. | One rule, also useful on a folded section. | waldo, 2026-11-25 |
+| 1240 | Count cap (slice 107, P6) | No cap; the exact number. | The header has room. | waldo, 2026-11-25 |
+| 1241 | Count text (slice 107, P7) | `title` and `aria-label` `<n> open` on the number, the same for both sections. | Short, matches "unread or open". | waldo, 2026-11-25 |
+| 1242 | Row form (slice 108, P1; revises 390) | The Settings Accounts card shows usage in every logged-in row as the right panel's rings (`UsageRing`), one per window, between the account text and the status dot. | All accounts' usage on one screen without clicking through them. | waldo, 2026-11-25 |
+| 1243 | Fetch (slice 108, P2) | On open, `usage.fetch(id, 'open')` for every logged-in account at once; figures younger than 60 s are reused (decision 399). | Fastest; main already throttles. | waldo, 2026-11-25 |
+| 1244 | Refresh all (slice 108, P3) | A refresh icon in the Accounts card head, left of `+ Add account`, calls `usage.fetch(id, 'refresh')` for every logged-in account. | One click for a fresh overview. | waldo, 2026-11-25 |
+| 1245 | Profiles (slice 108, P4) | The Profiles card shows no usage. | Two profiles on one account would repeat the same rings. | waldo, 2026-11-25 |
+| 1246 | No figures in a row (slice 108, P5) | Short muted text in the ring area: `Loading…`, `No plan limits`, `Usage unavailable`. | No empty spot that looks like a bug (decision 403). | waldo, 2026-11-25 |
+| 1247 | Row freshness (slice 108, P6) | Tooltip only: each ring's tooltip ends with `Updated 14:32`, plus `Refresh failed.` after a failed refresh. No visible line. | Rows stay compact. | waldo, 2026-11-25 |
+| 1248 | Row ring size (slice 108, P7) | The same 44 px rings as the right panel; rows grow to fit. | One look across the app. | waldo, 2026-11-25 |
+| 1249 | Ring click (slice 108, P8) | The rings sit inside the row button; a click anywhere opens the account screen. | No accidental refreshes. | waldo, 2026-11-25 |
+| 1250 | Refresh icon state (slice 108, P9) | Shown only when the meter is on and at least one account is logged in; tooltip `Refresh usage`; spins and is disabled while any row is loading or refreshing. | No button that does nothing. | waldo, 2026-11-25 |
+| 1251 | Parts (slice 108, P10) | One renderer part; no main or contract change. | Main already fetches for every provider. | waldo, 2026-11-25 |
+| 1252 | Header count look (slice 109, P1; revises 1236) | The open count on the Chats and Scheduled headers is the amber pill of the Agents row (same colour, background, shape, size). | waldo saw the plain grey number in 0.15.0 and hated it; amber now also means "open". | waldo, 2026-11-25 |
+| 1253 | Header count position (slice 109, P2) | Right after the label, where the grey number was; not pushed to the right edge. | Stays next to what it counts; clear of the header icons. | waldo, 2026-11-25 |
+| 1254 | Parts (slice 109, P3) | One renderer part, through the coder and review cycle. | Small CSS change. | waldo, 2026-11-25 |
+
+## Header count pills at the right edge (slice 110; waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1255 | Header count direction (slice 110, P1; revises 1253) | The Chats and Scheduled count pills move to the right of the header, like the Agents and Settings pills; the footer stays. | Right after the label was not consistent with the footer pills. | waldo, 2026-11-25 |
+| 1256 | Chats pill and the + icon (slice 110, P2) | The pill sits 4 px left of the New chat (+) icon; the + stays at the edge. | The + keeps its place, in line with the Spaces header icon. | waldo, 2026-11-25 |
+| 1257 | Scheduled pill column (slice 110, P3) | An empty 22 px slot (`.section-icon-slot`) where Chats has the +, so both pills form one column. | Pills line up. | waldo, 2026-11-25 |
+| 1258 | Header fold area (slice 110, P4) | The fold button stretches up to the icon (`.section-toggle.stretch`) and holds the pill; a click on label, gap or pill folds. Spaces keeps its fold area. | Bigger click target, the pill is part of the header. | waldo, 2026-11-25 |
+
+## Permissions that last (waldo, 2026-11-25)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1259 | Lasting grant scope (slice 111, P1; revises 21 and 320) | "Always allow" on a Claude card for an `mcp__` tool lasts per account: every session and chat on it, across restarts. | Connectors belong to the account; matches the per-account nested switch. | waldo, 2026-11-25 |
+| 1260 | Session fix (slice 111, P2) | For `mcp__` tools Claunes keeps its own in-memory session grant by exact tool name; other tools keep the SDK path and show "Allow for this session" only when the SDK offers a `session` rule. | The SDK's MCP suggestions are not `session`, so the button did nothing. | waldo, 2026-11-25 |
+| 1261 | Grant granularity (slice 111, P3) | One exact tool name per grant; no whole connector, no input patterns. | Smallest blast radius. | waldo, 2026-11-25 |
+| 1262 | Waiting cards (slice 111, P4) | "Allow for this session" or "Always allow" on one card resolves every other waiting card of that session for the same tool. | One click for parallel calls. | waldo, 2026-11-25 |
+| 1263 | Grant storage (slice 111, P5) | Field `alwaysAllowedTools` on the account in `profiles.json`; never in a config dir. | Same path as `nestWithoutAsking`; decisions 62, 63, 69. | waldo, 2026-11-25 |
+| 1264 | Granted call visibility (slice 111, P6) | A call allowed by a grant shows only its normal tool card. | A line per call is noise. | waldo, 2026-11-25 |
+| 1265 | Account card rows (slice 111, P7) | Friendly name with the raw name muted below, sorted by raw name A-Z. | Readable and exact. | waldo, 2026-11-25 |
+| 1266 | Providers (slice 111, P8) | Claude sessions and chats only; Codex and Copilot unchanged. | Their requests differ; a later slice can follow. | waldo, 2026-11-25 |
+| 1267 | Session grant lifetime (slice 111, P9) | Until Claunes quits, in memory; survives a stop and restart of the session. | Same as decision 1164. | waldo, 2026-11-25 |
+| 1268 | Texts (slice 111, P10) | Button `Always allow on <account>`, resolved `Always allowed on <account>`, card `Always allowed tools` with the hint and empty text of the spec (B12). | Says where it lasts. | waldo, 2026-11-25 |
+| 1269 | Remove and cut (slice 111, P11) | Remove is instant, no confirmation; one part. | Undo is one click on the next card. | waldo, 2026-11-25 |
+
+## Built-in browser (slice 112; waldo, 2026-11-26)
+
+Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "Built-in browser (slice 112)" (added by part 112a).
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1270 | Where the built-in browser shows (slice 112, P1) | A right-panel tab `Browser`, with `Open in window` to unhook it into its own window and `Bring back`. | waldo wants it inside Claunes and able to stand alone. | waldo, 2026-11-26 |
+| 1271 | Who shares website logins (slice 112, P2) | One cookie jar per profile, kept on disk. | Log in once per profile; profiles stay separate. | waldo, 2026-11-26 |
+| 1272 | When a session gets the browser (slice 112, P3) | A profile switch `Built-in browser` (`browserEnabled`), on by default for new and existing profiles. | Unlike `--chrome` it writes nothing global and costs nothing until first use. | waldo, 2026-11-26 |
+| 1273 | Which sessions (slice 112, P4) | Claude sessions (nested ones too, each its own page) and plain chats. Not Codex, not Copilot. | The tools are an in-process Claude SDK server. | waldo, 2026-11-26 |
+| 1274 | Chats (slice 112, P5) | One kept jar per account for its chats; always on, no switch. | A chat has no profile. | waldo, 2026-11-26 |
+| 1275 | Page size (slice 112, P6) | Always 1280x800, scaled to fit the place it is shown. | The model sees the same layout and coordinates everywhere. | waldo, 2026-11-26 |
+| 1276 | Tools (slice 112, P7) | Twelve: navigate, go_back, go_forward, reload, screenshot, read_page, click, type, press_key, scroll, run_javascript, read_console. | Enough to browse, fill forms and test a web app. | waldo, 2026-11-26 |
+| 1277 | Approvals (slice 112, P8) | screenshot, read_page and read_console never ask; the nine action tools ask like a connector tool; other permission modes follow their own rule. | Looking is harmless, acting is not. | waldo, 2026-11-26 |
+| 1278 | Addresses and the network rule (slice 112, P9) | http and https to any host, localhost and LAN included; every other scheme refused. `CLAUDE.md` gets a second written exception to "no network calls of the app's own". | A session must reach a dev server it started. | waldo, 2026-11-26 |
+| 1279 | Left out (slice 112, P10) | Multiple tabs, uploads, site permission prompts (all denied) and a clear-website-data button are out; downloads are in. | Smallest slice that solves two subscriptions at once. | waldo, 2026-11-26 |
+| 1280 | Lifetime of a page (slice 112, P11) | Until the session is marked Done or Claunes quits; no cap, no idle timeout; blank after a restart, logins kept. | A parked login or form must not disappear. | waldo, 2026-11-26 |
+| 1281 | Lasting grant (slice 112, P12) | None: Allow once, Allow for this session, Deny. No `Always allow on <account>` for browser tools. | A logged-in browser is where a silent click can post, buy or delete. | waldo, 2026-11-26 |
+| 1282 | The save question of a download (slice 112, P13) | A bar in the browser (tab and window), for the model's and the user's own downloads, in every permission mode. | A chat card cannot be answered while the session is idle. | waldo, 2026-11-26 |
+| 1283 | Download rules (slice 112, P14) | Always ask; 500 MB cap; an existing name gets ` (2)`, ` (3)`; saved to `<session folder>/downloads/`; refused in a chat. | A chat cannot touch the disk (slice 45). | waldo, 2026-11-26 |
+| 1284 | Tab UI and auto-open (slice 112, P15) | Toolbar with back, forward, reload, a typable address and Open in window. The first browser tool call of a launch opens the panel on the Browser tab, only for a session in view, once per launch; else a dot on the tab. | waldo sees what the model does without losing his view later. | waldo, 2026-11-26 |
+| 1285 | Small rules (slice 112, P16) | Page created at the first tool call or submitted address, not on tab open; the address field adds https:// (http:// for localhost and 127.0.0.1), no search; jars under Electron userData (Partitions/claunes-browser-*), a deleted profile's jar stays; the switch applies at the next start; continuing on another profile closes the page; the limits of the spec's B4; the page hides behind Claunes dialogs; a refused download may leave an empty folder; screenshots to the model are checked in M1. | Probe: cookies persist only under userData; the rest keeps the coder from guessing. | waldo, 2026-11-26 |
+| 1286 | User agent (slice 112, P17) | Plain Chrome: the Electron and app tokens are removed. | Sites that sniff the user agent. | waldo, 2026-11-26 |
+| 1287 | The browser window (slice 112, P18) | The page plus the same toolbar with `Back to panel`; closing the window brings the page back. | Navigate without the panel. | waldo, 2026-11-26 |
+| 1288 | Wording (slice 112, P19) | Every string of the spec's B4.7, B7 and B8 as approved in the question's preview. | Chosen by waldo. | waldo, 2026-11-26 |
+| 1289 | Parts (slice 112, P20) | 112a main, 112b tab and profile switch, 112c window; in that order, never in parallel. | b and c share the toolbar component. | waldo, 2026-11-26 |
+| 1290 | Claude in Chrome beside it (slice 112, P21) | Both switches stay. A session with the built-in browser no longer gets the slice 64 note (revises 619, 620); with both on the model is told which is which. | Real Chrome keeps its use: extensions, Google sign-in. | waldo, 2026-11-26 |
+| 1291 | Chat wording (slice 112, P22) | `...with the website logins kept for the chats of this account.` plus `Downloads are not available in a chat.` | A chat has no profile. | waldo, 2026-11-26 |
+| 1292 | A download waits in a staging folder (slice 112a, revises 1283) | The file of a download is written to `<userData>/browser-downloads/<uuid>/<name>` (app temp data, not user data) while it waits for the answer; `pause()` stays as best effort. Save moves it to `<session folder>/downloads/<unique>` when it is complete (rename, copy and remove on EXDEV); Refuse, a cancel, the close of the page and the end of the session remove the staged file and its folder; the folder is emptied at app start. Nothing reaches the project folder before Save, and Save drops the download from the bar at once. Staged files get a deletion exception like the run files of decision 80. | Probe 3c (docs/SDK-FACTS.md): `pause()` in `will-download` does not hold a small or fast download, so the first plan (save path in the project folder, then pause) could leave a file there before the answer. | waldo, 2026-11-26 |
+| 1293 | Shared zoom (slice 112, P23) | Electron keeps zoom per partition and origin, so each page sets its own zoom again before every tool action; a briefly flickering panel is acceptable. | Accept the conflict and document it; stop and redesign. | waldo, 2026-11-26 |
+| 1294 | Which part carries the shared zoom (slice 112, P24) | 112b: `pages.ts`, `tools.ts` and their tests join 112b's edits; the parts never run in parallel. | A separate part before 112b. | waldo, 2026-11-26 |
+| 1295 | Tool actions per jar (slice 112, P25) | One at a time per jar, in call order; after each action the other shown pages of that jar get their own zoom back. | No queue, accept a rare miss; fix a shown page only at its next placement. | waldo, 2026-11-26 |
+| 1296 | Queue limit (slice 112, P26) | A tool action that waited 20 s for its jar returns `The browser is busy with another session on this profile. Try again.` and never runs. | No limit (the SDK's 60 s tool timeout would hit instead). | waldo, 2026-11-26 |
+| 1297 | read_console and the queue (slice 112, P27) | `read_console` skips the queue and the re-zoom; the other eleven tools use both. | Queue all twelve. | waldo, 2026-11-26 |
+| 1298 | Who decides the Windows foundation (slice 113, P1) | Gunter answers the choices of spec 113 as final, acting for waldo. | The spec could be released in the same session. | Gunter for waldo, 2026-11-26 |
+| 1299 | Windows architecture (slice 113, P2) | Windows x64 only; `win32-arm64` keeps the unsupported-platform error. | Covers the iFacto laptops; no ARM runner to test on. | Gunter for waldo, 2026-11-26 |
+| 1300 | Engines on Windows first (slice 113, P3) | Claude only; Codex and Copilot keep refusing Windows until their credential-store guarantees are re-verified there. | Keeps the keychain/Credential Manager checks out of the foundation. | Gunter for waldo, 2026-11-26 |
+| 1301 | Done target of the Windows foundation (slice 113, P4) | `npm ci`, typecheck, build and `npm test` on Windows and the Windows resolver paths; no app launch on Windows before the secrets slice. | Run files of decision 80 are only POSIX-protected until then. | Gunter for waldo, 2026-11-26 |
+| 1302 | Windows test bar (slice 113, P5) | `tests/windows-known-failures.txt`, skipped on win32 only; a line may only be removed, never added. | 144 of 486 test files are POSIX-specific; the Mac suite stays complete. | Gunter for waldo, 2026-11-26 |
+| 1303 | npm scripts on Windows (slice 113, P6) | `scripts/run-tests.mjs` and `scripts/postinstall.mjs` replace the shell syntax; no new dependency. | cross-env solves only half. | Gunter for waldo, 2026-11-26 |
+| 1304 | Windows proof in CI (slice 113, P7) | A job on GitHub's hosted `windows-2025` runner in `ci.yml`; an exception to 444 for this job only. | Checks every push automatically. | Gunter for waldo, 2026-11-26 |
+| 1305 | Windows Claude package in lockstep (slice 113, P8) | No change for Claude: the SDK's optional dependencies keep `claude-agent-sdk-win32-x64` in lockstep in the lockfile; `ci-checks` stays Mac-only until packaging. | Verified in `package-lock.json`. | Gunter for waldo, 2026-11-26 |
+| 1306 | Windows job blocks or reports (slice 113, P9) | Report only (`continue-on-error: true`); never blocks a land. | Mac-only slices are not stopped by Windows breakage. | Gunter for waldo, 2026-11-26 |
+| 1307 | Unsupported-platform text (slice 113, P10) | Per engine: Claude "runs on Apple Silicon Macs and Windows x64 only.", Codex and Copilot "runs on Apple Silicon Macs only." | Tells a Windows user what is missing. | Gunter for waldo, 2026-11-26 |
+| 1308 | Windows roadmap (slice 113, P11) | `docs/WINDOWS-ROADMAP.md` records the cut (a)-(f) of the port. | Later spec sessions build on it. | Gunter for waldo, 2026-11-26 |
+| 1309 | Parts of slice 113 (slice 113, P12) | One part. | The baseline list needs the first Windows CI run. | Gunter for waldo, 2026-11-26 |
+| 1310 | Darwin-only packages (slice 113, P13) | `@github/copilot-sdk-darwin-arm64` and `@openai/codex-darwin-arm64` move to `optionalDependencies`; `bump-agents.mjs` reads and writes them there. | Not `npm ci --force`, which hides real conflicts. | Gunter for waldo, 2026-11-26 |
+| 1311 | First Windows baseline (slice 113, P14) | The coder writes it from the Windows job's log (`gh workflow run` on the branch). | No manual step. | Gunter for waldo, 2026-11-26 |
+| 1312 | Line endings (slice 113, P15) | `.gitattributes` with `* text=auto eol=lf`; existing Windows clones renormalise once. | Windows checkouts were CRLF and broke line-anchored code. | Gunter for waldo, 2026-11-26 |
+| 1313 | postinstall on Windows (slice 113, P16) | `postinstall` does nothing on Windows: no `electron-builder install-app-deps`. | It needs Visual Studio, and the shipped N-API binaries of better-sqlite3 and node-pty work under Electron 45 (tested on Windows). | Gunter for waldo, 2026-11-26 |
+| 1314 | Windows install (slice 113, P17) | `node scripts/install-windows.mjs`: `npm ci --ignore-scripts`, Electron's `install.js`, node-pty's `post-install.js`; no Visual Studio. The Windows CI job uses it. | The lockfile makes plain `npm ci` compile better-sqlite3; not 'require VS Build Tools'. | Gunter for waldo, 2026-11-26 |
+| 1315 | Zoom re-applies outside the queue (slice 112c, P28) | An event re-apply (load, navigation, zoom change) is skipped while another page of the jar holds the queue; the action's end restores every shown page of the jar, the acting page included; a re-apply of a page that is not shown, with the queue free, restores every shown page of its jar. | Restore only after late loads; accept it; a follow-up slice. | waldo, 2026-11-26 |
+| 1316 | Which shown pages are restored (slice 112c, P29) | All shown pages of the jar, whatever their origin. | Same origin only. | waldo, 2026-11-26 |
+| 1317 | How secrets are private on Windows (slice 114, P1) | A private root: at every start on Windows, icacls makes CLAUNES_HOME private (no inherited rights; the user, SYSTEM and Administrators, inherited inside). The call sites that write with a mode stay unchanged; the Mac is unchanged. | Node ignores modes on Windows; one call covers every secret file. Not icacls per file. | Gunter for waldo, 2026-11-26 |
+| 1318 | What the start resets (slice 114, P2) | Only the root folder, at every start; nothing inside is reset. | No cost that grows with the archive. | Gunter for waldo, 2026-11-26 |
+| 1319 | userData on Windows (slice 114, P3) | Electron's userData folder gets the same private rule. | It holds the built-in browser's cookies (slice 112). | Gunter for waldo, 2026-11-26 |
+| 1320 | Mode tests on Windows (slice 114, P4) | The POSIX mode tests stay Mac-only on `tests/windows-known-failures.txt`; slice 114 adds only its own tests. | No edits to other slices' tests. | Gunter for waldo, 2026-11-26 |
+| 1321 | Parts of slice 114 (slice 114, P5) | 114a (private home) and 114b (Open guard), which may run in parallel. | They share no file. | Gunter for waldo, 2026-11-26 |
+| 1322 | When a folder cannot be made private (slice 114, P6) | Claunes refuses to start: a dialog "Claunes Agents could not make <folder> private: <reason>. Nothing was started.", then exit 78. | No session may write secrets into a readable folder. Not a warning banner. | Gunter for waldo, 2026-11-26 |
+| 1323 | Open guard on Windows (slice 114, P7) | Decision 135's blocklist gets 37 Windows types (`.exe`, `.bat`, `.lnk`, `.ps1`, `.js`, ...) on every platform. | Windows files have no execute bit. Not an allowlist, not PATHEXT. | Gunter for waldo, 2026-11-26 |
+| 1324 | Who keeps access (slice 114, P8) | The user, SYSTEM and Administrators. | The profile's own default; an admin can take any file anyway. | Gunter for waldo, 2026-11-26 |
+| 1325 | Order of slice 114 (slice 114, P9) | No dependency on slice 113. | Neither part shares code with 113. | Gunter for waldo, 2026-11-26 |
+| 1326 | Trailing dots and spaces (slice 114, P10) | `isOpenable` strips trailing dots and spaces before it takes the extension, on every platform. | Windows drops them, so `setup.exe.` runs as an .exe. | Gunter for waldo, 2026-11-26 |
+| 1327 | Archive export on Windows (slice 114, P11) | The exported file keeps the rights of the folder the user picks. | The user chose the place. | Gunter for waldo, 2026-11-26 |
+| 1328 | Windows terminal shell (slice 116, P1) | PowerShell 7 (`pwsh.exe` on PATH) when installed, else the built-in Windows PowerShell 5.1. | Works on every Windows PC; not Git Bash or cmd. | Gunter for waldo, 2026-11-26 |
+| 1329 | PowerShell profile (slice 116, P2) | The user's PowerShell profiles load first (their own execution policy), then Claunes puts the account back, again before every prompt. | As the Mac loads the rc files. | Gunter for waldo, 2026-11-26 |
+| 1330 | How the init reaches PowerShell (slice 116, P3) | `-NoExit -EncodedCommand`; on Windows slice 24's rule "argv holds only the init location" becomes "argv holds no secret and no env value". | Works under the default Restricted policy; not -File with Bypass. | Gunter for waldo, 2026-11-26 |
+| 1331 | Busy on Windows (slice 116, P4) | From a sent Enter until the next Claunes prompt marker. | node-pty cannot name the foreground program on Windows. | Gunter for waldo, 2026-11-26 |
+| 1332 | Busy notice on Windows (slice 116, P5) | The notice names `a command is running`. | No process name on Windows. | Gunter for waldo, 2026-11-26 |
+| 1333 | Run languages on Windows (slice 116, P6) | On Windows Run shows on unlabelled, console, powershell, pwsh, ps1 and ps blocks; not on bash, sh, zsh or shell. The Mac keeps its list. | Bash syntax fails in PowerShell. | Gunter for waldo, 2026-11-26 |
+| 1334 | PATH on Windows (slice 116, P7) | The app's own PATH; the login-shell capture is skipped there and nothing is read from the registry. | Windows gives GUI apps the full PATH. | Gunter for waldo, 2026-11-26 |
+| 1335 | UTF-8 in the Windows terminal (slice 116, P8) | Input, output and `$OutputEncoding` switch to UTF-8 after the profile. | PowerShell 5.1 garbles UTF-8 output of native programs. | Gunter for waldo, 2026-11-26 |
+| 1336 | PowerShell prompts in console blocks (slice 116, P9) | `PS> ` and `PS <path>> ` count as console prompts on every platform. | Pasted PowerShell transcripts run only their commands. | Gunter for waldo, 2026-11-26 |
+| 1337 | Parts of slice 116 (slice 116, P10) | 116a (main), then 116b (renderer). | Separate reviews. | Gunter for waldo, 2026-11-26 |
+| 1338 | Order of slice 116 (slice 116, P11) | After 113 and 114a. | A real Windows check needs both. | Gunter for waldo, 2026-11-26 |
+| 1339 | ConPTY on Windows (slice 116, P12) | node-pty's bundled ConPTY (`useConptyDll: true`); packaging ships `build/Release/conpty/` unpacked. | The same ConPTY on every Windows build. | Gunter for waldo, 2026-11-26 |
+| 1340 | Scope of Windows packaging (slice 117, P1) | (d) is run and package; Ctrl shortcuts and labels, taskbar badge, keep-awake wording and fonts become roadmap row g, a later spec. | A usable Windows build sooner. | Gunter for waldo, 2026-11-26 |
+| 1341 | Windows build format (slice 117, P2) | An unpacked folder plus a zip; unsigned, no installer (SmartScreen warns on first start). | Installer and signing are row e. | Gunter for waldo, 2026-11-26 |
+| 1342 | Where Windows builds are made (slice 117, P3) | Locally with `scripts/build-windows.mjs`; the report-only Windows CI job packages and smokes too and uploads nothing (494 stands). | No artifact storage. | Gunter for waldo, 2026-11-26 |
+| 1343 | Session env on Windows (slice 117, P4) | Sessions on Windows keep a Windows allowlist of 26 system variables (SystemRoot, USERPROFILE, APPDATA, TEMP, ...); credentials stay scrubbed. | claude.exe, git and node need them; not the whole environment. | Gunter for waldo, 2026-11-26 |
+| 1344 | CLAUNES_AGENTS_APP on Windows (slice 117, P5) | The folder of `Claunes Agents.exe`. | A folder, like the .app bundle. | Gunter for waldo, 2026-11-26 |
+| 1345 | Menu bar on Windows (slice 117, P6) | Hidden (`autoHideMenuBar`); Alt shows Electron's default menu. | Not removed, not kept visible. | Gunter for waldo, 2026-11-26 |
+| 1346 | Title bar on Windows (slice 117, P7) | The native Windows title bar. | No custom overlay to maintain. | Gunter for waldo, 2026-11-26 |
+| 1347 | Old Windows builds (slice 117, P8) | `build-windows.mjs` keeps the newest 3 and moves older ones to the Recycle Bin, skipping one in use. | As the Mac script; never a hard delete. | Gunter for waldo, 2026-11-26 |
+| 1348 | Parts of slice 117 (slice 117, P9) | 117a (main), then 117b (packaging, build script, smoke, CI). | The smoke launches a build with 117a in it. | Gunter for waldo, 2026-11-26 |
+| 1349 | Order of slice 117 (slice 117, P10) | After 113 and 114a; may run beside 116. | A real launch needs the install and the private home. | Gunter for waldo, 2026-11-26 |
+| 1350 | Signing Windows releases (slice 118, P1) | Azure Trusted Signing; the updater accepts only a valid Authenticode signature whose publisher is pinned in the code; the validated identity is waldo's own (individual). | The Windows counterpart of the Mac team-ID check; not an OV token, not unsigned. | Gunter for waldo, 2026-11-26 |
+| 1351 | Windows install (slice 118, P2) | A per-user NSIS installer into `%LOCALAPPDATA%\Programs\Claunes Agents`; an update runs the new installer silently after quit; only that copy updates itself. | No admin rights; not a folder swap. | Gunter for waldo, 2026-11-26 |
+| 1352 | Windows release job (slice 118, P3) | A second job of `release.yml` on GitHub's `windows-2025` runner builds, signs and attaches the Windows assets after the Mac job. | Every tag gives both platforms. | Gunter for waldo, 2026-11-26 |
+| 1353 | Windows release assets (slice 118, P4) | The signed installer and its `.sha256` only; local builds keep the folder and zip. | One Windows asset to sign and check. | Gunter for waldo, 2026-11-26 |
+| 1354 | Claude in Chrome on Windows (slice 118, P5) | Stays off on Windows until a later slice tests it. | Untested there. | Gunter for waldo, 2026-11-26 |
+| 1355 | Parts of slice 118 (slice 118, P6) | 118a (release), then 118b (app), after 117. | The release exists before the app looks for it. | Gunter for waldo, 2026-11-26 |
+| 1356 | Windows update download (slice 118, P7) | The user's `gh`, as decision 406. | No network calls of the app's own; no token in the app. | Gunter for waldo, 2026-11-26 |
+| 1357 | Windows no-gh line (slice 118, P8) | `gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.` | The Mac line is unchanged. | Gunter for waldo, 2026-11-26 |
+| 1358 | Windows unsupported line (slice 118, P9) | `Updates only for the installed copy (Claunes Agents Setup).` | The Mac line is unchanged. | Gunter for waldo, 2026-11-26 |
+| 1359 | Shortcut modifier on Windows (slice 119, P1) | Every Cmd shortcut is the same Ctrl shortcut on Windows, through one helper; Ctrl+Tab stays next tab. | One set of shortcuts to learn and test. | Gunter for waldo, 2026-11-26 |
+| 1360 | Shortcut labels on Windows (slice 119, P2) | Windows labels read `Ctrl+Shift+N`; the Mac keeps ⌘⇧N. | Windows convention. | Gunter for waldo, 2026-11-26 |
+| 1361 | Terminal keys on Windows (slice 119, P3) | Only app-only combos go to the app (Ctrl+1..9, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Shift+N/B/D/[/], Ctrl+\); Ctrl+C copies a selection, else interrupts; Ctrl+V pastes; every other Ctrl key goes to the shell. | Ctrl+K and friends keep working in the shell. | Gunter for waldo, 2026-11-26 |
+| 1362 | Waiting count on Windows (slice 119, P4) | A taskbar overlay icon. | The Windows counterpart of the Dock badge (decision 24). | Gunter for waldo, 2026-11-26 |
+| 1363 | Fonts on Windows (slice 119, P5) | The shared stacks get Windows system fallbacks (Segoe UI Variable, Segoe UI; Cascadia Mono, Consolas); nothing bundled; amends 216 and 515 to "macOS fonts plus Windows system fallbacks". No Windows picker fonts. | Not Arial on Windows. | Gunter for waldo, 2026-11-26 |
+| 1364 | Keep awake wording on Windows (slice 119, P6) | "Keep PC awake" wording on Windows; the Mac text stays. | The card names the right machine. | Gunter for waldo, 2026-11-26 |
+| 1365 | Badge image (slice 119, P7) | Drawn by the renderer on a canvas and sent to main as a PNG. | Sharp at every scaling; no image files. | Gunter for waldo, 2026-11-26 |
+| 1366 | Badge look (slice 119, P8) | A red circle (#C42B1C) with a white bold number (1-9, 9+). | As Teams and Outlook. | Gunter for waldo, 2026-11-26 |
+| 1367 | Parts of slice 119 (slice 119, P9) | 119a (renderer), then 119b (badge). | Separate reviews. | Gunter for waldo, 2026-11-26 |
+| 1368 | Order of slice 119 (slice 119, P10) | After 117a. | A Windows build is needed to check it. | Gunter for waldo, 2026-11-26 |
+| 1369 | How the page fills the frame (slice 120, P1) | Always 1280 CSS px wide, zoomed to the frame width; the height follows the frame (revises 1270's fixed 1280x800). | Frame size at zoom 1 (mobile layouts in a narrow panel). | waldo, 2026-11-26 |
+| 1370 | Frame narrower than 320 px (slice 120, P2) | Keep the too-narrow text. | Show the page cut off at zoom 0.25. | waldo, 2026-11-26 |
+| 1371 | Page taller than 1600 (slice 120, P3) | Full width, 1600 high, the strip below stays empty. | Shrink to fit, empty strip at the right. | waldo, 2026-11-26 |
+| 1372 | Page lower than 400 (slice 120, P4) | Zoom by height, 1280x400, the strip at the right stays empty. | Full width, cut at the bottom. | waldo, 2026-11-26 |
+| 1373 | Which actions show the pointer (slice 120, P5) | Click only. | Click, scroll and type. | waldo, 2026-11-26 |
+| 1374 | Size of a parked page (slice 120, P6) | The last shown size (1280x800 before it was ever shown). | Always 1280x800. | waldo, 2026-11-26 |
+| 1375 | Pointer colour (slice 120, P7) | The theme's accent with a thin outline in its text colour; follows a theme change. | The theme's warn colour. | waldo, 2026-11-26 |
+| 1376 | Pointer look (slice 120, P8) | A mouse arrow that glides to the point, then a pulse ring at the tip. | A dot with a ripple. | waldo, 2026-11-26 |
+| 1377 | After the click (slice 120, P9) | The pointer stays 2 s, then fades out. | Stays until the next click. | waldo, 2026-11-26 |
+| 1378 | How the model learns the size (slice 120, P10) | In every result: instructions, the Size line of read_page, the screenshot text, the click error. | Only in the screenshot text. | waldo, 2026-11-26 |
+| 1379 | Pointer timing (slice 120, P11) | Glide 300 ms, then click; no wait for a parked page. | Click at once. | waldo, 2026-11-26 |
+| 1380 | Parts (slice 120, P12) | Two: 120a scaling and the screenshot, 120b the pointer; the probe may show one visible window for at most 10 s. | One part. | waldo, 2026-11-26 |
+
+## Messages between sessions (slice 121; waldo, 2026-11-27)
+
+Spec `docs/slices/121-messages-between-sessions.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1381 | Who may send to whom (slice 121, P1; revises 369, 582) | Any project session to any project session, with `send_to_session`; `list_sessions` lets agents find the open sessions. | waldo: "eender welke sessie naar eender welke sessie", and a tool to find active sessions. | waldo, 2026-11-27 |
+| 1382 | Receiver is working (slice 121, P2) | At once, like typing: the message joins the running turn. | Same as waldo's own message there. | waldo, 2026-11-27 |
+| 1383 | Receiver waits on the user (slice 121, P3) | The message waits; the tool tells the sender what the receiver waits on. No session answers another's question or permission. | waldo stays the only one who answers. | waldo, 2026-11-27 |
+| 1384 | Approval of a send (slice 121, P4) | A card like the start card (Allow once, Allow for this session, Deny); the account switch and the session grant skip it and leave a resolved line. | Blocks a prompt injection from steering sessions. | waldo, 2026-11-27 |
+| 1385 | Accounts, reading, loop brake (slice 121, P5; extends 368, 589) | All accounts; a message to another account always shows the card. An allowed send gives the sender a read grant on the receiver; finding gives none. After 5 card-less messages to one receiver the card returns; the count restarts when waldo types in either session or allows a card. | The click is the explicit act of 34 and 90; a loop is seen after 5. | waldo, 2026-11-27 |
+| 1386 | Reach of Allow for this session (slice 121, P6) | One sender and one receiver, until Claunes quits; separate from the start grant. | One click does not open every session. | waldo, 2026-11-27 |
+| 1387 | Which sessions get the tools (slice 121, P7) | Project sessions of all three providers, nested ones included; not plain chats, not scheduled runs. | Nobody answers a card in a scheduled run. | waldo, 2026-11-27 |
+| 1388 | Receiver not running (slice 121, P8) | Done refuses; stopped and failed take the message like typing; a continued session forwards to its newest continuation. | A session waldo closed stays closed. | waldo, 2026-11-27 |
+| 1389 | Receivers and the list (slice 121, P9) | Receivers are project sessions only. The list shows the open sessions of every account, without chats. | Senders and receivers are the same kind. | waldo, 2026-11-27 |
+| 1390 | Queued message never delivered (slice 121, P10) | Memory only; receiver Done: the sender gets an info line; a quit loses it. | As pending notices (599); no surprise turn after a restart. | waldo, 2026-11-27 |
+| 1391 | List order and size (slice 121, P11) | Newest activity first, at most 50, then "N more not shown". | Bounded tool result. | waldo, 2026-11-27 |
+| 1392 | Message text (slice 121, P12) | Masked with `redact()` always; 1 to 20,000 characters. | Tokens must not cross subscriptions (370). | waldo, 2026-11-27 |
+| 1393 | Marking (slice 121, P13; extends 600) | Three words: From parent session, From nested session, From session. | The relation shows at a glance. | waldo, 2026-11-27 |
+| 1394 | The account switch (slice 121, P14; revises 1163, 1169) | One switch, renamed "Start and message sessions without asking"; accounts that have it on cover messages from the update on. | One setting per subscription. | waldo, 2026-11-27 |
+| 1395 | Stop on a waiting receiver (slice 121, P15) | The queued message is dropped; the sender gets the info line. A failed receiver the same. | Stop means stop. | waldo, 2026-11-27 |
+| 1396 | End notice (slice 121, P16; extends 584) | Always: the end of the turn a message started or joined tells the sender and wakes an idle sender. | The sender can follow the answer. | waldo, 2026-11-27 |
+| 1397 | Parts (slice 121, P17) | Three in order: 121a main and Claude, 121b Codex and Copilot senders, 121c renderer. | manager.ts is touched by each main part. | waldo, 2026-11-27 |
+| 1398 | Wording (slice 121, P18) | The strings of B3 to B9 and B13 of the spec as drafted. | Chosen by waldo. | waldo, 2026-11-27 |
 
 ## x64 is optional (slice 53; Gunter, 2026-11-10)
 
@@ -1542,7 +1885,7 @@ Spec `docs/slices/53-intel-build.md`.
 
 | # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
-| 1100 | x64 is optional (slice 53, amends 450, 464) | The x64 build never blocks: CI x64 is its own workflow (`ci-x64.yml`, not a required check); the release publishes with the arm64 assets and the intel assets are added afterwards (`publish-x64`), only when the Intel runner picks the build up. A release can exist without the intel zip; the updater then finds no asset for x64. | An offline Intel Mac must not hold up a PR or a release. | Gunter, 2026-11-10 |
+| 1399 | x64 is optional (slice 53, amends 450, 464) | The x64 build never blocks: CI x64 is its own workflow (`ci-x64.yml`, not a required check); the release publishes with the arm64 assets and the intel assets are added afterwards (`publish-x64`), only when the Intel runner picks the build up. A release can exist without the intel zip; the updater then finds no asset for x64. | An offline Intel Mac must not hold up a PR or a release. | Gunter, 2026-11-10 |
 
 ## Copilot and Codex on Intel (slice 53 follow-up; Gunter, 2026-11-17)
 
@@ -1550,5 +1893,5 @@ Follow-up on the branch of `docs/slices/53-intel-build.md`; no spec file. Found 
 
 | # | Decision | Chosen | Why | Date |
 |---|---|---|---|---|
-| 1101 | Copilot and Codex on Intel (slice 53, amends 705, 650 and the arm64-only text of 623) | Both runtimes are arch-aware: the arm64 package and its pinned x64 twin (`@github/copilot-sdk-darwin-x64` 1.0.34, `npm:@openai/codex@0.170.0-darwin-x64`) are `optionalDependencies`, so `npm ci` installs the package of its own arch; `copilotRuntimePackage` and `codexBinaryPackage` name the package from `process.arch`; both twins are in `asarUnpack`; the bundled-binary checks cover both arches. Decision 650 now reads: the whole package of the app's arch, unchanged. | A hard arm64 pin broke `npm ci` on the Intel runner (ci-x64 and build-x64) and left Copilot and Codex unusable in the Intel build. | Gunter, 2026-11-17 (waldo to confirm at review) |
-| 1102 | Copilot and Codex on Intel, small choices of the coder (slice 53 follow-up, P-a to P-e) | (P-a) The refusal text of both resolvers is decision 456's, the same as `bundledBinary.ts`; a platform other than darwin arm64 or x64 still throws. (P-b) `package-lock.json` was edited by hand for the four packages only (root, the two `optional` flags, the new `codex-darwin-x64` entry, 25 lines): npm 11.6.2 on the Intel Mac rewrote the whole lock (dropped every `libc` and many `peer` fields, 149 lines), which is not a change of this slice. (P-c) `scripts/release.sh` builds the Codex and Copilot paths from `$ARCH` and takes the wanted Codex version from `package.json`, not `node_modules`: the Mac Mini signs the x64 app with only its own arch installed. (P-d) Where the signing Mac cannot start the other arch (x64 on arm64 without Rosetta, `arch -x86_64 /usr/bin/true` fails) `release.sh` still checks the files exist and prints that it skipped starting them, instead of failing the release; `ci-x64.yml` starts both on the unsigned app. (P-e) `ci-x64.yml` gained the Codex and Copilot start checks `ci.yml` has. | Smallest change that keeps both signed-release paths working; the lock noise would hide the real change in review. | the session, 2026-11-17 (waldo to confirm at review) |
+| 1400 | Copilot and Codex on Intel (slice 53, amends 705, 650 and the arm64-only text of 623) | Both runtimes are arch-aware: the arm64 package and its pinned x64 twin (`@github/copilot-sdk-darwin-x64` 1.0.34, `npm:@openai/codex@0.170.0-darwin-x64`) are `optionalDependencies`, so `npm ci` installs the package of its own arch; `copilotRuntimePackage` and `codexBinaryPackage` name the package from `process.arch`; both twins are in `asarUnpack`; the bundled-binary checks cover both arches. Decision 650 now reads: the whole package of the app's arch, unchanged. | A hard arm64 pin broke `npm ci` on the Intel runner (ci-x64 and build-x64) and left Copilot and Codex unusable in the Intel build. | Gunter, 2026-11-17 (waldo to confirm at review) |
+| 1401 | Copilot and Codex on Intel, small choices of the coder (slice 53 follow-up, P-a to P-e) | (P-a) The refusal text of both resolvers is decision 456's, the same as `bundledBinary.ts`; a platform other than darwin arm64 or x64 still throws. (P-b) `package-lock.json` was edited by hand for the four packages only (root, the two `optional` flags, the new `codex-darwin-x64` entry, 25 lines): npm 11.6.2 on the Intel Mac rewrote the whole lock (dropped every `libc` and many `peer` fields, 149 lines), which is not a change of this slice. (P-c) `scripts/release.sh` builds the Codex and Copilot paths from `$ARCH` and takes the wanted Codex version from `package.json`, not `node_modules`: the Mac Mini signs the x64 app with only its own arch installed. (P-d) Where the signing Mac cannot start the other arch (x64 on arm64 without Rosetta, `arch -x86_64 /usr/bin/true` fails) `release.sh` still checks the files exist and prints that it skipped starting them, instead of failing the release; `ci-x64.yml` starts both on the unsigned app. (P-e) `ci-x64.yml` gained the Codex and Copilot start checks `ci.yml` has. | Smallest change that keeps both signed-release paths working; the lock noise would hide the real change in review. | the session, 2026-11-17 (waldo to confirm at review) |

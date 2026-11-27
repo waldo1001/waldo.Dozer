@@ -13,8 +13,8 @@ describe('real docs/slices', () => {
 
   it('every spec with a row that is not done has frontmatter', () => {
     const open = repo.noFrontmatter.filter((file) => {
-      const slice = file.slice(0, 2)
-      return repo.status.some((r) => r.id.slice(0, 2) === slice && r.state !== 'done')
+      const slice = /^\d+/.exec(file)?.[0]
+      return repo.status.some((r) => /^\d+/.exec(r.id)?.[0] === slice && r.state !== 'done')
     })
     expect(open).toEqual([])
   })

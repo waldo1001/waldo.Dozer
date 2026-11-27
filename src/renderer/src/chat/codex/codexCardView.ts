@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
-export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession']
+export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession', 'CodexSendToSession']
 
 export function isCodexApproval(toolName: string): boolean {
   return CODEX_APPROVAL_TOOLS.includes(toolName)
@@ -76,7 +76,26 @@ function mcpTitle(input: Record<string, unknown>): string {
   return server === '' ? `Codex wants to use ${tool}` : `Codex wants to use ${tool} (${server})`
 }
 
-export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'>): CodexCardView {
+/** Slice 121c (B13.3): the card of `CodexSendToSession`: the receiver's title, the message as the prompt, and Allow for this session only when the broker offered it (another account never does). */
+function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 'offersSession'>): CodexCardView {
+  const buttons: CodexCardButton[] = [{ label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' }]
+  if (request.offersSession === true) buttons.push({ label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' })
+  buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
+  const title = asText(request.input['title'])
+  return {
+    title: `Codex wants to send a message to "${title}"`,
+    command: null,
+    files: [],
+    description: null,
+    params: null,
+    prompt: asText(request.input['message']) || null, // the whole message: main caps it at 20,000, and this card has no Details panel (121c review)
+    reason: request.decisionReason,
+    buttons
+  }
+}
+
+export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'input' | 'decisionReason'> & Pick<Partial<PermissionRequest>, 'offersSession'>): CodexCardView {
+  if (request.toolName === 'CodexSendToSession') return sendView(request)
   if (request.toolName === 'CodexStartSession') {
     return {
       title: startTitle(request.input),
@@ -88,6 +107,7 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
       reason: request.decisionReason,
       buttons: [
         { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+        { label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' },
         { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
       ]
     }
@@ -128,12 +148,17 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
 }
 
 /** The line of a resolved card. */
-export function codexAnsweredLabel(answer: PermissionAnswer): string {
+export function codexAnsweredLabel(answer: PermissionAnswer, request?: Pick<PermissionRequest, 'autoAllowed'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request?.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request?.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'
     case 'allow_session':
       return 'Allowed for the session'
+    case 'allow_always':
+      return 'Always allowed' // slice 111 (B9): never sent to a Codex or Copilot session
     case 'deny':
       return 'Denied'
     case 'stop':

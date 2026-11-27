@@ -11,6 +11,8 @@ const deps = (over: Partial<Parameters<typeof answerToolCall>[1]> = {}): Paramet
   read: async () => ({ text: 'read text', isError: false }),
   wait: async () => ({ text: 'wait text', isError: false }),
   start: async () => ({ text: 'start text', isError: false }),
+  send: async () => ({ text: 'send text', isError: false }),
+  list: async () => ({ text: 'list text', isError: false }),
   ...over
 })
 const call = (tool: string, args: unknown) => ({ threadId: 't', turnId: 'u', callId: 'c', namespace: null, tool, arguments: args })
@@ -19,7 +21,7 @@ describe('linkToolSpecs and linkInstruction', () => {
   it('nest: true has the three tools with object schemas; nest: false has two', () => {
     const three = linkToolSpecs({ nest: true })
     expect(three.map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session'])
-    expect(LINK_TOOL_NAMES).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(LINK_TOOL_NAMES).toEqual(['read_session', 'wait_for_session', 'start_session', 'send_to_session', 'list_sessions'])
     for (const spec of three) {
       expect(spec).toMatchObject({ type: 'function', inputSchema: { type: 'object' } })
       expect(spec.description.length).toBeGreaterThan(20)

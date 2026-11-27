@@ -15,6 +15,8 @@ export interface SpaceProject {
   defaultProfileId: string | null
   /** Slice 90: a removed space is never listed, whatever kept it. */
   removedAt: IsoDate | null
+  /** Slice 102: optional so older fixtures stay valid; absent means not a favorite. */
+  favoriteAt?: IsoDate | null
 }
 
 function folderName(path: string): string {
@@ -141,6 +143,7 @@ export function buildSpaces(
       done: finished.slice(0, limit),
       historyCount: finished.length,
       hidden: project?.hiddenAt != null,
+      favorite: project?.favoriteAt != null && project?.hiddenAt == null,
       worktreePaths
     })
   }

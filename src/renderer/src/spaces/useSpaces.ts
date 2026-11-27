@@ -16,6 +16,8 @@ export function useSpaces(): {
   remove(path: string): Promise<void>
   trash(path: string): Promise<{ failedHistoryFiles: number }>
   setDefaultProfile(path: string, profileId: string | null): Promise<void>
+  /** Slice 102: adds or removes a favorite; a refusal is swallowed and the reload shows the real state. */
+  setFavorite(path: string, favorite: boolean): Promise<void>
 } {
   const [spaces, setSpaces] = useState<Space[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -91,5 +93,14 @@ export function useSpaces(): {
     load()
   }, [load])
 
-  return { spaces, loaded, refresh: load, hide, unhide, remove, trash, setDefaultProfile }
+  const setFavorite = useCallback(async (path: string, favorite: boolean) => {
+    try {
+      await api.sessions.setSpaceFavorite(path, favorite)
+    } catch {
+      // The next refresh shows the real state.
+    }
+    load()
+  }, [load])
+
+  return { spaces, loaded, refresh: load, hide, unhide, remove, trash, setDefaultProfile, setFavorite }
 }

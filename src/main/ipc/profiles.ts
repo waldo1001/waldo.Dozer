@@ -62,6 +62,10 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['chromeEnabled'] !== 'boolean') throw new ProfileError('"chromeEnabled" must be true or false.')
     out['chromeEnabled'] = input['chromeEnabled']
   }
+  if (input['browserEnabled'] !== undefined) {
+    if (typeof input['browserEnabled'] !== 'boolean') throw new ProfileError('"browserEnabled" must be true or false.')
+    out['browserEnabled'] = input['browserEnabled']
+  }
   return out as Partial<NewProfile>
 }
 

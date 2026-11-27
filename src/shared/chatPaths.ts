@@ -26,8 +26,8 @@ const FILE_URL = /^file:\/\//i
 const MAX_URL_CHARS = 4096
 /** `#L<n>` or `#L<n>-L<m>`: the first number is the line. */
 const LINE_FRAGMENT = /^#L(\d+)(?:-L\d+)?$/
-/** A decoded path that can never be a path: NUL, tab, line breaks, a backtick (spaces are allowed, P11). */
-const BAD_DECODED = /[\0\t\n\r`]/
+/** A decoded path that can never be a path: every C0 control and DEL, a bidi override or isolate, a backtick (spaces are allowed, P11; decision 1114). */
+const BAD_DECODED = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069`]/
 
 /**
  * A path-like string: starts with `/`, `~/`, `./` or `../`, or is relative with at least one `/`; no whitespace or backtick;
@@ -35,8 +35,13 @@ const BAD_DECODED = /[\0\t\n\r`]/
  */
 export function parsePathRef(text: string): PathRef | null {
   if (FILE_URL.test(text)) return parseFileUrl(text)
-  if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
   if (/[\s`]/.test(text)) return null
+  return shapePathRef(text)
+}
+
+/** The shape rules of `parsePathRef` without its whitespace test: length, scheme, anchoring, a `:<digits>` suffix. */
+function shapePathRef(text: string): PathRef | null {
+  if (text.length === 0 || text.length > MAX_PATH_CHARS) return null
   if (SCHEME.test(text)) return null
   const suffix = LINE_SUFFIX.exec(text)
   const path = suffix ? text.slice(0, suffix.index) : text
@@ -80,6 +85,42 @@ export function parseFileUrl(text: string): PathRef | null {
   }
   if (BAD_DECODED.test(path) || path.length > MAX_PATH_CHARS || path === '/') return null
   return { path, line }
+}
+
+/** A `%` not followed by two letters or digits: the same test micromark's normalizeUri uses. */
+const LONE_PERCENT = /%(?![0-9A-Za-z]{2})/g
+
+/**
+ * A markdown link target in the chat (decision 1067, amended 2026-11-23): `file://` as `parseFileUrl`; otherwise the query and fragment are cut
+ * off (`#L<n>` and `#L<n>-L<m>` give the line, as decision 1064), the rest is decoded once with `decodeURIComponent` and must have the shape of
+ * `parsePathRef`. A lone `%` is a literal percent. Spaces are allowed after decoding; a bad escape, a control character, a bidi override or a backtick is `null`. Used by the renderer (clicks) and
+ * `mentionedPaths` (grants), so both sides agree on the path.
+ */
+export function parseLinkTarget(href: string): PathRef | null {
+  if (FILE_URL.test(href)) return parseFileUrl(href)
+  if (href.length === 0 || href.length > MAX_URL_CHARS || href.startsWith('#') || SCHEME.test(href)) return null
+  const cut = href.search(/[?#]/)
+  // A lone `%` is a literal percent, as micromark's normalizeUri encodes it in the href the click side gets; the raw text of the grant side still has it.
+  const rest = (cut < 0 ? href : href.slice(0, cut)).replace(LONE_PERCENT, '%25')
+  let fragmentLine: number | null = null
+  const hashAt = href.indexOf('#')
+  if (hashAt >= 0) {
+    const fragment = LINE_FRAGMENT.exec(href.slice(hashAt))
+    if (fragment) {
+      fragmentLine = Number.parseInt(fragment[1] as string, 10)
+      if (!Number.isSafeInteger(fragmentLine)) return null
+    }
+  }
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    return null
+  }
+  if (BAD_DECODED.test(decoded)) return null
+  const ref = shapePathRef(decoded)
+  if (!ref || ref.path === '/') return null
+  return fragmentLine === null ? ref : { path: ref.path, line: fragmentLine }
 }
 
 /** Normalizes `.`, `..` and repeated slashes of an absolute posix path; `..` never climbs above `/`. */
@@ -131,7 +172,8 @@ export function resolveDocLink(href: string, fileDir: string): PathRef | null {
 }
 
 const CODE_SPAN = /`([^`\n]+)`/g
-const LINK_TARGET = /\]\(([^)\s]+)/g
+/** `](target` or `](<target with spaces>`: CommonMark's two forms of a link destination. */
+const LINK_TARGET = /\]\((?:<([^>\n]+)>|([^)\s]+))/g
 
 /**
  * Candidates from one event: tool_use inputs via pathFromToolInput, plus `code` spans and `](...)` link targets of assistant text blocks.
@@ -150,7 +192,7 @@ export function mentionedPaths(event: ChatEvent): string[] {
         if (ref) found.add(ref.path)
       }
       for (const match of block.text.matchAll(LINK_TARGET)) {
-        const ref = parsePathRef(match[1] as string)
+        const ref = parseLinkTarget((match[1] ?? match[2]) as string)
         if (ref) found.add(ref.path)
       }
     }

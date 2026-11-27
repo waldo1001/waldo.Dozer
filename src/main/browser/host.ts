@@ -1,0 +1,49 @@
+import type { BrowserBounds } from '../../shared/contracts'
+import type { JarOwner } from './jar'
+
+/** Slice 112: everything Electron, behind two interfaces, so no test needs Electron. The real one is `electronHost.ts`, the fake `tests/fakes/fakeBrowserHost.ts`. */
+
+export interface PageView {
+  /** A CDP command over `webContents.debugger`. The debugger attaches at the first call, after `load('about:blank')` (docs/SDK-FACTS.md: before that a command never answers). */
+  send(method: string, params?: Record<string, unknown>): Promise<any>
+  /** Starts a load and settles when it ended; never rejects (a failed load is the `failed` event). */
+  load(url: string): Promise<void>
+  stop(): void
+  reload(): void
+  goBack(): void
+  goForward(): void
+  canGoBack(): boolean
+  canGoForward(): boolean
+  url(): string
+  title(): string
+  loading(): boolean
+  zoom(): number
+  /** Moves the view into the parking window, the main window or the session's own browser window (112c), at `bounds` and `zoom`. */
+  place(window: 'parking' | 'main' | 'own', bounds: BrowserBounds, zoom: number): void
+  /**
+   * `loaded` (did-stop-loading), `failed` (code, description, url; main frame only), `navigated` (url; did-navigate and in-page), `title`, `loading` (did-start-loading),
+   * `console` (the params of `Runtime.consoleAPICalled`), `gone` (render-process-gone), `popup` (url), `will-leave` (url; a main-frame navigation that is not in-page), `zoom-changed` (the user zoomed with the wheel; the page puts its zoom back).
+   */
+  on(event: 'loaded' | 'failed' | 'navigated' | 'title' | 'loading' | 'console' | 'gone' | 'popup' | 'will-leave' | 'zoom-changed', listener: (...args: any[]) => void): void
+  close(): void
+}
+
+export interface DownloadLike {
+  filename(): string
+  url(): string
+  totalBytes(): number
+  receivedBytes(): number
+  setSavePath(path: string): void
+  pause(): void
+  resume(): void
+  cancel(): void
+  on(event: 'updated' | 'done', listener: (state: 'completed' | 'cancelled' | 'interrupted' | 'progressing') => void): void
+}
+
+export interface PageHost {
+  /** B2.2 (the view and its `webPreferences`), B1.4 (the jar's session, once): a view that is not yet in any window. `onDownload` gets every `will-download` of its jar. */
+  create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void, sessionId: string): Promise<PageView>
+  hostZoom(window: 'main' | 'own', sessionId: string): number
+  /** Closes what the host made besides views (the parking window); called on quit. */
+  dispose?(): void
+}

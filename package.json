@@ -1,6 +1,6 @@
 {
   "name": "waldo-claunes-agents",
-  "version": "0.11.0",
+  "version": "0.17.0",
   "private": true,
   "description": "One window for several Claude accounts: chat-first Claude Code sessions, a Needs me queue and a permanent archive.",
   "author": "waldo",
@@ -10,9 +10,9 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
+    "test": "node scripts/run-tests.mjs",
     "rebuild-native": "electron-builder install-app-deps",
-    "postinstall": "electron-builder install-app-deps && (chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper node_modules/node-pty/build/Release/spawn-helper 2>/dev/null || true)",
+    "postinstall": "node scripts/postinstall.mjs",
     "app": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir -c.mac.identity=null -c.mac.hardenedRuntime=false"
   },
   "dependencies": {

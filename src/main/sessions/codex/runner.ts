@@ -4,6 +4,7 @@ import { canTransition, type SessionEvent } from '../../../shared/sessionState'
 import { usageLimitFrom, usageNoticeText } from '../../../shared/usageLimit'
 import type { CodexConnection } from '../../codex/connection'
 import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../../codex/rpc'
+import { codexTokens } from '../../brain/tokens'
 import { log } from '../../platform/log'
 import { createServerRequestHandler } from './approvals'
 import { HISTORY_TURNS, historyEvents } from './history'
@@ -33,6 +34,8 @@ export interface CodexRunnerDeps {
   setup?: () => CodexSetup
   /** Slice 76a (B1.4): the usage windows of this account after every `account/rateLimits/updated`, merged into the last snapshot. */
   onUsage?: (windows: UsageWindow[]) => void
+  /** Slice 97 (B1.3): the thread's cumulative input (cache excluded) plus output tokens after every `thread/tokenUsage/updated`; the manager takes the difference. */
+  onTokens?: (cumulative: number) => void
   /** Slice 76a (B2.3): the MCP servers configured for this session, by where they come from; what `connectors()` lists before the thread exists. */
   configuredServers?: () => { profile: string[]; account: string[] }
   /** Slice 78a (B2, decision 821): the link tools of this session as dynamic tools of `thread/start`, and what answers their calls. Absent: none (a plain chat of a test, a manager without links). */
@@ -397,7 +400,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     if (links) {
       linksOn = true
       try {
-        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction({ nest: links.nest })), dynamicTools: linkToolSpecs({ nest: links.nest }), ...withModel })
+        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction({ nest: links.nest, message: links.message })), dynamicTools: linkToolSpecs({ nest: links.nest, message: links.message }), ...withModel })
       } catch (error) {
         if (!(error instanceof RpcError)) throw error
         log('warn', 'codex', 'thread/start with dynamic tools refused', { error: messageOf(error) })
@@ -666,6 +669,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       case 'thread/tokenUsage/updated': {
         const report = tokenReport(params)
         if (report) tokens = { ...report, at: now().toISOString() }
+        const cumulative = codexTokens(params) // slice 97 (B1.3)
+        if (cumulative !== null) deps.onTokens?.(cumulative)
         return
       }
       case 'turn/started': {

@@ -170,8 +170,8 @@ then re-assert the account.
 2. **Done** (`onSessionSummary`, `status === 'done'`): idle shell → `pty.kill('SIGHUP')` now. Busy shell → `endWhenIdle = true`; a 1 s
    interval kills it with SIGHUP once `isBusy` is false (P7). The entry is removed after exit. A later `attach`/`run` for that id fails
    by B2.2.
-3. **Quit**: `endShellsOnQuit(app, proc, service)` (`src/main/terminal/quit.ts`) on `will-quit` and `process` `exit`, idempotent: SIGHUP to
-   every shell, no wait. The quit guard is unchanged (P11).
+3. **Quit**: on `will-quit` the quit sequence (slice 106) ends every shell and waits for it (2 s, SIGKILL, 2 s) before other quit steps; on
+   `process` `exit` (`endShellsOnQuit(proc, service)`, `src/main/terminal/quit.ts`) SIGHUP, no wait, idempotent. The quit guard is unchanged (P11).
 4. **App start**: no pid files, no kill of earlier pids. A crash or SIGKILL closes the pty masters, and the kernel sends SIGHUP to each
    shell's session (PT-4 verifies; P8). A process started with `nohup`/`disown` survives by design, as in any terminal.
 5. **Restart** (`terminal.restart`): SIGHUP the current shell (if running), wait for its exit up to 2000 ms (then SIGKILL), start

@@ -1,8 +1,8 @@
 import type { SessionSummary } from '../../shared/contracts'
 
-/** Sessions that would be cut off by quitting (decision 22). */
+/** Sessions that would be cut off by quitting (decision 22); slice 98 (P6): an idle session whose background tasks still run counts too. */
 export function busySessions(summaries: readonly SessionSummary[]): SessionSummary[] {
-  return summaries.filter((s) => s.status === 'working' || s.status === 'waiting')
+  return summaries.filter((s) => s.status === 'working' || s.status === 'waiting' || (s.status === 'idle' && (s.runningTasks ?? 0) > 0))
 }
 
 export function shouldPreventQuit(summaries: readonly SessionSummary[]): boolean {

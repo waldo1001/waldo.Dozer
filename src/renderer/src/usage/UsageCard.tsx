@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Account, AccountUsageStatus } from '../../../shared/contracts'
+import { UiIcon } from '../icons/UiIcon'
 import { api } from '../lib/api'
 import { useShell } from '../shell/ShellProvider'
 import { authStateOf } from '../shell/store'
@@ -19,12 +20,13 @@ export function UsageCardView({ status, nowMs, onRefresh }: ViewProps): React.JS
   const body = cardBody(status)
   if (body === 'none') return null
   const busy = status.kind === 'loading' || (status.kind === 'figures' && status.refreshing)
+  const label = busy ? 'Refreshing…' : 'Refresh'
   return (
     <section className="card usage-card" aria-label="Usage">
       <div className="card-head">
         <h3>Usage</h3>
-        <button className="button" onClick={onRefresh} disabled={busy}>
-          {busy ? 'Refreshing…' : 'Refresh'}
+        <button className="button icon" onClick={onRefresh} disabled={busy} aria-label={label} title={label}>
+          <UiIcon name="refresh" spin={busy} />
         </button>
       </div>
       {body === 'loading' && <p className="muted">Loading usage…</p>}

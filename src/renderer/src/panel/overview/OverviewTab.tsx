@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexMode, CopilotMode, SessionId } from '../../../../shared/contracts'
+import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { projectName } from '../../overview/sessionTree'
 import { CodexModelLine } from './CodexOverview'
@@ -32,6 +33,8 @@ export interface OverviewTabProps {
   copilotModel?: string | null
   copilotEffort?: string | null
   copilotMode?: CopilotMode | null
+  /** Slice 96 (B6.1): the Sign in button of a Connectors row; given only for a Claude session with a terminal. */
+  onSignIn?: () => void
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
@@ -39,7 +42,7 @@ const message = (e: unknown): string => (e instanceof Error ? e.message.replace(
 /**
  * Slice 17b: the Overview tab (a Codex session too, slice 76b): Environment (folder, branch, profile, account), then slice 17c's Context and Connectors, each a `<details open>`. The branch is read again each time the tab is shown (it mounts) and after every turn.
  */
-function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false, codex = false, codexModel, codexEffort, codexMode, copilot = false, copilotModel, copilotEffort, copilotMode }: OverviewTabProps): React.JSX.Element {
+function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false, codex = false, codexModel, codexEffort, codexMode, copilot = false, copilotModel, copilotEffort, copilotMode, onSignIn }: OverviewTabProps): React.JSX.Element {
   const [branch, setBranch] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
@@ -80,23 +83,26 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
                 {projectName(projectPath)}
               </span>
               <button
-                className="po-button"
+                className="po-button icon"
+                aria-label="Show in Finder"
+                title="Show in Finder"
                 onClick={() => {
                   setError(null)
                   void api.files.reveal(sessionId, projectPath).catch((e) => setError(message(e)))
                 }}
               >
-                Reveal
+                <UiIcon name="reveal" />
               </button>
               <button
-                className="po-button"
+                className="po-button icon"
+                aria-label="Open this folder in VS Code"
                 title="Open this folder in VS Code"
                 onClick={() => {
                   setError(null)
                   void api.files.openInVsCode(sessionId).catch((e) => setError(message(e)))
                 }}
               >
-                VS Code
+                <UiIcon name="vscode" />
               </button>
             </dd>
             {branch !== null && (
@@ -122,7 +128,7 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
         </details>
       )}
       <Context sessionId={sessionId} />
-      <Connectors sessionId={sessionId} configDir={accountConfigDir} account={accountEmail} codex={codex || copilot} />
+      <Connectors sessionId={sessionId} configDir={accountConfigDir} account={accountEmail} codex={codex || copilot} onSignIn={onSignIn} />
     </div>
   )
 }

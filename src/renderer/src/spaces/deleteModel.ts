@@ -30,3 +30,13 @@ export function failedFilesNote(n: number): string | null {
 export function droppedByTrash(summaries: readonly SessionSummary[], path: string): SessionSummary[] {
   return summaries.filter((s) => !(s.projectPath === path || s.projectPath.startsWith(`${path}/`)))
 }
+
+/** Slice 93a (B3): the muted hint on a hidden row that still has live sessions; null when there are none. */
+export function openSessionsHint(n: number): string | null {
+  return n > 0 ? count(n, 'open session', 'open sessions') : null
+}
+
+/** Slice 93a (B4): the note under the Hidden spaces header when the row states could not be loaded. */
+export function statesErrorNote(message: string): string {
+  return `Could not check the hidden spaces: ${message}`
+}

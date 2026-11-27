@@ -13,13 +13,13 @@ const request = (input: Record<string, unknown>): PermissionRequest => ({
 const start = request({ title: 'fix tests', prompt: 'run them' })
 
 describe('copilotCardView: CopilotStartSession', () => {
-  it('has the title, the prompt, the reason, Allow once and Deny, and no Stop, no session button, no note box', () => {
+  it('has the title, the prompt, the reason, Allow once, Allow for this session and Deny, and no Stop, no note box', () => {
     const view = copilotCardView(start)
     expect(view.title).toBe('Copilot wants to start a nested session "fix tests"')
     expect(view.prompt).toBe('run them')
     expect(view.reason).toBe(REASON)
-    expect(view.buttons.map((b) => b.label)).toEqual(['Allow once', 'Deny'])
-    expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'deny' }])
+    expect(view.buttons.map((b) => b.label)).toEqual(['Allow once', 'Allow for this session', 'Deny'])
+    expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'allow_session' }, { kind: 'deny' }])
     expect(view.buttons.some((b) => b.opensNote === true)).toBe(false)
   })
 
@@ -57,7 +57,7 @@ describe('CopilotPermissionCard: CopilotStartSession', () => {
   const render = (req: PermissionRequest, answer: PermissionAnswer | null = null, active = true): string =>
     renderToStaticMarkup(createElement(CopilotPermissionCard, { request: req, answer, active, readOnly: false, onAnswer: () => undefined }))
 
-  it('pending: the title, the prompt in a pre, the reason, two buttons, no Stop, no note box', () => {
+  it('pending: the title, the prompt in a pre, the reason, three buttons, no Stop, no note box', () => {
     const out = render(start)
     expect(out).toContain('Copilot wants to start a nested session &quot;fix tests&quot;')
     expect(out).toMatch(/<pre[^>]*>run them<\/pre>/)
@@ -65,7 +65,7 @@ describe('CopilotPermissionCard: CopilotStartSession', () => {
     expect(out).toContain('>Allow once</button>')
     expect(out).toContain('>Deny</button>')
     expect(out).not.toContain('>Stop</button>')
-    expect(out).not.toContain('for the session')
+    expect(out).toContain('>Allow for this session</button>')
     expect(out).not.toContain('<input')
     expect(out).not.toContain('Tell Copilot why')
   })

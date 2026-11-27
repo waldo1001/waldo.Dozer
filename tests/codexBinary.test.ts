@@ -6,7 +6,7 @@ import { PINNED_CODEX_VERSION, codexBinaryPackage, resolveCodexBinary } from '..
 const root = resolve(__dirname, '..')
 
 describe('codexBinaryPackage', () => {
-  it('names the package of the Mac arch (decision 1101)', () => {
+  it('names the package of the Mac arch (decision 1400)', () => {
     expect(codexBinaryPackage('darwin', 'arm64')).toBe('@openai/codex-darwin-arm64')
     expect(codexBinaryPackage('darwin', 'x64')).toBe('@openai/codex-darwin-x64')
   })
@@ -19,6 +19,7 @@ describe('codexBinaryPackage', () => {
       )
     }
   })
+
 })
 
 describe('resolveCodexBinary', () => {
@@ -37,7 +38,7 @@ describe('resolveCodexBinary', () => {
 })
 
 describe('the pinned packages', () => {
-  it('are the exact npm aliases of the spec, optional so npm ci installs the own arch only (decision 1101)', () => {
+  it('are the exact npm aliases of the spec, optional so npm ci installs the own arch only (decision 1400)', () => {
     const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
     for (const arch of ['arm64', 'x64']) {
       expect(pkg.optionalDependencies[`@openai/codex-darwin-${arch}`]).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-${arch}`)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectorView, SessionId } from '../../../../shared/contracts'
 import { api } from '../../lib/api'
-import { canReconnect, CLAUDE_AI_CONNECTORS_URL, CONNECTOR_ROWS_SHOWN, connectorHint, isClaudeAiLogin, POLL_INTERVAL_MS, POLL_MAX, sortConnectors, STATE_LABEL } from './ConnectorsModel'
+import { canReconnect, canSignIn, CLAUDE_AI_CONNECTORS_URL, CONNECTOR_ROWS_SHOWN, connectorHint, isClaudeAiLogin, POLL_INTERVAL_MS, POLL_MAX, sortConnectors, STATE_LABEL } from './ConnectorsModel'
 import { errorText, useOverviewRefresh } from './ContextRefresh'
 import './Connectors.css'
 
@@ -13,6 +13,8 @@ interface Props {
   account?: string | null
   /** Slice 76b: a Codex session: no Reconnect, no claude.ai button, a hint that names no claude command. */
   codex?: boolean
+  /** Slice 96 (B6): types `claude` into the session's Terminal tab; given only where the session has a terminal. Without it no Sign in button shows. */
+  onSignIn?: () => void
 }
 
 function Hint({ row, configDir, account, codex }: { row: ConnectorView; configDir: string | null; account: string | null; codex: boolean }): React.JSX.Element | null {
@@ -34,7 +36,7 @@ function Hint({ row, configDir, account, codex }: { row: ConnectorView; configDi
  * The Connectors section (slice 17c): the state of the session's MCP servers, a Reconnect where it helps, a hint for a server that asks for a
  * login. Refreshes with Context, after each action, and every 5 s (at most 12 times) while a row is connecting.
  */
-export function Connectors({ sessionId, configDir, account = null, codex = false }: Props): React.JSX.Element {
+export function Connectors({ sessionId, configDir, account = null, codex = false, onSignIn }: Props): React.JSX.Element {
   const [rows, setRows] = useState<ConnectorView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -128,6 +130,11 @@ export function Connectors({ sessionId, configDir, account = null, codex = false
                   // window.open never makes an app window: guardWebContents hands http(s) to the system browser.
                   <button type="button" className="po-button" onClick={() => window.open(CLAUDE_AI_CONNECTORS_URL, '_blank')}>
                     Open claude.ai
+                  </button>
+                )}
+                {onSignIn !== undefined && canSignIn(row, codex) && (
+                  <button type="button" className="po-button" onClick={() => onSignIn()}>
+                    Sign in
                   </button>
                 )}
                 {canReconnect(row, codex) && (

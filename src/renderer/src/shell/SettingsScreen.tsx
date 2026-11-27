@@ -4,6 +4,7 @@ import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { ThemeCard } from '../theme/ThemeCard'
 import { UpdatesCard } from '../updates/UpdatesCard'
+import { AccountsCard, ProfilesCard } from './SettingsAccountsCards'
 import { useShell } from './ShellProvider'
 
 function Row({ label, result }: { label: string; result: CheckResult }): React.JSX.Element {
@@ -112,6 +113,8 @@ export function SettingsScreen(): React.JSX.Element {
           <p className="muted">{diagnostics ? `Claunes Agents ${diagnostics.appVersion}, Electron ${diagnostics.electron}` : 'Checking…'}</p>
         </div>
       </header>
+      <ProfilesCard />
+      <AccountsCard />
       <ThemeCard />
       <section className="card" aria-label="Diagnostics">
         <div className="card-head">

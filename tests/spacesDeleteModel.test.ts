@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { droppedByTrash, failedFilesNote, gitWarning, trashQuestion } from '../src/renderer/src/spaces/deleteModel'
+import { droppedByTrash, failedFilesNote, gitWarning, openSessionsHint, statesErrorNote, trashQuestion } from '../src/renderer/src/spaces/deleteModel'
 import { summary } from './overviewHelpers'
 
 describe('trashQuestion (slice 90b, B10)', () => {
@@ -50,5 +50,19 @@ describe('droppedByTrash (slice 90b, B11)', () => {
   it('returns the list unchanged when nothing matches', () => {
     const list = [summary({ id: 'c', projectPath: '/x' })]
     expect(droppedByTrash(list, '/a/b')).toEqual(list)
+  })
+})
+
+describe('openSessionsHint (slice 93a, B3)', () => {
+  it('is null for none, singular for one, plural otherwise', () => {
+    expect(openSessionsHint(0)).toBeNull()
+    expect(openSessionsHint(1)).toBe('1 open session')
+    expect(openSessionsHint(3)).toBe('3 open sessions')
+  })
+})
+
+describe('statesErrorNote (slice 93a, B4)', () => {
+  it('names the failed check and the reason', () => {
+    expect(statesErrorNote('boom')).toBe('Could not check the hidden spaces: boom')
   })
 })

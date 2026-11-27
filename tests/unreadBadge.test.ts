@@ -51,7 +51,7 @@ describe('blue dot for unread finished sessions (slice 92)', () => {
     const list = [schedule({ id: 'a' })]
     const runs = [summary({ id: 'r1', scheduleId: 'a', status: 'idle', unread: true })]
     const out = renderToStaticMarkup(
-      createElement(ScheduledSectionView, { entries: scheduledOf(list, runs, null, [profile()]), activeId: null, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined })
+      createElement(ScheduledSectionView, { entries: scheduledOf(list, runs), activeId: null, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined })
     )
     expect(out).toContain('🔵')
     expect(out).toContain('title="idle (unread)"')

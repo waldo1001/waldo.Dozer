@@ -9,7 +9,7 @@ export const PINNED_COPILOT_SDK_VERSION = '1.0.34'
 /** The runtime the SDK was built for (`copilotCliVersion` in its package.json); it has no --version, so it is asked over the protocol. */
 export const PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'
 
-/** The runtime packages the SDK ships, one per Mac arch (slice 53, decision 1101): `process.arch` picks the one npm installed. */
+/** The runtime packages the SDK ships, one per Mac arch (slice 53, decision 1400): `process.arch` picks the one npm installed. */
 export function copilotRuntimePackage(platform: string, arch: string): string {
   if (platform !== 'darwin' || (arch !== 'arm64' && arch !== 'x64')) {
     throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) only.`)

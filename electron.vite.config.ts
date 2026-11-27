@@ -4,5 +4,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   main: {},
   preload: {},
-  renderer: { plugins: [react()] }
+  renderer: {
+    plugins: [react()],
+    resolve: { dedupe: ['react', 'react-dom'] }
+  }
 })

@@ -26,6 +26,8 @@ export interface StoredProfile {
   telemetryEnabled: boolean
   /** Slice 63: absent in a file written before it; reads as off. */
   chromeEnabled?: boolean
+  /** Slice 112: absent in a file written before it; reads as on. */
+  browserEnabled?: boolean
   cleanupOfferedAt?: string | null
   createdAt: string
   deletedAt: string | null

@@ -11,9 +11,19 @@ export function sortConnectors(rows: readonly ConnectorView[]): ConnectorView[] 
   return [...rows].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
-/** P24: what a `needs-auth` server from `~/.claude` or a profile gets (not a claude.ai connector). Decision 113: no working login command exists for it. */
-export const NEEDS_AUTH_FALLBACK =
-  'This server asks for a login. Claunes cannot log in to it yet. A server from ~/.claude or a profile has no working login command.'
+/** Slice 96 (P11): what any other `needs-auth` row gets (source `user`, none, unknown): no sign-in route exists for it. Decision 113 still holds for a Claunes-run `mcp login`. */
+export const NEEDS_AUTH_FALLBACK = 'This server asks for a login. Claunes cannot sign in to it yet.'
+
+/** Slice 96 (P10): what a `needs-auth` plugin row gets. */
+export const NEEDS_AUTH_PLUGIN = 'This server comes from a plugin. Claunes cannot sign in to it yet.'
+
+/** Slice 96 (P7): the hint of a `needs-auth` row of this folder (source `project` or `local`), which has a Sign in button. */
+export function signInHint(name: string): string {
+  return `This server asks for a login. Click Sign in: the Terminal tab starts claude on this account in this folder. Type /mcp, choose ${name}, then Authenticate and finish in the browser. Type /exit, then click Reconnect.`
+}
+
+/** Slice 96 (P1): Sign in is offered on a `needs-auth` row of this folder (source `project` or `local`), never in a Codex session. */
+export const canSignIn = (row: ConnectorView, codex = false): boolean => !codex && row.state === 'needs-auth' && (row.source === 'project' || row.source === 'local')
 
 /** Slice 76b: what a `needs-auth` row of a Codex session gets: no claude.ai page and no `claude mcp` command applies to it. */
 export const NEEDS_AUTH_CODEX = 'This server asks for a login. Claunes cannot log in to it yet.'
@@ -31,15 +41,19 @@ export function claudeAiHint(account: string | null): string {
 }
 
 /**
- * The hint under a `needs-auth` row: a claude.ai connector gets `claudeAiHint`; a server added to the account gets the commands of
- * `needsAuthHint` (the text is not copied, 19c reads the same function) when the config dir is known; any other source gets the fixed text.
- * `null` for every other state. There is no Authenticate button (decision 196): claude.ai does the login, Claunes only opens the page.
+ * The hint under a `needs-auth` row (slice 96, B5): a claude.ai connector gets `claudeAiHint`; a server of this folder (`project`, `local`) gets
+ * `signInHint`; a server added to the account or of the profile (`this account`, `dynamic`) gets the commands of `needsAuthHint` (the text is not
+ * copied, 19c reads the same function) when the config dir is known; a plugin gets `NEEDS_AUTH_PLUGIN`; any other source the fixed text.
+ * `null` for every other state. There is no Claunes-driven Authenticate (decision 196): the Sign in button only types `claude` in the Terminal tab.
  */
 export function connectorHint(row: ConnectorView, configDir: string | null, account: string | null = null, codex = false): NeedsAuthHint | string | null {
   if (row.state !== 'needs-auth') return null
   if (codex) return NEEDS_AUTH_CODEX
   if (row.source === 'claudeai') return claudeAiHint(account)
-  return row.source === 'this account' && configDir !== null ? needsAuthHint(configDir, row.name) : NEEDS_AUTH_FALLBACK
+  if (row.source === 'project' || row.source === 'local') return signInHint(row.name)
+  if (row.source === 'this account' || row.source === 'dynamic') return configDir !== null ? needsAuthHint(configDir, row.name) : NEEDS_AUTH_FALLBACK
+  if (row.source === 'plugin') return NEEDS_AUTH_PLUGIN
+  return NEEDS_AUTH_FALLBACK
 }
 
 export const STATE_LABEL: Readonly<Record<ConnectorView['state'], string>> = {
@@ -51,7 +65,7 @@ export const STATE_LABEL: Readonly<Record<ConnectorView['state'], string>> = {
   not_started: 'Not started'
 }
 
-/** Reconnect is offered where the SDK can do something about it (P-4: nothing else, no Authenticate). Slice 76b (P7): never for a Codex session (no verified call). */
+/** Reconnect is offered where the SDK can do something about it (P-4: nothing else, no Authenticate; the sign-in itself is slice 96's Sign in button). Slice 76b (P7): never for a Codex session (no verified call). */
 export const canReconnect = (row: ConnectorView, codex = false): boolean => !codex && (row.state === 'failed' || row.state === 'needs-auth')
 
 /** Polling while a row is `pending`: every 5 s, at most 12 times. */

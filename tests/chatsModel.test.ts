@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '../src/shared/contracts'
 import { CHAT_DONE_LIMIT, chatAccountLabel, chatRowSub, chatsOf, dialogAccounts, preselectAccount } from '../src/renderer/src/chats/model'
-import { makeAccount, makeProfile } from './authFakes'
+import { makeAccount } from './authFakes'
 
 const FOLDER = '/home/chat-cwd'
 const summary = (id: string, over: Partial<SessionSummary> = {}): SessionSummary => ({
   id, profileId: '', accountId: 'a1', projectPath: FOLDER, title: id, titleSource: 'first-message', origin: 'claunes', status: 'idle', waitingKind: null,
   unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-01T10:00:00.000Z', endedAt: null, turns: 1, ...over
 } as SessionSummary)
-const profiles = [makeProfile({ id: 'p1', accountId: 'a1' })]
 
 describe('chatsOf (B14, P18, P19)', () => {
   it('keeps only chats: live newest activity first, a Done chat and an outside session in done, a session in another folder out', () => {
@@ -21,29 +20,29 @@ describe('chatsOf (B14, P18, P19)', () => {
       summary('session', { projectPath: '/work/demo', profileId: 'p1' }),
       summary('slash', { projectPath: `${FOLDER}/`, startedAt: '2026-11-02T08:00:00.000Z' })
     ]
-    const { live, done, doneCount } = chatsOf(list, FOLDER, null, profiles)
+    const { live, done, doneCount } = chatsOf(list, FOLDER)
     expect(live.map((s) => s.id)).toEqual(['new', 'mid-ended', 'slash', 'old'])
     expect(done.map((s) => s.id)).toEqual(['finished', 'imported'])
     expect(doneCount).toBe(2)
   })
   it('an empty chat folder (main did not answer) matches nothing', () => {
-    expect(chatsOf([summary('x')], '', null, profiles)).toEqual({ live: [], done: [], doneCount: 0 })
+    expect(chatsOf([summary('x')], '')).toEqual({ live: [], done: [], doneCount: 0 })
   })
   it('60 Done chats: 50 shown, doneCount 60, newest first', () => {
     const list = Array.from({ length: 60 }, (_, i) => summary(`d${String(i).padStart(2, '0')}`, { status: 'done', startedAt: `2026-10-${String((i % 28) + 1).padStart(2, '0')}T10:00:00.000Z`, endedAt: `2026-10-${String((i % 28) + 1).padStart(2, '0')}T11:00:00.000Z` }))
-    const { done, doneCount } = chatsOf(list, FOLDER, null, profiles)
+    const { done, doneCount } = chatsOf(list, FOLDER)
     expect(done).toHaveLength(CHAT_DONE_LIMIT)
     expect(CHAT_DONE_LIMIT).toBe(50)
     expect(doneCount).toBe(60)
     expect(done[0]!.endedAt! >= done[49]!.endedAt!).toBe(true)
   })
-  it('account filter: that account\'s live chats and no Done group; a profile filter shows nothing', () => {
-    const list = [summary('mine', { accountId: 'a1' }), summary('theirs', { accountId: 'a2' }), summary('old', { accountId: 'a1', status: 'done' })]
-    const byAccount = chatsOf(list, FOLDER, { kind: 'account', accountId: 'a1' }, profiles)
-    expect(byAccount.live.map((s) => s.id)).toEqual(['mine'])
-    expect(byAccount.done).toEqual([])
-    expect(byAccount.doneCount).toBe(0)
-    expect(chatsOf(list, FOLDER, { kind: 'profile', profileId: 'p1' }, profiles)).toEqual({ live: [], done: [], doneCount: 0 })
+  it('two live chats and 60 Done chats: live 2, done 50, doneCount 60 (no filter, slice 103b)', () => {
+    const live = [summary('l1'), summary('l2')]
+    const doneChats = Array.from({ length: 60 }, (_, i) => summary(`d${String(i).padStart(2, '0')}`, { status: 'done', endedAt: `2026-10-${String((i % 28) + 1).padStart(2, '0')}T11:00:00.000Z` }))
+    const out = chatsOf([...live, ...doneChats], FOLDER)
+    expect(out.live).toHaveLength(2)
+    expect(out.done).toHaveLength(50)
+    expect(out.doneCount).toBe(60)
   })
 })
 

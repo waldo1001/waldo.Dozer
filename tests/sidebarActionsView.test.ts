@@ -37,13 +37,7 @@ describe('sidebar markup (source)', () => {
     expect(chats).toContain('<ActionIcon kind="chat"')
   })
 
-  it('Sidebar renders profileActions after the row button, before </li>', () => {
-    const sidebar = src('shell/Sidebar.tsx')
-    expect(sidebar).toMatch(/<\/button>\s*\{profileActions\?\.\(profile\)\}\s*<\/li>/)
-  })
-
-  it('App wires profileActions and the css drops the footer', () => {
-    expect(src('App.tsx')).toContain('profileActions=')
+  it('the css drops the footer', () => {
     expect(readFileSync(join(__dirname, '../src/renderer/src/overview/overview.css'), 'utf8')).not.toContain('ov-sidebar-foot')
   })
 

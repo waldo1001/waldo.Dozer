@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   ACCOUNT_PROVIDERS,
@@ -19,6 +19,8 @@ import {
 import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { renameWithRetry } from '../platform/renameRetry'
+import { isGrantableTool } from '../sessions/toolGrants'
 import { applyLinks, inspectPath, planLinks } from './links'
 import { migrateV1, type StoredProfile, type V1Document, type V2Document } from './migrateV1'
 
@@ -31,7 +33,7 @@ export class ProfileError extends Error {
 }
 
 /** What `updateAccount` accepts: the label plus the auth fields the auth monitor writes back. */
-export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>>
+export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>> & Partial<Pick<Account, 'nestWithoutAsking'>>
 
 /** What `update` accepts: the editable fields. Auth state lives on the account now (decision 62). */
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
@@ -123,6 +125,7 @@ export class ProfileStore {
     if (changes.lastAuthState !== undefined) next.lastAuthState = changes.lastAuthState
     if (changes.lastAuthCheckedAt !== undefined) next.lastAuthCheckedAt = changes.lastAuthCheckedAt
     if (changes.pendingAccountChange !== undefined) next.pendingAccountChange = changes.pendingAccountChange
+    if (changes.nestWithoutAsking !== undefined) next.nestWithoutAsking = changes.nestWithoutAsking
     this.validateAccount(next)
     this.data.accounts[index] = next
     this.persist(() => (this.data.accounts[index] = previous))
@@ -167,6 +170,7 @@ export class ProfileStore {
       defaultPermissionMode: input.defaultPermissionMode ?? 'default',
       telemetryEnabled: input.telemetryEnabled ?? true,
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
+      browserEnabled: input.browserEnabled ?? true, // slice 112, P3
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -196,6 +200,7 @@ export class ProfileStore {
     if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
+    if (changes.browserEnabled !== undefined) next.browserEnabled = changes.browserEnabled
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
@@ -219,7 +224,7 @@ export class ProfileStore {
     const temp = `${this.file}.tmp`
     const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data))
     write(temp, JSON.stringify(this.data, null, 2) + '\n')
-    renameSync(temp, this.file)
+    renameWithRetry(temp, this.file)
   }
 
   private persist(rollback: () => unknown): void {
@@ -249,6 +254,7 @@ export class ProfileStore {
       ...(this.providerOfAccountId(p.accountId) === 'copilot' ? { defaultCopilotMode: p.defaultCopilotMode ?? 'ask', defaultEffort: p.defaultEffort ?? null } : {}), // slice 74b (B11.4)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
+      browserEnabled: p.browserEnabled ?? true, // slice 112
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,
@@ -367,10 +373,43 @@ export class ProfileStore {
     }
   }
 
+  /** Slice 111 (B10): adds a connector tool to the account's always allowed list (idempotent, sorted A-Z by raw name). */
+  addAlwaysAllowedTool(id: AccountId, toolName: string): Account {
+    const account = this.data.accounts.find((a) => a.id === id && a.deletedAt === null)
+    if (!account) throw new ProfileError('This account no longer exists.')
+    const current = account.alwaysAllowedTools ?? []
+    if (current.includes(toolName)) return this.getAccount(id)!
+    return this.setAlwaysAllowedTools(id, [...current, toolName].sort((a, b) => a.localeCompare(b)))
+  }
+
+  /** Slice 111 (B10): removes a tool from the list; an absent name is a no-op. An empty list is stored as the field removed. */
+  removeAlwaysAllowedTool(id: AccountId, toolName: string): Account {
+    const account = this.data.accounts.find((a) => a.id === id && a.deletedAt === null)
+    if (!account) throw new ProfileError('This account no longer exists.')
+    const current = account.alwaysAllowedTools ?? []
+    if (!current.includes(toolName)) return this.getAccount(id)!
+    return this.setAlwaysAllowedTools(id, current.filter((t) => t !== toolName))
+  }
+
+  private setAlwaysAllowedTools(id: AccountId, tools: string[]): Account {
+    const index = this.data.accounts.findIndex((a) => a.id === id && a.deletedAt === null)
+    const previous = this.data.accounts[index]!
+    const next: Account = { ...previous }
+    if (tools.length > 0) next.alwaysAllowedTools = tools
+    else delete next.alwaysAllowedTools
+    this.validateAccount(next)
+    this.data.accounts[index] = next
+    this.persist(() => (this.data.accounts[index] = previous))
+    return this.getAccount(id)!
+  }
+
   private validateAccount(account: Account): void {
     if (account.provider !== undefined && !(ACCOUNT_PROVIDERS as readonly string[]).includes(account.provider)) throw new ProfileError('Unknown account type.')
     const label = account.label
     if (label.length < 1 || label.length > NAME_MAX) throw new ProfileError(`An account label needs 1 to ${NAME_MAX} characters.`)
+    const tools = account.alwaysAllowedTools ?? []
+    if (tools.length > 500) throw new ProfileError('An account can always allow at most 500 tools.')
+    if (tools.some((tool) => !isGrantableTool(tool))) throw new ProfileError('Only connector tools (mcp__...) can be always allowed.')
     const others = this.data.accounts.filter((a) => a.deletedAt === null && a.id !== account.id)
     if (others.some((a) => a.label.toLowerCase() === label.toLowerCase())) throw new ProfileError(`An account called "${label}" already exists.`)
   }

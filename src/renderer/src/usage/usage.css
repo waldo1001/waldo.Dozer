@@ -33,3 +33,20 @@
 .usage-ring-pct { margin-top: 2px; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 16px; }
 .usage-ring-item.tone-warn .usage-ring-pct, .usage-ring-item.tone-failed .usage-ring-pct { color: var(--usage-fill); }
 .usage-ring-reset { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.usage-card .button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+}
+
+/* Slice 108: the rings of one account inside its Settings row. */
+.account-row-usage {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 280px;
+}

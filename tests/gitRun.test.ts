@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { HARDEN, runGit } from '../src/main/git/run'
+import { findGit, HARDEN, runGit } from '../src/main/git/run'
 
 const dirs: string[] = []
 function temp(): string {
@@ -79,5 +79,25 @@ describe('runGit', () => {
   it('R6 a failing exit keeps the first stderr line and the code', async () => {
     const result = await runGit(temp(), ['status'], OPTS, { git: script(`printf '\\nboom\\nmore' >&2\nexit 3`) })
     expect(result).toEqual({ kind: 'failed', reason: 'boom', exitCode: 3 })
+  })
+})
+
+describe('findGit', () => {
+  const GIT_DIR = String.raw`C:\Program Files\Git\cmd`
+  it('F1 Windows: PATH splits on ; (drive letters survive) and the file is git.exe', () => {
+    const seen: string[] = []
+    const found = findGit(String.raw`C:\Windows;${GIT_DIR};D:\tools`, 'win32', (file) => {
+      seen.push(file)
+      return file === `${GIT_DIR}\\git.exe`
+    })
+    expect(found).toBe(`${GIT_DIR}\\git.exe`)
+    expect(seen).toEqual([String.raw`C:\Windows\git.exe`, `${GIT_DIR}\\git.exe`])
+  })
+  it('F2 POSIX keeps : and the plain git name', () => {
+    expect(findGit('/usr/bin:/opt/git/bin', 'darwin', (file) => file === '/opt/git/bin/git')).toBe('/opt/git/bin/git')
+  })
+  it('F3 nothing on PATH, or no PATH, is undefined', () => {
+    expect(findGit(String.raw`C:\a;C:\b`, 'win32', () => false)).toBeUndefined()
+    expect(findGit(undefined, 'win32', () => true)).toBeUndefined()
   })
 })

@@ -1,5 +1,6 @@
 import { parseSessionLink } from '../../shared/sessionLinks'
 import type { ChatEvent } from '../../shared/contracts'
+import type { BrainActivity } from '../brain/activity'
 import type { LinkGrants } from './grants'
 import { renderRead, renderWait, type LinkSubject } from './view'
 
@@ -21,6 +22,11 @@ export interface LinkServiceDeps {
   sleep(ms: number): Promise<void>
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 121 (B3.6): `manager.sendToSession` and `manager.listSessions`. Absent where messages are not wired. */
+  sendMessage?(senderId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult>
+  listSessions?(readerId: string): Promise<LinkResult>
+  /** Slice 97 (B2): told of every read and wait, for the brain's sparks. Absent where the brain is not wired. */
+  activity?: BrainActivity
 }
 
 export type LinkResult = { text: string; isError: boolean }
@@ -31,6 +37,7 @@ const NOT_A_LINK = 'That is not a session link. A link looks like claunes://sess
 const OWN_LINK = 'That link is this session itself.'
 const NO_ACCESS = "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
 const GONE = 'That session no longer exists in Claunes.'
+const MESSAGES_OFF = 'Messages between sessions are not available.'
 
 export class LinkService {
   constructor(private readonly deps: LinkServiceDeps) {}
@@ -55,6 +62,7 @@ export class LinkService {
     const subject = this.deps.subject(checked.id)
     if (!subject) return refuse(GONE)
     if ([input.before, input.after, input.entry].filter((v) => v !== undefined).length > 1) return refuse('Use only one of before, after and entry.')
+    this.deps.activity?.read(readerId, checked.id) // slice 97 (B2.2): the access check passed and the session exists
     const events = await this.deps.loadEvents(checked.id)
     const out = renderRead(subject, events, { before: input.before, after: input.after, entry: input.entry })
     return 'error' in out ? refuse(out.error) : { text: out.text, isError: false }
@@ -64,13 +72,18 @@ export class LinkService {
     const checked = this.check(readerId, input.link)
     if ('text' in checked) return checked
     const started = this.deps.now()
-    for (;;) {
-      if (!this.deps.readerBusy(readerId) || signal?.aborted) return { text: 'Wait cancelled.', isError: false }
-      const subject = this.deps.subject(checked.id)
-      if (!subject) return refuse(GONE)
-      const reason = this.reasonToStop(subject, this.deps.now() - started)
-      if (reason !== null) return { text: renderWait(subject, await this.deps.loadEvents(checked.id), reason), isError: false }
-      await this.deps.sleep(WAIT_POLL_MS)
+    this.deps.activity?.waitStart(readerId, checked.id) // slice 97 (B2.2)
+    try {
+      for (;;) {
+        if (!this.deps.readerBusy(readerId) || signal?.aborted) return { text: 'Wait cancelled.', isError: false }
+        const subject = this.deps.subject(checked.id)
+        if (!subject) return refuse(GONE)
+        const reason = this.reasonToStop(subject, this.deps.now() - started)
+        if (reason !== null) return { text: renderWait(subject, await this.deps.loadEvents(checked.id), reason), isError: false }
+        await this.deps.sleep(WAIT_POLL_MS)
+      }
+    } finally {
+      this.deps.activity?.waitEnd(readerId, checked.id)
     }
   }
 
@@ -78,6 +91,17 @@ export class LinkService {
   async start(readerId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult> {
     if (!this.deps.startNested) return refuse('Nested sessions are not available.')
     return this.deps.startNested(readerId, input, signal)
+  }
+
+  /** Slice 121 (B3.6): the sender is the reader of the server this tool was built on; the manager does the checks, the card and the delivery. */
+  async send(readerId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult> {
+    if (!this.deps.sendMessage) return refuse(MESSAGES_OFF)
+    return this.deps.sendMessage(readerId, input, signal)
+  }
+
+  async list(readerId: string): Promise<LinkResult> {
+    if (!this.deps.listSessions) return refuse(MESSAGES_OFF)
+    return this.deps.listSessions(readerId)
   }
 
   /** B9: the first row that matches, else null (keep waiting). */

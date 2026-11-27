@@ -171,10 +171,10 @@ describe('slice-queue reserve (decision 118)', () => {
 
   it('out of numbers: exit 1 with the reason', () => {
     const d = copyFixture()
-    writeFileSync(join(d, '98-last.md'), '# last\n')
+    writeFileSync(join(d, '999-last.md'), '# last\n')
     const r = run('reserve', 'T', '--dir', d, '--registry', registry())
     expect(r.code).toBe(1)
-    expect(r.err).toBe('no free slice number below 99\n')
+    expect(r.err).toBe('no free slice number below 1000\n')
   })
 
   it('validate catches a duplicate number and exits 1', () => {

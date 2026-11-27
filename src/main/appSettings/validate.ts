@@ -43,6 +43,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'diffLayout') {
       if (value !== 'unified' && value !== 'split') throw new Error('diffLayout must be unified or split')
       changes.diffLayout = value
+    } else if (key === 'brain3d') {
+      if (typeof value !== 'boolean') throw new Error('brain3d must be true or false')
+      changes.brain3d = value
     } else if (key === 'customThemes') {
       changes.customThemes = parseCustomThemes(value)
     } else if (key === 'customTheme') {

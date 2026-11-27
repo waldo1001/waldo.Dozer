@@ -51,6 +51,12 @@ describe('statusBadge and projectName', () => {
     expect(statusBadge('idle', false)).toBe('⚪')
     expect(statusBadge('idle')).toBe('⚪')
   })
+  it('a running task turns an idle session green, over blue (slice 98, P3 and P5)', () => {
+    expect(statusBadge('idle', true, 1)).toBe('🟢')
+    expect(statusBadge('idle', true, 0)).toBe('🔵')
+    expect(statusBadge('error', false, 3)).toBe('🔴')
+    expect(statusBadge('waiting', false, 1)).toBe('🟠')
+  })
   it('uses the folder name of a path', () => {
     expect(projectName('/Users/waldo/SourceCode/x/')).toBe('x')
     expect(projectName('/')).toBe('/')

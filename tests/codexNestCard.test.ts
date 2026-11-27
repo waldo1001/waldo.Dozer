@@ -13,11 +13,11 @@ const request = (input: Record<string, unknown>): PermissionRequest => ({
 const start = request({ title: 'fix tests', prompt: 'Run the tests and fix the failing one.' })
 
 describe('codexCardView: CodexStartSession', () => {
-  it('has the title, Allow once and Deny, and no Stop', () => {
+  it('has the title, Allow once, Allow for this session and Deny, and no Stop', () => {
     const view = codexCardView(start)
     expect(view.title).toBe('Codex wants to start a nested session "fix tests"')
-    expect(view.buttons.map((b) => b.label)).toEqual(['Allow once', 'Deny'])
-    expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'deny' }])
+    expect(view.buttons.map((b) => b.label)).toEqual(['Allow once', 'Allow for this session', 'Deny'])
+    expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'allow_session' }, { kind: 'deny' }])
     expect(view.buttons.some((b) => b.label === 'Stop')).toBe(false)
     expect(view.reason).toBe(REASON)
   })
@@ -50,7 +50,7 @@ describe('CodexPermissionCard: CodexStartSession', () => {
   const html = (answer: PermissionAnswer | null = null, active = true): string =>
     renderToStaticMarkup(createElement(CodexPermissionCard, { request: start, answer, active, readOnly: false, onAnswer: () => undefined }))
 
-  it('pending: the title, the prompt in a pre, the reason, two buttons, no Stop, no note box', () => {
+  it('pending: the title, the prompt in a pre, the reason, three buttons, no Stop, no note box', () => {
     const out = html()
     expect(out).toContain('Codex wants to start a nested session &quot;fix tests&quot;')
     expect(out).toMatch(/<pre[^>]*>Run the tests and fix the failing one\.<\/pre>/)
@@ -58,7 +58,7 @@ describe('CodexPermissionCard: CodexStartSession', () => {
     expect(out).toContain('>Allow once</button>')
     expect(out).toContain('>Deny</button>')
     expect(out).not.toContain('>Stop</button>')
-    expect(out).not.toContain('for the session')
+    expect(out).toContain('>Allow for this session</button>')
     expect(out).not.toContain('<input')
   })
 

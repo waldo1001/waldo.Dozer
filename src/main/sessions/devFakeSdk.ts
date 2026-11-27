@@ -10,6 +10,7 @@
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
+ *   contains "recommended question" -> asks two AskUserQuestion questions with (Recommended) options (slice 104)
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
  *   contains "subagent tree" -> an `Agent` card with a nested one, four task rows (one with a lost parent, one with no card), 200 lines of text, then
  *                           waits 20 s (or an abort, or `stopTask`) and ends the tasks (slice 17c)
@@ -19,7 +20,7 @@
  *   contains "outside paths" -> a streamed reply with a folder and a `file://` link outside the project, one with a space, and a project folder (slice 91 smoke)
  *   contains "script"      -> a reply with shell blocks (two `bash`, one `console`, one `ts`) for the Run button smoke (slice 24b)
  *   anything else          -> a short streamed markdown reply and a success result
- *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected
+ *   getContextUsage()      -> 15k of 1M tokens, growing 1.2k per turn (slice 17c); mcpServerStatus() -> `fake-docs` connected, `fake-broken` failed until reconnected, `fake-signin` (project), `fake-profile` (dynamic) and `fake-plugin` (plugin) needing a login, `fake-signin` connected once reconnected (slice 96b)
  *   usage()                -> 5h 24 % (100 % after "usage limit"), 7d 60 %, Fable 0 % (slice 27)
  *
  * Title requests (one turn, no tools, see overview/titles.ts) get a short fake title and never run the scripts.
@@ -47,7 +48,9 @@ import {
 } from './fakeMessages'
 import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
-import { LINK_SERVER, LINK_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
+import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
+import { browserHandlersOf } from '../browser/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -112,13 +115,18 @@ function fakeContextUsage(total: number, cwd: string): SDKControlGetContextUsage
   } as unknown as SDKControlGetContextUsageResponse
 }
 
-/** Two servers: one connected, one failed until it is reconnected. */
+/** Two servers: one connected, one failed until it is reconnected; slice 96b: three that need a login (`fake-signin` heals when reconnected). */
 function fakeConnectors(reconnected: ReadonlySet<string>): McpServerStatus[] {
   return [
     { name: 'fake-docs', status: 'connected', source: 'user', tools: [{ name: 'search' }, { name: 'fetch' }] },
     reconnected.has('fake-broken')
       ? { name: 'fake-broken', status: 'connected', source: 'user', tools: [{ name: 'ping' }] }
-      : { name: 'fake-broken', status: 'failed', source: 'user', error: 'Connection closed (fake)' }
+      : { name: 'fake-broken', status: 'failed', source: 'user', error: 'Connection closed (fake)' },
+    reconnected.has('fake-signin')
+      ? { name: 'fake-signin', status: 'connected', source: 'project', tools: [{ name: 'ping' }] }
+      : { name: 'fake-signin', status: 'needs-auth', source: 'project' },
+    { name: 'fake-profile', status: 'needs-auth', source: 'dynamic' },
+    { name: 'fake-plugin', status: 'needs-auth', source: 'plugin' }
   ] as McpServerStatus[]
 }
 
@@ -385,12 +393,12 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
   async function* scriptTurn(text: string, signal: AbortSignal, blocks: string[] = []): AsyncGenerator<SDKMessage> {
     const lower = text.toLowerCase()
     const canUseTool = options.canUseTool
-    const ask = async (toolName: string, input: Record<string, unknown>, toolUseID: string): Promise<PermissionResult | null> =>
+    const ask = async (toolName: string, input: Record<string, unknown>, toolUseID: string, destination: 'session' | 'localSettings' = 'session'): Promise<PermissionResult | null> =>
       canUseTool
         ? canUseTool(toolName, input, {
             signal,
             toolUseID,
-            suggestions: [{ type: 'addRules', rules: [{ toolName }], behavior: 'allow', destination: 'session' }]
+            suggestions: [{ type: 'addRules', rules: [{ toolName }], behavior: 'allow', destination }]
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
@@ -440,6 +448,27 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield resultSuccess(sessionId)
       return
     }
+    // Slice 121 (B12): `tell <link>|<message>` calls the send tool and `list sessions` the list tool of this run.
+    const tellCall = /\btell (claunes:\/\/session\/\S+)\|([^\n]+)/i.exec(text)
+    const listCall = tellCall ? null : /\blist sessions\b/i.exec(text)
+    if (tellCall || listCall) {
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      const handler = tellCall ? handlers?.send : handlers?.list
+      if (!handler) {
+        yield* streamed('This run cannot message sessions (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = tellCall ? { link: tellCall[1] as string, message: (tellCall[2] as string).trim() } : {}
+      yield assistantToolUse(sessionId, toolUseId, MESSAGE_TOOLS[tellCall ? 0 : 1], input, model)
+      const out = await (tellCall ? handlers!.send!(input, signal) : handlers!.list!())
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(tellCall ? 'Done with the message (fake).' : 'Done with the list (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     // Slice 88b (B10): the schedule tools, in the order `reschedule`, `schedule`, `report`; a turn runs only the first that matches.
     const scheduleCalls: Array<{ pattern: RegExp; tool: string; handler: 'update' | 'schedule' | 'report'; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
       { pattern: /\breschedule ([^\n]+)/i, tool: UPDATE_SCHEDULE_TOOL, handler: 'update', input: (m) => ({ cron: (m[1] as string).trim() }) },
@@ -473,6 +502,30 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed(out.isError ? 'The schedule tool refused (fake).' : 'Done with the schedule tool (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 112 (B5.8): `browse <address>` navigates and reads the page, `browser click <x> <y>` clicks. The fake calls a handler directly, so an action tool raises no card here.
+    const browseCall = /\bbrowse (\S+)/i.exec(text)
+    const clickCall = /\bbrowser click (\d+) (\d+)/i.exec(text)
+    if (browseCall || clickCall) {
+      const handlers = browserHandlersOf(options.mcpServers?.[BROWSER_SERVER])
+      if (!handlers) {
+        yield* streamed('This run has no browser tools (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const steps: Array<{ tool: keyof typeof handlers; input: Record<string, unknown> }> = browseCall
+        ? [{ tool: 'navigate', input: { url: browseCall[1] as string } }, { tool: 'read_page', input: {} }]
+        : [{ tool: 'click', input: { x: Number(clickCall![1]), y: Number(clickCall![2]) } }]
+      for (const step of steps) {
+        const toolUseId = `toolu_fake_${nextId()}`
+        yield assistantToolUse(sessionId, toolUseId, browserToolName(step.tool), step.input, model)
+        const out = await handlers[step.tool](step.input)
+        yield toolResult(sessionId, toolUseId, out.text, out.isError)
+        if (signal.aborted) return yield* interrupted()
+      }
+      yield* streamed(browseCall ? 'Browsed (fake).' : 'Clicked (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }
@@ -513,6 +566,24 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield resultSuccess(sessionId)
       return
     }
+    // Slice 111 (B13): a connector tool whose only suggestion is `localSettings`, the shape that hid the "Allow for this session" bug.
+    if (lower.includes('connector')) {
+      yield* streamed('I will search the fake docs connector.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = { query: 'claunes' }
+      yield assistantToolUse(sessionId, toolUseId, 'mcp__fake_docs__search', input, model)
+      const decision = await ask('mcp__fake_docs__search', input, toolUseId, 'localSettings')
+      if (signal.aborted) return yield* interrupted()
+      if (decision?.behavior === 'allow') {
+        yield toolResult(sessionId, toolUseId, '3 fake results')
+        yield* streamed('Found 3 results (fake).', signal)
+      } else {
+        yield toolResult(sessionId, toolUseId, 'The user declined this tool call.', true)
+        yield* streamed('Understood, I did not run it.', signal)
+      }
+      yield resultSuccess(sessionId)
+      return
+    }
     if (lower.includes('permission')) {
       yield* streamed('I will list the files in this folder.', signal)
       const toolUseId = `toolu_fake_${nextId()}`
@@ -527,6 +598,46 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
         yield toolResult(sessionId, toolUseId, 'The user declined this tool call.', true)
         yield* streamed('Understood, I did not run it.', signal)
       }
+      yield resultSuccess(sessionId)
+      return
+    }
+    if (lower.includes('recommended question')) {
+      yield* streamed('I have two questions before I continue.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const flavour = 'Which flavour should the fake pick?'
+      const toppings = 'Which toppings should the fake add?'
+      const input = {
+        questions: [
+          {
+            question: flavour,
+            header: 'Flavour',
+            multiSelect: false,
+            options: [
+              { label: 'Vanilla (Recommended)', description: 'Plain and safe' },
+              { label: 'Chocolate', description: 'Richer, a little riskier' }
+            ]
+          },
+          {
+            question: toppings,
+            header: 'Toppings',
+            multiSelect: true,
+            options: [
+              { label: 'Nuts (Recommended)', description: 'Crunch' },
+              { label: 'Sprinkles', description: 'Colour' },
+              { label: 'Sauce (Recommended)', description: 'Sweet' }
+            ]
+          }
+        ]
+      }
+      yield assistantToolUse(sessionId, toolUseId, 'AskUserQuestion', input, model)
+      const decision = await ask('AskUserQuestion', input, toolUseId)
+      if (signal.aborted) return yield* interrupted()
+      const answers = decision?.behavior === 'allow' && isObject(decision.updatedInput?.['answers']) ? (decision.updatedInput['answers'] as Record<string, unknown>) : {}
+      const pickedFlavour = typeof answers[flavour] === 'string' ? (answers[flavour] as string) : null
+      const pickedToppings = typeof answers[toppings] === 'string' ? (answers[toppings] as string) : null
+      const answered = pickedFlavour !== null && pickedToppings !== null
+      yield toolResult(sessionId, toolUseId, answered ? `User answered: ${pickedFlavour}; ${pickedToppings}` : 'The user did not answer.', !answered)
+      yield* streamed(answered ? `You picked **${pickedFlavour}** with **${pickedToppings}**.` : 'No answer, so I will skip it.', signal)
       yield resultSuccess(sessionId)
       return
     }

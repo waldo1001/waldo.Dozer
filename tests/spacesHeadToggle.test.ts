@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { headToggle } from '../src/renderer/src/spaces/headToggle'
 import { SpacesHeadToggle } from '../src/renderer/src/spaces/SpacesHeadToggle'
 
-const base = { folded: false, filtered: false, query: '', showAll: false, more: 0, collapsible: true }
+const base = { folded: false, query: '', showAll: false, more: 0, collapsible: true }
 const src = (rel: string): string => readFileSync(join(__dirname, '..', 'src/renderer/src', rel), 'utf8')
 
 describe('headToggle (slice 61 B1)', () => {
@@ -24,8 +24,8 @@ describe('headToggle (slice 61 B1)', () => {
     expect(headToggle({ ...base, showAll: true, collapsible: false })).toBeNull()
     expect(headToggle({ ...base, collapsible: false })).toBeNull()
   })
-  it('is null under a session filter', () => {
-    expect(headToggle({ ...base, filtered: true })).toBeNull()
+  it('is null under a name query, also with nothing hidden', () => {
+    expect(headToggle({ ...base, showAll: true, query: 'x', more: 0 })).toBeNull()
   })
   it('is null under a name query', () => {
     expect(headToggle({ ...base, query: '  ab ', showAll: true })).toBeNull()

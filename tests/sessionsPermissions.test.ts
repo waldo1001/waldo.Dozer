@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import type { PermissionRequest } from '../src/shared/contracts'
 import { PermissionBroker, toResult } from '../src/main/sessions/permissions'
+import { parseAnswer } from '../src/main/sessions/validate'
 
 const rule = (destination: PermissionUpdate['destination']): PermissionUpdate => ({
   type: 'addRules',
@@ -28,6 +29,16 @@ describe('toResult', () => {
     const result = toResult({ kind: 'allow_session' }, input, { suggestions: [rule('userSettings')] })
     expect(result).toEqual({ behavior: 'allow', updatedInput: input })
     expect(toResult({ kind: 'allow_session' }, input, {})).toEqual({ behavior: 'allow', updatedInput: input })
+  })
+
+  it('T3: allow_always allows with the input and never sends updatedPermissions (slice 111, B8)', () => {
+    const result = toResult({ kind: 'allow_always' }, { q: 1 }, { suggestions: [rule('session')] })
+    expect(result).toEqual({ behavior: 'allow', updatedInput: { q: 1 } })
+    expect(result).not.toHaveProperty('updatedPermissions')
+  })
+
+  it('T5: parseAnswer accepts allow_always (slice 111)', () => {
+    expect(parseAnswer({ kind: 'allow_always' })).toEqual({ kind: 'allow_always' })
   })
 
   it('deny carries the note, or a default message', () => {
@@ -62,6 +73,27 @@ describe('PermissionBroker', () => {
     broker.answer(requested[0]!.id, { kind: 'allow_session' })
     await expect(pending).resolves.toMatchObject({ behavior: 'allow', updatedPermissions: [rule('session')] })
     expect(broker.pending('s1')).toHaveLength(0)
+  })
+
+  it('T4: offersSession for a connector tool, or when the SDK offers a session rule; never for Bash with only a localSettings rule (slice 111, B4)', () => {
+    const { broker, requested } = setup()
+    const signal = new AbortController().signal
+    void broker.ask('s1', 'mcp__a__b', {}, { signal, suggestions: [rule('localSettings')] })
+    expect(requested[0]!.offersSession).toBe(true)
+    void broker.ask('s1', 'Bash', {}, { signal, suggestions: [rule('localSettings')] })
+    expect(requested[1]!.offersSession).toBeUndefined()
+    expect(requested[1]!.hasSuggestions).toBe(true)
+    void broker.ask('s1', 'Bash', {}, { signal, suggestions: [rule('session')] })
+    expect(requested[2]!.offersSession).toBe(true)
+  })
+
+  it('alwaysOn comes from the options only (slice 111, B4)', () => {
+    const { broker, requested } = setup()
+    const signal = new AbortController().signal
+    void broker.ask('s1', 'mcp__a__b', {}, { signal, alwaysOn: 'Dynex' })
+    void broker.ask('s1', 'mcp__a__b', {}, { signal })
+    expect(requested[0]!.alwaysOn).toBe('Dynex')
+    expect(requested[1]).not.toHaveProperty('alwaysOn')
   })
 
   it('answering an unknown or already answered request throws', () => {

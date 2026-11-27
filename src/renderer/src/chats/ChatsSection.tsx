@@ -7,7 +7,7 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { archiveRouteOf, historyMarker } from '../spaces/model'
-import { chatAccountLabel, CHAT_DONE_LIMIT, chatsNote, chatsOf } from './model'
+import { chatAccountLabel, CHAT_DONE_LIMIT, chatsOf } from './model'
 import './chats.css'
 
 function shortDate(iso: string): string {
@@ -17,16 +17,15 @@ function shortDate(iso: string): string {
 
 /**
  * Slice 45b (B14, P5, P18, P19): the Chats section above Spaces. All live chats, newest first; Done chats in a collapsed group (newest 50,
- * then a link to the Archive). An account filter narrows it to that account's live chats; a profile filter shows none.
+ * then a link to the Archive).
  */
 export function ChatsSection(): React.JSX.Element {
-  const { summaries, selectedId, selectSession, openNewChat, chatFolder, accounts, profiles } = useOverview()
+  const { summaries, selectedId, selectSession, openNewChat, chatFolder, accounts } = useOverview()
   const { state, select, collapsedSections } = useShell()
   const rowMenu = useSessionRowMenu()
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
-  const filter = state.sessionFilter
-  const { live, done, doneCount } = useMemo(() => chatsOf(summaries, chatFolder, filter, profiles), [summaries, chatFolder, filter, profiles])
+  const { live, done, doneCount } = useMemo(() => chatsOf(summaries, chatFolder), [summaries, chatFolder])
 
   // Decision 103 as in Spaces: a selected Done chat opens the group once; the same id never overrules a later collapse. Not remembered.
   const [doneOpen, setDoneOpen] = useState(false)
@@ -42,7 +41,7 @@ export function ChatsSection(): React.JSX.Element {
   return (
     <nav className="sp-section chats-section" aria-label="Chats">
       <div className="section-head">
-        <SectionToggle id="chats" label="Chats" />
+        <SectionToggle id="chats" label="Chats" count={live.length} />
         <button className="icon-button" onClick={() => openNewChat()} title="New chat (⌘⇧N)" aria-label="New chat">
           <ActionIcon kind="chat" />
         </button>
@@ -51,11 +50,11 @@ export function ChatsSection(): React.JSX.Element {
         <div id="section-chats">
           {live.map((s) => (
             <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => selectSession(s.id)} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
-              <span className="tr-badge">{statusBadge(s.status, s.unread)}</span>
+              <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
               <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
             </button>
           ))}
-          {live.length === 0 && done.length === 0 && <p className="sidebar-note">{chatsNote(filter, accounts)}</p>}
+          {live.length === 0 && done.length === 0 && <p className="sidebar-note">No chats yet.</p>}
           {done.length > 0 && (
             <>
               <button className="sp-done-toggle" aria-expanded={doneOpen} onClick={() => setDoneOpen((open) => !open)}>

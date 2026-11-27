@@ -5,9 +5,11 @@ import type { FileEntry, FileListing, FilePreview, SessionId } from '../../../..
 import { CodeCopyContext } from '../../chat/CodeCopyButton'
 import { DocLinkContext } from '../../chat/docLink'
 import { Markdown } from '../../chat/Markdown'
+import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { chain, homeLabel, isInsidePath, placeChatFolder, routeOpen } from './chatRoots'
 import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
+import { PreviewHead } from './PreviewHead'
 
 export interface FilesTabProps {
   sessionId: SessionId
@@ -321,30 +323,20 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
     const shown = data ? displayPath(data.path, projectPath, data.outsideProject) : { text: preview.asked, outside: false }
     return (
       <div className="fp">
-        <div className="fp-head">
-          <button className="po-button" onClick={closePreview}>
-            Back
-          </button>
-          <span className="fp-path" title={data?.path ?? preview.asked}>
-            {shown.text}
-          </span>
-          {shown.outside && <span className="fp-tag">outside project</span>}
-        </div>
-        {data && !(data.kind === 'none' && data.reason === 'missing') && (
-          <div className="fp-actions">
-            <button className="po-button" disabled={!data.openable} title={data.openRefusedReason ?? 'Open in the default app'} onClick={() => act(() => api.files.open(sessionId, data.path))}>
-              Open
-            </button>
-            <button className="po-button" onClick={() => act(() => api.files.reveal(sessionId, data.path))}>
-              Reveal
-            </button>
-            {text && isMarkdownPath(data.path) && (
-              <button className="po-button" aria-pressed={showSource} onClick={() => setShowSource(!showSource)}>
-                Source
-              </button>
-            )}
-          </div>
-        )}
+        <PreviewHead
+          pathText={shown.text}
+          pathTitle={data?.path ?? preview.asked}
+          outside={shown.outside}
+          actions={data != null && !(data.kind === 'none' && data.reason === 'missing')}
+          openable={data?.openable ?? false}
+          openRefusedReason={data?.openRefusedReason ?? null}
+          markdown={text !== null && data != null && isMarkdownPath(data.path)}
+          showSource={showSource}
+          onBack={closePreview}
+          onOpen={() => data && act(() => api.files.open(sessionId, data.path))}
+          onReveal={() => data && act(() => api.files.reveal(sessionId, data.path))}
+          onToggleSource={() => setShowSource(!showSource)}
+        />
         {actionError && <div className="fp-note fp-error">{actionError}</div>}
         {preview.deleted && <div className="fp-note fp-error">File no longer exists</div>}
         <div className="fp-scroll" ref={scrollRef}>
@@ -386,14 +378,16 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
           {projectPath.split('/').filter(Boolean).pop() ?? projectPath}
         </span>
         <button
-          className="po-button"
+          className="po-button icon"
+          aria-label="Refresh"
+          title="Refresh"
           onClick={() => {
             setFolderError(null)
             setActionError(null)
             refresh()
           }}
         >
-          Refresh
+          <UiIcon name="refresh" />
         </button>
       </div>
       {actionError && <div className="fp-note fp-error">{actionError}</div>}
@@ -414,8 +408,8 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
                       </span>
                       <span className="fp-name">{homeLabel(path, home)}</span>
                     </button>
-                    <button className="po-button" onClick={() => act(() => api.files.reveal(sessionId, path))}>
-                      Reveal
+                    <button className="po-button icon" aria-label="Show in Finder" title="Show in Finder" onClick={() => act(() => api.files.reveal(sessionId, path))}>
+                      <UiIcon name="reveal" />
                     </button>
                     <button className="po-button" aria-label="Remove from the list" title="Remove from the list" onClick={() => removeRoot(path)}>
                       ×

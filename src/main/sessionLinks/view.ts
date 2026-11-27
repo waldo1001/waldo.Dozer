@@ -70,8 +70,8 @@ function buildEntries(events: readonly ChatEvent[], full: boolean, agent: 'Claud
         const files = event.files && event.files.length > 0 ? ` [attached: ${event.files.map((f) => f.name).join(', ')}]` : ''
         if (event.from) {
           // Slice 62 (B23): a nested message names its sender and drops the fixed header line.
-          const who = event.from.direction === 'parent' ? 'parent' : 'nested'
-          add(i, [`From ${who} session "${redact(event.from.title)}": ${redact(parseNestedHeader(event.text)?.body ?? event.text)}${redact(files)}`])
+          const who = event.from.direction === 'parent' ? 'parent session' : event.from.direction === 'child' ? 'nested session' : 'session'
+          add(i, [`From ${who} "${redact(event.from.title)}": ${redact(parseNestedHeader(event.text)?.body ?? event.text)}${redact(files)}`])
           break
         }
         add(i, [`You: ${redact(event.text)}${redact(files)}`])
@@ -115,7 +115,7 @@ function buildEntries(events: readonly ChatEvent[], full: boolean, agent: 'Claud
 }
 
 /** B8 */
-function statusLine(summary: SessionSummary, pending: readonly PermissionRequest[]): string {
+export function statusLine(summary: SessionSummary, pending: readonly PermissionRequest[]): string {
   let line: string
   if (summary.started === false) line = 'not started'
   else if (summary.status === 'working') line = 'working'
@@ -126,7 +126,7 @@ function statusLine(summary: SessionSummary, pending: readonly PermissionRequest
   return line
 }
 
-function questionText(input: Record<string, unknown>): string {
+export function questionText(input: Record<string, unknown>): string {
   const questions = input['questions']
   if (Array.isArray(questions)) {
     const texts = questions.flatMap((q) => (typeof q === 'object' && q !== null && typeof (q as { question?: unknown }).question === 'string' ? [(q as { question: string }).question] : []))
@@ -135,7 +135,7 @@ function questionText(input: Record<string, unknown>): string {
   return typeof input['question'] === 'string' ? input['question'] : JSON.stringify(input)
 }
 
-function waitingOn(request: PermissionRequest): string {
+export function waitingOn(request: PermissionRequest): string {
   if (request.toolName === 'AskUserQuestion') return `Question: ${oneLine(redact(questionText(request.input)))}`
   const input = redact(JSON.stringify(request.input))
   return `${request.toolName}: ${input.length > TOOL_INPUT_MAX ? input.slice(0, TOOL_INPUT_MAX) + '…' : input}`

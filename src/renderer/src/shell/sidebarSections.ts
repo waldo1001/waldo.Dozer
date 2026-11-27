@@ -1,7 +1,7 @@
 /** Pure helpers of the foldable sidebar sections (slice 23, decision 92). The component state lives in ShellProvider. */
 
-export type SidebarSectionId = 'profiles' | 'accounts' | 'chats' | 'spaces' | 'scheduled'
-export const SIDEBAR_SECTIONS: readonly SidebarSectionId[] = ['profiles', 'accounts', 'chats', 'spaces', 'scheduled']
+export type SidebarSectionId = 'chats' | 'spaces' | 'scheduled'
+export const SIDEBAR_SECTIONS: readonly SidebarSectionId[] = ['chats', 'spaces', 'scheduled']
 export const SECTIONS_STORAGE_KEY = 'claunes.sidebar.collapsed'
 
 /** null, invalid JSON, a non-array → empty; keeps only known ids, duplicates once. */
@@ -17,7 +17,7 @@ export function parseCollapsed(stored: string | null): Set<SidebarSectionId> {
   return new Set(SIDEBAR_SECTIONS.filter((id) => value.includes(id)))
 }
 
-/** JSON array in SIDEBAR_SECTIONS order, e.g. '["profiles","spaces"]'; an empty set → '[]'. */
+/** JSON array in SIDEBAR_SECTIONS order, e.g. '["chats","spaces"]'; an empty set → '[]'. */
 export function serializeCollapsed(collapsed: ReadonlySet<SidebarSectionId>): string {
   return JSON.stringify(SIDEBAR_SECTIONS.filter((id) => collapsed.has(id)))
 }

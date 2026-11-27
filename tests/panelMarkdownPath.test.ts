@@ -68,3 +68,12 @@ describe('file links and links inside a previewed file (91b)', () => {
     expect(html('[W](WHSESCAN.md)', false)).not.toContain('md-path')
   })
 })
+
+describe('encoded plain path links in the chat (decision 1067 amended)', () => {
+  it('a link with %20 in an absolute path is clickable', () => {
+    expect(html('[R.md](/Users/x/iFacto%20Troubleshooting/R.md)')).toContain('class="md-path"')
+  })
+  it('pathRefOfHref decodes the space and reads #L<n> as the line', () => {
+    expect(pathRefOfHref('/Users/x/a%20b/README.md#L12')).toEqual({ path: '/Users/x/a b/README.md', line: 12 })
+  })
+})

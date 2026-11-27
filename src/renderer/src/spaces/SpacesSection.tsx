@@ -9,12 +9,14 @@ import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { CopyPathItem } from './CopyPathItem'
-import { failedFilesNote } from './deleteModel'
+import { failedFilesNote, statesErrorNote } from './deleteModel'
+import { errorText } from '../panel/overview/ContextRefresh'
+import { FavoriteStar } from './FavoriteStar'
+import { favoriteMenuLabel, splitFavorites } from './favorites'
 import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
-import { emptyFilterNote, filterLabel, filterSpacesBySession } from './sessionFilter'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
@@ -35,7 +37,7 @@ interface SpaceBlockProps {
 }
 
 function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
-  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, accounts, authByAccount } = useOverview()
+  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
   useEffect(() => {
@@ -66,6 +68,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
             {expanded ? '▾' : '▸'}
           </span>
         </button>
+        {space.favorite === true && <FavoriteStar name={space.name} onRemove={() => void setSpaceFavorite(space.path, false)} />}
         <div className="sp-name" onClick={() => select({ kind: 'space', path: space.path })}>
           <span className="sp-title">{space.name}</span>
           {hint !== null && <span className="sp-hint">{hint}</span>}
@@ -78,6 +81,15 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
         </button>
         {menuOpen && (
           <div className="sp-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              role="menuitem"
+              onClick={() => {
+                onOpenMenu(false)
+                void setSpaceFavorite(space.path, space.favorite !== true)
+              }}
+            >
+              {favoriteMenuLabel(space.favorite === true)}
+            </button>
             <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
             <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} />
             <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} />
@@ -142,7 +154,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
   const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
-  const { state, filterSessions, collapsedSections } = useShell()
+  const { state, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
@@ -152,14 +164,15 @@ export function SpacesSection(): React.JSX.Element {
   const [deleteStates, setDeleteStates] = useState<Record<string, SpaceDeleteState> | null>(null)
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [failedFiles, setFailedFiles] = useState(0)
+  const [statesError, setStatesError] = useState<string | null>(null)
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
-  const filter = state.sessionFilter
-  const filtered = useMemo(() => filterSpacesBySession(spaces, filter, state.profiles), [spaces, filter, state.profiles])
-  // While filtered every match is shown and the name filter still narrows it (B8). Otherwise only open spaces and the one being looked at (slice 51).
+  // Only open spaces and the one being looked at, until Show all (slice 51).
   const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
-  const { shown, more, collapsible } = useMemo(() => visibleSpaces(filtered, { query, showAll: filter !== null || showAll, keepPath }), [filtered, query, showAll, filter, keepPath])
+  // Slice 102: favorites stand in their own group; the rest goes through the list rules, so `more` never counts a favorite.
+  const { favorites, others } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath }), [others, query, showAll, keepPath])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -173,12 +186,21 @@ export function SpacesSection(): React.JSX.Element {
       setDeleteStates(null)
       setConfirmFor(null)
       setFailedFiles(0)
+      setStatesError(null)
       return
     }
     let live = true
     api.sessions.spaceDeleteStates().then(
-      (states) => live && setDeleteStates(states),
-      () => undefined
+      (states) => {
+        if (!live) return
+        setDeleteStates(states)
+        setStatesError(null)
+      },
+      (e: unknown) => {
+        if (!live) return
+        setDeleteStates(null)
+        setStatesError(errorText(e))
+      }
     )
     return () => {
       live = false
@@ -199,7 +221,21 @@ export function SpacesSection(): React.JSX.Element {
     }
   }, [menuFor])
 
-  const toggle = headToggle({ folded: collapsedSections.has('spaces'), filtered: filter !== null, query, showAll, more, collapsible })
+  const toggle = headToggle({ folded: collapsedSections.has('spaces'), query, showAll, more, collapsible })
+
+  const renderBlock = (space: Space): React.JSX.Element => (
+    <SpaceBlock
+      key={space.path}
+      space={space}
+      activeId={activeId}
+      expanded={auto.expanded.has(space.path)}
+      hint={dupes.has(space.name) ? pathHint(space.path) : null}
+      menuOpen={menuFor === space.path}
+      startable={startable}
+      onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
+      onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
+    />
+  )
 
   return (
     <nav className="sp-section" aria-label="Spaces">
@@ -214,32 +250,19 @@ export function SpacesSection(): React.JSX.Element {
       </div>
       {collapsedSections.has('spaces') ? null : (
         <div id="section-spaces">
-          {filter !== null && (
-            <div className="sp-filter-chip" role="status">
-              <span>{filterLabel(filter, state.profiles, state.accounts)}</span>
-              <button className="sp-chip-clear" aria-label="Show all spaces" title="Show all spaces" onClick={() => filterSessions(null)}>
-                ×
-              </button>
-            </div>
-          )}
           <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {shown.map((space) => (
-            <SpaceBlock
-              key={space.path}
-              space={space}
-              activeId={activeId}
-              expanded={auto.expanded.has(space.path)}
-              hint={dupes.has(space.name) ? pathHint(space.path) : null}
-              menuOpen={menuFor === space.path}
-              startable={startable}
-              onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
-              onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
-            />
-          ))}
-          {spacesLoaded && shown.length === 0 && (
-            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : filter !== null ? emptyFilterNote(filter, state.profiles, state.accounts) : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
+          {favorites.length > 0 && (
+            <>
+              <div className="sp-group-label">Favorites</div>
+              {favorites.map(renderBlock)}
+              {shown.length > 0 && <div className="sp-fav-rule" role="separator" />}
+            </>
           )}
-          {filter === null && hidden.length > 0 && (
+          {shown.map(renderBlock)}
+          {spacesLoaded && favorites.length === 0 && shown.length === 0 && (
+            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
+          )}
+          {hidden.length > 0 && (
             <div className="sp-hidden">
               <button className="sp-done-toggle" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
                 <span className="sp-caret" aria-hidden>
@@ -247,6 +270,11 @@ export function SpacesSection(): React.JSX.Element {
                 </span>
                 Hidden spaces ({hidden.length})
               </button>
+              {showHidden && statesError !== null && (
+                <p className="sp-warning sp-note" role="alert">
+                  {statesErrorNote(statesError)}
+                </p>
+              )}
               {showHidden && failedFilesNote(failedFiles) !== null && <p className="sp-warning sp-note">{failedFilesNote(failedFiles)}</p>}
               {showHidden &&
                 hidden.map((space) => (

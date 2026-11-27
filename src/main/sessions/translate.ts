@@ -1,4 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { claudeTokens } from '../brain/tokens'
 import { PERMISSION_MODES, type ChatEvent, type ContentBlock, type PermissionMode } from '../../shared/contracts'
 
 /**
@@ -100,6 +101,7 @@ export function translate(message: SDKMessage, ctx: TranslateContext = createTra
       const success = m['subtype'] === 'success' && m['is_error'] !== true
       let errors = Array.isArray(m['errors']) ? m['errors'].filter((e): e is string => typeof e === 'string') : []
       if (!success && errors.length === 0) errors = [asString(m['result'], asString(m['subtype'], 'error'))]
+      const tokens = claudeTokens(m['modelUsage']) // slice 97 (B1.2)
       return [
         {
           type: 'turn_result',
@@ -108,7 +110,8 @@ export function translate(message: SDKMessage, ctx: TranslateContext = createTra
           costUsd: asNumber(m['total_cost_usd']),
           durationMs: asNumber(m['duration_ms']),
           errors: success ? [] : errors,
-          at: at()
+          at: at(),
+          ...(tokens === null ? {} : { tokens })
         }
       ]
     }

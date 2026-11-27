@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { clampPanelWidth, loadPanelState, mergeBroadcast, PANEL_TABS, panelKeyToggles, panelVisible, savePanelState } from './panelState'
+import { clampPanelWidth, loadPanelState, mergeBroadcast, panelKeyToggles, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
@@ -16,6 +16,8 @@ export interface PanelController {
   openTerminal: () => void
   /** Slice 17b: open and show the Files tab (a path click in the chat), persisted. */
   openFiles: () => void
+  /** Slice 112b (B7.8): open and show the Browser tab (the first browser tool call of a session in view), persisted. */
+  openBrowser: () => void
   /** Slice 17b (P18): this pane's tab; the choice is saved, so a newly mounted pane starts on the last one chosen anywhere. */
   setTab: (tab: PanelTab) => void
   toggle: () => void
@@ -70,6 +72,7 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
   const toggle = useCallback((): void => update({ ...latest.current.state, open: !latest.current.state.open }), [update])
   const openTerminal = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'terminal' }), [update])
   const openFiles = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'files' }), [update])
+  const openBrowser = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'browser' }), [update])
   const setTab = useCallback((tab: PanelTab): void => update({ ...latest.current.state, tab }), [update])
   const setWidth = useCallback((width: number, persist: boolean): void => update({ ...latest.current.state, width: clampPanelWidth(width) }, persist), [update])
   const visibleIfOpened = useCallback((): boolean => panelVisible(true, latest.current.state.width, latest.current.viewWidth), [])
@@ -86,10 +89,12 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled, shortcutsActive, toggle])
 
-  return { state, openTerminal, openFiles, setTab, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
+  return { state, openTerminal, openFiles, openBrowser, setTab, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal' }
+const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal', browser: 'Browser' }
+/** The tabs of a panel whose caller names none: the three of before slice 112. `SessionView` always names its own (`panelTabsFor`). */
+const DEFAULT_TABS: readonly PanelTab[] = ['overview', 'files', 'terminal']
 
 interface RightPanelProps {
   controller: PanelController
@@ -98,6 +103,10 @@ interface RightPanelProps {
   /** Slice 45b (B16): absent in a chat, which lists only the tabs it has. */
   files?: React.ReactNode
   terminal?: React.ReactNode
+  /** Slice 112b (B7.1): the Browser tab; it stays mounted while hidden, like Files, so its surface and address field survive a tab change. */
+  browser?: React.ReactNode
+  /** Slice 112b (B7.8): the dot after the Browser tab's label. */
+  browserDot?: boolean
   /** Slice 45b (B16, P6): the tabs on offer, default all. One tab draws no tab row; the shown tab is `state.tab` if listed, else the first, and the saved tab is never written. */
   tabs?: readonly PanelTab[]
   /** Slice 60a: the Tasks block, pinned between the tab body and the usage block; absent in a chat. */
@@ -107,7 +116,7 @@ interface RightPanelProps {
 }
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
-export function RightPanel({ controller, overview, files, terminal, tasks, usage, tabs = PANEL_TABS }: RightPanelProps): React.JSX.Element {
+export function RightPanel({ controller, overview, files, terminal, browser, browserDot = false, tasks, usage, tabs = DEFAULT_TABS }: RightPanelProps): React.JSX.Element {
   const { state, setWidth, setTab } = controller
   const widthRef = useRef(state.width)
   widthRef.current = state.width
@@ -139,6 +148,7 @@ export function RightPanel({ controller, overview, files, terminal, tasks, usage
           {tabs.map((tab) => (
             <button key={tab} className={`panel-tab${shown === tab ? ' active' : ''}`} role="tab" aria-selected={shown === tab} onClick={() => setTab(tab)}>
               {TAB_LABELS[tab]}
+              {tab === 'browser' && browserDot && <span className="panel-tab-dot" aria-label="New activity" />}
             </button>
           ))}
         </div>
@@ -151,6 +161,11 @@ export function RightPanel({ controller, overview, files, terminal, tasks, usage
           </div>
         )}
         {shown === 'terminal' && <div className="panel-pane">{terminal}</div>}
+        {tabs.includes('browser') && (
+          <div className="panel-pane" hidden={shown !== 'browser'}>
+            {browser}
+          </div>
+        )}
       </div>
       {tasks}
       {usage}

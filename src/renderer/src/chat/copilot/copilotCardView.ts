@@ -1,7 +1,7 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
 
 /** Slice 74c, B12.4 (decisions 713, 788, 834): the Copilot approval card as data, so its texts and answers are testable without a DOM. */
-export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession']
+export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession', 'CopilotSendToSession']
 
 export function isCopilotApproval(toolName: string): boolean {
   return COPILOT_APPROVAL_TOOLS.includes(toolName)
@@ -53,7 +53,7 @@ const TITLES: Record<CopilotRequestKind, string> = {
   start: 'Copilot wants to start a nested session'
 }
 
-/** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once and Deny only (no session button, no note box, no Stop). */
+/** Slice 83b (B3.6): the card of `CopilotStartSession`: the title with the child's title, the prompt, Allow once, Allow for this session (slice 100, B6) and Deny (no note box, no Stop). */
 function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>): CopilotCardView {
   const title = asText(request.input['title']).trim()
   const prompt = asText(request.input['prompt']).trim()
@@ -68,13 +68,33 @@ function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>)
     reason: request.decisionReason,
     buttons: [
       { label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' },
+      { label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' },
       { label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' }
     ]
   }
 }
 
+/** Slice 121c (B13.4): the card of `CopilotSendToSession`: the receiver's title, the message as the prompt, and Allow for this session only when the broker offered it. */
+function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 'offersSession'>): CopilotCardView {
+  const message = asText(request.input['message'])
+  const buttons: CopilotCardButton[] = [{ label: 'Allow once', answer: { kind: 'allow_once' }, tone: 'primary' }]
+  if (request.offersSession === true) buttons.push({ label: 'Allow for this session', answer: { kind: 'allow_session' }, tone: 'plain' })
+  buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
+  return {
+    kind: 'start',
+    title: `Copilot wants to send a message to "${asText(request.input['title'])}"`,
+    shown: '',
+    diff: null,
+    detail: null,
+    prompt: message.trim() === '' ? null : message, // the whole message: main caps it at 20,000, and this card has no Details panel (121c review)
+    reason: request.decisionReason,
+    buttons
+  }
+}
+
 /** What the card shows of one request; the session button only for a write or a command Copilot offered it for (decision 834). */
-export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'> & { toolName?: string }): CopilotCardView {
+export function copilotCardView(request: Pick<PermissionRequest, 'input' | 'decisionReason'> & Pick<Partial<PermissionRequest>, 'offersSession'> & { toolName?: string }): CopilotCardView {
+  if (request.toolName === 'CopilotSendToSession') return sendView(request)
   if (request.toolName === 'CopilotStartSession') return startView(request)
   const input = request.input
   const kind = kindOf(input)
@@ -107,12 +127,17 @@ export function copilotDenyAnswer(note: string): PermissionAnswer {
 }
 
 /** The line of a resolved card. */
-export function copilotAnsweredLabel(answer: PermissionAnswer): string {
+export function copilotAnsweredLabel(answer: PermissionAnswer, request?: Pick<PermissionRequest, 'autoAllowed'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request?.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request?.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'
     case 'allow_session':
       return 'Allowed for the session'
+    case 'allow_always':
+      return 'Always allowed' // slice 111 (B9): never sent to a Codex or Copilot session
     case 'deny':
       return 'Denied'
     case 'stop':

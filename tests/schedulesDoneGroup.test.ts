@@ -29,7 +29,7 @@ const run = (id: string, status: 'done' | 'idle', at: string): ReturnType<typeof
 const runs = [run('old', 'done', '2026-11-18T10:00:00Z'), run('open', 'idle', '2026-11-18T12:00:00Z'), run('new', 'done', '2026-11-18T11:00:00Z')]
 
 const props = (over: Partial<ScheduledSectionViewProps> = {}): ScheduledSectionViewProps => ({
-  entries: scheduledOf([schedule({ id: 'sch1' })], runs, null, [profile()]),
+  entries: scheduledOf([schedule({ id: 'sch1' })], runs),
   activeId: null,
   activeScheduleId: null,
   onOpenSchedule: () => undefined,
@@ -39,7 +39,7 @@ const props = (over: Partial<ScheduledSectionViewProps> = {}): ScheduledSectionV
 
 describe('Closed runs under a schedule, folded by the caret (decisions 1029, 1031)', () => {
   it('scheduledOf puts closed runs in doneRuns, newest end first, and counts them', () => {
-    const [entry] = scheduledOf([schedule({ id: 'sch1' })], runs, null, [profile()])
+    const [entry] = scheduledOf([schedule({ id: 'sch1' })], runs)
     expect(entry!.openRuns.map((s) => s.id)).toEqual(['open'])
     expect(entry!.doneRuns.map((s) => s.id)).toEqual(['new', 'old'])
     expect(entry!.doneCount).toBe(2)
@@ -47,7 +47,7 @@ describe('Closed runs under a schedule, folded by the caret (decisions 1029, 103
 
   it(`keeps at most ${SCHEDULE_DONE_LIMIT} closed runs while counting all of them`, () => {
     const many = Array.from({ length: SCHEDULE_DONE_LIMIT + 3 }, (_, i) => run(`r${i}`, 'done', new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString()))
-    const [entry] = scheduledOf([schedule({ id: 'sch1' })], many, null, [profile()])
+    const [entry] = scheduledOf([schedule({ id: 'sch1' })], many)
     expect(entry!.doneRuns).toHaveLength(SCHEDULE_DONE_LIMIT)
     expect(entry!.doneCount).toBe(SCHEDULE_DONE_LIMIT + 3)
     expect(entry!.doneRuns[0]!.id).toBe(`r${SCHEDULE_DONE_LIMIT + 2}`)
@@ -93,7 +93,7 @@ describe('Closed runs under a schedule, folded by the caret (decisions 1029, 103
   })
 
   it('a schedule with no closed run has a disabled caret', () => {
-    const out = renderToStaticMarkup(createElement(ScheduledSectionView, props({ entries: scheduledOf([schedule({ id: 'sch1' })], [runs[1]!], null, [profile()]) })))
+    const out = renderToStaticMarkup(createElement(ScheduledSectionView, props({ entries: scheduledOf([schedule({ id: 'sch1' })], [runs[1]!]) })))
     expect(out).toMatch(/<button class="sp-expand"[^>]*disabled=""/)
   })
 

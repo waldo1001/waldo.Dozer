@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import type { ProfileFormValues } from '../profiles/validation'
 import { friendlyError } from './errors'
 import { SECTIONS_STORAGE_KEY, parseCollapsed, serializeCollapsed, toggleSection as toggleIn, type SidebarSectionId } from './sidebarSections'
-import { initialShellState, shellReducer, type Route, type SessionFilter, type ShellState } from './store'
+import { initialShellState, shellReducer, type Route, type ShellState } from './store'
 
 /** What the "Add account" sheet does once the account exists. */
 export interface AddAccountOptions {
@@ -35,13 +35,9 @@ export interface ShellContextValue {
   addAccount: AddAccountOptions | null
   openAddAccount(options?: AddAccountOptions): void
   closeAddAccount(): void
-  /** Narrows Spaces to the open sessions of an account or profile; null shows everything (slice 23). */
-  filterSessions(filter: SessionFilter | null): void
   /** Sidebar sections that are folded; remembered across restarts in localStorage (P2). */
   collapsedSections: ReadonlySet<SidebarSectionId>
   toggleSection(id: SidebarSectionId): void
-  /** No-op when already expanded. */
-  expandSection(id: SidebarSectionId): void
 }
 
 function readCollapsed(): Set<SidebarSectionId> {
@@ -153,10 +149,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       addAccount,
       openAddAccount: (options) => setAddAccount(options ?? {}),
       closeAddAccount: () => setAddAccount(null),
-      filterSessions: (filter) => dispatch({ type: 'filterSessions', filter }),
       collapsedSections,
-      toggleSection: (id) => setCollapsedSections((current) => toggleIn(current, id)),
-      expandSection: (id) => setCollapsedSections((current) => (current.has(id) ? toggleIn(current, id) : current))
+      toggleSection: (id) => setCollapsedSections((current) => toggleIn(current, id))
     }),
     [state, refresh, checkNow, creating, createPrefill, loginFor, addAccount, collapsedSections]
   )

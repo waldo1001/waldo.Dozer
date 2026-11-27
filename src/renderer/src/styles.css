@@ -163,7 +163,7 @@ select {
   background: var(--hover);
   color: var(--text);
 }
-/* Foldable sidebar sections and the filtered profile/account row (slice 23) */
+/* Foldable sidebar sections (slice 23) */
 .section-toggle {
   display: flex;
   align-items: center;
@@ -181,13 +181,34 @@ select {
 .section-toggle:hover {
   color: var(--text);
 }
+.section-toggle.stretch {
+  flex: 1;
+  min-width: 0;
+}
 .section-caret {
   display: inline-block;
   width: 10px;
   font-size: 10px;
 }
-.profile-row.filtering {
-  box-shadow: inset 2px 0 0 var(--accent);
+/* Slices 109, 110: the open count of a section, as the amber pill of the Agents row (brain.css .brain-pill), at the right of the header */
+.section-count {
+  flex: none;
+  margin-left: auto;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: normal;
+  letter-spacing: 0;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+}
+/* Slice 110: an empty icon-sized slot, so a header without an icon keeps its count in the same column as Chats */
+.section-icon-slot {
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
 .profile-list {
   list-style: none;
@@ -761,4 +782,18 @@ select:focus-visible,
 .inline-add input {
   flex: 1;
   min-width: 0;
+}
+
+.screen-back {
+  align-self: flex-start;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.screen-back:hover {
+  color: var(--text);
 }

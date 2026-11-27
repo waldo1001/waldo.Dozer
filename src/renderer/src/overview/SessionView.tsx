@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isChatPath } from '../../../shared/chat'
 import type { PathRef } from '../../../shared/chatPaths'
-import type { Account, ChatEvent, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
+import type { Account, PermissionAnswer, Profile, SessionSummary, TerminalRunResult } from '../../../shared/contracts'
 import { ChatPane } from '../chat/ChatPane'
-import { foldEvent, reduceEvents } from '../chat/model'
+import { reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
+import { useSessionEvents } from '../chat/useSessionEvents'
 import { codexModeMenu } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
 import { copilotModeMenu } from '../chat/copilot/copilotModes'
@@ -18,9 +19,12 @@ import { api } from '../lib/api'
 import { FilesTab } from '../panel/files/FilesTab'
 import { OverviewTab } from '../panel/overview/OverviewTab'
 import { TasksSection } from '../panel/overview/Tasks'
-import type { PanelTab } from '../panel/panelState'
+import { panelTabsFor } from '../browser/browserModel'
+import { BrowserTab } from '../browser/BrowserTab'
+import { useBrowserActivity } from '../browser/useBrowser'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
+import { RUN_READY_NOTICE } from '../terminal/runOutputDraft'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
 import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
@@ -43,13 +47,11 @@ export interface SessionViewProps {
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
-/** Slice 45b (B16): a chat's panel has the Overview tab only (Context, Connectors, usage). */
-const CHAT_PANEL_TABS: readonly PanelTab[] = ['overview']
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
 export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
   const id = summary.id
-  const [events, setEvents] = useState<ChatEvent[]>([])
+  const events = useSessionEvents(id)
   const [error, setError] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
   // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
@@ -70,25 +72,23 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
+  // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: profile?.browserEnabled !== false })
+  const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
+  const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
   const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null)
   // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
   const usage = figures(useAccountUsage(summary.accountId ?? null))
 
-  useEffect(() => {
-    // Events that reach the renderer before the snapshot's answer were emitted before the snapshot was taken (one ordered
-    // pipe), so they are already inside it. Everything after is appended.
-    let ready = false
-    setEvents([])
-    const off = api.on('session:event', ({ sessionId, event }) => {
-      if (sessionId === id && ready) setEvents((current) => foldEvent(current, event))
-    })
-    void api.sessions.events(id).then((snapshot) => {
-      setEvents(snapshot)
-      ready = true
-    })
-    return off
-  }, [id])
+  // Slice 94b, B5: the output of a Run in this session is in the composer; nothing is shown while the command runs.
+  useEffect(
+    () =>
+      api.on('terminal:runOutput', ({ sessionId }) => {
+        if (sessionId === id) setTerminalNotice(RUN_READY_NOTICE)
+      }),
+    [id]
+  )
 
   // Behaviour 2: opening marks read. What is on screen is reported by the workspace (slice 21b, B9), not by each view.
   useEffect(() => {
@@ -121,6 +121,21 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
     },
     [id, openTerminal, visibleIfOpened]
   )
+  // Slice 96, B6.3: the Sign in button of a Connectors row types `claude` into the shell (main fixes the command, no capture, no composer draft).
+  // A result that did not go through is the notice line; with the panel hidden by the narrow rule it is the error line instead. Never rethrows.
+  const signIn = useCallback((): void => {
+    setTerminalNotice(null)
+    openTerminal()
+    const shown = visibleIfOpened()
+    const show = (outcome: TerminalRunResult | Error): void => {
+      setTerminalNotice(noticeText(outcome))
+      if (!shown) setError(narrowNoticeText(outcome))
+    }
+    api.terminal
+      .signIn(id)
+      .then(show)
+      .catch((e: unknown) => show(e instanceof Error ? e : new Error(String(e))))
+  }, [id, openTerminal, visibleIfOpened])
   // Slice 17b, P20: a click on a path opens the panel on Files; in a pane too narrow for it the click still registers and the error line says why.
   const { openFiles } = panel
   const openPath = useCallback(
@@ -169,7 +184,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         <span className="tr-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden />
         <div className="sv-heading">
           <div className="sv-title">
-            {statusBadge(summary.status, summary.unread)} {summary.title || 'Untitled'}
+            {statusBadge(summary.status, summary.unread, summary.runningTasks)} {summary.title || 'Untitled'}
           </div>
           <div className="sv-sub">
             {isChat ? (
@@ -291,7 +306,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         {hasPanel && panel.visible && (
           <RightPanel
             controller={panel}
-            tabs={isChat ? CHAT_PANEL_TABS : undefined}
+            tabs={tabs}
+            browser={tabs.includes('browser') ? <BrowserTab key={id} sessionId={id} active={browserShown} panelVisible={panel.visible} /> : undefined}
+            browserDot={browserDot}
             tasks={isChat || codex || copilot ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={
@@ -311,6 +328,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 copilotModel={summary.model}
                 copilotEffort={summary.effort ?? null}
                 copilotMode={summary.copilotMode ?? null}
+                onSignIn={hasTerminal && !codex && !copilot ? signIn : undefined}
               />
             }
             files={hasTerminal ? <FilesTab key={id} sessionId={id} projectPath={summary.projectPath} active={panel.state.tab === 'files'} target={filesTarget} onTargetHandled={dropFilesTarget} /> : undefined}

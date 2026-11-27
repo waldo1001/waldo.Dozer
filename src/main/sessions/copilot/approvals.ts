@@ -125,6 +125,7 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
 export function copilotAnswer(answer: PermissionAnswer, request: Request): Record<string, unknown> {
   switch (answer.kind) {
     case 'allow_once':
+    case 'allow_always': // slice 111 (B9): never sent (the manager refuses it for Copilot); treated like allow once
       return { kind: 'approve-once' }
     case 'allow_session': {
       if (request['canOfferSessionApproval'] !== true) return { kind: 'approve-once' }

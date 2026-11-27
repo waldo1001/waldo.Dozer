@@ -1,6 +1,5 @@
-import type { Profile, ScheduleRunRow, ScheduleView, SessionSummary } from '../../../shared/contracts'
-import type { Route, SessionFilter } from '../shell/store'
-import { matchesFilter } from '../spaces/sessionFilter'
+import type { ScheduleRunRow, ScheduleView, SessionSummary } from '../../../shared/contracts'
+import type { Route } from '../shell/store'
 
 /** Slice 88c (B9.1, B9.2, B9.5, B9.6): the pure rules of the Scheduled section, the run list and the Needs me lines. */
 
@@ -23,25 +22,21 @@ const endOf = (s: SessionSummary): string => s.endedAt ?? s.startedAt
 
 const byName = (a: ScheduledEntry, b: ScheduledEntry): number => a.schedule.name.localeCompare(b.schedule.name, undefined, { sensitivity: 'base' })
 
-/**
- * The schedules the section shows (B9.1): not deleted, or deleted while a run is open. A profile filter keeps the schedules of that profile,
- * an account filter those whose profile is on that account (P33). Sorted by name.
- */
-export function scheduledOf(
-  schedules: readonly ScheduleView[],
-  summaries: readonly SessionSummary[],
-  filter: SessionFilter | null,
-  profiles: readonly Pick<Profile, 'id' | 'accountId'>[]
-): ScheduledEntry[] {
+/** The schedules the section shows (B9.1): not deleted, or deleted while a run is open. Sorted by name. */
+export function scheduledOf(schedules: readonly ScheduleView[], summaries: readonly SessionSummary[]): ScheduledEntry[] {
   const entries: ScheduledEntry[] = []
   for (const schedule of schedules) {
-    if (filter !== null && !matchesFilter({ profileId: schedule.profileId, accountId: null }, filter, profiles)) continue
     const openRuns = summaries.filter((s) => s.scheduleId === schedule.id && s.status !== 'done').sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     if (schedule.deleted && openRuns.length === 0) continue
     const closed = summaries.filter((s) => s.scheduleId === schedule.id && s.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)))
     entries.push({ schedule, label: schedule.deleted ? `${schedule.name} (deleted)` : schedule.name, openRuns, doneRuns: closed.slice(0, SCHEDULE_DONE_LIMIT), doneCount: closed.length })
   }
   return entries.sort(byName)
+}
+
+/** Slice 107 (B4): the open runs shown in the Scheduled section, for its header count. */
+export function openRunCount(entries: readonly ScheduledEntry[]): number {
+  return entries.reduce((sum, entry) => sum + entry.openRuns.length, 0)
 }
 
 /** B9.5: the label of a row in the last-runs list. */

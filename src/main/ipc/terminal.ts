@@ -17,6 +17,7 @@ export function terminalHandlers(service: () => TerminalService): ClaunesApi['te
       const id = parseId(sessionId, 'id')
       return service().run(id, validateRunText(text))
     },
+    signIn: async (sessionId) => service().signIn(parseId(sessionId, 'id')),
     input: async (sessionId, data) => {
       const id = parseId(sessionId, 'id')
       if (typeof data !== 'string' || data.length === 0 || data.length > MAX_INPUT_CHARS) throw new Error('Invalid input')

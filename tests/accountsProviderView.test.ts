@@ -10,8 +10,8 @@ const status = (over: Partial<AccountStatus> = {}): AccountStatus => ({ state: '
 
 describe('the cards of an account screen (B11)', () => {
   it('a Claude account keeps its six cards in today order, a Codex account has five (the Usage card since slice 76b)', () => {
-    expect(accountCards(claude)).toEqual(['login', 'usage', 'folder', 'extensions', 'profiles', 'delete'])
-    expect(accountCards(codex)).toEqual(['login', 'usage', 'folder', 'profiles', 'delete'])
+    expect(accountCards(claude)).toEqual(['login', 'usage', 'nesting', 'always', 'folder', 'extensions', 'profiles', 'delete'])
+    expect(accountCards(codex)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
   })
 
   it('the subtitle and the Folder card say Codex for a Codex account and keep today texts for Claude', () => {
@@ -27,7 +27,7 @@ describe('the cards of an account screen (B11)', () => {
 
 describe('the profile form on a Codex account (B13)', () => {
   it('hides only telemetry and Claude in Chrome on Codex (slice 68c, B12.6) and nothing on Claude', () => {
-    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled'])
+    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled', 'browserEnabled'])
     expect(hiddenProfileFields('claude')).toEqual([])
   })
 

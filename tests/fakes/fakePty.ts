@@ -48,6 +48,11 @@ export class FakePty implements PtyLike {
   prompt(): void {
     this.emit('\x1b]6973;claunes-prompt\x07')
   }
+  /** The init files' status OSC with the exit status of the last command, then the prompt marker (slice 94, B2). */
+  status(code: number): void {
+    this.emit(`\x1b]6973;claunes-status;${code}\x07`)
+    this.prompt()
+  }
   /** The shell process ended. */
   exit(exitCode = 0, signal?: number): void {
     this.exited = true

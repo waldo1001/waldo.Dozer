@@ -24,10 +24,13 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
   `.claude.json`). Nothing is linked into an account dir. Never read, log or copy tokens. Never touch `~/.clauth`.
 - No hard deletes. Trash only for config dirs, never for the archive. Archive code only copies. The one exception: the run files
   of decision 80 (`<CLAUNES_HOME>/run/<sessionId>/`, settings and MCP configs with secrets) are not data and are deleted when their
-  process ends and at app start.
+  process ends and at app start. A second one (decision 1292, slice 112): the staged files of the built-in browser's downloads
+  (`<userData>/browser-downloads/<uuid>/`) are app temp data, deleted on Refuse, cancel, page close and at app start; a download reaches a
+  project folder only on Save.
 - No secret in process arguments (decision 80): the SDK turns `mcpServers` and a `settings` object into `claude` command-line
   arguments. Pass them only through `sessionSetupOptions` (files, 0600), never inline; `argvExposure()` models the mapping.
-- No telemetry or network calls of the app's own. The one exception (slice 50, decision 406): the update check and download run the user's own `gh` against this repo's releases, only in the packaged copy in `/Applications`; tests, probes and smokes use a fake `gh` (`CLAUNES_UPDATE_*`), never the real one.
+- No telemetry or network calls of the app's own. The one exception (slice 50, decision 406): the update check and download run the user's own `gh` against this repo's releases, only in the packaged copy in `/Applications`; tests, probes and smokes use a fake `gh` (`CLAUNES_UPDATE_*`), never the real one. A second exception (slice 112): the built-in browser loads the http and https pages a session's model or the user navigates to, in a sandboxed view without the preload, on a jar of its own; tests, probes and smokes load only pages of their own server on 127.0.0.1.
+- The built-in browser's jars (website cookies) live under Electron's userData (Partitions/claunes-browser-*), never in a config dir and never under ~/.claude; nothing reads, logs or copies them, and a test copy's scratch --user-data-dir gives it scratch jars.
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.
 - Parallel sessions: stay inside your slice's files; shared files only as the slices README allows.

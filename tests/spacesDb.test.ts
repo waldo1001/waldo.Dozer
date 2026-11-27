@@ -34,7 +34,7 @@ describe('the projects migration', () => {
 
     cdb = openDatabase(file)
     expect(columns('projects')).toEqual(expect.arrayContaining(['last_profile_id', 'hidden_at']))
-    expect(makeProjectsRepo(cdb).list()).toEqual([{ path: '/w/old', lastUsedAt: '2026-11-01T10:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null, removedAt: null }])
+    expect(makeProjectsRepo(cdb).list()).toEqual([{ path: '/w/old', lastUsedAt: '2026-11-01T10:00:00.000Z', lastProfileId: null, hiddenAt: null, defaultProfileId: null, removedAt: null, favoriteAt: null }])
     cdb.close()
 
     cdb = openDatabase(file) // a second open is a no-op
@@ -69,7 +69,7 @@ describe('projectsRepo default profile (decision 88)', () => {
   it('setDefaultProfile on a folder without a row creates one that is not a recent project', () => {
     const projects = makeProjectsRepo(cdb)
     projects.setDefaultProfile('/w/new', 'p2')
-    expect(projects.list()).toEqual([{ path: '/w/new', lastUsedAt: '', lastProfileId: null, hiddenAt: null, defaultProfileId: 'p2', removedAt: null }])
+    expect(projects.list()).toEqual([{ path: '/w/new', lastUsedAt: '', lastProfileId: null, hiddenAt: null, defaultProfileId: 'p2', removedAt: null, favoriteAt: null }])
     expect(projects.recent(10)).toEqual([])
   })
 

@@ -11,12 +11,17 @@ interface Props {
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
-function answeredLabel(answer: PermissionAnswer): string {
+function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed' | 'alwaysOn'>): string {
+  // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
+  if (request.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'
     case 'allow_session':
       return 'Allowed for this session'
+    case 'allow_always':
+      return `Always allowed on ${request.alwaysOn || 'this account'}` // slice 111 (B6)
     case 'deny':
       return answer.note ? `Denied: ${answer.note}` : 'Denied'
     case 'answer':
@@ -26,13 +31,20 @@ function answeredLabel(answer: PermissionAnswer): string {
   }
 }
 
+/** Slice 121c (B13.2): the Claude send card names the receiver; the other tools keep the generic title. */
+const SEND_TOOL = 'mcp__claunes-links__send_to_session'
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 export function PermissionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
   const [note, setNote] = useState('')
   const [details, setDetails] = useState(false)
-  const summary = toolSummary(request.toolName, request.input)
+  const send = request.toolName === SEND_TOOL
+  const sendTitle = text(request.input['title'])
+  const summary = send ? `"${sendTitle}"` : toolSummary(request.toolName, request.input)
 
   if (answer !== null || !active || readOnly) {
-    const label = answer !== null ? answeredLabel(answer) : 'Not answered'
+    const label = answer !== null ? answeredLabel(answer, request) : 'Not answered'
     const tone = answer === null ? 'muted' : answer.kind === 'deny' ? 'denied' : 'allowed'
     return (
       <div className={`permission resolved ${tone}`}>
@@ -46,9 +58,15 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
   return (
     <div className="permission pending" role="group" aria-label={`Permission for ${request.toolName}`}>
       <div className="permission-title">
-        Claude wants to use <strong>{request.toolName}</strong>
+        {send ? (
+          `Claude wants to send a message to "${sendTitle}"`
+        ) : (
+          <>
+            Claude wants to use <strong>{request.toolName}</strong>
+          </>
+        )}
       </div>
-      {summary && <pre className="permission-command">{summary}</pre>}
+      {send ? <pre className="permission-command">{text(request.input['message'])}</pre> : summary && <pre className="permission-command">{summary}</pre>}
       {request.decisionReason && <div className="permission-note">{request.decisionReason}</div>}
       {request.blockedPath && <div className="permission-note">Path: {request.blockedPath}</div>}
       <button type="button" className="disclosure small" aria-expanded={details} onClick={() => setDetails(!details)}>
@@ -60,9 +78,14 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         <button type="button" className="btn primary" onClick={() => onAnswer(request.id, { kind: 'allow_once' })}>
           Allow once
         </button>
-        {request.hasSuggestions && (
+        {request.offersSession === true && (
           <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
             Allow for this session
+          </button>
+        )}
+        {typeof request.alwaysOn === 'string' && request.alwaysOn !== '' && (
+          <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_always' })}>
+            Always allow on {request.alwaysOn}
           </button>
         )}
         <span className="permission-deny">

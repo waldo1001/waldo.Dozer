@@ -6,7 +6,7 @@ import { PINNED_COPILOT_RUNTIME_VERSION, PINNED_COPILOT_SDK_VERSION, copilotRunt
 const root = resolve(__dirname, '..')
 
 describe('copilot runtime package (slice 69a, B1)', () => {
-  it('names the package of the Mac arch (decision 1101) and refuses every other platform', () => {
+  it('names the package of the Mac arch (decision 1400) and refuses every other platform', () => {
     expect(copilotRuntimePackage('darwin', 'arm64')).toBe('@github/copilot-sdk-darwin-arm64')
     expect(copilotRuntimePackage('darwin', 'x64')).toBe('@github/copilot-sdk-darwin-x64')
     const unsupported: Array<[string, string]> = [['linux', 'arm64'], ['linux', 'x64'], ['win32', 'x64'], ['darwin', 'ia32']]
@@ -35,7 +35,7 @@ describe('copilot runtime package (slice 69a, B1)', () => {
       optionalDependencies: Record<string, string>
     }
     expect(pkg.dependencies['@github/copilot-sdk']).toBe(PINNED_COPILOT_SDK_VERSION)
-    // Optional, so `npm ci` installs only the package of its own arch (decision 1101); a hard dependency broke npm ci on Intel.
+    // Optional, so `npm ci` installs only the package of its own arch (decision 1400); a hard dependency broke npm ci on Intel.
     for (const arch of ['arm64', 'x64']) {
       expect(pkg.optionalDependencies[`@github/copilot-sdk-darwin-${arch}`]).toBe(PINNED_COPILOT_SDK_VERSION)
       expect(pkg.dependencies[`@github/copilot-sdk-darwin-${arch}`]).toBeUndefined()

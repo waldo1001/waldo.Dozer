@@ -46,6 +46,36 @@ describe('shell init files (T6)', () => {
   })
 })
 
+describe('the status OSC (slice 94a, B2)', () => {
+  const files = shellInitFiles()
+
+  it('.zshrc and .zlogin put _claunes_status first in precmd_functions', () => {
+    const line = 'precmd_functions=(_claunes_status ${precmd_functions:#_claunes_status})'
+    expect(files['zsh/.zshrc']).toContain(line)
+    expect(files['zsh/.zlogin']).toContain(line)
+    // zlogin: after its re-append of the other hooks.
+    expect(files['zsh/.zlogin']!.indexOf(line)).toBeGreaterThan(files['zsh/.zlogin']!.indexOf('precmd_functions+=(_claunes_enforce _claunes_prompt)'))
+    expect(files['zsh/.zshrc']!.indexOf(line)).toBeGreaterThan(files['zsh/.zshrc']!.indexOf('precmd_functions+=(_claunes_enforce _claunes_prompt)'))
+  })
+
+  it('bashrc runs _claunes_status first in PROMPT_COMMAND', () => {
+    const line = files['bash/bashrc']!.split('\n').find((l) => l.startsWith('PROMPT_COMMAND='))
+    expect(line).toBeDefined()
+    expect(line!.startsWith('PROMPT_COMMAND="_claunes_status;')).toBe(true)
+    expect(line).toContain('_claunes_enforce;_claunes_prompt')
+  })
+
+  it('both shells keep the prompt marker byte-identical and print the status OSC before it', () => {
+    for (const rel of ['zsh/.zshrc', 'bash/bashrc']) {
+      const content = files[rel]!
+      expect(content).toContain('_claunes_status() { _claunes_rc=$?; return $_claunes_rc; }')
+      expect(content).toContain("printf '\\033]6973;claunes-status;%s\\007' \"${_claunes_rc:-0}\"")
+      expect(content).toContain("printf '\\033]6973;claunes-prompt\\007'")
+      expect(content.indexOf('claunes-status;%s')).toBeLessThan(content.indexOf('claunes-prompt'))
+    }
+  })
+})
+
 describe('test copies write no shell history (round 1)', () => {
   const files = shellInitFiles()
 
