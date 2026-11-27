@@ -908,3 +908,19 @@ Checked 2026-11-26 on Gunter's Windows x64 PC (no Visual Studio) and with `npm v
 - npm 11.6.2 on the Mac rewrites unrelated lockfile entries (drops `libc` and `peer` markers) when it regenerates `package-lock.json`; slice 113 therefore edited the lockfile by hand for the two optional packages only (root `optionalDependencies`, `"optional": true`). `npm ci --dry-run` accepts it.
 - The coder's Mac for slice 113 is an Intel Mac (x86_64): `node_modules` there holds the `darwin-x64` platform packages, so tests that read the arm64 packages (`codexBinary` installed-version check) and `cliRunnerStart` fail on a clean main too.
 - B9 (2026-11-27, local run, not the `windows-2025` CI job: the Actions budget was exhausted): on Gunter's Windows x64 PC (no Visual Studio) the install, `npm run typecheck`, `npm run build` and `npm test` all pass with every test file included. `tests/windows-known-failures.txt` is therefore empty (header only): 0 known failures.
+
+## Windows folder rights (slice 114)
+
+Probed 2026-11-26 on Gunter's Windows PC (spec session); the coder's Mac only runs the injected-fake tests.
+
+| Fact | Command | Consequence |
+|---|---|---|
+| Node ignores POSIX modes on Windows: `statSync(...).mode & 0o777` is `666` for `electron.exe`, `package.json`, `scripts/smoke.sh` | `node -e "...statSync(f).mode..."` | `0600`/`0700` protect nothing there; the private root (decision 1317) does. |
+| Default ACL of the user profile and `%TEMP%`: SYSTEM, Administrators, the user, Full control, inherited | `icacls %USERPROFILE%`, `icacls %TEMP%` | Default homes are private already. |
+| Default ACL of `C:\`: `Authenticated Users:(OI)(CI)(IO)(M)`, `BUILTIN\Users:(OI)(CI)(RX)` | `icacls C:\` | A home such as `C:\claunes` would be readable and changeable by every user. |
+| `icacls <dir> /inheritance:r /grant:r *<userSid>:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` exits 0, leaves exactly those three entries; a file created later shows them as `(I)(F)` | scratch folder probe | The private root works and is inherited. |
+| One such icacls call takes about 135 ms | `Measure-Command` | Two calls per start cost about 0.3 s, Windows only. |
+| icacls exits 2 on a missing folder with a localised message | `icacls C:\does-not-exist-claunes /inheritance:r` | Only exit codes are trusted; built-in accounts are given by SID. |
+| `C:\Windows\System32\whoami.exe /user /fo csv /nh` prints `"pc\user","S-1-5-21-...-1001"` | on Gunter's PC | The SID is the second CSV field. |
+| In Git Bash `whoami` on the PATH is Git's own, without `/user` | `where whoami` | Both tools are called by absolute path under `%SystemRoot%\System32`. |
+| `dialog.showErrorBox` may be called before `ready` | `node_modules/electron/electron.d.ts:8224-8229` | The refusal dialog works before the window exists. |

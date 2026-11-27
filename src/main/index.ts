@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import { closeDb, getDb } from './db'
 import { registerAllIpc } from './ipc'
 import { appSettings } from './appSettings/instance'
@@ -40,6 +40,7 @@ import { sweepRunFiles } from './setups/runFiles'
 import type { Account } from '../shared/contracts'
 import { isTestCopy, windowTitle } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
+import { defaultPrivateHomeDeps, ensurePrivateFolders } from './platform/privateHome'
 
 // Slice 40: a test copy or an agent session without a safe CLAUNES_HOME must not run on the real data. This is the first statement
 // of the module body: neither the single-instance lock nor main() runs when it refuses.
@@ -257,7 +258,17 @@ if (refusal !== null) {
   process.stderr.write(`Refused: a test copy or agent session needs a scratch CLAUNES_HOME (${refusal}). Nothing was started.\n`)
   app.exit(78)
 } else if (primary) {
-  main()
+  // Slice 114a (decisions 1317-1327): on Windows the two data folders are made private first; no-op elsewhere.
+  const notPrivate = ensurePrivateFolders([paths.home(process.env), app.getPath('userData')], defaultPrivateHomeDeps())
+  if (notPrivate === null) {
+    main()
+  } else {
+    log('error', 'app', 'a data folder is not private', { folder: notPrivate.folder, reason: notPrivate.reason })
+    const text = `Claunes Agents could not make ${notPrivate.folder} private: ${notPrivate.reason}. Nothing was started.`
+    dialog.showErrorBox('Claunes Agents could not start', text)
+    process.stderr.write(`${text}\n`)
+    app.exit(78)
+  }
 } else {
   log('info', 'app', 'another copy runs on this data dir; quitting')
   app.quit()
