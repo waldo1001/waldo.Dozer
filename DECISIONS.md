@@ -1828,3 +1828,28 @@ Spec `docs/slices/112-built-in-browser.md`. Probe facts: `docs/SDK-FACTS.md`, "B
 | 1378 | How the model learns the size (slice 120, P10) | In every result: instructions, the Size line of read_page, the screenshot text, the click error. | Only in the screenshot text. | waldo, 2026-11-26 |
 | 1379 | Pointer timing (slice 120, P11) | Glide 300 ms, then click; no wait for a parked page. | Click at once. | waldo, 2026-11-26 |
 | 1380 | Parts (slice 120, P12) | Two: 120a scaling and the screenshot, 120b the pointer; the probe may show one visible window for at most 10 s. | One part. | waldo, 2026-11-26 |
+
+## Messages between sessions (slice 121; waldo, 2026-11-27)
+
+Spec `docs/slices/121-messages-between-sessions.md`.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 1381 | Who may send to whom (slice 121, P1; revises 369, 582) | Any project session to any project session, with `send_to_session`; `list_sessions` lets agents find the open sessions. | waldo: "eender welke sessie naar eender welke sessie", and a tool to find active sessions. | waldo, 2026-11-27 |
+| 1382 | Receiver is working (slice 121, P2) | At once, like typing: the message joins the running turn. | Same as waldo's own message there. | waldo, 2026-11-27 |
+| 1383 | Receiver waits on the user (slice 121, P3) | The message waits; the tool tells the sender what the receiver waits on. No session answers another's question or permission. | waldo stays the only one who answers. | waldo, 2026-11-27 |
+| 1384 | Approval of a send (slice 121, P4) | A card like the start card (Allow once, Allow for this session, Deny); the account switch and the session grant skip it and leave a resolved line. | Blocks a prompt injection from steering sessions. | waldo, 2026-11-27 |
+| 1385 | Accounts, reading, loop brake (slice 121, P5; extends 368, 589) | All accounts; a message to another account always shows the card. An allowed send gives the sender a read grant on the receiver; finding gives none. After 5 card-less messages to one receiver the card returns; the count restarts when waldo types in either session or allows a card. | The click is the explicit act of 34 and 90; a loop is seen after 5. | waldo, 2026-11-27 |
+| 1386 | Reach of Allow for this session (slice 121, P6) | One sender and one receiver, until Claunes quits; separate from the start grant. | One click does not open every session. | waldo, 2026-11-27 |
+| 1387 | Which sessions get the tools (slice 121, P7) | Project sessions of all three providers, nested ones included; not plain chats, not scheduled runs. | Nobody answers a card in a scheduled run. | waldo, 2026-11-27 |
+| 1388 | Receiver not running (slice 121, P8) | Done refuses; stopped and failed take the message like typing; a continued session forwards to its newest continuation. | A session waldo closed stays closed. | waldo, 2026-11-27 |
+| 1389 | Receivers and the list (slice 121, P9) | Receivers are project sessions only. The list shows the open sessions of every account, without chats. | Senders and receivers are the same kind. | waldo, 2026-11-27 |
+| 1390 | Queued message never delivered (slice 121, P10) | Memory only; receiver Done: the sender gets an info line; a quit loses it. | As pending notices (599); no surprise turn after a restart. | waldo, 2026-11-27 |
+| 1391 | List order and size (slice 121, P11) | Newest activity first, at most 50, then "N more not shown". | Bounded tool result. | waldo, 2026-11-27 |
+| 1392 | Message text (slice 121, P12) | Masked with `redact()` always; 1 to 20,000 characters. | Tokens must not cross subscriptions (370). | waldo, 2026-11-27 |
+| 1393 | Marking (slice 121, P13; extends 600) | Three words: From parent session, From nested session, From session. | The relation shows at a glance. | waldo, 2026-11-27 |
+| 1394 | The account switch (slice 121, P14; revises 1163, 1169) | One switch, renamed "Start and message sessions without asking"; accounts that have it on cover messages from the update on. | One setting per subscription. | waldo, 2026-11-27 |
+| 1395 | Stop on a waiting receiver (slice 121, P15) | The queued message is dropped; the sender gets the info line. A failed receiver the same. | Stop means stop. | waldo, 2026-11-27 |
+| 1396 | End notice (slice 121, P16; extends 584) | Always: the end of the turn a message started or joined tells the sender and wakes an idle sender. | The sender can follow the answer. | waldo, 2026-11-27 |
+| 1397 | Parts (slice 121, P17) | Three in order: 121a main and Claude, 121b Codex and Copilot senders, 121c renderer. | manager.ts is touched by each main part. | waldo, 2026-11-27 |
+| 1398 | Wording (slice 121, P18) | The strings of B3 to B9 and B13 of the spec as drafted. | Chosen by waldo. | waldo, 2026-11-27 |
