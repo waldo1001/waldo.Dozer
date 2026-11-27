@@ -88,7 +88,7 @@ function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 
     files: [],
     description: null,
     params: null,
-    prompt: paramsText(request.input['message']),
+    prompt: asText(request.input['message']) || null, // the whole message: main caps it at 20,000, and this card has no Details panel (121c review)
     reason: request.decisionReason,
     buttons
   }

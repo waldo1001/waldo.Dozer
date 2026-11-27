@@ -67,6 +67,11 @@ describe('codexCardView of CodexSendToSession (T32)', () => {
     expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'allow_session' }, { kind: 'deny' }])
   })
 
+  it('T32: a 5,000 character message comes back in full (no cut, the card has no Details panel)', () => {
+    const long = 'x'.repeat(4999) + 'END'
+    expect(codexCardView(request('CodexSendToSession', { input: { link: LINK, title: 'T', message: long } })).prompt).toBe(long)
+  })
+
   it('T32: two buttons without offersSession, and when it is false', () => {
     for (const r of [request('CodexSendToSession'), request('CodexSendToSession', { offersSession: false })]) {
       expect(labels(codexCardView(r).buttons)).toEqual(['Allow once', 'Deny'])
@@ -86,6 +91,11 @@ describe('copilotCardView of CopilotSendToSession (T33)', () => {
     expect(view.reason).toBe(REASON)
     expect(labels(view.buttons)).toEqual(['Allow once', 'Allow for this session', 'Deny'])
     expect(view.buttons.map((b) => b.answer)).toEqual<PermissionAnswer[]>([{ kind: 'allow_once' }, { kind: 'allow_session' }, { kind: 'deny' }])
+  })
+
+  it('T33: a 5,000 character message comes back in full (no cut, the card has no Details panel)', () => {
+    const long = 'x'.repeat(4999) + 'END'
+    expect(copilotCardView(request('CopilotSendToSession', { input: { link: LINK, title: 'T', message: long } })).prompt).toBe(long)
   })
 
   it('T33: two buttons without offersSession, and when it is false', () => {
