@@ -17,6 +17,8 @@ import type { verifyRelease } from '../src/main/updates/verify'
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
+// Staging a download copies the bundle with macOS `ditto` (src/main/updates/service.ts); the Windows updater is slice 118.
+const needsDitto = it.skipIf(process.platform === 'win32')
 
 interface Timer {
   fn: () => void
@@ -200,7 +202,7 @@ describe('check outcomes', () => {
 })
 
 describe('download, verify, stage', () => {
-  it('a newer tag with verify ok goes checking, downloading, ready; the stage exists and the download folder is gone', async () => {
+  needsDitto('a newer tag with verify ok goes checking, downloading, ready; the stage exists and the download folder is gone', async () => {
     const r = rig()
     r.service.start()
     await r.service.check(true)
@@ -216,7 +218,7 @@ describe('download, verify, stage', () => {
     expect(existsSync(join(stage(r, '0.7.3'), 'Contents', 'Info.plist'))).toBe(true)
   })
 
-  it('another staged version goes to the Trash when a newer one becomes ready', async () => {
+  needsDitto('another staged version goes to the Trash when a newer one becomes ready', async () => {
     const r = rig({ tag: 'v0.7.3' })
     mkdirSync(join(r.home, 'updates', '0.7.2'), { recursive: true })
     r.service.start()
@@ -225,7 +227,7 @@ describe('download, verify, stage', () => {
     expect(readdirSync(join(r.home, 'updates')).filter((n) => /^\d/.test(n))).toEqual(['0.7.3'])
   })
 
-  it('a newer one replaces a ready one; an equal or older one changes nothing', async () => {
+  needsDitto('a newer one replaces a ready one; an equal or older one changes nothing', async () => {
     const r = rig({ tag: 'v0.7.3' })
     r.service.start()
     await r.service.check(true)
@@ -239,7 +241,7 @@ describe('download, verify, stage', () => {
     expect(r.trashed).toContain(join(r.home, 'updates', '0.7.3'))
   })
 
-  it('a failed check while ready keeps ready', async () => {
+  needsDitto('a failed check while ready keeps ready', async () => {
     const r = rig()
     r.service.start()
     await r.service.check(true)
@@ -269,7 +271,7 @@ describe('download, verify, stage', () => {
     expect(existsSync(join(r.home, 'updates', '0.7.3'))).toBe(false)
   })
 
-  it('the next automatic check makes no download call, also after a restart; check(true) downloads again and clears skipped', async () => {
+  needsDitto('the next automatic check makes no download call, also after a restart; check(true) downloads again and clears skipped', async () => {
     const r = rig()
     r.verify.result = { ok: false, check: 'team' }
     r.service.start()
@@ -292,7 +294,7 @@ describe('download, verify, stage', () => {
     expect(existsSync(join(r.home, 'updates', 'state.json')) ? JSON.parse(readFileSync(join(r.home, 'updates', 'state.json'), 'utf8')) : {}).not.toHaveProperty('skipped')
   })
 
-  it('a newer version than the skipped one is downloaded by an automatic check', async () => {
+  needsDitto('a newer version than the skipped one is downloaded by an automatic check', async () => {
     const r = rig()
     r.verify.result = { ok: false, check: 'SHA-256' }
     r.service.start()
@@ -321,7 +323,7 @@ describe('restart and quit', () => {
     expect(() => r.service.requestRestart()).toThrow('No update is ready.')
   })
 
-  it('in ready it sets reopen; clearReopen() then onWillQuit(pid) spawns with reopen 0', async () => {
+  needsDitto('in ready it sets reopen; clearReopen() then onWillQuit(pid) spawns with reopen 0', async () => {
     const r = rig()
     r.service.start()
     await r.service.check(true)
@@ -336,7 +338,7 @@ describe('restart and quit', () => {
     expect(spawnHelper.mock.calls[0]![0]).toMatchObject({ reopen: false })
   })
 
-  it('the helper gets a small environment: no token, the seams as set', async () => {
+  needsDitto('the helper gets a small environment: no token, the seams as set', async () => {
     const r = rig()
     r.deps.seams.team = 'not set'
     r.deps.seams.skipGatekeeper = true

@@ -62,12 +62,17 @@ describe('files.open and files.reveal', () => {
     await s.open('s1', join(project, 'note.txt'))
     expect(calls).toEqual([`open:${join(project, 'note.txt')}`])
   })
-  it('a .command file and an executable are openable: false, open throws, nothing recorded', async () => {
+  it('a .command file is openable: false, open throws, nothing recorded', async () => {
     const s = svc()
     expect(await s.read('s1', join(project, 'run.command'))).toMatchObject({ openable: false })
     expect((await s.read('s1', join(project, 'run.command'))).openRefusedReason).toBeTruthy()
-    expect(await s.read('s1', join(project, 'tool.bin'))).toMatchObject({ openable: false })
     await expect(s.open('s1', join(project, 'run.command'))).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+  // The execute bit does not exist on Windows (Node reports 0o666); the Windows Open guard is slice 115
+  it.skipIf(process.platform === 'win32')('an executable is openable: false, open throws, nothing recorded', async () => {
+    const s = svc()
+    expect(await s.read('s1', join(project, 'tool.bin'))).toMatchObject({ openable: false })
     await expect(s.open('s1', join(project, 'tool.bin'))).rejects.toThrow()
     expect(calls).toEqual([])
   })

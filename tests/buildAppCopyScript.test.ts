@@ -23,7 +23,8 @@ function run(args: string[], env: Record<string, string> = {}) {
   return spawnSync('zsh', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...env } })
 }
 
-describe('scripts/build-app-copy.sh', () => {
+// These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
+describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () => {
   it('prune keeps the newest 3 builds and lists only older stamped folders under the builds dir (dry run)', () => {
     const builds = join(scratch(), 'builds')
     for (const stamp of ['20261101-090000', '20261102-090000', '20261103-090000', '20261104-090000', '20261105-090000']) mkdirSync(join(builds, stamp, 'mac-arm64'), { recursive: true })

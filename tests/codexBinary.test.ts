@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PINNED_CODEX_VERSION, codexBinaryPackage, resolveCodexBinary } from '../src/main/codex/binary'
 
@@ -28,8 +28,9 @@ describe('resolveCodexBinary', () => {
       return '/A.app/Contents/Resources/app.asar/node_modules/@openai/codex-darwin-arm64/package.json'
     }, 'darwin', 'arm64')
     expect(asked).toEqual(['@openai/codex-darwin-arm64/package.json'])
+    // join: the resolver builds the path with the platform's separator.
     expect(path).toBe(
-      '/A.app/Contents/Resources/app.asar.unpacked/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex'
+      join('/A.app/Contents/Resources/app.asar.unpacked', 'node_modules', '@openai', 'codex-darwin-arm64', 'vendor', 'aarch64-apple-darwin', 'bin', 'codex')
     )
   })
 })
@@ -40,7 +41,8 @@ describe('the pinned package', () => {
     expect(pkg.optionalDependencies['@openai/codex-darwin-arm64']).toBe(`npm:@openai/codex@${PINNED_CODEX_VERSION}-darwin-arm64`)
   })
 
-  it('matches the version recorded in the installed package', () => {
+  // The darwin-only optional package is not installed on Windows or Linux.
+  it.skipIf(process.platform !== 'darwin')('matches the version recorded in the installed package', () => {
     const file = resolve(root, 'node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-package.json')
     expect(existsSync(file)).toBe(true)
     expect(PINNED_CODEX_VERSION).toBe(JSON.parse(readFileSync(file, 'utf8')).version)

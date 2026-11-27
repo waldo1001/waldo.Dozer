@@ -59,7 +59,8 @@ function smoke(env: Record<string, string>) {
   })
 }
 
-describe('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
+// These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
+describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
   it('T12 a pid with another --user-data-dir is not stopped, and its command line is not printed', () => {
     const root = scratch()
     const home = join(root, 'home')

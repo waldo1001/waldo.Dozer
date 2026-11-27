@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PINNED_COPILOT_RUNTIME_VERSION, PINNED_COPILOT_SDK_VERSION, copilotRuntimePackage, resolveCopilotRuntime } from '../src/main/copilot/runtime'
 
@@ -23,8 +23,9 @@ describe('copilot runtime package (slice 69a, B1)', () => {
       return '/A.app/Contents/Resources/app.asar/node_modules/@github/copilot-sdk-darwin-arm64/package.json'
     }, 'darwin', 'arm64')
     expect(asked).toEqual(['@github/copilot-sdk-darwin-arm64/package.json'])
+    // join: the resolver builds the path with the platform's separator.
     expect(path).toBe(
-      '/A.app/Contents/Resources/app.asar.unpacked/node_modules/@github/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/copilot-runtime'
+      join('/A.app/Contents/Resources/app.asar.unpacked', 'node_modules', '@github', 'copilot-sdk-darwin-arm64', 'prebuilds', 'darwin-arm64', 'copilot-runtime')
     )
   })
 

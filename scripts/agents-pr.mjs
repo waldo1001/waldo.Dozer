@@ -57,11 +57,13 @@ const PROVIDERS = {
 class GhFailure extends Error {}
 
 const ghBinary = () => process.env.AGENTS_BUMP_GH || 'gh'
+// A test stand-in written in JavaScript runs through node: Windows cannot execute a .mjs file directly (EFTYPE). Any other binary is called as before.
+const viaNode = (bin, args) => (/\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args])
 
 /** One gh call; a failure passes gh's stderr on and ends the script with exit 1 (through GhFailure). */
 function gh(args) {
   try {
-    return execFileSync(ghBinary(), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    return execFileSync(...viaNode(ghBinary(), args), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     throw new GhFailure(String(error.stderr || error.message))
   }

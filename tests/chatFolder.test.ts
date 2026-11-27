@@ -18,7 +18,7 @@ describe('chatFolder (B1)', () => {
     expect(paths.chatCwd(env)).toBe(join(link, 'chat-cwd'))
     expect(folder).toBe(join(real, 'chat-cwd'))
     expect(statSync(folder).isDirectory()).toBe(true)
-    expect(statSync(folder).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') expect(statSync(folder).mode & 0o777).toBe(0o700) // Unix file modes do not exist on Windows
   })
 
   it('answers the same folder again, and a different one for another home', () => {

@@ -64,7 +64,8 @@ async function ready(service: TerminalService): Promise<void> {
   throw new Error('the shell never printed its prompt marker')
 }
 
-describe('the account survives the user rc files (T7, T8)', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('the account survives the user rc files (T7, T8)', () => {
   it('zsh: .zshrc exports are undone, CLAUDE_CONFIG_DIR is the account dir, a manual export is undone at the next prompt', async () => {
     const { service, configDir, home, initDir } = start('/bin/zsh', {
       '.zshrc': 'export ANTHROPIC_API_KEY=leak-1234\nexport CLAUDE_CONFIG_DIR=/tmp/other\nexport CLAUDE_CODE_SOMETHING=leak-cc\nexport CLAUDECODE=leak-cc2\n'
@@ -111,7 +112,8 @@ describe('the account survives the user rc files (T7, T8)', () => {
   }, 60_000)
 })
 
-describe('a test copy writes no shell history (round 1)', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('a test copy writes no shell history (round 1)', () => {
   it('zsh with CLAUNES_TEST_COPY=1: nothing is written to HOME; without it the history file is written (unchanged behaviour)', async () => {
     const quiet = start('/bin/zsh', { '.zshrc': 'HISTFILE=$HOME/.zsh_history\nSAVEHIST=1000\n' }, { CLAUNES_TEST_COPY: '1' })
     try {
@@ -157,7 +159,8 @@ describe('a test copy writes no shell history (round 1)', () => {
 const STATUS_OSC = /\x1b\]6973;claunes-status;(\d+)\x07/g
 const statuses = (buffer: string): number[] => [...buffer.matchAll(STATUS_OSC)].map((m) => Number(m[1]))
 
-describe('the status OSC carries the exit code (slice 94a, P-1 and P-2)', () => {
+// Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
+describe.skipIf(process.platform === 'win32')('the status OSC carries the exit code (slice 94a, P-1 and P-2)', () => {
   const hookRc: Record<'/bin/zsh' | '/bin/bash', Record<string, string>> = {
     // A user hook that runs `true` before ours: it must not hide the status of the command (`_claunes_status` runs first).
     // The hook prints the $? it sees: the user's own hooks (starship, liquidprompt) must still see the status of the command.

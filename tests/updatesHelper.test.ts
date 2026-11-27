@@ -62,7 +62,8 @@ const plist = (app: string) => spawnSync('plutil', ['-extract', 'CFBundleShortVe
 const result = (s: Setup) => JSON.parse(readFileSync(join(s.home, 'updates', 'last-result.json'), 'utf8')) as { version: string; outcome: string; step: string; at: string }
 const log = (s: Setup) => readFileSync(join(s.home, 'logs', 'update-helper.log'), 'utf8')
 
-describe('HELPER_SCRIPT', () => {
+// The helper is a zsh script driving osascript, plutil and ditto (macOS only); the Windows updater is slice 118.
+describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
   it('waits up to 120 s and starts with a zsh shebang', () => {
     expect(HELPER_WAIT_S).toBe(120)
     expect(HELPER_SCRIPT.startsWith('#!/bin/zsh\n')).toBe(true)

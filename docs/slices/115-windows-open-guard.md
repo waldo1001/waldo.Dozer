@@ -23,8 +23,8 @@ list's other columns.
 | Fact | Where (file:line, command) | Consequence for this slice |
 |---|---|---|
 | Node reports mode `666` on Windows for every file, `electron.exe` included | `node -e "...statSync(f).mode & 0o777..."` on Gunter's PC, 2026-11-26 | The execute-bit check of `isOpenable` never fires on Windows; only the type list protects there. |
-| Decision 135's list (21 types) and the check | `src/main/files/boundary.ts:92-102` | B1 adds types and the name trim; the reasons keep their wording. |
-| The extension is `name.slice(lastIndexOf('.')).toLowerCase()` | `src/main/files/boundary.ts:98-99` | `setup.exe.` gives `.` and `setup.exe ` gives `.exe `, and both open today. |
+| Decision 135's list (21 types) and the check | `src/main/files/boundary.ts:121-130` | B1 adds types and the name trim; the reasons keep their wording. |
+| The extension is `name.slice(lastIndexOf('.')).toLowerCase()` | `src/main/files/boundary.ts:126-127` | `setup.exe.` gives `.` and `setup.exe ` gives `.exe `, and both open today. |
 | `isOpenable` is used by `files.open` (before `shell.openPath`) and the file list | `src/main/files/service.ts:259,339-349` | No caller changes. |
 | The existing tests of `isOpenable` | `tests/filesOpen.test.ts:42-56` | This slice adds a new test file and leaves that one alone. |
 
@@ -85,3 +85,5 @@ returned LAND, then the coder lands and sets the row to `done`.
 - [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.
 - [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
+
+> Note (slice 113 review round 1, decision 1399): slice 113 already made `boundary.ts` Windows-aware (`slashed`, `isInside`, `selfAndAncestors` and `BoundaryContext.platform`, tested in `tests/windowsGuards.test.ts`). This slice adds the blocked file types and keeps those rules; the line numbers above were refreshed after that edit.

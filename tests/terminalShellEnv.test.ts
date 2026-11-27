@@ -39,13 +39,17 @@ describe('buildShellEnv (T1)', () => {
 
 describe('buildShellEnv refuses ~/.claude (T2)', () => {
   const oldHome = process.env['HOME']
+  const oldProfile = process.env['USERPROFILE'] // os.homedir() reads USERPROFILE on Windows
   afterEach(() => {
     process.env['HOME'] = oldHome
+    if (oldProfile === undefined) delete process.env['USERPROFILE']
+    else process.env['USERPROFILE'] = oldProfile
   })
 
   it('refuses it, a folder inside it and a symlink to it, with the manager message', () => {
     const home = mkdtempSync(join(tmpdir(), 'claunes-home-'))
     process.env['HOME'] = home
+    process.env['USERPROFILE'] = home
     const source = paths.defaultClaudeDir()
     expect(source).toBe(join(home, '.claude'))
     mkdirSync(join(source, 'sub'), { recursive: true })
@@ -59,7 +63,8 @@ describe('buildShellEnv refuses ~/.claude (T2)', () => {
 })
 
 describe('pickShell and shellArgs (T3, T4)', () => {
-  it('takes the user shell when it is an executable zsh or bash, else /bin/zsh', () => {
+  // zsh and bash by absolute path are POSIX; Windows starts PowerShell instead (slice 116).
+  it.skipIf(process.platform === 'win32')('takes the user shell when it is an executable zsh or bash, else /bin/zsh', () => {
     expect(pickShell('/bin/zsh')).toEqual({ path: '/bin/zsh', name: 'zsh' })
     expect(pickShell('/bin/bash')).toEqual({ path: '/bin/bash', name: 'bash' })
     for (const other of ['/opt/homebrew/bin/fish', undefined, 'zsh', '/bin/sh']) {

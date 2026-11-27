@@ -48,7 +48,8 @@ const child = spawn('sleep', ['30'], { stdio: 'ignore' })
 process.stdout.write(JSON.stringify({ sleepPid: child.pid }) + '\\n')
 `
 
-describe('the app-server and the commands it started end together', () => {
+// Skipped on Windows: POSIX process groups (kill(-pid)) and sleep do not exist on Windows.
+describe.skipIf(process.platform === 'win32')('the app-server and the commands it started end together', () => {
   it('a server that exits when its stdin closes leaves no command behind', async () => {
     const { server, lines } = startFake(`${STARTS_SLEEP}
 process.stdin.on('data', () => {})

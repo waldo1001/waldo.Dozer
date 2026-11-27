@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,8 +11,20 @@ const FAKE_NPM = resolve(root, 'tests/fakes/fakeNpm.mjs')
 const USAGE = 'usage: node scripts/bump-agents.mjs check [--json] [--root <dir>] | bump <claude|codex|copilot> [--json] [--root <dir>]'
 
 const dirs: string[] = []
+// git writes read-only object files; Electron's Node cannot remove those on Windows (EPERM), so make them writable first.
+function writable(dir: string): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const f = join(dir, e.name)
+    if (e.isDirectory()) writable(f)
+    else chmodSync(f, 0o666)
+  }
+}
+function removeTree(dir: string): void {
+  if (process.platform === 'win32' && existsSync(dir)) writable(dir)
+  rmSync(dir, { recursive: true, force: true })
+}
 afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  for (const d of dirs.splice(0)) removeTree(d)
 })
 
 // Slice 113 (B3, B6): the two darwin-only packages live in optionalDependencies.
@@ -348,7 +360,7 @@ describe('bump-agents bump (86a, B1.6)', () => {
 
   it('refuses a root that is not a git work tree', () => {
     const s = scratch()
-    rmSync(join(s.dir, '.git'), { recursive: true, force: true })
+    removeTree(join(s.dir, '.git'))
     const r = run(s, ['bump', 'claude'])
     expect(r.code).toBe(1)
     expect(r.err).toContain(`refusing: ${s.dir} is not a git work tree`)

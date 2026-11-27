@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { COPILOT_GH_STUB, COPILOT_TERMINAL_CLAUDE_DIR } from '../src/main/copilot/env'
 import { paths } from '../src/main/platform/paths'
@@ -38,8 +38,8 @@ describe('buildShellEnv for a Copilot account', () => {
     const bin = paths.copilotBin({ CLAUNES_HOME: home })
     expect(env['COPILOT_HOME']).toBe(configDir)
     expect(env['COPILOT_CACHE_HOME']).toBe(paths.copilotCacheHome({ CLAUNES_HOME: home }))
-    expect(env['PATH']!.split(':')[0]).toBe(bin)
-    expect(env['PATH']).toBe(`${bin}:/usr/bin:/bin`)
+    expect(env['PATH']!.split(delimiter)[0]).toBe(bin)
+    expect(env['PATH']).toBe(`${bin}${delimiter}/usr/bin:/bin`)
     expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-copilot-terminal')
     expect(COPILOT_TERMINAL_CLAUDE_DIR).toBe('/dev/null/claunes-copilot-terminal')
     expect(env['CLAUNES_COPILOT_NO_CLAUDE_DIR']).toBe(COPILOT_TERMINAL_CLAUDE_DIR)
@@ -61,7 +61,9 @@ describe('buildShellEnv for a Copilot account', () => {
 
   it('refuses a Copilot folder that is a real login home, and ~/.claude', () => {
     const oldHome = process.env['HOME']
+    const oldProfile = process.env['USERPROFILE'] // os.homedir() reads USERPROFILE on Windows
     process.env['HOME'] = home
+    process.env['USERPROFILE'] = home
     try {
       mkdirSync(join(home, '.copilot'), { recursive: true })
       expect(() => buildShellEnv({ base: baseEnv(), configDir: join(home, '.copilot'), initDir: INIT(), shellName: 'zsh', provider: 'copilot' })).toThrow('is not a Claunes Copilot folder')
@@ -69,6 +71,8 @@ describe('buildShellEnv for a Copilot account', () => {
       expect(() => buildShellEnv({ base: baseEnv(), configDir: join(home, '.claude'), initDir: INIT(), shellName: 'zsh', provider: 'copilot' })).toThrow()
     } finally {
       process.env['HOME'] = oldHome
+      if (oldProfile === undefined) delete process.env['USERPROFILE']
+      else process.env['USERPROFILE'] = oldProfile
     }
   })
 

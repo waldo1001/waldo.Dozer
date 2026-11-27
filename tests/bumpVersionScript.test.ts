@@ -43,7 +43,8 @@ function repo(): string {
 
 const read = (d: string, f: string): string => readFileSync(join(d, f), 'utf8')
 
-describe('scripts/bump-version.sh', () => {
+// These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
+describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
   it.each(['1.2', 'v1.2.4', '1.2.x', '01.2.3 ', ''])('rejects the bad version %j with exit 2 and changes nothing', (bad) => {
     const d = repo()
     const r = run([bad, '--root', d])

@@ -29,6 +29,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 const assistant = (text: string): ChatEvent => ({ type: 'assistant_message', messageId: 'm', blocks: [{ type: 'text', text }], model: 'm', at: '2026-11-06T00:00:00.000Z' })
 
+/** A chat mention of a path. Windows: the grant arrives as a Read tool_use. The main process parses a `C:\...` code span since slice 113 (505ad69), so this branch could use the code span too; it was not re-checked on Windows, so it stays. */
+const mention = (before: string, path: string): ChatEvent =>
+  process.platform === 'win32'
+    ? { type: 'assistant_message', messageId: 'm', blocks: [{ type: 'tool_use', id: 't' + Math.random(), name: 'Read', input: { file_path: path } }], model: 'm', at: '2026-11-06T00:00:00.000Z' }
+    : assistant(`${before} \`${path}\``)
+
 function service(events: ChatEvent[]) {
   const loadEvents = vi.fn(async () => events)
   const svc = createFilesService({
@@ -46,7 +52,7 @@ function service(events: ChatEvent[]) {
 
 describe('grants from the loaded log (P23)', () => {
   it('a path the chat mentioned reads, another outside path throws not part of this session', async () => {
-    const { svc, loadEvents } = service([assistant(`I changed \`${outsideA}\``)])
+    const { svc, loadEvents } = service([mention('I changed', outsideA)])
     const preview = await svc.read('s1', outsideA)
     expect(preview).toMatchObject({ kind: 'text', outsideProject: true, path: outsideA })
     await expect(svc.read('s1', outsideB)).rejects.toThrow(/not part of this session/i)
@@ -64,9 +70,9 @@ describe('grants from the loaded log (P23)', () => {
     expect(loadEvents).not.toHaveBeenCalled()
   })
   it('a granted refused location stays refused', async () => {
-    const { svc } = service([assistant(`token at \`${vault}\``)])
+    const { svc } = service([mention('token at', vault)])
     const refused = createFilesService({
-      manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [assistant(`token at \`${vault}\``)] },
+      manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [mention('token at', vault)] },
       accounts: () => [{ configDir: join(root, 'vault') }],
       home: join(root, 'home'),
       claunesHome: join(root, 'ch'),
@@ -79,7 +85,7 @@ describe('grants from the loaded log (P23)', () => {
     expect(await svc.read('s1', vault)).toMatchObject({ kind: 'text' }) // not refused without the account dir: control
   })
   it('a new mention is granted even when the log keeps its length (F7: deltas are replaced by the final message)', async () => {
-    let events: ChatEvent[] = [assistant(`first \`${outsideA}\``)]
+    let events: ChatEvent[] = [mention('first', outsideA)]
     const svc = createFilesService({
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => events },
       accounts: () => [],
@@ -93,10 +99,10 @@ describe('grants from the loaded log (P23)', () => {
     expect(await svc.read('s1', outsideA)).toMatchObject({ kind: 'text' })
     await expect(svc.read('s1', outsideB)).rejects.toThrow('not part of this session')
     const delta: ChatEvent = { type: 'text_delta', messageId: 'm2', text: 'x' } as ChatEvent
-    events = [assistant(`first \`${outsideA}\``), delta]
+    events = [mention('first', outsideA), delta]
     await expect(svc.read('s1', outsideB)).rejects.toThrow('not part of this session')
     // the delta is replaced by the final message of the same text: the log is as long as before, with one more assistant message
-    events = [assistant(`first \`${outsideA}\``), assistant(`and \`${outsideB}\``)]
+    events = [mention('first', outsideA), mention('and', outsideB)]
     expect(await svc.read('s1', outsideB)).toMatchObject({ kind: 'text' })
   })
   it('the refusal reads "not part of this session", in lower case', async () => {

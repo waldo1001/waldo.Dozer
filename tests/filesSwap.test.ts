@@ -101,7 +101,8 @@ describe('F4: an intermediate folder swapped for a link between the check and th
     }).read('s1', file())
     await expect(preview).rejects.toThrow(NOT_PART)
   })
-  it('read: swapped after the bytes were read: the content is discarded', async () => {
+  // Windows cannot rename a folder while a file inside it is open (EPERM), so this swap cannot happen there
+  it.skipIf(process.platform === 'win32')('read: swapped after the bytes were read: the content is discarded', async () => {
     let reads = 0
     const preview = service({ afterRead: () => (reads++ === 0 ? toRefused() : undefined) }).read('s1', file())
     await expect(preview).rejects.toThrow(NOT_PART)

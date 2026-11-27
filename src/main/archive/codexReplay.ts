@@ -72,7 +72,9 @@ export function archiveCodexHome(archiveRoot: string, accountId: string | null |
  * The place of a picture's saved path in the archive copy: `<archive home>/generated_images/<what follows the last generated_images folder>`.
  * Null when no `generated_images` folder is on the path, nothing follows it, or a part of the rest is empty or a dot (the copy is plain files below that folder).
  */
-export function archiveCopyPath(archiveHome: string, savedPath: string): string | null {
+export function archiveCopyPath(archiveHome: string, rawSavedPath: string): string | null {
+  // A saved path on Windows has backslashes; on POSIX a backslash is a legal file name character, so only normalise there.
+  const savedPath = process.platform === 'win32' ? rawSavedPath.replaceAll('\\', '/') : rawSavedPath
   const marker = '/generated_images/'
   const at = savedPath.lastIndexOf(marker)
   const tail = at >= 0 ? savedPath.slice(at + marker.length) : savedPath.startsWith('generated_images/') ? savedPath.slice('generated_images/'.length) : null

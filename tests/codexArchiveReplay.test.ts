@@ -405,11 +405,11 @@ describe('pictures of an archive view', () => {
 
   it('archiveCopyPath maps a saved path into the archive copy only when it lies below a generated_images folder without dots', () => {
     const home = '/arch/x1/codex'
-    expect(archiveCopyPath(home, '/Users/me/.claunes/accounts/x1/codex/generated_images/t1/a.png')).toBe('/arch/x1/codex/generated_images/t1/a.png')
+    expect(archiveCopyPath(home, '/Users/me/.claunes/accounts/x1/codex/generated_images/t1/a.png')).toBe(join('/arch/x1/codex/generated_images/t1/a.png'))
     expect(archiveCopyPath(home, '/x/generated_images/../a.png')).toBeNull()
     expect(archiveCopyPath(home, '/x/other/a.png')).toBeNull()
     expect(archiveCopyPath(home, '/x/generated_images/')).toBeNull()
-    expect(archiveCopyPath(home, 'generated_images/t1/a.png')).toBe('/arch/x1/codex/generated_images/t1/a.png')
+    expect(archiveCopyPath(home, 'generated_images/t1/a.png')).toBe(join('/arch/x1/codex/generated_images/t1/a.png'))
   })
 })
 

@@ -6,7 +6,7 @@ const ROOT = join(__dirname, '..', 'src', 'renderer', 'src')
 const cssFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? cssFiles(join(dir, e.name)) : e.name.endsWith('.css') ? [join(dir, e.name)] : []))
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const FILES = cssFiles(ROOT).map((f) => ({ file: f.slice(ROOT.length + 1), css: strip(readFileSync(f, 'utf8')) }))
+const FILES = cssFiles(ROOT).map((f) => ({ file: f.slice(ROOT.length + 1).replaceAll('\\', '/'), css: strip(readFileSync(f, 'utf8')) }))
 const blocks = (css: string): { selector: string; body: string }[] =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] as string).trim(), body: m[2] as string }))
 const file = (name: string) => FILES.find((f) => f.file === name)?.css ?? ''

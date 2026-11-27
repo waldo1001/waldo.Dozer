@@ -166,7 +166,7 @@ describe('copyOne', () => {
 describe('archiveDirFor', () => {
   it('mirrors the path below <configDir>/projects', () => {
     const dir = archiveDirFor('/arch', { profileId: 'p1', configDir: '/cfg' }, '/cfg/projects/slug/sess/subagents/a.jsonl')
-    expect(dir).toBe('/arch/p1/projects/slug/sess/subagents')
+    expect(dir).toBe(join('/arch/p1/projects/slug/sess/subagents'))
   })
   it('throws for a file outside <configDir>/projects', () => {
     expect(() => archiveDirFor('/arch', { profileId: 'p1', configDir: '/cfg' }, '/cfg/settings.json')).toThrow()

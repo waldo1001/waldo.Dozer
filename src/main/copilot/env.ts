@@ -1,5 +1,5 @@
 import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { delimiter, join, sep } from 'node:path'
 import { loginHomes, resolveDeep } from '../platform/homeGuard'
 import {
   KEPT_ENV_NAMES,
@@ -47,8 +47,8 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
   const path = input.loginShellPath ?? input.base['PATH']
   // Decision 753: after a login the runtime runs `gh auth token --user <login>`, and with the real HOME gh reads the user's own token from
   // the keychain. Claunes' stand-in comes first on the PATH, so that call (and every other gh call) fails and the real gh is never reached.
-  if (input.binDir !== undefined && (input.binDir.includes(':') || input.binDir === '')) throw new Error(`Refusing to start Copilot: the gh stand-in folder ${input.binDir} cannot go on PATH`)
-  const searchPath = [input.binDir, path].filter((part): part is string => typeof part === 'string' && part !== '').join(':')
+  if (input.binDir !== undefined && (input.binDir.includes(delimiter) || input.binDir === '')) throw new Error(`Refusing to start Copilot: the gh stand-in folder ${input.binDir} cannot go on PATH`)
+  const searchPath = [input.binDir, path].filter((part): part is string => typeof part === 'string' && part !== '').join(delimiter)
   if (searchPath) env['PATH'] = searchPath
   const homes = input.homes ?? loginHomes()
   assertCopilotHome(input.copilotHome, homes)

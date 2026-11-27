@@ -45,11 +45,12 @@ describe('copyHandoverFiles (B11)', () => {
     const result = await copyHandoverFiles(source, target, sourceDir)
     expect(result).toMatchObject({ from: 'account', files: 3, reused: 0, bytes: source.bytes })
     for (const file of source.files) expect(sha(join(target, file.relPath))).toBe(sha(file.from))
-    expect((await walkFiles(target)).map((f) => f.path.slice(target.length + 1)).sort()).toEqual(source.files.map((f) => f.relPath).sort())
+    expect((await walkFiles(target)).map((f) => f.path.slice(target.length + 1).replaceAll('\\', '/')).sort()).toEqual(source.files.map((f) => f.relPath).sort())
     expect((await walkFiles(dir)).map((f) => [f.path, sha(f.path), f.mtimeMs])).toEqual(before)
   })
 
-  it('writes a gzipped archive file as its gunzipped bytes with mode 0600', async () => {
+  // Unix file modes (0600) do not exist on Windows
+  it.skipIf(process.platform === 'win32')('writes a gzipped archive file as its gunzipped bytes with mode 0600', async () => {
     const archive = put(join(root, 'arch', 'main.jsonl.gz'), gzipSync(Buffer.from('plain transcript\n')))
     const source = (await locateHandoverSource({
       summary: { id: ID, projectPath: '/tmp/p' },
@@ -113,7 +114,8 @@ describe('copyHandoverFiles (B11)', () => {
     }
   })
 
-  it('says which file failed and that earlier files stay when a write fails midway', async () => {
+  // a read-only folder via chmod 0500 does not block writes on Windows
+  it.skipIf(process.platform === 'win32')('says which file failed and that earlier files stay when a write fails midway', async () => {
     const { source } = await accountSource()
     const blocked = join(target, 'projects', '-tmp-p', ID) // a read-only folder where the sub-agent files must go
     mkdirSync(blocked, { recursive: true })

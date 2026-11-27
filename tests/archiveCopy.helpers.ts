@@ -15,7 +15,8 @@ export function useScratch(): { dir: () => string } {
   afterAll(() => {
     if (previous === undefined) delete process.env['CLAUNES_HOME']
     else process.env['CLAUNES_HOME'] = previous
-    rmSync(dir, { recursive: true, force: true })
+    // Windows can still hold a file a test just used (ENOTEMPTY/EBUSY/EPERM); rmSync retries those, and does nothing extra when the first try works.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
   return { dir: () => dir }
 }

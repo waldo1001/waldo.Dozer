@@ -1,12 +1,21 @@
 import { realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, parse, resolve, sep } from 'node:path'
+import type { PlatformPath } from 'node:path'
 import { isTestCopy } from '../../shared/testCopy'
 
 /**
  * Slice 40: a test copy or a launch from an agent session must never run on the user's real data. Without a safe
  * CLAUNES_HOME the app refuses to start (src/main/index.ts). Pure apart from the default `realpath`; no Electron import.
  */
+
+/**
+ * `lowered` is a file system root: `/` on POSIX, a drive root such as `c:\\` on Windows (where `sep` alone would miss it).
+ * `flavour` is only for tests, so the Windows rule runs on the Mac.
+ */
+export function isFilesystemRoot(lowered: string, flavour: Pick<PlatformPath, 'parse'> = { parse }): boolean {
+  return lowered === flavour.parse(lowered).root.toLowerCase()
+}
 
 const REAL_FOLDERS = ['.claunes', '.claude', '.clauth'] as const
 
@@ -61,7 +70,7 @@ export function homeRefusal(
     for (const name of REAL_FOLDERS) {
       const real = resolveDeep(join(home, name), realpath).toLowerCase()
       const overlaps =
-        candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
+        candidate === real || candidate.startsWith(real + sep) || isFilesystemRoot(candidate) || real.startsWith(candidate.endsWith(sep) ? candidate : candidate + sep)
       if (overlaps) return `CLAUNES_HOME overlaps ~/${name}`
     }
   }
