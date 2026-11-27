@@ -1,7 +1,7 @@
 name: CI Windows
 
 # Slice 113 (P7, P9): report only. No secrets, no artifact upload (decision 494).
-# Decision 1384: its own workflow, never a job in ci.yml. claunes-release and dev-loop wait on the CI run with
+# Decision 1402: its own workflow, never a job in ci.yml. claunes-release and dev-loop wait on the CI run with
 # `gh run watch`; a Windows job queued while its runner is offline would hold that run open for up to 24 hours. Mac builds
 # and releases never wait on Windows.
 # Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner). The repo is
@@ -31,4 +31,6 @@ jobs:
         with:
           node-version: 24
       - name: Windows checks
+        # cmd, not the default PowerShell: the runner service's PowerShell refuses the step's temp script (execution policy).
+        shell: cmd
         run: node scripts/ci-windows.mjs

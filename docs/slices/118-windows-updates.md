@@ -221,4 +221,4 @@ returned LAND, then the coder lands and sets the row to `done`. 118b lands only 
   ProductVersion: B6.4 probe; Azure signing: electron-builder's own code, cited.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
 
-> Note (slice 113 review round 1, decision 1381): slice 113 already changed `src/main/updates/service.ts` where it assumed POSIX (`basename`, the `join` check of the one guarded hard delete). Read the file as it is on main before the 118b edits; re-check any line number above.
+> Note (slice 113 review round 1, decision 1399): slice 113 already changed `src/main/updates/service.ts` where it assumed POSIX (`basename`, the `join` check of the one guarded hard delete). Read the file as it is on main before the 118b edits; re-check any line number above.

@@ -310,10 +310,10 @@ The tests above are green on the Mac, the mutation fails its named tests, the Ma
 
 ## Review round 1 (2026-11-27)
 
-`claunes-reviewer` returned BLOCK on decisions the spec did not cover; Gunter, for waldo, answered them (decisions 1381-1383).
+`claunes-reviewer` returned BLOCK on decisions the spec did not cover; Gunter, for waldo, answered them (decisions 1399-1401).
 
-- Scope: about 20 Windows fixes made on Gunter's PC beyond the file list above (path, env and guard handling in `boundary.ts`, `regular.ts`, `homeGuard.ts`, `deleteGuard.ts`, `codex/env.ts`, `chatPaths.ts`, `updates/service.ts`, `renameWithRetry`, the New session dialog, tests) are accepted into 113 (decision 1381). `loginShell.ts` is the exception: its Windows skip was reverted, 116a B6 owns it. The win32 branches now run on the Mac through an injected `platform` (or path flavour): `tests/windowsGuards.test.ts`.
-- Evidence: B9 is met by a local run (decision 1382); the first green `windows` job is a follow-up.
+- Scope: about 20 Windows fixes made on Gunter's PC beyond the file list above (path, env and guard handling in `boundary.ts`, `regular.ts`, `homeGuard.ts`, `deleteGuard.ts`, `codex/env.ts`, `chatPaths.ts`, `updates/service.ts`, `renameWithRetry`, the New session dialog, tests) are accepted into 113 (decision 1399). `loginShell.ts` is the exception: its Windows skip was reverted, 116a B6 owns it. The win32 branches now run on the Mac through an injected `platform` (or path flavour): `tests/windowsGuards.test.ts`.
+- Evidence: B9 is met by a local run (decision 1400); the first green `windows` job is a follow-up.
 - Deviations to confirm: `scripts/ci-windows.mjs` uses a shell for the `npm` step only (a node path with spaces breaks `shell: true` for the others), where B7 says `shell: true` for every step (commit 29d6f68, tested). `src/main/files/regular.ts` refuses a link up front with `lstat` where Windows has no O_NOFOLLOW, which leaves a time-of-check gap that slice 17b's single O_NOFOLLOW open did not have; slices 114 and 115 decide the real substitute. Neither is a decision of waldo yet.
 - Known leftover for a later slice: `src/main/archive/copy/watcher.ts:101` checks `name.split('/')` for `..`, but Windows `fs.watch` reports names with `\`.
 

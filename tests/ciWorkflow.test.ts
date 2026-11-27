@@ -67,7 +67,7 @@ describe('ci.yml', () => {
   })
 })
 
-describe('the windows workflow (slice 113, P7, P9; decision 1384)', () => {
+describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
   it('is its own workflow, so the CI run that release and dev-loop wait on never contains a Windows job', () => {
     expect(ciYml).not.toContain('\n  windows:')
     expect(code(ciYml)).not.toContain('Windows')
@@ -75,7 +75,7 @@ describe('the windows workflow (slice 113, P7, P9; decision 1384)', () => {
     expect(winYml).not.toMatch(/^name: CI$/m)
   })
 
-  it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1382), and runs the Windows script', () => {
+  it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1400), and runs the Windows script', () => {
     expect(winYml).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(winYml).toContain('continue-on-error: true')
     expect(winYml).toContain('run: node scripts/ci-windows.mjs')

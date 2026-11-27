@@ -86,4 +86,4 @@ returned LAND, then the coder lands and sets the row to `done`.
 - [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
 
-> Note (slice 113 review round 1, decision 1381): slice 113 already made `boundary.ts` Windows-aware (`slashed`, `isInside`, `selfAndAncestors` and `BoundaryContext.platform`, tested in `tests/windowsGuards.test.ts`). This slice adds the blocked file types and keeps those rules; the line numbers above were refreshed after that edit.
+> Note (slice 113 review round 1, decision 1399): slice 113 already made `boundary.ts` Windows-aware (`slashed`, `isInside`, `selfAndAncestors` and `BoundaryContext.platform`, tested in `tests/windowsGuards.test.ts`). This slice adds the blocked file types and keeps those rules; the line numbers above were refreshed after that edit.
