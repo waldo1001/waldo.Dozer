@@ -2987,7 +2987,7 @@ export class SessionManager {
     const service = this.deps.sessionLinks?.service
     if (!service) return undefined
     const readerId = live.summary.id
-    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId
+    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId && !live.summary.scheduleId // slice 88b P22: a run starts no sessions (121b review: the Codex and Copilot route followed Claude's rule only for messages)
     const message = !this.isChat(live.summary) && !live.summary.scheduleId // slice 121b (B2): as the Claude launch decides it
     return {
       nest,

@@ -331,6 +331,43 @@ describe('a receiver that raises a card while the delivery awaits (121a review, 
   })
 })
 
+describe('the queue goes back in order when the receiver asks again (121b review, deliverQueued)', () => {
+  it('F1b: two queued messages, a new card during the first delivery, a third message: they wait as 1, 2, 3 and arrive in that order, none lost', async () => {
+    const h = setup()
+    const sender = await startSession(h, 'Sender')
+    const receiver = await startSession(h, 'Receiver')
+    void runOf(h, receiver.id).requestPermission('AskUserQuestion', { questions: [{ question: 'First question?' }] })
+    await settle()
+    expect(get(h, receiver.id).status).toBe('waiting')
+    const before = userMessages(h, receiver.id).length
+    for (const m of ['one', 'two']) expect((await sendAllowed(h, sender.id, receiver.id, m)).out.text.startsWith('Queued for "Receiver"')).toBe(true)
+    expect(liveOf(h, receiver.id).pendingMessages).toHaveLength(2)
+
+    // The first delivery awaits the history; the receiver asks again meanwhile, and a third message arrives.
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    ;(liveOf(h, receiver.id) as unknown as { history?: Promise<void> }).history = gate
+    await h.manager.answer(receiver.id, pendingOf(h, receiver.id)[0]!.id, { kind: 'answer', updatedInput: { answers: {} } })
+    await settle()
+    expect(liveOf(h, receiver.id).pendingMessages).toHaveLength(0) // both entries are in the delivery that waits for the history
+    void runOf(h, receiver.id).requestPermission('AskUserQuestion', { questions: [{ question: 'Second question?' }] })
+    await settle()
+    expect(get(h, receiver.id).status).toBe('waiting')
+    expect((await sendAllowed(h, sender.id, receiver.id, 'three')).out.text.startsWith('Queued for "Receiver"')).toBe(true)
+    release()
+    await settle()
+    const order = (): string[] => liveOf(h, receiver.id).pendingMessages.map((m) => m.text.split('\n').at(-1)!)
+    expect(order()).toEqual(['one', 'two', 'three'])
+    expect(userMessages(h, receiver.id)).toHaveLength(before)
+
+    await h.manager.answer(receiver.id, pendingOf(h, receiver.id)[0]!.id, { kind: 'answer', updatedInput: { answers: {} } })
+    await settle()
+    const delivered = userMessages(h, receiver.id).slice(before).map((m) => m.text.split('\n').at(-1))
+    expect(delivered).toEqual(['one', 'two', 'three'])
+    expect(liveOf(h, receiver.id).pendingMessages).toHaveLength(0)
+  })
+})
+
 describe('the grants and the brake (B5)', () => {
   it('T16: allow_session skips the next card with autoAllowed session; another receiver still shows the card', async () => {
     const h = setup()

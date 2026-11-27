@@ -161,4 +161,75 @@ describe('thread/start of a Codex session (B2, B11.3)', () => {
     expect(names(fakes[1]!.threadStarts[0])).toEqual(['read_session', 'wait_for_session'])
     expect(String(fakes[1]!.threadStarts[0]!['developerInstructions'])).not.toContain('send_to_session')
   })
+
+  it('a scheduled run gets read and wait only (121b review: the scheduleId check of codexLinks)', async () => {
+    const fakes: ThreadsHandle[] = []
+    const holder: { manager?: SessionManager } = {}
+    const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
+    const h = createHarness(profiles.map((p) => ({ ...p })), [codex, claude], {
+      sessionLinks: links,
+      archiveRoot: () => join(dir, 'archive'),
+      connectCodex: () => {
+        const fake = createFakeCodex()
+        fakes.push(scriptThreads(fake, { hold: true }))
+        return { transport: fake.transport, stop: async () => void fake.end('exit 0') }
+      }
+    })
+    holder.manager = h.manager
+    await h.manager.startScheduledRun(
+      { id: 'sch1', name: 'Watch', prompt: 'say hi', cron: '0 8 * * *', permissionMode: 'default', model: null, profileId: 'px', projectPath: '/tmp/project', sourceSessionId: null, paused: false, deletedAt: null, lastSlotAt: null, attention: null, createdAt: '2026-11-18T00:00:00.000Z', updatedAt: '2026-11-18T00:00:00.000Z' },
+      null,
+      new Date(2026, 10, 18, 10, 7)
+    )
+    await until(() => fakes[0]?.threadStarts.length === 1, 'thread/start of the run')
+    const names = ((fakes[0]!.threadStarts[0]!['dynamicTools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
+    expect(names).toEqual(['read_session', 'wait_for_session'])
+    expect(String(fakes[0]!.threadStarts[0]!['developerInstructions'])).not.toContain('send_to_session')
+  })
+})
+
+describe('a Codex receiver that asks while the delivery awaits (121a review, finding 1, Codex branch)', () => {
+  it('F1c: the message is queued after all, then delivered into the turn when the card is answered', async () => {
+    const holder: { manager?: SessionManager } = {}
+    const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
+    const h = createHarness(profiles.map((p) => ({ ...p })), [codex, claude], {
+      sessionLinks: links,
+      archiveRoot: () => join(dir, 'archive'),
+      connectCodex: () => {
+        const fake = createFakeCodex()
+        scriptThreads(fake, { hold: true })
+        return { transport: fake.transport, stop: async () => void fake.end('exit 0') }
+      }
+    })
+    holder.manager = h.manager
+    const internals = h.manager as unknown as { sessions: Map<string, { history?: Promise<void>; pendingMessages: unknown[] }>; broker: { ask(id: string, tool: string, input: Record<string, unknown>, opts: { signal: AbortSignal }): Promise<unknown>; pending(id: string): Array<{ id: string }> } }
+    const current = (id: string): SessionSummary => h.manager.list().find((s) => s.id === id)!
+    const users = (id: string) => h.events(id).flatMap((e) => (e.type === 'user_message' ? [e] : []))
+
+    const receiver = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'go' })
+    await until(() => current(receiver.id).status === 'working', 'the working Codex turn')
+    const sender = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'sender task' })
+    let release!: () => void
+    internals.sessions.get(receiver.id)!.history = new Promise<void>((resolve) => (release = resolve))
+    const before = users(receiver.id).length
+
+    const sending = h.manager.sendToSession(sender.id, { link: sessionLinkOf(receiver.id), message: 'while you ask' })
+    await until(() => h.requests(sender.id).length > 0, 'the send card')
+    await h.manager.answer(sender.id, h.requests(sender.id).at(-1)!.id, { kind: 'allow_once' })
+    await new Promise((resolve) => setTimeout(resolve, 30)) // the delivery now awaits the held history
+    void internals.broker.ask(receiver.id, 'AskUserQuestion', { questions: [{ question: 'Which branch?' }] }, { signal: new AbortController().signal })
+    await until(() => current(receiver.id).status === 'waiting', 'the receiver waiting')
+    release()
+    const out = await sending
+    expect(out.isError).toBe(false)
+    expect(out.text.startsWith('Queued for "')).toBe(true)
+    expect(internals.sessions.get(receiver.id)!.pendingMessages).toHaveLength(1)
+    expect(users(receiver.id)).toHaveLength(before)
+
+    await h.manager.answer(receiver.id, internals.broker.pending(receiver.id)[0]!.id, { kind: 'allow_once' })
+    await until(() => users(receiver.id).length === before + 1, 'the delivery after the answer')
+    expect(users(receiver.id).at(-1)!.from).toMatchObject({ direction: 'peer', sessionId: sender.id })
+    expect(users(receiver.id).at(-1)!.text.endsWith('\nwhile you ask')).toBe(true)
+    expect(internals.sessions.get(receiver.id)!.pendingMessages).toHaveLength(0)
+  })
 })

@@ -97,6 +97,20 @@ describe('a Copilot session and the message tools (B11)', () => {
     await until(() => h.said(s.id).includes('(tool:'), 'the reply with the tool names')
     expect(h.said(s.id)).toContain('(tool: read_session, wait_for_session)')
   })
+
+  it('a scheduled run on Copilot gets read and wait only (121b review: the scheduleId check of codexLinks)', async () => {
+    const h = setup()
+    const run = await h.manager.startScheduledRun(
+      { id: 'sch1', name: 'Watch', prompt: 'say hi', cron: '0 8 * * *', permissionMode: 'default', model: null, profileId: 'pk', projectPath: '/tmp/project', sourceSessionId: null, paused: false, deletedAt: null, lastSlotAt: null, attention: null, createdAt: '2026-11-18T00:00:00.000Z', updatedAt: '2026-11-18T00:00:00.000Z' },
+      null,
+      new Date(2026, 10, 18, 10, 7)
+    )
+    await until(() => h.said(run.id).includes('Fake Copilot reply'), 'the first reply')
+    await until(() => h.current(run.id).status === 'idle', 'idle')
+    await h.manager.send(run.id, 'list-tools')
+    await until(() => h.said(run.id).includes('(tool:'), 'the reply with the tool names')
+    expect(h.said(run.id)).toContain('(tool: read_session, wait_for_session)')
+  })
 })
 
 describe('what the chat shows of a message tool call (B11.4)', () => {
