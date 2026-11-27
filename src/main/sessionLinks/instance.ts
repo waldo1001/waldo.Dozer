@@ -14,7 +14,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'sendToSession' | 'listSessions'>
   now?(): number
   sleep?(ms: number): Promise<void>
   /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
@@ -50,6 +50,8 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       return status === 'working' || status === 'waiting'
     },
     startNested: (parentId, input, signal) => deps.manager().startNested(parentId, input, signal),
+    sendMessage: (senderId, input, signal) => deps.manager().sendToSession(senderId, input, signal), // slice 121 (B3.6)
+    listSessions: (readerId) => deps.manager().listSessions(readerId),
     ...(deps.activity ? { activity: deps.activity } : {}),
     now,
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms ?? WAIT_POLL_MS)))
@@ -75,6 +77,12 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
     grantChild(parentId, childId) {
       deps.grants.add(parentId, childId, new Date(now()).toISOString())
       deps.brainChanged?.()
+    },
+    grantRead(readerId, targetId) {
+      // Slice 121 (B5.10, decision 1385): an allowed send lets the sender read the receiver; true when the grant is new.
+      const isNew = deps.grants.add(readerId, targetId, new Date(now()).toISOString())
+      if (isNew) deps.brainChanged?.()
+      return isNew
     },
     schedule: deps.scheduleHandlers !== undefined,
     serverFor(readerId, opts) {

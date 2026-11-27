@@ -104,26 +104,26 @@ describe('the launch passes the note (B3)', () => {
   it('a profile with the switch off: { nest: true, chrome: "off" }', async () => {
     const h = setup({ chromeEnabled: false })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'off', signIn: SIGN_IN })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, message: true, chrome: 'off', signIn: SIGN_IN })
   })
 
   it('the switch on in the installed app: { nest: true } with no chrome key', async () => {
     const h = setup({ chromeEnabled: true, chromeAllowed: true })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, signIn: SIGN_IN })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, message: true, signIn: SIGN_IN })
     expect('chrome' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
   })
 
   it('the switch on in a copy that is not the installed app: { nest: true, chrome: "skipped" }', async () => {
     const h = setup({ chromeEnabled: true })
     const s = await start(h)
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, chrome: 'skipped', signIn: SIGN_IN })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: true, message: true, chrome: 'skipped', signIn: SIGN_IN })
   })
 
   it('a chat: { nest: false } with no chrome key', async () => {
     const h = setup({ chromeEnabled: false })
     const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
-    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: false })
+    expect(h.serverFor).toHaveBeenCalledWith(s.id, { nest: false, message: false })
     expect('chrome' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
     expect('signIn' in (h.serverFor.mock.calls[0]![1] as object)).toBe(false)
   })
@@ -137,6 +137,6 @@ describe('the launch passes the note (B3)', () => {
     await h.manager.answer(parent.id, card.id, { kind: 'allow_once' })
     expect((await promise).isError).toBe(false)
     const child = h.manager.list().find((x: SessionSummary) => x.parentSessionId === parent.id)!
-    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: false, chrome: 'off', signIn: SIGN_IN })
+    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: false, message: true, chrome: 'off', signIn: SIGN_IN })
   })
 })

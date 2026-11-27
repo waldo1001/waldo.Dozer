@@ -24,7 +24,7 @@ export function outcomeOf(child: SessionSummary, events: readonly ChatEvent[], c
 }
 
 /** The text of the last top-level assistant message that has any, masked first and then cut to its last characters. */
-function lastReply(events: readonly ChatEvent[]): string {
+export function lastReply(events: readonly ChatEvent[]): string {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i] as ChatEvent
     if (e.type !== 'assistant_message' || (e.parentToolUseId ?? null) !== null) continue
