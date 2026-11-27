@@ -33,4 +33,9 @@ jobs:
       - name: Windows checks
         # cmd, not the default PowerShell: the runner service's PowerShell refuses the step's temp script (execution policy).
         shell: cmd
+        # The runner service's own temp folder has a short 8.3 name (C:\WINDOWS\SERVIC~1\NETWOR~1\...), which tests that compare a temp path with its
+        # real path never match. The runner's temp folder is a plain long path.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node scripts/ci-windows.mjs
