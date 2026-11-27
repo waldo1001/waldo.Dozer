@@ -54,13 +54,14 @@ function target(userDataDir: string): number {
 function smoke(env: Record<string, string>) {
   return spawnSync('/bin/zsh', [SCRIPT, '9399'], {
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: 60_000,
     env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...env }
   })
 }
 
 // These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
-describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (slice 40)', () => {
+// The script waits on osascript and read-window, so on a loaded or slow Mac (the Intel runner) one run takes 20 to 25 s: the group gets a 90 s test timeout.
+describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (slice 40)', { timeout: 90_000 }, () => {
   it('T12 a pid with another --user-data-dir is not stopped, and its command line is not printed', () => {
     const root = scratch()
     const home = join(root, 'home')
@@ -138,13 +139,14 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
   it('T15c a kept app does not hold the reader of the script open', () => {
     const root = scratch()
     const pidFile = join(root, 'app.pid')
-    const bundle = fakeBundle(root, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 25\n`)
+    const bundle = fakeBundle(root, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 120\n`)
     const started = Date.now()
     // spawnSync reads both pipes to the end: an app that inherited the script's stderr would keep it open until it dies.
     const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: bundle, SMOKE_KEEP: '1' })
     const elapsed = Date.now() - started
     if (existsSync(pidFile)) pids.push(Number(readFileSync(pidFile, 'utf8').trim()))
     expect(r.status).not.toBeNull()
-    expect(elapsed).toBeLessThan(20_000)
+    // The script alone takes up to ~25 s on a slow Mac; a held reader would last the app's 120 s sleep (or hit the 60 s spawn timeout, status null).
+    expect(elapsed).toBeLessThan(50_000)
   })
 })

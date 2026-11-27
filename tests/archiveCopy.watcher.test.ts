@@ -8,8 +8,8 @@ import { append, line, makeConfigDir, useScratch, write } from './archiveCopy.he
 const s = useScratch()
 let n = 0
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-// The ceiling only matters for a watcher that never copies; it stays below the 30 s test timeout and above a runner stall (the ~16 s I/O stall of CI run 42122730828).
-async function until(cond: () => boolean, ms = 20_000): Promise<void> {
+// The ceiling only matters for a watcher that never copies; it stays below the 60 s test timeout of this file and above a runner stall (the ~16 s I/O stall of CI run 42122730828; the Intel runner needed more than 20 s once, CI x64 run 46049122287).
+async function until(cond: () => boolean, ms = 45_000): Promise<void> {
   const start = Date.now()
   while (!cond()) {
     if (Date.now() - start > ms) throw new Error('timeout')
@@ -17,7 +17,7 @@ async function until(cond: () => boolean, ms = 20_000): Promise<void> {
   }
 }
 
-describe('startArchiveWatcher', () => {
+describe('startArchiveWatcher', { timeout: 60_000 }, () => {
   it('copies a written file once after the debounce, and a later write appends', async () => {
     const base = join(s.dir(), `w${++n}`)
     const cfg = join(base, 'cfg')
