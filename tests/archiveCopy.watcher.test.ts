@@ -8,6 +8,7 @@ import { append, line, makeConfigDir, useScratch, write } from './archiveCopy.he
 const s = useScratch()
 let n = 0
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// A short rescanMs on the tests that wait for a copy: the default rescan (60 s) is longer than the ceiling below, so one file-system event lost on the Intel runner (CI x64 run 46105334427) could never be recovered in time; the rescan finds the file instead.
 // The ceiling only matters for a watcher that never copies; it stays below the 60 s test timeout of this file and above a runner stall (the ~16 s I/O stall of CI run 42122730828; the Intel runner needed more than 20 s once, CI x64 run 46049122287).
 async function until(cond: () => boolean, ms = 45_000): Promise<void> {
   const start = Date.now()
@@ -55,7 +56,7 @@ describe('startArchiveWatcher', { timeout: 60_000 }, () => {
     const archive = join(base, 'archive')
     const manifest = await Manifest.load(join(archive, 'manifest.json'))
     const w = startArchiveWatcher({
-      roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 100, maxWaitMs: 300
+      roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 100, maxWaitMs: 300, rescanMs: 2_000
     })
     await w.ready
     const src = join(cfg, 'projects', 'slug', 'a.jsonl')
@@ -106,7 +107,7 @@ describe('startArchiveWatcher', { timeout: 60_000 }, () => {
     mkdirSync(join(cfg, 'projects', 'slug'), { recursive: true })
     const archive = join(base, 'archive')
     const manifest = await Manifest.load(join(archive, 'manifest.json'))
-    const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 40 })
+    const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 40, rescanMs: 2_000 })
     await w.ready
     // A directory where the archive wants a file: copy fails for bad.jsonl, good.jsonl must still copy.
     mkdirSync(join(archive, 'p1', 'projects', 'slug', 'bad.jsonl'), { recursive: true })
@@ -139,7 +140,7 @@ describe('startArchiveWatcher', { timeout: 60_000 }, () => {
     const manifest = await Manifest.load(join(archive, 'manifest.json'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
-      const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 40 })
+      const w = startArchiveWatcher({ roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 40, rescanMs: 2_000 })
       await w.ready
       expect(warn).not.toHaveBeenCalled()
       mkdirSync(join(cfg, 'projects', 'slug'), { recursive: true })
