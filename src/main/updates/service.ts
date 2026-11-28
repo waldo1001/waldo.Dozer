@@ -7,6 +7,7 @@ import { log } from '../platform/log'
 import { GH_DOWNLOAD_MS, GH_LOOKUP_MS, type GhResult } from './gh'
 import { releaseZipName } from './asset'
 import { spawnHelper } from './helper'
+import { spawnWindowsHelper } from './helperWindows'
 import { UPDATE_REPO, isNewer, tagVersion, type UpdateSeams } from './version'
 import type { verifyRelease } from './verify'
 
@@ -28,6 +29,8 @@ export interface UpdateDeps {
   gh(args: string[], timeoutMs: number): Promise<GhResult>
   verify(dir: string, version: string): ReturnType<typeof verifyRelease>
   trash(path: string): Promise<void>
+  /** Slice 118 B11: copies the verified app folder to the stage. Mac: `ditto` (the exported `ditto`); Windows: a recursive `fs.cp`. */
+  copyApp(from: string, to: string): Promise<void>
   emit(status: UpdateStatus): void
   now(): Date
   setTimer(fn: () => void, ms: number): { clear(): void }
@@ -45,7 +48,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function ditto(from: string, to: string): Promise<void> {
+export function ditto(from: string, to: string): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile('ditto', [from, to], (error) => (error ? reject(error) : resolve()))
   })
@@ -206,14 +209,14 @@ export class UpdateService {
     log('info', 'updates', 'update ready', { version })
   }
 
-  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app`; any other staged version goes to the Trash. */
+  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app` (Windows, slice 118 B11: the folder `Claunes Agents`); any other staged version goes to the Trash. */
   private async stage(version: string, app: string): Promise<void> {
     for (const name of readdirSync(this.updatesDir)) {
       if (VERSION_DIR.test(name)) await this.deps.trash(join(this.updatesDir, name))
     }
     const folder = join(this.updatesDir, version)
     mkdirSync(folder)
-    await ditto(app, join(folder, 'Claunes Agents.app'))
+    await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'))
   }
 
   /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decision 87). */
@@ -235,6 +238,7 @@ export class UpdateService {
   /** B11: at a real quit with an update ready, the detached helper swaps the bundle once this process has exited. */
   onWillQuit(pid: number): void {
     if (this.current.kind !== 'ready') return
+    if (this.deps.platform === 'win32') return this.startWindowsHelper(pid, this.current.version)
     const { seams } = this.deps
     const env: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin:/usr/sbin:/sbin' }
     if (process.env['HOME']) env['HOME'] = process.env['HOME']
@@ -251,6 +255,23 @@ export class UpdateService {
         version: this.current.version,
         reopen: this.reopen,
         env
+      })
+    } catch (error) {
+      log('error', 'updates', 'could not start the update helper', { error: message(error) })
+    }
+  }
+
+  /** Slice 118 B10: the PowerShell helper; it gets its own small environment inside `spawnWindowsHelper`. */
+  private startWindowsHelper(pid: number, version: string): void {
+    try {
+      spawnWindowsHelper({
+        home: this.deps.home,
+        pid,
+        staged: join(this.updatesDir, version, 'Claunes Agents'),
+        target: this.deps.target,
+        version,
+        reopen: this.reopen,
+        env: process.env
       })
     } catch (error) {
       log('error', 'updates', 'could not start the update helper', { error: message(error) })

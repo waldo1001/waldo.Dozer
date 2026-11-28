@@ -1,0 +1,173 @@
+import { spawn } from 'node:child_process'
+import { win32 } from 'node:path'
+import { log } from '../platform/log'
+
+/** Slice 118 B10: the longest `-EncodedCommand` argument we start (a Windows command line holds at most 32 767 characters). */
+export const ENCODED_LIMIT = 30_000
+export const WINDOWS_HELPER_WAIT_S = 120
+export const WINDOWS_RENAME_S = 30
+
+/** A PowerShell single-quoted literal: `'` and U+2018 to U+201B are all single quotes to PowerShell, so each is doubled. */
+export function psQuote(value: string): string {
+  return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, (c) => c + c)}'`
+}
+
+const VERSION = /^\d+\.\d+\.\d+$/
+const BAD_PATH = /[\0\r\n]/
+
+function systemRootOf(env: NodeJS.ProcessEnv): string {
+  return env['SystemRoot'] || 'C:\\Windows'
+}
+
+function powershellPath(systemRoot: string): string {
+  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+}
+
+type HelperInput = { pid: number; staged: string; target: string; version: string; reopen: boolean; home: string }
+
+function validate(input: HelperInput): void {
+  if (!Number.isSafeInteger(input.pid) || input.pid <= 0) throw new Error('the update helper needs an integer pid')
+  if (!VERSION.test(input.version)) throw new Error('the update helper needs a version X.Y.Z')
+  for (const [name, value] of [['staged', input.staged], ['target', input.target], ['home', input.home]] as const) {
+    if (typeof value !== 'string' || value === '' || BAD_PATH.test(value)) throw new Error(`the update helper needs a one-line ${name} path`)
+  }
+  const target = win32.normalize(input.target)
+  if (!win32.isAbsolute(target) || !/\\Programs\\Claunes Agents$/i.test(target)) {
+    throw new Error('the update helper only installs to <LOCALAPPDATA>\\Programs\\Claunes Agents')
+  }
+}
+
+/**
+ * Slice 118 B10: the PowerShell text that runs after the app has exited. No hard delete anywhere: the old folder is renamed aside
+ * and, once the new one is in, sent to the Recycle Bin (never Remove-Item). The test switches (decision 1409) are read only when
+ * CLAUNES_TEST_COPY is 1; spawnWindowsHelper never passes them on. Exit codes: 0 installed, 1 unverified, 2 refused arguments,
+ * 3 waited, 4 refused target or stage, 5 failed. Mirrors the zsh helper's result words and files.
+ */
+export function windowsHelperScript(input: HelperInput): string {
+  validate(input)
+  const lines = [
+    "$ErrorActionPreference = 'Stop'",
+    `$appPid = ${psQuote(String(input.pid))}`,
+    `$staged = ${psQuote(input.staged)}`,
+    `$target = ${psQuote(input.target)}`,
+    `$version = ${psQuote(input.version)}`,
+    `$reopenArg = ${psQuote(input.reopen ? '1' : '0')}`,
+    `$dataHome = ${psQuote(input.home)}`,
+    "$testMode = ($env:CLAUNES_TEST_COPY -eq '1')",
+    "$logFile = Join-Path (Join-Path $dataHome 'logs') 'update-helper.log'",
+    "$resultFile = Join-Path (Join-Path $dataHome 'updates') 'last-result.json'",
+    '$utf8 = New-Object System.Text.UTF8Encoding($false)',
+    'try { New-Item -ItemType Directory -Force -Path (Split-Path $logFile), (Split-Path $resultFile) | Out-Null } catch { }',
+    "function Stamp { [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }",
+    'function Say($text) { try { [IO.File]::AppendAllText($logFile, (Stamp) + " " + $text + [Environment]::NewLine, $utf8) } catch { } }',
+    // The result file is read by JSON.parse in the app: no byte order mark (so no Set-Content).
+    `function Result($outcome, $step) { Say ($outcome + ' (' + $step + ')'); try { [IO.File]::WriteAllText($resultFile, '{ "version": "' + $version + '", "outcome": "' + $outcome + '", "step": "' + $step + '", "at": "' + (Stamp) + '" }' + [Environment]::NewLine, $utf8) } catch { } }`,
+    "function Recycle($path) { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') }",
+    'function Reparse($path) { return [bool]((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) }',
+    "function Full($path) { return [IO.Path]::GetFullPath($path).TrimEnd('\\') }",
+    '',
+    '# step 0: arguments and guards',
+    'Say ("update helper: pid " + $appPid + ", version " + $version)',
+    "if ($appPid -notmatch '^\\d+$' -or $version -notmatch '^\\d+\\.\\d+\\.\\d+$' -or $reopenArg -notmatch '^[01]$' -or -not $staged -or -not $target -or -not $dataHome) { Say 'refused arguments'; exit 2 }",
+    '$local = $env:LOCALAPPDATA',
+    // Test mode: LOCALAPPDATA must lie under the temp folder, so a test can never steer the script at a real install.
+    "if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; if (-not $local -or -not (Full $local).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 } }",
+    "$wantTarget = if ($local) { Join-Path $local 'Programs\\Claunes Agents' } else { '' }",
+    "if (-not $wantTarget -or (Full $target) -ne (Full $wantTarget) -or ((Test-Path -LiteralPath $target) -and (Reparse $target))) { Result 'refused' 'target'; exit 4 }",
+    "$wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Claunes Agents'",
+    "if ((Full $staged) -ne (Full $wantStaged) -or -not (Test-Path -LiteralPath $staged -PathType Container) -or (Reparse $staged)) { Result 'refused' 'stage'; exit 4 }",
+    '',
+    '# step 1: wait for the app to exit',
+    `Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue`,
+    "if (Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue) { Result 'waited' 'wait'; exit 3 }",
+    "Say 'the app has exited'",
+    '',
+    '# step 2: the staged exe says the version',
+    "$exe = Join-Path $staged 'Claunes Agents.exe'",
+    '$ok = $false',
+    'if (Test-Path -LiteralPath $exe -PathType Leaf) { $info = (Get-Item -LiteralPath $exe).VersionInfo; $ok = ($info.ProductVersion -eq $version -or $info.FileVersion -eq $version) }',
+    "if (-not $ok) { Result 'unverified' 'version'; exit 1 }",
+    '',
+    '# step 3: set the old folder aside',
+    "$prev = $target + '.previous'",
+    "$failed = $target + '.failed'",
+    "foreach ($old in @($prev, $failed)) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('recycle failed: ' + $_.Exception.Message); Result 'failed' 'recycle'; exit 5 } } }",
+    `$renameS = ${WINDOWS_RENAME_S}`,
+    "if ($testMode -and $env:CLAUNES_TEST_RENAME_SECONDS -match '^([1-9]|[12]\\d|30)$') { $renameS = [int]$env:CLAUNES_TEST_RENAME_SECONDS }",
+    'if (Test-Path -LiteralPath $target) {',
+    '  $deadline = [DateTime]::UtcNow.AddSeconds($renameS)',
+    '  while ($true) {',
+    "    try { Rename-Item -LiteralPath $target -NewName 'Claunes Agents.previous' -ErrorAction Stop; Say ('set aside: ' + $target); break }",
+    "    catch { if ([DateTime]::UtcNow -ge $deadline) { Say ('rename failed: ' + $_.Exception.Message); Result 'failed' 'rename'; exit 5 }; Start-Sleep -Milliseconds 500 }",
+    '  }',
+    '}',
+    '',
+    '# step 4: copy the new folder in; roll back on failure',
+    'try {',
+    '  New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null',
+    '  Copy-Item -LiteralPath $staged -Destination $target -Recurse -ErrorAction Stop',
+    "  Say ('copied: ' + $target)",
+    '} catch {',
+    "  Say ('copy failed: ' + $_.Exception.Message)",
+    "  try { if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName 'Claunes Agents.failed' }; if (Test-Path -LiteralPath $prev) { Rename-Item -LiteralPath $prev -NewName 'Claunes Agents' } } catch { Say ('rollback failed: ' + $_.Exception.Message) }",
+    "  Result 'failed' 'copy'; exit 5",
+    '}',
+    '',
+    '# step 5: the old folder and the stage go to the Recycle Bin',
+    "foreach ($old in @($prev, (Split-Path $staged))) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('warning: could not recycle ' + $old) } } }",
+    "Result 'installed' 'done'",
+    '',
+    '# step 6: reopen only after Restart now',
+    "if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $target 'Claunes Agents.exe') }",
+    'exit 0',
+    ''
+  ]
+  return lines.join('\n')
+}
+
+/**
+ * Slice 118 B10: starts the script detached and hidden, with an environment of only SystemRoot, LOCALAPPDATA, USERPROFILE, TEMP
+ * and a PATH of the system folders (those with a value). Never waits for it; stdio is ignored and the child is unref'd.
+ */
+export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv }): void {
+  const { env, ...rest } = input
+  const encoded = Buffer.from(windowsHelperScript(rest), 'utf16le').toString('base64')
+  if (encoded.length >= ENCODED_LIMIT) throw new Error('the update helper command is too long')
+  const systemRoot = systemRootOf(env)
+  const childEnv: Record<string, string> = { SystemRoot: systemRoot }
+  for (const name of ['LOCALAPPDATA', 'USERPROFILE', 'TEMP']) if (env[name]) childEnv[name] = env[name]
+  childEnv['PATH'] = `${systemRoot}\\System32;${systemRoot}`
+  const child = spawn(powershellPath(systemRoot), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
+    env: childEnv
+  })
+  child.on('error', (error) => log('error', 'updates', 'the update helper did not start', { error: error.message }))
+  child.unref()
+  log('info', 'updates', 'update helper started', { version: input.version, reopen: input.reopen })
+}
+
+/**
+ * Slice 118 B12: the Recycle Bin command for something inside `<home>\updates\`. Refuses the folder itself, a sibling, another drive,
+ * a relative path and any `..` segment. Case-insensitive, `\` separators. Run it with execFile, never a shell.
+ */
+export function recycleInUpdatesCommand(updatesDir: string, path: string, kind: 'file' | 'directory', systemRoot: string): { file: string; args: string[] } {
+  const refuse = (): never => {
+    throw new Error('refusing to trash a path outside the updates folder')
+  }
+  if (path.split(/[\\/]/).includes('..') || BAD_PATH.test(path) || !win32.isAbsolute(path)) return refuse()
+  const dir = win32.normalize(updatesDir).replace(/\\+$/, '')
+  const full = win32.normalize(path)
+  if (full.toLowerCase() === dir.toLowerCase() || !full.toLowerCase().startsWith(`${dir.toLowerCase()}\\`) || full.endsWith('\\')) return refuse()
+  const method = kind === 'directory' ? 'DeleteDirectory' : 'DeleteFile'
+  return {
+    file: powershellPath(systemRoot),
+    args: [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::${method}(${psQuote(full)},'OnlyErrorDialogs','SendToRecycleBin')`
+    ]
+  }
+}

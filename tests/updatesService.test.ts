@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events'
 import { QuitGuard } from '../src/main/overview/quitGuard'
 import type { GhResult } from '../src/main/updates/gh'
 import { installUpdateOnQuit } from '../src/main/updates/quit'
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, UpdateService, type UpdateDeps } from '../src/main/updates/service'
+import { CHECK_EVERY_MS, FIRST_CHECK_MS, UpdateService, ditto, type UpdateDeps } from '../src/main/updates/service'
 import type { verifyRelease } from '../src/main/updates/verify'
 import { useScratch } from './updatesHelpers'
 
@@ -83,6 +83,8 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
       trashed.push(path)
       renameSync(path, join(trashDir, `${n++}-${path.split('/').pop()}`))
     },
+    // The Mac stage is the real `ditto` (instance.ts passes the same function).
+    copyApp: ditto,
     emit: (status) => statuses.push(status),
     now: () => new Date('2026-11-07T13:32:00Z'),
     setTimer: (fn, ms) => {

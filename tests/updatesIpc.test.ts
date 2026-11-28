@@ -34,6 +34,7 @@ function service(allowed = true): UpdateService {
     gh: async () => ({ kind: 'ok', stdout: 'v0.7.2\n' }),
     verify: async () => ({ ok: false, check: 'signature' }),
     trash: async () => undefined,
+    copyApp: async () => undefined,
     emit: () => undefined,
     now: () => new Date('2026-11-07T13:32:00Z'),
     setTimer: () => ({ clear: () => undefined })

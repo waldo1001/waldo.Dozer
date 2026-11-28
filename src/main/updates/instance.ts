@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, statSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
@@ -9,7 +10,8 @@ import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { getLoginShellPath, loginShellPathNow } from '../profiles/loginShell'
 import { runGh, updateGhEnv } from './gh'
-import { UpdateService } from './service'
+import { recycleInUpdatesCommand } from './helperWindows'
+import { UpdateService, ditto } from './service'
 import { verifyRelease } from './verify'
 import { verifyWindowsRelease } from './verifyWindows'
 import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed, windowsInstallDir } from './version'
@@ -37,6 +39,24 @@ function trashInUpdates(updatesDir: string, path: string): Promise<void> {
     if (!path.startsWith(`${updatesDir}/`) || /["\\]/.test(path)) return reject(new Error('refusing to trash a path outside the updates folder'))
     execFile('osascript', ['-e', `tell application "Finder" to delete POSIX file "${path}"`], (error) => (error ? reject(error) : resolve()))
   })
+}
+
+/** Slice 118 B12: the Recycle Bin, only for something inside `<home>\updates\` (the same guard, `recycleInUpdatesCommand`). */
+function recycleInUpdates(updatesDir: string, path: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let command: { file: string; args: string[] }
+    try {
+      command = recycleInUpdatesCommand(updatesDir, path, statSync(path).isDirectory() ? 'directory' : 'file', process.env['SystemRoot'] || 'C:\\Windows')
+    } catch (error) {
+      return reject(error)
+    }
+    execFile(command.file, command.args, { windowsHide: true, timeout: 120_000 }, (error) => (error ? reject(error) : resolve()))
+  })
+}
+
+/** Slice 118 B11: the Windows copy of the verified folder to the stage. */
+function copyFolder(from: string, to: string): Promise<void> {
+  return cp(from, to, { recursive: true })
 }
 
 /** Slice 50. Creates the service and starts it; calling it twice is a no-op. */
@@ -72,7 +92,8 @@ export function startUpdates(): void {
       process.platform === 'win32'
         ? verifyWindowsRelease(dir, version)
         : verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch, platform: process.platform }),
-    trash: (path) => trashInUpdates(updatesDir, path),
+    trash: (path) => (process.platform === 'win32' ? recycleInUpdates(updatesDir, path) : trashInUpdates(updatesDir, path)),
+    copyApp: process.platform === 'win32' ? copyFolder : ditto,
     emit: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'updates:status', status),
     now: () => new Date(),
     setTimer: (fn, ms) => {
