@@ -162,7 +162,10 @@ describe('release.yml', () => {
     return next < 0 ? rest : rest.slice(0, next + 1)
   }
 
-  it('has the five jobs on the right runners', () => {
+  it('has the five Mac jobs on the right runners, and the sixth, windows, on the Windows runner after publish (slice 118a)', () => {
+    expect(release).toContain('\n  windows:')
+    expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
+    expect(job('windows')).toContain('needs: publish\n')
     for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish', 'publish-x64']) expect(release).toContain(`\n  ${n}:`)
     expect(job('build-arm64')).toContain('runs-on: [self-hosted, claunes]')
     expect(job('build-x64')).toContain('runs-on: [self-hosted, claunes-x64]')
