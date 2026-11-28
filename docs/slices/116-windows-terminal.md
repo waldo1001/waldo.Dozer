@@ -68,8 +68,9 @@ each joined with `pwsh.exe`, first that `existsSync`), else `<SystemRoot>\System
    `Remove-Item Env:<name>` for each of `SCRUBBED_ENV_NAMES`; and for each env var whose name starts (case-insensitively) with a prefix of
    `SCRUBBED_ENV_PREFIXES` other than `CLAUDE_CONFIG_DIR`, `Remove-Item`. Every `Remove-Item` with `-ErrorAction SilentlyContinue`.
 6. The prompt: `$global:_claunes_user_prompt = $function:prompt` (the user's, after the profile), then `function global:prompt` whose FIRST statement is
-   `$ok = $?`, then `$rc = if ($ok) { 0 } elseif ($global:LASTEXITCODE) { $global:LASTEXITCODE } else { 1 }`, then `_claunes_enforce`, then returns
-   `"$([char]27)]6973;claunes-status;$rc$([char]7)$([char]27)]6973;claunes-prompt$([char]7)" + (& $global:_claunes_user_prompt)`.
+   `$ok = $?`, then `$rc = 1`, then `try { $rc = if ($ok) { 0 } elseif ((Test-Path variable:global:LASTEXITCODE) -and $global:LASTEXITCODE) { $global:LASTEXITCODE } else { 1 } } catch { $rc = 1 } finally { _claunes_enforce }`
+   (a strict-mode profile makes an unset `$global:LASTEXITCODE` throw; the account must go back whatever happens), then `$up = try { & $global:_claunes_user_prompt } catch { "PS $($executionContext.SessionState.Path.CurrentLocation)> " }`
+   (a throwing user prompt must not drop the markers), then returns `"$([char]27)]6973;claunes-status;$rc$([char]7)$([char]27)]6973;claunes-prompt$([char]7)" + $up`. Order: status OSC, marker, user prompt. Never restore the single expression `... + (& $global:_claunes_user_prompt)` or the bare `$global:LASTEXITCODE` read (round 1 and 2 of the review).
 7. `_claunes_enforce` runs once at the end of the init.
 On Windows `writeShellInit` is not called (nothing reads those files there; the Mac keeps writing them).
 
