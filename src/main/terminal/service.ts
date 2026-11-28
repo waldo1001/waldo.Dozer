@@ -10,6 +10,7 @@ import { RunCapture, RUN_WAIT_MS } from './runCapture'
 import type { PtyLike, SpawnPty } from './ptyHost'
 import { buildShellEnv, pickShell, shellArgs, type ShellName } from './shellEnv'
 import { writeShellInit } from './shellInit'
+import { endPty } from './ptyEnd'
 
 export interface TerminalServiceDeps {
   spawnPty: SpawnPty
@@ -28,6 +29,8 @@ export interface TerminalServiceDeps {
   clearTimer?: typeof clearTimeout
   setInterval?: typeof setInterval
   clearInterval?: typeof clearInterval
+  /** Slice 116: the platform the shells are for (default `process.platform`); tests run the Windows paths on the Mac. */
+  platform?: NodeJS.Platform
 }
 
 export interface TerminalService {
@@ -54,6 +57,8 @@ interface ShellEntry {
   pty: PtyLike
   shellName: ShellName
   output: OutputTracker
+  /** Slice 116 (B4, P4): Windows only; true from a sent Enter until the next Claunes prompt marker. */
+  awaitingPrompt: boolean
   state: 'starting' | 'running' | 'exited'
   exitCode: number | null
   exitSignal: number | null
@@ -99,7 +104,11 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
   let ending: Promise<{ ended: number; killed: number }> | undefined
 
   // A test copy writes no shell history (the user's real ~/.zsh_history would otherwise collect the smoke's commands).
-  writeShellInit(deps.initDir, { noHistory: isTestCopy(deps.base) })
+  const platform = deps.platform ?? process.platform
+  const windows = platform === 'win32'
+  const noHistory = isTestCopy(deps.base)
+  // Windows reads no init files: the PowerShell init goes in as an argument (slice 116, B3.6).
+  if (!windows) writeShellInit(deps.initDir, { noHistory })
 
   /** B2. */
   function resolveTarget(id: SessionId): { summary: SessionSummary; account: Account } {
@@ -122,6 +131,8 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
 
   function busyName(entry: ShellEntry): string | null {
     if (entry.state === 'exited') return null
+    // Slice 116 (B4, P4, P5): node-pty's `process` is the terminal name on Windows, so busy is Enter sent and no prompt marker since.
+    if (windows) return entry.awaitingPrompt ? 'a command is running' : null
     let name: string
     try {
       name = basename(entry.pty.process).replace(/^-/, '')
@@ -147,6 +158,12 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     const busy = busyName(entry)
     if (busy !== null) return { refused: { ok: false, reason: 'busy', process: busy } }
     return { entry }
+  }
+
+  /** Run and Sign in: a sent Enter makes a Windows shell busy until its next prompt marker (B4). */
+  function writeTyped(entry: ShellEntry, bytes: string): void {
+    if (windows && bytes.includes('\r')) entry.awaitingPrompt = true
+    entry.pty.write(bytes)
   }
 
   function snapshotOf(entry: ShellEntry): TerminalSnapshot {
@@ -202,12 +219,12 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     const { summary, account } = resolveTarget(id)
     const loginShellPath = await deps.loginShellPath()
     if (quitting) throw new Error('The app is quitting.')
-    const shell = pickShell(deps.base['SHELL'])
+    const shell = pickShell(deps.base['SHELL'], undefined, platform, deps.base)
     const env = buildShellEnv({ base: deps.base, configDir: account.configDir, loginShellPath, initDir: deps.initDir, shellName: shell.name, provider: providerOf(account) })
     const size = sizes.get(id) ?? DEFAULT_SIZE
     const generation = (generations.get(id) ?? 0) + 1
     generations.set(id, generation)
-    const pty = deps.spawnPty(shell.path, shellArgs(shell.name, deps.initDir), { name: 'xterm-256color', cols: size.cols, rows: size.rows, cwd: summary.projectPath, env })
+    const pty = deps.spawnPty(shell.path, shellArgs(shell.name, deps.initDir, { noHistory }), { name: 'xterm-256color', cols: size.cols, rows: size.rows, cwd: summary.projectPath, env })
     const output = new OutputTracker({ setTimer: timer.set, clearTimer: timer.clear })
     const entry: ShellEntry = {
       sessionId: id,
@@ -215,6 +232,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       pty,
       shellName: shell.name,
       output,
+      awaitingPrompt: false,
       state: 'starting',
       exitCode: null,
       exitSignal: null,
@@ -239,7 +257,9 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     entry.subscriptions.push(
       pty.onData((data) => {
         if (entry.detached) return
+        const markers = output.promptCount
         output.push(data)
+        if (output.promptCount > markers) entry.awaitingPrompt = false
         const code = entry.capture?.push(data) ?? null
         entry.pending += data
         entry.pendingSeq = output.snapshot().seq
@@ -296,7 +316,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     }
     entry.removeOnExit = true
     if (busyName(entry) === null) {
-      entry.pty.kill('SIGHUP')
+      endPty(entry.pty, platform, 'SIGHUP')
       return
     }
     // P7: a running command (git push) is not killed by Done; the shell ends when it finishes.
@@ -306,7 +326,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       if (entry.state === 'exited') return stopIdleWatch(entry)
       if (busyName(entry) !== null) return
       stopIdleWatch(entry)
-      entry.pty.kill('SIGHUP')
+      endPty(entry.pty, platform, 'SIGHUP')
     }, IDLE_POLL_MS)
   }
 
@@ -321,7 +341,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       waited.push(entry)
       waits.push(new Promise<void>((resolve) => entry.exitWaiters.push(resolve)))
       try {
-        entry.pty.kill('SIGHUP')
+        endPty(entry.pty, platform, 'SIGHUP')
       } catch {
         // already gone
       }
@@ -342,7 +362,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
           if (entry.state === 'exited') continue
           killed++
           try {
-            entry.pty.kill('SIGKILL')
+            endPty(entry.pty, platform, 'SIGKILL')
           } catch {
             // already gone
           }
@@ -366,7 +386,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       const claimed = await claimShell(id)
       if ('refused' in claimed) return claimed.refused
       const { entry } = claimed
-      entry.pty.write(runBytes(text, entry.output.bracketedPaste))
+      writeTyped(entry, runBytes(text, entry.output.bracketedPaste))
       entry.capture = new RunCapture(text)
       const started = entry
       entry.captureTimer = timer.set(() => finishCapture(started, 'running', null), RUN_WAIT_MS)
@@ -380,7 +400,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       if (providerOf(account) !== 'claude') throw new Error('Sign in is only for a Claude session.')
       const claimed = await claimShell(id)
       if ('refused' in claimed) return claimed.refused
-      claimed.entry.pty.write(runBytes('claude', claimed.entry.output.bracketedPaste))
+      writeTyped(claimed.entry, runBytes('claude', claimed.entry.output.bracketedPaste))
       return { ok: true }
     },
 
@@ -388,6 +408,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
       const entry = entries.get(id)
       if (!entry || entry.state === 'exited') return
       try {
+        if (windows && data.includes('\r')) entry.awaitingPrompt = true
         entry.pty.write(data)
       } catch {
         // The shell is going away; its exit event follows.
@@ -422,9 +443,9 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
             resolve()
           }
           previous.exitWaiters.push(done)
-          previous.pty.kill('SIGHUP')
+          endPty(previous.pty, platform, 'SIGHUP')
           first = timer.set(() => {
-            previous.pty.kill('SIGKILL')
+            endPty(previous.pty, platform, 'SIGKILL')
             // After the SIGKILL the shell is as good as gone: go on at the latest 2 s later.
             second = timer.set(done, RESTART_WAIT_MS)
           }, RESTART_WAIT_MS)
@@ -462,7 +483,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
         dropCapture(entry)
         if (entry.state === 'exited') continue
         try {
-          entry.pty.kill('SIGHUP')
+          endPty(entry.pty, platform, 'SIGHUP')
         } catch {
           // already gone
         }

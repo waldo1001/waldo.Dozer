@@ -21,6 +21,7 @@ function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, extr
   for (const d of [home, project, configDir]) mkdirSync(d, { recursive: true })
   for (const [name, content] of Object.entries(rc)) writeFileSync(join(home, name), content)
   const service = createTerminalService({
+    platform: 'darwin',
     spawnPty: realSpawnPty,
     sessions: () => [makeSummary({ id: 's1', projectPath: project })],
     profileAccountId: () => undefined,

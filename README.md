@@ -482,6 +482,7 @@ npm run app        # unsigned dist/mac-arm64/Claunes Agents.app (dist/mac/ on an
 ```
 
 Windows x64 (slice 113): install (`node scripts/install-windows.mjs`, no Visual Studio needed), `npm run typecheck`, `npm run build` and `npm test` work; there is no app on Windows yet. The known-failures list `tests/windows-known-failures.txt` is empty: every test file passes there. The plan is in `docs/WINDOWS-ROADMAP.md`.
+On Windows (slice 116a) the Terminal tab is PowerShell: 7 when `pwsh.exe` is on PATH, else the built-in 5.1, with your profile, the account put back and credentials scrubbed before every prompt, UTF-8, and Run, Sign in and the busy check by prompt markers ("a command is running").
 On Windows (slice 114a) the Claunes folder (`CLAUNES_HOME`) and the app data folder (Electron's userData, with the built-in browser's cookies) are made private to you, SYSTEM and Administrators at every start (icacls); when that fails Claunes shows a dialog and exits with code 78 without starting.
 
 Build a copy beside a running app (self-hosting, never touches `dist/` or `dist-next/`):

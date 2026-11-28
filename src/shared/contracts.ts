@@ -1094,7 +1094,7 @@ export interface TerminalSnapshot {
   /** The newest output, at most 524,288 chars. */
   buffer: string
   /** Basename of the shell: 'zsh' or 'bash'. */
-  shell: 'zsh' | 'bash'
+  shell: 'zsh' | 'bash' | 'pwsh' | 'powershell'
   exitCode: number | null
   /** Round 1 of 24b (add-only): the signal that ended an exited shell, so a re-attach can say "ended by signal N"; null otherwise. */
   exitSignal?: number | null

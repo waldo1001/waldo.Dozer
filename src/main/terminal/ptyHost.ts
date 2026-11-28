@@ -26,5 +26,6 @@ export type SpawnPty = (
  */
 export const realSpawnPty: SpawnPty = (file, args, opts) => {
   const nodePty = require('node-pty') as typeof import('node-pty')
-  return nodePty.spawn(file, args, opts)
+  // Slice 116 (P12): on Windows the bundled ConPTY (the packaging slice ships build/Release/conpty/ unpacked).
+  return nodePty.spawn(file, args, process.platform === 'win32' ? { ...opts, useConptyDll: true } : opts)
 }
