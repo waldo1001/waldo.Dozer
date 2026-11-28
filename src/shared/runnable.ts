@@ -20,7 +20,7 @@ export function isRunnableLang(lang: string | null, platform: RunPlatform = 'oth
 
 const PS_PROMPT = /^PS [^>\n]*> /
 
-/** The length of the prompt prefix of a console line (`$ `, `% `, `PS> `, `PS <path>> `), or 0 when it is not a prompt line (P9, P10). */
+/** The length of the prompt prefix of a console line (`$ `, `% `, `PS> `, `PS <path>> `), or 0 when it is not a prompt line (slice 116 P9, B10). */
 function promptLength(line: string): number {
   if (line.startsWith('$ ') || line.startsWith('% ')) return 2
   if (line.startsWith('PS> ')) return 4
@@ -30,7 +30,7 @@ function promptLength(line: string): number {
 
 /**
  * The text a Run click sends: one trailing newline stripped. For `console` only, when at least one line is a prompt line,
- * just those lines with the prefix removed (the rest is output of the transcript); otherwise the text unchanged (P10).
+ * just those lines with the prefix removed (the rest is output of the transcript); otherwise the text unchanged (slice 24b P10, slice 116 P9).
  */
 export function commandText(lang: string | null, raw: string): string {
   const text = raw.endsWith('\n') ? raw.slice(0, -1) : raw

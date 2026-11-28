@@ -186,6 +186,10 @@ button on the Mac. Windows: B8 on the CI runner.
   PowerShell starts with your profile; `$env:CLAUDE_CONFIG_DIR` is the session's account dir; `$env:ANTHROPIC_API_KEY = 'x'` then Enter → gone at the next
   prompt; `"hé ──"` prints right; a `powershell` block's Run works and a `bash` block has no Run; while `Start-Sleep 10` runs, Run is refused with
   "a command is running"; closing the session ends the shell without an error dialog.
+  Also on Windows (116b): (1) a `console` block of bash commands (`$ rm -rf build`, `export FOO=1`) is runnable once `$ ` is stripped, and PowerShell
+  reports an error for it rather than doing something else; (2) known limits of B10: PowerShell `>> ` continuation lines are dropped (the terminal then
+  waits at a continuation prompt), and an output line like `PS output > x` is treated as a prompt. The rendered-session smoke (a `bash` block has Run
+  and a `powershell` block has none on a Mac test copy) is covered by M1 instead of the Mac smoke.
 
 ## Files
 
