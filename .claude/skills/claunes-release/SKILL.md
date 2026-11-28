@@ -33,7 +33,11 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 ## 3. Tag and build
 - `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + VERSION; the workflow checks).
 - Find the run: `gh run list -R waldo1001/waldo.Claunes.Agents -w Release -L 1`, then
-  `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status` (a few minutes; notarization dominates).
+  then wait for the Mac jobs, not for the whole run: poll
+  `gh run view <id> -R waldo1001/waldo.Claunes.Agents --json jobs --jq '.jobs[]|select(.name=="publish" or .name=="publish-x64")|.name+" "+.conclusion'`
+  until both say `success` (a few minutes; notarization dominates). Do not use `gh run watch --exit-status` on the whole run: it includes the
+  `windows` job (slice 118a), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
+  open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
 - A release needs both runners online (`gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners` needs admin; otherwise look at the queued `build-x64` job); the x64 app is built unsigned on Gunter's Intel Mac and signed on the Mac Mini.
 
 ## 4. Verify
@@ -51,7 +55,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
   - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
-  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first step is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
+  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
   - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
 - Re-run a fixed release for an existing tag:
   `gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).

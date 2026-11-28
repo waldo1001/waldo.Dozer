@@ -2,12 +2,14 @@
 // Slice 118a (B2): builds waldo.Claunes.Agents-<X>-win.zip (+ .sha256) from the Windows build. Windows only.
 //   node scripts/package-windows-release.mjs <tag>                                   full: check tag, build, then steps 4-7
 //   node scripts/package-windows-release.mjs --from <win-unpacked folder | latest> --out <dir>   steps 4-7 only
+// Exit codes: 2 wrong platform, usage or tag; 3 build failed, no build found or no `Claunes Agents.exe` in the folder; 4 version mismatch;
+// 5 tar.exe could not write the zip or a stale stage/check folder could not be recycled; 6 tar.exe could not read the zip back.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { builderArgs, latestBuildExe, recycleCommand } from './lib/windowsBuilds.mjs'
-import { checkTag, judgeVersion, shaLine, tarCreateArgs, versionProbeScript, windowsZipName } from './lib/windowsRelease.mjs'
+import { checkTag, judgeVersion, probeCommand, recycleStale, shaLine, tarCreateArgs, windowsZipName } from './lib/windowsRelease.mjs'
 
 const NAME = 'package-windows-release'
 
@@ -70,7 +72,8 @@ const exe = join(unpacked, 'Claunes Agents.exe')
 if (!existsSync(exe)) stop(`${exe} not found`, 3)
 
 // 4. version probe
-const probe = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(exe)], { timeout: 120_000 })
+const pc = probeCommand(exe, process.env)
+const probe = run(pc.file, pc.args, { timeout: 120_000 })
 let info = {}
 try {
   info = JSON.parse(probe.stdout)
@@ -80,17 +83,15 @@ try {
 console.log(`version probe: ProductVersion=${info.ProductVersion} FileVersion=${info.FileVersion}`)
 if (!judgeVersion(info, version)) stop(`the exe says ${info.ProductVersion ?? info.FileVersion ?? 'nothing'}, expected ${version}`, 4)
 
-// Folders of an earlier run go to the Recycle Bin first (never a hard delete); a failure only prints `kept`.
+// Folders of an earlier run go to the Recycle Bin first (never a hard delete). One that stays would merge old files into the zip: stop.
 function recycle(path) {
-  if (!existsSync(path)) return
   const c = recycleCommand(path)
-  const r = spawnSync(c.file, c.args, { stdio: 'ignore' })
-  if (r.status !== 0 || existsSync(path)) console.log(`kept ${path}`)
+  spawnSync(c.file, c.args, { stdio: 'ignore' })
 }
 const stage = join(out, 'stage')
 const check = join(out, 'check')
-recycle(stage)
-recycle(check)
+const stale = recycleStale([stage, check], recycle, existsSync)
+if (stale.length > 0) stop(`could not move ${stale.join(', ')} to the Recycle Bin; remove it and run again`, 5)
 
 // 5. stage and zip
 const tar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
@@ -108,8 +109,7 @@ if (read.status !== 0 || !existsSync(join(check, 'Claunes Agents', 'Claunes Agen
 const listing = run(tar, ['-tf', zip])
 console.log(`zip entries (first 5):\n${(listing.stdout ?? '').split(/\r?\n/).slice(0, 5).join('\n')}`)
 console.log(`zip size: ${statSync(zip).size}`)
-recycle(stage)
-recycle(check)
+for (const path of recycleStale([stage, check], recycle, existsSync)) console.log(`kept ${path}`)
 
 // 7. sha256
 const hex = createHash('sha256').update(readFileSync(zip)).digest('hex')
