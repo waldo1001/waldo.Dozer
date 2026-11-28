@@ -126,7 +126,9 @@ describe('scripts/package-windows-release.mjs', () => {
         const src = join(dir, 'win-unpacked')
         mkdirSync(src)
         copyFileSync(process.execPath, join(src, 'Claunes Agents.exe'))
-        const version = process.versions.node
+        // The copied exe is whatever runs the tests (node, or Electron as node): its own ProductVersion comes from the same probe the script uses.
+        const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(join(src, 'Claunes Agents.exe'))], { encoding: 'utf8' })
+        const version = (JSON.parse(probe.stdout) as { ProductVersion: string }).ProductVersion
         const out = join(dir, 'out')
         const r = spawnSync(process.execPath, [script, '--from', src, '--out', out], {
           encoding: 'utf8',
