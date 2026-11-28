@@ -10,7 +10,7 @@ const DEFAULT_RUN_MS = 120_000
 /** The unpack of the ~417 MB zip (slice 118 B9, waldo's correction). */
 export const UNPACK_MS = 600_000
 
-/** execFile, never a shell; 120 s (slice 118 B9). */
+/** execFile, never a shell; 120 s by default (slice 118 B9; the unpack passes UNPACK_MS = 600 s). */
 const realRun: Run = (file, args, timeoutMs = DEFAULT_RUN_MS) =>
   new Promise((resolve) => {
     execFile(file, args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 10_000_000, windowsHide: true }, (error, stdout, stderr) => {
