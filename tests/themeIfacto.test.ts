@@ -31,8 +31,8 @@ describe('iFacto theme (slice 55)', () => {
 
   it('2. fonts: Poppins for the UI, monospace for code, inherit for the assistant', () => {
     const p = PALETTES.ifacto
-    expect(p.fontUi).toBe('"Poppins", -apple-system, BlinkMacSystemFont, sans-serif')
-    expect(p.fontMono).toBe('ui-monospace, SFMono-Regular, Menlo, monospace')
+    expect(p.fontUi).toBe('"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif')
+    expect(p.fontMono).toBe('ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace')
     expect(p.fontAssistant).toBe('inherit')
   })
 

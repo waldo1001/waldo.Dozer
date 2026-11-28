@@ -8,6 +8,7 @@ import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { archiveRouteOf, historyMarker } from '../spaces/model'
 import { chatAccountLabel, CHAT_DONE_LIMIT, chatsOf } from './model'
+import { shortcutLabel } from '../lib/platformKeys'
 import './chats.css'
 
 function shortDate(iso: string): string {
@@ -42,7 +43,7 @@ export function ChatsSection(): React.JSX.Element {
     <nav className="sp-section chats-section" aria-label="Chats">
       <div className="section-head">
         <SectionToggle id="chats" label="Chats" count={live.length} />
-        <button className="icon-button" onClick={() => openNewChat()} title="New chat (⌘⇧N)" aria-label="New chat">
+        <button className="icon-button" onClick={() => openNewChat()} title={`New chat (${shortcutLabel(['primary', 'shift', 'N'])})`} aria-label="New chat">
           <ActionIcon kind="chat" />
         </button>
       </div>

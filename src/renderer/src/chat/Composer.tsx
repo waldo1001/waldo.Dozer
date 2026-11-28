@@ -3,7 +3,8 @@ import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/con
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
 import { pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
 import { menuGroups } from './copilot/copilotSkillsMenu'
-import { caretInCodeBlock, CODE_BLOCK_HINT, enterAction } from './backticks'
+import { caretInCodeBlock, codeBlockHint, enterAction } from './backticks'
+import { primaryKey, shortcutLabel } from '../lib/platformKeys'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
@@ -71,7 +72,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.
   const [caret, setCaret] = useState(0)
-  const hint = menuOpen ? null : ((slashMenu ? argHintLine(text, commands.commands) : null) ?? (focused && caretInCodeBlock(text, caret) ? CODE_BLOCK_HINT : null))
+  const hint = menuOpen ? null : ((slashMenu ? argHintLine(text, commands.commands) : null) ?? (focused && caretInCodeBlock(text, caret) ? codeBlockHint() : null))
 
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()
@@ -211,7 +212,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           onBlur={() => setFocused(false)}
           onKeyDown={(event) => {
             // Slice 95 (B8, P4, P12): Cmd+Shift+V pastes the clipboard's plain text, no links, no files; nothing when it has none.
-            if (event.metaKey && event.shiftKey && !event.altKey && !event.ctrlKey && event.code === 'KeyV') {
+            if (primaryKey(event) && event.shiftKey && !event.altKey && event.code === 'KeyV') {
               event.preventDefault()
               const el = event.currentTarget
               void navigator.clipboard.readText().then(
@@ -265,7 +266,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
         />
       </div>
       <div className="composer-actions">
-        <button type="button" className="attach-button" disabled={blocked} onClick={() => void pick()} aria-label="Attach files" title="Attach files (⌘⇧A)">
+        <button type="button" className="attach-button" disabled={blocked} onClick={() => void pick()} aria-label="Attach files" title={`Attach files (${shortcutLabel(['primary', 'shift', 'A'])})`}>
           <PaperclipIcon />
         </button>
         <span className="composer-spacer" />

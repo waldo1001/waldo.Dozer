@@ -124,7 +124,7 @@ describe('theme runtime (slice 37a B8)', () => {
     expect(calls).toBe(0)
     h.fireSettings('matrix')
     expect(calls).toBe(1)
-    expect(h.vars['--font-ui']).toBe('Menlo, monospace')
+    expect(h.vars['--font-ui']).toBe('Menlo, "Cascadia Mono", Consolas, monospace')
   })
 
   it('16. a bridge that throws keeps the applied palette, start() does not throw, one warning without content', () => {

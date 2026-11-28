@@ -5,6 +5,7 @@ import { useShell } from '../shell/ShellProvider'
 import { isChatPath } from '../../../shared/chat'
 import { chatRowSub } from '../chats/model'
 import { runSub, scheduleRoute } from '../schedules/model'
+import { shortcutLabel } from '../lib/platformKeys'
 import { projectName, statusBadge } from './sessionTree'
 
 export interface NeedsMeProps {
@@ -71,7 +72,7 @@ export function NeedsMe({ sessions, profiles, loginAccounts, accounts = [], chat
               {s.scheduleId ? runSub(s, reason(s)) : isChatPath(s.projectPath, chatFolder) ? chatRowSub(s, accounts, reason(s)) : `${nameOf(s.profileId)} · ${projectName(s.projectPath)} · ${reason(s)}`}
             </span>
           </span>
-          {i < 9 && <kbd className="nm-key">⌘{i + 1}</kbd>}
+          {i < 9 && <kbd className="nm-key">{shortcutLabel(['primary', String(i + 1)])}</kbd>}
         </button>
       ))}
       {empty && <p className="nm-empty">Nothing needs you.</p>}

@@ -28,12 +28,12 @@ describe('sidebar markup (source)', () => {
   it('SpacesSection: no bottom bar, session icon with shortcut tooltip', () => {
     expect(spaces).not.toContain('ov-sidebar-foot')
     expect(spaces).not.toContain('<kbd>')
-    expect(spaces).toContain('title="New session (⌘N)"')
+    expect(spaces).toContain('shortcutLabel([\'primary\', \'N\'])')
   })
 
   it('ChatsSection carries the chat icon and its tooltip', () => {
     const chats = src('chats/ChatsSection.tsx')
-    expect(chats).toContain('title="New chat (⌘⇧N)"')
+    expect(chats).toContain('shortcutLabel([\'primary\', \'shift\', \'N\'])')
     expect(chats).toContain('<ActionIcon kind="chat"')
   })
 

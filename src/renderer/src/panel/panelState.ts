@@ -1,4 +1,5 @@
 /** Right panel frame state (slice 24b, B9.1, P1): persisted in localStorage `claunes.panel`. Pure. */
+import { isWindowsRenderer, primaryKey } from '../lib/platformKeys'
 
 export const PANEL_STORAGE_KEY = 'claunes.panel'
 export const PANEL_MIN = 260
@@ -58,8 +59,8 @@ export interface KeyLike {
 }
 
 /** Cmd+\ only (P2); no ctrl, alt or shift. */
-export function matchPanelShortcut(e: KeyLike): boolean {
-  return e.metaKey && e.key === '\\' && !e.ctrlKey && !e.altKey && !e.shiftKey
+export function matchPanelShortcut(e: KeyLike, windows: boolean = isWindowsRenderer()): boolean {
+  return primaryKey(e, windows) && e.key === '\\' && !e.altKey && !e.shiftKey
 }
 
 /** Slice 21b: with two panes, Cmd+\ acts only in the pane that owns the shortcuts (`shortcutsActive`, like Cmd+Shift+A). */

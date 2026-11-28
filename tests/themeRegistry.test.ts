@@ -95,7 +95,7 @@ describe('theme registry (slice 37a/37b B1, B2, B6, B7, B10, B9)', () => {
     expect(resolvePalette('matrix', false).fontUi).toMatch(/^Menlo/)
     expect(resolvePalette('terminal-80s', false).fontUi).toMatch(/^"Andale Mono"/)
     expect(resolvePalette('claude', false).fontAssistant).toMatch(/^Georgia/)
-    expect(resolvePalette('terminal-tomorrow', false).fontUi).toBe('ui-monospace, SFMono-Regular, Menlo, monospace')
+    expect(resolvePalette('terminal-tomorrow', false).fontUi).toBe('ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace')
     // Monospace interface in the three character themes; everything else keeps the system UI font and an inherited reply font.
     for (const key of ['matrix', 'eighties', 'tomorrow'] as const) expect(PALETTES[key].fontAssistant, key).toBe('inherit')
     expect(PALETTES.matrix.fontMono).toBe(PALETTES.matrix.fontUi)

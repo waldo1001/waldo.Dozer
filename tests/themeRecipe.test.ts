@@ -99,12 +99,12 @@ describe('themeRecipe (slice 58a)', () => {
       ['courier-new', 'Courier New']
     ])
     const ui = (id: string) => UI_FONTS.find((f) => f.id === id)?.stack
-    expect(ui('system')).toBe('-apple-system, BlinkMacSystemFont, sans-serif')
-    expect(ui('sf-mono')).toBe('ui-monospace, SFMono-Regular, Menlo, monospace')
-    expect(ui('menlo')).toBe('Menlo, monospace')
-    expect(ui('andale')).toBe('"Andale Mono", Menlo, monospace')
+    expect(ui('system')).toBe('-apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif')
+    expect(ui('sf-mono')).toBe('ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace')
+    expect(ui('menlo')).toBe('Menlo, "Cascadia Mono", Consolas, monospace')
+    expect(ui('andale')).toBe('"Andale Mono", Menlo, "Cascadia Mono", Consolas, monospace')
     expect(ui('georgia')).toBe('Georgia, "Times New Roman", serif')
-    expect(ui('poppins')).toBe('"Poppins", -apple-system, BlinkMacSystemFont, sans-serif')
+    expect(ui('poppins')).toBe('"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif')
     expect(ui('sf-rounded')).toBe('ui-rounded, "SF Pro Rounded", -apple-system, sans-serif')
     expect(ui('new-york')).toBe('ui-serif, "New York", Georgia, serif')
     const mono = (id: string) => MONO_FONTS.find((f) => f.id === id)?.stack

@@ -4,6 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import type { ClaunesEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { terminalTheme } from '../../../shared/themes'
 import { currentPalette, onThemeChange } from '../theme/runtime'
 import { createAttachGuard, decideData, exitOfSnapshot, exitText } from './attachState'
@@ -21,6 +22,36 @@ export interface TerminalViewProps {
 
 type DataEvent = ClaunesEvents['terminal:data']
 type ExitEvent = ClaunesEvents['terminal:exit']
+
+export interface TerminalKey {
+  key: string
+  code: string
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  metaKey: boolean
+  /** The DOM event type; the copy happens on keydown only (xterm asks for keyup too). */
+  type?: string
+}
+
+/**
+ * Slice 119a (B3, P3): true when xterm keeps the key (the shell gets it), false when the app gets it, 'copy' for Ctrl+C on a selection.
+ * Mac: every Cmd key goes to the app (B9.4). Windows: only the app-only Ctrl combos do.
+ */
+export function terminalKeyGoesToShell(e: TerminalKey, hasSelection: boolean, windows: boolean): boolean | 'copy' {
+  if (!windows) return !e.metaKey
+  if (!e.ctrlKey || e.metaKey || e.altKey) return true
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (!e.shiftKey) {
+    if (/^[1-9]$/.test(key) || key === 'Tab' || key === '\\') return false
+    if (key === 'v') return false
+    if (key === 'c' && hasSelection) return e.type === undefined || e.type === 'keydown' ? 'copy' : false
+    return true
+  }
+  if (key === 'Tab' || key === 'n' || key === 'b' || key === 'd') return false
+  if (key === '[' || key === '{' || key === ']' || key === '}' || e.code === 'BracketLeft' || e.code === 'BracketRight') return false
+  return true
+}
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
@@ -54,7 +85,17 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
     term.open(host)
     termRef.current = term
     // B9.4: every Cmd-combination bubbles to the app (switcher, Cmd+\, Edit-menu copy and paste).
-    term.attachCustomKeyEventHandler((e) => !e.metaKey)
+    // Slice 119a (B3, P3): on Windows only the app-only Ctrl combos go to the app; Ctrl+C copies a selection.
+    const windows = isWindowsRenderer()
+    term.attachCustomKeyEventHandler((e) => {
+      const verdict = terminalKeyGoesToShell(e, term.hasSelection(), windows)
+      if (verdict === 'copy') {
+        void navigator.clipboard.writeText(term.getSelection()).catch(() => undefined)
+        term.clearSelection()
+        return false
+      }
+      return verdict
+    })
 
     let disposed = false
     let snapshot: TerminalSnapshot | null = null

@@ -57,7 +57,7 @@ describe('ThemeCardView (slice 37a B11-B13)', () => {
     expect(THEMES.length).toBe(14)
     const matrix = out.slice(out.indexOf('>The Matrix') - 600, out.indexOf('>The Matrix'))
     expect(matrix).toContain('--t-bg:#000a03')
-    expect(matrix).toContain('--t-font:Menlo, monospace')
+    expect(matrix).toContain('--t-font:Menlo, &quot;Cascadia Mono&quot;, Consolas, monospace')
     expect(matrix).toContain('--t-accent:#00ff66')
   })
 

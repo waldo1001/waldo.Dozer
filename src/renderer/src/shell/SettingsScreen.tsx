@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppSettings } from '../../../shared/contracts'
 import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { ThemeCard } from '../theme/ThemeCard'
 import { UpdatesCard } from '../updates/UpdatesCard'
 import { AccountsCard, ProfilesCard } from './SettingsAccountsCards'
@@ -57,7 +58,7 @@ function UsageMeterCard(): React.JSX.Element {
 }
 
 /** Slice 46: the app-wide keep-awake switch. Same structure as UsageMeterCard. */
-function KeepAwakeCard(): React.JSX.Element {
+export function KeepAwakeCard(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -80,18 +81,20 @@ function KeepAwakeCard(): React.JSX.Element {
       setError(`Could not save the setting: ${e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)}`)
     )
   }
+  const pc = isWindowsRenderer()
+  const device = pc ? 'PC' : 'Mac'
   return (
-    <section className="card" aria-label="Keep Mac awake">
+    <section className="card" aria-label={`Keep ${device} awake`} title={pc ? `Keep ${device} awake` : undefined}>
       <div className="card-head">
         <div>
-          <h3>Keep Mac awake</h3>
+          <h3>{`Keep ${device} awake`}</h3>
           <p className="muted small">
-            Keeps this Mac from going to sleep while a session or subagent is working, so the work finishes. It may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off as usual, and closing the lid can still put the Mac to sleep.
+            {`Keeps this ${device} from going to sleep while a session or subagent is working, so the work finishes. It may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off as usual, and closing the lid can still put the ${device} to sleep.`}
           </p>
         </div>
       </div>
       <label>
-        <input type="checkbox" disabled={settings === null} checked={settings?.keepAwake ?? true} onChange={(e) => change(e.target.checked)} /> Keep this Mac awake while sessions work
+        <input type="checkbox" disabled={settings === null} checked={settings?.keepAwake ?? true} onChange={(e) => change(e.target.checked)} /> {`Keep this ${device} awake while sessions work`}
       </label>
       {error && <p className="muted small">{error}</p>}
     </section>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SessionId, SessionSummary, SpaceChanges } from '../../../shared/contracts'
+import { shortcutLabel } from '../lib/platformKeys'
 import { statusBadge } from '../overview/sessionTree'
 import { branchText, changesTitle, stateSuffix } from '../spaces/BranchLabel'
 import { CopyLinkItem } from '../sessionLinks/CopyLinkItem'
@@ -158,7 +159,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
           {changes && changes.ahead > 0 && <span className="ws-ahead">↑{changes.ahead}</span>}
         </BranchLabelBox>
       )}
-      <button className="ws-act" aria-label={newLabel ?? `New session in ${name}`} title={`${newLabel ?? `New session in ${name}`} (⌘T)`} onClick={onNew}>
+      <button className="ws-act" aria-label={newLabel ?? `New session in ${name}`} title={`${newLabel ?? `New session in ${name}`} (${shortcutLabel(['primary', 'T'])})`} onClick={onNew}>
         +
       </button>
       <button
@@ -166,7 +167,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
         aria-label="Split panes"
         aria-pressed={layout.split}
         disabled={splitDisabledReason !== null}
-        title={splitDisabledReason ?? (layout.split ? 'Show one session (⌘⇧D)' : 'Show two sessions side by side (⌘⇧D)')}
+        title={splitDisabledReason ?? (layout.split ? `Show one session (${shortcutLabel(['primary', 'shift', 'D'])})` : `Show two sessions side by side (${shortcutLabel(['primary', 'shift', 'D'])})`)}
         onClick={onToggleSplit}
       >
         {layout.split ? 'Unsplit' : 'Split'}

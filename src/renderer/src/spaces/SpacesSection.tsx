@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Profile, SessionSummary, Space, SpaceDeleteState } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
@@ -243,7 +244,7 @@ export function SpacesSection(): React.JSX.Element {
         <SectionToggle id="spaces" label="Spaces" />
         <span className="sp-head-actions">
           <SpacesHeadToggle toggle={toggle} onToggle={setShowAll} />
-          <button className="icon-button" onClick={() => openNewSession()} title="New session (⌘N)" aria-label="New session">
+          <button className="icon-button" onClick={() => openNewSession()} title={`New session (${shortcutLabel(['primary', 'N'])})`} aria-label="New session">
             <ActionIcon kind="session" />
           </button>
         </span>
