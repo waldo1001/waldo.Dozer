@@ -42,3 +42,9 @@ export function latestBuildExe(root) {
   const newest = names.filter((n) => STAMP.test(n)).sort().reverse()[0]
   return newest ? join(root, 'builds', newest, 'win-unpacked', 'Claunes Agents.exe') : null
 }
+
+// Whether the smoke may run taskkill on its child: only while the child is still the process it started. After an exit Windows can reuse the PID,
+// and `taskkill /T /F` would then end an unrelated process tree.
+export function mayKillChild(child) {
+  return Boolean(child.pid) && child.exitCode === null && child.signalCode === null && !child.spawnFailed
+}

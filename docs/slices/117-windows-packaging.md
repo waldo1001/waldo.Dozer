@@ -91,17 +91,17 @@ has a different SHA-256 from the same call on `node_modules\electron\dist\electr
 4. Prints `Built: <abs>\builds\<stamp>\win-unpacked\Claunes Agents.exe` and `Zip: <abs>\builds\<stamp>\Claunes-Agents-<version>-win-x64.zip`.
 `windowsBuilds.mjs` exports `buildStamp(date)`, `oldBuilds(names, keep = 3)` and `recycleCommand(path)` for the tests.
 
-**B8. `scripts/smoke-windows.mjs`** (P3). Usage `node scripts/smoke-windows.mjs <exe> <port>`, env `CLAUNES_HOME` required (refuses with exit 2 and
+**B8. `scripts/smoke-windows.mjs`** (P3). Usage `node scripts/smoke-windows.mjs <exe|latest> <port>` (as coded, P12: `latest` is the newest `builds\<stamp>\win-unpacked\Claunes Agents.exe`, so `ciSteps` needs no stamp), env `CLAUNES_HOME` required (refuses with exit 2 and
 `smoke-windows: set CLAUNES_HOME to a scratch folder` when unset or inside `%USERPROFILE%\.claunes`, `\.claude` or `\.clauth`). It launches `<exe>` with
 `--remote-debugging-port=<port> --user-data-dir=<CLAUNES_HOME>\electron-user-data` and env `CLAUNES_TEST_COPY=1`, `CLAUNES_FAKE_SDK=1`, `CLAUNES_FAKE_LOGIN=1`;
 polls `http://127.0.0.1:<port>/json/version` for up to 30 s; minimises the window through the browser target (`Browser.getWindowForTarget` +
 `Browser.setWindowBounds { windowState: 'minimized' }`); reads `document.body.innerText` of the page target within 30 s until it contains
 `Test copy — not your real app`; prints the first 400 characters; then ends only its own child with `taskkill /PID <pid> /T /F`. Exit 0 on success, 1 when the
-text never appears, 3 when the port never answers. It never stops a process it did not start.
+text never appears (also a 90 s watchdog), 3 when the port never answers. It never stops a process it did not start, and runs `taskkill` only while its child has not exited (a reused PID).
 
 **B9. CI** (`scripts/ci-windows.mjs` of 113, P3). After the test step, the Windows job also runs `node scripts/build-windows.mjs` and
 `node scripts/smoke-windows.mjs builds\<stamp>\win-unpacked\Claunes Agents.exe 9400` with `CLAUNES_HOME=<RUNNER_TEMP>\claunes-smoke`. Still report only
-(decision 1306), still no artifact upload (494). `ciSteps` gets the two pairs; 113's test of `ciSteps` follows.
+(decision 1306), still no artifact upload (494). `ciSteps` gets the two pairs (the smoke's exe argument is `latest`, P12); 113's test of `ciSteps` follows.
 
 **B10. Docs.** `docs/SDK-FACTS.md`: "Windows packaging (slice 117)" with the window facts of the table and what B6 and B9 found. `docs/WINDOWS-ROADMAP.md`:
 row d gets "slice 117, done" when it lands (row g was added in the spec session). `README.md`: how to build and start on Windows. `CLAUDE.md`: B4.
@@ -146,7 +146,7 @@ Followed: 6, 40, 62, 80, 84, 444, 494, 1298-1339. Answers by Gunter for waldo (d
 
 117b:
 - `tests/buildWindows.test.ts`: `buildStamp(new Date(2026, 10, 26, 9, 5, 7))` → `'20261126-090507'`.
-- `oldBuilds(['20261126-090507','20261125-100000','x','20261124-000000','20261126-120000'])` → `['20261125-100000','20261124-000000']`.
+- `oldBuilds(['20261126-090507','20261125-100000','x','20261124-000000','20261126-120000'])` → `['20261124-000000']` (4 stamps, keep 3 leaves one; as coded, P11); with `keep = 2` → `['20261125-100000','20261124-000000']`.
 - `recycleCommand("C:\\b\\it's")` → `file` ends with `powershell.exe`, args contain `SendToRecycleBin` and `'C:\\b\\it''s'`.
 - `spawnSync(process.execPath, ['scripts/build-windows.mjs'])` on a non-win32 host → status 2, stderr `build-windows: Windows only` (`it.skipIf(win32)`).
 - `electron-builder.yml` (parsed as text): has `win:` with targets `dir` and `zip`, `icon: resources/icon.png`, the `artifactName`, and `asarUnpack` lists the win32 Claude package; the `mac:` block is byte-identical to before.
