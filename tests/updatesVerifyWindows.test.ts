@@ -15,13 +15,13 @@ function release(dir: string, sha?: string): void {
   writeFileSync(join(dir, `${ZIP}.sha256`), `${sha ?? createHash('sha256').update(body).digest('hex')}  ${ZIP}\n`)
 }
 
-type Call = { file: string; args: string[] }
-function runner(dir: string, o: { extract?: number; exe?: boolean; probe?: string }): { run: (file: string, args: string[]) => Promise<{ code: number; out: string }>; calls: Call[] } {
+type Call = { file: string; args: string[]; timeoutMs?: number }
+function runner(dir: string, o: { extract?: number; exe?: boolean; probe?: string }): { run: (file: string, args: string[], timeoutMs?: number) => Promise<{ code: number; out: string }>; calls: Call[] } {
   const calls: Call[] = []
   return {
     calls,
-    run: async (file, args) => {
-      calls.push({ file, args })
+    run: async (file, args, timeoutMs) => {
+      calls.push({ file, args, timeoutMs })
       if (args.includes('-xf')) {
         if (o.exe !== false) {
           mkdirSync(join(dir, 'x', 'Claunes Agents'), { recursive: true })
@@ -41,6 +41,14 @@ describe('verifyWindowsRelease (slice 118 B9)', () => {
     const r = runner(dir, {})
     expect(await verifyWindowsRelease(dir, VERSION, { run: r.run })).toEqual({ ok: true, app: join(dir, 'x', 'Claunes Agents') })
     expect(r.calls[0]!.args.slice(0, 2)).toEqual(['-xf', join(dir, ZIP)])
+  })
+  it('the unpack gets 600 s and the version probe the default', async () => {
+    const dir = scratch()
+    release(dir)
+    const r = runner(dir, {})
+    await verifyWindowsRelease(dir, VERSION, { run: r.run })
+    expect(r.calls[0]!.timeoutMs).toBe(600_000)
+    expect(r.calls[1]!.timeoutMs).toBeUndefined()
   })
   it('FileVersion alone is enough', async () => {
     const dir = scratch()

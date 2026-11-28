@@ -103,7 +103,7 @@ export function runGh(args: string[], opts: { gh: string; env: Record<string, st
     }
     let child
     try {
-      child = spawn(exe, args, { env: opts.env, cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+      child = spawn(exe, args, { env: opts.env, cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     } catch (error) {
       return resolve({ kind: 'failed', reason: String(error instanceof Error ? error.message : error).slice(0, REASON_MAX) })
     }

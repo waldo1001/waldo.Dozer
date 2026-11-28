@@ -4,12 +4,16 @@ import { join } from 'node:path'
 import { sha256Matches, type VerifyCheck } from './verify'
 import { releaseZipName } from './asset'
 
-type Run = (file: string, args: string[]) => Promise<{ code: number; out: string }>
+type Run = (file: string, args: string[], timeoutMs?: number) => Promise<{ code: number; out: string }>
+
+const DEFAULT_RUN_MS = 120_000
+/** The unpack of the ~417 MB zip (slice 118 B9, waldo's correction). */
+export const UNPACK_MS = 600_000
 
 /** execFile, never a shell; 120 s (slice 118 B9). */
-const realRun: Run = (file, args) =>
+const realRun: Run = (file, args, timeoutMs = DEFAULT_RUN_MS) =>
   new Promise((resolve) => {
-    execFile(file, args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 10_000_000, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(file, args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 10_000_000, windowsHide: true }, (error, stdout, stderr) => {
       const code = error ? (typeof error.code === 'number' ? error.code : 1) : 0
       resolve({ code, out: stdout + (code === 0 ? '' : stderr) })
     })
@@ -49,7 +53,7 @@ export async function verifyWindowsRelease(
   const exe = join(app, 'Claunes Agents.exe')
   mkdirSync(unpacked, { recursive: true })
   const tar = join(systemRoot(), 'System32', 'tar.exe')
-  if ((await run(tar, ['-xf', zip, '-C', unpacked])).code !== 0 || !existsSync(exe)) return { ok: false, check: 'unpack' }
+  if ((await run(tar, ['-xf', zip, '-C', unpacked], UNPACK_MS)).code !== 0 || !existsSync(exe)) return { ok: false, check: 'unpack' }
   const powershell = join(systemRoot(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const probe = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(exe)])
   if (probe.code !== 0) return { ok: false, check: 'version' }
