@@ -17,7 +17,9 @@ export function ciSteps(reportPath) {
     ['npm', ['test', '--', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`]],
     // Slice 117b (B9): report only. `latest` is the newest builds\<stamp> folder, so no step has to know the stamp.
     [process.execPath, ['scripts/build-windows.mjs']],
-    [process.execPath, ['scripts/smoke-windows.mjs', 'latest', '9400']]
+    [process.execPath, ['scripts/smoke-windows.mjs', 'latest', '9400']],
+    // Slice 118a (B3): report only. Steps 4-7 of the release packaging on the real build: the version resource, tar.exe and the zip layout.
+    [process.execPath, ['scripts/package-windows-release.mjs', '--from', 'latest', '--out', 'dist-windows']]
   ]
 }
 
@@ -52,10 +54,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   // Package and smoke after the test report; a failed build skips the smoke. Both run with a scratch CLAUNES_HOME (B9).
   const buildStatus = run(steps[4])
   let smokeStatus = 0
+  let packageStatus = 0
   if (buildStatus === 0) {
     process.env.CLAUNES_HOME = join(process.env.RUNNER_TEMP || tmpdir(), 'claunes-smoke')
     iconProbe()
     smokeStatus = run(steps[5])
+    packageStatus = run(steps[6])
   }
-  process.exit(status || buildStatus || smokeStatus)
+  process.exit(status || buildStatus || smokeStatus || packageStatus)
 }

@@ -37,7 +37,8 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 - A release needs both runners online (`gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners` needs admin; otherwise look at the queued `build-x64` job); the x64 app is built unsigned on Gunter's Intel Mac and signed on the Mac Mini.
 
 ## 4. Verify
-- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists four assets: `waldo.Claunes.Agents-X.Y.Z.zip`, `.zip.sha256`, `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `-intel.zip.sha256`.
+- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists four assets: `waldo.Claunes.Agents-X.Y.Z.zip`, `.zip.sha256`, `waldo.Claunes.Agents-X.Y.Z-intel.zip` and `-intel.zip.sha256`. The Windows pair (`waldo.Claunes.Agents-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
+  the Windows PC (slice 118a) and may come late (the job waits for the PC, up to 24 hours): the release is complete with four assets and gets six when it runs. Do not wait for it.
 - Notarization accepted:
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log | grep -E "status: Accepted|source=Notarized"`.
 
@@ -50,6 +51,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
   - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
+  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first step is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
   - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
 - Re-run a fixed release for an existing tag:
   `gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).

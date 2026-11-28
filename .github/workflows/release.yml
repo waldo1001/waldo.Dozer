@@ -9,6 +9,8 @@ name: Release
 # Slice 53c: the x64 app is built unsigned on Gunter's Intel Mac (self-hosted, label claunes-x64, no secret; docs/ci-runner.md) and
 # signed, notarized and uploaded on the Mac Mini. The x64 zip is OPTIONAL: the release is published with the arm64 assets as soon as
 # they are built; the intel assets are added to it afterwards, only when the Intel runner picks the build up (publish-x64).
+# Slice 118a: the unsigned Windows zip is built and added the same way by the windows job on the self-hosted Windows PC (no secret, no
+# billed minutes); it follows when the PC picks the job up. A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
 
 on:
   push:
@@ -329,3 +331,41 @@ jobs:
           FILES=("dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256")
           for f in "${FILES[@]}"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
           gh release upload "$TAG" "${FILES[@]}" --clobber
+
+  windows:
+    # Optional, like publish-x64: adds the unsigned Windows zip once the Windows PC picks the job up (GitHub drops a run queued 24 hours).
+    # No secret and no vars: the token is the job's own, only in the upload step. gh must be installed machine-wide on the PC (M0).
+    needs: publish
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+
+      - name: gh is installed
+        run: gh --version
+
+      - run: node scripts/install-windows.mjs
+
+      - name: Build the Windows zip
+        # Checks the tag against VERSION first, builds, probes the exe's version, zips with tar.exe and reads the zip back.
+        run: node scripts/package-windows-release.mjs %TAG%
+
+      - name: Set VERSION
+        # The script already refused a tag that differs from the VERSION file.
+        run: for /f "usebackq" %%v in ("VERSION") do echo VERSION=%%v>>"%GITHUB_ENV%"
+
+      - name: Add the Windows zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload %TAG% dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 --clobber
