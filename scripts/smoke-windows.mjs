@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { latestBuildExe, mayKillChild } from './lib/windowsBuilds.mjs'
+import { childGone, latestBuildExe, mayKillChild } from './lib/windowsBuilds.mjs'
 
 const REFUSE = 'smoke-windows: set CLAUNES_HOME to a scratch folder'
 const home = process.env.CLAUNES_HOME
@@ -50,7 +50,6 @@ function appLogTail() {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 mkdirSync(join(home, 'electron-user-data'), { recursive: true })
-diagnose()
 const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(home, 'electron-user-data')}`], {
   env: { ...process.env, CLAUNES_HOME: home, CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_LOGIN: '1' },
   stdio: ['ignore', 'ignore', 'pipe']
@@ -106,13 +105,13 @@ setTimeout(() => {
   console.error('smoke-windows: watchdog: no result within 90 s')
   appLogTail()
   stop()
-  process.exit(1)
+  process.exit(code === 1 ? 1 : 3) // 1 once the port answered, else 3
 }, 90000).unref()
 
 let code = 3
 try {
   let version
-  for (let i = 0; i < 60 && !child.spawnFailed && !version; i++) {
+  for (let i = 0; i < 60 && !childGone(child) && !version; i++) {
     try {
       version = await getJson(`http://127.0.0.1:${port}/json/version`)
     } catch {
@@ -150,7 +149,11 @@ try {
     }
     if (code !== 0) console.error('smoke-windows: the test copy banner never appeared')
   } else {
-    console.error(`smoke-windows: port ${port} never answered`)
+    console.error(
+      child.exitCode !== null
+        ? `smoke-windows: the test copy exited with code ${child.exitCode}`
+        : `smoke-windows: port ${port} never answered`
+    )
   }
 } finally {
   stop()

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { mayKillChild } from '../scripts/lib/windowsBuilds.mjs'
+import { childGone, mayKillChild } from '../scripts/lib/windowsBuilds.mjs'
 
 // Slice 117b (B8): the guards of the Windows smoke script (the launch itself runs in the Windows CI job).
 const root = resolve(__dirname, '..')
@@ -35,5 +35,14 @@ describe('mayKillChild', () => {
     expect(mayKillChild({ pid: 4, exitCode: null, signalCode: 'SIGTERM' })).toBe(false)
     expect(mayKillChild({ pid: undefined, exitCode: null, signalCode: null })).toBe(false)
     expect(mayKillChild({ pid: 4, exitCode: null, signalCode: null, spawnFailed: true })).toBe(false)
+  })
+})
+
+describe('childGone', () => {
+  it('is true once the child exited, was signalled or never started', () => {
+    expect(childGone({ exitCode: null, signalCode: null })).toBe(false)
+    expect(childGone({ exitCode: 78, signalCode: null })).toBe(true)
+    expect(childGone({ exitCode: null, signalCode: 'SIGKILL' })).toBe(true)
+    expect(childGone({ exitCode: null, signalCode: null, spawnFailed: true })).toBe(true)
   })
 })

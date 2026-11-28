@@ -18,12 +18,14 @@ on chat history. The decisions of the first slice are P1-P15 in `docs/slices/113
 | a | Foundation: install, build, tests, the Claude binary, a report-only Windows CI job, `tests/windows-known-failures.txt` | **slice 113** | nothing |
 | b | **slices 114 (private home) and 115 (Open guard)**, specs. Secrets on Windows: ACLs (or DPAPI) instead of `0600`/`0700` for every file decision 80 and slices 19b, 24, 69, 85, 112 write with a mode; the blocked file types of `src/main/files/boundary.ts` for Windows (`.exe`, `.bat`, `.cmd`, `.ps1`, `.lnk`, `.msi`, `.vbs`, ...) | not written | a |
 | c | **slice 116** (116a main: coded, in review; 116b renderer after it). Terminal and shells: PowerShell start-up instead of the zsh/bash init of `src/main/terminal/shellInit.ts`; node-pty on ConPTY (`conpty.dll` and `OpenConsole.exe`, placed by node-pty's `post-install.js` in `scripts/install-windows.mjs` of 113); the login-shell PATH | 116a coded, in review; 116b after it | b |
-| d | **slice 117**, done. Packaging and launch: `electron-builder` `win` target (dir + zip, icon), the win32 Claude package in `asarUnpack`, `scripts/build-windows.mjs`, `scripts/smoke-windows.mjs`, the test-copy guards (`CLAUNES_AGENTS_APP` is the exe's folder), a hidden menu bar. Taskbar badge, keep-awake wording and fonts moved to row g | slice 117 | b, c |
+| d | **slice 117**, done; Windows smoke open (runner account). Packaging and launch: `electron-builder` `win` target (dir + zip, icon), the win32 Claude package in `asarUnpack`, `scripts/build-windows.mjs`, `scripts/smoke-windows.mjs`, the test-copy guards (`CLAUNES_AGENTS_APP` is the exe's folder), a hidden menu bar. Taskbar badge, keep-awake wording and fonts moved to row g | slice 117 | b, c |
 | e | **slice 118** (spec). Updates on Windows: signing and an installer instead of `src/main/updates/helper.ts` (codesign, spctl, ditto, osascript, lsregister) | not written | d |
 | g | **slice 119** (spec). Windows UI: Ctrl shortcuts and labels instead of Cmd/⌘ (5 renderer files use `metaKey`, 20 ⌘ labels), a taskbar badge instead of the Dock badge (`src/main/overview/runtime.ts:55`), the "Keep Mac awake" wording (`SettingsScreen.tsx:84-87`), fonts (decisions 216, 515). Split off d by 117 P1 | not written | d |
 | f | Codex and Copilot on Windows: `codex.exe` at `vendor/x86_64-pc-windows-msvc/bin/`, `copilot-runtime.exe` at `prebuilds/win32-x64/`; re-verify "no keychain" against Windows Credential Manager (`docs/CODEX-FACTS.md`, `docs/COPILOT-FACTS.md`) | not written | d |
 
 Each slice from (b) on removes the files it fixes from `tests/windows-known-failures.txt`; the list only shrinks (113 P5).
+
+**OPEN RISK (slice 114a):** `parseUserSid` accepts only `S-1-5-21-...` SIDs, so an Entra-ID-joined PC (S-1-12-1-...) gets "Claunes Agents could not start" (exit 78) (`src/main/platform/privateHome.ts:22-49`, `src/main/index.ts:270-279`). waldo decided to note it and decide later.
 
 ## Known facts (2026-11-26)
 

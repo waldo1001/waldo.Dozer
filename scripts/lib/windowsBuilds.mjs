@@ -54,3 +54,8 @@ export function mayKillChild(child) {
 export function builderArgs(stamp) {
   return ['electron-builder', '--win', '--x64', '--publish', 'never', '-c.npmRebuild=false', `-c.directories.output=builds\\${stamp}`]
 }
+
+// True once the child is no longer a process to wait for: it exited, was killed, or never started.
+export function childGone(child) {
+  return child.exitCode !== null || child.signalCode !== null || Boolean(child.spawnFailed)
+}
