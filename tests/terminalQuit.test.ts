@@ -26,7 +26,7 @@ describe('endShellsOnQuit (T22)', () => {
     const { spawn, ptys } = createFakeSpawn()
     const sessions = [makeSummary({ id: 's1', projectPath: dir }), makeSummary({ id: 's2', projectPath: dir })]
     const service = createTerminalService({
-    platform: 'darwin',
+      platform: 'darwin',
       spawnPty: spawn,
       sessions: () => sessions,
       profileAccountId: () => 'a1',
