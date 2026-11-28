@@ -90,6 +90,16 @@ describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8
     expect(r.markers).toBeGreaterThanOrEqual(5)
   }, 60_000)
 
+  it('a user prompt that throws still prints the markers, and the scrub holds', async () => {
+    const r = await session('Set-StrictMode -Version Latest\nfunction global:prompt { $undefinedVar + "> " }\n', [
+      "$env:ANTHROPIC_API_KEY = 'leak'",
+      '"API=[$env:ANTHROPIC_API_KEY]"'
+    ])
+    expect(r.markers).toBeGreaterThanOrEqual(3)
+    expect(r.out).toContain('API=[]')
+    expect(r.out).not.toContain('API=[leak]')
+  }, 60_000)
+
   it('the test-copy init saves no history', async () => {
     const r = await session('', ['(Get-PSReadLineOption).HistorySaveStyle'], true)
     expect(r.out).toContain('SaveNothing')

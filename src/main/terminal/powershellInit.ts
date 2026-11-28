@@ -48,7 +48,9 @@ export function powershellInitScript(options: { noHistory?: boolean } = {}): str
     '  try {',
     '    $rc = if ($ok) { 0 } elseif ((Test-Path variable:global:LASTEXITCODE) -and $global:LASTEXITCODE) { $global:LASTEXITCODE } else { 1 }',
     '  } catch { $rc = 1 } finally { _claunes_enforce }',
-    '  "$([char]27)]6973;claunes-status;$rc$([char]7)$([char]27)]6973;claunes-prompt$([char]7)" + (& $global:_claunes_user_prompt)',
+    // The user's prompt may throw (strict mode, a broken function): the markers must still go out, or Run stays "busy" for good.
+    '  $up = try { & $global:_claunes_user_prompt } catch { "PS $($executionContext.SessionState.Path.CurrentLocation)> " }',
+    '  "$([char]27)]6973;claunes-status;$rc$([char]7)$([char]27)]6973;claunes-prompt$([char]7)" + $up',
     '}',
     // 7.
     '_claunes_enforce'

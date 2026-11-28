@@ -19,6 +19,7 @@ const shell = found || join(process.env.SystemRoot || 'C:\\Windows', 'System32',
 
 // The real init text, bundled on the fly with the rolldown that vite already brings.
 async function realInit() {
+  // rolldown is vite's bundler (vite 8.3.6, pinned by the lockfile), not a declared dependency: a vite bump may need this line revisited.
   const { rolldown } = require('rolldown')
   const bundle = await rolldown({ input: join(__dirname, '..', 'src', 'main', 'terminal', 'powershellInit.ts') })
   const code = (await bundle.generate({ format: 'cjs' })).output[0].code
@@ -43,8 +44,7 @@ async function main() {
     "$env:ANTHROPIC_API_KEY = 'leak'",
     '"API=[$env:ANTHROPIC_API_KEY]"',
     windows ? 'cmd /c exit 3' : "sh -c 'exit 3'",
-    '$PSVersionTable.PSVersion.ToString()',
-    '(Get-Module PSReadLine).Version.ToString()',
+    '"PSV=$($PSVersionTable.PSVersion) RL=$((Get-Module PSReadLine).Version)"',
     '(Get-PSReadLineOption).HistorySaveStyle',
     '"hé ──"',
     'exit'
@@ -61,9 +61,12 @@ async function main() {
     fact('bracketedPasteOn', out.includes('\x1b[?2004h'))
     fact('historySaveNothing', out.includes('SaveNothing'))
     fact('utf8', out.includes('hé ──'))
-    fact('versionLines', out.match(/\n(\d+\.\d+\.\d+(\.\d+)?)\r/g))
+    fact('versions', out.match(/PSV=\d[^\r\n]*RL=[\d.]*/g))
     process.exit(0)
   })
   setTimeout(() => { try { p.kill() } catch { /* gone */ } }, 20000)
 }
-main()
+main().catch((e) => {
+  console.log(JSON.stringify({ fact: 'error', value: String(e) }))
+  process.exit(1)
+})
