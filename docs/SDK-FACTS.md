@@ -942,3 +942,12 @@ Probed 2026-11-26 on Gunter's Windows PC (spec session); the coder's Mac only ru
 - (probe B8, slice 116a round 1, 2026-11-28, PowerShell 7.5.4 on macOS, node-pty on a Unix pty, scratch HOME, the REAL `powershellInit.ts` text as `-EncodedCommand`; `tests/terminalPowershellInit.real.test.ts`, `scripts/probe-terminal-windows.cjs`) One prompt marker per prompt; status `3` after `sh -c 'exit 3'` (`pwsh -NoProfile -Command exit 3`); profile-set `ANTHROPIC_API_KEY`, `CLAUDE_CODE_X`, lowercase `claudecode` and `CLAUDE_CONFIG_DIR=/evil` are undone at the first prompt (`CLAUDE_CONFIG_DIR` is the account's again); a throwing profile prints a warning and the shell goes on; the `ClaunesConfigDir` constant cannot be overwritten; `$PROFILE` is set under `-NoProfile`; no `ESC[?2004h` (no bracketed paste); UTF-8 `é──` prints right; `noHistory` gives `SaveNothing`. PSReadLine sends `ESC[6n` (cursor position) at start and after output: a pty harness must answer it (`ESC[1;1R`) or the prompt stalls.
 - (observed, same probe) A profile with `Set-StrictMode -Version Latest` makes reading an unset `$global:LASTEXITCODE` throw. Before the fix the prompt function aborted before `_claunes_enforce`: a credential set in the shell survived the next command and the prompt marker was dropped. The prompt now guards it with `Test-Path variable:global:LASTEXITCODE` and runs `_claunes_enforce` in a `finally`.
 - Still open: PowerShell 5.1 and pwsh through ConPTY on Windows (B8 on Windows, M1 by Gunter; the 5.1 rows above are from the spec session's probe).
+
+## Windows packaging (slice 117)
+
+- Observed on Windows (Gunter's PC, 2026-11-26): a test copy of the checkout showed a native title bar with Electron's default icon and Electron's default menu bar
+  `File Edit View Window`; window style `0x16CF0000` (caption bit set). `titleBarStyle: 'hiddenInset'` is ignored there.
+- electron-builder `win` targets `dir` and `zip` with `icon: resources/icon.png` (512 px, rendered from `resources/icon.svg`); `electronDist` holds the Windows Electron on Windows.
+  The win32 Claude package (`claude-agent-sdk-win32-x64`, `claude.exe`) is in `asarUnpack`; node-pty's `build/Release/conpty/` is covered by the existing node-pty glob.
+- B6 probe (exe icon from icon.png differs from `electron.exe`'s, SHA-256 of `ExtractAssociatedIcon`) and B9 (build and smoke in the Windows job): not yet observed, results land with the first CI run after landing.
+- Off Windows the scripts are checked only through fakes: `build-windows.mjs` exits 2 with `build-windows: Windows only`.

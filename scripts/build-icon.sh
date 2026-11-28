@@ -19,4 +19,5 @@ for s in 16 32 128 256 512; do
 done
 
 iconutil -c icns "$set_dir" -o "$out"
+rsvg-convert -w 512 -h 512 "$src" -o "$root/resources/icon.png"
 echo "$out"

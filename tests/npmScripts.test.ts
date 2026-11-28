@@ -81,7 +81,9 @@ describe('ci-windows', () => {
       [process.execPath, ['scripts/install-windows.mjs']],
       ['npm', ['run', 'typecheck']],
       ['npm', ['run', 'build']],
-      ['npm', ['test', '--', '--reporter=default', '--reporter=json', '--outputFile.json=/t/v.json']]
+      ['npm', ['test', '--', '--reporter=default', '--reporter=json', '--outputFile.json=/t/v.json']],
+      [process.execPath, ['scripts/build-windows.mjs']],
+      [process.execPath, ['scripts/smoke-windows.mjs', 'latest', '9400']]
     ])
   })
 })
