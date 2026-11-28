@@ -60,7 +60,7 @@ Windows arm64 (no asset; the app is x64 only); an in-app rollback (415 stands: d
 (`ref: ${{ env.TAG }}`, SHA as the other jobs), the pinned setup-node 24 (SHAs as `ci-windows.yml`), `gh --version` (fails the job; its message in the log comes from gh/cmd), `node scripts/install-windows.mjs`,
 `node scripts/package-windows-release.mjs %TAG%`, then `gh release upload %TAG% dist-windows\waldo.Claunes.Agents-<X>-win.zip dist-windows\waldo.Claunes.Agents-<X>-win.zip.sha256 --clobber` (`<X>` from the
 script's last output line `VERSION=<X>` written to `%GITHUB_ENV%` by a step before). No other job `needs: windows`; the Mac jobs are byte-for-byte unchanged. Like `publish-x64` it can wait for the PC
-(GitHub drops a run queued 24 h); the release already exists with the Mac assets; a failed or dropped `windows` job is re-run alone with `gh run rerun <id> --failed` (P3).
+(GitHub drops a run queued 24 h): the release is complete with the Mac assets, the Release run can stay open up to 24 h while the PC is offline, and the next tag's Release run then waits behind it (cancel or re-run the old run); a failed or dropped `windows` job is re-run alone with `gh run rerun <id> --failed` (P3).
 
 **B2. `scripts/package-windows-release.mjs`** (Windows only; elsewhere prints `package-windows-release: Windows only` and exits 2). Usage lines:
 `node scripts/package-windows-release.mjs <tag>` (full) and `node scripts/package-windows-release.mjs --from <win-unpacked folder | latest> --out <dir>` (steps 4-7 only; `latest` is
@@ -185,7 +185,7 @@ Followed: 406-421, 1298-1349, 1354, 1356, 1357. New, answered by waldo 2026-11-2
   (job on `windows-2025`), 1353 (assets are a zip, not an installer) and 1355 (three parts).
 - **P2** What the Windows updater verifies: the SHA-256 from the `.sha256` of the same release, the unpacked layout, and the exe's version equals the release version. There is no signature, so the trust is the waldo1001 account and the
   user's `gh` login (stated in the goal and README).
-- **P3** The Windows zip is built and uploaded by a `windows` job of `release.yml` after `publish`, on the self-hosted `gunter-win` runner (no billed minutes), like the Intel Mac (decision 549): the release is out with the Mac assets, the zip
+- **P3** The Windows zip is built and uploaded by a `windows` job of `release.yml` after `publish`, on the self-hosted `gunter-win` runner (no billed minutes), like the Intel Mac (decision 464 and docs/ci-runner.md): the release is complete with the Mac assets; the `windows` job (like `publish-x64`) can keep the Release run open while the PC is offline, up to 24 h, and the next tag's Release run then waits behind it (cancel or re-run the old run); the zip
   follows when the PC picks the job up; a dropped or failed job is re-run alone. `gh` must be installed on the runner (M0).
 - **P4** Only a packaged, non-test copy whose exe lies in `%LOCALAPPDATA%\Programs\Claunes Agents\` updates itself; builds under `builds\` and any other folder never do.
 - **P5** The helper renames the old folder aside to `Claunes Agents.previous`, copies the new one in, rolls back on failure, and only then recycles the old one; the rename is retried every 500 ms for up to 30 s.
