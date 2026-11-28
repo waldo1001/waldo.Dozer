@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { mayKillChild } from '../scripts/lib/windowsBuilds.mjs'
 
 // Slice 117b (B8): the guards of the Windows smoke script (the launch itself runs in the Windows CI job).
 const root = resolve(__dirname, '..')
@@ -24,5 +25,15 @@ describe('smoke-windows.mjs', () => {
     const r = run(join(homedir(), '.claunes'))
     expect(r.status).toBe(2)
     expect(r.stderr).toContain('smoke-windows: set CLAUNES_HOME to a scratch folder')
+  })
+})
+
+describe('mayKillChild', () => {
+  it('kills only a child that is still running', () => {
+    expect(mayKillChild({ pid: 4, exitCode: null, signalCode: null })).toBe(true)
+    expect(mayKillChild({ pid: 4, exitCode: 78, signalCode: null })).toBe(false)
+    expect(mayKillChild({ pid: 4, exitCode: null, signalCode: 'SIGTERM' })).toBe(false)
+    expect(mayKillChild({ pid: undefined, exitCode: null, signalCode: null })).toBe(false)
+    expect(mayKillChild({ pid: 4, exitCode: null, signalCode: null, spawnFailed: true })).toBe(false)
   })
 })

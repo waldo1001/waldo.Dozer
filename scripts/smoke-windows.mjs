@@ -5,7 +5,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { latestBuildExe } from './lib/windowsBuilds.mjs'
+import { latestBuildExe, mayKillChild } from './lib/windowsBuilds.mjs'
 
 const REFUSE = 'smoke-windows: set CLAUNES_HOME to a scratch folder'
 const home = process.env.CLAUNES_HOME
@@ -25,55 +25,75 @@ if (!exe || !Number.isInteger(port)) {
   process.exit(2)
 }
 
+const getJson = async (url) => (await fetch(url, { signal: AbortSignal.timeout(5000) })).json()
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(home, 'electron-user-data')}`], {
   env: { ...process.env, CLAUNES_HOME: home, CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_LOGIN: '1' },
   stdio: 'ignore'
 })
-let spawnFailed = false
 child.on('error', (e) => {
-  spawnFailed = true
+  child.spawnFailed = true
   console.error(`smoke-windows: cannot start ${exe}: ${e.message}`)
 })
 
 function stop() {
-  if (child.pid && !spawnFailed) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+  if (mayKillChild(child)) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
 }
 
 async function cdp(wsUrl, calls) {
   const ws = new WebSocket(wsUrl)
-  await new Promise((res, rej) => {
-    ws.onopen = res
-    ws.onerror = rej
+  let fail = () => {}
+  const dead = new Promise((_, rej) => {
+    fail = rej
+    ws.onclose = () => rej(new Error('socket closed'))
+    ws.onerror = () => rej(new Error('socket error'))
   })
-  const out = []
-  for (const [i, [method, params]] of calls.entries()) {
-    const reply = new Promise((res) => {
-      ws.onmessage = (m) => {
-        const j = JSON.parse(m.data)
-        if (j.id === i + 1) res(j)
-      }
-    })
-    ws.send(JSON.stringify({ id: i + 1, method, params }))
-    out.push(await reply)
+  dead.catch(() => {})
+  const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms).unref())
+  try {
+    await Promise.race([new Promise((res) => (ws.onopen = res)), dead, timeout(5000)])
+    const out = []
+    for (const [i, [method, params]] of calls.entries()) {
+      const reply = new Promise((res) => {
+        ws.onmessage = (m) => {
+          const j = JSON.parse(m.data)
+          if (j.id === i + 1) res(j)
+        }
+      })
+      ws.send(JSON.stringify({ id: i + 1, method, params }))
+      out.push(await Promise.race([reply, dead, timeout(10000)]))
+    }
+    return out
+  } finally {
+    fail(new Error('done'))
+    try {
+      ws.close()
+    } catch {
+      /* already closed */
+    }
   }
-  ws.close()
-  return out
 }
+
+// One watchdog for the whole run: a hung page must not hold the runner.
+setTimeout(() => {
+  console.error('smoke-windows: watchdog: no result within 90 s')
+  stop()
+  process.exit(1)
+}, 90000).unref()
 
 let code = 3
 try {
   let version
-  for (let i = 0; i < 60 && !spawnFailed && !version; i++) {
+  for (let i = 0; i < 60 && !child.spawnFailed && !version; i++) {
     try {
-      version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
+      version = await getJson(`http://127.0.0.1:${port}/json/version`)
     } catch {
       await sleep(500)
     }
   }
   if (version) {
     code = 1
-    const pageTarget = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page')
+    const pageTarget = async () => (await getJson(`http://127.0.0.1:${port}/json`)).find((t) => t.type === 'page')
     let page
     for (let i = 0; i < 60 && !page; i++) {
       page = await pageTarget().catch(() => undefined)
