@@ -86,12 +86,12 @@ describe('sessionSettingsOverride', () => {
 
 describe('appBundleOf', () => {
   it('cuts the executable path back to the .app bundle', () => {
-    expect(appBundleOf('/Users/t/dist-next/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents')).toBe('/Users/t/dist-next/mac-arm64/Claunes Agents.app')
+    expect(appBundleOf('/Users/t/dist-next/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents', 'darwin')).toBe('/Users/t/dist-next/mac-arm64/Claunes Agents.app')
   })
   it('takes the outermost bundle, not a helper app inside it', () => {
-    expect(appBundleOf('/A/Claunes Agents.app/Contents/Frameworks/Claunes Agents Helper.app/Contents/MacOS/Claunes Agents Helper')).toBe('/A/Claunes Agents.app')
+    expect(appBundleOf('/A/Claunes Agents.app/Contents/Frameworks/Claunes Agents Helper.app/Contents/MacOS/Claunes Agents Helper', 'darwin')).toBe('/A/Claunes Agents.app')
   })
   it('falls back to the executable path itself outside a bundle', () => {
-    expect(appBundleOf('/usr/local/bin/node')).toBe('/usr/local/bin/node')
+    expect(appBundleOf('/usr/local/bin/node', 'darwin')).toBe('/usr/local/bin/node')
   })
 })
