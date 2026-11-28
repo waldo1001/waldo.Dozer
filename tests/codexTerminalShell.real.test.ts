@@ -25,6 +25,7 @@ function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, prov
     chmodSync(join(home, name), 0o755)
   }
   const service = createTerminalService({
+    platform: 'darwin',
     spawnPty: realSpawnPty,
     sessions: () => [makeSummary({ id: 's1', projectPath: project })],
     profileAccountId: () => undefined,

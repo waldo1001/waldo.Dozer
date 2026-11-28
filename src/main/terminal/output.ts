@@ -15,11 +15,14 @@ export interface OutputTimers {
   clearTimer?: (handle: ReturnType<typeof setTimeout>) => void
 }
 
+const countOf = (text: string, needle: string): number => text.split(needle).length - 1
+
 export class OutputTracker {
   private buffer = ''
   private seq = 0
   private tail = ''
   private prompt = false
+  private markers = 0
   private bracketed = false
   private readonly waiters = new Set<(seen: boolean) => void>()
 
@@ -34,6 +37,8 @@ export class OutputTracker {
       if (newline !== -1) this.buffer = this.buffer.slice(newline + 1)
     }
     const scan = this.tail + chunk
+    // Slice 116 (B4): markers that END in this chunk (one wholly inside the old tail was counted already).
+    this.markers += countOf(scan, PROMPT_MARKER) - countOf(this.tail, PROMPT_MARKER)
     if (scan.includes(PROMPT_MARKER)) {
       this.prompt = true
       for (const wake of [...this.waiters]) wake(true)
@@ -50,6 +55,11 @@ export class OutputTracker {
 
   get bracketedPaste(): boolean {
     return this.bracketed
+  }
+
+  /** Slice 116 (B4): how many prompt markers have been seen in all. */
+  get promptCount(): number {
+    return this.markers
   }
 
   get promptSeen(): boolean {

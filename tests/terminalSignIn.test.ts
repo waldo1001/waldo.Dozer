@@ -25,6 +25,7 @@ function setup(account: Partial<Account> = {}, chat = false) {
   const events: { event: string; payload: unknown }[] = []
   const sessions: SessionSummary[] = [makeSummary({ id: 's1', projectPath: project })]
   const service = createTerminalService({
+    platform: 'darwin',
     spawnPty: fake.spawn,
     sessions: () => sessions,
     profileAccountId: () => undefined,

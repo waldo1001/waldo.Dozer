@@ -23,6 +23,7 @@ function setup(over: Partial<TerminalServiceDeps> = {}, summary: Partial<Session
   const events: { event: string; payload: ClaunesEvents['terminal:data'] & ClaunesEvents['terminal:exit'] }[] = []
   const sessions: SessionSummary[] = [makeSummary({ id: 's1', projectPath: project, ...summary })]
   const service = createTerminalService({
+    platform: 'darwin',
     spawnPty: fake.spawn,
     sessions: () => sessions,
     profileAccountId: () => undefined,

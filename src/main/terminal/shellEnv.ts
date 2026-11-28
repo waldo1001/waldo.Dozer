@@ -1,13 +1,14 @@
-import { accessSync, constants, realpathSync } from 'node:fs'
-import { basename, isAbsolute, resolve, sep } from 'node:path'
+import { accessSync, constants, existsSync, realpathSync } from 'node:fs'
+import { basename, isAbsolute, resolve, sep, win32 } from 'node:path'
 import type { AccountProvider } from '../../shared/contracts'
 import { assertCodexScrubbed, buildCodexEnv, CODEX_TERMINAL_CLAUDE_DIR } from '../codex/env'
 import { assertCopilotScrubbed, buildCopilotEnv, COPILOT_TERMINAL_CLAUDE_DIR, ensureCopilotGhStub } from '../copilot/env'
 import { assertScrubbed, buildSessionEnv } from '../profiles/env'
 import { paths } from '../platform/paths'
 import { assertNotSourceDir } from '../sessions/manager'
+import { encodePowershellCommand, powershellInitScript } from './powershellInit'
 
-export type ShellName = 'zsh' | 'bash'
+export type ShellName = 'zsh' | 'bash' | 'pwsh' | 'powershell'
 
 const isExecutable = (path: string): boolean => {
   try {
@@ -18,8 +19,27 @@ const isExecutable = (path: string): boolean => {
   }
 }
 
-/** P6: the user's SHELL when it is an executable zsh or bash by absolute path; anything else gets /bin/zsh (the init files need a known rc mechanism). */
-export function pickShell(shell: string | undefined, executable: (path: string) => boolean = isExecutable): { path: string; name: ShellName } {
+/**
+ * P6: the user's SHELL when it is an executable zsh or bash by absolute path; anything else gets /bin/zsh (the init files need a known rc mechanism).
+ * Slice 116 (B1, P1): on Windows the first `pwsh.exe` of PATH, else the built-in Windows PowerShell 5.1 under SystemRoot.
+ */
+export function pickShell(
+  shell: string | undefined,
+  executable: (path: string) => boolean = isExecutable,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync
+): { path: string; name: ShellName } {
+  if (platform === 'win32') {
+    const pathValue = env['PATH'] ?? env['Path'] ?? ''
+    for (const dir of pathValue.split(';')) {
+      if (!dir) continue
+      const candidate = win32.join(dir, 'pwsh.exe')
+      if (exists(candidate)) return { path: candidate, name: 'pwsh' }
+    }
+    const root = env['SystemRoot'] || 'C:\\Windows'
+    return { path: win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), name: 'powershell' }
+  }
   if (shell && isAbsolute(shell)) {
     const name = basename(shell)
     if ((name === 'zsh' || name === 'bash') && executable(shell)) return { path: shell, name }
@@ -27,8 +47,14 @@ export function pickShell(shell: string | undefined, executable: (path: string) 
   return { path: '/bin/zsh', name: 'zsh' }
 }
 
-/** B3.4: argv holds no secret and no env value, only the Claunes init location. */
-export function shellArgs(name: ShellName, initDir: string): string[] {
+/**
+ * B3.4: argv holds no secret and no env value, only the Claunes init location. Slice 116 (B2, P3, revises that for Windows): PowerShell gets
+ * the init itself as `-EncodedCommand`; it holds no secret, no path and no env value either.
+ */
+export function shellArgs(name: ShellName, initDir: string, options: { noHistory?: boolean } = {}): string[] {
+  if (name === 'pwsh' || name === 'powershell') {
+    return ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', encodePowershellCommand(powershellInitScript(options))]
+  }
   return name === 'zsh' ? ['-l'] : ['--rcfile', `${initDir}/bash/bashrc`, '-i']
 }
 

@@ -139,6 +139,7 @@ describe('quit sequence with the real terminal service (T16)', () => {
     mkdirSync(project)
     const fake = createFakeSpawn()
     const service = createTerminalService({
+    platform: 'darwin',
       spawnPty: fake.spawn,
       sessions: () => [makeSummary({ id: 's1', projectPath: project })],
       profileAccountId: () => undefined,
