@@ -56,6 +56,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
   - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
+  - `Artifact storage quota has been hit`: a job uploads an Actions artifact again; release.yml must not (decision 1416, test `moves nothing through Actions artifacts`). Fix the workflow, then re-run for the tag; deleting artifacts or releases frees nothing for the current month.
   - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
 - Re-run a fixed release for an existing tag:
   `gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).

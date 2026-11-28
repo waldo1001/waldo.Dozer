@@ -162,17 +162,31 @@ describe('release.yml', () => {
     return next < 0 ? rest : rest.slice(0, next + 1)
   }
 
-  it('has the two Mac jobs on the Mac Mini and windows on the Windows runner after publish; no x64 job (decision 1415)', () => {
+  it('has one Mac job, publish, on the Mac Mini and windows on the Windows runner after it; no x64 job (decisions 1415, 1416)', () => {
     expect(release).toContain('\n  windows:')
     expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(job('windows')).toContain('needs: publish\n')
-    for (const n of ['build-arm64', 'publish']) expect(job(n)).toContain('runs-on: [self-hosted, claunes]')
-    for (const n of ['build-x64', 'sign-x64', 'publish-x64']) expect(release).not.toContain(`\n  ${n}:`)
+    expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
+    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish-x64']) expect(release).not.toContain(`\n  ${n}:`)
     expect(release).not.toContain('claunes-x64')
+  })
+
+  it('moves nothing through Actions artifacts (decisions 494, 1416)', () => {
+    expect(code(release)).not.toContain('upload-artifact')
+    expect(code(release)).not.toContain('download-artifact')
+  })
+
+  it('publish builds, signs, verifies and publishes the arm64 zip in one job, then removes its keychain (decision 1416)', () => {
     const p = job('publish')
-    expect(p).toContain('needs: build-arm64')
+    expect(p).not.toMatch(/^\s+needs:/m)
+    expect(p).toContain('contents: write')
+    for (const s of ['scripts/release.sh "$IDENTITY"', 'stapler validate', 'check-bundle-arch.sh "$APP" arm64', 'gh release create "$TAG"', '--verify-tag', '--clobber']) expect(p).toContain(s)
     for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"']) expect(p).toContain(s)
     expect(p).not.toContain('-intel')
+    const at = (s: string): number => p.indexOf(s)
+    expect(at('name: Verify')).toBeGreaterThan(-1)
+    expect(at('name: Verify')).toBeLessThan(at('name: Publish GitHub Release'))
+    expect(at('name: Publish GitHub Release')).toBeLessThan(at('name: Clean up keychain'))
   })
 
   it('never echoes a secret', () => {
