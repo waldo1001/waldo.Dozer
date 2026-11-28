@@ -40,13 +40,13 @@ describe('tagVersion', () => {
 describe('updatesAllowed', () => {
   const exe = '/Applications/Claunes Agents.app/Contents/MacOS/Claunes Agents'
   it('is true for the packaged copy in /Applications', () => {
-    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: {} })).toBe(true)
+    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: {}, platform: 'darwin' })).toBe(true)
   })
   it('is false when not packaged, for a builds/ path and for a test copy', () => {
-    expect(updatesAllowed({ isPackaged: false, exePath: exe, env: {} })).toBe(false)
-    expect(updatesAllowed({ isPackaged: true, exePath: '/x/builds/20261107/Claunes Agents.app/Contents/MacOS/Claunes Agents', env: {} })).toBe(false)
-    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { CLAUNES_TEST_COPY: '1' } })).toBe(false)
-    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { CLAUNES_FAKE_SDK: '1' } })).toBe(false)
+    expect(updatesAllowed({ isPackaged: false, exePath: exe, env: {}, platform: 'darwin' })).toBe(false)
+    expect(updatesAllowed({ isPackaged: true, exePath: '/x/builds/20261107/Claunes Agents.app/Contents/MacOS/Claunes Agents', env: {}, platform: 'darwin' })).toBe(false)
+    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { CLAUNES_TEST_COPY: '1' }, platform: 'darwin' })).toBe(false)
+    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { CLAUNES_FAKE_SDK: '1' }, platform: 'darwin' })).toBe(false)
   })
 })
 
@@ -67,18 +67,18 @@ describe('updateSeams', () => {
   const targetIn = (folder: string): string => join(folder, 'Claunes Agents.app')
 
   it('ignores every seam without a test copy', () => {
-    expect(updateSeams({ ...all, CLAUNES_UPDATE_TARGET: targetIn(scratch()) }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams({ ...all, CLAUNES_UPDATE_TARGET: targetIn(scratch()) }, home, 'darwin')).toEqual({ skipGatekeeper: false, noOpen: false })
   })
   it('ignores every seam with no target, or a target in /Applications or ~/Applications', () => {
     const base = { ...all, CLAUNES_TEST_COPY: '1' }
-    expect(updateSeams(base, home)).toEqual({ skipGatekeeper: false, noOpen: false })
-    expect(updateSeams({ ...base, CLAUNES_UPDATE_TARGET: '/Applications/Claunes Agents.app' }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
-    expect(updateSeams({ ...base, CLAUNES_UPDATE_TARGET: `${home}/Applications/Claunes Agents.app` }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
-    expect(updateSeams({ ...base, CLAUNES_FAKE_SDK: '1', CLAUNES_TEST_COPY: undefined, CLAUNES_UPDATE_TARGET: '/Applications/Claunes Agents.app/' }, home)).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams(base, home, 'darwin')).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams({ ...base, CLAUNES_UPDATE_TARGET: '/Applications/Claunes Agents.app' }, home, 'darwin')).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams({ ...base, CLAUNES_UPDATE_TARGET: `${home}/Applications/Claunes Agents.app` }, home, 'darwin')).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams({ ...base, CLAUNES_FAKE_SDK: '1', CLAUNES_TEST_COPY: undefined, CLAUNES_UPDATE_TARGET: '/Applications/Claunes Agents.app/' }, home, 'darwin')).toEqual({ skipGatekeeper: false, noOpen: false })
   })
   posixTarget('honours all of them for a test copy with a scratch target', () => {
     const scratchTarget = targetIn(scratch())
-    expect(updateSeams({ ...all, CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget }, home)).toEqual({
+    expect(updateSeams({ ...all, CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget }, home, 'darwin')).toEqual({
       target: scratchTarget,
       gh: '/s/bin/gh',
       team: 'not set',
@@ -90,7 +90,7 @@ describe('updateSeams', () => {
   })
   posixTarget('drops an unusable first-check delay or version', () => {
     const scratchTarget = targetIn(scratch())
-    const s = updateSeams({ CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget, CLAUNES_UPDATE_FIRST_MS: 'soon', CLAUNES_UPDATE_VERSION: 'x' }, home)
+    const s = updateSeams({ CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: scratchTarget, CLAUNES_UPDATE_FIRST_MS: 'soon', CLAUNES_UPDATE_VERSION: 'x' }, home, 'darwin')
     expect(s.firstMs).toBeUndefined()
     expect(s.version).toBeUndefined()
     expect(s.target).toBe(scratchTarget)
@@ -101,18 +101,18 @@ describe('updateSeams', () => {
     const env = (target: string) => ({ ...all, CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: target })
 
     it('refuses /applications and /System/Volumes/Data/Applications (only stat of the real folder)', () => {
-      expect(updateSeams(env('/applications/Claunes Agents.app'), home)).toEqual(none)
-      expect(updateSeams(env('/System/Volumes/Data/Applications/Claunes Agents.app'), home)).toEqual(none)
+      expect(updateSeams(env('/applications/Claunes Agents.app'), home, 'darwin')).toEqual(none)
+      expect(updateSeams(env('/System/Volumes/Data/Applications/Claunes Agents.app'), home, 'darwin')).toEqual(none)
     })
     it('refuses a target whose parent folder does not exist', () => {
-      expect(updateSeams(env(targetIn(join(scratch(), 'missing'))), home)).toEqual(none)
+      expect(updateSeams(env(targetIn(join(scratch(), 'missing'))), home, 'darwin')).toEqual(none)
     })
     posixTarget('refuses a target below a symbolic link, also one to a harmless folder', () => {
       const root = scratch()
       mkdirSync(join(root, 'real'))
       symlinkSync(join(root, 'real'), join(root, 'link'))
-      expect(updateSeams(env(targetIn(join(root, 'link'))), home)).toEqual(none)
-      expect(updateSeams(env(targetIn(join(root, 'real'))), home).target).toBe(targetIn(join(root, 'real')))
+      expect(updateSeams(env(targetIn(join(root, 'link'))), home, 'darwin')).toEqual(none)
+      expect(updateSeams(env(targetIn(join(root, 'real'))), home, 'darwin').target).toBe(targetIn(join(root, 'real')))
     })
     posixTarget('refuses the folder a scratch ~/Applications points to, through the link and by its own name', () => {
       const root = scratch()
@@ -121,10 +121,10 @@ describe('updateSeams', () => {
       mkdirSync(stand)
       mkdirSync(fakeHome)
       symlinkSync(stand, join(fakeHome, 'Applications'))
-      expect(updateSeams(env(targetIn(join(fakeHome, 'Applications'))), fakeHome)).toEqual(none)
-      expect(updateSeams(env(targetIn(stand)), fakeHome)).toEqual(none)
+      expect(updateSeams(env(targetIn(join(fakeHome, 'Applications'))), fakeHome, 'darwin')).toEqual(none)
+      expect(updateSeams(env(targetIn(stand)), fakeHome, 'darwin')).toEqual(none)
       // The same scratch folder is fine when it is not anybody's Applications.
-      expect(updateSeams(env(targetIn(stand)), join(root, 'elsewhere')).target).toBe(targetIn(stand))
+      expect(updateSeams(env(targetIn(stand)), join(root, 'elsewhere'), 'darwin').target).toBe(targetIn(stand))
     })
   })
 })

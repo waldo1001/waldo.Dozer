@@ -23,7 +23,7 @@ describe('updateGhEnv', () => {
       GH_TOKEN: 't2',
       CLAUDE_CONFIG_DIR: '/c',
       PATH: '/other'
-    })
+    }, 'darwin')
     expect(env).toEqual({
       HOME: '/h',
       USER: 'u',
@@ -36,7 +36,7 @@ describe('updateGhEnv', () => {
     })
   })
   it('falls back to the process PATH and includes LOGNAME when present', () => {
-    const env = updateGhEnv(undefined, { HOME: '/h', LOGNAME: 'l', PATH: '/p' })
+    const env = updateGhEnv(undefined, { HOME: '/h', LOGNAME: 'l', PATH: '/p' }, 'darwin')
     expect(env['PATH']).toBe('/p')
     expect(env['LOGNAME']).toBe('l')
   })
@@ -44,7 +44,7 @@ describe('updateGhEnv', () => {
 
 // The stand-in gh is a zsh script (tests/updatesHelpers.ts writeScript); Windows cannot execute it.
 describe.skipIf(process.platform === 'win32')('runGh', () => {
-  const opts = (gh: string, timeoutMs = 5000) => ({ gh, env: { PATH: '/usr/bin:/bin' }, timeoutMs, cwd: scratch() })
+  const opts = (gh: string, timeoutMs = 5000) => ({ gh, env: { PATH: '/usr/bin:/bin' }, timeoutMs, cwd: scratch(), platform: 'darwin' as NodeJS.Platform })
 
   it('a missing executable gives missing', async () => {
     expect(await runGh(['api'], opts('/nonexistent/dir/gh'))).toEqual({ kind: 'missing' })
