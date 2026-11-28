@@ -33,9 +33,9 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 ## 3. Tag and build
 - `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + VERSION; the workflow checks).
 - Find the run: `gh run list -R waldo1001/waldo.Claunes.Agents -w Release -L 1`, then
-  then wait for the Mac jobs, not for the whole run: poll
+  wait for the Mac jobs, not for the whole run: poll
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --json jobs --jq '.jobs[]|select(.name=="publish" or .name=="publish-x64")|.name+" "+.conclusion'`
-  until both say `success` (a few minutes; notarization dominates). Do not use `gh run watch --exit-status` on the whole run: it includes the
+  until both say `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
   `windows` job (slice 118a), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
   open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
 - A release needs both runners online (`gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners` needs admin; otherwise look at the queued `build-x64` job); the x64 app is built unsigned on Gunter's Intel Mac and signed on the Mac Mini.
