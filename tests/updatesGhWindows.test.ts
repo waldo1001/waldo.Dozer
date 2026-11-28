@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WINDOWS_KEPT_ENV_NAMES } from '../src/main/profiles/env'
+import { readFileSync } from 'node:fs'
 import { resolveExecutable, updateGhEnv } from '../src/main/updates/gh'
 
 describe('updateGhEnv on win32 (slice 118 B7)', () => {
@@ -57,5 +58,12 @@ describe('resolveExecutable with an explicit platform (pure: a fake isFile, win3
     expect(resolveExecutable('gh', '/x:/opt/bin', 'darwin', posix)).toBe('/opt/bin/gh')
     expect(resolveExecutable('/usr/local/gh', undefined, 'darwin', posix)).toBe('/usr/local/gh')
     expect(resolveExecutable('/nonexistent/gh', undefined, 'darwin', posix)).toBeUndefined()
+  })
+})
+
+describe('runGh spawn options', () => {
+  it('hides the console window on Windows (source text: spawn is not injectable)', () => {
+    const src = readFileSync(new URL('../src/main/updates/gh.ts', import.meta.url), 'utf8')
+    expect(src).toMatch(/spawn\(exe, args, \{[^}]*windowsHide: true/)
   })
 })

@@ -29,5 +29,5 @@ describe.skipIf(process.platform !== 'win32')('verifyWindowsRelease with the rea
     expect(spawnSync(tar, ['-a', '-c', '-f', zip, '-C', stage, 'Claunes Agents']).status).toBe(0)
     writeFileSync(`${zip}.sha256`, `${createHash('sha256').update(readFileSync(zip)).digest('hex')}  x\n`)
     expect(await verifyWindowsRelease(dir, use)).toEqual({ ok: true, app: join(dir, 'x', 'Claunes Agents') })
-  })
+  }, 120_000)
 })

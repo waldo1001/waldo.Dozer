@@ -102,7 +102,7 @@ credential variable; `gh` uses its own login. `resolveExecutable(name, path, pla
 **B9. Verify** (`verifyWindowsRelease(dir, version, opts?)` in `src/main/updates/verifyWindows.ts`; `verify.ts` exports `sha256Matches`). In this order, the first failure names its check
 (`VerifyCheck` is unchanged: only `'SHA-256'`, `'unpack'`, `'version'` occur):
 1. `SHA-256`: `waldo.Claunes.Agents-<X>-win.zip` hashed itself equals the first field of the `.sha256` (`sha256Matches`).
-2. `unpack`: `%SystemRoot%\System32\tar.exe -xf <zip> -C <dir>\x` exits 0 (120 s) and `<dir>\x\Claunes Agents\Claunes Agents.exe` exists.
+2. `unpack`: `%SystemRoot%\System32\tar.exe -xf <zip> -C <dir>\x` exits 0 (600 s: the zip is about 417 MB; the version probe stays 120 s) and `<dir>\x\Claunes Agents\Claunes Agents.exe` exists.
 3. `version`: the version probe of 118a B2 step 4 (the same PowerShell text, own copy) on that exe: `ProductVersion` or, failing that, `FileVersion` equals `<X>`. Observed (SDK-FACTS): `ProductVersion` is `X.Y.Z.0`, `FileVersion` is `X.Y.Z`; the check passes on either field equal to `<X>`.
 Returns `{ ok: true, app: '<dir>\x\Claunes Agents' }` or `{ ok: false, check }`.
 
