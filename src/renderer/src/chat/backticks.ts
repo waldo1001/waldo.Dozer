@@ -17,11 +17,9 @@ export interface BacktickLine {
 }
 export type UserSegment = { kind: 'text'; spans: InlineSpan[] } | { kind: 'block'; raw: string }
 
-import { isWindowsRenderer } from '../lib/platformKeys'
-
 export const CODE_BLOCK_HINT = 'Code block: Enter adds a line, ⌘Enter sends'
 /** Slice 119a (B2): the hint with the platform's own modifier. */
-export function codeBlockHint(windows: boolean = isWindowsRenderer()): string {
+export function codeBlockHint(windows: boolean): string {
   return windows ? 'Code block: Enter adds a line, Ctrl+Enter sends' : CODE_BLOCK_HINT
 }
 export const COMPOSER_PLAIN_ABOVE = 100_000

@@ -4,7 +4,7 @@ import { matchCommands, slashQuery } from '../../../shared/slashCommands'
 import { pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
 import { menuGroups } from './copilot/copilotSkillsMenu'
 import { caretInCodeBlock, codeBlockHint, enterAction } from './backticks'
-import { primaryKey, shortcutLabel } from '../lib/platformKeys'
+import { isWindowsRenderer, primaryKey, shortcutLabel } from '../lib/platformKeys'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
@@ -72,7 +72,7 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const menuRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   // Slice 43b (B16, B17): the caret is local state, because `draftStore.setSelection` does not notify.
   const [caret, setCaret] = useState(0)
-  const hint = menuOpen ? null : ((slashMenu ? argHintLine(text, commands.commands) : null) ?? (focused && caretInCodeBlock(text, caret) ? codeBlockHint() : null))
+  const hint = menuOpen ? null : ((slashMenu ? argHintLine(text, commands.commands) : null) ?? (focused && caretInCodeBlock(text, caret) ? codeBlockHint(isWindowsRenderer()) : null))
 
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()

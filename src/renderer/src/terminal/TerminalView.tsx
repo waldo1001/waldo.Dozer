@@ -53,6 +53,31 @@ export function terminalKeyGoesToShell(e: TerminalKey, hasSelection: boolean, wi
   return true
 }
 
+/** The part of xterm's Terminal the key handler uses. */
+export interface KeyTerm {
+  hasSelection(): boolean
+  getSelection(): string
+  clearSelection(): void
+}
+
+/**
+ * Slice 119a (fix 1): the handler attached to xterm. xterm returns early without cancelling some Ctrl keys (Ctrl+., Ctrl+Alt+arrows as AltGr),
+ * so such a keydown would bubble to the window shortcut listeners. On Windows a Ctrl keydown that stays with the shell therefore stops
+ * propagating (no preventDefault: xterm still handles the key, and AltGr characters are still typed). The Mac handler never touches the event.
+ */
+export function terminalKeyHandler(term: KeyTerm, windows: boolean, writeClipboard: (text: string) => void): (e: KeyboardEvent) => boolean {
+  return (e) => {
+    const verdict = terminalKeyGoesToShell(e, term.hasSelection(), windows)
+    if (verdict === 'copy') {
+      writeClipboard(term.getSelection())
+      term.clearSelection()
+      return false
+    }
+    if (windows && verdict && e.ctrlKey && !e.metaKey && e.type === 'keydown') e.stopPropagation()
+    return verdict
+  }
+}
+
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
 /**
@@ -86,16 +111,7 @@ export function TerminalView({ sessionId, folderName, folderPath, notice, onDism
     termRef.current = term
     // B9.4: every Cmd-combination bubbles to the app (switcher, Cmd+\, Edit-menu copy and paste).
     // Slice 119a (B3, P3): on Windows only the app-only Ctrl combos go to the app; Ctrl+C copies a selection.
-    const windows = isWindowsRenderer()
-    term.attachCustomKeyEventHandler((e) => {
-      const verdict = terminalKeyGoesToShell(e, term.hasSelection(), windows)
-      if (verdict === 'copy') {
-        void navigator.clipboard.writeText(term.getSelection()).catch(() => undefined)
-        term.clearSelection()
-        return false
-      }
-      return verdict
-    })
+    term.attachCustomKeyEventHandler(terminalKeyHandler(term, isWindowsRenderer(), (text) => void navigator.clipboard.writeText(text).catch(() => undefined)))
 
     let disposed = false
     let snapshot: TerminalSnapshot | null = null
