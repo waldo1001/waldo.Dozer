@@ -41,7 +41,7 @@ describe('the PowerShell init (slice 116, B3)', () => {
     expect(enforce).toBeGreaterThan(body.indexOf('$rc ='))
     const status = body.indexOf(']6973;claunes-status;')
     const marker = body.indexOf(']6973;claunes-prompt')
-    const user = body.indexOf('_claunes_user_prompt', marker)
+    const user = body.indexOf('$up', marker)
     expect(status).toBeGreaterThan(enforce)
     expect(marker).toBeGreaterThan(status)
     expect(user).toBeGreaterThan(marker)
@@ -51,6 +51,14 @@ describe('the PowerShell init (slice 116, B3)', () => {
     const body = script.slice(at('function global:prompt'))
     expect(body).toContain('Test-Path variable:global:LASTEXITCODE')
     expect(body).toMatch(/\} catch \{ \$rc = 1 \} finally \{ _claunes_enforce \}/)
+  })
+
+  it('a throwing user prompt still gets the markers out (the user prompt runs in try/catch before them)', () => {
+    const body = script.slice(at('function global:prompt'))
+    const tryAt = body.indexOf('$up = try { & $global:_claunes_user_prompt } catch {')
+    expect(tryAt).toBeGreaterThan(-1)
+    expect(tryAt).toBeLessThan(body.indexOf(']6973;claunes-status;'))
+    expect(body).not.toMatch(/\+ \(& \$global:_claunes_user_prompt\)/)
   })
 
   it('noHistory adds -HistorySaveStyle SaveNothing, the default does not', () => {
