@@ -162,38 +162,17 @@ describe('release.yml', () => {
     return next < 0 ? rest : rest.slice(0, next + 1)
   }
 
-  it('has the five Mac jobs on the right runners, and the sixth, windows, on the Windows runner after publish (slice 118a)', () => {
+  it('has the two Mac jobs on the Mac Mini and windows on the Windows runner after publish; no x64 job (decision 1415)', () => {
     expect(release).toContain('\n  windows:')
     expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(job('windows')).toContain('needs: publish\n')
-    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish', 'publish-x64']) expect(release).toContain(`\n  ${n}:`)
-    expect(job('build-arm64')).toContain('runs-on: [self-hosted, claunes]')
-    expect(job('build-x64')).toContain('runs-on: [self-hosted, claunes-x64]')
-    expect(job('sign-x64')).toContain('runs-on: [self-hosted, claunes]')
-    expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
-    expect(job('publish-x64')).toContain('runs-on: [self-hosted, claunes]')
-  })
-
-  it('build-x64 gets no secret and no keychain, builds ad hoc and uploads one unsigned zip', () => {
-    const t = job('build-x64')
-    expect(t).not.toContain('secrets.')
-    expect(t).not.toContain('security ')
-    for (const s of ['build-app-copy.sh --adhoc', 'check-bundle-arch.sh', 'x86_64', 'ditto -c -k --keepParent', 'unsigned-x64']) expect(t).toContain(s)
-  })
-
-  it('sign-x64 signs the downloaded app on the signing runner; publish needs only arm64, publish-x64 adds the intel files (decision 549)', () => {
-    const t = job('sign-x64')
-    expect(t).toContain('needs: build-x64')
-    for (const s of ['ditto -x -k', '--prepackaged', '-intel.zip', 'Clean up keychain', 'download-artifact']) expect(t).toContain(s)
+    for (const n of ['build-arm64', 'publish']) expect(job(n)).toContain('runs-on: [self-hosted, claunes]')
+    for (const n of ['build-x64', 'sign-x64', 'publish-x64']) expect(release).not.toContain(`\n  ${n}:`)
+    expect(release).not.toContain('claunes-x64')
     const p = job('publish')
     expect(p).toContain('needs: build-arm64')
-    expect(p).not.toContain('sign-x64')
     for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"']) expect(p).toContain(s)
     expect(p).not.toContain('-intel')
-    const x = job('publish-x64')
-    expect(x).toContain('needs: [publish, sign-x64]')
-    expect(x).toContain('gh release upload "$TAG"')
-    for (const s of ['-intel.zip"', '-intel.zip.sha256"']) expect(x).toContain(s)
   })
 
   it('never echoes a secret', () => {

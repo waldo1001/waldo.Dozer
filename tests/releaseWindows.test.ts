@@ -81,7 +81,7 @@ describe('release.yml windows job', () => {
   })
 
   it('is needed by no other job', () => {
-    for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish', 'publish-x64']) {
+    for (const n of ['build-arm64', 'publish']) {
       const needs = job(n).split('\n').filter((l) => /^\s+needs:/.test(l))
       for (const l of needs) expect(l, n).not.toMatch(/\bwindows\b/)
     }

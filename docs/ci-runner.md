@@ -62,7 +62,7 @@ Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner
 
 ## Intel runner: Gunter's Mac (slice 53c)
 
-The x64 legs (`ci-x64.yml`, and `build-x64`/`sign-x64`/`publish-x64` in `release.yml`) run on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
+The x64 leg (`ci-x64.yml` only; decision 1415 removed the x64 jobs from `release.yml`, so a release has no Intel asset) runs on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
 build host's arch, so x64 needs an Intel Mac).
 
 | What | Value |
@@ -79,17 +79,15 @@ Register (on Gunter's Mac):
 2. waldo creates the token (valid one hour; needs repo admin):
    `gh api -X POST repos/waldo1001/waldo.Claunes.Agents/actions/runners/registration-token --jq .token`.
 3. `./config.sh --url https://github.com/waldo1001/waldo.Claunes.Agents --token <token> --name gunter-intel-claunes --labels claunes-x64 --work _work --unattended`
-   Never `--labels claunes` (the Mac Mini's command above): that label would let this Mac take `sign-x64`, the job with the signing secrets.
+   Never `--labels claunes` (the Mac Mini's command above): that label would let this Mac take a job with the signing secrets.
 4. `./svc.sh install && ./svc.sh start` (LaunchAgent as `gunterpeeters`; runs while he is logged in).
 
-Jobs there can read Gunter's home folder (accepted). The x64 jobs get no secret: `build-x64` builds an unsigned app and uploads it,
-the Mac Mini signs, notarizes and adds it to the release.
+Jobs there can read Gunter's home folder (accepted). The x64 job gets no secret.
 
-Offline (decision 549, amends 464): x64 is optional. `CI x64` is its own workflow: its check stays pending and blocks nothing
-(never make it a required check). A release is published with the arm64 assets; `publish-x64` adds the intel zip once this runner has
-built it. GitHub cancels a run queued 24 hours; then re-run `gh workflow run release.yml -f tag=vX.Y.Z` (assets are replaced) when the runner is back.
+Offline: `CI x64` is its own workflow: its check stays pending and blocks nothing (never make it a required check). A release has no Intel
+asset (decision 1415), so this runner never blocks a release.
 
-Safety: the x64 jobs get no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
+Safety: the x64 job gets no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
 
 ## Agent bumps (slice 86)
 
