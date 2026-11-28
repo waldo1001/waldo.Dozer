@@ -5,7 +5,7 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { parsePathRef, resolveDocLink } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
-import { commandText, hasBlockedChars, isRunnableLang } from '../../../shared/runnable'
+import { commandText, hasBlockedChars, isRunnableLang, runPlatform } from '../../../shared/runnable'
 import { parseSessionLink } from '../../../shared/sessionLinks'
 import { remarkSessionLinks } from '../sessionLinks/remarkSessionLinks'
 import { OpenSessionLinkContext, sessionLinkAnchor } from '../sessionLinks/openSessionLink'
@@ -37,7 +37,7 @@ function CodeBlock({ node, children }: { node: unknown; children: React.ReactNod
   const block = copyOn ? codeBlockOf(node) : null
   const copyText = block ? copyTextOf(block.text) : ''
   if (!block || copyText.length === 0) return <pre>{children}</pre>
-  const command = run && isRunnableLang(block.lang) ? commandText(block.lang, block.text) : ''
+  const command = run && isRunnableLang(block.lang, runPlatform()) ? commandText(block.lang, block.text) : ''
   const blocked = hasBlockedChars(command)
   const title = streaming ? 'Wait until the message is complete' : blocked ? 'Contains control or invisible characters' : "Run in this session's terminal"
   return (
