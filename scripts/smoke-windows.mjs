@@ -3,6 +3,7 @@
 // Usage: CLAUNES_HOME=<scratch> node scripts/smoke-windows.mjs <exe|latest> <port>
 // Exit 0 ok, 1 the text never appeared, 2 refused, 3 the port never answered.
 import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { latestBuildExe, mayKillChild } from './lib/windowsBuilds.mjs'
@@ -26,7 +27,30 @@ if (!exe || !Number.isInteger(port)) {
 }
 
 const getJson = async (url) => (await fetch(url, { signal: AbortSignal.timeout(5000) })).json()
+// Diagnostics (report only, bounded): who runs the smoke and the rights of the two scratch folders, and the tail of the app's own log.
+const sys32 = `${process.env.SystemRoot || 'C:\\Windows'}\\System32`
+function diag(label, file, args) {
+  const r = spawnSync(file, args, { encoding: 'utf8', timeout: 10000, windowsHide: true })
+  console.log(`smoke-windows: ${label}\n${(r.stdout || '') + (r.stderr || '')}`.trimEnd())
+}
+function diagnose() {
+  if (process.platform !== 'win32') return
+  diag('whoami /user', `${sys32}\\whoami.exe`, ['/user'])
+  for (const f of [home, join(home, 'electron-user-data')]) diag(`icacls ${f}`, `${sys32}\\icacls.exe`, [f])
+}
+function appLogTail() {
+  try {
+    const dir = join(home, 'logs')
+    for (const f of readdirSync(dir).sort().slice(-1)) {
+      console.error(`smoke-windows: ${join(dir, f)} (tail)\n${readFileSync(join(dir, f), 'utf8').slice(-2000)}`)
+    }
+  } catch {
+    console.error('smoke-windows: no app log found')
+  }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+mkdirSync(join(home, 'electron-user-data'), { recursive: true })
+diagnose()
 const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(home, 'electron-user-data')}`], {
   env: { ...process.env, CLAUNES_HOME: home, CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_LOGIN: '1' },
   stdio: ['ignore', 'ignore', 'pipe']
@@ -80,6 +104,7 @@ async function cdp(wsUrl, calls) {
 // One watchdog for the whole run: a hung page must not hold the runner.
 setTimeout(() => {
   console.error('smoke-windows: watchdog: no result within 90 s')
+  appLogTail()
   stop()
   process.exit(1)
 }, 90000).unref()
@@ -129,6 +154,10 @@ try {
   }
 } finally {
   stop()
-  if (code !== 0 && errTail) console.error(`smoke-windows: stderr of the test copy:\n${errTail}`)
+  if (code !== 0) {
+    if (errTail) console.error(`smoke-windows: stderr of the test copy:\n${errTail}`)
+    appLogTail()
+    diagnose()
+  }
 }
 process.exit(code)
