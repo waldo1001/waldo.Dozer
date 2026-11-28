@@ -1,22 +1,50 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { versionProbeScript } from '../src/main/updates/verifyWindows'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { windowsHelperScript } from '../src/main/updates/helperWindows'
 
 // Runs only on the Windows CI job. Temp folders under os.tmpdir() only: never the real %LOCALAPPDATA%\Programs, the real Claunes home
-// or a real process. The script's test switches (CLAUNES_TEST_COPY=1 with a LOCALAPPDATA under the temp folder, and
-// CLAUNES_TEST_RENAME_SECONDS=2) are the only way the script is steered here.
+// or a real process. The script's test switches are the only way it is steered here: CLAUNES_TEST_COPY=1 with a LOCALAPPDATA under
+// the temp folder, CLAUNES_TEST_RENAME_SECONDS=2 and CLAUNES_TEST_RECYCLE_DIR (a Move into a folder of the test instead of the
+// Recycle Bin). Exactly ONE case uses the real Recycle Bin (the success install), and it also proves that a real run (no
+// CLAUNES_TEST_COPY) ignores CLAUNES_TEST_RECYCLE_DIR.
 const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows'
 const POWERSHELL = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+const VERSION = '7.7.7'
 const roots: string[] = []
 const children: ChildProcess[] = []
+let toolRoot = ''
+let tinyExe = ''
+
+/** PowerShell 5.1 compiles a console exe of a few KB with a version resource (AssemblyFileVersion and AssemblyInformationalVersion): no dependency, no copy of electron.exe. */
+function buildTinyExe(exe: string): void {
+  const source = [
+    'using System.Reflection;',
+    `[assembly: AssemblyFileVersion("${VERSION}")]`,
+    `[assembly: AssemblyInformationalVersion("${VERSION}")]`,
+    'public static class P { public static void Main() { } }'
+  ].join('\n')
+  const script = [`$src = @'`, source, `'@`, `Add-Type -TypeDefinition $src -OutputAssembly '${exe.replace(/'/g, "''")}' -OutputType ConsoleApplication`].join('\n')
+  const out = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 100_000, windowsHide: true })
+  if (out.status !== 0 || !existsSync(exe)) throw new Error(`could not build the tiny exe: ${out.stdout}${out.stderr}`)
+}
+
+beforeAll(() => {
+  if (process.platform !== 'win32') return
+  toolRoot = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-helper-tool-')))
+  tinyExe = join(toolRoot, 'tiny.exe')
+  buildTinyExe(tinyExe)
+}, 120_000)
+
+afterAll(() => {
+  if (toolRoot) rmSync(toolRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+})
 
 afterEach(() => {
   for (const c of children.splice(0)) c.kill()
-  // Test data under os.tmpdir() only (the helper itself never hard-deletes; this is the test's own scratch folder).
+  // The test's own mkdtemp folders under os.tmpdir() only (the helper itself never hard-deletes).
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 })
 
@@ -26,15 +54,9 @@ interface Setup {
   home: string
   target: string
   staged: string
+  recycle: string
   version: string
   pid: number
-}
-
-/** The version the exe's resource says, in the `X.Y.Z` form the helper compares (FileVersion first, then ProductVersion). */
-function exeVersion(exe: string): string | undefined {
-  const probe = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(exe)], { encoding: 'utf8' })
-  const info = JSON.parse(probe.stdout) as { ProductVersion?: string; FileVersion?: string }
-  return [info.FileVersion, info.ProductVersion].find((v) => /^\d+\.\d+\.\d+$/.test(v ?? ''))
 }
 
 /** The pid of a child that already exited (a process we started ourselves). */
@@ -44,7 +66,8 @@ async function finishedPid(): Promise<number> {
   return child.pid!
 }
 
-async function setup(ctx: { skip: (note?: string) => never }): Promise<Setup> {
+/** An installed target (a text file as the exe), a staged folder holding the tiny exe, and an empty test "Recycle Bin" folder. */
+async function setup(): Promise<Setup> {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-helper-')))
   roots.push(root)
   const local = join(root, 'local')
@@ -53,28 +76,36 @@ async function setup(ctx: { skip: (note?: string) => never }): Promise<Setup> {
   mkdirSync(target, { recursive: true })
   writeFileSync(join(target, 'Claunes Agents.exe'), 'old version')
   writeFileSync(join(target, 'old.txt'), 'old')
-  const sample = join(root, 'sample.exe')
-  copyFileSync(process.execPath, sample)
-  const version = exeVersion(sample)
-  if (!version) ctx.skip('the exe has no X.Y.Z version resource')
-  const staged = join(home, 'updates', version!, 'Claunes Agents')
+  const staged = join(home, 'updates', VERSION, 'Claunes Agents')
   mkdirSync(staged, { recursive: true })
-  copyFileSync(sample, join(staged, 'Claunes Agents.exe'))
+  copyFileSync(tinyExe, join(staged, 'Claunes Agents.exe'))
   writeFileSync(join(staged, 'new.txt'), 'new')
-  return { root, local, home, target, staged, version: version!, pid: await finishedPid() }
+  const recycle = join(root, 'recycle')
+  mkdirSync(recycle)
+  return { root, local, home, target, staged, recycle, version: VERSION, pid: await finishedPid() }
 }
 
-function run(s: Setup, overrides: { local?: string; version?: string } = {}, extraEnv: Record<string, string> = {}) {
-  const script = windowsHelperScript({ pid: s.pid, staged: s.staged, target: s.target, version: overrides.version ?? s.version, reopen: false, home: s.home })
-  const env = {
+interface RunOptions {
+  local?: string
+  version?: string
+  staged?: string
+  /** false: a real run, no CLAUNES_TEST_COPY (the real Recycle Bin; the test switches are set but must be ignored). */
+  testMode?: boolean
+  env?: Record<string, string>
+}
+
+function run(s: Setup, options: RunOptions = {}) {
+  const script = windowsHelperScript({ pid: s.pid, staged: options.staged ?? s.staged, target: s.target, version: options.version ?? s.version, reopen: false, home: s.home })
+  const env: Record<string, string> = {
     SystemRoot: SYSTEM_ROOT,
-    LOCALAPPDATA: overrides.local ?? s.local,
+    LOCALAPPDATA: options.local ?? s.local,
     USERPROFILE: s.root,
     TEMP: tmpdir(),
     PATH: `${SYSTEM_ROOT}\\System32;${SYSTEM_ROOT}`,
-    CLAUNES_TEST_COPY: '1',
     CLAUNES_TEST_RENAME_SECONDS: '2',
-    ...extraEnv
+    CLAUNES_TEST_RECYCLE_DIR: s.recycle,
+    ...(options.testMode === false ? {} : { CLAUNES_TEST_COPY: '1' }),
+    ...options.env
   }
   const out = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env, encoding: 'utf8', timeout: 110_000, windowsHide: true })
   const resultFile = join(s.home, 'updates', 'last-result.json')
@@ -83,29 +114,57 @@ function run(s: Setup, overrides: { local?: string; version?: string } = {}, ext
   return { status: out.status, stderr: out.stderr, result, log: existsSync(logFile) ? readFileSync(logFile, 'utf8') : '' }
 }
 
+const programs = (s: Setup) => readdirSync(join(s.local, 'Programs')).sort()
+const oldExeIntact = (s: Setup) => readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8') === 'old version'
+
 describe.skipIf(process.platform !== 'win32')('the Windows update helper script, run for real in temp folders', () => {
-  it('installs: the target holds the new exe, .previous is gone, the result says installed', async (ctx) => {
-    const s = await setup(ctx)
-    const r = run(s)
+  it('installs through the real Recycle Bin (the one real case); the test switches are ignored without CLAUNES_TEST_COPY', async () => {
+    const s = await setup()
+    const r = run(s, { testMode: false })
     expect(r.status, r.stderr + r.log).toBe(0)
     expect(r.result).toMatchObject({ version: s.version, outcome: 'installed', step: 'done' })
-    expect(statSync(join(s.target, 'Claunes Agents.exe')).size).toBe(statSync(process.execPath).size)
     expect(existsSync(join(s.target, 'new.txt'))).toBe(true)
     expect(existsSync(join(s.target, 'old.txt'))).toBe(false)
-    expect(readdirSync(join(s.local, 'Programs'))).toEqual(['Claunes Agents'])
+    expect(programs(s)).toEqual(['Claunes Agents'])
+    // CLAUNES_TEST_RECYCLE_DIR was set but a real run ignores it: nothing was moved there.
+    expect(readdirSync(s.recycle)).toEqual([])
     expect(r.log).toContain('installed (done)')
   }, 120_000)
 
-  it('installs when there is no old target yet', async (ctx) => {
-    const s = await setup(ctx)
+  it('installs with the stubbed recycle: the old folder and the stage land in the test folder', async () => {
+    const s = await setup()
+    const r = run(s)
+    expect(r.status, r.stderr + r.log).toBe(0)
+    expect(r.result).toMatchObject({ outcome: 'installed', step: 'done' })
+    expect(programs(s)).toEqual(['Claunes Agents'])
+    expect(readdirSync(s.recycle)).toHaveLength(2)
+    expect(existsSync(join(s.home, 'updates', s.version))).toBe(false)
+  }, 120_000)
+
+  it('installs when there is no old target yet', async () => {
+    const s = await setup()
     renameSync(s.target, join(s.root, 'moved-away'))
     const r = run(s)
     expect(r.status, r.stderr + r.log).toBe(0)
     expect(existsSync(join(s.target, 'Claunes Agents.exe'))).toBe(true)
+    expect(programs(s)).toEqual(['Claunes Agents'])
   }, 120_000)
 
-  it('a target that stays locked ends failed rename, exit 5, the old exe untouched', async (ctx) => {
-    const s = await setup(ctx)
+  it('leftovers .previous, .failed and .new of an earlier run are recycled first', async () => {
+    const s = await setup()
+    for (const suffix of ['.previous', '.failed', '.new']) {
+      mkdirSync(`${s.target}${suffix}`)
+      writeFileSync(join(`${s.target}${suffix}`, 'stale.txt'), 'stale')
+    }
+    const r = run(s)
+    expect(r.status, r.stderr + r.log).toBe(0)
+    expect(programs(s)).toEqual(['Claunes Agents'])
+    // three leftovers, then the old folder and the stage
+    expect(readdirSync(s.recycle)).toHaveLength(5)
+  }, 120_000)
+
+  it('a target that stays locked ends failed rename, exit 5, the old app untouched and the copy recycled', async () => {
+    const s = await setup()
     // A process whose current folder is the target keeps the folder from being renamed, for the whole 2 s.
     const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { cwd: s.target, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true })
     children.push(holder)
@@ -113,36 +172,50 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
     const r = run(s)
     expect(r.status, r.stderr + r.log).toBe(5)
     expect(r.result).toMatchObject({ outcome: 'failed', step: 'rename' })
-    expect(readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8')).toBe('old version')
-    expect(existsSync(`${s.target}.previous`)).toBe(false)
+    expect(oldExeIntact(s)).toBe(true)
+    expect(programs(s)).toEqual(['Claunes Agents'])
+    expect(readdirSync(s.recycle)).toHaveLength(1)
   }, 120_000)
 
-  it('an exe whose version differs ends unverified version, exit 1, nothing renamed', async (ctx) => {
-    const s = await setup(ctx)
-    const r = run(s, { version: '99.99.99' })
-    // The staged folder is not <home>\updates\99.99.99, so the guard refuses it first: exit 4. Same folder name, wrong exe version:
-    expect(r.status).toBe(4)
+  it('an exe whose version differs ends unverified version, exit 1, nothing changed', async () => {
+    const s = await setup()
     const wrong = join(s.home, 'updates', '99.99.99', 'Claunes Agents')
     mkdirSync(wrong, { recursive: true })
     copyFileSync(join(s.staged, 'Claunes Agents.exe'), join(wrong, 'Claunes Agents.exe'))
-    const again = run({ ...s, staged: wrong }, { version: '99.99.99' })
-    expect(again.status, again.stderr + again.log).toBe(1)
-    expect(again.result).toMatchObject({ outcome: 'unverified', step: 'version' })
-    expect(readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8')).toBe('old version')
+    const r = run(s, { version: '99.99.99', staged: wrong })
+    expect(r.status, r.stderr + r.log).toBe(1)
+    expect(r.result).toMatchObject({ outcome: 'unverified', step: 'version' })
+    expect(oldExeIntact(s)).toBe(true)
+    expect(programs(s)).toEqual(['Claunes Agents'])
   }, 120_000)
 
-  it('refuses (exit 4) in test mode when LOCALAPPDATA is not under the temp folder; nothing is touched', async (ctx) => {
-    const s = await setup(ctx)
+  it('refuses a staged folder that is not <home>\\updates\\<version>\\Claunes Agents (exit 4)', async () => {
+    const s = await setup()
+    const r = run(s, { version: '99.99.99' })
+    expect(r.status).toBe(4)
+    expect(r.result).toMatchObject({ outcome: 'refused', step: 'stage' })
+    expect(oldExeIntact(s)).toBe(true)
+  }, 120_000)
+
+  it('refuses (exit 4) in test mode when LOCALAPPDATA is not under the temp folder; nothing is touched', async () => {
+    const s = await setup()
     const r = run(s, { local: 'C:\\claunes-test-not-a-temp-folder\\local' })
     expect(r.status).toBe(4)
     expect(r.result).toMatchObject({ outcome: 'refused', step: 'target' })
-    expect(readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8')).toBe('old version')
+    expect(oldExeIntact(s)).toBe(true)
   }, 120_000)
 
-  it('refuses (exit 4) a target that is not <LOCALAPPDATA>\\Programs\\Claunes Agents', async (ctx) => {
-    const s = await setup(ctx)
+  it('refuses (exit 4) in test mode when the test Recycle folder is not under the temp folder', async () => {
+    const s = await setup()
+    const r = run(s, { env: { CLAUNES_TEST_RECYCLE_DIR: 'C:\\claunes-test-not-a-temp-folder\\bin' } })
+    expect(r.status).toBe(4)
+    expect(oldExeIntact(s)).toBe(true)
+  }, 120_000)
+
+  it('refuses (exit 4) a target that is not <LOCALAPPDATA>\\Programs\\Claunes Agents', async () => {
+    const s = await setup()
     const r = run(s, { local: join(s.root, 'elsewhere') })
     expect(r.status).toBe(4)
-    expect(readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8')).toBe('old version')
+    expect(oldExeIntact(s)).toBe(true)
   }, 120_000)
 })

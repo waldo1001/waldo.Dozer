@@ -130,23 +130,27 @@ describe('stage on darwin', () => {
 describe('the Recycle Bin guard (B12)', () => {
   const updates = 'C:\\Users\\a\\.claunes\\updates'
   const root = 'C:\\Windows'
-  it('builds the DeleteDirectory command for a folder inside the updates folder, path single-quoted', () => {
-    const c = recycleInUpdatesCommand(updates, `${updates}\\0.7.2`, 'directory', root)
+  it('builds the DeleteDirectory command for a version folder or a download folder directly inside the updates folder', () => {
+    const c = recycleInUpdatesCommand(updates, `${updates}\\0.7.2`, root)
     expect(c.file).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
-    expect(c.args.slice(0, 2)).toEqual(['-NoProfile', '-NonInteractive'])
-    const text = c.args[c.args.length - 1]!
-    expect(text).toContain(`DeleteDirectory('${updates}\\0.7.2','OnlyErrorDialogs','SendToRecycleBin')`)
+    expect(c.args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-Command'])
+    expect(c.args[3]).toContain(`DeleteDirectory('${updates}\\0.7.2','OnlyErrorDialogs','SendToRecycleBin')`)
+    expect(() => recycleInUpdatesCommand(updates, `${updates}\\.download-0a1b2c`, root)).not.toThrow()
   })
-  it('uses DeleteFile for a file and doubles quotes (also U+2019)', () => {
-    const text = recycleInUpdatesCommand(updates, `${updates}\\a'b\u2019c.zip`, 'file', root).args.at(-1)!
-    expect(text).toContain(`DeleteFile('${updates}\\a''b\u2019\u2019c.zip'`)
+  it("doubles quotes in the updates folder's own path (also U+2019)", () => {
+    const dir = "C:\\Users\\o'a\u2019b\\.claunes\\updates"
+    expect(recycleInUpdatesCommand(dir, `${dir}\\1.0.0`, root).args[3]).toContain("DeleteDirectory('C:\\Users\\o''a\u2019\u2019b\\.claunes\\updates\\1.0.0'")
   })
   it('is case-insensitive about the updates folder', () => {
-    expect(() => recycleInUpdatesCommand(updates, 'c:\\users\\A\\.CLAUNES\\Updates\\0.7.2', 'directory', root)).not.toThrow()
+    expect(() => recycleInUpdatesCommand(updates, 'c:\\users\\A\\.CLAUNES\\Updates\\0.7.2', root)).not.toThrow()
   })
-  it('refuses the updates folder itself, a sibling, another drive, a relative path and a .. segment', () => {
-    for (const bad of [updates, `${updates}\\`, `${updates}2\\x`, 'C:\\Users\\a\\.claunes\\x', 'D:\\Users\\a\\.claunes\\updates\\x', 'updates\\x', `${updates}\\..\\x`, `${updates}\\0.7.2\\..\\..`]) {
-      expect(() => recycleInUpdatesCommand(updates, bad, 'directory', root), bad).toThrow('refusing to trash a path outside the updates folder')
-    }
+  it('refuses the folder itself, a sibling, another drive, a relative path, ".." and what Win32 would normalise to the folder or a lookalike', () => {
+    const bad = [
+      updates, `${updates}\\`, `${updates}2\\x`, 'C:\\Users\\a\\.claunes\\x', 'D:\\Users\\a\\.claunes\\updates\\0.7.2', 'updates\\0.7.2',
+      `${updates}\\..\\x`, `${updates}\\0.7.2\\..\\..`,
+      `${updates}\\...`, `${updates}\\ `, `${updates}\\x.`, `${updates}\\.`, `${updates}\\0.7.2\\sub`, `${updates}\\0.7.2\\`, `${updates}\\0.7`, `${updates}\\0.7.2.1`,
+      `${updates}\\v0.7.2`, `${updates}\\state.json`, `${updates}\\.download-xyz123`, `${updates}\\.download-0a1b2`, `${updates}\\last-result.json`
+    ]
+    for (const path of bad) expect(() => recycleInUpdatesCommand(updates, path, root), path).toThrow('refusing to trash a path outside the updates folder')
   })
 })

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -46,7 +46,7 @@ function recycleInUpdates(updatesDir: string, path: string): Promise<void> {
   return new Promise((resolve, reject) => {
     let command: { file: string; args: string[] }
     try {
-      command = recycleInUpdatesCommand(updatesDir, path, statSync(path).isDirectory() ? 'directory' : 'file', process.env['SystemRoot'] || 'C:\\Windows')
+      command = recycleInUpdatesCommand(updatesDir, path, process.env['SystemRoot'] || 'C:\\Windows')
     } catch (error) {
       return reject(error)
     }

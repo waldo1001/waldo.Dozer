@@ -39,7 +39,7 @@ function validate(input: HelperInput): void {
 
 /**
  * Slice 118 B10: the PowerShell text that runs after the app has exited. No hard delete anywhere: the old folder is renamed aside
- * and, once the new one is in, sent to the Recycle Bin (never Remove-Item). The test switches (decision 1409) are read only when
+ * and, once the new one is in, sent to the Recycle Bin (never Remove-Item): copy next to the target first, then two renames. The test switches (decision 1409) are read only when
  * CLAUNES_TEST_COPY is 1; spawnWindowsHelper never passes them on. Exit codes: 0 installed, 1 unverified, 2 refused arguments,
  * 3 waited, 4 refused target or stage, 5 failed. Mirrors the zsh helper's result words and files.
  */
@@ -62,20 +62,28 @@ export function windowsHelperScript(input: HelperInput): string {
     'function Say($text) { try { [IO.File]::AppendAllText($logFile, (Stamp) + " " + $text + [Environment]::NewLine, $utf8) } catch { } }',
     // The result file is read by JSON.parse in the app: no byte order mark (so no Set-Content).
     `function Result($outcome, $step) { Say ($outcome + ' (' + $step + ')'); try { [IO.File]::WriteAllText($resultFile, '{ "version": "' + $version + '", "outcome": "' + $outcome + '", "step": "' + $step + '", "at": "' + (Stamp) + '" }' + [Environment]::NewLine, $utf8) } catch { } }`,
-    "function Recycle($path) { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') }",
     'function Reparse($path) { return [bool]((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) }',
     "function Full($path) { return [IO.Path]::GetFullPath($path).TrimEnd('\\') }",
+    // The Recycle Bin, never a delete. A reparse point is refused. Test mode only: a Move into a folder of the test instead of the Bin.
+    "function Recycle($path) { if (Reparse $path) { throw ('reparse point: ' + $path) }; if ($testMode -and $env:CLAUNES_TEST_RECYCLE_DIR) { Move-Item -LiteralPath $path -Destination (Join-Path $env:CLAUNES_TEST_RECYCLE_DIR ([guid]::NewGuid().ToString())) } else { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
     '',
     '# step 0: arguments and guards',
     'Say ("update helper: pid " + $appPid + ", version " + $version)',
     "if ($appPid -notmatch '^\\d+$' -or $version -notmatch '^\\d+\\.\\d+\\.\\d+$' -or $reopenArg -notmatch '^[01]$' -or -not $staged -or -not $target -or -not $dataHome) { Say 'refused arguments'; exit 2 }",
-    '$local = $env:LOCALAPPDATA',
-    // Test mode: LOCALAPPDATA must lie under the temp folder, so a test can never steer the script at a real install.
-    "if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; if (-not $local -or -not (Full $local).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 } }",
-    "$wantTarget = if ($local) { Join-Path $local 'Programs\\Claunes Agents' } else { '' }",
-    "if (-not $wantTarget -or (Full $target) -ne (Full $wantTarget) -or ((Test-Path -LiteralPath $target) -and (Reparse $target))) { Result 'refused' 'target'; exit 4 }",
-    "$wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Claunes Agents'",
-    "if ((Full $staged) -ne (Full $wantStaged) -or -not (Test-Path -LiteralPath $staged -PathType Container) -or (Reparse $staged)) { Result 'refused' 'stage'; exit 4 }",
+    '$prev = $target + \'.previous\'',
+    '$failed = $target + \'.failed\'',
+    '$new = $target + \'.new\'',
+    'try {',
+    '  $local = $env:LOCALAPPDATA',
+    // Test mode: LOCALAPPDATA (and the test Recycle folder) must lie under the temp folder, so a test can never steer the script at a real install.
+    "  if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; if (-not $local -or -not (Full $local).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 }; if ($env:CLAUNES_TEST_RECYCLE_DIR -and -not (Full $env:CLAUNES_TEST_RECYCLE_DIR).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 } }",
+    "  $wantTarget = if ($local) { Join-Path $local 'Programs\\Claunes Agents' } else { '' }",
+    "  if (-not $wantTarget -or (Full $target) -ne (Full $wantTarget) -or ((Test-Path -LiteralPath $target) -and (Reparse $target))) { Result 'refused' 'target'; exit 4 }",
+    // The siblings: the names are the target's plus a suffix, in the same folder, and not reparse points.
+    "  foreach ($side in @($prev, $failed, $new)) { if ((Split-Path $side) -ne (Split-Path $target) -or -not ((Split-Path $side -Leaf).StartsWith('Claunes Agents.')) -or ((Test-Path -LiteralPath $side) -and (Reparse $side))) { Result 'refused' 'target'; exit 4 } }",
+    "  $wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Claunes Agents'",
+    "  if ((Full $staged) -ne (Full $wantStaged) -or -not (Test-Path -LiteralPath $staged -PathType Container) -or (Reparse $staged)) { Result 'refused' 'stage'; exit 4 }",
+    '} catch { Say (\'guard failed: \' + $_.Exception.Message); Result \'refused\' \'guard\'; exit 4 }',
     '',
     '# step 1: wait for the app to exit',
     `Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue`,
@@ -88,37 +96,52 @@ export function windowsHelperScript(input: HelperInput): string {
     'if (Test-Path -LiteralPath $exe -PathType Leaf) { $info = (Get-Item -LiteralPath $exe).VersionInfo; $ok = ($info.ProductVersion -eq $version -or $info.FileVersion -eq $version) }',
     "if (-not $ok) { Result 'unverified' 'version'; exit 1 }",
     '',
-    '# step 3: set the old folder aside',
-    "$prev = $target + '.previous'",
-    "$failed = $target + '.failed'",
-    "foreach ($old in @($prev, $failed)) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('recycle failed: ' + $_.Exception.Message); Result 'failed' 'recycle'; exit 5 } } }",
+    '# step 3: leftovers of an earlier run go to the Recycle Bin first',
+    "foreach ($old in @($prev, $failed, $new)) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('recycle failed: ' + $_.Exception.Message); Result 'failed' 'recycle'; exit 5 } } }",
+    '',
+    '# step 4: copy the new folder next to the target; the old app is not touched',
+    'try {',
+    '  New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null',
+    '  Copy-Item -LiteralPath $staged -Destination $new -Recurse -ErrorAction Stop',
+    "  Say ('copied: ' + $new)",
+    '} catch {',
+    "  Say ('copy failed: ' + $_.Exception.Message)",
+    "  try { if (Test-Path -LiteralPath $new) { Recycle $new } } catch { Say ('warning: could not recycle ' + $new) }",
+    "  Result 'failed' 'copy'; exit 5",
+    '}',
+    '',
+    '# step 5: set the old folder aside',
     `$renameS = ${WINDOWS_RENAME_S}`,
     "if ($testMode -and $env:CLAUNES_TEST_RENAME_SECONDS -match '^([1-9]|[12]\\d|30)$') { $renameS = [int]$env:CLAUNES_TEST_RENAME_SECONDS }",
     'if (Test-Path -LiteralPath $target) {',
     '  $deadline = [DateTime]::UtcNow.AddSeconds($renameS)',
     '  while ($true) {',
     "    try { Rename-Item -LiteralPath $target -NewName 'Claunes Agents.previous' -ErrorAction Stop; Say ('set aside: ' + $target); break }",
-    "    catch { if ([DateTime]::UtcNow -ge $deadline) { Say ('rename failed: ' + $_.Exception.Message); Result 'failed' 'rename'; exit 5 }; Start-Sleep -Milliseconds 500 }",
+    "    catch { if ([DateTime]::UtcNow -ge $deadline) { Say ('rename failed: ' + $_.Exception.Message); try { Recycle $new } catch { Say ('warning: could not recycle ' + $new) }; Result 'failed' 'rename'; exit 5 }; Start-Sleep -Milliseconds 500 }",
     '  }',
     '}',
     '',
-    '# step 4: copy the new folder in; roll back on failure',
+    '# step 6: put the new folder in place; roll back on failure',
     'try {',
-    '  New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null',
-    '  Copy-Item -LiteralPath $staged -Destination $target -Recurse -ErrorAction Stop',
-    "  Say ('copied: ' + $target)",
+    "  Rename-Item -LiteralPath $new -NewName 'Claunes Agents' -ErrorAction Stop",
+    "  Say ('in place: ' + $target)",
     '} catch {',
-    "  Say ('copy failed: ' + $_.Exception.Message)",
-    "  try { if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName 'Claunes Agents.failed' }; if (Test-Path -LiteralPath $prev) { Rename-Item -LiteralPath $prev -NewName 'Claunes Agents' } } catch { Say ('rollback failed: ' + $_.Exception.Message) }",
-    "  Result 'failed' 'copy'; exit 5",
+    "  Say ('put in place failed: ' + $_.Exception.Message)",
+    '  if (Test-Path -LiteralPath $prev) {',
+    "    try { Rename-Item -LiteralPath $prev -NewName 'Claunes Agents' -ErrorAction Stop; Say ('rolled back: ' + $target) }",
+    "    catch { Say ('rollback failed: the old version is in ' + $prev + ', rename it back to ' + $target); Result 'failed' 'rollback'; exit 5 }",
+    '  }',
+    "  try { Recycle $new } catch { Say ('warning: could not recycle ' + $new) }",
+    "  Result 'failed' 'rename'; exit 5",
     '}',
     '',
-    '# step 5: the old folder and the stage go to the Recycle Bin',
+    '# step 7: the old folder and the stage go to the Recycle Bin',
     "foreach ($old in @($prev, (Split-Path $staged))) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('warning: could not recycle ' + $old) } } }",
     "Result 'installed' 'done'",
     '',
-    '# step 6: reopen only after Restart now',
-    "if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $target 'Claunes Agents.exe') }",
+    // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment, not this script's five variables.
+    '# step 8: reopen only after Restart now',
+    "if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"') }",
     'exit 0',
     ''
   ]
@@ -149,25 +172,27 @@ export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv
 }
 
 /**
- * Slice 118 B12: the Recycle Bin command for something inside `<home>\updates\`. Refuses the folder itself, a sibling, another drive,
- * a relative path and any `..` segment. Case-insensitive, `\` separators. Run it with execFile, never a shell.
+ * Slice 118 B12: the Recycle Bin command for a folder directly inside `<home>\updates\`: exactly one segment, a version `X.Y.Z` or
+ * our own `.download-xxxxxx`. Refuses the folder itself, a sibling, another drive, a relative path, a `..` segment and anything
+ * Win32 would normalise to the folder itself (`...`, a trailing space or dot). Case-insensitive, `\` separators. Run it with
+ * execFile, never a shell.
  */
-export function recycleInUpdatesCommand(updatesDir: string, path: string, kind: 'file' | 'directory', systemRoot: string): { file: string; args: string[] } {
+export function recycleInUpdatesCommand(updatesDir: string, path: string, systemRoot: string): { file: string; args: string[] } {
   const refuse = (): never => {
     throw new Error('refusing to trash a path outside the updates folder')
   }
   if (path.split(/[\\/]/).includes('..') || BAD_PATH.test(path) || !win32.isAbsolute(path)) return refuse()
   const dir = win32.normalize(updatesDir).replace(/\\+$/, '')
   const full = win32.normalize(path)
-  if (full.toLowerCase() === dir.toLowerCase() || !full.toLowerCase().startsWith(`${dir.toLowerCase()}\\`) || full.endsWith('\\')) return refuse()
-  const method = kind === 'directory' ? 'DeleteDirectory' : 'DeleteFile'
+  if (!full.toLowerCase().startsWith(`${dir.toLowerCase()}\\`)) return refuse()
+  if (!/^(\d+\.\d+\.\d+|\.download-[0-9a-f]{6})$/.test(full.slice(dir.length + 1))) return refuse()
   return {
     file: powershellPath(systemRoot),
     args: [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      `Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::${method}(${psQuote(full)},'OnlyErrorDialogs','SendToRecycleBin')`
+      `Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(${psQuote(full)},'OnlyErrorDialogs','SendToRecycleBin')`
     ]
   }
 }

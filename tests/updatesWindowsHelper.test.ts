@@ -49,16 +49,62 @@ describe('windowsHelperScript', () => {
     expect(() => windowsHelperScript({ ...input, target: 'c:\\users\\A\\appdata\\local\\programs\\claunes agents' })).not.toThrow()
   })
 
-  it('has the steps of B10 in order', () => {
+  it('has the steps of B10 in order: copy next to the target first, then two renames, then the Recycle Bin, then the reopen', () => {
     const s = windowsHelperScript(input)
-    const order = ['# step 0', 'refused arguments', "'refused' 'target'", "'refused' 'stage'", '# step 1', 'Wait-Process', '# step 2', "'unverified' 'version'", '# step 3', 'Rename-Item', "'failed' 'rename'", '# step 4', 'Copy-Item', "'failed' 'copy'", '# step 5', "'installed' 'done'", '# step 6', 'Start-Process']
+    const order = [
+      '# step 0', 'refused arguments', "'refused' 'target'", "'refused' 'stage'", "'refused' 'guard'",
+      '# step 1', 'Wait-Process',
+      '# step 2', "'unverified' 'version'",
+      '# step 3', "'failed' 'recycle'",
+      '# step 4', 'Copy-Item', "'failed' 'copy'",
+      '# step 5', "Rename-Item -LiteralPath $target -NewName 'Claunes Agents.previous'", "'failed' 'rename'",
+      '# step 6', "Rename-Item -LiteralPath $new -NewName 'Claunes Agents'", "Rename-Item -LiteralPath $prev -NewName 'Claunes Agents'", "'failed' 'rollback'",
+      '# step 7', "'installed' 'done'",
+      '# step 8', 'Start-Process'
+    ]
     const positions = order.map((token) => at(s, token))
     expect([...positions].sort((x, y) => x - y)).toEqual(positions)
-    // Step 5 sends the old folder and the stage to the Recycle Bin.
-    expect(s.lastIndexOf('Recycle $old')).toBeGreaterThan(at(s, '# step 5'))
+    // The copy goes to the .new folder and never to the target itself.
+    expect(s).toContain('-Destination $new')
+    expect(s).not.toContain('-Destination $target')
+    // Step 7 sends the old folder and the stage to the Recycle Bin.
+    expect(s.lastIndexOf('Recycle $old')).toBeGreaterThan(at(s, '# step 7'))
     expect(s).toContain('-Timeout 120')
     expect(s).toContain('Start-Sleep -Milliseconds 500')
     expect(s).toContain("\\Programs\\Claunes Agents")
+  })
+
+  it('a failed rename-back writes the distinct step rollback and says where the old version is', () => {
+    const s = windowsHelperScript(input)
+    const rollback = s.slice(at(s, '# step 6'), at(s, '# step 7'))
+    expect(rollback).toContain("Result 'failed' 'rollback'; exit 5")
+    expect(rollback).toContain('the old version is in')
+    // The rollback result comes before the plain rename failure of this step.
+    expect(rollback.indexOf("'failed' 'rollback'")).toBeLessThan(rollback.indexOf("'failed' 'rename'"))
+  })
+
+  it('a failed copy or rename recycles only the .new folder: the old app is never touched before the copy is whole', () => {
+    const s = windowsHelperScript(input)
+    expect(s.indexOf('Copy-Item')).toBeLessThan(s.indexOf("-NewName 'Claunes Agents.previous'"))
+    const copy = s.slice(at(s, '# step 4'), at(s, '# step 5'))
+    expect(copy).toContain('Recycle $new')
+    expect(copy).not.toContain('Rename-Item')
+  })
+
+  it('reopens through Explorer, so the app gets the user\'s real environment', () => {
+    const s = windowsHelperScript(input)
+    expect(s).toContain("Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"')")
+    expect(s).not.toMatch(/Start-Process -FilePath \(Join-Path \$target/)
+  })
+
+  it('checks reparse points before every recycle and guards step 0 with a try/catch that refuses', () => {
+    const s = windowsHelperScript(input)
+    expect(s).toContain("function Recycle($path) { if (Reparse $path) { throw")
+    const guards = s.slice(at(s, '# step 0'), at(s, '# step 1'))
+    expect(guards).toContain('try {')
+    expect(guards).toContain("catch { Say ('guard failed: ' + $_.Exception.Message); Result 'refused' 'guard'; exit 4 }")
+    // The .new, .previous and .failed siblings are checked like the target.
+    expect(guards).toContain('@($prev, $failed, $new)')
   })
 
   it('never hard-deletes: no Remove-Item, rd /s, del, rmdir, .Delete( or [IO.File]::Delete', () => {
@@ -73,15 +119,16 @@ describe('windowsHelperScript', () => {
   it('honours the test overrides only when CLAUNES_TEST_COPY is 1', () => {
     const s = windowsHelperScript(input)
     const lines = s.split('\n')
-    const withOverride = lines.filter((l) => l.includes('CLAUNES_TEST_RENAME_SECONDS'))
-    expect(withOverride.length).toBeGreaterThan(0)
-    for (const l of withOverride) expect(l).toContain('$testMode')
     expect(lines.filter((l) => l.includes('CLAUNES_TEST_COPY'))).toHaveLength(1)
-    // Test mode: LOCALAPPDATA must lie under the temp folder, otherwise the target is refused.
+    const overrides = lines.filter((l) => /CLAUNES_TEST_(RENAME_SECONDS|RECYCLE_DIR)/.test(l))
+    expect(overrides.length).toBeGreaterThan(2)
+    for (const l of overrides) expect(l).toContain('$testMode')
+    // Test mode: LOCALAPPDATA and the test Recycle folder must lie under the temp folder, otherwise the script refuses.
     expect(s).toMatch(/\$testMode[\s\S]*GetTempPath/)
+    expect(lines.find((l) => l.includes('GetTempPath'))).toContain('CLAUNES_TEST_RECYCLE_DIR')
     // The only variables the script reads from its environment.
     const names = [...s.matchAll(/\$env:([A-Za-z_]+)/g)].map((m) => m[1]).filter((v, i, a) => a.indexOf(v) === i).sort()
-    expect(names).toEqual(['CLAUNES_TEST_COPY', 'CLAUNES_TEST_RENAME_SECONDS', 'LOCALAPPDATA'])
+    expect(names).toEqual(['CLAUNES_TEST_COPY', 'CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_RENAME_SECONDS', 'LOCALAPPDATA', 'SystemRoot'])
   })
 
   it('writes last-result.json without a byte order mark (JSON.parse in the app reads it)', () => {
