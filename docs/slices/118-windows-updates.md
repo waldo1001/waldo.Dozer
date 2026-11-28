@@ -1,213 +1,250 @@
 ---
 slice: 118
-title: Windows updates: signed installer
-parts: 118a, 118b
-depends: 117
-owns.118a: tests/releaseWindows.test.ts, scripts/check-windows-signature.mjs
-edits.118a: electron-builder.yml, .github/workflows/release.yml, tests/ciWorkflow.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md
-owns.118b: src/main/updates/verifyWindows.ts, src/main/updates/helperWindows.ts, tests/updatesWindows.test.ts, tests/updatesWindowsHelper.test.ts, tests/updateTextWindows.test.ts
-edits.118b: src/main/updates/version.ts, src/main/updates/service.ts, src/main/updates/instance.ts, src/main/updates/verify.ts, src/main/sessions/singleton.ts, src/shared/contracts.ts, src/renderer/src/updates/updateText.ts, docs/WINDOWS-ROADMAP.md, README.md, docs/slices/STATUS.md
+title: Windows updates: zip from the release
+parts: 118a, 118b, 118c
+depends: 117, 119a
+owns.118a: scripts/package-windows-release.mjs, scripts/lib/windowsRelease.mjs, scripts/lib/windowsRelease.d.mts, tests/releaseWindows.test.ts
+edits.118a: .github/workflows/release.yml, tests/ciWorkflow.test.ts, scripts/ci-windows.mjs, tests/npmScripts.test.ts, .claude/skills/claunes-release/SKILL.md, docs/SDK-FACTS.md, docs/slices/STATUS.md
+owns.118b: src/main/updates/verifyWindows.ts, tests/updatesAssetWindows.test.ts, tests/updatesGhWindows.test.ts, tests/updatesVerifyWindows.test.ts, tests/updatesVerifyWindows.real.test.ts, tests/updatesVersionWindows.test.ts, tests/updateTextWindows.test.ts
+edits.118b: src/main/updates/asset.ts, src/main/updates/gh.ts, src/main/updates/version.ts, src/main/updates/verify.ts, src/main/updates/instance.ts, src/main/sessions/singleton.ts, src/renderer/src/updates/updateText.ts, tests/updatesAsset.test.ts, tests/updatesVersion.test.ts, tests/updatesGh.test.ts, tests/updatesText.test.ts, tests/updatesVerify.test.ts, tests/updatesHelpers.ts, docs/slices/STATUS.md
+owns.118c: src/main/updates/helperWindows.ts, tests/updatesWindowsHelper.test.ts, tests/updatesWindowsHelper.real.test.ts, tests/updatesWindowsStage.test.ts
+edits.118c: src/main/updates/service.ts, src/main/updates/instance.ts, tests/updatesService.test.ts, tests/updatesHelpers.ts, docs/WINDOWS-ROADMAP.md, README.md, docs/SDK-FACTS.md, docs/slices/STATUS.md
 ---
 
-# Slice 118: Windows updates: signed installer
+# Slice 118: Windows updates: zip from the release
 
-`queued`, released by Gunter for waldo 2026-11-26. Depends on: 117 (Windows packaging). Decisions: 406-421 (slice 50, updates) and 1298-1349 (Windows) stand; 1350-1358 (P1-P9 below, in order) add to them. Owns: see the
-frontmatter. Parts 118a (release), then 118b (the app's Windows update path). Fifth slice of the Windows port (`docs/WINDOWS-ROADMAP.md`, row e).
+`queued`, released by Gunter for waldo 2026-11-26, revised by waldo 2026-11-28 (no installer, no signing: P1). Depends on: 117 (Windows packaging, done) and 119a (the renderer's Windows detection,
+`src/renderer/src/lib/platformKeys.ts`). Decisions: 406-421 (slice 50, updates), 1298-1349 (Windows), 1354 (Chrome stays off), 1356 (the user's `gh`) and 1357 (no-gh line) stand; the P-decisions
+below, now decisions 1406-1414 (P1 = 1406 … P9 = 1414), amend 1350, 1351, 1352, 1353, 1355 and 1358 (the signed-installer plan). Owns: see the frontmatter. Parts 118a (release), 118b (the download side of the app), 118c (the install side).
+Fifth slice of the Windows port (`docs/WINDOWS-ROADMAP.md`, row e).
 
 ## Goal
 
-Every release tag also builds, signs (Azure Trusted Signing, publisher waldo) and attaches a per-user Windows installer. A Windows copy installed with it
-looks for updates with the user's own `gh` like the Mac (decisions 406-421), accepts an update only when its Authenticode signature is valid and names the
-pinned publisher, and installs it silently after Claunes quits (Restart now reopens it).
+Windows gets updates the way the Mac does: every release tag also attaches an unsigned Windows zip, and a Windows copy that lives in `%LOCALAPPDATA%\Programs\Claunes Agents` looks for it with the
+user's own `gh` (decisions 406-421), checks its SHA-256 and version, stages it, and after Claunes quits swaps the folder (old folder renamed aside, new one copied in, rolled back on failure).
+Restart now reopens it. There is no installer, no code signing, no Azure account and no publisher check.
 
-Out of scope, by name: Claude in Chrome on Windows (stays off, P5); an in-app rollback (415 stands: install an older Setup from the release page); signing the
-local builds of `scripts/build-windows.mjs` (unsigned, 117); Codex and Copilot (row f); the Windows UI wording of row g.
+Out of scope, by name: any signature (so a malicious asset from the waldo1001 GitHub account would be installed: the trust is the account and the user's `gh` login, P2); an installer or winget package;
+Windows arm64 (no asset; the app is x64 only); an in-app rollback (415 stands: download an older zip by hand); Claude in Chrome on Windows (stays off, 1354); the update test seams on Windows
+(`CLAUNES_UPDATE_*` stay Mac-only: they are Mac paths); Codex and Copilot (row f).
 
-## Verified against the code (2026-11-26, main at d535f5a)
+## Verified against the code (2026-11-28, main at 577e6d9)
 
 | Fact | Where (file:line, command) | Consequence for this slice |
 |---|---|---|
-| Updates use the user's `gh`: `api repos/waldo1001/waldo.Claunes.Agents/releases/latest`, then `release download v<X> -p <zip> -p <zip>.sha256` | `src/main/updates/service.ts:141,170-171`, `version.ts:6` | Windows downloads its own two assets the same way (B5). |
-| The Mac check order is SHA-256, unpack, codesign, team (`UPDATE_TEAM = '92A2K3Q7NH'`), Gatekeeper, version; `VerifyCheck` names the failed check | `src/main/updates/verify.ts:6,38-54`, `version.ts:7` | Windows: SHA-256, signature, publisher, version (B6). `VerifyCheck` gains `'publisher'`. |
-| Only the packaged copy under `/Applications/Claunes Agents.app/Contents/MacOS/` that is not a test copy may update | `src/main/updates/version.ts:8-16` | Windows rule in B4. |
-| Claude in Chrome is allowed by the same rule | `src/main/sessions/singleton.ts:136-137` | B9 keeps it off on Windows (P5). |
-| At a real quit with an update ready, a detached zsh helper (`<home>/updates/install.zsh`) waits for the pid, verifies, swaps, reopens on Restart now; exit 0/1/4/5 | `src/main/updates/quit.ts`, `helper.ts:13,100-128`, `service.ts:16-37` | Windows gets its own helper (B7). |
-| Old downloads go to the Trash through Finder, only inside `<home>/updates/` | `src/main/updates/instance.ts` (`trashInUpdates`) | Windows: the Recycle Bin, same guard (B8). |
-| Update texts, among them `gh is not installed. Install it with Homebrew, then run gh auth login.` and `Updates only for the copy in /Applications.` | `src/renderer/src/updates/updateText.ts:26-31` | Windows variants (P8, P9). |
-| `release.yml` has one job `release` on `[self-hosted, claunes]` that signs, notarizes and uploads the Mac zip and `.sha256` with `gh release create/upload`; secrets reach steps only through `env:` | `.github/workflows/release.yml:26-116`; `tests/ciWorkflow.test.ts:96-104` | A second job `windows` (B2), the same secret rule. |
-| electron-builder 26.18.0 signs with Azure Trusted Signing through `win.azureSignOptions` (`publisherName`, `endpoint`, `certificateProfileName`, `codeSigningAccountName`), authenticating with Entra ID environment variables, by installing and calling the `TrustedSigning` PowerShell module | `node_modules/app-builder-lib/out/options/winOptions.d.ts:121-150`, `out/codeSign/windowsSignAzureManager.js:29-68` | B1, B2: no key file anywhere. |
-| This PC has no `gh` | `gh --version` → command not found | The no-gh line matters on Windows (P8). |
+| Updates use the user's `gh`: `api repos/waldo1001/waldo.Claunes.Agents/releases/latest --jq .tag_name`, then `release download v<X> -R … -p <zip> -p <zip>.sha256 -D <dir>`; nothing else leaves the app | `src/main/updates/service.ts:141,170-171`, `version.ts:6` | Windows downloads its own two assets the same way (B6). |
+| `gh.ts` is POSIX-only: `resolveExecutable` splits PATH on `:`, joins `name` without `.exe`, and a bare name must not contain `/`; `updateGhEnv` passes only `HOME USER LOGNAME LANG TMPDIR` + `PATH` | `src/main/updates/gh.ts:12-19,43-50` | On Windows `gh` would never be found and `gh` itself (config in `%APPDATA%`, token in the Credential Manager) would not run: B7 adapts both. The previous spec missed this. |
+| `releaseZipName(version, arch)` maps `x64` to the Mac Intel zip `waldo.Claunes.Agents-<X>-intel.zip`; its callers pass `process.arch` only | `src/main/updates/asset.ts:1-5`, `service.ts:171`, `verify.ts:45` | A Windows x64 app would ask for the Intel Mac asset: B5 adds a platform argument. |
+| `updatesAllowed` takes `{ isPackaged, exePath, env }` and tests `exePath.startsWith('/Applications/Claunes Agents.app/Contents/MacOS/')`; two production callers | `src/main/updates/version.ts:8-16`, `instance.ts:55`, `src/main/sessions/singleton.ts:137` | Windows rule in B8; a `platform` input, required, so no host default can leak into the existing Mac tests (the slice 117a lesson: a default of `process.platform` made `tests/env.test.ts` fail on the Windows job). |
+| `updateSeams` only honours Mac paths (`target.startsWith('/')`) | `src/main/updates/version.ts:76-91` | On Windows it returns the no-seam value (B8). |
+| The Mac verify order: SHA-256, unpack (`ditto`), codesign, team, Gatekeeper, version; `sha256Matches` is private | `src/main/updates/verify.ts:6,28-54` | Windows: SHA-256, unpack, version (B7); `sha256Matches` is exported. |
+| `stage()` copies the bundle with `ditto` to `<home>/updates/<X>/Claunes Agents.app`, after sending every other `<X>` folder to the Trash | `src/main/updates/service.ts:155-161` | Windows copies the folder with `fs.cp` to `<home>\updates\<X>\Claunes Agents` (B11). |
+| At a real quit with an update ready (`will-quit`, not `exit`), `onWillQuit(pid)` starts a detached helper with an env of PATH/HOME/USER only | `src/main/updates/quit.ts:9-17`, `service.ts:184-205`, `helper.ts:130-146` | Windows starts its own helper (B10); the Mac path is unchanged. |
+| The Mac helper's contract: arguments checked, wait for the pid (120 s), stage must be `<home>/updates/<X>/Claunes Agents.app`, target leaf and no symlink, exit 0 installed / 1 unverified / 2 refused arguments / 3 waited / 4 refused target or stage / 5 failed; writes `<home>/updates/last-result.json` and appends `<home>/logs/update-helper.log` | `src/main/updates/helper.ts:6-128` | Windows keeps those exit codes, files and result words (B10). |
+| Old downloads go to the Trash through Finder, only inside `<home>/updates/`; the one hard delete is our own `.download-xxxxxx` folder (decision 87) | `src/main/updates/instance.ts:35-40`, `service.ts:164-168` | Windows: the Recycle Bin, same guard (B12); the hard delete is unchanged. |
+| Texts: `no-gh` = `gh is not installed. Install it with Homebrew, then run gh auth login.`, `unsupported` = `Updates only for the copy in /Applications.` | `src/renderer/src/updates/updateText.ts:26-31` | Windows lines (B13). |
+| Claude in Chrome is allowed by the same rule | `src/main/sessions/singleton.ts:136-137` | Stays off on Windows (B8, 1354). |
+| The Windows env the Claude sessions get has 26 named variables; `WINDOWS_KEPT_ENV_NAMES` is exported | `src/main/profiles/env.ts:57-78` (slice 117a) | `gh` on Windows gets that list too (B7). |
+| `electron-builder.yml` `win:` builds `dir` + `zip`, `artifactName: Claunes-Agents-${version}-win-${arch}.${ext}`, no signing; `builderArgs(stamp)` passes `-c.npmRebuild=false` and `-c.directories.output=builds\<stamp>` | `electron-builder.yml` (win), `scripts/lib/windowsBuilds.mjs:51-53` | The release job reuses `builderArgs`; the release asset is not electron-builder's zip (B2, P6). |
+| The report-only Windows job on `[self-hosted, Windows, X64]` already builds `builds\<stamp>\win-unpacked` and smoke-launches it | `scripts/ci-windows.mjs:12-24`, `.github/workflows/ci-windows.yml:21-41` | B3 adds the packaging there as a report-only step. The runner service is NETWORK SERVICE (SDK-FACTS, 117b). |
+| `release.yml` jobs: `build-arm64`, `build-x64`, `sign-x64`, `publish`, `publish-x64`; `publish` creates the release; `publish-x64` adds the Intel assets with `gh release upload --clobber` and may wait up to 24 h for its runner; tag check `[ "$TAG" = "v$VERSION" ]`; triggers are tags and `workflow_dispatch` only | `.github/workflows/release.yml:14-30,129,168,272,306,331` | The `windows` job is a sibling of `publish-x64` (B1). |
+| This PC has no `gh` (`gh --version`: command not found); the runner has none either | spec 113 verification, 117b diagnostic runs | M0: waldo installs it machine-wide; the job prints `gh --version` first. |
+| `System32\tar.exe`, PowerShell `Expand-Archive` and the version resource of the packaged exe | not recorded in `docs/SDK-FACTS.md` | **Probe, step 1 of 118a** (B3 prints it in the Windows CI log): see "Probes". |
 
 ## Behaviour
 
 ### 118a: release
 
-**B1. Installer** (`electron-builder.yml`). A new section, used only by the release job (117's local `win.target` stays `dir` + `zip`):
+**B1. `windows` job** (`.github/workflows/release.yml`). After the existing jobs, `needs: publish`, `runs-on: [self-hosted, Windows, X64]`, `timeout-minutes: 45`, `permissions: contents: write`,
+`defaults.run.shell: cmd`. No secret and no `vars.*` are used; `GH_TOKEN: ${{ github.token }}` and `GH_REPO: ${{ github.repository }}` only in the upload step's `env:`. Steps in order: the pinned checkout
+(`ref: ${{ env.TAG }}`, SHA as the other jobs), the pinned setup-node 24 (SHAs as `ci-windows.yml`), `gh --version` (fails the job; its message in the log comes from gh/cmd), `node scripts/install-windows.mjs`,
+`node scripts/package-windows-release.mjs %TAG%`, then `gh release upload %TAG% dist-windows\waldo.Claunes.Agents-<X>-win.zip dist-windows\waldo.Claunes.Agents-<X>-win.zip.sha256 --clobber` (`<X>` from the
+script's last output line `VERSION=<X>` written to `%GITHUB_ENV%` by a step before). No other job `needs: windows`; the Mac jobs are byte-for-byte unchanged. Like `publish-x64` it can wait for the PC
+(GitHub drops a run queued 24 h); the release already exists with the Mac assets; a failed or dropped `windows` job is re-run alone with `gh run rerun <id> --failed` (P3).
 
-```yaml
-nsis:
-  oneClick: true
-  perMachine: false
-  deleteAppDataOnUninstall: false
-  artifactName: Claunes-Agents-Setup-${version}-win-${arch}.${ext}
-```
+**B2. `scripts/package-windows-release.mjs`** (Windows only; elsewhere prints `package-windows-release: Windows only` and exits 2). Usage lines:
+`node scripts/package-windows-release.mjs <tag>` (full) and `node scripts/package-windows-release.mjs --from <win-unpacked folder | latest> --out <dir>` (steps 4-7 only; `latest` is
+`dirname(latestBuildExe(cwd))`). Steps, the first failure stops with its exit code:
+1. (full only) `<tag>` must equal `v<VERSION file content>` and `package.json` version equals the file; otherwise `package-windows-release: tag <tag> does not match VERSION <X>`, exit 2.
+2. (full only) `npm run build`, then `npx electron-builder` with `builderArgs('release')` (output `builds\release`), exit 3 on failure. The folder is `builds\release\win-unpacked`.
+3. Output folder `dist-windows` (or `--out`) is created.
+4. Version probe: `powershell.exe -NoProfile -NonInteractive -Command "(Get-Item -LiteralPath '<exe>').VersionInfo | ConvertTo-Json -Compress"` (absolute path, `'` and U+2018 U+2019 U+201A U+201B in the
+   path doubled, no shell, 120 s); `ProductVersion` must equal `<X>`; if only `FileVersion` does, that is accepted and both are printed; neither: `package-windows-release: the exe says <v>, expected <X>`, exit 4.
+5. Stage `<out>\stage\Claunes Agents` = a copy of the win-unpacked folder (`fs.cpSync`, recursive), then the zip with `%SystemRoot%\System32\tar.exe -a -c -f <out>\waldo.Claunes.Agents-<X>-win.zip -C <out>\stage "Claunes Agents"`
+   (exit 5 on failure). The zip holds one top-level folder `Claunes Agents` with `Claunes Agents.exe` in it.
+6. Re-read: `tar.exe -xf <zip> -C <out>\check` must give `check\Claunes Agents\Claunes Agents.exe` (exit 6 otherwise); `<out>\stage` and `<out>\check` are moved to the Recycle Bin with `recycleCommand` of
+   `scripts/lib/windowsBuilds.mjs` (a failure only prints `kept <path>`).
+7. `<zip>.sha256` = `<64 hex>  waldo.Claunes.Agents-<X>-win.zip\n` (node `crypto`, as the Mac assets); prints `Zip: <path>`, `Sha: <path>`, and the last line `VERSION=<X>`.
+Pure helpers in `scripts/lib/windowsRelease.mjs`: `windowsZipName(version)`, `checkTag(tag, version)`, `shaLine(hex, name)`, `tarCreateArgs(zip, stage)`, `versionProbeScript(exe)`, `judgeVersion(info, version)`.
 
-It installs per user into `%LOCALAPPDATA%\Programs\Claunes Agents\` without admin rights, with a Start menu entry and an uninstaller. The uninstaller never
-touches `~/.claunes` or `%APPDATA%\Claunes Agents` (no hard deletes of user data).
+**B3. Packaging in the report-only Windows CI job** (`scripts/ci-windows.mjs`). `ciSteps` gets a last step `[process.execPath, ['scripts/package-windows-release.mjs', '--from', 'latest', '--out', 'dist-windows']]`
+after the smoke. The job stays `continue-on-error: true`, and the exit code is still the first non-zero. This runs B2 steps 4-7 on the real build of every push, so the version resource, `tar.exe` and the layout
+are observed before any tag exists (the "Probes" answers come from this log).
 
-**B2. Release job** (`.github/workflows/release.yml`, P3). A second job `windows`, `needs: release`, `runs-on: windows-2025`, the same pinned checkout and
-setup-node SHAs, node 24, checkout of the tag. Steps:
-1. `node scripts/install-windows.mjs`, `npm run build`.
-2. `npx electron-builder --win nsis --x64 --publish never -c.win.azureSignOptions.publisherName="$WINDOWS_PUBLISHER" -c.win.azureSignOptions.endpoint="$AZURE_SIGN_ENDPOINT" -c.win.azureSignOptions.codeSigningAccountName="$AZURE_SIGN_ACCOUNT" -c.win.azureSignOptions.certificateProfileName="$AZURE_SIGN_PROFILE"`,
-   with `env:` `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` from `secrets.*` and the four others from `vars.*`. Bash shell.
-3. `node scripts/check-windows-signature.mjs dist/Claunes-Agents-Setup-<X>-win-x64.exe "$WINDOWS_PUBLISHER" <X>`: B6's three signature checks on the
-   built installer; a failure ends the job before anything is uploaded.
-4. `dist/Claunes-Agents-Setup-<X>-win-x64.exe.sha256`, one line `<hex>  Claunes-Agents-Setup-<X>-win-x64.exe` (node crypto).
-5. `gh release upload "$TAG" <exe> <exe>.sha256 --clobber` with `GH_TOKEN: ${{ github.token }}` (the Mac job created the release).
-Only these two Windows assets (P4).
+### 118b: the download side of the app
 
-**B3. `scripts/check-windows-signature.mjs <file> <publisher> <version>`.** Runs the PowerShell query of B6.2 and the three rules of B6.2-B6.4 on one file.
-It carries its own copy of the query and the rules (118a lands before 118b's `verifyWindows.ts` exists, and the main process does not import from
-`scripts/`); 118b's test checks that both give the same verdict on the same fixtures. Exit 0 when the status is `Valid`, the publisher equal and the version
-equal; else exit 1 and print `check-windows-signature: <check> failed` (`<check>` one of `signature`, `publisher`, `version`). It exports
-`judge(info, publisher, version)` for the tests and runs its main only as the entry file.
+**B5. Asset** (`src/main/updates/asset.ts`). `releaseZipName(version, arch, platform)`: `darwin` as today; `win32` + `x64` gives `waldo.Claunes.Agents-<X>-win.zip`; any other combination `undefined`.
+`UpdateDeps` (`service.ts`) gets a required `platform: NodeJS.Platform` passed to every `releaseZipName` call (`service.ts:171`, `verify.ts:45`); `tests/updatesHelpers.ts` sets `platform: 'darwin'` and every
+existing test that calls these functions passes `'darwin'` explicitly (no default may depend on the host).
 
-### 118b: the app's Windows update path
+**B6. Download.** Unchanged flow (lookup, timers, skip rules, numbers of 406-421). On Windows the two assets are `waldo.Claunes.Agents-<X>-win.zip` and its `.sha256`.
 
-**B4. Which copy updates** (`updatesAllowed` in `version.ts`). On `win32`: `isPackaged`, not a test copy, and the lower-cased `exePath` starts with the
-lower-cased `<LOCALAPPDATA>\Programs\Claunes Agents\` (`LOCALAPPDATA` from the env; missing → false). macOS unchanged.
+**B7. `gh` on Windows** (`src/main/updates/gh.ts`). `updateGhEnv(loginPath, base, platform)`: on `win32` the env holds exactly the names of `WINDOWS_KEPT_ENV_NAMES` (`src/main/profiles/env.ts`) that
+have a value in `base`, then `PATH` (from `base.PATH ?? base.Path`; `loginPath` is undefined there), `GH_PROMPT_DISABLED=1`, `GH_NO_UPDATE_NOTIFIER=1`, `NO_COLOR=1`. Never `GH_TOKEN`, `GITHUB_TOKEN` or any
+credential variable; `gh` uses its own login. `resolveExecutable(name, path, platform)` on `win32`: PATH split on `;`, a name with `\`, `/` or a drive letter is used as given, a bare name is tried as `<dir>\<name>.exe`
+(`.exe` only); not found is `missing` as today. darwin behaviour unchanged. Callers pass the platform (`instance.ts:57-60`).
 
-**B5. Download.** On Windows the assets are `Claunes-Agents-Setup-<X>-win-x64.exe` and its `.sha256` (`gh release download v<X> -R … -p <exe> -p <exe>.sha256 -D <dir>`);
-lookup, timers, skip rules and numbers stay those of 406-421.
+**B8. Which copy updates** (`version.ts`). `windowsInstallDir(env)` = `<LOCALAPPDATA>\Programs\Claunes Agents` (`LOCALAPPDATA` missing or empty: `null`).
+`updatesAllowed({ isPackaged, exePath, env, platform })`: `darwin` as today; `win32`: `isPackaged`, not a test copy, `windowsInstallDir(env)` not null, and `win32.normalize(exePath).toLowerCase()` starts with
+`<dir lower-cased>\`. Other platforms: false. `UPDATE_TARGET` for the service on Windows is `windowsInstallDir(env)`; `updateSeams(env, home, platform)` returns the no-seam value on `win32`.
+`src/main/sessions/singleton.ts:137`: `chromeAllowed: process.platform !== 'win32' && updatesAllowed({ …, platform: process.platform })` (1354).
 
-**B6. Verify** (`verifyWindowsRelease(dir, version, { publisher })` in `src/main/updates/verifyWindows.ts`), in this order, the first failure names its check:
-1. `SHA-256`: the exe hashed itself equals the first field of the `.sha256` (as `sha256Matches`).
-2. `signature`: `powershell.exe` (absolute, `%SystemRoot%\System32\WindowsPowerShell\v1.0\`) `-NoProfile -NonInteractive -Command` with the query
-   `$s = Get-AuthenticodeSignature -LiteralPath '<path>'; [pscustomobject]@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject; version = [string](Get-Item -LiteralPath '<path>').VersionInfo.ProductVersion } | ConvertTo-Json -Compress`
-   (`'` in the path doubled; no shell; 120 s timeout). `status` must be `Valid`.
-3. `publisher`: the `CN=` value of `subject` (up to the next `,` outside quotes) equals `WINDOWS_PUBLISHER` exactly.
-4. `version`: `version` equals `<X>` (probe step 1: the installer's ProductVersion is the app version; if not, compare `FileVersion` and record it).
-`VerifyCheck` (in `verify.ts`) gains `'publisher'`. `WINDOWS_PUBLISHER` is a constant in `version.ts`, set to the name M0 records (P1); before M0 it is
-not known, so 118b's coder stops at step 0 when `docs/SDK-FACTS.md` has no section "Windows publisher (slice 118)" and asks for it.
+**B9. Verify** (`verifyWindowsRelease(dir, version, opts?)` in `src/main/updates/verifyWindows.ts`; `verify.ts` exports `sha256Matches`). In this order, the first failure names its check
+(`VerifyCheck` is unchanged: only `'SHA-256'`, `'unpack'`, `'version'` occur):
+1. `SHA-256`: `waldo.Claunes.Agents-<X>-win.zip` hashed itself equals the first field of the `.sha256` (`sha256Matches`).
+2. `unpack`: `%SystemRoot%\System32\tar.exe -xf <zip> -C <dir>\x` exits 0 (120 s) and `<dir>\x\Claunes Agents\Claunes Agents.exe` exists.
+3. `version`: the version probe of 118a B2 step 4 (the same PowerShell text, own copy) on that exe: `ProductVersion` or, failing that, `FileVersion` equals `<X>`.
+Returns `{ ok: true, app: '<dir>\x\Claunes Agents' }` or `{ ok: false, check }`.
 
-**B7. Install after quit** (`spawnWindowsHelper` in `src/main/updates/helperWindows.ts`; wired where `service.ts` calls `spawnHelper`, by platform). Starts
-`powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <script>` detached (stdio ignored, unref), with an env of only
-`SystemRoot`, `LOCALAPPDATA`, `USERPROFILE`, `TEMP` and `PATH` (those that have a value). The script holds the pid, staged path, version, reopen flag and the pinned publisher
-as literals (no secret), and:
-1. `Wait-Process -Id <pid> -Timeout 120`; still running → result `failed` step `wait`, exit 5.
-2. Re-checks the staged installer with B6.2-B6.4 (closes the gap between download and install); a failure → result `unverified` step `<check>`, exit 1.
-3. `Start-Process -FilePath <staged> -ArgumentList '/S' -Wait -PassThru`; exit code not 0 → result `failed` step `install`, exit 5.
-4. Moves `<home>\updates\<X>\` to the Recycle Bin (B8); a failure only logs `warning: could not recycle <path>`.
-5. Writes the same `last-result.json` the Mac helper writes (`{ version, outcome: 'installed', step: 'done' }`), exit 0.
-6. Reopen (Restart now only, decision 411): `Start-Process '<LOCALAPPDATA>\Programs\Claunes Agents\Claunes Agents.exe'`.
+**B13. Wording** (`updateText.ts`). When the caller says Windows (`isWindowsRenderer()` of `src/renderer/src/lib/platformKeys.ts`, 119a): `no-gh` →
+`gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.`; `unsupported` → `Updates only for the copy in %LOCALAPPDATA%\Programs\Claunes Agents.` Every other line and every Mac line unchanged.
 
-**B8. Recycle Bin** (`instance.ts`). On Windows `trashInUpdates` refuses any path not inside `<home>\updates\` (case-insensitive, `\` separators) and uses
-`[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(<path>,'OnlyErrorDialogs','SendToRecycleBin')` (or `DeleteFile` for a file) through
-`powershell.exe -NoProfile -Command`, path single-quoted with `'` doubled.
+### 118c: the install side
 
-**B9. Claude in Chrome stays off on Windows** (P5, `singleton.ts:137`): `chromeAllowed: process.platform !== 'win32' && updatesAllowed(...)`.
+**B11. Stage** (`service.ts`). On `win32`, `stage()` sends every other `<home>\updates\<X>` folder to the Recycle Bin (`deps.trash`), creates `<home>\updates\<X>` and copies `verified.app` to
+`<home>\updates\<X>\Claunes Agents` with `fs.cp` (recursive), through an injected `deps.copyApp(from, to)` (darwin: `ditto`, as today). Everything else in `UpdateService` is platform-neutral already.
 
-**B10. Wording** (`updateText.ts`, P8, P9). On Windows (`navigator.userAgent` contains `Windows`): `no-gh` →
-`gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.`; `unsupported` →
-`Updates only for the installed copy (Claunes Agents Setup).` Every other line and the Mac lines unchanged; `unverified` shows the check name, now possibly `publisher`.
+**B10. Install after quit** (`windowsHelperScript`, `spawnWindowsHelper` in `src/main/updates/helperWindows.ts`; `onWillQuit` calls it on `win32`, `spawnHelper` otherwise). Starts
+`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <UTF-16LE base64 of the script>` detached (`windowsHide`, stdio ignored, `unref`),
+env of only `SystemRoot`, `LOCALAPPDATA`, `USERPROFILE`, `TEMP` and `PATH=<SystemRoot>\System32;<SystemRoot>` (those with a value); the encoded argument must be shorter than 30 000 characters. The script holds
+pid, staged path, target, version, reopen flag and home as single-quoted literals (`'` and U+2018 U+2019 U+201A U+201B doubled; none of them is a secret). Each step appends a line to `<home>\logs\update-helper.log`
+and writes `<home>\updates\last-result.json` (`{ "version", "outcome", "step", "at" }`, the Mac's shape). Exit codes as the Mac helper. In order:
+0. Arguments: pid integer, version `X.Y.Z`, reopen 0/1, all paths non-empty, else exit 2 (`refused arguments`). Guards: `target` must be `<LOCALAPPDATA>\Programs\Claunes Agents` (compared case-insensitively, as `windowsInstallDir`),
+   not a reparse point; `staged` must be `<home>\updates\<version>\Claunes Agents`, a folder, not a reparse point; otherwise exit 4 (`refused target` / `refused stage`).
+1. Wait: `Wait-Process -Id <pid> -Timeout 120`; the process still exists → result `waited` step `wait`, exit 3.
+2. Re-check: `staged\Claunes Agents.exe` exists and its `ProductVersion` (or `FileVersion`) equals the version, else result `unverified` step `version`, exit 1.
+3. Rename aside: a leftover `Claunes Agents.previous` or `Claunes Agents.failed` next to the target is moved to the Recycle Bin first (failure: result `failed` step `recycle`, exit 5). Then, when the target
+   exists, `Rename-Item target 'Claunes Agents.previous'`, retried every 500 ms for up to 30 s (P5); still failing → result `failed` step `rename`, exit 5, nothing has changed.
+4. Copy: `Copy-Item -LiteralPath staged -Destination target -Recurse`. On failure: the partial target is renamed `Claunes Agents.failed`, `.previous` is renamed back to `Claunes Agents`, result `failed` step `copy`, exit 5
+   (the old version stays installed).
+5. Success: `.previous` and the stage folder `<home>\updates\<version>` go to the Recycle Bin (`DeleteDirectory(…,'OnlyErrorDialogs','SendToRecycleBin')`); a failure only logs `warning: could not recycle <path>`.
+   Result `installed` step `done`.
+6. Reopen (Restart now only, 411): `Start-Process -FilePath '<target>\Claunes Agents.exe'`; exit 0.
 
-**B11. Docs.** `docs/WINDOWS-ROADMAP.md` row e: "slice 118". `README.md`: how to install on Windows (Setup from the release page, `winget install GitHub.cli`,
-`gh auth login`).
+**B12. Recycle Bin** (`instance.ts`). On `win32` `trashInUpdates` refuses any path not inside `<home>\updates\` (case-insensitive, `\` separators, no `..` segment) and moves it with the same
+`DeleteDirectory`/`DeleteFile` PowerShell as `recycleCommand`, path single-quoted as above.
+
+**B14. Docs.** `docs/WINDOWS-ROADMAP.md` row e: `slice 118, done`. `README.md`, "Windows": `winget install GitHub.cli` and `gh auth login` once; first install
+`gh release download -R waldo1001/waldo.Claunes.Agents -p "*-win.zip" -D %TEMP%\claunes`, then `Expand-Archive %TEMP%\claunes\*-win.zip -DestinationPath %LOCALAPPDATA%\Programs` (the folder `Claunes Agents` appears
+there), and start `%LOCALAPPDATA%\Programs\Claunes Agents\Claunes Agents.exe`; after that updates come by themselves. If the probe M3 shows a Mark of the Web, add `Get-ChildItem -Recurse "%LOCALAPPDATA%\Programs\Claunes Agents" | Unblock-File`.
+
+## Probes (before coding; answers go to `docs/SDK-FACTS.md`, section "Windows release zip (slice 118)")
+
+1. 118a step 1: run the B3 step in the Windows CI job (push a branch PR or dispatch `ci-windows.yml`): prints `ProductVersion` and `FileVersion` of the packaged exe, that `tar.exe -a -c -f x.zip` writes
+   forward-slash entry names, and that `tar.exe -xf` reads them back. If `ProductVersion` differs from the app version the spec's B2 step 4 / B9 step 3 already fall back to `FileVersion`; record which one is right.
+   If `tar.exe` cannot write or read the zip, stop and ask waldo (the alternative would be `Compress-Archive`/`Expand-Archive`).
+2. 118c, by waldo or Gunter (manual M3): a file fetched with `gh release download` has no `Zone.Identifier` stream (`Get-Item <file> -Stream *`), and neither has what `Expand-Archive` writes. Decides whether the README's `Unblock-File` line stays.
 
 ## Interfaces
 
 ```ts
+// src/main/updates/asset.ts
+export function releaseZipName(version: string, arch: string, platform: NodeJS.Platform): string | undefined
+// src/main/updates/gh.ts
+export function updateGhEnv(loginPath: string | undefined, base: NodeJS.ProcessEnv, platform: NodeJS.Platform): Record<string, string>
 // src/main/updates/version.ts
-export const WINDOWS_PUBLISHER: string // the CN M0 records
-export function windowsInstallDir(env: NodeJS.ProcessEnv): string | null // `${LOCALAPPDATA}\\Programs\\Claunes Agents`
-export function updatesAllowed(input: { isPackaged: boolean; exePath: string; env: NodeJS.ProcessEnv; platform?: NodeJS.Platform }): boolean
-export function updateAssets(version: string, platform?: NodeJS.Platform): { file: string; sha: string }
+export function windowsInstallDir(env: NodeJS.ProcessEnv): string | null
+export function updatesAllowed(input: { isPackaged: boolean; exePath: string; env: NodeJS.ProcessEnv; platform: NodeJS.Platform }): boolean
+export function updateSeams(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): UpdateSeams
 // src/main/updates/verify.ts
-export type VerifyCheck = 'SHA-256' | 'unpack' | 'signature' | 'team' | 'Gatekeeper' | 'version' | 'publisher'
+export function sha256Matches(zip: string): boolean // was private
 // src/main/updates/verifyWindows.ts
-export function windowsSignatureQuery(path: string): string
-export function commonName(subject: string): string | null
-export function judgeWindowsSignature(info: { status: string; subject: string; version: string }, publisher: string, version: string): VerifyCheck | null
-export function verifyWindowsRelease(dir: string, version: string, opts: { publisher: string; run?: (file: string, args: string[]) => Promise<{ code: number; out: string }> }): Promise<{ ok: true; app: string } | { ok: false; check: VerifyCheck }>
+export function versionProbeScript(exe: string): string
+export function judgeVersion(info: { ProductVersion?: string; FileVersion?: string }, version: string): boolean
+export function verifyWindowsRelease(dir: string, version: string, opts?: { run?: (file: string, args: string[]) => Promise<{ code: number; out: string }> }): Promise<{ ok: true; app: string } | { ok: false; check: VerifyCheck }>
+// src/main/updates/service.ts (UpdateDeps gains)
+platform: NodeJS.Platform
+copyApp(from: string, to: string): Promise<void>
 // src/main/updates/helperWindows.ts
-export function windowsHelperScript(input: { pid: number; staged: string; version: string; reopen: boolean; publisher: string; home: string; installDir: string }): string
-export function spawnWindowsHelper(input: { home: string; pid: number; staged: string; version: string; reopen: boolean; env: NodeJS.ProcessEnv }): void
+export function windowsHelperScript(input: { pid: number; staged: string; target: string; version: string; reopen: boolean; home: string }): string
+export function spawnWindowsHelper(input: { home: string; pid: number; staged: string; target: string; version: string; reopen: boolean; env: NodeJS.ProcessEnv }): void
+// scripts/lib/windowsRelease.mjs
+export function windowsZipName(version: string): string
+export function checkTag(tag: string, version: string): boolean
+export function shaLine(hex: string, name: string): string
+export function tarCreateArgs(zip: string, stage: string): string[]
+export function versionProbeScript(exe: string): string
+export function judgeVersion(info: { ProductVersion?: string; FileVersion?: string }, version: string): boolean
 ```
 
 ## Decisions
 
-Followed: 406-421, 1298-1349. Answers by Gunter for waldo (decision 1298), 2026-11-26:
+Followed: 406-421, 1298-1349, 1354, 1356, 1357. New, answered by waldo 2026-11-28; released as decisions 1406-1414 in order:
 
-- **P1** Windows releases are signed with Azure Trusted Signing; the updater accepts only a valid Authenticode signature whose publisher is pinned in the code; the
-  validated identity is waldo's own (individual).
-- **P2** Windows installs with a per-user NSIS installer into `%LOCALAPPDATA%\Programs\Claunes Agents`; an update runs the new installer silently after quit;
-  only that copy updates itself.
-- **P3** The Windows release is built, signed and attached by a second job of `release.yml` on GitHub's `windows-2025` runner, after the Mac job.
-- **P4** Windows release assets: the signed installer and its `.sha256` only; local builds keep the folder and zip.
-- **P5** Claude in Chrome stays off on Windows until a later slice tests it.
-- **P6** Two parts, 118a (release) then 118b (app), after 117.
-- **P7** Windows downloads with the user's `gh`, as decision 406.
-- **P8** Windows no-gh line: `gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.`
-- **P9** Windows unsupported line: `Updates only for the installed copy (Claunes Agents Setup).`
-
-The exact publisher name follows from P1: M0 records it and `WINDOWS_PUBLISHER` pins it; 118b does not land without it.
+- **P1** The Windows version updates like the Mac, directly from the GitHub release: no installer, no Azure Trusted Signing, no signing job, no publisher check. Amends 1350 (signing), 1351 (NSIS installer; an update is a folder swap), 1352
+  (job on `windows-2025`), 1353 (assets are a zip, not an installer) and 1355 (three parts).
+- **P2** What the Windows updater verifies: the SHA-256 from the `.sha256` of the same release, the unpacked layout, and the exe's version equals the release version. There is no signature, so the trust is the waldo1001 account and the
+  user's `gh` login (stated in the goal and README).
+- **P3** The Windows zip is built and uploaded by a `windows` job of `release.yml` after `publish`, on the self-hosted `gunter-win` runner (no billed minutes), like the Intel Mac (decision 549): the release is out with the Mac assets, the zip
+  follows when the PC picks the job up; a dropped or failed job is re-run alone. `gh` must be installed on the runner (M0).
+- **P4** Only a packaged, non-test copy whose exe lies in `%LOCALAPPDATA%\Programs\Claunes Agents\` updates itself; builds under `builds\` and any other folder never do.
+- **P5** The helper renames the old folder aside to `Claunes Agents.previous`, copies the new one in, rolls back on failure, and only then recycles the old one; the rename is retried every 500 ms for up to 30 s.
+- **P6** The asset is `waldo.Claunes.Agents-<X>-win.zip` with its `.sha256`; inside is one folder `Claunes Agents` with the app. x64 only.
+- **P7** First install: `gh release download` then `Expand-Archive` into `%LOCALAPPDATA%\Programs`, in the README; the Mark of the Web probe (M3) decides one extra `Unblock-File` line.
+- **P8** The Windows unsupported line is `Updates only for the copy in %LOCALAPPDATA%\Programs\Claunes Agents.` (amends 1358).
+- **P9** Three parts: 118a (release), 118b (download side of the app), 118c (install side), in that order; 118b also after 119a.
 
 ## Tests (Red first)
 
-118a, `tests/releaseWindows.test.ts` (reads files as text):
-- `release.yml` has a job `windows` with `needs: release`, `runs-on: windows-2025`, steps in the order of B2, and `--publish never`.
-- `AZURE_CLIENT_SECRET`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` appear only as `env:` values `${{ secrets.* }}`, never in a `run:` line; the four signing values come from `vars.*`.
-- the upload line uploads exactly the `.exe` and its `.exe.sha256`.
-- `electron-builder.yml` has the `nsis:` block of B1 (`oneClick: true`, `perMachine: false`, `deleteAppDataOnUninstall: false`, the artifactName), and 117's `win.target` is unchanged.
-- `scripts/check-windows-signature.mjs` with a fake runner answering `{"status":"Valid","subject":"CN=W, O=W","version":"1.2.3"}` for publisher `W` and `1.2.3` → exit 0; `status` `NotSigned` → exit 1 and `signature failed`.
-- `tests/ciWorkflow.test.ts`'s existing release rules still pass (no secret echoed, SHAs pinned).
+118a, `tests/releaseWindows.test.ts` (text files and pure helpers; it must pass on a Windows host too):
+- `windowsZipName('0.19.0')` is `waldo.Claunes.Agents-0.19.0-win.zip`; `shaLine('ab…', name)` is `<hex>  <name>\n`; `checkTag('v0.19.0','0.19.0')` true, `checkTag('v0.19.1','0.19.0')` and `checkTag('0.19.0','0.19.0')` false.
+- `tarCreateArgs(zip, stage)` is `['-a','-c','-f', zip, '-C', stage, 'Claunes Agents']`.
+- `judgeVersion({ ProductVersion: '0.19.0' }, '0.19.0')` true; `{ FileVersion: '0.19.0' }` true; `{ ProductVersion: '1.0.0', FileVersion: '0.19.0' }` true; `{}` and a different version false.
+- `versionProbeScript("C:\\a'b\\x.exe")` doubles `'` and U+2019, uses `-LiteralPath`.
+- `release.yml` has a job `windows` with `needs: publish`, `runs-on: [self-hosted, Windows, X64]`, `timeout-minutes: 45`; no other job lists `windows` in its `needs`; no line of the job holds `secrets.` or `vars.`; the upload line names exactly the `.zip` and `.zip.sha256` and `--clobber`; every `uses:` of the job is pinned by a 40-hex SHA; the job has no `pull_request` trigger (the file's `on:` is unchanged).
+- the Mac jobs of `release.yml` are unchanged: `tests/ciWorkflow.test.ts` keeps all its rules and gets one for the sixth job.
+- `node scripts/package-windows-release.mjs` off Windows exits 2 with `package-windows-release: Windows only` (`it.skipIf(process.platform === 'win32')`).
+- `tests/npmScripts.test.ts`: `ciSteps` ends with the packaging step.
+- Real (`describe.skipIf(process.platform !== 'win32')`, runs in the Windows job): `--from <a temp folder with a copy of node.exe named 'Claunes Agents.exe'> --out <temp>` creates the zip and `.sha256`; the sha line matches the file. (The version probe of a copied node.exe answers node's own version; the test passes that version through an env var `CLAUNES_RELEASE_TEST_VERSION` that the script honours only together with `--from`.)
+Mutation 118a: remove `needs: publish` from the `windows` job: the `needs` test fails.
 
 118b:
-- `tests/updatesWindows.test.ts`: `updatesAllowed({ isPackaged: true, exePath: 'C:\\Users\\t\\AppData\\Local\\Programs\\Claunes Agents\\Claunes Agents.exe', env: { LOCALAPPDATA: 'C:\\Users\\t\\AppData\\Local' }, platform: 'win32' })` → true; same with `CLAUNES_TEST_COPY: '1'` → false; exe under `builds\\` → false; no `LOCALAPPDATA` → false; lower-case path → true.
-- `updateAssets('1.2.3', 'win32')` → `{ file: 'Claunes-Agents-Setup-1.2.3-win-x64.exe', sha: 'Claunes-Agents-Setup-1.2.3-win-x64.exe.sha256' }`; on darwin the existing zip names.
-- `commonName('CN="waldo, x", O=y')` → `'waldo, x'`; `commonName('CN=waldo, O=y')` → `'waldo'`; `commonName('O=y')` → null.
-- `judgeWindowsSignature({ status: 'Valid', subject: 'CN=P', version: '1.2.3' }, 'P', '1.2.3')` → null; `status: 'HashMismatch'` → `'signature'`; `CN=Q` → `'publisher'`; version `1.2.2` → `'version'`.
-- `verifyWindowsRelease` with a temp dir, an exe whose `.sha256` is wrong → `{ ok: false, check: 'SHA-256' }` and the fake runner was not called.
-- `windowsSignatureQuery("C:\\a\\it's.exe")` contains `'C:\\a\\it''s.exe'` twice and `ConvertTo-Json -Compress`.
-- the Windows assets and check code are byte-identical in verdict to `scripts/check-windows-signature.mjs` on the four fixtures above (imported both).
-- `tests/updatesWindowsHelper.test.ts`: `windowsHelperScript({...})` contains `Wait-Process -Id 4242 -Timeout 120`, the re-check before `Start-Process`, `-ArgumentList '/S'`, `SendToRecycleBin`, writes `last-result.json`; with `reopen: false` there is no `Start-Process` of `Claunes Agents.exe`.
-- `spawnWindowsHelper` with a fake spawn: `powershell.exe` by absolute path, args start `['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand']`, `detached: true`, `stdio: 'ignore'`, `unref` called; env keys exactly the five of B7 that have values.
-- `trashInUpdates` on Windows refuses `C:\\other\\x` and accepts `C:\\h\\updates\\1.2.3` (case-insensitive).
-- `chromeAllowed` is false on `win32` even when `updatesAllowed` is true.
-- `tests/updateTextWindows.test.ts`: the two Windows strings of B10 for a Windows user agent; the Mac strings for a Mac user agent; `unverified` with `publisher` → `1.2.3 could not be verified: publisher`.
+- `tests/updatesAssetWindows.test.ts`: `releaseZipName('1.2.3','x64','win32')` is `waldo.Claunes.Agents-1.2.3-win.zip`; `('1.2.3','arm64','win32')` undefined; `('1.2.3','x64','darwin')` the `-intel.zip`; `('1.2.3','arm64','darwin')` the plain zip; `('1.2.3','x64','linux')` undefined.
+- `tests/updatesGhWindows.test.ts`: `updateGhEnv(undefined, { Path: 'C:\\g', SystemRoot: 'C:\\Windows', USERPROFILE: 'C:\\U', GH_TOKEN: 'x', GITHUB_TOKEN: 'y', ANTHROPIC_API_KEY: 'z' }, 'win32')` holds `SystemRoot`, `USERPROFILE`, `PATH='C:\\g'`, the three GH flags and none of the three secrets; the darwin result for the old input is unchanged. `runGh` with a temp folder holding `gh.exe` (an empty file) on a `;`-PATH resolves it (skip on non-win32: it runs the real process; the resolution part is a pure function `resolveExecutable` tested on every host with `platform` passed).
+- `tests/updatesVersionWindows.test.ts`: `windowsInstallDir({ LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' })` is `C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents`; empty env null. `updatesAllowed` win32 true for `C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents\\Claunes Agents.exe`, true in other case (`c:\\users\\A\\appdata\\local\\programs\\claunes agents\\x.exe`), false for `C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents2\\x.exe`, false for `...\\builds\\20261128-010101\\win-unpacked\\Claunes Agents.exe`, false for a test copy, false when not packaged, false with no `LOCALAPPDATA`; `'linux'` false; darwin cases as before with `platform: 'darwin'`. `updateSeams({ CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: 'C:\\x', … }, home, 'win32')` is the no-seam value.
+- `tests/updatesVerifyWindows.test.ts` (fake `run`): a correct zip + sha with a fake runner answering the extract (creating the exe file in a temp dir) and a version probe JSON `{"ProductVersion":"1.2.3"}` gives `{ ok: true }`; wrong sha gives `SHA-256`; extract exit 1 gives `unpack`; extract ok but no exe gives `unpack`; probe `{"ProductVersion":"1.2.4"}` gives `version`; the result order is SHA-256 before unpack before version.
+- `tests/updatesVerifyWindows.real.test.ts` (`skipIf(process.platform !== 'win32')`): builds a real zip with `tar.exe` from a temp `Claunes Agents` folder holding a copy of `node.exe` as `Claunes Agents.exe`, then `verifyWindowsRelease(dir, <node's ProductVersion read by the probe>)` is ok.
+- `tests/updateTextWindows.test.ts`: `no-gh` and `unsupported` lines on `windows: true` are the literal strings of B13; with `windows: false` the Mac lines; every other kind is the same in both.
+- Existing tests that call changed functions pass `platform: 'darwin'` explicitly: `tests/updatesAsset.test.ts`, `updatesVersion.test.ts`, `updatesGh.test.ts`, `updatesVerify.test.ts`, `updatesText.test.ts`, `updatesHelpers.ts` (they must give the same results as before).
+Mutation 118b: make `updatesAllowed` case-sensitive on win32: the upper/lower-case test fails.
 
-**Mutations.** 118a M1: drop `needs: release` from the `windows` job; the job test must fail. 118b M2: make `judgeWindowsSignature` skip the publisher
-check; the `CN=Q` case must fail.
+118c:
+- `tests/updatesWindowsStage.test.ts` (fake `copyApp`, fake `trash`, real temp dirs, `platform: 'win32'` in the deps): after a download that verifies, `<home>/updates/<X>/Claunes Agents` is the staged folder; an older `<X>` folder was passed to `trash`; `onWillQuit` calls the Windows spawn with `staged` = that path, not `Claunes Agents.app`; with `platform: 'darwin'` the Mac path (`.app`, `ditto`) is unchanged (the existing `updatesService.test.ts` passes untouched except `platform`).
+- `tests/updatesWindowsHelper.test.ts` (text of the script and `spawnWindowsHelper` with a fake `spawn`): the script holds pid/version/paths as literals; a path with `'` and one with U+2019 are doubled; `windowsHelperScript` throws for a pid that is not an integer, a version that is not `X.Y.Z`, a `target` that is not `<LOCALAPPDATA>\\Programs\\Claunes Agents`; the steps appear in the order of B10; it never contains `Remove-Item` or `rd /s` (no hard delete); the spawn gets `powershell.exe` (absolute path), `-NoProfile`, `-NonInteractive`, `-EncodedCommand` with a base64 shorter than 30 000 characters that decodes (UTF-16LE) to the script, `windowsHide: true`, `detached: true`, stdio `ignore`, and an env of only the five names.
+- `tests/updatesWindowsHelper.real.test.ts` (`skipIf(process.platform !== 'win32')`, temp dirs only, never the real `%LOCALAPPDATA%\Programs`): the guard compares against a `LOCALAPPDATA` env override the script accepts only when `CLAUNES_TEST_COPY=1` and the folder is under `os.tmpdir()`; a staged `Claunes Agents` (copy of node.exe as `Claunes Agents.exe`, version = node's) next to an old target: the helper script run directly (pid of an already finished process) ends with exit 0, `last-result.json` says `installed`, the target holds the new exe, `.previous` is gone from the folder. A second case where the target's exe is held open (an open file handle on a copy) for the whole 30 s is too slow: use the injected retry limit `CLAUNES_TEST_RENAME_SECONDS=2` (honoured under the same test-copy rule): the result is `failed rename`, exit 5, the old exe is untouched.
+Mutation 118c: change the rename-aside step so it deletes instead of renaming (`Remove-Item` in place of `Rename-Item`): the "never contains Remove-Item" and the real test fail.
 
 ## Smoke
 
-On the Mac (118b): `scripts/smoke.sh` as in every slice (scratch home and `--user-data-dir`, `CLAUNES_TEST_COPY=1`, fake SDK, fake `gh` through
-`CLAUNES_UPDATE_*` as slice 50 does): the Updates card shows the Mac lines, no regression. 118a: `gh workflow run release.yml` is NOT run by the coder (a release
-is waldo's); the job is checked by its tests and by M1.
+All parts: `npm test`, typecheck, build on the Mac; the report-only Windows CI job after landing (118a adds the packaging step, 118b/118c their real tests). Mac smoke of 118b/118c: `scripts/smoke.sh` on a test copy with a scratch `CLAUNES_HOME`
+shows the app starts and Settings still reads `Updates only for the copy in /Applications.` (no Windows text on the Mac).
 
 ## Manual steps for waldo and Gunter
 
-- **M0** (waldo, blocking: before 118a's first real release and before 118b lands): create an Azure Trusted Signing account and a certificate profile with
-  individual identity validation; an Entra app registration with the role "Trusted Signing Certificate Profile Signer"; repo secrets `AZURE_TENANT_ID`,
-  `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`; repo variables `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `WINDOWS_PUBLISHER` (the exact
-  CN of the profile's certificate). Record that CN in `docs/SDK-FACTS.md` under "Windows publisher (slice 118)".
-- **M1** (after both parts, with the next release): on Windows install `Claunes-Agents-Setup-<X>-win-x64.exe` from the release page; `winget install GitHub.cli`
-  and `gh auth login`; the Updates card says up to date. At the following release the card shows `<Y> is ready`; Restart now installs it silently and reopens
-  `<Y>`. Probe step 1 of B6.4 (ProductVersion) is confirmed or corrected here.
+- **M0 (waldo, before the first Windows asset):** install `gh` machine-wide on the Windows PC so the runner service (NETWORK SERVICE) sees it: `winget install --id GitHub.cli --scope machine`, then restart the runner service. The `windows` job fails at its first step with gh's own error until then.
+- **M1 (after the first release with 118a):** `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists six assets (the four Mac ones, `waldo.Claunes.Agents-X.Y.Z-win.zip` and `.sha256`); the Windows CI log of 118a shows the probe answers (record them in SDK-FACTS).
+- **M2 (Gunter, Windows):** install the previous release by the README steps, start it, publish the next release; within about an hour (or Settings > check now) the sidebar says `Update X ready`; Restart now reopens the new version; `%LOCALAPPDATA%\Programs` holds no `Claunes Agents.previous`; `%USERPROFILE%\.claunes\logs\update-helper.log` (or the Claunes home) shows the steps.
+- **M3 (Gunter):** `Get-Item <zip fetched by gh> -Stream *` shows no `Zone.Identifier`; after `Expand-Archive`, `Claunes Agents.exe` starts without a SmartScreen prompt. If not, keep the `Unblock-File` line in the README.
 
 ## Files
 
-118a owns `scripts/check-windows-signature.mjs`, `tests/releaseWindows.test.ts`; one-concern edits: `electron-builder.yml` (`nsis:`), `.github/workflows/release.yml`
-(job `windows`), `tests/ciWorkflow.test.ts` (if a rule must name the new job), `docs/SDK-FACTS.md`, `docs/slices/STATUS.md` (row 118a).
-118b owns `src/main/updates/verifyWindows.ts`, `src/main/updates/helperWindows.ts`, `tests/updatesWindows.test.ts`, `tests/updatesWindowsHelper.test.ts`,
-`tests/updateTextWindows.test.ts`; one-concern edits: `version.ts` (B4, assets, `WINDOWS_PUBLISHER`), `service.ts` (assets, verify and helper by platform),
-`instance.ts` (B8, platform wiring), `verify.ts` (`VerifyCheck`), `singleton.ts` (B9), `src/shared/contracts.ts` (add-only, if the check type lives there),
-`updateText.ts` (B10), `docs/WINDOWS-ROADMAP.md` (row e), `README.md`, `docs/slices/STATUS.md` (row 118b).
+118a owns `scripts/package-windows-release.mjs`, `scripts/lib/windowsRelease.mjs` and `.d.mts`, `tests/releaseWindows.test.ts`; edits `.github/workflows/release.yml` (the new job and its header line only), `tests/ciWorkflow.test.ts` (one rule),
+`scripts/ci-windows.mjs` (one step), `tests/npmScripts.test.ts`, `.claude/skills/claunes-release/SKILL.md` (section 4: the Windows pair of assets is added after `publish` by the `windows` job and may come late; failure steps: a lone failed `windows` job is
+re-run with `gh run rerun <id> --failed`), `docs/SDK-FACTS.md`, `docs/slices/STATUS.md`. 118b and 118c: see the frontmatter. `src/shared/contracts.ts` is not touched (`UpdateStatus` is unchanged).
 
 ## Done when
 
-Each part: tests green on the Mac, its mutation fails its named test, the Mac smoke passes, `STATUS.md` row `review (branch <name>)`, `claunes-reviewer`
-returned LAND, then the coder lands and sets the row to `done`. 118b lands only after M0 (from P1). M1 follows with the next release.
+README rules, the `STATUS.md` rows, the review by `claunes-reviewer` for each part, then land. 118a's probe (SDK-FACTS) is recorded before 118b/118c start coding on it; M0 to M3 are waldo's and Gunter's.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
@@ -215,10 +252,6 @@ returned LAND, then the coder lands and sets the row to `done`. 118b lands only 
 - [x] Every behaviour has the literal strings, numbers and exit codes it needs.
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions. (Gunter for waldo, decision 1298; the
-  publisher's exact name is a recorded fact from M0, not a choice.)
-- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Installer
-  ProductVersion: B6.4 probe; Azure signing: electron-builder's own code, cited.)
+- [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1 (tar.exe, the exe version resource, Mark of the Web).
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
-
-> Note (slice 113 review round 1, decision 1399): slice 113 already changed `src/main/updates/service.ts` where it assumed POSIX (`basename`, the `join` check of the one guarded hard delete). Read the file as it is on main before the 118b edits; re-check any line number above.
