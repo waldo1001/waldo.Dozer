@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 /**
  * Builds the environment of one Claude Code child process. The SDK's `env` option REPLACES the
  * environment (docs/SDK-FACTS.md, "env option"), so everything the process needs is set here on purpose.
@@ -35,7 +37,9 @@ export const SESSION_MARKER_ENV = 'CLAUNES_AGENTS_SESSION'
 export const SESSION_MARKER_APP = 'CLAUNES_AGENTS_APP'
 
 /** `/x/Claunes Agents.app/Contents/MacOS/Claunes Agents` -> `/x/Claunes Agents.app` (outermost bundle); the path itself when there is none. */
-export function appBundleOf(executablePath: string): string {
+export function appBundleOf(executablePath: string, platform: NodeJS.Platform = process.platform): string {
+  // Windows (slice 117a, P5): the folder holding `Claunes Agents.exe`.
+  if (platform === 'win32') return path.win32.dirname(executablePath)
   const index = executablePath.indexOf('.app/')
   return index === -1 ? executablePath : executablePath.slice(0, index + '.app'.length)
 }
@@ -50,22 +54,38 @@ export interface SessionEnvInput {
   memoryFromAdditionalDirectories?: boolean
   /** Absolute path of the running .app bundle for CLAUNES_AGENTS_APP. Defaults to the bundle of `process.execPath`. */
   appBundlePath?: string
+  /** Defaults to process.platform. On win32 the system variables of WINDOWS_KEPT_ENV_NAMES are kept as well (slice 117a, P4). */
+  platform?: NodeJS.Platform
 }
 
 export const KEPT_ENV_NAMES: readonly string[] = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TERM', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME']
 
-export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath }: SessionEnvInput): Record<string, string> {
+/** Slice 117a (P4): Windows system variables a Windows session needs; none is a credential. process.env looks names up case-insensitively there. */
+export const WINDOWS_KEPT_ENV_NAMES: readonly string[] = [
+  'SystemRoot', 'windir', 'SystemDrive', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'ProgramData',
+  'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432',
+  'TEMP', 'TMP', 'ComSpec', 'PATHEXT', 'OS', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'USERNAME', 'USERDOMAIN',
+  'COMPUTERNAME', 'PSModulePath'
+]
+
+export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath, platform = process.platform }: SessionEnvInput): Record<string, string> {
   const env: Record<string, string> = {}
   for (const key of KEPT_ENV_NAMES) {
     const value = base[key]
     if (value !== undefined) env[key] = value
   }
-  const path = loginShellPath ?? base['PATH']
-  if (path) env['PATH'] = path
+  if (platform === 'win32') {
+    for (const key of WINDOWS_KEPT_ENV_NAMES) {
+      const value = base[key]
+      if (value !== undefined) env[key] = value
+    }
+  }
+  const pathValue = loginShellPath ?? base['PATH']
+  if (pathValue) env['PATH'] = pathValue
   env['CLAUDE_CONFIG_DIR'] = configDir
   if (memoryFromAdditionalDirectories) env[ADDITIONAL_DIRECTORIES_MEMORY_ENV] = '1'
   env[SESSION_MARKER_ENV] = '1'
-  env[SESSION_MARKER_APP] = appBundlePath ?? appBundleOf(process.execPath)
+  env[SESSION_MARKER_APP] = appBundlePath ?? appBundleOf(process.execPath, platform)
   return assertScrubbed(env)
 }
 

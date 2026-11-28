@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import { closeDb, getDb } from './db'
@@ -53,6 +54,11 @@ export function allWindows(): BrowserWindow[] {
 // A test copy (CLAUNES_TEST_COPY=1 or the fake SDK) says so in its title and banner: it must never pass for the real app.
 const testCopy = isTestCopy(process.env)
 
+function windowsIcon(): { icon?: string } {
+  const icon = join(__dirname, '../../resources/icon.png')
+  return existsSync(icon) ? { icon } : {}
+}
+
 function createWindow(): BrowserWindow {
   const settings = appSettings()
   const window = new BrowserWindow({
@@ -64,6 +70,8 @@ function createWindow(): BrowserWindow {
     // Slice 37 B9: the first frame already has the theme's colour.
     backgroundColor: windowBackground(settings.theme, nativeTheme.shouldUseDarkColors),
     titleBarStyle: 'hiddenInset',
+    // Slice 117a (P6, P7): Windows keeps its native title bar; the menu bar hides (Alt shows it) and a dev run gets the icon.
+    ...(process.platform === 'win32' ? { autoHideMenuBar: true, ...windowsIcon() } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
