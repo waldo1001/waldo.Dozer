@@ -358,7 +358,7 @@ jobs:
 
       - name: Build the Windows zip
         # Checks the tag against VERSION first, builds, probes the exe's version, zips with tar.exe and reads the zip back.
-        run: node scripts/package-windows-release.mjs %TAG%
+        run: node scripts/package-windows-release.mjs "%TAG%"
 
       - name: Set VERSION
         # The script already refused a tag that differs from the VERSION file.
@@ -368,4 +368,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload %TAG% dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 --clobber
+        run: gh release upload "%TAG%" dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 --clobber

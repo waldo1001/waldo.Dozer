@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkTag, judgeVersion, shaLine, tarCreateArgs, versionProbeScript, windowsZipName } from '../scripts/lib/windowsRelease.mjs'
+import { checkTag, judgeVersion, powershellFile, probeCommand, recycleStale, shaLine, tarCreateArgs, versionProbeScript, windowsZipName } from '../scripts/lib/windowsRelease.mjs'
 
 // Slice 118a: the Windows release zip. Pure helpers and workflow text (they pass on a Windows host too), plus a real run on Windows.
 const root = resolve(__dirname, '..')
@@ -28,6 +28,8 @@ describe('windowsRelease helpers', () => {
     expect(checkTag('v0.19.0', '0.19.0')).toBe(true)
     expect(checkTag('v0.19.1', '0.19.0')).toBe(false)
     expect(checkTag('0.19.0', '0.19.0')).toBe(false)
+    expect(checkTag('v1&x', '1&x')).toBe(false)
+    expect(checkTag('v1.0.0 | calc', '1.0.0 | calc')).toBe(false)
   })
 
   it('builds the tar arguments', () => {
@@ -48,6 +50,22 @@ describe('windowsRelease helpers', () => {
     expect(s).toContain('-LiteralPath')
     expect(s).toContain('VersionInfo')
     expect(s).toContain('ConvertTo-Json -Compress')
+  })
+})
+
+describe('probe command and stale folders', () => {
+  it('runs powershell.exe by absolute path, as recycleCommand does', () => {
+    expect(powershellFile({ SystemRoot: 'C:\\Windows' })).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+    const c = probeCommand('C:\\a\\x.exe', { SystemRoot: 'D:\\W' })
+    expect(c.file).toBe('D:\\W\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+    expect(c.args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-Command'])
+  })
+
+  it('reports a stale folder that survives the recycle, and none when they all go', () => {
+    const present = new Set(['s', 'c'])
+    expect(recycleStale(['s', 'c'], (p) => { if (p === 's') present.delete(p) }, (p) => present.has(p))).toEqual(['c'])
+    expect(recycleStale(['s', 'c'], (p) => present.delete(p), (p) => present.has(p))).toEqual([])
+    expect(recycleStale(['x'], () => { throw new Error('not called') }, () => false)).toEqual([])
   })
 })
 
@@ -78,7 +96,7 @@ describe('release.yml windows job', () => {
     const lines = t.split('\n').filter((l) => l.includes('gh release upload'))
     expect(lines).toHaveLength(1)
     const line = lines[0] ?? ''
-    expect(line).toContain('%TAG%')
+    expect(line).toContain('gh release upload "%TAG%" ')
     expect(line).toContain('dist-windows\\waldo.Claunes.Agents-%VERSION%-win.zip ')
     expect(line).toContain('dist-windows\\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 ')
     expect(line).toContain('--clobber')
@@ -86,7 +104,7 @@ describe('release.yml windows job', () => {
   })
 
   it('runs gh --version, the install and the packaging script in order', () => {
-    const order = ['gh --version', 'node scripts/install-windows.mjs', 'node scripts/package-windows-release.mjs %TAG%', 'gh release upload'].map((s) => t.indexOf(s))
+    const order = ['gh --version', 'node scripts/install-windows.mjs', 'node scripts/package-windows-release.mjs "%TAG%"', 'gh release upload'].map((s) => t.indexOf(s))
     for (const i of order) expect(i).toBeGreaterThan(-1)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
