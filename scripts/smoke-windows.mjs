@@ -29,8 +29,11 @@ const getJson = async (url) => (await fetch(url, { signal: AbortSignal.timeout(5
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(home, 'electron-user-data')}`], {
   env: { ...process.env, CLAUNES_HOME: home, CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_LOGIN: '1' },
-  stdio: 'ignore'
+  stdio: ['ignore', 'ignore', 'pipe']
 })
+let errTail = ''
+child.stderr.on('data', (d) => (errTail = (errTail + d).slice(-1500)))
+child.on('exit', (c, sig) => console.error(`smoke-windows: the test copy exited (code ${c}, signal ${sig})`))
 child.on('error', (e) => {
   child.spawnFailed = true
   console.error(`smoke-windows: cannot start ${exe}: ${e.message}`)
@@ -126,5 +129,6 @@ try {
   }
 } finally {
   stop()
+  if (code !== 0 && errTail) console.error(`smoke-windows: stderr of the test copy:\n${errTail}`)
 }
 process.exit(code)
