@@ -14,7 +14,9 @@ export function ciSteps(reportPath) {
     [process.execPath, ['scripts/install-windows.mjs']],
     ['npm', ['run', 'typecheck']],
     ['npm', ['run', 'build']],
-    ['npm', ['test', '--', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`]],
+    // Three quarters of the cores: with all of them, a loaded runner spawns 526 workers at ~6 s each, and vitest's own fixed 60 s / 90 s start
+    // timeouts (WORKER_START_TIMEOUT) fired twice (CI Windows run 46149422533: "Timeout starting forks runner") although every test passed.
+    ['npm', ['test', '--', '--maxWorkers=75%', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`]],
     // Slice 117b (B9): report only. `latest` is the newest builds\<stamp> folder, so no step has to know the stamp.
     [process.execPath, ['scripts/build-windows.mjs']],
     [process.execPath, ['scripts/smoke-windows.mjs', 'latest', '9400']],

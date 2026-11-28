@@ -81,7 +81,7 @@ describe('ci-windows', () => {
       [process.execPath, ['scripts/install-windows.mjs']],
       ['npm', ['run', 'typecheck']],
       ['npm', ['run', 'build']],
-      ['npm', ['test', '--', '--reporter=default', '--reporter=json', '--outputFile.json=/t/v.json']],
+      ['npm', ['test', '--', '--maxWorkers=75%', '--reporter=default', '--reporter=json', '--outputFile.json=/t/v.json']],
       [process.execPath, ['scripts/build-windows.mjs']],
       [process.execPath, ['scripts/smoke-windows.mjs', 'latest', '9400']],
       // Slice 118a (B3): report only; steps 4-7 of the release packaging on the real build of every push.
