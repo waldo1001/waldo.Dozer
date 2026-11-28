@@ -26,6 +26,7 @@ function service(allowed = true): UpdateService {
     current: '0.7.2',
     allowed,
     arch: 'arm64',
+    platform: 'darwin',
     target: '/tmp/scratch/Claunes Agents.app',
     seams: { skipGatekeeper: false, noOpen: false },
     autoUpdate: () => true,

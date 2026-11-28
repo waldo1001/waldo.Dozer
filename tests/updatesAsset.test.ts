@@ -3,12 +3,12 @@ import { releaseZipName } from '../src/main/updates/asset'
 
 describe('releaseZipName', () => {
   it('arm64 keeps the unsuffixed name', () => {
-    expect(releaseZipName('1.2.3', 'arm64')).toBe('waldo.Claunes.Agents-1.2.3.zip')
+    expect(releaseZipName('1.2.3', 'arm64', 'darwin')).toBe('waldo.Claunes.Agents-1.2.3.zip')
   })
   it('x64 -> -intel', () => {
-    expect(releaseZipName('1.2.3', 'x64')).toBe('waldo.Claunes.Agents-1.2.3-intel.zip')
+    expect(releaseZipName('1.2.3', 'x64', 'darwin')).toBe('waldo.Claunes.Agents-1.2.3-intel.zip')
   })
   it('any other arch has no name', () => {
-    expect(releaseZipName('1.2.3', 'ia32')).toBeUndefined()
+    expect(releaseZipName('1.2.3', 'ia32', 'darwin')).toBeUndefined()
   })
 })

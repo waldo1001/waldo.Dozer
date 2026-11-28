@@ -61,6 +61,7 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
     current: '0.7.2',
     allowed: opts.allowed ?? true,
     arch: opts.arch ?? 'arm64',
+    platform: 'darwin',
     target: '/tmp/scratch/Claunes Agents.app',
     seams: { skipGatekeeper: false, noOpen: false, ...(opts.firstMs ? { firstMs: opts.firstMs } : {}) },
     autoUpdate: () => auto.on,

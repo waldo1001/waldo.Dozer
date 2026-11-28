@@ -6,7 +6,7 @@ const TZ = 'Europe/Brussels'
 const cur = '0.7.2'
 
 describe('updateLineText (slice 50 B17)', () => {
-  const line = (status: UpdateStatus): string | null => updateLineText(status, TZ)
+  const line = (status: UpdateStatus): string | null => updateLineText(status, TZ, false)
   it('idle with checkedAt: Up to date, 24 h local time', () => {
     expect(line({ kind: 'idle', current: cur, checkedAt: '2026-11-07T13:32:00Z' })).toBe('Up to date · checked 14:32')
   })
@@ -44,10 +44,10 @@ describe('updateLineText (slice 50 B17)', () => {
 
 describe('keepLine (checking keeps the previous line)', () => {
   it('checking returns the previous line; any other kind returns its own', () => {
-    expect(keepLine({ kind: 'checking', current: cur }, 'Up to date · checked 14:32', TZ)).toBe('Up to date · checked 14:32')
-    expect(keepLine({ kind: 'checking', current: cur }, null, TZ)).toBeNull()
-    expect(keepLine({ kind: 'off', current: cur }, 'old', TZ)).toBe('Automatic checks are off.')
-    expect(keepLine({ kind: 'idle', current: cur, checkedAt: null }, 'old', TZ)).toBeNull()
+    expect(keepLine({ kind: 'checking', current: cur }, 'Up to date · checked 14:32', TZ, false)).toBe('Up to date · checked 14:32')
+    expect(keepLine({ kind: 'checking', current: cur }, null, TZ, false)).toBeNull()
+    expect(keepLine({ kind: 'off', current: cur }, 'old', TZ, false)).toBe('Automatic checks are off.')
+    expect(keepLine({ kind: 'idle', current: cur, checkedAt: null }, 'old', TZ, false)).toBeNull()
   })
 })
 

@@ -11,7 +11,8 @@ import { getLoginShellPath, loginShellPathNow } from '../profiles/loginShell'
 import { runGh, updateGhEnv } from './gh'
 import { UpdateService } from './service'
 import { verifyRelease } from './verify'
-import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed } from './version'
+import { verifyWindowsRelease } from './verifyWindows'
+import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed, windowsInstallDir } from './version'
 
 let instance: UpdateService | undefined
 
@@ -45,11 +46,11 @@ export function startUpdates(): void {
   const exe = app.getPath('exe')
   log('info', 'updates', 'app.isPackaged', { isPackaged: app.isPackaged })
   log('info', 'updates', "app.getPath('exe')", { exe })
-  const seams = updateSeams(env, homedir())
+  const seams = updateSeams(env, homedir(), process.platform)
   if (seams.target === undefined) {
     for (const name of SEAM_VARIABLES) if (env[name] !== undefined) log('warn', 'updates', 'an update test switch is set and ignored', { name })
   }
-  const allowed = seams.target !== undefined || updatesAllowed({ isPackaged: app.isPackaged, exePath: exe, env })
+  const allowed = seams.target !== undefined || updatesAllowed({ isPackaged: app.isPackaged, exePath: exe, env, platform: process.platform })
   const home = paths.home()
   const updatesDir = join(home, 'updates')
   const gh = seams.gh ?? 'gh'
@@ -58,15 +59,19 @@ export function startUpdates(): void {
     current: seams.version ?? app.getVersion(),
     allowed,
     arch: process.arch,
-    target: seams.target ?? APP_TARGET,
+    platform: process.platform,
+    target: seams.target ?? (process.platform === 'win32' ? (windowsInstallDir(env) ?? APP_TARGET) : APP_TARGET),
     seams,
     autoUpdate: () => appSettings().autoUpdate,
     loginPath: () => getLoginShellPath(),
     gh: (args, timeoutMs) => {
       mkdirSync(updatesDir, { recursive: true })
-      return runGh(args, { gh, env: updateGhEnv(loginShellPathNow()), timeoutMs, cwd: updatesDir })
+      return runGh(args, { gh, env: updateGhEnv(process.platform === 'win32' ? undefined : loginShellPathNow(), env, process.platform), timeoutMs, cwd: updatesDir, platform: process.platform })
     },
-    verify: (dir, version) => verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch }),
+    verify: (dir, version) =>
+      process.platform === 'win32'
+        ? verifyWindowsRelease(dir, version)
+        : verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch, platform: process.platform }),
     trash: (path) => trashInUpdates(updatesDir, path),
     emit: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'updates:status', status),
     now: () => new Date(),

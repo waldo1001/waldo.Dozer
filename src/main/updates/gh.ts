@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { posix, win32 } from 'node:path'
+import { WINDOWS_KEPT_ENV_NAMES } from '../profiles/env'
 
 export const GH_LOOKUP_MS = 30_000
 export const GH_DOWNLOAD_MS = 900_000
@@ -12,8 +13,21 @@ const OUTPUT_MAX = 1_000_000
  * B5: the environment of `gh`, and nothing else. Claunes never reads, logs or passes a token: `gh` uses its own login.
  * `loginPath` is the login shell's PATH (else the process PATH).
  */
-export function updateGhEnv(loginPath: string | undefined, base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function updateGhEnv(loginPath: string | undefined, base: NodeJS.ProcessEnv, platform: NodeJS.Platform): Record<string, string> {
   const env: Record<string, string> = {}
+  if (platform === 'win32') {
+    // Slice 118 B7: the Windows system names of the session env, the PATH and the flags; never a token.
+    for (const key of WINDOWS_KEPT_ENV_NAMES) {
+      const value = base[key]
+      if (value !== undefined) env[key] = value
+    }
+    const winPath = base['PATH'] ?? base['Path']
+    if (winPath) env['PATH'] = winPath
+    env['GH_PROMPT_DISABLED'] = '1'
+    env['GH_NO_UPDATE_NOTIFIER'] = '1'
+    env['NO_COLOR'] = '1'
+    return env
+  }
   for (const key of ['HOME', 'USER', 'LOGNAME', 'LANG', 'TMPDIR']) {
     const value = base[key]
     if (value !== undefined) env[key] = value
@@ -39,11 +53,31 @@ function isExecutable(file: string): boolean {
   }
 }
 
-/** A bare name is looked up in the PATH of the given environment; a path is used as it is. */
-function resolveExecutable(name: string, path: string | undefined): string | undefined {
-  if (name.includes('/')) return isExecutable(name) ? name : undefined
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A bare name is looked up in the PATH of the given environment; a path is used as it is. On win32 (slice 118 B7) the PATH is split on `;`,
+ * a name with `\`, `/` or a drive letter is used as given, and a bare name is tried as `<dir>\<name>.exe` (`.exe` only). `exists` is for tests.
+ */
+export function resolveExecutable(name: string, path: string | undefined, platform: NodeJS.Platform, exists?: (file: string) => boolean): string | undefined {
+  if (platform === 'win32') {
+    const ok = exists ?? isFile
+    if (/[\\/]/.test(name) || /^[A-Za-z]:/.test(name)) return ok(name) ? name : undefined
+    for (const dir of (path ?? '').split(';')) {
+      if (dir && ok(win32.join(dir, `${name}.exe`))) return win32.join(dir, `${name}.exe`)
+    }
+    return undefined
+  }
+  const ok = exists ?? isExecutable
+  if (name.includes('/')) return ok(name) ? name : undefined
   for (const dir of (path ?? '').split(':')) {
-    if (dir && isExecutable(join(dir, name))) return join(dir, name)
+    if (dir && ok(posix.join(dir, name))) return posix.join(dir, name)
   }
   return undefined
 }
@@ -56,9 +90,9 @@ function firstLine(text: string): string | undefined {
 }
 
 /** B4-B6. Runs `gh` through execve (no shell) with the given environment; never rejects. Only the exit code and the first stderr line are kept. */
-export function runGh(args: string[], opts: { gh: string; env: Record<string, string>; timeoutMs: number; cwd: string }): Promise<GhResult> {
+export function runGh(args: string[], opts: { gh: string; env: Record<string, string>; timeoutMs: number; cwd: string; platform: NodeJS.Platform }): Promise<GhResult> {
   return new Promise((resolve) => {
-    const exe = resolveExecutable(opts.gh, opts.env['PATH'])
+    const exe = resolveExecutable(opts.gh, opts.env['PATH'], opts.platform)
     if (!exe) return resolve({ kind: 'missing' })
     let settled = false
     const settle = (result: GhResult): void => {

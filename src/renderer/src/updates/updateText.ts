@@ -9,7 +9,7 @@ function clock(at: string, timeZone?: string): string {
  * Slice 50 B17: the state line of the Settings card. `checking` has no line of its own: the card keeps the previous one
  * (`keepLine`). `null` is "nothing to say".
  */
-export function updateLineText(status: UpdateStatus, timeZone?: string): string | null {
+export function updateLineText(status: UpdateStatus, timeZone: string | undefined, windows: boolean): string | null {
   switch (status.kind) {
     case 'idle':
       return status.checkedAt === null ? null : `Up to date · checked ${clock(status.checkedAt, timeZone)}`
@@ -24,17 +24,17 @@ export function updateLineText(status: UpdateStatus, timeZone?: string): string 
     case 'failed':
       return `Could not check: ${status.reason}`
     case 'no-gh':
-      return 'gh is not installed. Install it with Homebrew, then run gh auth login.'
+      return windows ? 'gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.' : 'gh is not installed. Install it with Homebrew, then run gh auth login.'
     case 'off':
       return 'Automatic checks are off.'
     case 'unsupported':
-      return 'Updates only for the copy in /Applications.'
+      return windows ? 'Updates only for the copy in %LOCALAPPDATA%\\Programs\\Claunes Agents.' : 'Updates only for the copy in /Applications.'
   }
 }
 
 /** While `checking`, the line shown before it stays; every other kind shows its own. */
-export function keepLine(status: UpdateStatus, previous: string | null, timeZone?: string): string | null {
-  return status.kind === 'checking' ? previous : updateLineText(status, timeZone)
+export function keepLine(status: UpdateStatus, previous: string | null, timeZone: string | undefined, windows: boolean): string | null {
+  return status.kind === 'checking' ? previous : updateLineText(status, timeZone, windows)
 }
 
 /** Slice 50 B16: the sidebar footer line. `restart` calls `updates.restart()`, `settings` opens Settings. */

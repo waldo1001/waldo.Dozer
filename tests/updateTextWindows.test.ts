@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import type { UpdateStatus } from '../src/shared/contracts'
+import { keepLine, updateLineText } from '../src/renderer/src/updates/updateText'
+
+const TZ = 'Europe/Brussels'
+const cur = '0.7.2'
+
+describe('updateLineText on Windows (slice 118 B13)', () => {
+  it('no-gh names winget', () => {
+    expect(updateLineText({ kind: 'no-gh', current: cur }, TZ, true)).toBe('gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.')
+    expect(keepLine({ kind: 'no-gh', current: cur }, null, TZ, true)).toBe('gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.')
+  })
+  it('unsupported names the install folder', () => {
+    expect(updateLineText({ kind: 'unsupported' }, TZ, true)).toBe('Updates only for the copy in %LOCALAPPDATA%\\Programs\\Claunes Agents.')
+  })
+  it('the Mac lines stay with windows false', () => {
+    expect(updateLineText({ kind: 'no-gh', current: cur }, TZ, false)).toBe('gh is not installed. Install it with Homebrew, then run gh auth login.')
+    expect(updateLineText({ kind: 'unsupported' }, TZ, false)).toBe('Updates only for the copy in /Applications.')
+  })
+  it('every other kind is the same in both', () => {
+    const others: UpdateStatus[] = [
+      { kind: 'idle', current: cur, checkedAt: '2026-11-07T13:32:00Z' },
+      { kind: 'checking', current: cur },
+      { kind: 'downloading', current: cur, version: '0.7.3' },
+      { kind: 'ready', current: cur, version: '0.7.3' },
+      { kind: 'unverified', current: cur, version: '0.7.3', check: 'SHA-256' },
+      { kind: 'failed', current: cur, reason: 'x' },
+      { kind: 'off', current: cur }
+    ] as UpdateStatus[]
+    for (const s of others) expect(updateLineText(s, TZ, true)).toBe(updateLineText(s, TZ, false))
+  })
+})

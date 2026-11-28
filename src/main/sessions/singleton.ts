@@ -134,7 +134,7 @@ export function sessionManager(): SessionManager {
       claudePath: bundledClaudePath(),
       loginShellPath: getLoginShellPath,
       // Slice 63 (P5): only the packaged copy in /Applications passes --chrome, the one rule of the auto-update (slice 50).
-      chromeAllowed: updatesAllowed({ isPackaged: app.isPackaged, exePath: process.execPath, env: process.env }),
+      chromeAllowed: process.platform !== 'win32' && updatesAllowed({ isPackaged: app.isPackaged, exePath: process.execPath, env: process.env, platform: process.platform }),
       onTurnFinished: (info) => titles.onTurnFinished(info),
       // Slice 68: Codex sessions run through the Codex runner; the connector is set by `index.ts` (real or fake).
       connectCodex: (account) => {

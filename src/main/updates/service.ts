@@ -19,6 +19,8 @@ export interface UpdateDeps {
   allowed: boolean
   /** `process.arch` in the app (B6); picks the release zip. */
   arch: string
+  /** `process.platform` in the app (slice 118 B5); picks the release zip. */
+  platform: NodeJS.Platform
   target: string
   seams: UpdateSeams
   autoUpdate(): boolean
@@ -67,7 +69,7 @@ export class UpdateService {
 
   /** B5: allowed, and this arch has a release zip. */
   private get usable(): boolean {
-    return this.deps.allowed && releaseZipName(this.deps.current, this.deps.arch) !== undefined
+    return this.deps.allowed && releaseZipName(this.deps.current, this.deps.arch, this.deps.platform) !== undefined
   }
 
   private get updatesDir(): string {
@@ -175,7 +177,7 @@ export class UpdateService {
     const dir = join(this.updatesDir, `.download-${randomBytes(3).toString('hex')}`)
     mkdirSync(dir)
     if (this.current.kind !== 'ready') this.set({ kind: 'downloading', current, version })
-    const zip = releaseZipName(version, this.deps.arch)!
+    const zip = releaseZipName(version, this.deps.arch, this.deps.platform)!
     const got = await this.deps.gh(['release', 'download', `v${version}`, '-R', UPDATE_REPO, '-p', zip, '-p', `${zip}.sha256`, '-D', dir], GH_DOWNLOAD_MS)
     if (got.kind !== 'ok') {
       log('info', 'updates', 'download failed', { exitCode: got.kind === 'failed' ? got.exitCode : undefined })

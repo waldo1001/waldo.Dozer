@@ -7,7 +7,7 @@ import { writeFakeRelease } from './fakes/fakeAppBundle'
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
-const OPTS = { team: 'not set', skipGatekeeper: true, arch: 'arm64' }
+const OPTS = { team: 'not set', skipGatekeeper: true, arch: 'arm64', platform: 'darwin' as NodeJS.Platform }
 
 // verifyRelease runs unzip/ditto/codesign/spctl/plutil (macOS only); the Windows updater is slice 118.
 describe.skipIf(process.platform === 'win32')('verifyRelease', () => {

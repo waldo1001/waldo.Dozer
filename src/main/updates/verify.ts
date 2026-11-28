@@ -21,7 +21,7 @@ function run(cmd: string, args: string[]): Promise<Run> {
   })
 }
 
-function sha256Matches(zip: string): boolean {
+export function sha256Matches(zip: string): boolean {
   try {
     const want = readFileSync(`${zip}.sha256`, 'utf8').split('\n')[0]?.trim().split(/\s+/)[0]
     if (!want) return false
@@ -39,9 +39,9 @@ function sha256Matches(zip: string): boolean {
 export async function verifyRelease(
   dir: string,
   version: string,
-  opts: { team: string; skipGatekeeper: boolean; arch: string }
+  opts: { team: string; skipGatekeeper: boolean; arch: string; platform: NodeJS.Platform }
 ): Promise<{ ok: true; app: string } | { ok: false; check: VerifyCheck }> {
-  const name = releaseZipName(version, opts.arch)
+  const name = releaseZipName(version, opts.arch, opts.platform)
   if (name === undefined) return { ok: false, check: 'unpack' }
   const zip = join(dir, name)
   if (!sha256Matches(zip)) return { ok: false, check: 'SHA-256' }

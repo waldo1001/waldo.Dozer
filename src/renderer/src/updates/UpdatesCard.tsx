@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppSettings, UpdateStatus } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { restartHandler } from './UpdateLine'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { ipcMessage, keepLine } from './updateText'
 import { useUpdateStatus } from './useUpdateStatus'
 import './updates.css'
@@ -78,7 +79,7 @@ export function UpdatesCard(): React.JSX.Element {
     }
   }, [])
   // Worked out while rendering, so the line never lags a status by a frame (`downloading` beside `Restart now`).
-  if (status !== null) kept.current = keepLine(status, kept.current)
+  if (status !== null) kept.current = keepLine(status, kept.current, undefined, isWindowsRenderer())
   const line = status === null ? null : kept.current
   return (
     <UpdatesCardView

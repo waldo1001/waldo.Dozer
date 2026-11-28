@@ -1,5 +1,5 @@
 import { realpathSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, win32 } from 'node:path'
 import { isTestCopy } from '../../shared/testCopy'
 
 /** Slice 50 (decisions 406-421). */
@@ -11,8 +11,21 @@ const APP_EXE_PREFIX = `${APP_TARGET}/Contents/MacOS/`
 const VERSION = /^\d+\.\d+\.\d+$/
 
 /** B1: only the packaged copy in /Applications that is not a test copy updates itself. */
-export function updatesAllowed(input: { isPackaged: boolean; exePath: string; env: NodeJS.ProcessEnv }): boolean {
-  return input.isPackaged && input.exePath.startsWith(APP_EXE_PREFIX) && !isTestCopy(input.env)
+export function updatesAllowed(input: { isPackaged: boolean; exePath: string; env: NodeJS.ProcessEnv; platform: NodeJS.Platform }): boolean {
+  if (input.platform === 'darwin') return input.isPackaged && input.exePath.startsWith(APP_EXE_PREFIX) && !isTestCopy(input.env)
+  if (input.platform === 'win32') {
+    // Slice 118 B8 (P4): only the packaged, non-test copy inside %LOCALAPPDATA%\Programs\Claunes Agents (case-insensitive).
+    const dir = windowsInstallDir(input.env)
+    if (!input.isPackaged || isTestCopy(input.env) || dir === null) return false
+    return win32.normalize(input.exePath).toLowerCase().startsWith(`${dir.toLowerCase()}\\`)
+  }
+  return false
+}
+
+/** Slice 118 B8: `<LOCALAPPDATA>\Programs\Claunes Agents`; null when LOCALAPPDATA is missing or empty. */
+export function windowsInstallDir(env: NodeJS.ProcessEnv): string | null {
+  const local = env['LOCALAPPDATA']
+  return local ? win32.join(local, 'Programs', 'Claunes Agents') : null
 }
 
 /** B2: both `X.Y.Z` (digits only); true only when the candidate is numerically greater. Anything else is not an update. */
@@ -84,8 +97,9 @@ function isScratchFolder(folder: string, home: string): boolean {
  * B15: the test seams are honoured only for a test copy whose target folder is neither /Applications nor ~/Applications
  * (`home` is the user's home folder). With no CLAUNES_UPDATE_TARGET the target is /Applications, so none is honoured.
  */
-export function updateSeams(env: NodeJS.ProcessEnv, home: string): UpdateSeams {
+export function updateSeams(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): UpdateSeams {
   const none: UpdateSeams = { skipGatekeeper: false, noOpen: false }
+  if (platform === 'win32') return none
   const target = env['CLAUNES_UPDATE_TARGET']
   if (!isTestCopy(env) || !target || !target.startsWith('/')) return none
   if (!isScratchFolder(dirname(resolve(target)), home)) return none
