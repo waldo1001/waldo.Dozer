@@ -8,6 +8,7 @@ import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { updateService } from '../updates/instance'
 import { join } from 'node:path'
 import { dockBadgeText } from './dockBadge'
+import { createWaitingCountNotifier } from './taskbarBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
 import { QuitGuard, type QuitGuardDeps } from './quitGuard'
 import { viewedIdFor } from './viewed'
@@ -51,8 +52,14 @@ export function startOverview(deps: OverviewDeps): void {
   const manager = sessionManager()
   const prefs = loadNotificationPrefs(join(paths.home(), 'notifications.json'))
   const known = new Map<SessionId, SessionSummary>(manager.list().map((s) => [s.id, s]))
+  const countNotifier = createWaitingCountNotifier(process.platform, (count) => emitEvent(() => BrowserWindow.getAllWindows(), 'overview:waiting-count', { count }))
   const refreshBadge = (): void => {
     if (process.platform === 'darwin') app.dock?.setBadge(dockBadgeText([...known.values()]))
+    countNotifier.refresh([...known.values()])
+  }
+  // B6: a window that finished loading (first load or a reload) draws the badge again.
+  if (process.platform === 'win32') {
+    app.on('browser-window-created', (_event, window) => window.webContents.on('did-finish-load', () => countNotifier.resend()))
   }
   refreshBadge()
   onSessionSummary((next) => {

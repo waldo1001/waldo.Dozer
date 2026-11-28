@@ -13,6 +13,7 @@ import { NewSessionDialog } from './NewSessionDialog'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
+import { TaskbarBadge } from './TaskbarBadge'
 import { matchShortcut } from './shortcuts'
 import './overview.css'
 
@@ -212,6 +213,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
         />
       )}
       <QuitDialog />
+      <TaskbarBadge />
     </OverviewContext.Provider>
   )
 }

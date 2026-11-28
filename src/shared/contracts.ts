@@ -865,6 +865,8 @@ export interface ClaunesApi {
     get(): Promise<AppSettings>
     /** Validates (`Unknown setting: <key>`, `usageMeter must be true or false`), saves, applies at once, emits `settings:changed`. */
     update(changes: Partial<AppSettings>): Promise<AppSettings>
+    /** Slice 119b: the Windows taskbar overlay (a `data:image/png;base64,` URL of at most 65,536 characters, or null to clear). Does nothing off Windows. */
+    setTaskbarBadge(png: string | null, description: string): Promise<void>
   }
   /** Decision 104. */
   usage: {
@@ -979,6 +981,8 @@ export interface ClaunesEvents {
   'app:select-session': { sessionId: SessionId }
   /** Decision 104. */
   'settings:changed': AppSettings
+  /** Slice 119b: on Windows, the number of waiting sessions changed (or a window loaded); the renderer draws the taskbar badge. */
+  'overview:waiting-count': { count: number }
   /** Decision 104: new figures for an account, or null when they went away. */
   'usage:changed': { accountId: AccountId; usage: AccountUsage | null }
   /** Slice 49: the status of an account changed. */

@@ -677,3 +677,4 @@ Running tasks in the session list (slice 101, bug fix for 98, decisions 1172-117
 - `DECISIONS.md`: every decision and the spike results.
 - `docs/SDK-FACTS.md`: verified Agent SDK, CLI and config-file facts.
 - `docs/slices/`: the development slices, their waves and status; `.claude/skills/claunes-slice` is how one gets done.
+On Windows (slice 119) every Cmd shortcut is the same shortcut with Ctrl and labels read `Ctrl+Shift+N`; the taskbar button shows a red badge with the number of sessions waiting for you (1-9, 9+).

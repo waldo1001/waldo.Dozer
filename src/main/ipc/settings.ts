@@ -3,7 +3,9 @@ import { parseSettingsChanges } from '../appSettings/validate'
 import { setKeepAwakeEnabled } from '../keepAwake/instance'
 import { setUpdateAuto } from '../updates/instance'
 import { getUsageMeter } from '../usage/instance'
-import { BrowserWindow, nativeTheme } from 'electron'
+import { BrowserWindow, nativeImage, nativeTheme } from 'electron'
+import { mainWindow } from '../platform/mainWindow'
+import { setTaskbarBadge } from '../overview/taskbarBadge'
 import { windowBackground } from '../../shared/themes'
 import { emitEvent, registerGroup } from './registry'
 
@@ -16,6 +18,8 @@ export function applyWindowBackgrounds(): void {
 export function registerSettings(): void {
   registerGroup('settings', {
     get: async () => appSettings(),
+    setTaskbarBadge: async (png, description) =>
+      setTaskbarBadge(png, description, { platform: process.platform, window: mainWindow(), createFromDataURL: (url) => nativeImage.createFromDataURL(url) }),
     update: async (changes) => {
       const before = appSettings()
       const next = { ...before, ...parseSettingsChanges(changes) }
