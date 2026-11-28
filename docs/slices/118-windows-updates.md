@@ -69,7 +69,7 @@ script's last output line `VERSION=<X>` written to `%GITHUB_ENV%` by a step befo
 2. (full only) `npm run build`, then `npx electron-builder` with `builderArgs('release')` (output `builds\release`), exit 3 on failure. The folder is `builds\release\win-unpacked`.
 3. Output folder `dist-windows` (or `--out`) is created.
 4. Version probe: `powershell.exe -NoProfile -NonInteractive -Command "(Get-Item -LiteralPath '<exe>').VersionInfo | ConvertTo-Json -Compress"` (absolute path, `'` and U+2018 U+2019 U+201A U+201B in the
-   path doubled, no shell, 120 s); `ProductVersion` must equal `<X>`; if only `FileVersion` does, that is accepted and both are printed; neither: `package-windows-release: the exe says <v>, expected <X>`, exit 4.
+   path doubled, no shell, 120 s); `ProductVersion` must equal `<X>` (observed: it is four-part `X.Y.Z.0`, so in practice `FileVersion` = `X.Y.Z` is the field that matches; both stay accepted); if only `FileVersion` does, that is accepted and both are printed; neither: `package-windows-release: the exe says <v>, expected <X>`, exit 4.
 5. Stage `<out>\stage\Claunes Agents` = a copy of the win-unpacked folder (`fs.cpSync`, recursive), then the zip with `%SystemRoot%\System32\tar.exe -a -c -f <out>\waldo.Claunes.Agents-<X>-win.zip -C <out>\stage "Claunes Agents"`
    (exit 5 on failure). The zip holds one top-level folder `Claunes Agents` with `Claunes Agents.exe` in it.
 6. Re-read: `tar.exe -xf <zip> -C <out>\check` must give `check\Claunes Agents\Claunes Agents.exe` (exit 6 otherwise); `<out>\stage` and `<out>\check` are moved to the Recycle Bin with `recycleCommand` of
@@ -103,7 +103,7 @@ credential variable; `gh` uses its own login. `resolveExecutable(name, path, pla
 (`VerifyCheck` is unchanged: only `'SHA-256'`, `'unpack'`, `'version'` occur):
 1. `SHA-256`: `waldo.Claunes.Agents-<X>-win.zip` hashed itself equals the first field of the `.sha256` (`sha256Matches`).
 2. `unpack`: `%SystemRoot%\System32\tar.exe -xf <zip> -C <dir>\x` exits 0 (120 s) and `<dir>\x\Claunes Agents\Claunes Agents.exe` exists.
-3. `version`: the version probe of 118a B2 step 4 (the same PowerShell text, own copy) on that exe: `ProductVersion` or, failing that, `FileVersion` equals `<X>`.
+3. `version`: the version probe of 118a B2 step 4 (the same PowerShell text, own copy) on that exe: `ProductVersion` or, failing that, `FileVersion` equals `<X>`. Observed (SDK-FACTS): `ProductVersion` is `X.Y.Z.0`, `FileVersion` is `X.Y.Z`; the check passes on either field equal to `<X>`.
 Returns `{ ok: true, app: '<dir>\x\Claunes Agents' }` or `{ ok: false, check }`.
 
 **B13. Wording** (`updateText.ts`). When the caller says Windows (`isWindowsRenderer()` of `src/renderer/src/lib/platformKeys.ts`, 119a): `no-gh` →
@@ -139,6 +139,8 @@ and writes `<home>\updates\last-result.json` (`{ "version", "outcome", "step", "
 there), and start `%LOCALAPPDATA%\Programs\Claunes Agents\Claunes Agents.exe`; after that updates come by themselves. If the probe M3 shows a Mark of the Web, add `Get-ChildItem -Recurse "%LOCALAPPDATA%\Programs\Claunes Agents" | Unblock-File`.
 
 ## Probes (before coding; answers go to `docs/SDK-FACTS.md`, section "Windows release zip (slice 118)")
+
+Answered 2026-11-28 (CI Windows run 46146300424, SDK-FACTS): `ProductVersion=0.17.0.0`, `FileVersion=0.17.0` (the FileVersion fallback is what passes); `tar.exe` writes and reads the zip with forward-slash entries and the single top-level folder `Claunes Agents/`. The asset is about 417 MB (437,654,181 bytes), so every Windows update downloads that much (the Mac zip of 0.17.0 is 530,811,380 bytes, about 506 MB).
 
 1. 118a step 1: run the B3 step in the Windows CI job (push a branch PR or dispatch `ci-windows.yml`): prints `ProductVersion` and `FileVersion` of the packaged exe, that `tar.exe -a -c -f x.zip` writes
    forward-slash entry names, and that `tar.exe -xf` reads them back. If `ProductVersion` differs from the app version the spec's B2 step 4 / B9 step 3 already fall back to `FileVersion`; record which one is right.
