@@ -32,7 +32,7 @@ describe('terminal service', () => {
   function terminal(summaries: SessionSummary[]) {
     const fake = createFakeSpawn()
     const service = createTerminalService({
-    platform: 'darwin',
+      platform: 'darwin',
       spawnPty: fake.spawn,
       sessions: () => summaries,
       profileAccountId: () => undefined,

@@ -43,8 +43,11 @@ export function powershellInitScript(options: { noHistory?: boolean } = {}): str
     '$global:_claunes_user_prompt = $function:prompt',
     'function global:prompt {',
     '  $ok = $?',
-    '  $rc = if ($ok) { 0 } elseif ($global:LASTEXITCODE) { $global:LASTEXITCODE } else { 1 }',
-    '  _claunes_enforce',
+    // A profile with Set-StrictMode -Version Latest makes an unset $global:LASTEXITCODE throw: the account must go back whatever happens here.
+    '  $rc = 1',
+    '  try {',
+    '    $rc = if ($ok) { 0 } elseif ((Test-Path variable:global:LASTEXITCODE) -and $global:LASTEXITCODE) { $global:LASTEXITCODE } else { 1 }',
+    '  } catch { $rc = 1 } finally { _claunes_enforce }',
     '  "$([char]27)]6973;claunes-status;$rc$([char]7)$([char]27)]6973;claunes-prompt$([char]7)" + (& $global:_claunes_user_prompt)',
     '}',
     // 7.

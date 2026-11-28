@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync } from 'node:fs'
+import type { SessionSummary } from '../src/shared/contracts'
 import { createTerminalService, type TerminalServiceDeps } from '../src/main/terminal/service'
 import { endPty } from '../src/main/terminal/ptyEnd'
 import { createFakeSpawn, makeAccount, makeSummary } from './fakes/fakePty'
@@ -12,11 +14,13 @@ const tick = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) await Promise.resolve()
 }
 
-function setup(platform: NodeJS.Platform) {
+function setup(platform: NodeJS.Platform, configDir?: string, summary: Partial<SessionSummary> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'claunes-winterm-'))
   const project = join(dir, 'proj')
   mkdirSync(project)
   const fake = createFakeSpawn()
+  const sessions: SessionSummary[] = [makeSummary({ id: 's1', projectPath: project, ...summary })]
+  const initDir = join(dir, 'terminal', 'init')
   const over: Partial<TerminalServiceDeps> = { platform }
   const service = createTerminalService({
     spawnPty: (file, args, opts) => {
@@ -24,16 +28,16 @@ function setup(platform: NodeJS.Platform) {
       ;(pty as { process: string }).process = 'xterm-256color' // what node-pty reports on Windows
       return pty
     },
-    sessions: () => [makeSummary({ id: 's1', projectPath: project })],
+    sessions: () => sessions,
     profileAccountId: () => undefined,
-    getAccount: (id) => (id === 'a1' ? makeAccount(join(dir, 'accounts', 'a1', 'claude')) : undefined),
+    getAccount: (id) => (id === 'a1' ? makeAccount(configDir ?? join(dir, 'accounts', 'a1', 'claude')) : undefined),
     loginShellPath: async () => undefined,
     base: { HOME: dir, USERPROFILE: dir, PATH: 'C:\\Windows', SystemRoot: 'C:\\Windows' },
-    initDir: join(dir, 'terminal', 'init'),
+    initDir,
     emit: () => undefined,
     ...over
   })
-  return { service, fake }
+  return { service, fake, initDir, sessions }
 }
 
 describe('busy on Windows (slice 116, B4)', () => {
@@ -61,9 +65,19 @@ describe('busy on Windows (slice 116, B4)', () => {
   })
 
   it('spawns PowerShell with an -EncodedCommand and writes no init files', async () => {
-    const { service, fake } = setup('win32')
+    const { service, fake, initDir } = setup('win32')
     await service.attach('s1')
     expect(fake.calls[0]!.args[3]).toBe('-EncodedCommand')
+    expect(existsSync(initDir)).toBe(false)
+  })
+
+  it('puts neither the account dir nor any env value into argv, though the env holds it', async () => {
+    const { service, fake } = setup('win32', 'C:\\acct\\a1')
+    await service.attach('s1')
+    const call = fake.calls[0]!
+    expect(call.opts.env['CLAUNES_CONFIG_DIR']).toBe('C:\\acct\\a1') // it IS in the env ...
+    expect(call.args.join(' ')).not.toContain('C:\\acct')
+    expect(Buffer.from(call.args[4]!, 'base64').toString('utf16le')).not.toContain('C:\\acct') // ... and not in the init
   })
 })
 
@@ -84,6 +98,26 @@ describe('ending shells on Windows (slice 116, B5)', () => {
     const waiting = service.endAllAndWait({ hupMs: 10, killMs: 10 })
     await vi.advanceTimersByTimeAsync(50) // the shell never exits: the SIGKILL step runs
     await waiting
+    expect(fake.ptys[0]!.kills).toEqual([undefined])
+  })
+
+  it('Done ends an idle shell with kill() and no signal', async () => {
+    const { service, fake, sessions } = setup('win32')
+    await service.attach('s1')
+    fake.ptys[0]!.prompt()
+    await tick()
+    sessions[0] = { ...sessions[0]!, status: 'done' }
+    service.onSummary(sessions[0]!)
+    expect(fake.ptys[0]!.kills).toEqual([undefined])
+  })
+
+  it('restart ends the old shell once: the SIGKILL step after kill() is a no-op', async () => {
+    vi.useFakeTimers()
+    const { service, fake } = setup('win32')
+    await service.attach('s1')
+    const restarted = service.restart('s1')
+    await vi.advanceTimersByTimeAsync(5000) // the old shell never exits: the SIGKILL step runs
+    await restarted
     expect(fake.ptys[0]!.kills).toEqual([undefined])
   })
 

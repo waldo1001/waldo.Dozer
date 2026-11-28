@@ -47,6 +47,12 @@ describe('the PowerShell init (slice 116, B3)', () => {
     expect(user).toBeGreaterThan(marker)
   })
 
+  it('the account goes back even when computing the status throws (strict-mode profiles)', () => {
+    const body = script.slice(at('function global:prompt'))
+    expect(body).toContain('Test-Path variable:global:LASTEXITCODE')
+    expect(body).toMatch(/\} catch \{ \$rc = 1 \} finally \{ _claunes_enforce \}/)
+  })
+
   it('noHistory adds -HistorySaveStyle SaveNothing, the default does not', () => {
     expect(powershellInitScript({ noHistory: true })).toContain('-HistorySaveStyle SaveNothing')
     expect(script).not.toContain('-HistorySaveStyle SaveNothing')
