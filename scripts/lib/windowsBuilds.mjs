@@ -48,3 +48,9 @@ export function latestBuildExe(root) {
 export function mayKillChild(child) {
   return Boolean(child.pid) && child.exitCode === null && child.signalCode === null && !child.spawnFailed
 }
+
+// The electron-builder arguments. `npmRebuild=false`: better-sqlite3 and node-pty ship N-API binaries for win32-x64 (slice 113), and a rebuild
+// needs Python and Visual Studio (observed in the Windows job: "Could not find any Python installation to use").
+export function builderArgs(stamp) {
+  return ['electron-builder', '--win', '--x64', '--publish', 'never', '-c.npmRebuild=false', `-c.directories.output=builds\\${stamp}`]
+}

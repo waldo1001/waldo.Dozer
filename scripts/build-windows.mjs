@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { buildStamp, oldBuilds, recycleCommand } from './lib/windowsBuilds.mjs'
+import { builderArgs, buildStamp, oldBuilds, recycleCommand } from './lib/windowsBuilds.mjs'
 
 if (process.platform !== 'win32') {
   console.error('build-windows: Windows only')
@@ -22,7 +22,7 @@ function step(command, args) {
 }
 
 step('npm', ['run', 'build'])
-step('npx', ['electron-builder', '--win', '--x64', '--publish', 'never', `-c.directories.output=builds\\${stamp}`])
+step('npx', builderArgs(stamp))
 
 const builds = join(root, 'builds')
 for (const name of oldBuilds(existsSync(builds) ? readdirSync(builds) : [])) {

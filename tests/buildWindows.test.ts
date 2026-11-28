@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildStamp, oldBuilds, recycleCommand } from '../scripts/lib/windowsBuilds.mjs'
+import { builderArgs, buildStamp, oldBuilds, recycleCommand } from '../scripts/lib/windowsBuilds.mjs'
 
 // Slice 117b (B5-B7): the Windows build script helpers, electron-builder.yml and the icon.
 const root = resolve(__dirname, '..')
@@ -17,6 +17,12 @@ describe('windowsBuilds', () => {
     const names = ['20261126-090507', '20261125-100000', 'x', '20261124-000000', '20261126-120000']
     expect(oldBuilds(names)).toEqual(['20261124-000000'])
     expect(oldBuilds(names, 2)).toEqual(['20261125-100000', '20261124-000000'])
+  })
+
+  it('builderArgs builds the win x64 package without a native rebuild into builds\\<stamp>', () => {
+    expect(builderArgs('20261126-090507')).toEqual([
+      'electron-builder', '--win', '--x64', '--publish', 'never', '-c.npmRebuild=false', '-c.directories.output=builds\\20261126-090507'
+    ])
   })
 
   it('recycleCommand sends the path to the Recycle Bin through powershell, quote doubled', () => {
