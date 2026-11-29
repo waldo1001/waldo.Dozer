@@ -229,17 +229,23 @@ describe('remote host (122c, B2.4-B2.8)', () => {
     const chatty = await attach()
     await quiet.next()
     await chatty.next()
+    // Every step stays clear of the 45 s boundary (the host checks every 20 ms), so no step races the check.
     for (let i = 0; i < 3; i++) {
-      now += 15_000
+      now += 14_000
       chatty.send({ t: 'ping' })
       expect(await chatty.next()).toEqual({ t: 'ping' })
     }
+    await new Promise((r) => setTimeout(r, 80)) // 42 s of silence for quiet: a few checks ran, it is still open
     expect(quiet.isClosed()).toBe(false)
-    now += 1_000 // 46 s since quiet's hello
+    now += 4_000 // 46 s of silence for quiet, 4 s for chatty
     await quiet.closed
     await new Promise((r) => setTimeout(r, 80))
     expect(chatty.isClosed()).toBe(false)
-    now += 44_000
+    chatty.send({ t: 'ping' })
+    expect(await chatty.next()).toEqual({ t: 'ping' })
+    now += 43_000 // 43 s since chatty's last ping
+    await new Promise((r) => setTimeout(r, 80))
+    expect(chatty.isClosed()).toBe(false)
     chatty.send({ t: 'ping' })
     expect(await chatty.next()).toEqual({ t: 'ping' })
   })
