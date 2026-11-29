@@ -477,6 +477,12 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
   const api: RemoteClient = {
     attach(host) {
       if (state === 'connecting') return Promise.reject(new Error('Already connecting.'))
+      // Choosing the host the window is reconnecting to is "try now": the state stays `reconnecting`, the window keeps showing the host,
+      // the stored id stays, and a try that gets hello catches up in place.
+      if (state === 'reconnecting' && reconnectHost?.id === host.id) {
+        api.retryNow()
+        return Promise.resolve(status())
+      }
       stopped = false
       const wasReconnecting = state === 'reconnecting'
       cancelRetry?.()

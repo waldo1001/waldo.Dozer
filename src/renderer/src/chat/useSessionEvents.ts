@@ -18,29 +18,28 @@ export function watchSessionEvents(id: SessionId, set: SetEvents): () => void {
   const off = api.on('session:event', ({ sessionId, event }) => {
     if (sessionId === id && ready && !gone) set((current) => foldEvent(current, event))
   })
-  void api.sessions.events(id).then((snapshot) => {
-    if (gone) return
-    set(snapshot)
-    ready = true
-  })
+  // A snapshot that is rejected (a chat opened while the window is reconnecting: `Not connected to <name>.`) leaves the log not ready;
+  // the next `attached` takes it again (slice 122f FIX 3).
+  const snapshot = (): void => {
+    void api.sessions.events(id).then(
+      (events) => {
+        if (gone) return
+        set(events)
+        ready = true
+      },
+      () => undefined
+    )
+  }
+  snapshot()
   // Slice 122f (B6.6): when the window shows a host and the connection came back, the events of the time it was down are missing: take
-  // the snapshot again and replace the log, under the same ready and gone rules as the first one.
+  // the snapshot again and replace the log, under the same ready and gone rules as the first one. Also when the first one never arrived.
   let last: string | null = null
   const offStatus = api.on('remote:status', (status) => {
     const was = last
     last = status.state
-    if (gone || was !== 'reconnecting' || status.state !== 'attached') return
+    if (gone || status.state !== 'attached' || (was !== 'reconnecting' && ready)) return
     ready = false
-    void api.sessions.events(id).then(
-      (snapshot) => {
-        if (gone) return
-        set(snapshot)
-        ready = true
-      },
-      () => {
-        if (!gone) ready = true
-      }
-    )
+    snapshot()
   })
   return () => {
     gone = true

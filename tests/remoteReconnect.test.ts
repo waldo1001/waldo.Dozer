@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retryDelay } from '../src/main/remote/reconnect'
-import { attached, flush, helloFrom, setup } from './remoteFakeChild'
+import { attached, flush, helloFrom, MINI, setup } from './remoteFakeChild'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -147,5 +147,46 @@ describe('remote client, lost connection (122f, B6.1, B6.2)', () => {
     await vi.advanceTimersByTimeAsync(20_000) // the try times out at 15 s of its own, the next is due 2 s later
     expect(s.spawn).toHaveBeenCalledTimes(3)
     expect(s.client.status().state).toBe('reconnecting')
+  })
+
+  it('attach of the same host while reconnecting is retry now: a try at once, state stays reconnecting, the stored id stays, no switch (FIX 1)', async () => {
+    const s = setup({ loadedAttached: () => true })
+    const c = await attached(s)
+    c.exit(255)
+    for (const wait of [1_500, 2_500, 5_500, 10_500]) {
+      await vi.advanceTimersByTimeAsync(wait)
+      s.children[s.children.length - 1]!.exit(255)
+    }
+    expect(s.spawn).toHaveBeenCalledTimes(5) // now waiting 30 s
+    s.statuses.length = 0
+    const status = await s.client.attach(MINI)
+    expect(status).toMatchObject({ state: 'reconnecting', showsHost: true, hostId: 'h1' })
+    expect(s.spawn).toHaveBeenCalledTimes(6)
+    expect(s.client.status()).toMatchObject({ state: 'reconnecting', showsHost: true })
+    expect(s.saved).toEqual(['h1'])
+    expect(s.statuses.some((x) => x.state === 'connecting')).toBe(false)
+    // The try that gets hello catches up in place.
+    await s.children[5]!.reply(helloFrom())
+    await flush()
+    const call = s.children[5]!.written.find((f) => f.t === 'invoke')
+    expect(call).toMatchObject({ channel: 'sessions:list' })
+    expect(s.onSwitch).toHaveBeenCalledTimes(1)
+  })
+
+  it('attach of the same host while a try is in flight changes nothing; of another host it still replaces the retries', async () => {
+    const s = setup()
+    const c = await attached(s)
+    c.exit(255)
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(s.spawn).toHaveBeenCalledTimes(2)
+    await s.client.attach(MINI)
+    expect(s.spawn).toHaveBeenCalledTimes(2)
+    expect(s.client.status().state).toBe('reconnecting')
+    const other = { id: 'h2', name: 'Studio', target: 'test@studio' }
+    const pending = s.client.attach(other)
+    expect(s.client.status().state).toBe('connecting')
+    expect(s.spawn).toHaveBeenCalledTimes(3)
+    await s.client.detach()
+    await pending
   })
 })

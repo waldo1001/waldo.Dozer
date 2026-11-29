@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { badgeCount, catchUpNotice, localNotifyAllowed } from '../src/main/remote/remoteNotices'
+import { badgeCount, catchUpNotice, hostMapRefill, localNotifyAllowed } from '../src/main/remote/remoteNotices'
 import type { SessionId, SessionSummary } from '../src/shared/contracts'
-import { localWaitingText } from '../src/renderer/src/remote/remoteModel'
+import { localWaitingText, switchNeedsConfirm, switchPickIsRetry } from '../src/renderer/src/remote/remoteModel'
 import { summary } from './overviewHelpers'
 
 const waiting = (id: string): SessionSummary => summary({ id, status: 'waiting', waitingKind: 'permission' })
@@ -39,9 +39,38 @@ describe('catchUpNotice (122f, B6.8)', () => {
   it('one session reads in the singular', () => {
     expect(catchUpNotice(before, [waiting('n1')], 'Mini')).toEqual({ title: 'Claunes Agents', body: '1 session on Mini needs you' })
   })
+  it('notification prefs: enabled off or waiting off gives null (FIX 2), both on gives the notice', () => {
+    const now = [waiting('n1')]
+    expect(catchUpNotice(before, now, 'Mini', { enabled: false, waiting: true })).toBeNull()
+    expect(catchUpNotice(before, now, 'Mini', { enabled: true, waiting: false })).toBeNull()
+    expect(catchUpNotice(before, now, 'Mini', { enabled: true, waiting: true })).toEqual({ title: 'Claunes Agents', body: '1 session on Mini needs you' })
+  })
   it('none gives null, and a session that already waited is not counted', () => {
     expect(catchUpNotice(before, [waiting('old'), working('w')], 'Mini')).toBeNull()
     expect(catchUpNotice(new Map(), [], 'Mini')).toBeNull()
+  })
+})
+
+describe('hostMapRefill (FIX 4)', () => {
+  it('refills on a fresh attach with an empty map and on any attach that came from reconnecting; not on a plain attach with a map', () => {
+    expect(hostMapRefill('connecting', 'attached', 0)).toBe(true)
+    expect(hostMapRefill('connecting', 'attached', 3)).toBe(false)
+    expect(hostMapRefill('reconnecting', 'attached', 3)).toBe(true)
+    expect(hostMapRefill('attached', 'attached', 0)).toBe(false)
+    expect(hostMapRefill('reconnecting', 'reconnecting', 0)).toBe(false)
+    expect(hostMapRefill(null, 'attached', 0)).toBe(true)
+  })
+})
+
+describe('picking the shown host while reconnecting is retry now (FIX 1)', () => {
+  const reconnecting = { supported: true, state: 'reconnecting' as const, showsHost: true, hostId: 'a', name: 'Mini', error: null, detail: null, localWaiting: 0 }
+  const mini = { id: 'a', label: 'Mini', checked: true }
+  it('asks no draft question, even with draft text; every other pick still asks', () => {
+    expect(switchPickIsRetry(reconnecting, mini)).toBe(true)
+    expect(switchNeedsConfirm(reconnecting, mini, true)).toBe(false)
+    expect(switchNeedsConfirm(reconnecting, { id: null, label: 'This Mac', checked: false }, true)).toBe(true)
+    expect(switchNeedsConfirm(reconnecting, { id: 'b', label: 'Studio', checked: false }, true)).toBe(true)
+    expect(switchPickIsRetry({ ...reconnecting, state: 'attached' }, mini)).toBe(false)
   })
 })
 
@@ -61,6 +90,6 @@ describe('sources (122f, B6.6, B6.7)', () => {
   it('HostSwitch shows the local waiting line and the runtime uses the pure rules', () => {
     expect(src('renderer/src/remote/HostSwitch.tsx')).toContain('localWaitingText(')
     const runtime = src('main/overview/runtime.ts')
-    for (const word of ['localNotifyAllowed(', 'badgeCount(', 'catchUpNotice(']) expect(runtime).toContain(word)
+    for (const word of ['localNotifyAllowed(', 'badgeCount(', 'catchUpNotice(', 'hostMapRefill(']) expect(runtime).toContain(word)
   })
 })

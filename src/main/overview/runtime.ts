@@ -9,7 +9,7 @@ import { updateService } from '../updates/instance'
 import { join } from 'node:path'
 import { hostClientCount } from '../remote/hostInstance'
 import { invokeOnHost, onHostCatchUp, onHostEvent, onRemoteStatus, remoteStatus, setLocalWaiting } from '../remote/clientInstance'
-import { badgeCount, catchUpNotice, localNotifyAllowed } from '../remote/remoteNotices'
+import { badgeCount, catchUpNotice, hostMapRefill, localNotifyAllowed } from '../remote/remoteNotices'
 import { waitingCount } from './dockBadge'
 import { createWaitingCountNotifier } from './taskbarBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
@@ -100,29 +100,29 @@ export function startOverview(deps: OverviewDeps): void {
   // B6.8: the catch-up list replaces the host map; one notice tells how many sessions wait now that did not before, and no
   // per-session notification is made from the list (the summaries that follow find their previous state in the map).
   onHostCatchUp((sessions, hostName) => {
-    const notice = catchUpNotice(hostKnown, sessions, hostName)
+    const notice = catchUpNotice(hostKnown, sessions, hostName, prefs)
     hostKnown.clear()
     for (const session of sessions) hostKnown.set(session.id, session)
     refreshBadge()
     if (notice) showNotice(notice, deps)
   })
   let shown = false
-  let attachedBefore = false
+  let stateBefore: string | null = null
   onRemoteStatus((status) => {
-    const attachedNow = status.state === 'attached'
-    const justAttached = attachedNow && !attachedBefore
-    attachedBefore = attachedNow
+    const refill = hostMapRefill(stateBefore, status.state, hostKnown.size)
+    stateBefore = status.state
     if (status.showsHost !== shown) {
       shown = status.showsHost
       // The map is emptied when `showsHost` turns false.
       if (!shown) hostKnown.clear()
       refreshBadge()
     }
-    // A first attach reloads the window and has no catch-up: the host's waiting sessions still count in the badge, quietly.
-    if (justAttached && hostKnown.size === 0) {
+    // A first attach (or the reload path after a loss) has no catch-up: the host's waiting sessions still count in the badge, quietly.
+    if (refill) {
       invokeOnHost('sessions:list', [])
         .then((value) => {
-          if (!Array.isArray(value) || !showsHost() || hostKnown.size > 0) return
+          if (!Array.isArray(value) || !showsHost()) return
+          hostKnown.clear()
           for (const session of value as SessionSummary[]) hostKnown.set(session.id, session)
           refreshBadge()
         })

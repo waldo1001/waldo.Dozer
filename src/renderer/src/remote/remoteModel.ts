@@ -46,9 +46,14 @@ export function switchPickIsNoop(status: RemoteStatus, item: { id: string | null
   return item.checked && (status.state === 'attached' || status.state === 'detached')
 }
 
-/** P17, B3.10: with draft text the menu asks first before every pick that is not a no-op (a switch can reload the window, and the window may still show the other side). */
+/** B6.2: while `reconnecting`, choosing the shown host is "retry now": nothing reloads, so no draft question. */
+export function switchPickIsRetry(status: RemoteStatus, item: { id: string | null; label: string; checked: boolean }): boolean {
+  return item.checked && item.id !== null && status.state === 'reconnecting'
+}
+
+/** P17, B3.10: with draft text the menu asks first before every pick that is not a no-op (a switch can reload the window, and the window may still show the other side); not for a retry-now pick. */
 export function switchNeedsConfirm(status: RemoteStatus, item: { id: string | null; label: string; checked: boolean }, hasDraftText: boolean): boolean {
-  return hasDraftText && !switchPickIsNoop(status, item)
+  return hasDraftText && !switchPickIsNoop(status, item) && !switchPickIsRetry(status, item)
 }
 
 /** B5.4 (P22): the tooltip of a control that cannot work while the window shows a host; `null` when it can (the control stays enabled). */
