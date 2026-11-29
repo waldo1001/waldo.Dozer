@@ -4,6 +4,7 @@
  * No probe touches the real `~/.codex`, `~/.copilot`, `~/.claude`, `~/.claunes` or `~/.clauth`: every folder is checked first.
  * No probe runs `claude auth status`, a login or a logout, and none prints a secret, a token, an address in full or a prompt.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { checkFixtureRoot, checkScratchPath, defaultWhere, realResolve, type Where } from './probe-panel-common'
@@ -30,6 +31,21 @@ export interface ProbeResult {
 /** Prints the one JSON line `{"probe","ok","facts"}` of a probe. `write` is injectable so a test can capture it. */
 export function report(result: ProbeResult, write: (line: string) => void = (line) => console.log(line)): void {
   write(JSON.stringify({ probe: result.probe, ok: result.ok, facts: result.facts }))
+}
+
+/**
+ * Runs `body` on a scratch folder: the one given (checked, never removed, it is the caller's) or a new `/tmp/<prefix>XXXXXX` that is
+ * removed afterwards even when `body` throws. The check runs before anything is made.
+ */
+export function withScratch<T>(given: string | undefined, prefix: string, body: (scratch: string) => T, where: Where = remoteWhere()): T {
+  if (given !== undefined) return body(checkRemoteScratch(given, where))
+  const made = mkdtempSync(join('/tmp', prefix))
+  try {
+    checkRemoteScratch(made, where)
+    return body(made)
+  } finally {
+    rmSync(made, { recursive: true, force: true })
+  }
 }
 
 /** The `probe: refuses a real home` exit of a probe given a folder `checkRemoteScratch` refused: exit code 2. */

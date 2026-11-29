@@ -6,7 +6,8 @@
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/remote-control.mjs
  *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch CLAUNES_HOME> node out/probe/remote-control.mjs --live <scratch>
  *
- * The setting travels in a run file made by `createRunFiles` (decision 80), through `sessionSetupOptions`' path form. Prints the
+ * The setting travels in a 0600 run file made by `createRunFiles` directly (decision 80): its path goes in `settings`, never the object (it
+ * would become a command-line argument). `sessionSetupOptions` is not used: it also loads a profile's setup, which this probe does not need. Prints the
  * `subtype` of every system message and the NAMES (never values) of init fields that contain `remote` or `bridge`, and never a prompt
  * or an answer. Refuses a scratch folder or config dir that overlaps a real home.
  */

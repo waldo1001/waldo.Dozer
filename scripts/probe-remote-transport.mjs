@@ -5,15 +5,22 @@
 //   node scripts/probe-remote-transport.mjs --hello <socket> <appVersion> <testCopy 0|1>
 //                                                                   sends one `hello` frame (B2.4) to a host and prints the reply frame
 //   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs
-//                                                                   (waldo, M1) the --local run through ssh, plus two failure forms
+//                                                                   (waldo, M1) the --local run through ssh, plus two failure forms.
+//                                                                   Uses the user's real ssh and keys, so it refuses inside a Claunes
+//                                                                   session, a terminal tab of the app or a Claude Code session
+//                                                                   (CLAUNES_AGENTS_SESSION=1 or CLAUDECODE set), exit 2, unless
+//                                                                   PROBE_SSH_BIN names a stand-in for ssh. Run it from a normal Terminal.
 //
 // Prints one JSON line {"probe","ok","facts"}; never a secret, a token or a prompt. Touches no home folder: the only files are in a
 // mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end.
 // PROBE_SSH_BIN (default `ssh`) lets a test stand in for ssh; it is not used by the app.
+// The far side runs in its own /tmp/claunes-t1.XXXXXX folder; the cleanup kills every process whose command line holds that folder
+// before it removes it, and the server ends itself after SERVER_LIFETIME_S seconds if the cleanup never ran (a dropped connection).
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const PROBE = 'T1'
 const report = (ok, facts, probe = PROBE) => console.log(JSON.stringify({ probe, ok, facts }))
@@ -145,13 +152,38 @@ async function hello(socket, appVersion, testCopy) {
   return ok
 }
 
+/** Seconds after which the far-side server cleans up by itself. */
+export const SERVER_LIFETIME_S = 180
+const DIR_PATTERN = /^\/tmp\/claunes-t1\.[A-Za-z0-9]+$/
+
+/** A regex for `pkill -f` that matches the folder in other processes' command lines but not in the command that holds it (`[/]`). */
+const killPattern = (dir) => `[/]${dir.slice(1).replace(/\./g, '[.]')}/`
+
+/** The far-side echo server: one connection (the fifo loop) in a mktemp folder, with a watchdog that kills it and removes the folder. */
+export const SERVER_COMMAND = `D=$(mktemp -d /tmp/claunes-t1.XXXXXX); echo "$D"; mkfifo "$D/f"; ( sleep ${SERVER_LIFETIME_S}; pkill -f "[/]tmp/claunes-t1[.]\${D##*.}/"; rm -r "$D" ) >/dev/null 2>&1 & echo $! > "$D/w"; cat "$D/f" | nc -lU "$D/s" > "$D/f"`
+
+/** The far-side cleanup of a folder the server made: kills its processes (server loop and client), then removes it. Throws for any other path. */
+export function cleanupCommand(dir) {
+  if (!DIR_PATTERN.test(dir)) throw new Error('not a folder of this probe')
+  // The watchdog subshell (pid in <dir>/w) and its sleep go first, then the server loop and the client; the `[/]` keeps pkill off this command.
+  // The folder is named once, without a slash after it, so the command line of this very shell does not match the pattern it kills by.
+  return `D=${dir}; W=$(cat "$D/w" 2>/dev/null); if [ -n "$W" ]; then pkill -P "$W"; kill "$W"; fi; pkill -f "${killPattern(dir)}"; sleep 0.3; rm -r "$D"`
+}
+
+/** The reason this probe must not run the ssh mode here, or null: it uses the user's real ssh, so not inside a session (like `refuseInSession`). */
+export function sshRefusal(env) {
+  if (env.PROBE_SSH_BIN) return null
+  const marked = ['CLAUNES_AGENTS_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? env[n] !== undefined && env[n] !== '' : env[n] === '1'))
+  if (marked.length === 0) return null
+  return `refusing: ${marked.join(' and ')} is set (this runs inside a Claunes session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`
+}
+
 const SSH_OPTIONS = ['-T', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--']
 
 async function viaSsh(target) {
   const ssh = process.env.PROBE_SSH_BIN || 'ssh'
   // The echo server on the far side: one connection (the fifo loop), in a mktemp folder there.
-  const serverCommand = 'D=$(mktemp -d /tmp/claunes-t1.XXXXXX); echo "$D"; mkfifo "$D/f"; cat "$D/f" | nc -lU "$D/s" > "$D/f"'
-  const serverChild = spawn(ssh, [...SSH_OPTIONS, target, serverCommand], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const serverChild = spawn(ssh, [...SSH_OPTIONS, target, SERVER_COMMAND], { stdio: ['ignore', 'pipe', 'pipe'] })
   let dir = ''
   await new Promise((resolve) => {
     let text = ''
@@ -169,13 +201,13 @@ async function viaSsh(target) {
       resolve()
     })
   })
-  if (!/^\/tmp\/claunes-t1\.[A-Za-z0-9]+$/.test(dir)) {
+  if (!DIR_PATTERN.test(dir)) {
     serverChild.kill('SIGTERM')
     report(false, { mode: 'ssh', error: 'could not start the echo server on the target', hint: 'Remote Login on, key login without a password prompt' })
     return false
   }
   await wait(500)
-  const facts = { mode: 'ssh', remoteCommand: 'exec nc -U "<remote socket>"' }
+  const facts = { mode: 'ssh', remoteCommand: 'exec nc -U "<remote socket>"', remoteFolder: dir }
   let ok = false
   try {
     const run = await runThrough(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/s"`])
@@ -187,7 +219,7 @@ async function viaSsh(target) {
     Object.assign(facts, { unknownHost: unknown, missingSocket: missing })
   } finally {
     serverChild.kill('SIGTERM')
-    await runFailure(ssh, [...SSH_OPTIONS, target, `rm -r "${dir}"`])
+    await runFailure(ssh, [...SSH_OPTIONS, target, cleanupCommand(dir)])
   }
   report(ok, facts)
   return ok
@@ -202,13 +234,21 @@ async function runFailure(command, args) {
   return { exitCode: code, stderrLast: lastLine(stderr) }
 }
 
-const argv = process.argv.slice(2)
-let ok
-if (argv[0] === '--local') ok = await local()
-else if (argv[0] === '--hello') ok = await hello(argv[1], argv[2], argv[3])
-else if (process.env.PROBE_SSH_TARGET) ok = await viaSsh(process.env.PROBE_SSH_TARGET)
-else {
-  console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs')
-  ok = false
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const argv = process.argv.slice(2)
+  let ok
+  if (argv[0] === '--local') ok = await local()
+  else if (argv[0] === '--hello') ok = await hello(argv[1], argv[2], argv[3])
+  else if (process.env.PROBE_SSH_TARGET) {
+    const refusal = sshRefusal(process.env)
+    if (refusal) {
+      console.error(refusal)
+      process.exit(2)
+    }
+    ok = await viaSsh(process.env.PROBE_SSH_TARGET)
+  } else {
+    console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs')
+    ok = false
+  }
+  process.exit(ok ? 0 : 1)
 }
-process.exit(ok ? 0 : 1)
