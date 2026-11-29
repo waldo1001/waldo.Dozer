@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { draftStore } from '../chat/drafts'
 import { useShell } from '../shell/ShellProvider'
-import { switchConfirmText, switchErrorLine, switchMenu, switchNeedsConfirm, switchPickIsNoop, switchRowText, switchVisible } from './remoteModel'
+import { localWaitingText, switchConfirmText, switchErrorLine, switchMenu, switchNeedsConfirm, switchPickIsNoop, switchRowText, switchVisible } from './remoteModel'
 import { errorText, useRemote } from './useRemote'
 import './remote.css'
 
@@ -44,6 +44,15 @@ export function HostSwitch(): React.JSX.Element | null {
     else go(item.id)
   }
   const second = switchErrorLine(status) ?? error
+  // B6.7 (P16): while the window shows a host, this Mac's own sessions that need the user say so; a click is the choice `This Mac`.
+  const local = status.showsHost ? localWaitingText(status.localWaiting) : null
+  const goLocal = (): void => {
+    const item = switchMenu(hosts, status)[0]!
+    if (switchNeedsConfirm(status, item, draftStore.hasText())) {
+      setOpen(true)
+      setConfirm({ id: null, label: item.label })
+    } else go(null)
+  }
   return (
     <div className="host-switch" ref={root}>
       <button className={status.showsHost ? 'host-switch-row on-host' : 'host-switch-row'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={status.detail ?? undefined}>
@@ -51,6 +60,11 @@ export function HostSwitch(): React.JSX.Element | null {
         <span aria-hidden="true">▾</span>
       </button>
       {second ? <p className="host-switch-error">{second}</p> : null}
+      {local ? (
+        <button className="host-switch-local" onClick={goLocal}>
+          {local}
+        </button>
+      ) : null}
       {open ? (
         <div className="host-switch-menu" role="menu">
           {confirm ? (

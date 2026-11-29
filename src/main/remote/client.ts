@@ -1,6 +1,8 @@
 import { MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteState, type RemoteStatus } from '../../shared/remote'
+import type { SessionSummary } from '../../shared/contracts'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame } from './frames'
+import { retryDelay } from './reconnect'
 
 /** What the client needs of the `ssh` child (`ChildProcess` fits). Tests pass pass-through streams. */
 export interface SshChild {
@@ -26,6 +28,13 @@ export interface RemoteClientDeps {
   localWaiting(): number
   setTimer(fn: () => void, ms: number): () => void
   now(): number
+  // 122f:
+  /** B6.3: the stored host; the client starts in `reconnecting` and the first try runs at once. */
+  initialHost?: RemoteHostEntry | null
+  /** B6.4: the main window last finished loading while `attached`. Absent: false (a reconnect reloads). */
+  loadedAttached?(): boolean
+  /** B6.5 and B6.8 (beyond the interface of the spec, named in the report): the host's session list of a catch-up, before its summaries are passed on. */
+  onCatchUp?(sessions: SessionSummary[], hostName: string): void
 }
 
 export interface RemoteClient {
@@ -35,7 +44,7 @@ export interface RemoteClient {
   status(): RemoteStatus
   /** B3.11: ends the child, keeps the stored id, changes no state. */
   stop(): Promise<void>
-  /** 122f (B6.2): a retry at once. Nothing to retry in this part. */
+  /** B6.2: while `reconnecting` and waiting for the next try, tries at once. */
   retryNow(): void
 }
 
@@ -67,6 +76,8 @@ interface Conn {
   cancelHello: (() => void) | null
   cancelTick: (() => void) | null
   cancelKill: (() => void) | null
+  /** A try of the retries (B6.2), not an `attach` call: its failure schedules the next try instead of ending in `failed`. */
+  retrying: boolean
   /** We ended it (detach, failure, stop, replacement): its further events are not a lost connection. */
   killed: boolean
   exited: boolean
@@ -85,13 +96,18 @@ function lastLine(text: string): string | null {
  */
 export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
   let state: RemoteState = 'detached'
+  /** B6.2: the host the retries aim at while `reconnecting`, and how many tries failed since the loss. */
+  let reconnectHost: RemoteHostEntry | null = null
+  let attempt = 0
+  let cancelRetry: (() => void) | null = null
+  let stopped = false
   let hostId: string | null = null
   let name: string | null = null
   let error: string | null = null
   let detail: string | null = null
   let conn: Conn | null = null
   /** The host the window shows now (it changes when `onSwitch` runs). */
-  let shownId: string | null = null
+  let shownId: string | null = deps.initialHost?.id ?? null
 
   const showsHost = (): boolean => state === 'attached' || state === 'reconnecting'
   const status = (): RemoteStatus => ({ supported: true, state, showsHost: showsHost(), hostId, name, error, detail, localWaiting: deps.localWaiting() })
@@ -170,21 +186,81 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     return result
   }
 
-  /** B3.9: the connection of an attached client ended; this part detaches and says so (122f replaces it). */
+  /** B6.2: waits `retryDelay(attempt)`, then tries again; one wait at a time. */
+  function scheduleRetry(): void {
+    cancelRetry?.()
+    cancelRetry = null
+    if (stopped || state !== 'reconnecting') return
+    cancelRetry = deps.setTimer(() => {
+      cancelRetry = null
+      tryConnect()
+    }, retryDelay(attempt))
+  }
+
+  /** B6.2: one try is the attach of B3.5 (spawn, hello), without the state `connecting`: the window keeps showing the host. */
+  function tryConnect(): void {
+    const host = reconnectHost
+    if (host === null || state !== 'reconnecting' || conn !== null || stopped) return
+    let child: SshChild
+    try {
+      child = deps.spawn(host)
+    } catch (e) {
+      detail = e instanceof Error ? e.message.slice(0, DETAIL_MAX) : String(e).slice(0, DETAIL_MAX)
+      attempt++
+      publish()
+      scheduleRetry()
+      return
+    }
+    open(host, child, () => undefined, true)
+  }
+
+  /** A try ended without a connection (the child ended, no answer in 15 s, an answer that is no hello): the next try follows. */
+  function retryFailed(c: Conn): void {
+    if (conn === c) conn = null
+    void endChild(c)
+    const line = lastLine(c.stderr)
+    const changed = line !== null && line !== detail
+    if (line !== null) detail = line
+    attempt++
+    if (changed) publish()
+    scheduleRetry()
+  }
+
+  /** A `refused` answer to a try ends the retries (B6.2): detached, the stored id cleared, `failed` with the answer's text. */
+  function refuseRetry(c: Conn, text: string): void {
+    reconnectHost = null
+    cancelRetry?.()
+    cancelRetry = null
+    deps.saveAttached(null)
+    failAttach(c, text)
+  }
+
+  /** The hello phase of `c` ended badly: a plain attach fails, a try of the retries goes on. */
+  function helloFailed(c: Conn, message: string): void {
+    if (c.retrying) retryFailed(c)
+    else failAttach(c, message)
+  }
+
+  /**
+   * B6.1: the connection of an attached client ended. The window keeps showing the host (`reconnecting`, no reload, `attachedId`
+   * stays); pending calls reject; the retries start.
+   */
   function lost(c: Conn): void {
     if (conn !== c) return
     const text = `The connection to ${c.host.name} was lost.`
     conn = null
     rejectPending(c, text)
     void endChild(c)
-    deps.saveAttached(null)
-    state = 'failed'
-    error = text
+    // A connection that was lost again during its own catch-up counts as a failed try, so a host that dies at once is not hammered.
+    attempt = state === 'reconnecting' ? attempt + 1 : 0
+    state = 'reconnecting'
+    reconnectHost = c.host
+    hostId = c.host.id
+    name = c.host.name
+    error = null
     detail = lastLine(c.stderr)
-    hostId = null
-    name = null
     publish()
-    syncWindow()
+    scheduleRetry()
   }
 
   function hostRefusedText(c: Conn, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
@@ -199,18 +275,65 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     c.cancelHello = null
     c.phase = 'live'
     c.lastSeen = deps.now()
+    scheduleTick(c)
+    // B6.4: a try of the retries when the window still shows this host: it catches up in place when it finished loading while attached,
+    // else it reloads once.
+    if (c.retrying && shownId === c.host.id && (deps.loadedAttached?.() ?? false)) {
+      void catchUp(c)
+      return
+    }
+    finishAttached(c, c.retrying && shownId === c.host.id)
+  }
+
+  function finishAttached(c: Conn, reload: boolean): void {
+    attempt = 0
+    cancelRetry?.()
+    cancelRetry = null
+    reconnectHost = null
     state = 'attached'
     hostId = c.host.id
     name = c.host.name
     error = null
     detail = null
-    deps.saveAttached(c.host.id)
+    if (!c.retrying) deps.saveAttached(c.host.id)
     publish()
-    syncWindow()
-    scheduleTick(c)
+    if (reload) {
+      shownId = c.host.id
+      deps.onSwitch()
+    } else syncWindow()
     const settle = c.settle
     c.settle = null
     settle?.(status())
+  }
+
+  /**
+   * B6.5: the window missed events while the connection was down. In this order: the host's sessions (the notice of B6.8 sees the list,
+   * then one `session:summary` each), the schedules, the brain, and only then the status `attached`. The host buffers nothing.
+   */
+  async function catchUp(c: Conn): Promise<void> {
+    const current = (): boolean => conn === c && !c.killed
+    let list: SessionSummary[] | null = null
+    try {
+      const value = await call(c, 'sessions:list', [])
+      if (Array.isArray(value)) list = value as SessionSummary[]
+    } catch {
+      // a host error for this call: the rest of the catch-up goes on; a lost connection is handled by `lost`
+    }
+    if (!current()) return
+    if (list !== null) {
+      deps.onCatchUp?.(list, c.host.name)
+      for (const session of list) deps.onEvent('session:summary', session)
+    }
+    let schedules: unknown = null
+    try {
+      schedules = await call(c, 'schedules:list', [])
+    } catch {
+      // as above
+    }
+    if (!current()) return
+    if (Array.isArray(schedules)) deps.onEvent('schedules:changed', schedules)
+    deps.onEvent('brain:changed', {})
+    finishAttached(c, false)
   }
 
   function write(c: Conn, frame: RemoteFrame): void {
@@ -236,10 +359,12 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     if (c.phase === 'hello') {
       if (frame.t === 'hello') return becomeAttached(c)
       if (frame.t === 'refused') {
-        failAttach(c, hostRefusedText(c, frame))
+        const text = hostRefusedText(c, frame)
+        if (c.retrying) refuseRetry(c, text)
+        else failAttach(c, text)
         return
       }
-      failAttach(c, `Could not reach ${c.host.name}.`)
+      helloFailed(c, `Could not reach ${c.host.name}.`)
       return
     }
     switch (frame.t) {
@@ -269,6 +394,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     if (how === 'exit') markExited(c)
     if (c.killed || conn !== c) return
     if (c.phase === 'live') return lost(c)
+    if (c.retrying) return retryFailed(c)
     if (how === 'error' && (arg as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
       failAttach(c, 'ssh was not found on this Mac.')
       return
@@ -284,7 +410,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     failAttach(c, `Could not reach ${c.host.name}.`)
   }
 
-  function open(host: RemoteHostEntry, child: SshChild, settle: (status: RemoteStatus) => void): void {
+  function open(host: RemoteHostEntry, child: SshChild, settle: (status: RemoteStatus) => void, retrying = false): void {
     const c: Conn = {
       host,
       child,
@@ -294,6 +420,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
       nextId: 1,
       stderr: '',
       settle,
+      retrying,
       cancelHello: null,
       cancelTick: null,
       cancelKill: null,
@@ -305,7 +432,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     const decoder = createFrameDecoder(
       (frame) => onFrame(c, frame),
       () => {
-        if (c.phase === 'hello') failAttach(c, `Could not reach ${host.name}.`)
+        if (c.phase === 'hello') helloFailed(c, `Could not reach ${host.name}.`)
         else lost(c)
       }
     )
@@ -321,20 +448,48 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     child.on('error', (e) => onEnded(c, 'error', e))
     c.cancelHello = deps.setTimer(() => {
       c.cancelHello = null
-      failAttach(c, `Could not reach ${host.name}.`)
+      helloFailed(c, `Could not reach ${host.name}.`)
     }, HELLO_TIMEOUT_MS)
     write(c, { t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy })
   }
 
-  return {
+  /** One call on the connection `c` (a live one), whatever the state says: `invoke` and the catch-up use it. */
+  function call(c: Conn, channel: string, args: unknown[]): Promise<unknown> {
+    const id = c.nextId++
+    let line: string
+    try {
+      line = encodeFrame({ t: 'invoke', id, channel, args })
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)))
+    }
+    if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return Promise.reject(new Error('The request is too large.'))
+    return new Promise<unknown>((resolve, reject) => {
+      c.pending.set(id, { resolve, reject })
+      try {
+        c.child.stdin.write(line)
+      } catch (e) {
+        c.pending.delete(id)
+        reject(e instanceof Error ? e : new Error(String(e)))
+      }
+    })
+  }
+
+  const api: RemoteClient = {
     attach(host) {
       if (state === 'connecting') return Promise.reject(new Error('Already connecting.'))
+      stopped = false
+      const wasReconnecting = state === 'reconnecting'
+      cancelRetry?.()
+      cancelRetry = null
+      reconnectHost = null
       const previous = conn
-      if (previous) {
+      if (previous || wasReconnecting) {
         // B3.5: attach while attached to another host detaches first, without a switch of its own.
         conn = null
-        rejectPending(previous, `Not connected to ${previous.host.name}.`)
-        void endChild(previous)
+        if (previous) {
+          rejectPending(previous, `Not connected to ${previous.host.name}.`)
+          void endChild(previous)
+        }
         deps.saveAttached(null)
       }
       state = 'connecting'
@@ -372,10 +527,15 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
         settle?.(status())
         return status()
       }
-      if (state === 'attached' && c) {
+      cancelRetry?.()
+      cancelRetry = null
+      reconnectHost = null
+      if (state === 'attached' || state === 'reconnecting') {
         conn = null
-        rejectPending(c, `Not connected to ${c.host.name}.`)
-        void endChild(c)
+        if (c) {
+          rejectPending(c, `Not connected to ${c.host.name}.`)
+          void endChild(c)
+        }
         deps.saveAttached(null)
       } else if (state === 'detached') {
         return status()
@@ -393,28 +553,15 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     invoke(channel, args) {
       const c = conn
       if (state !== 'attached' || !c || c.phase !== 'live') return Promise.reject(new Error(`Not connected to ${name ?? 'the host'}.`))
-      const id = c.nextId++
-      let line: string
-      try {
-        line = encodeFrame({ t: 'invoke', id, channel, args })
-      } catch (e) {
-        return Promise.reject(e instanceof Error ? e : new Error(String(e)))
-      }
-      if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return Promise.reject(new Error('The request is too large.'))
-      return new Promise<unknown>((resolve, reject) => {
-        c.pending.set(id, { resolve, reject })
-        try {
-          c.child.stdin.write(line)
-        } catch (e) {
-          c.pending.delete(id)
-          reject(e instanceof Error ? e : new Error(String(e)))
-        }
-      })
+      return call(c, channel, args)
     },
 
     status,
 
     stop() {
+      stopped = true
+      cancelRetry?.()
+      cancelRetry = null
       const c = conn
       conn = null
       if (!c) return Promise.resolve()
@@ -427,7 +574,24 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     },
 
     retryNow() {
-      // 122f
+      if (state !== 'reconnecting' || cancelRetry === null || conn !== null) return
+      cancelRetry()
+      cancelRetry = null
+      tryConnect()
     }
   }
+
+  // B6.3: a stored host: the window shows it before it exists, and the first try runs at once.
+  const initial = deps.initialHost ?? null
+  if (initial !== null) {
+    state = 'reconnecting'
+    hostId = initial.id
+    name = initial.name
+    reconnectHost = initial
+    // The first try is not one of the retries: its failure waits `retryDelay(0)`, 1 s, like a loss does.
+    attempt = -1
+    publish()
+    tryConnect()
+  }
+  return api
 }

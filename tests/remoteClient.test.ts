@@ -315,23 +315,24 @@ describe('remote client, calls and events (122d, B3.8)', () => {
     expect(s.events).toEqual([['session:summary', { id: 's1' }]])
   })
 
-  it('attached, the child exits: the pending invoke rejects, the status is failed, the id is cleared and the window switches back', async () => {
+  // Slice 122f (B6.1) replaces rule 9 of 122d: a lost connection is `reconnecting`, not `failed` (retries: tests/remoteReconnect.test.ts).
+  it('attached, the child exits: the pending invoke rejects, the status is reconnecting, the id stays and the window does not switch', async () => {
     const s = setup()
     const c = await attached(s)
     const call = s.client.invoke('sessions:list', [])
     await flush()
     c.exit(255)
     await expect(call).rejects.toThrow('The connection to Mini was lost.')
-    expect(s.client.status()).toMatchObject({ state: 'failed', error: 'The connection to Mini was lost.', showsHost: false, hostId: null })
-    expect(s.saved).toEqual(['h1', null])
-    expect(s.onSwitch).toHaveBeenCalledTimes(2)
+    expect(s.client.status()).toMatchObject({ state: 'reconnecting', showsHost: true, hostId: 'h1', name: 'Mini' })
+    expect(s.saved).toEqual(['h1'])
+    expect(s.onSwitch).toHaveBeenCalledTimes(1)
   })
 
   it('a bye of the host and a bad frame count as a lost connection', async () => {
     const s = setup()
     const c = await attached(s)
     await c.reply({ t: 'bye', reason: 'host quit' })
-    expect(s.client.status().error).toBe('The connection to Mini was lost.')
+    expect(s.client.status().state).toBe('reconnecting')
     expect(c.kills).toContain('SIGTERM')
 
     const t = setup()
@@ -339,7 +340,7 @@ describe('remote client, calls and events (122d, B3.8)', () => {
     const out = d.child.stdout as PassThrough
     out.write('not json\n')
     await flush()
-    expect(t.client.status().state).toBe('failed')
+    expect(t.client.status().state).toBe('reconnecting')
   })
 })
 
@@ -361,7 +362,7 @@ describe('remote client, alive (122d, B3.9)', () => {
     await vi.advanceTimersByTimeAsync(40_000)
     expect(s.client.status().state).toBe('attached')
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(s.client.status()).toMatchObject({ state: 'failed', error: 'The connection to Mini was lost.' })
+    expect(s.client.status()).toMatchObject({ state: 'reconnecting', showsHost: true })
     expect(c.kills).toContain('SIGTERM')
   })
 })

@@ -23,9 +23,29 @@ export function watchSessionEvents(id: SessionId, set: SetEvents): () => void {
     set(snapshot)
     ready = true
   })
+  // Slice 122f (B6.6): when the window shows a host and the connection came back, the events of the time it was down are missing: take
+  // the snapshot again and replace the log, under the same ready and gone rules as the first one.
+  let last: string | null = null
+  const offStatus = api.on('remote:status', (status) => {
+    const was = last
+    last = status.state
+    if (gone || was !== 'reconnecting' || status.state !== 'attached') return
+    ready = false
+    void api.sessions.events(id).then(
+      (snapshot) => {
+        if (gone) return
+        set(snapshot)
+        ready = true
+      },
+      () => {
+        if (!gone) ready = true
+      }
+    )
+  })
   return () => {
     gone = true
     off()
+    offStatus()
   }
 }
 

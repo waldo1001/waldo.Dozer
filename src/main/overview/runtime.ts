@@ -7,7 +7,10 @@ import { paths } from '../platform/paths'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { updateService } from '../updates/instance'
 import { join } from 'node:path'
-import { dockBadgeText } from './dockBadge'
+import { hostClientCount } from '../remote/hostInstance'
+import { invokeOnHost, onHostCatchUp, onHostEvent, onRemoteStatus, remoteStatus, setLocalWaiting } from '../remote/clientInstance'
+import { badgeCount, catchUpNotice, localNotifyAllowed } from '../remote/remoteNotices'
+import { waitingCount } from './dockBadge'
 import { createWaitingCountNotifier } from './taskbarBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
 import { QuitGuard, type QuitGuardDeps } from './quitGuard'
@@ -47,15 +50,32 @@ function show(plan: NotificationPlan, deps: OverviewDeps): void {
   notification.show()
 }
 
+/** B6.8: one notice after a catch-up; a click focuses the window. */
+function showNotice(notice: { title: string; body: string }, deps: OverviewDeps): void {
+  log('info', 'overview', 'catch-up notification', { body: notice.body })
+  if (!Notification.isSupported()) return
+  const notification = new Notification({ title: notice.title, body: notice.body, silent: false })
+  notification.on('click', () => void focusWindow(deps))
+  notification.show()
+}
+
 /** Wires notifications (decision 23), the dock badge (24) and the quit guard (22) to the session manager. */
 export function startOverview(deps: OverviewDeps): void {
   const manager = sessionManager()
   const prefs = loadNotificationPrefs(join(paths.home(), 'notifications.json'))
   const known = new Map<SessionId, SessionSummary>(manager.list().map((s) => [s.id, s]))
   const countNotifier = createWaitingCountNotifier(process.platform, (count) => emitEvent(() => BrowserWindow.getAllWindows(), 'overview:waiting-count', { count }))
+  // Slice 122f (B6.7, decisions 1431, 1432): the host's sessions, kept while the window shows the host. They notify through the same
+  // rules with a map of their own and count in the badge beside this Mac's.
+  const hostKnown = new Map<SessionId, SessionSummary>()
+  const showsHost = (): boolean => remoteStatus().showsHost
   const refreshBadge = (): void => {
-    if (process.platform === 'darwin') app.dock?.setBadge(dockBadgeText([...known.values()]))
-    countNotifier.refresh([...known.values()])
+    const local = [...known.values()]
+    const host = [...hostKnown.values()]
+    const count = badgeCount(local, host, showsHost())
+    if (process.platform === 'darwin') app.dock?.setBadge(count > 0 ? String(count) : '')
+    countNotifier.refresh(showsHost() ? [...local, ...host] : local)
+    setLocalWaiting(waitingCount(local))
   }
   // B6: a window that finished loading (first load or a reload) draws the badge again.
   if (process.platform === 'win32') {
@@ -66,7 +86,48 @@ export function startOverview(deps: OverviewDeps): void {
     const plan = planNotification(known.get(next.id), next, viewedIdFor(next.id), prefs)
     known.set(next.id, next)
     refreshBadge()
+    if (plan && localNotifyAllowed({ showsHost: showsHost(), hostClients: hostClientCount() })) show(plan, deps)
+  })
+
+  onHostEvent((event, payload) => {
+    if (event !== 'session:summary' || !showsHost()) return
+    const next = payload as SessionSummary
+    const plan = planNotification(hostKnown.get(next.id), next, viewedIdFor(next.id), prefs)
+    hostKnown.set(next.id, next)
+    refreshBadge()
     if (plan) show(plan, deps)
+  })
+  // B6.8: the catch-up list replaces the host map; one notice tells how many sessions wait now that did not before, and no
+  // per-session notification is made from the list (the summaries that follow find their previous state in the map).
+  onHostCatchUp((sessions, hostName) => {
+    const notice = catchUpNotice(hostKnown, sessions, hostName)
+    hostKnown.clear()
+    for (const session of sessions) hostKnown.set(session.id, session)
+    refreshBadge()
+    if (notice) showNotice(notice, deps)
+  })
+  let shown = false
+  let attachedBefore = false
+  onRemoteStatus((status) => {
+    const attachedNow = status.state === 'attached'
+    const justAttached = attachedNow && !attachedBefore
+    attachedBefore = attachedNow
+    if (status.showsHost !== shown) {
+      shown = status.showsHost
+      // The map is emptied when `showsHost` turns false.
+      if (!shown) hostKnown.clear()
+      refreshBadge()
+    }
+    // A first attach reloads the window and has no catch-up: the host's waiting sessions still count in the badge, quietly.
+    if (justAttached && hostKnown.size === 0) {
+      invokeOnHost('sessions:list', [])
+        .then((value) => {
+          if (!Array.isArray(value) || !showsHost() || hostKnown.size > 0) return
+          for (const session of value as SessionSummary[]) hostKnown.set(session.id, session)
+          refreshBadge()
+        })
+        .catch(() => undefined)
+    }
   })
 
   const quitDeps: QuitGuardDeps = {

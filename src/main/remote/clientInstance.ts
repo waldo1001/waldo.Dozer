@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { hostname } from 'node:os'
 import { promises as fsPromises } from 'node:fs'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, powerMonitor } from 'electron'
+import type { SessionSummary } from '../../shared/contracts'
 import { isTestCopy, windowTitle } from '../../shared/testCopy'
 import type { RemoteHostEntry, RemoteStatus } from '../../shared/remote'
 import { classOf, eventClassOf } from '../../shared/remoteClasses'
@@ -51,6 +52,59 @@ export function forwarderFor(client: RemoteClient, variants: Record<string, ApiH
 
 let client: RemoteClient | null = null
 const testCopy = isTestCopy(process.env)
+
+/** B6.4: the main window last finished loading while the state was `attached`. */
+let loadedWhileAttached = false
+/** B6.7: the count of this Mac's own waiting sessions, kept by `startOverview` through `setLocalWaiting`. */
+let localWaitingCount = 0
+
+type StatusListener = (status: RemoteStatus) => void
+type HostEventListener = (event: string, payload: unknown) => void
+type CatchUpListener = (sessions: SessionSummary[], hostName: string) => void
+const statusListeners = new Set<StatusListener>()
+const hostEventListeners = new Set<HostEventListener>()
+const catchUpListeners = new Set<CatchUpListener>()
+
+function listen<T>(set: Set<T>, listener: T): () => void {
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+  }
+}
+
+function each<A extends unknown[]>(set: Set<(...args: A) => void>, ...args: A): void {
+  for (const listener of [...set]) {
+    try {
+      listener(...args)
+    } catch (error) {
+      log('warn', 'remote', 'a listener of the client failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+}
+
+/** B6.7: every change of the client's status (the notification rules and the badge follow it). */
+export const onRemoteStatus = (listener: StatusListener): (() => void) => listen(statusListeners, listener)
+/** B6.7: every forwarded event that arrives from the host (the host's `session:summary`s are planned for notification from here). */
+export const onHostEvent = (listener: HostEventListener): (() => void) => listen(hostEventListeners, listener)
+/** B6.8: the host's session list of a catch-up, before its summaries are passed on. */
+export const onHostCatchUp = (listener: CatchUpListener): (() => void) => listen(catchUpListeners, listener)
+
+function publishStatus(status: RemoteStatus): void {
+  emitEvent(() => BrowserWindow.getAllWindows(), 'remote:status', status)
+  each(statusListeners, status)
+}
+
+/** B6.7: `RemoteStatus.localWaiting`; a change emits `remote:status`. */
+export function setLocalWaiting(count: number): void {
+  if (count === localWaitingCount) return
+  localWaitingCount = count
+  if (client) publishStatus({ ...client.status(), supported: true })
+}
+
+/** A call on the attached host from main (the first attach fills the host's notification map this way). */
+export function invokeOnHost(channel: string, args: unknown[]): Promise<unknown> {
+  return client ? client.invoke(channel, args) : Promise.reject(new Error('Not connected to the host.'))
+}
 
 const thisMacName = (): string => hostname().replace(/\.local$/i, '')
 
@@ -128,13 +182,36 @@ function switchWindows(): void {
 /** B3: the client of this window. Mac only; called once from `main()` before `createWindow()`. */
 export function startRemoteClient(): void {
   if (client !== null || !remoteSupported()) return
+  // B6.3 (P20): the host the window showed at quit; an unknown id is cleared.
+  let initialHost: RemoteHostEntry | null = null
+  try {
+    const stored = loadHosts(paths.remoteHostsFile())
+    if (stored.attachedId !== null) {
+      initialHost = stored.hosts.find((h) => h.id === stored.attachedId) ?? null
+      if (initialHost === null) setAttached(paths.remoteHostsFile(), null)
+    }
+  } catch (error) {
+    log('warn', 'remote', 'the stored host could not be read', { error: error instanceof Error ? error.message : String(error) })
+  }
+  // B6.4: whether the main window last finished loading while attached decides between a reload and a catch-up in place.
+  app.on('browser-window-created', (_event, window) => {
+    window.webContents.on('did-finish-load', () => {
+      if (window === mainWindow()) loadedWhileAttached = client?.status().state === 'attached'
+    })
+  })
   const next = createRemoteClient({
+    initialHost,
+    loadedAttached: () => loadedWhileAttached,
+    onCatchUp: (sessions, hostName) => each(catchUpListeners, sessions, hostName),
     spawn: spawnSsh,
     appVersion: app.getVersion(),
     name: thisMacName(),
     testCopy,
-    onEvent: (event, payload) => sendToWindows(event, payload),
-    onStatus: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'remote:status', status),
+    onEvent: (event, payload) => {
+      sendToWindows(event, payload)
+      each(hostEventListeners, event, payload)
+    },
+    onStatus: publishStatus,
     onSwitch: switchWindows,
     saveAttached: (id) => {
       try {
@@ -143,7 +220,7 @@ export function startRemoteClient(): void {
         log('warn', 'remote', 'the hosts file could not be written', { error: error instanceof Error ? error.message : String(error) })
       }
     },
-    localWaiting: () => 0,
+    localWaiting: () => localWaitingCount,
     setTimer: (fn, ms) => {
       const timer = setTimeout(fn, ms)
       return () => clearTimeout(timer)
@@ -169,6 +246,9 @@ export function startRemoteClient(): void {
   )
   // B3.8: while the window shows a host, this Mac's own session events do not reach it; the host's arrive through sendToWindows.
   setWindowGate((event) => !next.status().showsHost || eventClassOf(event) === 'local')
+  // B6.2: a woken Mac or an unlocked screen tries again at once.
+  powerMonitor.on('resume', () => next.retryNow())
+  powerMonitor.on('unlock-screen', () => next.retryNow())
 }
 
 /** B3.11: the child ends; `attachedId` stays. */

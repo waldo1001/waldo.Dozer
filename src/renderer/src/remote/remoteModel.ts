@@ -55,3 +55,9 @@ export function switchNeedsConfirm(status: RemoteStatus, item: { id: string | nu
 export function offTitle(status: RemoteStatus | null): string | null {
   return status?.showsHost ? `Not available on ${status.name ?? 'the host'}.` : null
 }
+
+/** B6.7 (P16): the second line of the switch while the window shows a host and this Mac's own sessions wait; `null` for none. */
+export function localWaitingText(count: number): string | null {
+  if (!(count > 0)) return null
+  return count === 1 ? '1 session on this Mac needs you' : `${count} sessions on this Mac need you`
+}
