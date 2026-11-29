@@ -1,11 +1,9 @@
-import { ipcMain } from 'electron'
 import { filesService, spaceFolderActions } from '../files/instance'
 import type { SpaceFolderActions } from '../files/spaceFolder'
 import type { FilesService } from '../files/service'
 import { parseId } from '../sessions/validate'
 import type { ClaunesApi } from '../../shared/contracts'
-import { channelFor } from '../../shared/ipc'
-import { registerGroup } from './registry'
+import { registerGroup, registerMethod } from './registry'
 
 /** A path from the renderer: a non-empty string without NUL, resolved and checked by the service. */
 function parsePath(value: unknown): string {
@@ -33,9 +31,9 @@ export function panelEnvironmentHandler(service: () => FilesService): ClaunesApi
 
 /**
  * Registers `files` and the one `panel` method of this slice. `panel.environment` lives here (not in `ipc/panel.ts`, slice 17c's) because it is
- * 17b's Environment section and reads the same service; 17c registers its other `panel` methods itself (a second `ipcMain.handle` on `panel:environment` would throw, so it must leave that one out).
+ * 17b's Environment section and reads the same service; 17c registers its other `panel` methods itself (a second registration of `panel:environment` would throw, so it must leave that one out).
  */
 export function registerFiles(): void {
   registerGroup('files', filesHandlers(filesService))
-  ipcMain.handle(channelFor('panel', 'environment'), (_event, id: unknown) => panelEnvironmentHandler(filesService)(id as string))
+  registerMethod('panel', 'environment', (id) => panelEnvironmentHandler(filesService)(id as string))
 }

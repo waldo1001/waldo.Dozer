@@ -1,11 +1,10 @@
-import { ipcMain } from 'electron'
 import type { SessionManager } from '../sessions/manager'
 import { sessionManager } from '../sessions/singleton'
 import { parseId } from '../sessions/validate'
 import type { ClaunesApi } from '../../shared/contracts'
-import { channelFor } from '../../shared/ipc'
+import { registerMethod } from './registry'
 
-/** `panel.environment` is slice 17b's and registered in `ipc/files.ts`; a second handler on its channel would make `ipcMain.handle` throw at startup. */
+/** `panel.environment` is slice 17b's and registered in `ipc/files.ts`; a second handler on its channel would make the router throw at startup. */
 export type PanelInfoApi = Omit<ClaunesApi['panel'], 'environment'>
 
 /** The renderer is untrusted input: every argument is validated here, the manager never sees a raw value. */
@@ -19,11 +18,11 @@ export function panelHandlers(manager: () => SessionManager): PanelInfoApi {
   }
 }
 
-/** One `ipcMain.handle` per method, never `registerGroup('panel', …)`: that demands `environment` too and would register it twice. */
+/** One `registerMethod` per method, never `registerGroup('panel', …)`: that demands `environment` too and would register it twice. */
 export function registerPanel(): void {
   const handlers = panelHandlers(sessionManager)
   for (const name of Object.keys(handlers) as (keyof PanelInfoApi)[]) {
     const handler = handlers[name] as (...args: unknown[]) => Promise<unknown>
-    ipcMain.handle(channelFor('panel', name), (_event, ...args: unknown[]) => handler(...args))
+    registerMethod('panel', name, handler)
   }
 }

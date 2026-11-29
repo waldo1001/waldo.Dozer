@@ -12,7 +12,6 @@ vi.mock('../src/main/db', () => ({ projectsRepo: { recent: () => [] } }))
 
 import type { HandoverCopyResult } from '../src/main/handover/copy'
 import type { HandoverSource } from '../src/main/handover/source'
-import { registerSessions } from '../src/main/ipc/sessions'
 import { paths } from '../src/main/platform/paths'
 import { CHAT_SYSTEM_PROMPT, CHAT_TOOLS, chatFolder } from '../src/main/sessions/chat'
 import type { HandoverDeps } from '../src/main/sessions/manager'
@@ -310,7 +309,10 @@ describe('handoverPreview of a chat (B21)', () => {
 })
 
 describe('the IPC handlers (B22): recordStart is for sessions only', () => {
-  function handlers(h: ReturnType<typeof setup>) {
+  /** A fresh module graph per call: the shared api router (slice 122b) refuses a second registration of `sessions:*`. */
+  async function handlers(h: ReturnType<typeof setup>) {
+    vi.resetModules()
+    const { registerSessions } = await import('../src/main/ipc/sessions')
     ipc.handlers.clear()
     ipc.manager = h.manager
     const recordStart = vi.fn()
@@ -323,7 +325,7 @@ describe('the IPC handlers (B22): recordStart is for sessions only', () => {
   it('continueChatOnAccount continues the chat and never records a project', async () => {
     const h = setup()
     const s = await ranChat(h)
-    const { call, recordStart } = handlers(h)
+    const { call, recordStart } = await handlers(h)
     const created = (await call('continueChatOnAccount', s.id, 'b1')) as SessionSummary
     expect(created).toMatchObject({ profileId: '', accountId: 'b1', projectPath: h.chat, continuedFromId: s.id })
     expect(recordStart).not.toHaveBeenCalled()
@@ -332,7 +334,7 @@ describe('the IPC handlers (B22): recordStart is for sessions only', () => {
   it('continueChatOnAccount validates its arguments before reaching the manager', async () => {
     const h = setup()
     const s = await ranChat(h)
-    const { call } = handlers(h)
+    const { call } = await handlers(h)
     await expect(call('continueChatOnAccount', s.id, '')).rejects.toThrow()
     await expect(call('continueChatOnAccount', 7, 'b1')).rejects.toThrow()
     expect(h.calls.copy).toBe(0)
@@ -341,7 +343,7 @@ describe('the IPC handlers (B22): recordStart is for sessions only', () => {
   it('continueOnAccount on a chat rejects, records no project, and builds no continuation', async () => {
     const h = setup()
     const s = await ranChat(h)
-    const { call, recordStart } = handlers(h)
+    const { call, recordStart } = await handlers(h)
     await expect(call('continueOnAccount', s.id, 'pb')).rejects.toThrow('Pick an account: a chat has no profile.')
     expect(recordStart).not.toHaveBeenCalled()
     expect(h.manager.list()).toHaveLength(1)
@@ -353,7 +355,7 @@ describe('the IPC handlers (B22): recordStart is for sessions only', () => {
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'x' })
     h.runs[0]!.emit(resultSuccess(s.id))
     await flush()
-    const { call, recordStart } = handlers(h)
+    const { call, recordStart } = await handlers(h)
     await call('continueOnAccount', s.id, 'pb')
     expect(recordStart).toHaveBeenCalledWith({ projectPath: '/tmp/project', profileId: 'pb' })
   })

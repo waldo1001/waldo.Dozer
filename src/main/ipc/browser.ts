@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 import { openableUrl } from '../../shared/browser'
 import type { BrowserBounds, ClaunesApi } from '../../shared/contracts'
-import { channelFor } from '../../shared/ipc'
 import { browserPages } from '../browser/instance'
 import type { BrowserPages } from '../browser/pages'
 import { parseId } from '../sessions/validate'
+import { registerMethod } from './registry'
 
 /** Slice 112: the `browser` group. The renderer is untrusted input: every argument is validated here, the pages never see a raw value. */
 export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'] {
@@ -52,11 +51,11 @@ export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'
   }
 }
 
-/** One `ipcMain.handle` per method (`registerGroup` would do the same; this keeps the handlers testable on their own). */
+/** One `registerMethod` per method (`registerGroup` would do the same; this keeps the handlers testable on their own). */
 export function registerBrowser(): void {
   const handlers = browserHandlers(browserPages)
   for (const name of Object.keys(handlers) as Array<keyof ClaunesApi['browser']>) {
     const handler = handlers[name] as (...args: unknown[]) => Promise<unknown>
-    ipcMain.handle(channelFor('browser', name), (_event, ...args: unknown[]) => handler(...args))
+    registerMethod('browser', name, handler)
   }
 }
