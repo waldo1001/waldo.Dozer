@@ -62,7 +62,7 @@ React to agent reports one at a time:
 | reviewer `LAND` | No other part `landing`: message the coder "land" (the claunes-slice step 7 protocol: rebase on origin/main, checks, plain push to main, STATUS `done`), state `landing`. Otherwise state `land-queued`. |
 | reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>". |
 | reviewer `BLOCK` | Park with the reviewer's reason. |
-| coder `landed` | Verify: `git fetch`, the part's commit is on `origin/main`, its STATUS row there is `done`, and the CI run on that sha passes (`gh run watch --exit-status`). CI red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. CI green: state `done`, start the landing of the next `land-queued` part, then refill. |
+| coder `landed` | Verify: `git fetch`, the part's commit is on `origin/main`, its STATUS row there is `done`, and the Mac CI runs on that sha pass: the workflows `CI` and `CI x64` (wait until both are `completed`, then read their `conclusion`; decision 1442). Do not wait for `CI Windows`: note its run id per part and watch it in the background. Mac CI red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. Mac CI green: state `done`, start the landing of the next `land-queued` part, then refill. A red `CI Windows` never stops the loop; it goes into the End report. |
 | coder fails to land (a rebase conflict it cannot resolve, a push rejected 3 times) | Park with its report. |
 
 ## Refill
@@ -82,7 +82,7 @@ list them all in prose and ask the 3 most blocking). With answers: relaunch thos
 
 ## End
 
-Report: parts landed (id, sha, CI), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
+Report: parts landed (id, sha, Mac CI), the `CI Windows` result of every landed part (green, red with the first red sha, or still running, each with its run link), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
 and the manual steps the coders listed for waldo. Remove the `loop-base` worktree. Leave every part worktree in place and list them with one
 `git worktree remove <path>` command each for waldo; the loop never removes a part worktree.
 
