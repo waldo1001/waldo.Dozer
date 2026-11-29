@@ -1,0 +1,259 @@
+import { chmodSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import net from 'node:net'
+import { dirname } from 'node:path'
+import { MAX_FRAME_BYTES, MAX_REMOTE_CLIENTS, REMOTE_PROTOCOL, type RemoteFrame } from '../../shared/remote'
+import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
+import { createFrameDecoder, encodeFrame } from './frames'
+
+export interface RemoteHostDeps {
+  socketPath: string
+  appVersion: string
+  name: string
+  testCopy: boolean
+  dispatch(channel: string, args: unknown[]): Promise<unknown>
+  classOf(channel: string): RemoteClass
+  eventClassOf(event: string): RemoteEventClass
+  onClients(count: number): void
+  now(): number
+  /** How often the silence check runs. Default 1000; a test makes it shorter. */
+  checkEveryMs?: number
+}
+export interface RemoteHost {
+  start(): Promise<void>
+  send(event: string, payload: unknown): void
+  stop(): Promise<void>
+  clients(): number
+}
+
+/** A unix socket path holds at most 103 bytes on macOS. */
+const MAX_SOCKET_PATH_BYTES = 103
+/** B2.6: a client that cannot take its bytes (64 MiB unsent) is dropped. */
+const MAX_UNSENT_BYTES = 64 * 1024 * 1024
+/** B2.7: a client that sent nothing for this long is closed. */
+const SILENCE_MS = 45_000
+
+interface Client {
+  socket: net.Socket
+  attached: boolean
+  lastSeen: number
+  closed: boolean
+}
+
+const modeOf = (path: string): number => statSync(path).mode & 0o777
+
+/** Is something serving on this path? Resolves `true` for a connect that works, `false` for ECONNREFUSED or ENOENT, rejects otherwise. */
+function isServed(path: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const probe = net.connect(path)
+    probe.once('connect', () => {
+      probe.destroy()
+      resolve(true)
+    })
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      probe.destroy()
+      if (error.code === 'ECONNREFUSED' || error.code === 'ENOENT') resolve(false)
+      else reject(new Error(`The socket could not be checked: ${error.code ?? error.message}`))
+    })
+  })
+}
+
+/**
+ * Slice 122, B2: the socket a host serves on. The folder is 0700 and the socket 0600 (both read back); no TCP port. A client's
+ * `invoke` runs `dispatch` only for a channel of class `forwarded`; events of class `forwarded` go to every attached client.
+ * Never pipes a socket into itself (SDK-FACTS: it stalls).
+ */
+export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
+  const all = new Set<Client>()
+  let server: net.Server | null = null
+  let timer: NodeJS.Timeout | null = null
+  let stopping = false
+
+  const attachedCount = (): number => [...all].filter((c) => c.attached && !c.closed).length
+
+  function drop(client: Client): void {
+    if (client.closed) return
+    client.closed = true
+    const wasAttached = client.attached
+    client.attached = false
+    all.delete(client)
+    client.socket.destroy()
+    if (wasAttached && !stopping) deps.onClients(attachedCount())
+  }
+
+  /** Writes one frame. A client with 64 MiB unsent gets `bye`, `slow client`, and goes. */
+  function write(client: Client, line: string): void {
+    if (client.closed) return
+    if (client.socket.writableLength > MAX_UNSENT_BYTES) {
+      goodbye(client, 'slow client')
+      return
+    }
+    client.socket.write(line)
+  }
+
+  function goodbye(client: Client, reason: 'host quit' | 'slow client'): void {
+    if (client.closed) return
+    const wasAttached = client.attached
+    client.attached = false
+    client.socket.end(encodeFrame({ t: 'bye', reason }))
+    const kill = setTimeout(() => drop(client), reason === 'slow client' ? 2000 : 500)
+    kill.unref()
+    client.socket.once('close', () => clearTimeout(kill))
+    if (wasAttached && !stopping) deps.onClients(attachedCount())
+  }
+
+  function refuse(client: Client, reason: 'versions differ' | 'too many clients' | 'test copy'): void {
+    client.socket.end(encodeFrame({ t: 'refused', reason, appVersion: deps.appVersion }))
+    setTimeout(() => drop(client), 500).unref()
+  }
+
+  function onHello(client: Client, frame: Extract<RemoteFrame, { t: 'hello' }>): void {
+    if (frame.testCopy !== deps.testCopy) return refuse(client, 'test copy')
+    if (frame.protocol !== REMOTE_PROTOCOL || frame.appVersion !== deps.appVersion) return refuse(client, 'versions differ')
+    if (attachedCount() >= MAX_REMOTE_CLIENTS) return refuse(client, 'too many clients')
+    client.attached = true
+    write(client, encodeFrame({ t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy }))
+    deps.onClients(attachedCount())
+  }
+
+  async function onInvoke(client: Client, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
+    const answer = (result: RemoteFrame): void => {
+      let line = encodeFrame(result)
+      if (Buffer.byteLength(line) > MAX_FRAME_BYTES) line = encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' })
+      write(client, line)
+    }
+    let cls: RemoteClass
+    try {
+      cls = deps.classOf(frame.channel)
+    } catch (error) {
+      return answer({ t: 'result', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+    }
+    if (cls !== 'forwarded') return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another Mac.' })
+    try {
+      const value = await deps.dispatch(frame.channel, frame.args)
+      try {
+        answer({ t: 'result', id: frame.id, ok: true, value })
+      } catch (error) {
+        // JSON.stringify refused the value (a BigInt, a cycle): the caller still gets an answer.
+        answer({ t: 'result', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+      }
+    } catch (error) {
+      answer({ t: 'result', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  function onFrame(client: Client, frame: RemoteFrame): void {
+    if (!client.attached) {
+      if (frame.t === 'hello') return onHello(client, frame)
+      return drop(client) // the first frame must be hello
+    }
+    switch (frame.t) {
+      case 'ping':
+        return write(client, encodeFrame({ t: 'ping' }))
+      case 'invoke':
+        void onInvoke(client, frame)
+        return
+      default:
+        return drop(client) // a second hello, or a frame only a host sends
+    }
+  }
+
+  function accept(socket: net.Socket): void {
+    const client: Client = { socket, attached: false, lastSeen: deps.now(), closed: false }
+    // A client that never said hello and is being refused is already ending; it is counted by nobody.
+    all.add(client)
+    const decoder = createFrameDecoder(
+      (frame) => onFrame(client, frame),
+      () => drop(client)
+    )
+    socket.on('data', (chunk) => {
+      client.lastSeen = deps.now()
+      if (!client.closed) decoder.push(chunk)
+    })
+    socket.on('error', () => drop(client))
+    socket.on('close', () => drop(client))
+  }
+
+  async function prepare(): Promise<void> {
+    const path = deps.socketPath
+    if (Buffer.byteLength(path) > MAX_SOCKET_PATH_BYTES) throw new Error('The path of the socket is too long.')
+    const dir = dirname(path)
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    chmodSync(dir, 0o700)
+    if (modeOf(dir) !== 0o700) throw new Error('The socket could not be made private.')
+    let exists = true
+    try {
+      lstatSync(path)
+    } catch {
+      exists = false
+    }
+    if (exists) {
+      if (await isServed(path)) throw new Error('Another copy already serves on this folder.')
+      rmSync(path, { force: true })
+    }
+  }
+
+  return {
+    async start() {
+      if (server) return
+      stopping = false
+      await prepare()
+      const next = net.createServer(accept)
+      await new Promise<void>((resolve, reject) => {
+        next.once('error', reject)
+        next.listen(deps.socketPath, () => {
+          next.off('error', reject)
+          resolve()
+        })
+      })
+      try {
+        chmodSync(deps.socketPath, 0o600)
+        if (modeOf(deps.socketPath) !== 0o600 || modeOf(dirname(deps.socketPath)) !== 0o700) throw new Error('The socket could not be made private.')
+      } catch (error) {
+        await new Promise<void>((resolve) => next.close(() => resolve()))
+        rmSync(deps.socketPath, { force: true })
+        throw error instanceof Error && error.message === 'The socket could not be made private.' ? error : new Error('The socket could not be made private.')
+      }
+      next.on('error', () => undefined)
+      server = next
+      timer = setInterval(() => {
+        const now = deps.now()
+        for (const client of [...all]) if (now - client.lastSeen >= SILENCE_MS) drop(client)
+      }, deps.checkEveryMs ?? 1000)
+      timer.unref()
+    },
+
+    send(event, payload) {
+      if (deps.eventClassOf(event) !== 'forwarded') return
+      const targets = [...all].filter((c) => c.attached)
+      if (targets.length === 0) return
+      let line: string
+      try {
+        line = encodeFrame({ t: 'event', event, payload })
+      } catch {
+        return // a payload JSON cannot hold is dropped, never thrown into the emitter
+      }
+      for (const client of targets) write(client, line)
+    },
+
+    async stop() {
+      const closing = server
+      if (!closing) return
+      server = null
+      stopping = true
+      if (timer) clearInterval(timer)
+      timer = null
+      const done = new Promise<void>((resolve) => closing.close(() => resolve()))
+      for (const client of [...all]) {
+        if (client.closed) continue
+        client.attached = false
+        client.socket.end(encodeFrame({ t: 'bye', reason: 'host quit' }))
+        setTimeout(() => drop(client), 300).unref()
+      }
+      await Promise.race([done, new Promise<void>((r) => setTimeout(r, 1500).unref())])
+      for (const client of [...all]) drop(client)
+      rmSync(deps.socketPath, { force: true })
+    },
+
+    clients: attachedCount
+  }
+}

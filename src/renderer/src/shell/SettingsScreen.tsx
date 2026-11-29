@@ -3,6 +3,7 @@ import type { AppSettings } from '../../../shared/contracts'
 import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { isWindowsRenderer } from '../lib/platformKeys'
+import { RemoteAccessCard } from '../remote/RemoteAccessCard'
 import { ThemeCard } from '../theme/ThemeCard'
 import { UpdatesCard } from '../updates/UpdatesCard'
 import { AccountsCard, ProfilesCard } from './SettingsAccountsCards'
@@ -134,6 +135,7 @@ export function SettingsScreen(): React.JSX.Element {
       </section>
       <UsageMeterCard />
       <KeepAwakeCard />
+      <RemoteAccessCard />
       <UpdatesCard />
       <section className="card" aria-label="Chat fixture">
         <div className="card-head">

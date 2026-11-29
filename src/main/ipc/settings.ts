@@ -1,6 +1,7 @@
 import { appSettings, setAppSettings } from '../appSettings/instance'
 import { parseSettingsChanges } from '../appSettings/validate'
 import { setKeepAwakeEnabled } from '../keepAwake/instance'
+import { setRemoteHostEnabled } from '../remote/hostInstance'
 import { setUpdateAuto } from '../updates/instance'
 import { getUsageMeter } from '../usage/instance'
 import { BrowserWindow, nativeImage, nativeTheme } from 'electron'
@@ -33,6 +34,7 @@ export function registerSettings(): void {
       getUsageMeter().setEnabled(next.usageMeter)
       setKeepAwakeEnabled(next.keepAwake)
       if (next.autoUpdate !== before.autoUpdate) setUpdateAuto(next.autoUpdate)
+      if (next.remoteHost !== before.remoteHost) setRemoteHostEnabled(next.remoteHost)
       applyWindowBackgrounds()
       emitEvent(() => BrowserWindow.getAllWindows(), 'settings:changed', next)
       return next

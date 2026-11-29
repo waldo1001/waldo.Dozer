@@ -1,7 +1,7 @@
 import type { ClaunesApi } from './contracts'
 
 /** Groups of ClaunesApi that travel over IPC as "<group>:<method>". `on` is handled separately. */
-export const API_GROUPS = ['diagnostics', 'accounts', 'profiles', 'sessions', 'archive', 'settings', 'usage', 'updates', 'terminal', 'extensions', 'files', 'panel', 'git', 'schedules', 'brain', 'browser'] as const satisfies readonly (keyof ClaunesApi)[]
+export const API_GROUPS = ['diagnostics', 'accounts', 'profiles', 'sessions', 'archive', 'settings', 'usage', 'updates', 'terminal', 'extensions', 'files', 'panel', 'git', 'schedules', 'brain', 'browser', 'remote'] as const satisfies readonly (keyof ClaunesApi)[]
 export type ApiGroup = (typeof API_GROUPS)[number]
 
 export const EVENT_CHANNEL_PREFIX = 'event:'

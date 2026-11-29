@@ -37,6 +37,10 @@ export const paths = {
   accountMcpFile: (accountId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'accounts', accountId, 'mcp-servers.json'),
   /** Decision 63: the folder of one profile's injected setup (built by slice 14b). */
   profileDir: (profileId: string, env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'profiles', profileId),
+  /** Slice 122 (B2.3): the folder of the host socket, 0700. Never under `run/`, which is swept at start and quit. */
+  remoteDir: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'remote'),
+  /** Slice 122 (B2.3): the unix socket a host serves on, 0600. Never a TCP port. */
+  remoteSocket: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'remote', 'host.sock'),
   archive: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'archive'),
   retros: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'retros'),
   logs: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'logs'),

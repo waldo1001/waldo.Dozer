@@ -657,6 +657,8 @@ export interface AppSettings {
   customTheme: string | null
   /** Slice 97 (P20): Agent Brain in 3D. Default false. */
   brain3d: boolean
+  /** Slice 122 (B2.1, decision 1422): this Mac lets other Macs attach through ssh. Off by default; macOS only. */
+  remoteHost: boolean
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
@@ -965,6 +967,11 @@ export interface ClaunesApi {
     /** Slice 112c (B8.4): the page back to the panel; its window closes. */
     bringBack(sessionId: SessionId): Promise<void>
   }
+  /** Slice 122: remote hosts. */
+  remote: {
+    /** B2.10: whether this Mac serves other Macs, and who is attached. */
+    serving(): Promise<import('./remote').RemoteServing>
+  }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
 
@@ -1010,6 +1017,8 @@ export interface ClaunesEvents {
   'browser:state': { sessionId: SessionId; state: BrowserState }
   /** Slice 112 (B5.5): a browser tool ran or a download waits; `reveal` asks the panel to open on the Browser tab. */
   'browser:activity': { sessionId: SessionId; reveal: boolean }
+  /** Slice 122 (B2.10): this Mac's host socket started, stopped, failed or gained or lost a client. */
+  'remote:serving': import('./remote').RemoteServing
 }
 
 /** Slice 112 (B6): a download that waits for the user's answer. */

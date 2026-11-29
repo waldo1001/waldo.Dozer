@@ -34,6 +34,7 @@ import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
+import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
@@ -129,6 +130,7 @@ function main(): void {
   quit.steps.on('will-quit', () => {
     stopKeepAwake()
     stopSchedules()
+    void stopRemoteHost() // slice 122 (B2.9): bye to every client and the socket file goes, before the database closes
     browserPages().closeAll() // slice 112 (B2.7): the pages and the parking window go before the database closes
     closeDb()
     sweepRunFiles('quit')
@@ -207,6 +209,8 @@ function main(): void {
     startOverview({ openWindow: createWindow })
     // Slice 88b (B8.1): the scheduler ticks from here on; nothing starts in its first 2 minutes (P31).
     startSchedules()
+    // Slice 122 (B2.2): serves other Macs when Remote access is on (a test copy only with CLAUNES_REMOTE_HOST=1).
+    startRemoteHost()
     // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
     // (which also writes the init files, B4.1), so a summary before that has nothing to end.
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
