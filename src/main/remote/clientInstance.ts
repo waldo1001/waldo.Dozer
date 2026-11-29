@@ -10,6 +10,7 @@ import { log } from '../platform/log'
 import { mainWindow } from '../platform/mainWindow'
 import { paths } from '../platform/paths'
 import { loginShellPathNow } from '../profiles/loginShell'
+import { browserPages } from '../browser/instance'
 import { createRemoteClient, type RemoteClient, type SshChild } from './client'
 import { addHost, loadHosts, removeHost, setAttached } from './hosts'
 import { remoteSupported } from './hostInstance'
@@ -76,17 +77,49 @@ export function windowShowsHost(): boolean {
   return client?.status().showsHost ?? false
 }
 
-/** B3.7: every window except the main window closes, then the main window reloads. The built-in browser's parking window (not focusable) stays. */
-function switchWindows(): void {
-  const main = mainWindow()
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window === main || window.isDestroyed() || !window.isFocusable()) continue
+export interface SwitchDeps {
+  /** Every open window and the main one. */
+  windows(): Array<{ isMain: boolean; destroyed: boolean; focusable: boolean; close(): void }>
+  /** The browser pages shown in the main window go to the parking window (they stay alive). */
+  parkPages(): void
+  reloadMain(): void
+}
+
+/**
+ * B3.7: the browser pages of the main window are parked first (a reload does not remove an attached view, and while the window shows a host
+ * every `browser:*` call is refused, so the new page could not park them), then every window except the main window closes, then the main
+ * window reloads. The built-in browser's parking window (not focusable) stays.
+ */
+export function switchWindowsWith(deps: SwitchDeps): void {
+  try {
+    deps.parkPages()
+  } catch (error) {
+    log('warn', 'remote', 'parking the browser pages failed', { error: error instanceof Error ? error.message : String(error) })
+  }
+  for (const window of deps.windows()) {
+    if (window.isMain || window.destroyed || !window.focusable) continue
     window.close()
   }
-  if (main) {
-    main.setTitle(currentWindowTitle())
-    main.webContents.reload()
-  }
+  deps.reloadMain()
+}
+
+function switchWindows(): void {
+  const main = mainWindow()
+  switchWindowsWith({
+    windows: () =>
+      BrowserWindow.getAllWindows().map((window) => ({
+        isMain: window === main,
+        destroyed: window.isDestroyed(),
+        focusable: !window.isDestroyed() && window.isFocusable(),
+        close: () => window.close()
+      })),
+    parkPages: () => browserPages().parkPanelPages(),
+    reloadMain: () => {
+      if (!main) return
+      main.setTitle(currentWindowTitle())
+      main.webContents.reload()
+    }
+  })
 }
 
 /** B3: the client of this window. Mac only; called once from `main()` before `createWindow()`. */

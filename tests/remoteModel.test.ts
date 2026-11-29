@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { switchConfirmText, switchMenu, switchRowText, switchVisible } from '../src/renderer/src/remote/remoteModel'
+import { switchConfirmText, switchMenu, switchNeedsConfirm, switchPickIsNoop, switchRowText, switchVisible } from '../src/renderer/src/remote/remoteModel'
 import type { RemoteHostEntry, RemoteStatus } from '../src/shared/remote'
 
 const hosts: RemoteHostEntry[] = [
@@ -47,5 +47,23 @@ describe('host switch model (122d, B3.10)', () => {
     expect(switchVisible(hosts, status())).toBe(true)
     expect(switchVisible([], status({ state: 'failed', error: 'x' }))).toBe(true)
     expect(switchVisible(hosts, status({ supported: false }))).toBe(false)
+  })
+
+  it('choosing the checked item does nothing only when attached or detached; in connecting and failed This Mac detaches', () => {
+    const thisMac = { id: null, label: 'This Mac', checked: true }
+    expect(switchPickIsNoop(status(), thisMac)).toBe(true)
+    expect(switchPickIsNoop(status({ state: 'attached', showsHost: true, hostId: 'a', name: 'Mini' }), { id: 'a', label: 'Mini', checked: true })).toBe(true)
+    expect(switchPickIsNoop(status({ state: 'connecting', hostId: 'a', name: 'Mini' }), thisMac)).toBe(false)
+    expect(switchPickIsNoop(status({ state: 'failed', error: 'Could not reach Mini.' }), thisMac)).toBe(false)
+    expect(switchPickIsNoop(status(), { id: 'a', label: 'Mini', checked: false })).toBe(false)
+  })
+
+  it('the draft question is asked only when the switch reloads the window', () => {
+    const attached = status({ state: 'attached', showsHost: true, hostId: 'a', name: 'Mini' })
+    expect(switchNeedsConfirm(status(), 'a', true)).toBe(true)
+    expect(switchNeedsConfirm(attached, null, true)).toBe(true)
+    expect(switchNeedsConfirm(status({ state: 'connecting', hostId: 'a', name: 'Mini' }), null, true)).toBe(false)
+    expect(switchNeedsConfirm(status({ state: 'failed', error: 'x' }), null, true)).toBe(false)
+    expect(switchNeedsConfirm(attached, null, false)).toBe(false)
   })
 })

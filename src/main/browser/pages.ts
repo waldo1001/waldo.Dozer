@@ -423,6 +423,15 @@ export class BrowserPages {
   }
 
   /**
+   * Slice 122d (FIX 1, waldo): every page shown in the main window goes to the parking window, the way a hidden panel parks it (`setBounds(id, 'panel', null)`).
+   * The main window is about to reload (a switch to or from a remote host): its page would not send a new rect, and a view left attached would stay painted
+   * over the other side's UI. No page is closed; a page in a window of its own is left to that window (the switch closes it, which brings the page back).
+   */
+  parkPanelPages(): void {
+    for (const [sessionId, page] of [...this.pages]) if (page.placement === 'panel') this.setBounds(sessionId, 'panel', null)
+  }
+
+  /**
    * B8.1: the page of the session in a window of its own (made first when there is none). The window is opened before the placement changes, so a window
    * that cannot open leaves the page where it was; the view goes to the parking window until the window's surface places it.
    */

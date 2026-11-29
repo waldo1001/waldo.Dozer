@@ -34,6 +34,13 @@ describe('host switch view (122d, B3.10)', () => {
     expect(hosts).toBeGreaterThan(access)
   })
 
+  it('HostSwitch routes a pick through switchPickIsNoop and switchNeedsConfirm; the card does not disable Remove', () => {
+    const view = src('remote/HostSwitch.tsx')
+    expect(view).toContain('switchPickIsNoop(')
+    expect(view).toContain('switchNeedsConfirm(')
+    expect(src('remote/RemoteHostsCard.tsx')).not.toContain('disabled')
+  })
+
   it('DraftStore.hasText is true for text beyond whitespace and false after take', () => {
     const store = createDraftStore()
     expect(store.hasText()).toBe(false)

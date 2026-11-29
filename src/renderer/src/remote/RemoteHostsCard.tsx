@@ -6,7 +6,7 @@ import './remote.css'
 
 /** Slice 122d (B3.2): the Macs this Mac can attach to. Only on a Mac. Adding and removing go through main, which validates. */
 export function RemoteHostsCard(): React.JSX.Element | null {
-  const { hosts, status, addHost, removeHost } = useRemote()
+  const { hosts, addHost, removeHost } = useRemote()
   const [serving, setServing] = useState<RemoteServing | null>(null)
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -53,9 +53,7 @@ export function RemoteHostsCard(): React.JSX.Element | null {
           <li key={host.id} className="remote-host-row">
             <span className="remote-host-name">{host.name}</span>
             <code className="muted small">{host.target}</code>
-            <button onClick={() => remove(host.id)} disabled={status.state === 'connecting' && status.hostId === host.id}>
-              Remove
-            </button>
+            <button onClick={() => remove(host.id)}>Remove</button>
           </li>
         ))}
       </ul>

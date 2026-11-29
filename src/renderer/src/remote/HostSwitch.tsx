@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { draftStore } from '../chat/drafts'
 import { useShell } from '../shell/ShellProvider'
-import { switchConfirmText, switchErrorLine, switchMenu, switchRowText, switchVisible } from './remoteModel'
+import { switchConfirmText, switchErrorLine, switchMenu, switchNeedsConfirm, switchPickIsNoop, switchRowText, switchVisible } from './remoteModel'
 import { errorText, useRemote } from './useRemote'
 import './remote.css'
 
@@ -36,11 +36,11 @@ export function HostSwitch(): React.JSX.Element | null {
     choose(id).catch((e: unknown) => setError(errorText(e)))
   }
   const pick = (item: { id: string | null; label: string; checked: boolean }): void => {
-    if (item.checked) {
+    if (switchPickIsNoop(status, item)) {
       setOpen(false)
       return
     }
-    if (draftStore.hasText()) setConfirm({ id: item.id, label: item.label })
+    if (switchNeedsConfirm(status, item.id, draftStore.hasText())) setConfirm({ id: item.id, label: item.label })
     else go(item.id)
   }
   const second = switchErrorLine(status) ?? error

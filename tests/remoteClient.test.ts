@@ -213,6 +213,17 @@ describe('remote client, attach (122d, B3.5)', () => {
     expect(status.detail).toBe('x'.repeat(300))
   })
 
+  it('exit 255 is ssh itself failing: a warning about a missing file in stderr does not read as a host that does not accept', async () => {
+    const s = setup()
+    const done = s.client.attach(MINI)
+    await flush()
+    await s.children[0]!.stderr('Warning: Identity file /x/id not accessible: No such file or directory.\nssh: connect to host mini port 22: Connection refused\n')
+    s.children[0]!.exit(255)
+    const status = await done
+    expect(status.error).toBe('Could not reach Mini.')
+    expect(status.detail).toBe('ssh: connect to host mini port 22: Connection refused')
+  })
+
   it('a second attach while connecting rejects Already connecting.', async () => {
     const s = setup()
     const first = s.client.attach(MINI)
@@ -294,12 +305,13 @@ describe('remote client, calls and events (122d, B3.8)', () => {
     await expect(s.client.invoke('sessions:start', [cyclic])).rejects.toThrow()
   })
 
-  it('events of class forwarded reach onEvent; a local event from the host is ignored', async () => {
+  it('events of class forwarded reach onEvent; local and unknown events from the host are ignored', async () => {
     const s = setup()
     const c = await attached(s)
     await c.reply({ t: 'event', event: 'session:summary', payload: { id: 's1' } })
     await c.reply({ t: 'event', event: 'app:quit-requested', payload: {} })
     await c.reply({ t: 'event', event: 'settings:changed', payload: {} })
+    await c.reply({ t: 'event', event: 'made:up', payload: {} })
     expect(s.events).toEqual([['session:summary', { id: 's1' }]])
   })
 

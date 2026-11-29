@@ -37,3 +37,16 @@ export function switchConfirmText(name: string | null): string {
 export function switchVisible(hosts: RemoteHostEntry[], status: RemoteStatus): boolean {
   return status.supported && (hosts.length > 0 || status.state !== 'detached')
 }
+
+/**
+ * B3.10: choosing the item that is already shown does nothing only when the state is settled (`attached`, `detached`). While
+ * `connecting` or `failed` This Mac is the checked item, and choosing it is how the user ends the attempt or clears the error.
+ */
+export function switchPickIsNoop(status: RemoteStatus, item: { id: string | null; label: string; checked: boolean }): boolean {
+  return item.checked && (status.state === 'attached' || status.state === 'detached')
+}
+
+/** P17: the draft question belongs to a switch that reloads the window: onto a host, or away from the host the window shows. */
+export function switchNeedsConfirm(status: RemoteStatus, targetId: string | null, hasDraftText: boolean): boolean {
+  return hasDraftText && (targetId !== null || status.showsHost)
+}

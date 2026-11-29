@@ -1,5 +1,5 @@
 import { MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteState, type RemoteStatus } from '../../shared/remote'
-import { eventClassOf } from '../../shared/remoteClasses'
+import { EVENT_LISTS } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame } from './frames'
 
 /** What the client needs of the `ssh` child (`ChildProcess` fits). Tests pass pass-through streams. */
@@ -252,8 +252,9 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
         return
       }
       case 'event':
-        // The host sends only events of class `forwarded`; a host that sends this Mac's own kind (a quit request, settings) is ignored.
-        if (eventClassOf(frame.event) === 'forwarded') deps.onEvent(frame.event, frame.payload)
+        // Only the events of the forwarded list pass: a host that sends this Mac's own kind (a quit request, settings) or a name nobody
+        // listed is ignored.
+        if (EVENT_LISTS.forwarded.includes(frame.event)) deps.onEvent(frame.event, frame.payload)
         return
       case 'ping':
         return
@@ -273,9 +274,10 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
       return
     }
     const text = c.stderr
-    // macOS `nc -U` says nothing for a socket that is missing or refuses (observed, SDK-FACTS) and exits 1; ssh passes the remote exit
-    // status on and uses 255 for its own failures. So exit 1 counts like the two texts of B3.5.
-    if (how === 'exit' && (text.includes('No such file or directory') || text.includes('Connection refused') || arg === 1)) {
+    // 255 is ssh itself failing (a host that does not answer, a warning about a key file): always `Could not reach`, whatever stderr
+    // says. macOS `nc -U` says nothing for a socket that is missing or refuses (observed, SDK-FACTS) and exits 1, which ssh passes on;
+    // so exit 1 counts like the two texts of B3.5.
+    if (how === 'exit' && arg !== 255 && (text.includes('No such file or directory') || text.includes('Connection refused') || arg === 1)) {
       failAttach(c, `${c.host.name} does not accept other Macs. Turn on Remote access in its Settings.`)
       return
     }
