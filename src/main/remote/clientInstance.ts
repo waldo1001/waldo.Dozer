@@ -1,0 +1,158 @@
+import { spawn } from 'node:child_process'
+import { hostname } from 'node:os'
+import { app, BrowserWindow } from 'electron'
+import { isTestCopy, windowTitle } from '../../shared/testCopy'
+import type { RemoteHostEntry, RemoteStatus } from '../../shared/remote'
+import { classOf, eventClassOf } from '../../shared/remoteClasses'
+import { emitEvent, sendToWindows, setWindowGate } from '../ipc/registry'
+import { apiRouter, type ApiHandler, type Forwarder } from '../ipc/router'
+import { log } from '../platform/log'
+import { mainWindow } from '../platform/mainWindow'
+import { paths } from '../platform/paths'
+import { loginShellPathNow } from '../profiles/loginShell'
+import { createRemoteClient, type RemoteClient, type SshChild } from './client'
+import { addHost, loadHosts, removeHost, setAttached } from './hosts'
+import { remoteSupported } from './hostInstance'
+import { asSshChild, sshArgs, sshBinary, sshEnv } from './ssh'
+
+/**
+ * B3.8: the forwarder of the router. While the window shows this Mac it leaves every call to the local handler; while it shows a
+ * host, by class: `local` stays here, `off` and an unserved `variant` reject, `forwarded` goes to the host. A synchronous throw
+ * (a channel with no class, a broken client) becomes a rejection: the router must never throw into a window's call.
+ */
+export function forwarderFor(client: RemoteClient, variants: Record<string, ApiHandler> = {}): Forwarder {
+  return (channel, args) => {
+    try {
+      const status = client.status()
+      if (!status.showsHost) return undefined
+      const host = status.name ?? 'the host'
+      switch (classOf(channel)) {
+        case 'local':
+          return undefined
+        case 'off':
+          return Promise.reject(new Error(`Not available on ${host}.`))
+        case 'variant': {
+          const variant = variants[channel]
+          if (variant === undefined) return Promise.reject(new Error(`Not available on ${host}.`))
+          return Promise.resolve().then(() => variant(...args))
+        }
+        case 'forwarded':
+          return status.state === 'attached' ? client.invoke(channel, args) : Promise.reject(new Error(`Not connected to ${host}.`))
+      }
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+}
+
+let client: RemoteClient | null = null
+const testCopy = isTestCopy(process.env)
+
+const thisMacName = (): string => hostname().replace(/\.local$/i, '')
+
+const unsupported = (): RemoteStatus => ({ supported: false, state: 'detached', showsHost: false, hostId: null, name: null, error: null, detail: null, localWaiting: 0 })
+
+/** The ssh child of B3.3. A test copy runs `CLAUNES_REMOTE_SSH` and nothing else; the real `ssh` reads its own keys, Claunes never does. */
+function spawnSsh(host: RemoteHostEntry): SshChild {
+  const binary = sshBinary(process.env, testCopy)
+  if (binary === null) throw new Error('A test copy attaches only through a fake ssh.')
+  const args = sshArgs(host.target)
+  const env = sshEnv(process.env, loginShellPathNow())
+  // The fake ssh of a test copy finds its socket through this one variable; the real ssh gets nothing of the kind.
+  const fakeSocket = process.env['CLAUNES_FAKE_SSH_SOCKET']
+  if (testCopy && fakeSocket !== undefined) env['CLAUNES_FAKE_SSH_SOCKET'] = fakeSocket
+  return asSshChild(spawn(binary, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }))
+}
+
+/** B3.7: the title while the window shows a host: `Claunes Agents: <name>` (a test copy: its test title, then `: <name>`). */
+export function currentWindowTitle(): string {
+  const status = client?.status()
+  const base = windowTitle(testCopy)
+  return status?.showsHost && status.name !== null ? `${base}: ${status.name}` : base
+}
+
+/** True while the window shows a host: its own title must then not be replaced by the page's. */
+export function windowShowsHost(): boolean {
+  return client?.status().showsHost ?? false
+}
+
+/** B3.7: every window except the main window closes, then the main window reloads. The built-in browser's parking window (not focusable) stays. */
+function switchWindows(): void {
+  const main = mainWindow()
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window === main || window.isDestroyed() || !window.isFocusable()) continue
+    window.close()
+  }
+  if (main) {
+    main.setTitle(currentWindowTitle())
+    main.webContents.reload()
+  }
+}
+
+/** B3: the client of this window. Mac only; called once from `main()` before `createWindow()`. */
+export function startRemoteClient(): void {
+  if (client !== null || !remoteSupported()) return
+  const next = createRemoteClient({
+    spawn: spawnSsh,
+    appVersion: app.getVersion(),
+    name: thisMacName(),
+    testCopy,
+    onEvent: (event, payload) => sendToWindows(event, payload),
+    onStatus: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'remote:status', status),
+    onSwitch: switchWindows,
+    saveAttached: (id) => {
+      try {
+        setAttached(paths.remoteHostsFile(), id)
+      } catch (error) {
+        log('warn', 'remote', 'the hosts file could not be written', { error: error instanceof Error ? error.message : String(error) })
+      }
+    },
+    localWaiting: () => 0,
+    setTimer: (fn, ms) => {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    },
+    now: () => Date.now()
+  })
+  client = next
+  apiRouter.setForwarder(forwarderFor(next))
+  // B3.8: while the window shows a host, this Mac's own session events do not reach it; the host's arrive through sendToWindows.
+  setWindowGate((event) => !next.status().showsHost || eventClassOf(event) === 'local')
+}
+
+/** B3.11: the child ends; `attachedId` stays. */
+export function stopRemoteClient(): Promise<void> {
+  return client ? client.stop() : Promise.resolve()
+}
+
+export function remoteStatus(): RemoteStatus {
+  return client ? { ...client.status(), supported: true } : unsupported()
+}
+
+export function remoteHosts(): RemoteHostEntry[] {
+  return remoteSupported() ? loadHosts(paths.remoteHostsFile()).hosts : []
+}
+
+export function addRemoteHost(name: string, target: string): RemoteHostEntry[] {
+  if (!remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  return addHost(paths.remoteHostsFile(), name, target)
+}
+
+/** Removing the host the window shows (or is connecting to) detaches first (B3.2). */
+export async function removeRemoteHost(id: string): Promise<RemoteHostEntry[]> {
+  if (!remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  const status = client?.status()
+  if (client && status && status.hostId === id && status.state !== 'detached' && status.state !== 'failed') await client.detach()
+  return removeHost(paths.remoteHostsFile(), id)
+}
+
+export async function attachRemoteHost(id: string): Promise<RemoteStatus> {
+  if (!client || !remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  const host = loadHosts(paths.remoteHostsFile()).hosts.find((h) => h.id === id)
+  if (host === undefined) throw new Error('Unknown host.')
+  return { ...(await client.attach(host)), supported: true }
+}
+
+export async function detachRemoteHost(): Promise<RemoteStatus> {
+  return client ? { ...(await client.detach()), supported: true } : unsupported()
+}

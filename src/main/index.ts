@@ -35,12 +35,13 @@ import { paths } from './platform/paths'
 import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
+import { currentWindowTitle, startRemoteClient, stopRemoteClient, windowShowsHost } from './remote/clientInstance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
 import type { Account } from '../shared/contracts'
-import { isTestCopy, windowTitle } from '../shared/testCopy'
+import { isTestCopy } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
 import { defaultPrivateHomeDeps, ensurePrivateFolders } from './platform/privateHome'
 
@@ -67,7 +68,8 @@ function createWindow(): BrowserWindow {
     height: 780,
     minWidth: 900,
     minHeight: 560,
-    title: windowTitle(testCopy),
+    // Slice 122 (B3.7): while the window shows a remote host the title says which.
+    title: currentWindowTitle(),
     // Slice 37 B9: the first frame already has the theme's colour.
     backgroundColor: windowBackground(settings.theme, nativeTheme.shouldUseDarkColors),
     titleBarStyle: 'hiddenInset',
@@ -81,7 +83,9 @@ function createWindow(): BrowserWindow {
     }
   })
   // The page's own <title> would replace the window title once loaded.
-  if (testCopy) window.on('page-title-updated', (event) => event.preventDefault())
+  window.on('page-title-updated', (event) => {
+    if (testCopy || windowShowsHost()) event.preventDefault()
+  })
   // Slice 57b: links never navigate or open app windows (guards shared with the Changes windows); this is "the" main window.
   guardWebContents(window)
   setMainWindow(window)
@@ -131,6 +135,7 @@ function main(): void {
     stopKeepAwake()
     stopSchedules()
     void stopRemoteHost() // slice 122 (B2.9): bye to every client and the socket file goes, before the database closes
+    void stopRemoteClient() // slice 122 (B3.11): the ssh child ends (SIGTERM, SIGKILL after 3 s); the stored host stays
     browserPages().closeAll() // slice 112 (B2.7): the pages and the parking window go before the database closes
     closeDb()
     sweepRunFiles('quit')
@@ -211,6 +216,8 @@ function main(): void {
     startSchedules()
     // Slice 122 (B2.2): serves other Macs when Remote access is on (a test copy only with CLAUNES_REMOTE_HOST=1).
     startRemoteHost()
+    // Slice 122 (B3): the client side, before the first window: the forwarder and the gate are set before any call arrives.
+    startRemoteClient()
     // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
     // (which also writes the init files, B4.1), so a summary before that has nothing to end.
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))

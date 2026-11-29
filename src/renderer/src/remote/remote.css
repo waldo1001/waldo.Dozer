@@ -1,0 +1,113 @@
+/* Slice 122d: the host switch at the top of the sidebar and the Remote hosts card. */
+.host-switch {
+  position: relative;
+  flex: none;
+  padding: 4px 8px;
+}
+.host-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.host-switch-row:hover {
+  background: var(--hover);
+}
+.host-switch-row.on-host {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.host-switch-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-switch-error {
+  margin: 4px 2px 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.host-switch-menu {
+  position: absolute;
+  z-index: 20;
+  left: 8px;
+  right: 8px;
+  top: calc(100% - 2px);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.host-switch-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.host-switch-item:hover {
+  background: var(--hover);
+}
+.host-switch-check {
+  display: inline-block;
+  width: 14px;
+}
+.host-switch-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+.host-switch-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+  font-size: 13px;
+}
+.remote-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-host-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.remote-host-name {
+  font-weight: 600;
+}
+.remote-host-row button {
+  margin-left: auto;
+}
+.remote-host-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.remote-host-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}

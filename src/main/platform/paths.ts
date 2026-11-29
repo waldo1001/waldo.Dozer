@@ -41,6 +41,8 @@ export const paths = {
   remoteDir: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'remote'),
   /** Slice 122 (B2.3): the unix socket a host serves on, 0600. Never a TCP port. */
   remoteSocket: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'remote', 'host.sock'),
+  /** Slice 122d (B3.1): the hosts this Mac can attach to (0600, written atomically). */
+  remoteHostsFile: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'remote-hosts.json'),
   archive: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'archive'),
   retros: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'retros'),
   logs: (env?: NodeJS.ProcessEnv) => join(claunesHome(env), 'logs'),

@@ -38,6 +38,8 @@ export interface DraftStore {
   restoreFailed(key: string, sent: Draft, reason: string): void
   /** Entries in the map (tests). */
   size(): number
+  /** Slice 122d (P17): any entry whose text, trimmed, is not empty. The host switch asks before it reloads the window. */
+  hasText(): boolean
 }
 
 function isEmpty(draft: Draft): boolean {
@@ -117,7 +119,8 @@ export function createDraftStore(): DraftStore {
       }
       write(key, { text, attachments, selection, sendError: [`Not sent: ${reason}`, ...problems].join(' ') })
     },
-    size: () => entries.size
+    size: () => entries.size,
+    hasText: () => [...entries.values()].some((draft) => draft.text.trim() !== '')
   }
 }
 

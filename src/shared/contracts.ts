@@ -971,6 +971,16 @@ export interface ClaunesApi {
   remote: {
     /** B2.10: whether this Mac serves other Macs, and who is attached. */
     serving(): Promise<import('./remote').RemoteServing>
+    /** 122d, B3.4: the client side: what this window shows. */
+    status(): Promise<import('./remote').RemoteStatus>
+    /** 122d, B3.1: the hosts of the Remote hosts card. */
+    hosts(): Promise<import('./remote').RemoteHostEntry[]>
+    addHost(name: string, target: string): Promise<import('./remote').RemoteHostEntry[]>
+    removeHost(id: string): Promise<import('./remote').RemoteHostEntry[]>
+    /** 122d, B3.5: attach this window to a host; resolves with the outcome (`attached` or `failed`). */
+    attach(id: string): Promise<import('./remote').RemoteStatus>
+    /** 122d, B3.6: back to this Mac. */
+    detach(): Promise<import('./remote').RemoteStatus>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -1019,6 +1029,8 @@ export interface ClaunesEvents {
   'browser:activity': { sessionId: SessionId; reveal: boolean }
   /** Slice 122 (B2.10): this Mac's host socket started, stopped, failed or gained or lost a client. */
   'remote:serving': import('./remote').RemoteServing
+  /** Slice 122d (B3.4): the client's state changed. Always this Mac's own event. */
+  'remote:status': import('./remote').RemoteStatus
 }
 
 /** Slice 112 (B6): a download that waits for the user's answer. */

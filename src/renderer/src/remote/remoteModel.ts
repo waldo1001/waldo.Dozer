@@ -1,0 +1,39 @@
+import type { RemoteHostEntry, RemoteStatus } from '../../../shared/remote'
+
+/** B3.10: the row at the top of the sidebar. `failed` reads `This Mac`: the error goes on a second line (`switchErrorLine`). */
+export function switchRowText(status: RemoteStatus): string {
+  const host = status.name ?? 'the host'
+  switch (status.state) {
+    case 'connecting':
+      return `Connecting to ${host}…`
+    case 'attached':
+      return `On ${host}`
+    case 'reconnecting':
+      return `Reconnecting to ${host}…`
+    default:
+      return 'This Mac'
+  }
+}
+
+/** B3.10: the second line of a failed switch: the error, with the detail of ssh when there is one. */
+export function switchErrorLine(status: RemoteStatus): string | null {
+  return status.state === 'failed' ? status.error : null
+}
+
+/** B3.10: `This Mac`, then one item per host; the shown one is checked (while connecting the window still shows this Mac). */
+export function switchMenu(hosts: RemoteHostEntry[], status: RemoteStatus): Array<{ id: string | null; label: string; checked: boolean }> {
+  return [
+    { id: null, label: 'This Mac', checked: !status.showsHost },
+    ...hosts.map((h) => ({ id: h.id, label: h.name, checked: status.showsHost && status.hostId === h.id }))
+  ]
+}
+
+/** B3.10 (P17): asked first when a draft holds text, because the switch reloads the window. */
+export function switchConfirmText(name: string | null): string {
+  return `Switch to ${name ?? 'this Mac'}? The text you are writing is lost.`
+}
+
+/** B3.10: shown when this Mac supports it and there is a host to switch to or something to report. */
+export function switchVisible(hosts: RemoteHostEntry[], status: RemoteStatus): boolean {
+  return status.supported && (hosts.length > 0 || status.state !== 'detached')
+}

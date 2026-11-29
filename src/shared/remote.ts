@@ -25,3 +25,25 @@ export interface RemoteServing {
   error: string | null
   target: string
 }
+
+/** B3.1: one host the user added to the `Remote hosts` card. `target` is what `ssh` gets, like `waldo@macmini`. */
+export interface RemoteHostEntry {
+  id: string
+  name: string
+  target: string
+}
+
+/** B3.4: what a window knows about the client side. */
+export type RemoteState = 'detached' | 'connecting' | 'attached' | 'reconnecting' | 'failed'
+
+/** B3.4: `showsHost` is true while the window shows the host (`attached`, `reconnecting`). `detail` is the last stderr line of ssh. */
+export interface RemoteStatus {
+  supported: boolean
+  state: RemoteState
+  showsHost: boolean
+  hostId: string | null
+  name: string | null
+  error: string | null
+  detail: string | null
+  localWaiting: number
+}

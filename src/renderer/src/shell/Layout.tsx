@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
+import { HostSwitch } from '../remote/HostSwitch'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { IfactoLogo } from '../theme/ifacto/IfactoLogo'
 import { Sidebar } from './Sidebar'
@@ -62,6 +63,7 @@ export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element 
             {TEST_COPY_BANNER}
           </div>
         ) : null}
+        <HostSwitch />
         <Sidebar top={top} tree={tree} />
       </aside>
       <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />
