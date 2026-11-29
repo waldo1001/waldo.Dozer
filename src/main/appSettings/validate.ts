@@ -46,6 +46,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'brain3d') {
       if (typeof value !== 'boolean') throw new Error('brain3d must be true or false')
       changes.brain3d = value
+    } else if (key === 'remoteHost') {
+      if (typeof value !== 'boolean') throw new Error('remoteHost must be true or false')
+      changes.remoteHost = value
     } else if (key === 'customThemes') {
       changes.customThemes = parseCustomThemes(value)
     } else if (key === 'customTheme') {

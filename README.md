@@ -672,6 +672,14 @@ Running tasks keep a session green, renderer (slice 98b): an `idle` session with
 
 Running tasks in the session list (slice 101, bug fix for 98, decisions 1172-1173): `SessionManager.list()` now carries the open session's in-memory `runningTasks` on its row (a copy, nothing is written, a session that is not open is unchanged), so the Spaces sidebar, which re-reads `sessions.spaces()` built from `list()`, shows 🟢 with `idle · N task(s) running`, and the Quit dialog lists an idle session with running tasks. To try: start a session that runs a background subagent and ends its turn; its row in the Spaces sidebar is 🟢.
 
+## Remote hosts (slice 122, decisions 1417-1441)
+
+Part 122c, host mode: Settings has a card `Remote access` (Mac only, after `Keep Mac awake`) with the switch `Let my other Macs attach to this Mac`, off by default. On, the app listens on a unix socket, `<CLAUNES_HOME>/remote/host.sock` (the folder `0700`, the socket `0600`, never a TCP port), and answers other Claunes copies that reach it through their own `ssh`. The card shows `Attach from another Mac with the target <user>@<name>` and `<n> attached` (`No Mac attached`), or `Remote access is off: <error>`. Frames are one JSON object per line; the first frame must be `hello`, and the host refuses a Mac on another app version (`versions differ`), a test copy against a real copy (`test copy`) and a fifth client (`too many clients`). An attached Mac may call only the methods of class `forwarded` (`src/shared/remoteClasses.ts`: `tests/remoteClassesComplete.test.ts` fails for a new method or event nobody classed); it can never quit or restart the host, open its dialogs or change its settings. Silent clients are closed after 45 s. Sessions, schedules and shells go on with or without a client and a window; a restart of the host still interrupts its sessions (decision 22). The client side (attach, the host switch) comes with parts 122d to 122f.
+
+Logins on a host live under the host's macOS user: log the accounts in on that Mac itself. On `waldomacmini1` the CI jobs of this repo run as the same user (decision 445), so the accounts logged in there sit beside CI (P7).
+
+Try it in a test copy: `H=$(mktemp -d); CLAUNES_HOME=$H CLAUNES_FAKE_SDK=1 CLAUNES_REMOTE_HOST=1 SMOKE_KEEP=1 scripts/smoke.sh 9341`, then `ls -ld $H/remote $H/remote/host.sock` and `node scripts/probe-remote-transport.mjs --hello $H/remote/host.sock <version> 1` (a `hello` frame; with `0` a `refused` frame, `test copy`). A test copy serves only with `CLAUNES_REMOTE_HOST=1`, whatever the setting.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.

@@ -7,7 +7,7 @@ import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -54,13 +54,14 @@ export function loadAppSettings(file: string): AppSettings {
     diffLayout: raw?.['diffLayout'] === 'split' || raw?.['diffLayout'] === 'unified' ? raw['diffLayout'] : DEFAULT_APP_SETTINGS.diffLayout,
     customThemes,
     customTheme: typeof selected === 'string' && customThemes.some((t) => t.id === selected) ? selected : null,
-    brain3d: typeof raw?.['brain3d'] === 'boolean' ? raw['brain3d'] : DEFAULT_APP_SETTINGS.brain3d
+    brain3d: typeof raw?.['brain3d'] === 'boolean' ? raw['brain3d'] : DEFAULT_APP_SETTINGS.brain3d,
+    remoteHost: typeof raw?.['remoteHost'] === 'boolean' ? raw['remoteHost'] : DEFAULT_APP_SETTINGS.remoteHost
   }
 }
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, remoteHost: settings.remoteHost }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')
