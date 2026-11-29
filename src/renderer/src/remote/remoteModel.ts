@@ -46,7 +46,7 @@ export function switchPickIsNoop(status: RemoteStatus, item: { id: string | null
   return item.checked && (status.state === 'attached' || status.state === 'detached')
 }
 
-/** P17: the draft question belongs to a switch that reloads the window: onto a host, or away from the host the window shows. */
-export function switchNeedsConfirm(status: RemoteStatus, targetId: string | null, hasDraftText: boolean): boolean {
-  return hasDraftText && (targetId !== null || status.showsHost)
+/** P17, B3.10: with draft text the menu asks first before every pick that is not a no-op (a switch can reload the window, and the window may still show the other side). */
+export function switchNeedsConfirm(status: RemoteStatus, item: { id: string | null; label: string; checked: boolean }, hasDraftText: boolean): boolean {
+  return hasDraftText && !switchPickIsNoop(status, item)
 }

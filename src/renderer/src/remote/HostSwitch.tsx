@@ -40,7 +40,7 @@ export function HostSwitch(): React.JSX.Element | null {
       setOpen(false)
       return
     }
-    if (switchNeedsConfirm(status, item.id, draftStore.hasText())) setConfirm({ id: item.id, label: item.label })
+    if (switchNeedsConfirm(status, item, draftStore.hasText())) setConfirm({ id: item.id, label: item.label })
     else go(item.id)
   }
   const second = switchErrorLine(status) ?? error

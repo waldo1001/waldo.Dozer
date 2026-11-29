@@ -58,12 +58,26 @@ describe('host switch model (122d, B3.10)', () => {
     expect(switchPickIsNoop(status(), { id: 'a', label: 'Mini', checked: false })).toBe(false)
   })
 
-  it('the draft question is asked only when the switch reloads the window', () => {
+  it('with draft text every switch pick that is not a no-op asks first, whatever the state', () => {
     const attached = status({ state: 'attached', showsHost: true, hostId: 'a', name: 'Mini' })
-    expect(switchNeedsConfirm(status(), 'a', true)).toBe(true)
-    expect(switchNeedsConfirm(attached, null, true)).toBe(true)
-    expect(switchNeedsConfirm(status({ state: 'connecting', hostId: 'a', name: 'Mini' }), null, true)).toBe(false)
-    expect(switchNeedsConfirm(status({ state: 'failed', error: 'x' }), null, true)).toBe(false)
-    expect(switchNeedsConfirm(attached, null, false)).toBe(false)
+    const thisMac = { id: null, label: 'This Mac', checked: false }
+    const mini = { id: 'a', label: 'Mini', checked: false }
+    expect(switchNeedsConfirm(status(), mini, true)).toBe(true)
+    expect(switchNeedsConfirm(attached, { ...thisMac }, true)).toBe(true)
+    expect(switchNeedsConfirm(attached, { id: 'b', label: 'Studio', checked: false }, true)).toBe(true)
+    expect(switchNeedsConfirm(attached, { ...thisMac }, false)).toBe(false)
+    // the picks that do nothing never ask
+    expect(switchNeedsConfirm(status(), { ...thisMac, checked: true }, true)).toBe(false)
+    expect(switchNeedsConfirm(attached, { ...mini, checked: true }, true)).toBe(false)
+  })
+
+  it('the window still shows host A, the user chose B (connecting, showsHost false) and typed new text: picking This Mac asks', () => {
+    const connecting = status({ state: 'connecting', showsHost: false, hostId: 'b', name: 'Studio' })
+    const thisMac = { id: null, label: 'This Mac', checked: true }
+    expect(switchPickIsNoop(connecting, thisMac)).toBe(false)
+    expect(switchNeedsConfirm(connecting, thisMac, true)).toBe(true)
+    const failed = status({ state: 'failed', error: 'Could not reach Studio.' })
+    expect(switchNeedsConfirm(failed, thisMac, true)).toBe(true)
+    expect(switchNeedsConfirm(failed, thisMac, false)).toBe(false)
   })
 })

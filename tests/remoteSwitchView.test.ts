@@ -38,7 +38,9 @@ describe('host switch view (122d, B3.10)', () => {
     const view = src('remote/HostSwitch.tsx')
     expect(view).toContain('switchPickIsNoop(')
     expect(view).toContain('switchNeedsConfirm(')
-    expect(src('remote/RemoteHostsCard.tsx')).not.toContain('disabled')
+    const remove = /<button[^\n]*>Remove<\/button>/.exec(src('remote/RemoteHostsCard.tsx'))
+    expect(remove).not.toBeNull()
+    expect(remove![0]).not.toContain('disabled')
   })
 
   it('DraftStore.hasText is true for text beyond whitespace and false after take', () => {
