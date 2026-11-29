@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { constants, promises as fs } from 'node:fs'
 import { basename } from 'node:path'
 import type { OpenDialogOptions } from 'electron'
 import type { PickedValueFiles } from '../../shared/contracts'
@@ -23,7 +23,8 @@ export async function pickByValue(deps: PickByValueDeps): Promise<PickedValueFil
     const name = basename(path)
     let handle: Awaited<ReturnType<typeof fs.open>> | undefined
     try {
-      handle = await fs.open(path, 'r')
+      // O_NONBLOCK: opening a FIFO for reading would wait for a writer for ever; the isFile() check on the handle then leaves it out.
+      handle = await fs.open(path, constants.O_RDONLY | constants.O_NONBLOCK)
       const stat = await handle.stat()
       if (!stat.isFile()) continue
       if (stat.size > MAX_VALUE_BYTES) {

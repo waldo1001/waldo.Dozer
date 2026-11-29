@@ -1,3 +1,4 @@
+import { EXPORT_SECRETS_NOTE } from '../../shared/archiveNotes'
 import type { Space } from '../../shared/contracts'
 import type { ApiHandler } from '../ipc/router'
 
@@ -7,8 +8,10 @@ import type { ApiHandler } from '../ipc/router'
  */
 export interface VariantDeps {
   host(channel: string, args: unknown[]): Promise<unknown>
-  saveDialog(defaultName: string, filter: { name: string; extensions: string[] }): Promise<string | undefined>
-  writeFile(path: string, data: Buffer | string): Promise<void>
+  /** `message` is the dialog's note (the export's secrets note, decision 53). */
+  saveDialog(defaultName: string, filter: { name: string; extensions: string[] }, message?: string): Promise<string | undefined>
+  /** `options.mode` is the mode of a file the write creates (the export is private, 0600, like the local save). */
+  writeFile(path: string, data: Buffer | string, options?: { mode: number }): Promise<void>
   openDiffWindow(path: string, name: string, branch: string | null): void
 }
 
@@ -40,9 +43,9 @@ export function createVariants(deps: VariantDeps): Record<string, ApiHandler> {
       const id = text(sessionId, 'session id')
       const markdown = await deps.host('archive:exportMarkdown', [id])
       if (typeof markdown !== 'string') throw new Error('The host sent no export.')
-      const target = await deps.saveDialog(`session-${id.slice(0, 8)}.md`, { name: 'Markdown', extensions: ['md'] })
+      const target = await deps.saveDialog(`session-${id.slice(0, 8)}.md`, { name: 'Markdown', extensions: ['md'] }, EXPORT_SECRETS_NOTE)
       if (target === undefined) return { saved: false, path: null }
-      await deps.writeFile(target, markdown)
+      await deps.writeFile(target, markdown, { mode: 0o600 })
       return { saved: true, path: target }
     },
     'git:openDiffWindow': async (path) => {

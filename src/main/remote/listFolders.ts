@@ -11,6 +11,8 @@ export interface ListFoldersDeps {
   home: string
   /** The locked places of decision 136 (`refusedRoots` of the files service). */
   refusedRoots(): string[]
+  /** `dev:ino` of a path, `null` when it does not exist (a throw refuses: the identity cannot be told). Optional: without it only names are compared. */
+  idOf?(path: string): string | null
 }
 
 /**
@@ -28,7 +30,19 @@ export async function listFolders(path: string | null, deps: ListFoldersDeps): P
     throw new Error(NOT_AVAILABLE)
   }
   const roots = deps.refusedRoots()
-  const ctx = { projectReal: '', grants: new Set<string>(), refusedRoots: roots }
+  // The way the files service does it (decision 136): the refused roots by name and, when `idOf` is given, by device and inode, so an alias is refused too.
+  const refusedIds = new Set<string>()
+  if (deps.idOf) {
+    for (const root of roots) {
+      try {
+        const id = deps.idOf(root)
+        if (id !== null) refusedIds.add(id)
+      } catch {
+        // a root that cannot be examined still matches by name
+      }
+    }
+  }
+  const ctx = { projectReal: '', grants: new Set<string>(), refusedRoots: roots, refusedIds, ...(deps.idOf ? { idOf: deps.idOf } : {}) }
   // Both spellings: the root of the list may be given by its link-free path only.
   if (isRefused(real, ctx) || isRefused(resolve(asked), ctx)) throw new Error(NOT_AVAILABLE)
   let entries

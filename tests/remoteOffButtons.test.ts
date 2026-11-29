@@ -44,4 +44,10 @@ describe('off buttons (122e, B5.4)', () => {
     expect(src('overview/NewSessionDialog.tsx')).toContain('RemoteFolderPicker')
     expect(src('chat/useAttachments.ts')).toContain('pickFilesByValue')
   })
+
+  it('the attached pick clears an earlier error once the files arrived (item 5)', () => {
+    const text = src('chat/useAttachments.ts')
+    const after = text.slice(text.indexOf('await api.sessions.pickFilesByValue()'))
+    expect(after.slice(0, after.indexOf('return')).includes('setError(null)')).toBe(true)
+  })
 })

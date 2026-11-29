@@ -156,13 +156,13 @@ export function startRemoteClient(): void {
       next,
       createVariants({
         host: (channel, args) => next.invoke(channel, args),
-        saveDialog: async (defaultName, filter) => {
-          const options = { defaultPath: defaultName, filters: [filter], properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }
+        saveDialog: async (defaultName, filter, message) => {
+          const options = { defaultPath: defaultName, filters: [filter], ...(message ? { message } : {}), properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }
           const window = BrowserWindow.getFocusedWindow()
           const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
           return result.canceled ? undefined : result.filePath
         },
-        writeFile: (path, data) => fsPromises.writeFile(path, data),
+        writeFile: (path, data, options) => fsPromises.writeFile(path, data, options),
         openDiffWindow: (path, name, branch) => openDiffWindow(path, name, branch)
       })
     )

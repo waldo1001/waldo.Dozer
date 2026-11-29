@@ -128,6 +128,16 @@ export function registerSessions(): void {
     listFolders: async (path) =>
       listFolders(path === null || path === undefined ? null : typeof path === 'string' ? path : '', {
         home: homedir(),
+        idOf: (path) => {
+          try {
+            const st = nodeFs.statSync(path, { bigint: true })
+            return `${st.dev}:${st.ino}`
+          } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code
+            if (code === 'ENOENT' || code === 'ENOTDIR') return null
+            throw error
+          }
+        },
         refusedRoots: () => refusedRoots({ accounts: () => getProfileStore().listAccounts(), home: homedir(), claunesHome: paths.home(), fs: nodeFs })
       }),
     // Slice 122e (B5.2): local to this Mac; the bytes go with the call, nothing is granted.

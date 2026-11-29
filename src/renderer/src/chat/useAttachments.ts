@@ -84,6 +84,7 @@ export function useAttachments(draftKey: string): AttachmentsApi {
       // Slice 122e (B5.2): while the window shows a host a picked path means nothing there, so the files travel as bytes through the drop route.
       if ((await api.remote.status()).showsHost) {
         const picked = await api.sessions.pickFilesByValue()
+        setError(null)
         await addFiles(picked.files.map((file) => fileFromDataUrl(file.name, file.dataUrl)))
         if (picked.tooLarge.length > 0) setProblems((now) => [...now, ...picked.tooLarge.map((name) => `${name} is larger than 5 MB.`)])
         return

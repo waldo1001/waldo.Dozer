@@ -388,16 +388,16 @@ export interface ModelList {
   note: string | null
 }
 
-/**
- * Decision 79 (add-only): what a chat attachment is. `image` and `pdf` travel as content blocks, `text` as a text block
- * with the file name, `other` (and anything over a limit) as its absolute path in the message.
- */
 /** Slice 122e (B5.1): one folder the folder picker of a host lists. */
 export interface RemoteFolder { path: string; name: string; isRepo: boolean }
 export interface RemoteFolderList { path: string; parent: string | null; folders: RemoteFolder[]; more: boolean }
 /** Slice 122e (B5.2): files picked on this Mac for a host: the bytes go with the call, never a path. `tooLarge` holds the names over 5 MiB. */
 export interface PickedValueFiles { files: Array<{ name: string; size: number; dataUrl: string }>; tooLarge: string[] }
 
+/**
+ * Decision 79 (add-only): what a chat attachment is. `image` and `pdf` travel as content blocks, `text` as a text block
+ * with the file name, `other` (and anything over a limit) as its absolute path in the message.
+ */
 export type AttachmentKind = 'image' | 'pdf' | 'text' | 'other'
 
 /** What `sessions.pickFiles()` returns for each file the user picked. The path is the grant: only picked paths can be sent. */

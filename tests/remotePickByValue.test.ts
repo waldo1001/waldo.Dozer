@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,6 +39,18 @@ describe('pickByValue (122e, B5.2)', () => {
     expect(out.files.map((f) => f.name)).toEqual(['exact.bin'])
     expect(out.tooLarge).toEqual([])
   })
+
+  it('a FIFO is left out and does not block the pick (item 2)', async () => {
+    const fifo = join(tmp, 'pipe')
+    execFileSync('/usr/bin/mkfifo', [fifo])
+    const ok = join(tmp, 'ok.txt')
+    writeFileSync(ok, 'x')
+    const pick = pickByValue({ showOpenDialog: async () => ({ canceled: false, filePaths: [fifo, ok] }) })
+    const timeout = new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 3000))
+    const out = await Promise.race([pick, timeout])
+    expect(out).not.toBe('hung')
+    expect((out as Awaited<typeof pick>).files.map((f) => f.name)).toEqual(['ok.txt'])
+  }, 10_000)
 
   it('a cancelled dialog gives two empty lists; a folder and a missing path are left out', async () => {
     expect(await pickByValue({ showOpenDialog: async () => ({ canceled: true, filePaths: [join(tmp, 'x')] }) })).toEqual({ files: [], tooLarge: [] })

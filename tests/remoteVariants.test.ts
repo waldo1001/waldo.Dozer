@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, existsSync, rmSync, statSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVariants } from '../src/main/remote/variants'
+import { EXPORT_SECRETS_NOTE } from '../src/shared/archiveNotes'
 
 let tmp: string
 beforeEach(() => {
@@ -14,9 +15,9 @@ afterEach(() => {
 })
 
 function make(host: (channel: string, args: unknown[]) => Promise<unknown>, picked: string | undefined) {
-  const saveDialog = vi.fn(async (_name: string, _filter: { name: string; extensions: string[] }) => picked)
+  const saveDialog = vi.fn(async (_name: string, _filter: { name: string; extensions: string[] }, _message?: string) => picked)
   const openDiffWindow = vi.fn()
-  const variants = createVariants({ host, saveDialog, writeFile: (path, data) => writeFile(path, data), openDiffWindow })
+  const variants = createVariants({ host, saveDialog, writeFile: (path, data, options) => writeFile(path, data, options), openDiffWindow })
   return { variants, saveDialog, openDiffWindow }
 }
 
@@ -27,9 +28,17 @@ describe('variants (122e, B5.3)', () => {
     const { variants, saveDialog } = make(host, target)
     const out = await variants['archive:saveExport']?.('12345678-aaaa-bbbb')
     expect(host).toHaveBeenCalledWith('archive:exportMarkdown', ['12345678-aaaa-bbbb'])
-    expect(saveDialog).toHaveBeenCalledWith('session-12345678.md', { name: 'Markdown', extensions: ['md'] })
+    expect(saveDialog).toHaveBeenCalledWith('session-12345678.md', { name: 'Markdown', extensions: ['md'] }, EXPORT_SECRETS_NOTE)
     expect(out).toEqual({ saved: true, path: target })
     expect(readFileSync(target, 'utf8')).toBe('# T')
+  })
+
+  it('the export is saved private (0600) and its dialog carries the secrets note (decision 53, item 1)', async () => {
+    const target = join(tmp, 'private.md')
+    const { variants, saveDialog } = make(async () => '# T', target)
+    await variants['archive:saveExport']?.('12345678-aaaa')
+    expect(statSync(target).mode & 0o777).toBe(0o600)
+    expect(saveDialog.mock.calls[0]?.[2]).toBe(EXPORT_SECRETS_NOTE)
   })
 
   it('a cancelled save dialog writes nothing', async () => {
