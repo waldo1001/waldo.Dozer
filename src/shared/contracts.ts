@@ -392,6 +392,12 @@ export interface ModelList {
  * Decision 79 (add-only): what a chat attachment is. `image` and `pdf` travel as content blocks, `text` as a text block
  * with the file name, `other` (and anything over a limit) as its absolute path in the message.
  */
+/** Slice 122e (B5.1): one folder the folder picker of a host lists. */
+export interface RemoteFolder { path: string; name: string; isRepo: boolean }
+export interface RemoteFolderList { path: string; parent: string | null; folders: RemoteFolder[]; more: boolean }
+/** Slice 122e (B5.2): files picked on this Mac for a host: the bytes go with the call, never a path. `tooLarge` holds the names over 5 MiB. */
+export interface PickedValueFiles { files: Array<{ name: string; size: number; dataUrl: string }>; tooLarge: string[] }
+
 export type AttachmentKind = 'image' | 'pdf' | 'text' | 'other'
 
 /** What `sessions.pickFiles()` returns for each file the user picked. The path is the grant: only picked paths can be sent. */
@@ -821,6 +827,10 @@ export interface ClaunesApi {
     pickFolder(): Promise<string | null>
     /** Decision 79 (add-only): native multi-file picker (dialog.showOpenDialog in main). Cancelled: an empty list. The paths it returns may be sent as attachments. */
     pickFiles(): Promise<PickedFile[]>
+    /** Slice 122e (B5.1): the sub-folders of a folder of the machine this runs on (`null`: its home). While a window shows a host this lists the host's disk. */
+    listFolders(path: string | null): Promise<RemoteFolderList>
+    /** Slice 122e (B5.2): like `pickFiles`, but every file travels as a data URL (at most 5 MiB) and no path is granted; for a window that shows a host. */
+    pickFilesByValue(): Promise<PickedValueFiles>
     /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. A space is a repo root or a folder Claunes started in (decision draft, slice 30). */
     spaces(): Promise<Space[]>
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */

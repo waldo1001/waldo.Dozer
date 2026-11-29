@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { draftStore } from '../drafts'
-import { PICTURE_GONE, boxSize, captionOf, loadPicture, pictureActions, pictureDeps, pictureCache, sizeLine, type PictureItem } from './pictureView'
+import { PICTURE_GONE, boxSize, captionOf, loadPicture, pictureActions, pictureDeps, pictureCache, pictureOffTitles, sizeLine, type PictureItem } from './pictureView'
 import './picture.css'
 
 /** Read when used, not at import: this file is rendered in tests and replays where the bridge does not exist (`window.claunes` is the same object as `api`). */
@@ -19,10 +19,12 @@ interface CardProps {
   onUse: () => void
   /** Slice 77b: an archive replay has no next message to add the picture to: no "Use in next message". */
   replay?: boolean
+  /** Slice 122e (P22): the tooltip that disables Reveal and Use while the window shows a host; null: enabled. */
+  offTitle?: string | null
 }
 
 /** Slice 75b (B4.2, B4.3): the card as plain props, so a static render can show every state. */
-export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse, replay = false }: CardProps): React.JSX.Element {
+export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse, replay = false, offTitle = null }: CardProps): React.JSX.Element {
   const caption = captionOf(item.prompt)
   const box = boxSize(item.width, item.height)
   return (
@@ -45,14 +47,14 @@ export function PictureCard({ item, state, note, onOpen, onReveal, onSave, onUse
       )}
       <div className="codex-picture-meta">{sizeLine(item.width, item.height, item.bytes)}</div>
       <div className="codex-picture-actions">
-        <button type="button" className="btn" onClick={onReveal}>
+        <button type="button" className="btn" onClick={onReveal} disabled={offTitle !== null} title={offTitle ?? undefined}>
           Reveal in Finder
         </button>
         <button type="button" className="btn" onClick={onSave}>
           Save as...
         </button>
         {!replay && (
-          <button type="button" className="btn" onClick={onUse}>
+          <button type="button" className="btn" onClick={onUse} disabled={offTitle !== null} title={offTitle ?? undefined}>
             Use in next message
           </button>
         )}
@@ -93,6 +95,22 @@ export function CodexPicture({ item, sessionId, replay = false }: { item: Pictur
   })
   const [note, setNote] = useState<string | null>(null)
   const [enlarged, setEnlarged] = useState(false)
+  // Slice 122e (P22): not `useRemote()`: that module needs the bridge at import, and this file is rendered where there is none. Read in an effect.
+  const [off, setOff] = useState<string | null>(null)
+  useEffect(() => {
+    const bridge = (window as { claunes?: Window['claunes'] }).claunes
+    if (!bridge) return
+    let alive = true
+    const show = (status: Parameters<typeof pictureOffTitles>[0]): void => {
+      if (alive) setOff(pictureOffTitles(status).reveal)
+    }
+    void bridge.remote.status().then(show, () => undefined)
+    const stop = bridge.on('remote:status', show)
+    return () => {
+      alive = false
+      stop()
+    }
+  }, [])
 
   useEffect(() => {
     if (sessionId === null) return
@@ -129,6 +147,7 @@ export function CodexPicture({ item, sessionId, replay = false }: { item: Pictur
         onSave={() => run((actions) => actions.save())}
         onUse={() => run((actions) => actions.use())}
         replay={replay}
+        offTitle={off}
       />
       {enlarged && state.kind === 'ready' && <Overlay dataUrl={state.dataUrl} alt={item.prompt ?? `A picture ${item.maker ?? 'Codex'} made`} onClose={close} />}
     </>

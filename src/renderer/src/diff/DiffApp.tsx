@@ -3,6 +3,8 @@ import type { AppSettings, DiffFile, Space, SpaceDiff } from '../../../shared/co
 import { testCopyFromSearch, windowTitle } from '../../../shared/testCopy'
 import { UiIcon } from '../icons/UiIcon'
 import { api } from '../lib/api'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { DiffBody } from './DiffBody'
 import { commitKey, DiffList, uncommittedKey } from './DiffList'
 import './diff.css'
@@ -31,6 +33,8 @@ export function DiffApp(props: { space: string }): React.JSX.Element {
   const [layout, setLayout] = useState<AppSettings['diffLayout']>('unified')
   const [selected, setSelected] = useState<string | null>(null)
   const [openError, setOpenError] = useState<string | null>(null)
+  // Slice 122e (P22): the file is on the host's disk; VS Code on this Mac cannot open it.
+  const offText = offTitle(useRemote().status)
 
   const reload = useCallback(() => {
     api.git.diff(space).then(
@@ -106,7 +110,7 @@ export function DiffApp(props: { space: string }): React.JSX.Element {
               <div className="df-file-head">
                 <span className="df-file-path">{current.file.oldPath !== undefined ? `${current.file.oldPath} → ${current.file.path}` : current.file.path}</span>
                 {current.file.status !== 'D' && (
-                  <button type="button" onClick={() => openInCode(current.file)}>
+                  <button type="button" disabled={offText !== null} title={offText ?? undefined} onClick={() => openInCode(current.file)}>
                     Open in VS Code
                   </button>
                 )}

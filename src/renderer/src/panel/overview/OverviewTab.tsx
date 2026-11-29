@@ -3,6 +3,8 @@ import type { CodexMode, CopilotMode, SessionId } from '../../../../shared/contr
 import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { projectName } from '../../overview/sessionTree'
+import { offTitle } from '../../remote/remoteModel'
+import { useRemote } from '../../remote/useRemote'
 import { CodexModelLine } from './CodexOverview'
 import { Connectors } from './Connectors'
 import { Context } from './Context'
@@ -45,6 +47,8 @@ const message = (e: unknown): string => (e instanceof Error ? e.message.replace(
 function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, accountEmail = null, accountConfigDir, chat = false, codex = false, codexModel, codexEffort, codexMode, copilot = false, copilotModel, copilotEffort, copilotMode, onSignIn }: OverviewTabProps): React.JSX.Element {
   const [branch, setBranch] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Slice 122e (P22): Show in Finder and Open in VS Code cannot work while the window shows a host.
+  const offText = offTitle(useRemote().status)
   const latest = useRef(0)
 
   const load = useCallback((): void => {
@@ -85,7 +89,8 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
               <button
                 className="po-button icon"
                 aria-label="Show in Finder"
-                title="Show in Finder"
+                title={offText ?? 'Show in Finder'}
+                disabled={offText !== null}
                 onClick={() => {
                   setError(null)
                   void api.files.reveal(sessionId, projectPath).catch((e) => setError(message(e)))
@@ -96,7 +101,8 @@ function ClaudeOverviewTab({ sessionId, projectPath, profileName, accountLabel, 
               <button
                 className="po-button icon"
                 aria-label="Open this folder in VS Code"
-                title="Open this folder in VS Code"
+                title={offText ?? 'Open this folder in VS Code'}
+                disabled={offText !== null}
                 onClick={() => {
                   setError(null)
                   void api.files.openInVsCode(sessionId).catch((e) => setError(message(e)))

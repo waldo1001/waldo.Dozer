@@ -50,3 +50,8 @@ export function switchPickIsNoop(status: RemoteStatus, item: { id: string | null
 export function switchNeedsConfirm(status: RemoteStatus, item: { id: string | null; label: string; checked: boolean }, hasDraftText: boolean): boolean {
   return hasDraftText && !switchPickIsNoop(status, item)
 }
+
+/** B5.4 (P22): the tooltip of a control that cannot work while the window shows a host; `null` when it can (the control stays enabled). */
+export function offTitle(status: RemoteStatus | null): string | null {
+  return status?.showsHost ? `Not available on ${status.name ?? 'the host'}.` : null
+}

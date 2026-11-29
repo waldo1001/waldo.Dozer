@@ -7,6 +7,8 @@ import { DocLinkContext } from '../../chat/docLink'
 import { Markdown } from '../../chat/Markdown'
 import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
+import { offTitle } from '../../remote/remoteModel'
+import { useRemote } from '../../remote/useRemote'
 import { chain, homeLabel, isInsidePath, placeChatFolder, routeOpen } from './chatRoots'
 import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
 import { PreviewHead } from './PreviewHead'
@@ -62,6 +64,8 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
   const [home, setHome] = useState<string | null>(null)
   const [folderError, setFolderError] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
+  // Slice 122e (P22): Open and Show in Finder do nothing useful while the window shows a host.
+  const offText = offTitle(useRemote().status)
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
   const previewRef = useRef(preview)
@@ -336,6 +340,7 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
           onOpen={() => data && act(() => api.files.open(sessionId, data.path))}
           onReveal={() => data && act(() => api.files.reveal(sessionId, data.path))}
           onToggleSource={() => setShowSource(!showSource)}
+          offTitle={offText}
         />
         {actionError && <div className="fp-note fp-error">{actionError}</div>}
         {preview.deleted && <div className="fp-note fp-error">File no longer exists</div>}
@@ -408,7 +413,7 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
                       </span>
                       <span className="fp-name">{homeLabel(path, home)}</span>
                     </button>
-                    <button className="po-button icon" aria-label="Show in Finder" title="Show in Finder" onClick={() => act(() => api.files.reveal(sessionId, path))}>
+                    <button className="po-button icon" disabled={offText !== null} aria-label="Show in Finder" title={offText ?? 'Show in Finder'} onClick={() => act(() => api.files.reveal(sessionId, path))}>
                       <UiIcon name="reveal" />
                     </button>
                     <button className="po-button" aria-label="Remove from the list" title="Remove from the list" onClick={() => removeRoot(path)}>

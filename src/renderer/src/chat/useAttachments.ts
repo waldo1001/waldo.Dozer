@@ -14,6 +14,14 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
+/** Slice 122e (B5.2): a file the host's window picked by value, as the `File` that `addFiles` takes (the same rules as a drop). */
+export function fileFromDataUrl(name: string, dataUrl: string): File {
+  const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1))
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new File([bytes], name)
+}
+
 export interface AttachmentsApi {
   items: DraftAttachment[]
   /** How each item will reach Claude, same order as `items`. */
@@ -73,13 +81,20 @@ export function useAttachments(draftKey: string): AttachmentsApi {
 
   const pick = useCallback(async () => {
     try {
+      // Slice 122e (B5.2): while the window shows a host a picked path means nothing there, so the files travel as bytes through the drop route.
+      if ((await api.remote.status()).showsHost) {
+        const picked = await api.sessions.pickFilesByValue()
+        await addFiles(picked.files.map((file) => fileFromDataUrl(file.name, file.dataUrl)))
+        if (picked.tooLarge.length > 0) setProblems((now) => [...now, ...picked.tooLarge.map((name) => `${name} is larger than 5 MB.`)])
+        return
+      }
       const picked = await api.sessions.pickFiles()
       setError(null)
       commit(picked, [])
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     }
-  }, [commit])
+  }, [commit, addFiles])
 
   const remove = useCallback(
     (id: number) => {

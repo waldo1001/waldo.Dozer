@@ -1,6 +1,9 @@
+import * as nodeFs from 'node:fs'
 import { statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { BrowserWindow, dialog, shell } from 'electron'
 import { projectsRepo, sessionsRepo } from '../db'
+import { refusedRoots } from '../files/service'
 import { getQuitGuard } from '../overview/runtime'
 import { setViewedSession, setVisibleSessions } from '../overview/viewed'
 import { chatFolder } from '../sessions/chat'
@@ -11,6 +14,10 @@ import { sessionManager } from '../sessions/singleton'
 import { deleteSpace, spacesService } from '../spaces/instance'
 import { spaceGitCheck } from '../spaces/gitCheck'
 import { assertFolder } from '../spaces/service'
+import { paths } from '../platform/paths'
+import { getProfileStore } from '../profiles/instance'
+import { listFolders } from '../remote/listFolders'
+import { pickByValue } from '../remote/pickByValue'
 import { registerGroup } from './registry'
 
 function assertDirectory(path: string): void {
@@ -117,6 +124,14 @@ export function registerSessions(): void {
     attachPicture: async (id, itemId) => sessionManager().attachPicture(parseId(id), parseId(itemId, 'item id')),
     // Decision 79
     pickFiles: async () => pickFiles({ env: process.env, showOpenDialog: (options) => dialog.showOpenDialog(options) }),
+    // Slice 122e (B5.1): the folders of this machine's disk; through the forwarder it is the host's disk. The locked places of decision 136 stay locked.
+    listFolders: async (path) =>
+      listFolders(path === null || path === undefined ? null : typeof path === 'string' ? path : '', {
+        home: homedir(),
+        refusedRoots: () => refusedRoots({ accounts: () => getProfileStore().listAccounts(), home: homedir(), claunesHome: paths.home(), fs: nodeFs })
+      }),
+    // Slice 122e (B5.2): local to this Mac; the bytes go with the call, nothing is granted.
+    pickFilesByValue: async () => pickByValue({ showOpenDialog: (options) => dialog.showOpenDialog(options) }),
     pickFolder: async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
       return result.canceled ? null : (result.filePaths[0] ?? null)

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Account, AccountStatus } from '../../../shared/contracts'
 import { extractSignInUrl } from '../../../shared/loginUrl'
 import { api } from '../lib/api'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
@@ -14,6 +16,9 @@ type Phase = 'intro' | 'running' | 'confirm' | 'failed' | 'signed_out'
 /** Decision 17: browser hint first, streamed CLI output, then the resulting account to confirm or reject. */
 export function LoginSheet({ account, onClose }: { account: Account; onClose(): void }): React.JSX.Element {
   const { refresh } = useShell()
+  // Slice 122e (P9, P22): a login happens on the host itself; while the window shows a host these buttons are off.
+  const { status: remoteStatus } = useRemote()
+  const offText = offTitle(remoteStatus)
   const [phase, setPhase] = useState<Phase>('intro')
   const [output, setOutput] = useState('')
   const [status, setStatus] = useState<AccountStatus | null>(null)
@@ -145,6 +150,7 @@ export function LoginSheet({ account, onClose }: { account: Account; onClose(): 
 
   return (
     <Sheet title={`Log in to ${account.label}`} onClose={onClose} wide>
+      {offText !== null ? <p className="muted">Log in on {remoteStatus.name ?? 'the host'} itself.</p> : null}
       {phase === 'intro' || phase === 'signed_out' ? (
         <>
           {phase === 'signed_out' ? <p>Logged out of that account.</p> : null}
@@ -158,7 +164,7 @@ export function LoginSheet({ account, onClose }: { account: Account; onClose(): 
             <button className="button" onClick={onClose}>
               Cancel
             </button>
-            <button className="button primary" onClick={() => void start()}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start()}>
               Open the sign-in page
             </button>
           </div>
@@ -261,7 +267,7 @@ export function LoginSheet({ account, onClose }: { account: Account; onClose(): 
             <button className="button" onClick={onClose}>
               Close
             </button>
-            <button className="button primary" onClick={() => void start()}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start()}>
               Try again
             </button>
           </div>

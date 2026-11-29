@@ -17,9 +17,12 @@ export interface AccountCardProps {
   onLogout(): void
   onCheck(): void
   loggingOut: boolean
+  /** Slice 122e (P9, P22): the text of `offTitle()` while the window shows a host: Log in and Log out are disabled with it, and `offNote` says where to log in. */
+  offTitle?: string | null
+  offNote?: string | null
 }
 
-export function AccountCard({ account, status, checking, error, onLogin, onLogout, onCheck, loggingOut }: AccountCardProps): React.JSX.Element {
+export function AccountCard({ account, status, checking, error, onLogin, onLogout, onCheck, loggingOut, offTitle = null, offNote = null }: AccountCardProps): React.JSX.Element {
   const summary = accountSummary(status)
   const loggedIn = status?.state === 'logged_in'
   const copilot = isCopilotAccount(account)
@@ -33,11 +36,11 @@ export function AccountCard({ account, status, checking, error, onLogin, onLogou
             {checking ? 'Checking…' : 'Check now'}
           </button>
           {loggedIn ? (
-            <button className="button" onClick={onLogout} disabled={loggingOut}>
+            <button className="button" onClick={onLogout} disabled={loggingOut || offTitle !== null} title={offTitle ?? undefined}>
               {loggingOut ? 'Logging out…' : 'Log out'}
             </button>
           ) : (
-            <button className="button primary" onClick={onLogin}>
+            <button className="button primary" onClick={onLogin} disabled={offTitle !== null} title={offTitle ?? undefined}>
               Log in
             </button>
           )}
@@ -82,6 +85,7 @@ export function AccountCard({ account, status, checking, error, onLogin, onLogou
         <p className="muted">{checking ? 'Checking the account…' : 'Not checked yet.'}</p>
       )}
 
+      {offNote !== null ? <p className="muted small">{offNote}</p> : null}
       <p className="muted small">Last checked {formatChecked(checkedAt)}</p>
       {status?.warnings.length ? (
         <ul className="warnings">

@@ -79,6 +79,54 @@ interface Access {
   ctx: BoundaryContext & { refusedIds: ReadonlySet<string> }
 }
 
+/** `fs.realpathSync.native` of the longest existing prefix plus the rest, so a deleted file still classifies (and a link anywhere on the way counts). Native: it also returns the case the disk stores. */
+function realpathLooseWith(fs: typeof NodeFs, path: string): string {
+  try {
+    return fs.realpathSync.native(path)
+  } catch {
+    if (process.platform === 'win32') {
+      const parent = dirname(path)
+      if (parent === path || path === '') return path
+      return join(realpathLooseWith(fs, parent), basename(path))
+    }
+    if (path === '/' || path === '') return path
+    const cut = path.lastIndexOf('/')
+    const parent = cut <= 0 ? '/' : path.slice(0, cut)
+    return join(realpathLooseWith(fs, parent), path.slice(cut + 1))
+  }
+}
+
+/**
+ * Decision 136 (slice 122e: exported, so the folder picker of a host lists with the same locked places): every root the file panel refuses,
+ * each also in its link-free form.
+ */
+export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 'claunesHome' | 'fs'>): string[] {
+  const { home, claunesHome } = deps
+  const realpathLoose = (path: string): string => realpathLooseWith(deps.fs, path)
+  // Identity (device and inode) sees a hard link only to a root that is itself a file, hence each account's token file is a root of its own.
+  // A hard link to any other file inside a refused folder (an `id_rsa`, a run file) is not detected: that would need every file's link
+  // count, and refusing `nlink > 1` would break pnpm's node_modules. Residual, decision 238.
+  const roots = [
+    ...deps.accounts().map((a) => a.configDir),
+    ...deps.accounts().map((a) => join(a.configDir, '.credentials.json')),
+    join(claunesHome, 'accounts'),
+    // Decision 80's run files (settings and MCP configs with secrets); added to the refused locations by decision 238.
+    join(claunesHome, 'run'),
+    join(home, '.claunes', 'accounts'),
+    join(home, '.claunes', 'run'),
+    join(home, '.clauth'),
+    // Slice 66, B7.6 (decision 660): the ChatGPT app's Codex home holds its login.
+    join(home, '.codex'),
+    // Slice 70, B7.6 (P9): the Copilot CLI's own home and gh's, which holds a GitHub token.
+    join(home, '.copilot'),
+    join(home, '.config', 'gh'),
+    join(home, '.claude', '.credentials.json'),
+    join(home, '.ssh'),
+    join(home, 'Library', 'Keychains')
+  ]
+  return [...new Set(roots.flatMap((root) => [root, realpathLoose(root)]))]
+}
+
 export function createFilesService(deps: FilesServiceDeps): FilesService {
   const { fs } = deps
   const watchers = createFileWatchers({
@@ -89,22 +137,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
   const grantCache = new Map<SessionId, { assistantMessages: number; real: Set<string>; roots: string[] }>()
   const watchGeneration = new Map<SessionId, number>()
 
-  /** `fs.realpathSync.native` of the longest existing prefix plus the rest, so a deleted file still classifies (and a link anywhere on the way counts). Native: it also returns the case the disk stores. */
-  function realpathLoose(path: string): string {
-    try {
-      return fs.realpathSync.native(path)
-    } catch {
-      if (process.platform === 'win32') {
-        const parent = dirname(path)
-        if (parent === path || path === '') return path
-        return join(realpathLoose(parent), basename(path))
-      }
-      if (path === '/' || path === '') return path
-      const cut = path.lastIndexOf('/')
-      const parent = cut <= 0 ? '/' : path.slice(0, cut)
-      return join(realpathLoose(parent), path.slice(cut + 1))
-    }
-  }
+  const realpathLoose = (path: string): string => realpathLooseWith(fs, path)
 
   /** `dev:ino` of a path, `null` when it does not exist; any other error throws (the boundary then fails closed). */
   function idOf(path: string): string | null {
@@ -136,31 +169,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
     if (now !== real || id !== file.id) throw new Error(NOT_PART)
   }
 
-  function refusedRoots(): string[] {
-    const { home, claunesHome } = deps
-    // Identity (device and inode) sees a hard link only to a root that is itself a file, hence each account's token file is a root of its own.
-    // A hard link to any other file inside a refused folder (an `id_rsa`, a run file) is not detected: that would need every file's link
-    // count, and refusing `nlink > 1` would break pnpm's node_modules. Residual, decision 238.
-    const roots = [
-      ...deps.accounts().map((a) => a.configDir),
-      ...deps.accounts().map((a) => join(a.configDir, '.credentials.json')),
-      join(claunesHome, 'accounts'),
-      // Decision 80's run files (settings and MCP configs with secrets); added to the refused locations by decision 238.
-      join(claunesHome, 'run'),
-      join(home, '.claunes', 'accounts'),
-      join(home, '.claunes', 'run'),
-      join(home, '.clauth'),
-      // Slice 66, B7.6 (decision 660): the ChatGPT app's Codex home holds its login.
-      join(home, '.codex'),
-      // Slice 70, B7.6 (P9): the Copilot CLI's own home and gh's, which holds a GitHub token.
-      join(home, '.copilot'),
-      join(home, '.config', 'gh'),
-      join(home, '.claude', '.credentials.json'),
-      join(home, '.ssh'),
-      join(home, 'Library', 'Keychains')
-    ]
-    return [...new Set(roots.flatMap((root) => [root, realpathLoose(root)]))]
-  }
+  const refusedRootsNow = (): string[] => refusedRoots(deps)
 
   function sessionOf(sessionId: SessionId): SessionSummary {
     const summary = deps.manager.list().find((s) => s.id === sessionId)
@@ -197,7 +206,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
   /** The one boundary context: refused roots by name and by identity (device and inode), the project and the grants. */
   function context(summary: SessionSummary, grants: ReadonlySet<string>, grantRoots: readonly string[] = []): Access['ctx'] {
-    const roots = refusedRoots()
+    const roots = refusedRootsNow()
     const refusedIds = new Set<string>()
     for (const root of roots) {
       try {

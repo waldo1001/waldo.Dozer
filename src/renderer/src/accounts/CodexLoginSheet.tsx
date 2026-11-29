@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Account, AccountStatus } from '../../../shared/contracts'
 import { extractSignInUrl } from '../../../shared/loginUrl'
 import { api } from '../lib/api'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
@@ -13,6 +15,9 @@ import { codexConfirmLine, codexLoginOutcome, type CodexLoginPhase } from './cod
  */
 export function CodexLoginSheet({ account, onClose }: { account: Account; onClose(): void }): React.JSX.Element {
   const { refresh } = useShell()
+  // Slice 122e (P9, P22): a login happens on the host itself; while the window shows a host these buttons are off.
+  const { status: remoteStatus } = useRemote()
+  const offText = offTitle(remoteStatus)
   const [phase, setPhase] = useState<CodexLoginPhase>('intro')
   const [output, setOutput] = useState('')
   const [status, setStatus] = useState<AccountStatus | null>(null)
@@ -116,6 +121,7 @@ export function CodexLoginSheet({ account, onClose }: { account: Account; onClos
 
   return (
     <Sheet title={`Log in to ${account.label}`} onClose={onClose} wide>
+      {offText !== null ? <p className="muted">Log in on {remoteStatus.name ?? 'the host'} itself.</p> : null}
       {phase === 'intro' || phase === 'signed_out' ? (
         <>
           {phase === 'signed_out' ? <p>Logged out of that account.</p> : null}
@@ -129,7 +135,7 @@ export function CodexLoginSheet({ account, onClose }: { account: Account; onClos
             <button className="button" onClick={onClose}>
               Cancel
             </button>
-            <button className="button primary" onClick={() => void start()}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start()}>
               Open the sign-in page
             </button>
           </div>
@@ -194,7 +200,7 @@ export function CodexLoginSheet({ account, onClose }: { account: Account; onClos
             <button className="button" onClick={onClose}>
               Close
             </button>
-            <button className="button primary" onClick={() => void start()}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start()}>
               Try again
             </button>
           </div>

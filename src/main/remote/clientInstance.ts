@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { hostname } from 'node:os'
-import { app, BrowserWindow } from 'electron'
+import { promises as fsPromises } from 'node:fs'
+import { app, BrowserWindow, dialog } from 'electron'
 import { isTestCopy, windowTitle } from '../../shared/testCopy'
 import type { RemoteHostEntry, RemoteStatus } from '../../shared/remote'
 import { classOf, eventClassOf } from '../../shared/remoteClasses'
@@ -11,10 +12,12 @@ import { mainWindow } from '../platform/mainWindow'
 import { paths } from '../platform/paths'
 import { loginShellPathNow } from '../profiles/loginShell'
 import { browserPages } from '../browser/instance'
+import { openDiffWindow } from '../git/diffWindow'
 import { createRemoteClient, type RemoteClient, type SshChild } from './client'
 import { addHost, loadHosts, removeHost, setAttached } from './hosts'
 import { remoteSupported } from './hostInstance'
 import { asSshChild, sshArgs, sshBinary, sshEnv } from './ssh'
+import { createVariants } from './variants'
 
 /**
  * B3.8: the forwarder of the router. While the window shows this Mac it leaves every call to the local handler; while it shows a
@@ -148,7 +151,22 @@ export function startRemoteClient(): void {
     now: () => Date.now()
   })
   client = next
-  apiRouter.setForwarder(forwarderFor(next))
+  apiRouter.setForwarder(
+    forwarderFor(
+      next,
+      createVariants({
+        host: (channel, args) => next.invoke(channel, args),
+        saveDialog: async (defaultName, filter) => {
+          const options = { defaultPath: defaultName, filters: [filter], properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }
+          const window = BrowserWindow.getFocusedWindow()
+          const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
+          return result.canceled ? undefined : result.filePath
+        },
+        writeFile: (path, data) => fsPromises.writeFile(path, data),
+        openDiffWindow: (path, name, branch) => openDiffWindow(path, name, branch)
+      })
+    )
+  )
   // B3.8: while the window shows a host, this Mac's own session events do not reach it; the host's arrive through sendToWindows.
   setWindowGate((event) => !next.status().showsHost || eventClassOf(event) === 'local')
 }

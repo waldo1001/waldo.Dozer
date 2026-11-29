@@ -1,0 +1,47 @@
+.rfp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rfp-path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.rfp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--o-line);
+  border-radius: 6px;
+}
+.rfp-row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+}
+.rfp-row:hover {
+  background: color-mix(in srgb, var(--o-accent) 14%, transparent);
+}
+.rfp-repo {
+  opacity: 0.6;
+  font-size: 11px;
+}
+.rfp-note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.7;
+}

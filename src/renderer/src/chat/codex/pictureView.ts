@@ -2,6 +2,8 @@ import type { ChatEvent, PickedFile } from '../../../../shared/contracts'
 import { formatBytes } from '../format'
 import type { NewDraft } from '../attachmentState'
 import type { ChatItem } from '../model'
+import type { RemoteStatus } from '../../../../shared/remote'
+import { offTitle } from '../../remote/remoteModel'
 
 /** Slice 75b: a picture Codex made, as data. Pure, so the texts, the cache and the loading are testable without a DOM or the bridge. */
 
@@ -144,4 +146,13 @@ export function pictureDeps(sessions: () => Pick<PictureDeps, 'revealPicture' | 
     attachPicture: (id, itemId) => sessions().attachPicture(id, itemId),
     addAttachments
   }
+}
+
+/**
+ * Slice 122e (B5.4, P22): while the window shows a host, Reveal in Finder and Use in next message are disabled with this text (the file is
+ * on the host's disk; `attachPicture` grants a path there). Save as... stays: it goes through the variant that fetches the bytes.
+ */
+export function pictureOffTitles(status: RemoteStatus | null): { reveal: string | null; use: string | null; save: null } {
+  const off = offTitle(status)
+  return { reveal: off, use: off, save: null }
 }

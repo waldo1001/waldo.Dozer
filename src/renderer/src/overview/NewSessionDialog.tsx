@@ -5,6 +5,9 @@ import { sessionOption } from '../accounts/provider'
 import { api } from '../lib/api'
 import { isAbsoluteFolder, isPinned, pinActionOnStart, pinnedFor } from './pinDefault'
 import { chooseFolder, chooseProfile, initialPrefill, reconcileProfile } from './prefill'
+import { RemoteFolderPicker } from '../remote/RemoteFolderPicker'
+import { pickerStart } from '../remote/folderPickerModel'
+import { useRemote } from '../remote/useRemote'
 import { projectName } from './sessionTree'
 
 export interface NewSessionDialogProps {
@@ -47,6 +50,9 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   const [recent, setRecent] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Slice 122e (B5.1): while the window shows a host, Browse… lists the host's folders inside this dialog.
+  const { status: remoteStatus } = useRemote()
+  const [browsing, setBrowsing] = useState(false)
 
   useEffect(() => {
     void api.sessions.recentProjects().then((paths) => {
@@ -98,59 +104,78 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
         }}
       >
         <h2>New session</h2>
-        <label className="ns-field">
-          <span>Profile</span>
-          <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-            {live.map((p) => {
-              const option = optionOf(p)
-              return (
-                <option key={p.id} value={p.id} disabled={option.disabled}>
-                  {option.text}
-                </option>
-              )
-            })}
-          </select>
-        </label>
-        <div className="ns-field">
-          <span>Project folder</span>
-          <div className="ns-path">
-            <input value={projectPath} placeholder="/Users/you/project" onChange={(e) => setProjectPath(e.target.value)} />
-            <button
-              type="button"
-              className="ov-button"
-              onClick={() =>
-                void api.sessions.pickFolder().then((picked) => {
-                  if (picked) setProjectPath(picked)
-                })
-              }
-            >
-              Browse…
-            </button>
-          </div>
-          {recent.length > 0 && (
-            <div className="ns-recent">
-              {recent.map((path) => (
-                <button type="button" key={path} className={`ns-chip${path === projectPath ? ' active' : ''}`} title={path} onClick={() => setProjectPath(path)}>
-                  {projectName(path)}
+        {browsing ? (
+          <RemoteFolderPicker
+            start={pickerStart(projectPath)}
+            onChoose={(path) => {
+              setProjectPath(path)
+              setBrowsing(false)
+            }}
+            onCancel={() => setBrowsing(false)}
+          />
+        ) : (
+          <>
+            <label className="ns-field">
+              <span>Profile</span>
+              <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+                {live.map((p) => {
+                  const option = optionOf(p)
+                  return (
+                    <option key={p.id} value={p.id} disabled={option.disabled}>
+                      {option.text}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+            <div className="ns-field">
+              <span>Project folder</span>
+              <div className="ns-path">
+                <input value={projectPath} placeholder="/Users/you/project" onChange={(e) => setProjectPath(e.target.value)} />
+                <button
+                  type="button"
+                  className="ov-button"
+                  onClick={() => {
+                    if (remoteStatus.showsHost) {
+                      setBrowsing(true)
+                      return
+                    }
+                    void api.sessions.pickFolder().then((picked) => {
+                      if (picked) setProjectPath(picked)
+                    })
+                  }}
+                >
+                  Browse…
                 </button>
-              ))}
+              </div>
+              {recent.length > 0 && (
+                <div className="ns-recent">
+                  {recent.map((path) => (
+                    <button type="button" key={path} className={`ns-chip${path === projectPath ? ' active' : ''}`} title={path} onClick={() => setProjectPath(path)}>
+                      {projectName(path)}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <label className="ns-check">
-          <input type="checkbox" checked={pinChecked} disabled={!canPin} onChange={(e) => setPinChecked(e.target.checked)} />
-          <span>Make this the default for this folder</span>
-        </label>
+            <label className="ns-check">
+              <input type="checkbox" checked={pinChecked} disabled={!canPin} onChange={(e) => setPinChecked(e.target.checked)} />
+              <span>Make this the default for this folder</span>
+            </label>
+          </>
+        )}
         {live.length === 0 && <p className="ns-error">There is no profile to start a session on yet. Add an account and create a profile on it first.</p>}
         {error && <p className="ns-error">{error}</p>}
-        <div className="ov-actions">
-          <button type="button" className="ov-button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="ov-button primary" disabled={!ready}>
-            {busy ? 'Starting…' : 'Start'}
-          </button>
-        </div>
+        {!browsing && (
+          <div className="ov-actions">
+            <button type="button" className="ov-button" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="ov-button primary" disabled={!ready}>
+              {busy ? 'Starting…' : 'Start'}
+            </button>
+          </div>
+        )}
       </form>
     </div>
   )

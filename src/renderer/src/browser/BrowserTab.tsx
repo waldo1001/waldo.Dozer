@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { BrowserBoundsResult, BrowserState, SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { useRemote } from '../remote/useRemote'
 import { ELSEWHERE_TEXT, NO_PAGE_TEXT, TOO_NARROW_TEXT, bodyKind, effectiveResult } from './browserModel'
 import { BrowserSurface } from './BrowserSurface'
 import { BrowserToolbar } from './BrowserToolbar'
@@ -44,7 +45,14 @@ export function BrowserTabView({ sessionId, state, result, visible, onResult }: 
 }
 
 /** The Browser tab of the right panel (B7.2). `active`: this is the shown tab; `visible`: and the panel itself is shown. */
-export function BrowserTab({ sessionId, active, panelVisible }: { sessionId: SessionId; active: boolean; panelVisible: boolean }): React.JSX.Element {
+export function BrowserTab(props: { sessionId: SessionId; active: boolean; panelVisible: boolean }): React.JSX.Element {
+  // Slice 122e (P10): while the window shows a host the page runs there and every browser call is refused here, so nothing of the tab mounts.
+  const { status } = useRemote()
+  if (status.showsHost) return <p className="browser-note">The built-in browser of this session runs on {status.name ?? 'the host'}.</p>
+  return <LocalBrowserTab {...props} />
+}
+
+function LocalBrowserTab({ sessionId, active, panelVisible }: { sessionId: SessionId; active: boolean; panelVisible: boolean }): React.JSX.Element {
   const state = useBrowser(sessionId)
   const [result, setResult] = useState<BrowserBoundsResult | null>(null)
   return <BrowserTabView sessionId={sessionId} state={state} result={effectiveResult(state.placement, result)} visible={active && panelVisible} onResult={setResult} />

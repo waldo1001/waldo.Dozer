@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Account, AccountStatus } from '../../../shared/contracts'
 import { extractSignInUrl } from '../../../shared/loginUrl'
 import { api } from '../lib/api'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
@@ -16,6 +18,9 @@ const DEVICE_PAGE = 'https://github.com/login/device'
  */
 export function CopilotLoginSheet({ account, onClose }: { account: Account; onClose(): void }): React.JSX.Element {
   const { refresh } = useShell()
+  // Slice 122e (P9, P22): a login happens on the host itself; while the window shows a host these buttons are off.
+  const { status: remoteStatus } = useRemote()
+  const offText = offTitle(remoteStatus)
   const [phase, setPhase] = useState<CopilotLoginPhase>('intro')
   const [mode, setMode] = useState<'browser' | 'code'>('browser')
   const [output, setOutput] = useState('')
@@ -136,6 +141,7 @@ export function CopilotLoginSheet({ account, onClose }: { account: Account; onCl
 
   return (
     <Sheet title={`Log in to ${account.label}`} onClose={onClose} wide>
+      {offText !== null ? <p className="muted">Log in on {remoteStatus.name ?? 'the host'} itself.</p> : null}
       {phase === 'intro' || phase === 'signed_out' ? (
         <>
           {phase === 'signed_out' ? <p>Logged out of that account.</p> : null}
@@ -145,10 +151,10 @@ export function CopilotLoginSheet({ account, onClose }: { account: Account; onCl
             <button className="button" onClick={onClose}>
               Cancel
             </button>
-            <button className="button" onClick={() => void start('code')}>
+            <button className="button" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start('code')}>
               Use a code instead
             </button>
-            <button className="button primary" onClick={() => void start('browser')}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start('browser')}>
               Open the sign-in page
             </button>
           </div>
@@ -247,10 +253,10 @@ export function CopilotLoginSheet({ account, onClose }: { account: Account; onCl
             <button className="button" onClick={onClose}>
               Close
             </button>
-            <button className="button" onClick={() => void start('code')}>
+            <button className="button" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start('code')}>
               Use a code instead
             </button>
-            <button className="button primary" onClick={() => void start('browser')}>
+            <button className="button primary" disabled={offText !== null} title={offText ?? undefined} onClick={() => void start('browser')}>
               Try again
             </button>
           </div>

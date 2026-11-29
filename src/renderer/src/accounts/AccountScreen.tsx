@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Account } from '../../../shared/contracts'
 import { useOverview } from '../overview/OverviewProvider'
 import { api } from '../lib/api'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
 import { ProfileIcon } from '../shell/Sidebar'
@@ -148,6 +150,9 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
   const [renaming, setRenaming] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [dismissing, setDismissing] = useState(false)
+  // Slice 122e (P9, P22): log in and log out happen on the host itself.
+  const { status: remoteStatus } = useRemote()
+  const offText = offTitle(remoteStatus)
   const hasStatus = status !== null
 
   async function check(): Promise<void> {
@@ -245,6 +250,8 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
                 onLogout={() => void logout()}
                 onCheck={() => void check()}
                 loggingOut={loggingOut}
+                offTitle={offText}
+                offNote={offText === null ? null : `Log in on ${remoteStatus.name ?? 'the host'} itself.`}
               />
             )
           case 'usage':

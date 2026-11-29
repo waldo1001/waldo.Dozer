@@ -5,6 +5,8 @@ import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
+import { offTitle } from '../remote/remoteModel'
+import { useRemote } from '../remote/useRemote'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
@@ -45,6 +47,8 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
     if (!menuOpen) setSubmenuOpen(false)
   }, [menuOpen])
   const preselect = preselectProfileOf(space)
+  // Slice 122e (P22): Reveal in Finder and Open in VS Code act on this Mac's disk, and the folder is the host's.
+  const offText = offTitle(useRemote().status)
   const { select, state } = useShell()
   const rowMenu = useSessionRowMenu()
   const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
@@ -92,8 +96,8 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
               {favoriteMenuLabel(space.favorite === true)}
             </button>
             <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
-            <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} />
-            <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} />
+            <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} disabledTitle={offText} />
+            <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} disabledTitle={offText} />
             <button role="menuitem" aria-haspopup="menu" aria-expanded={submenuOpen} onClick={() => setSubmenuOpen((open) => !open)}>
               Default profile{' '}
               <span className="sp-caret" aria-hidden>
