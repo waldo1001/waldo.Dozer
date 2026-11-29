@@ -751,3 +751,13 @@ Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and c
   11.5 AI credits in a chat. The runtime also saves the picture under the account's
   `copilot/session-state/<id>/images/image-<hash>.png` (P7 left `saveToDisk` unset) and its tool result tells the model that
   path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Claunes' own copy.
+
+## Remote hosts (slice 122)
+
+Probe G1 of slice 122a (`scripts/probe-copilot-cloud.ts`, no login, no runtime started, no `security`, 2026-11-29), the declaration text of the pinned `@github/copilot-sdk` 1.0.34 (`dist/types.d.ts`), observed:
+
+- `SessionConfig.cloud?: CloudSessionOptions`, documented as "Creates a remote session in the cloud instead of a local session. The optional repository is associated with the cloud session."
+- `CloudSessionOptions { repository?: CloudSessionRepository }` and `CloudSessionRepository { owner: string; name: string; branch?: string }`.
+- `SessionMetadata.isRemote: boolean`.
+- The typings say what a cloud session does not take: a skill provider ("Providers aren't supported for cloud sessions"), `permissionMode` ("Not supported for cloud sessions"), and `name` ("Local sessions only: cloud creation rejects it"); `interactiveUser` is "ignored for cloud sessions". Read them before the cloud spec.
+- The `--live` mode (M4: one session with `cloud` set, event type names, `isRemote`) is not run; its results are added here.

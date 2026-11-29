@@ -479,3 +479,12 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
   aborts: a wait answers `Wait cancelled.` and a waiting start card is answered as denied, and the turn is interrupted.
 - [inferred] A `thread/start` that answers an RPC error while it carried `dynamicTools` is repeated once without them (an error of the transport or a timeout is not repeated).
 - [Claunes] A link read of a Codex session that is not open uses the read-only route of slice 77b (a short `thread/read` process on its account, stopped after; the archive copy when that fails), never `thread/resume`: no lasting process starts for the one who reads.
+
+## Remote hosts (slice 122)
+
+Probe C1 of slice 122a (`scripts/probe-codex-cloud.ts`, no login, scratch HOME and CODEX_HOME, 2026-11-29, observed on the pinned Codex 0.170.0; all three commands exit 0):
+
+- `codex --help` lists the subcommands `remote-control` ("[experimental] Manage the app-server daemon with remote control enabled") and `cloud` ("[EXPERIMENTAL] Browse tasks from Codex Cloud and apply changes locally"), and the TUI options `--remote <ADDR>` ("Connect the TUI to a remote app server endpoint.") and `--remote-auth-token-env <ENV_VAR>` ("Name of the environment variable containing the bearer token to send to a remote app server").
+- `codex cloud --help`: subcommands `exec` ("Submit a new Codex Cloud task without launching the TUI"), `status`, `list`, `apply` ("Apply the diff for a Codex Cloud task locally") and `diff`.
+- `codex app-server --help`: `--listen <URL>` (stdio is `--listen stdio://`), `--cloud-skills-snapshot <PATH>` ("Load frozen cloud skills from a JSON snapshot instead of a live skill service") and an option that connects to a remote code-mode host instead of starting a local one.
+- No `--live` mode exists for C1; nothing here says what a cloud task needs to run (login, repository). That is for the cloud follow-up spec.
