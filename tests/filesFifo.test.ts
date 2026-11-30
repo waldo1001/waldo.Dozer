@@ -10,14 +10,15 @@ import type { SessionSummary } from '../src/shared/contracts'
 /**
  * Slice 17b, review round 2 (F3, F4): a FIFO in a project must not block the main process, and `panel.environment` reads through the
  * same gate as `files.read`. A blocked `open()` cannot be interrupted from JavaScript, so each FIFO test starts a helper that opens
- * the FIFO for writing after 2 s: a regression then unblocks late, returns junk and fails on the elapsed time instead of hanging the suite.
+ * the FIFO for writing after GUARD_MS: a regression then unblocks late, returns junk and fails on the elapsed time instead of hanging the suite.
  * Everything is a temp dir with a fake home; the helpers are killed in a finally.
  */
 
 // Windows has no mkfifo, no /dev/zero and no `sh` helper: the FIFO and device tests are POSIX-only
 const itPosix = it.skipIf(process.platform === 'win32')
-const GUARD_MS = 2000
-const QUICK_MS = 1000
+// Load-proof (slice 123): the budget and the writer delay are far apart, so a loaded Mac (3.4 s seen) does not fail a healthy read and a real block still shows
+const GUARD_MS = 10_000
+const QUICK_MS = 5_000
 let root: string
 let home: string
 let project: string
@@ -52,7 +53,7 @@ function service(): FilesService {
 /** A FIFO at `path`, plus a delayed writer that would unblock an old-style blocking read with a branch name. */
 function fifo(path: string): void {
   execFileSync('mkfifo', [path])
-  const helper = spawn('sh', ['-c', `sleep 2; printf 'ref: refs/heads/FROM-FIFO\\n' > '${path}'`], { stdio: 'ignore' })
+  const helper = spawn('sh', ['-c', `sleep ${GUARD_MS / 1000}; printf 'ref: refs/heads/FROM-FIFO\\n' > '${path}'`], { stdio: 'ignore' })
   helpers.push(helper)
 }
 

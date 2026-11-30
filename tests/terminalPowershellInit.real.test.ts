@@ -17,6 +17,13 @@ function findPwsh(): string | undefined {
     return undefined
   }
 }
+// Interactive pwsh needs about 5 s to its first prompt on a quiet Mac and more under load (slice 123): the first prompt gets its own long wait
+const FIRST_PROMPT_MS = 45_000
+const STEP_MS = 20_000
+// The prompt marker is printed before PSReadLine is ready to read: a step typed at once is sometimes swallowed (its Enter is lost) and the
+// wait for the next marker runs to its limit, also on a quiet Mac. Each step therefore waits until the pty has been silent for SETTLE_MS.
+const SETTLE_MS = 250
+const SETTLE_MAX_MS = 5_000
 const pwsh = process.platform === 'win32' ? undefined : findPwsh()
 
 /** A pwsh with the init, a scratch HOME holding `profile`; runs each step after the previous prompt and returns the whole output. */
@@ -35,19 +42,33 @@ async function session(profile: string, steps: string[], noHistory = false): Pro
   }
   const pty = realSpawnPty(pwsh!, shellArgs('pwsh', '/unused', { noHistory }), { name: 'xterm-256color', cols: 200, rows: 40, cwd: home, env })
   let out = ''
+  let lastData = Date.now()
   const count = (): number => out.split(PROMPT_MARKER).length - 1
   pty.onData((d) => {
     out += d
+    lastData = Date.now()
     if (d.includes('\x1b[6n')) pty.write('\x1b[1;1R') // PSReadLine's cursor query
   })
-  const waitFor = async (n: number): Promise<void> => {
-    for (const end = Date.now() + 20_000; count() < n && Date.now() < end; ) await sleep(50)
+  const waitFor = async (n: number, ms: number): Promise<void> => {
+    for (const end = Date.now() + ms; count() < n && Date.now() < end; ) await sleep(50)
   }
-  await waitFor(1)
+  const settle = async (): Promise<void> => {
+    for (const end = Date.now() + SETTLE_MAX_MS; Date.now() - lastData < SETTLE_MS && Date.now() < end; ) await sleep(25)
+  }
+  await waitFor(1, FIRST_PROMPT_MS)
+  if (count() < 1) {
+    try {
+      pty.kill('SIGKILL')
+    } catch {
+      // gone
+    }
+    throw new Error('pwsh gave no first prompt in 45 s')
+  }
   let n = 1
   for (const step of steps) {
+    await settle()
     pty.write(step + '\r')
-    await waitFor(++n)
+    await waitFor(++n, STEP_MS)
   }
   pty.write('exit\r')
   await sleep(300)
@@ -65,7 +86,7 @@ describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8
     expect(r.out).toContain('API=[]')
     expect(r.out).not.toContain('API=[leak]')
     expect(r.markers).toBeGreaterThanOrEqual(3) // first prompt and one per command
-  }, 60_000)
+  }, 120_000)
 
   it('undoes profile credentials and prefixes, keeps the account, reports a native status, survives a throwing profile', async () => {
     const profile = [
@@ -88,7 +109,7 @@ describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8
     expect(r.statuses).toContain('3')
     expect(r.out).not.toContain('\x1b[?2004h') // no bracketed paste: a multi-line Run is typed line by line
     expect(r.markers).toBeGreaterThanOrEqual(5)
-  }, 60_000)
+  }, 120_000)
 
   it('a user prompt that throws still prints the markers, and the scrub holds', async () => {
     const r = await session('Set-StrictMode -Version Latest\nfunction global:prompt { $undefinedVar + "> " }\n', [
@@ -98,10 +119,10 @@ describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8
     expect(r.markers).toBeGreaterThanOrEqual(3)
     expect(r.out).toContain('API=[]')
     expect(r.out).not.toContain('API=[leak]')
-  }, 60_000)
+  }, 120_000)
 
   it('the test-copy init saves no history', async () => {
     const r = await session('', ['(Get-PSReadLineOption).HistorySaveStyle'], true)
     expect(r.out).toContain('SaveNothing')
-  }, 60_000)
+  }, 120_000)
 })
