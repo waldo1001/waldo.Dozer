@@ -69,6 +69,7 @@ describe('the overview load (126b, P6 P7)', () => {
     await tick()
     expect(log.errors).toEqual(['The answer is too large.'])
     expect(log.lists).toHaveLength(0)
+    emit('remote:status', status('reconnecting'))
     emit('remote:status', status('attached'))
     expect(fake.state.list).toHaveLength(2)
     fake.state.list[1]!.resolve([summary('a'), summary('b')])
@@ -77,8 +78,9 @@ describe('the overview load (126b, P6 P7)', () => {
     expect(log.lists[0]!.map((s) => s.id)).toEqual(['a', 'b'])
   })
 
-  it('a list that is still on its way is taken again on attached, and only the newest answer counts', async () => {
+  it('a list that is still on its way is taken again when attached returns, and only the newest answer counts', async () => {
     const { log } = run()
+    emit('remote:status', status('reconnecting'))
     emit('remote:status', status('attached'))
     expect(fake.state.list).toHaveLength(2)
     fake.state.list[1]!.resolve([summary('new')])
@@ -87,10 +89,41 @@ describe('the overview load (126b, P6 P7)', () => {
     expect(log.lists.map((l) => l.map((s) => s.id))).toEqual([['new']])
   })
 
+  it('a second attached in a row does not reload, while loading', async () => {
+    run()
+    emit('remote:status', status('attached'))
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(1)
+    emit('remote:status', status('reconnecting'))
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(2)
+    emit('remote:status', status('attached'))
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(2)
+  })
+
+  it('a second attached in a row does not reload, while failed', async () => {
+    const { log } = run()
+    fake.state.list[0]!.reject(new Error('The answer is too large.'))
+    await tick()
+    emit('remote:status', status('attached'))
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(1)
+    expect(log.errors).toEqual(['The answer is too large.'])
+    emit('remote:status', status('reconnecting'))
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(2)
+    fake.state.list[1]!.reject(new Error('The answer is too large.'))
+    await tick()
+    emit('remote:status', status('attached'))
+    expect(fake.state.list).toHaveLength(2)
+  })
+
   it('a loaded list is not taken again on attached', async () => {
     const { log } = run()
     fake.state.list[0]!.resolve([summary('a')])
     await tick()
+    emit('remote:status', status('reconnecting'))
     emit('remote:status', status('attached'))
     expect(fake.state.list).toHaveLength(1)
     expect(log.lists).toHaveLength(1)
@@ -103,6 +136,7 @@ describe('the overview load (126b, P6 P7)', () => {
     expect(fake.state.folder).toHaveLength(2)
     expect(fake.state.diag).toHaveLength(2)
     loader.stop()
+    emit('remote:status', status('reconnecting'))
     emit('remote:status', status('attached'))
     expect(fake.state.list).toHaveLength(2)
   })

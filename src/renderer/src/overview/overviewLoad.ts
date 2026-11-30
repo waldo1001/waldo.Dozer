@@ -14,7 +14,7 @@ export interface OverviewLoadSinks {
 
 /**
  * The overview's list, chat folder and diagnostics (slice 126b, P6, P7). A rejected list is reported, not swallowed. When the window shows
- * a host and the connection reaches `attached` while the list has not arrived or failed, everything is taken again, the way
+ * a host and the connection comes back to `attached` (a transition into it) while the list has not arrived or failed, everything is taken again, the way
  * `watchSessionEvents` re-snapshots. Only the newest load's answer counts. A rejected chat folder keeps a known one.
  * Returns `reload` (Try again) and `stop`.
  */
@@ -58,8 +58,13 @@ export function startOverviewLoad(sinks: OverviewLoadSinks): { reload(): void; s
     )
   }
   load()
+  // Only a transition INTO attached retakes: main also sends `attached` when this Mac's waiting count changes, and a load in flight is
+  // not restarted (a dropped connection rejects it, which sets `failed`, and the next real attached retakes).
+  let last: string | null = null
   const off = api.on('remote:status', (status) => {
-    if (gone || status.state !== 'attached' || (listLoaded && !failed)) return
+    const was = last
+    last = status.state
+    if (gone || status.state !== 'attached' || was === null || was === 'attached' || (listLoaded && !failed)) return
     load()
   })
   return {
