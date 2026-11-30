@@ -129,6 +129,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [121 Messages between sessions](121-messages-between-sessions.md) | 62, 78, 83, 100; released (decisions 1381-1398) | 121a, 121b, 121c in order: `src/main/sessionLinks/messages.ts`, `tests/sessionMessages*.test.ts`; see the spec's frontmatter for one-concern edits |
 | queued | [122 Remote hosts](122-remote-hosts.md) | nothing open; released (decisions 1417-1441); M1 (ssh probe on the Mac mini) and M5 by waldo, not blocking | 122a to 122f strictly in order: `scripts/probe-remote-*`, `src/main/ipc/router.ts`, `src/shared/{remote,remoteClasses}.ts`, `src/main/remote/**`, `src/main/ipc/remote.ts`, `src/renderer/src/remote/**`; see the spec's frontmatter for one-concern edits |
 | queued | [123 Load-proof FIFO and PowerShell tests](123-load-proof-tests.md) | nothing; released (decisions 1470-1473) | `tests/filesFifo.test.ts`, `tests/terminalPowershellInit.real.test.ts` |
+| queued | [124 Windows test suite green](124-windows-test-suite-green.md) | nothing; released (decisions 1475-1479); coded on Windows (P5) | `scripts/run-tests.mjs`, `tests/chatHandoverManager.test.ts`, the 8 remote test files; edits `tests/npmScripts.test.ts`, `claunes-reviewer.md`, `claunes-slice/SKILL.md` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
