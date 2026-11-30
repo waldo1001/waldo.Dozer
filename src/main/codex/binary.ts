@@ -5,7 +5,7 @@ import { toUnpackedPath } from '../platform/bundledBinary'
 const require = createRequire(__filename)
 
 /** The pinned Codex release (decisions 6, 623, P26). A bump reruns scripts/probe-codex.ts. */
-export const PINNED_CODEX_VERSION = '0.170.0'
+export const PINNED_CODEX_VERSION = '0.172.0'
 
 /** The vendor folder inside each Codex package: Rust target triples, not the npm arch names. */
 const CODEX_TARGET = { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' } as const
