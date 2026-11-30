@@ -10,6 +10,7 @@ vi.mock('../src/main/sessions/singleton', () => ({ sessionManager: () => ipc.man
 vi.mock('../src/main/spaces/instance', () => ({ spacesService: () => ({ recordStart: (...args: unknown[]) => (ipc.recordStart as (...a: unknown[]) => void)(...args) }) }))
 vi.mock('../src/main/db', () => ({ projectsRepo: { recent: () => [] } }))
 
+import { registerSessions } from '../src/main/ipc/sessions'
 import type { HandoverCopyResult } from '../src/main/handover/copy'
 import type { HandoverSource } from '../src/main/handover/source'
 import { paths } from '../src/main/platform/paths'
@@ -311,8 +312,7 @@ describe('handoverPreview of a chat (B21)', () => {
 describe('the IPC handlers (B22): recordStart is for sessions only', () => {
   // One registration for the describe: the shared api router (slice 122b) refuses a second registration of `sessions:*`,
   // and a fresh import per test timed out on a loaded Windows runner (slice 124). The handlers read ipc.manager at call time.
-  beforeAll(async () => {
-    const { registerSessions } = await import('../src/main/ipc/sessions')
+  beforeAll(() => {
     ipc.handlers.clear()
     registerSessions()
   })
