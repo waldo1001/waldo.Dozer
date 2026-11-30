@@ -1,7 +1,7 @@
-import { MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteState, type RemoteStatus } from '../../shared/remote'
+import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteState, type RemoteStatus } from '../../shared/remote'
 import type { SessionSummary } from '../../shared/contracts'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
-import { createFrameDecoder, encodeFrame } from './frames'
+import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
 import { retryDelay } from './reconnect'
 
 /** What the client needs of the `ssh` child (`ChildProcess` fits). Tests pass pass-through streams. */
@@ -35,6 +35,11 @@ export interface RemoteClientDeps {
   loadedAttached?(): boolean
   /** B6.5 and B6.8 (beyond the interface of the spec, named in the report): the host's session list of a catch-up, before its summaries are passed on. */
   onCatchUp?(sessions: SessionSummary[], hostName: string): void
+  // 126a:
+  /** Decision 1487: every failed remote call is logged here (channel and error text, never arguments or results). The app passes its `log`. */
+  log?(level: 'warn', scope: string, message: string, data: Record<string, unknown>): void
+  /** The ceiling of one joined answer in characters. Default `MAX_ANSWER_BYTES`; a test makes it small. */
+  maxAnswerBytes?: number
 }
 
 export interface RemoteClient {
@@ -59,6 +64,8 @@ const DETAIL_MAX = 300
 const STDERR_KEEP = 8192
 
 interface Pending {
+  /** Slice 126a: the pieces of a big answer that arrived so far. */
+  parts: { next: number; total: number; chunks: string[]; chars: number } | null
   resolve(value: unknown): void
   reject(error: Error): void
 }
@@ -376,6 +383,8 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
         else p.reject(new Error(frame.error))
         return
       }
+      case 'result-part':
+        return onPart(c, frame)
       case 'event':
         // Only the events of the forwarded list pass: a host that sends this Mac's own kind (a quit request, settings) or a name nobody
         // listed is ignored.
@@ -388,6 +397,38 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
       default:
         return lost(c) // a hello, a refusal or an invoke after the handshake: not a host we understand
     }
+  }
+
+  /** Slice 126a: the pieces of one answer are kept in order; the last one joins them into the `result` the call waits for. */
+  function onPart(c: Conn, frame: Extract<RemoteFrame, { t: 'result-part' }>): void {
+    const p = c.pending.get(frame.id)
+    if (!p) return // an unknown id (a call that ended already): ignored
+    const have = p.parts ?? { next: 0, total: frame.total, chunks: [], chars: 0 }
+    if (frame.seq !== have.next || frame.total !== have.total) return lost(c) // out of order: a bad frame ends the connection
+    p.parts = have
+    have.next++
+    have.chars += frame.data.length
+    if (have.chars > (deps.maxAnswerBytes ?? MAX_ANSWER_BYTES)) {
+      c.pending.delete(frame.id)
+      p.reject(new Error('The answer is too large.'))
+      return
+    }
+    have.chunks.push(frame.data)
+    if (have.next < have.total) return
+    c.pending.delete(frame.id)
+    let joined: RemoteFrame | null = null
+    try {
+      joined = parseFrame(have.chunks.join(''))
+    } catch {
+      joined = null
+    }
+    have.chunks = []
+    if (joined === null || joined.t !== 'result' || joined.id !== frame.id) {
+      p.reject(new Error(`The connection to ${c.host.name} was lost.`))
+      return lost(c)
+    }
+    if (joined.ok) p.resolve(joined.value)
+    else p.reject(new Error(joined.error))
   }
 
   function onEnded(c: Conn, how: 'exit' | 'error', arg: unknown): void {
@@ -460,18 +501,32 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     try {
       line = encodeFrame({ t: 'invoke', id, channel, args })
     } catch (e) {
-      return Promise.reject(e instanceof Error ? e : new Error(String(e)))
+      return logged(channel, Promise.reject(e instanceof Error ? e : new Error(String(e))))
     }
-    if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return Promise.reject(new Error('The request is too large.'))
-    return new Promise<unknown>((resolve, reject) => {
-      c.pending.set(id, { resolve, reject })
-      try {
-        c.child.stdin.write(line)
-      } catch (e) {
-        c.pending.delete(id)
-        reject(e instanceof Error ? e : new Error(String(e)))
+    if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return logged(channel, Promise.reject(new Error('The request is too large.')))
+    return logged(
+      channel,
+      new Promise<unknown>((resolve, reject) => {
+        c.pending.set(id, { parts: null, resolve, reject })
+        try {
+          c.child.stdin.write(line)
+        } catch (e) {
+          c.pending.delete(id)
+          reject(e instanceof Error ? e : new Error(String(e)))
+        }
+      })
+    )
+  }
+
+  /** Decision 1487: a call that ends with an error is logged once, with its channel and the error text. Never arguments or results. */
+  function logged(channel: string, promise: Promise<unknown>): Promise<unknown> {
+    return promise.then(
+      (value) => value,
+      (e: unknown) => {
+        deps.log?.('warn', 'remote', 'remote call failed', { channel, error: e instanceof Error ? e.message : String(e) })
+        throw e
       }
-    })
+    )
   }
 
   const api: RemoteClient = {
@@ -558,7 +613,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
 
     invoke(channel, args) {
       const c = conn
-      if (state !== 'attached' || !c || c.phase !== 'live') return Promise.reject(new Error(`Not connected to ${name ?? 'the host'}.`))
+      if (state !== 'attached' || !c || c.phase !== 'live') return logged(channel, Promise.reject(new Error(`Not connected to ${name ?? 'the host'}.`)))
       return call(c, channel, args)
     },
 

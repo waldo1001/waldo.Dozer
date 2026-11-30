@@ -10,7 +10,7 @@ const isString = (v: unknown): v is string => typeof v === 'string'
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 
 /** The frame a line holds, or `null` for an unknown `t` or a field of the wrong type. */
-function parseFrame(line: string): RemoteFrame | null {
+export function parseFrame(line: string): RemoteFrame | null {
   let value: unknown
   try {
     value = JSON.parse(line)
@@ -28,6 +28,11 @@ function parseFrame(line: string): RemoteFrame | null {
     case 'result':
       if (!isId(value['id'])) return null
       return value['ok'] === true || (value['ok'] === false && isString(value['error'])) ? (value as RemoteFrame) : null
+    case 'result-part': {
+      const seq = value['seq']
+      const total = value['total']
+      return isId(value['id']) && isId(seq) && isId(total) && seq >= 0 && seq < total && isString(value['data']) ? (value as RemoteFrame) : null
+    }
     case 'event':
       return isString(value['event']) ? (value as RemoteFrame) : null
     case 'ping':

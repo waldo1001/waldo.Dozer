@@ -204,6 +204,7 @@ export function startRemoteClient(): void {
     loadedAttached: () => loadedWhileAttached,
     onCatchUp: (sessions, hostName) => each(catchUpListeners, sessions, hostName),
     spawn: spawnSsh,
+    log,
     appVersion: app.getVersion(),
     name: thisMacName(),
     testCopy,

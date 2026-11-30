@@ -3,6 +3,9 @@
 export const REMOTE_PROTOCOL = 1
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024
 export const MAX_REMOTE_CLIENTS = 4
+/** Slice 126a (decisions 1483, 1485): an answer over 1 MiB crosses in `result-part` frames of at most this many characters, up to `MAX_ANSWER_BYTES`. */
+export const RESULT_PART_BYTES = 1024 * 1024
+export const MAX_ANSWER_BYTES = 512 * 1024 * 1024
 
 export type RefusedReason = 'versions differ' | 'too many clients' | 'test copy'
 export type RemoteFrame =
@@ -11,6 +14,7 @@ export type RemoteFrame =
   | { t: 'invoke'; id: number; channel: string; args: unknown[] }
   | { t: 'result'; id: number; ok: true; value: unknown }
   | { t: 'result'; id: number; ok: false; error: string }
+  | { t: 'result-part'; id: number; seq: number; total: number; data: string }
   | { t: 'event'; event: string; payload: unknown }
   | { t: 'ping' }
   | { t: 'bye'; reason: 'host quit' | 'slow client' }

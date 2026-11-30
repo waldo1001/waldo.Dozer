@@ -1,7 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { dirname } from 'node:path'
-import { MAX_FRAME_BYTES, MAX_REMOTE_CLIENTS, REMOTE_PROTOCOL, type RemoteFrame } from '../../shared/remote'
+import { MAX_ANSWER_BYTES, MAX_REMOTE_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
 import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame } from './frames'
 
@@ -17,6 +17,8 @@ export interface RemoteHostDeps {
   now(): number
   /** How often the silence check runs. Default 1000; a test makes it shorter. */
   checkEveryMs?: number
+  /** Slice 126a: the ceiling of one answer. Default `MAX_ANSWER_BYTES`; a test makes it small. */
+  maxAnswerBytes?: number
 }
 export interface RemoteHost {
   start(): Promise<void>
@@ -80,14 +82,38 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     if (wasAttached && !stopping) deps.onClients(attachedCount())
   }
 
-  /** Writes one frame. A client with 64 MiB unsent gets `bye`, `slow client`, and goes. */
-  function write(client: Client, line: string): void {
-    if (client.closed) return
+  /** Writes one frame. A client with 64 MiB unsent gets `bye`, `slow client`, and goes. Returns what the socket said: `false` means wait for `drain`. */
+  function write(client: Client, line: string): boolean {
+    if (client.closed) return true
     if (client.socket.writableLength > MAX_UNSENT_BYTES) {
       goodbye(client, 'slow client')
-      return
+      return true
     }
-    client.socket.write(line)
+    return client.socket.write(line)
+  }
+
+  /** Resolves on the socket's `drain`, or when it closes (the remaining parts are then dropped). */
+  function drained(client: Client): Promise<void> {
+    return new Promise((resolve) => {
+      const done = (): void => {
+        client.socket.off('drain', done)
+        client.socket.off('close', done)
+        resolve()
+      }
+      client.socket.once('drain', done)
+      client.socket.once('close', done)
+    })
+  }
+
+  /** Slice 126a (P4): the pieces of one big answer, one at a time; the next only after `drain`. Other frames may go between parts. */
+  async function writeParts(client: Client, id: number, text: string): Promise<void> {
+    const total = Math.ceil(text.length / RESULT_PART_BYTES)
+    for (let seq = 0; seq < total; seq++) {
+      if (client.closed) return
+      const data = text.slice(seq * RESULT_PART_BYTES, (seq + 1) * RESULT_PART_BYTES)
+      const ok = write(client, encodeFrame({ t: 'result-part', id, seq, total, data }))
+      if (!ok && seq < total - 1) await drained(client)
+    }
   }
 
   function goodbye(client: Client, reason: 'host quit' | 'slow client'): void {
@@ -117,9 +143,11 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
 
   async function onInvoke(client: Client, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
     const answer = (result: RemoteFrame): void => {
-      let line = encodeFrame(result)
-      if (Buffer.byteLength(line) > MAX_FRAME_BYTES) line = encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' })
-      write(client, line)
+      const line = encodeFrame(result)
+      const bytes = Buffer.byteLength(line)
+      if (bytes <= RESULT_PART_BYTES) return void write(client, line)
+      if (bytes > (deps.maxAnswerBytes ?? MAX_ANSWER_BYTES)) return void write(client, encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' }))
+      void writeParts(client, frame.id, line.slice(0, -1))
     }
     let cls: RemoteClass
     try {
@@ -148,7 +176,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     }
     switch (frame.t) {
       case 'ping':
-        return write(client, encodeFrame({ t: 'ping' }))
+        return void write(client, encodeFrame({ t: 'ping' }))
       case 'invoke':
         void onInvoke(client, frame)
         return

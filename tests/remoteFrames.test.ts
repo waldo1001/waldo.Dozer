@@ -74,4 +74,18 @@ describe('frames (122c, B2.4)', () => {
       expect(got).toEqual([])
     }
   })
+  it('result-part (126a): a valid part is delivered; seq >= total and a non-string data are bad frame', () => {
+    const got: RemoteFrame[] = []
+    const bad = vi.fn()
+    createFrameDecoder((f) => got.push(f), bad).push(Buffer.from(encodeFrame({ t: 'result-part', id: 3, seq: 1, total: 2, data: 'ab\nc' })))
+    expect(got).toEqual([{ t: 'result-part', id: 3, seq: 1, total: 2, data: 'ab\nc' }])
+    expect(bad).not.toHaveBeenCalled()
+    for (const line of ['{"t":"result-part","id":3,"seq":2,"total":2,"data":"x"}', '{"t":"result-part","id":3,"seq":-1,"total":2,"data":"x"}', '{"t":"result-part","id":3,"seq":0,"total":2,"data":5}']) {
+      const none: RemoteFrame[] = []
+      const b = vi.fn()
+      createFrameDecoder((f) => none.push(f), b).push(Buffer.from(line + '\n'))
+      expect(b, line).toHaveBeenCalledWith('bad frame')
+      expect(none).toEqual([])
+    }
+  })
 })
