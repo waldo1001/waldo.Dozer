@@ -128,6 +128,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [120 Browser fills the frame, visible pointer](120-browser-fills-frame.md) | 112 (done); released (decisions 1369-1380) | 120a scaling and screenshot (owns `scripts/probe-browser-fit.mjs`, `tests/browserFit.test.ts`), then 120b the pointer (owns `src/main/browser/pointer.ts`, `tests/browserPointer.test.ts`); never in parallel |
 | queued | [121 Messages between sessions](121-messages-between-sessions.md) | 62, 78, 83, 100; released (decisions 1381-1398) | 121a, 121b, 121c in order: `src/main/sessionLinks/messages.ts`, `tests/sessionMessages*.test.ts`; see the spec's frontmatter for one-concern edits |
 | queued | [122 Remote hosts](122-remote-hosts.md) | nothing open; released (decisions 1417-1441); M1 (ssh probe on the Mac mini) and M5 by waldo, not blocking | 122a to 122f strictly in order: `scripts/probe-remote-*`, `src/main/ipc/router.ts`, `src/shared/{remote,remoteClasses}.ts`, `src/main/remote/**`, `src/main/ipc/remote.ts`, `src/renderer/src/remote/**`; see the spec's frontmatter for one-concern edits |
+| queued | [123 Load-proof FIFO and PowerShell tests](123-load-proof-tests.md) | nothing; released (decisions 1470-1473) | `tests/filesFifo.test.ts`, `tests/terminalPowershellInit.real.test.ts` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
