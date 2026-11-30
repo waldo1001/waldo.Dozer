@@ -74,7 +74,7 @@ CI, Release or landing (decision 1402 stays); `npx vitest` run directly instead 
    Total: 3 describes (24 tests) and 9 its, 33 tests. `tests/windows-known-failures.txt` is not edited.
 
 2. **chatHandoverManager registers once** (P2), `tests/chatHandoverManager.test.ts`, describe `the IPC handlers (B22): recordStart is for sessions only`:
-   - A `beforeAll` inside that describe runs `const { registerSessions } = await import('../src/main/ipc/sessions')`, `ipc.handlers.clear()`, then `registerSessions()`, once.
+   - `registerSessions` is imported statically at the top of the file (`import { registerSessions } from '../src/main/ipc/sessions'`; revised by waldo in review). A `beforeAll(() => { ipc.handlers.clear(); registerSessions() })` inside that describe runs once, synchronously.
    - `handlers(h)` becomes a plain (non-async) function: no `vi.resetModules()`, no import, no `ipc.handlers.clear()`, no `registerSessions()`. It sets `ipc.manager = h.manager`, makes `recordStart = vi.fn()`, sets `ipc.recordStart = recordStart`, and returns `{ call, recordStart }` with `call` as today.
    - The four tests keep their setup, calls and assertions; their `await handlers(h)` may stay.
    - Add `beforeAll` to the `vitest` import (`tests/chatHandoverManager.test.ts:4`); `vi` stays (`vi.fn`, `vi.mock`, `vi.hoisted`).
@@ -109,9 +109,9 @@ export function testCommand(electronPath, argv, env, cwd = process.cwd(), platfo
 ```
 
 ```ts
-// tests/chatHandoverManager.test.ts, describe 'the IPC handlers (B22): recordStart is for sessions only'
-beforeAll(async () => {
-  const { registerSessions } = await import('../src/main/ipc/sessions')
+// tests/chatHandoverManager.test.ts: static import at the top (revised by waldo in review), describe 'the IPC handlers (B22): recordStart is for sessions only'
+import { registerSessions } from '../src/main/ipc/sessions'
+beforeAll(() => {
   ipc.handlers.clear()
   registerSessions()
 })
