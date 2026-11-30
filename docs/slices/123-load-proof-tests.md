@@ -9,7 +9,7 @@ owns.123: tests/filesFifo.test.ts, tests/terminalPowershellInit.real.test.ts
 
 # Slice 123: Load-proof FIFO and PowerShell tests
 
-`queued`. Depends on: nothing open. Decisions: 1470-1473 (P1-P4 below). Owns: `tests/filesFifo.test.ts`, `tests/terminalPowershellInit.real.test.ts`.
+`queued`. Depends on: nothing open. Decisions: 1470-1474 (P1-P5 below). Owns: `tests/filesFifo.test.ts`, `tests/terminalPowershellInit.real.test.ts`.
 
 ## Goal
 
@@ -35,6 +35,7 @@ locked and read throws", `tests/filesRefusal.test.ts` "an NFC spelling is refuse
 | Interactive pwsh 7.6.0 needs about 5 s to its first prompt here, also without the Claunes init | debug runs 2026-11-30: plain `-NoLogo -NoProfile` first cursor query at 5239 ms, Claunes init at 4721 ms, `TERM=dumb` 3507 ms; fresh vs warm HOME and `POWERSHELL_UPDATECHECK=Off` + `POWERSHELL_TELEMETRY_OPTOUT=1` all about 5 s | Not a Claunes bug; the test must tolerate a slow start |
 | Under load the start grows | debug runs: 8.4-11.9 s at load average 6.2 with two shells at once; the real file alone passed in 5-7 s on one run and failed at 45 s on the next | 45 s for the first prompt (P2) |
 | After the first prompt each command answers in 20-165 ms; every cursor query is answered | debug runs: markers 2-4 at +165, +21, +21 ms; `asked=8 answered=8` in 10 of 10 shells | Steps keep 20 s each; no change to the cursor-query answer |
+| The prompt marker is printed before PSReadLine reads: the Enter of a step typed 15-50 ms after it is swallowed, and the wait for the next marker runs to its limit | debug runs 2026-11-30 (coder): 7 of 16 sessions stalled at step 1 with no settle, also unloaded; 0 of 12 with a 300 ms silence before typing; every cursor query was answered | The longer waits of P2 alone do not make the file green; each step waits for a quiet pty first (P5) |
 | The prompt marker comes from the init's `prompt` function | `src/main/terminal/powershellInit.ts:53` | Mutation target for this slice |
 | The global test timeout is 30 s and per-test limits must not undercut it | `vitest.config.mts` (`testTimeout: 30_000`), `tests/vitestConfig.test.ts:13-15` | 120 s and the 10 s writer are both above or within it; nothing undercuts it |
 | GitHub CI on c9447fd is green | `gh run list -w CI -b main -L 1` | Both failures are local load only |
@@ -51,6 +52,7 @@ locked and read throws", `tests/filesRefusal.test.ts` "an NFC spelling is refuse
    - The first prompt gets its own wait of up to `FIRST_PROMPT_MS = 45_000`, polling every 50 ms as today.
    - When the first marker has not arrived by then, `session()` kills the pty with `SIGKILL` (errors ignored) and throws `new Error('pwsh gave no first prompt in 45 s')`. It writes no step.
    - Each step keeps its wait of up to `STEP_MS = 20_000`.
+   - Before it types each step, `session()` waits until the pty has been silent for `SETTLE_MS = 250`, at most `SETTLE_MAX_MS = 5_000` (P5).
    - Every per-test limit goes from `60_000` to `120_000`.
    - Everything else (env, profile, cursor-query answer, `exit`, assertions) stays.
 3. No other file changes, apart from the `STATUS.md` row and one line in `README.md` if the README names these timings (the coder checks with `grep -n "QUICK_MS\|first prompt" README.md`; no hit, no README edit).
@@ -66,6 +68,8 @@ const helper = spawn('sh', ['-c', `sleep ${GUARD_MS / 1000}; printf 'ref: refs/h
 // tests/terminalPowershellInit.real.test.ts
 const FIRST_PROMPT_MS = 45_000
 const STEP_MS = 20_000
+const SETTLE_MS = 250
+const SETTLE_MAX_MS = 5_000
 // session(): wait for marker 1 up to FIRST_PROMPT_MS; if missing: pty.kill('SIGKILL') and throw new Error('pwsh gave no first prompt in 45 s')
 ```
 
@@ -75,6 +79,7 @@ const STEP_MS = 20_000
 - P2 = decision 1471 (waldo, 2026-11-30): the pwsh test waits up to 45 s for the first prompt and fails fast with `pwsh gave no first prompt in 45 s` instead of typing ahead. Steps keep 20 s each, and each test's limit goes to 120 s.
 - P3 = decision 1472 (waldo, 2026-11-30): only these two files. filesBoundary, filesRefusal and gitRun R3 stay known load flakes for a later slice.
 - P4 = decision 1473 (waldo, 2026-11-30): released at once and run through /dev-loop before the 0.19.0 release.
+- P5 = decision 1474 (waldo, 2026-11-30, a named deviation found by the coder): `session()` waits for a pty silent for 250 ms (at most 5 s) before it types each step, because the Enter of a step typed right after the prompt marker was swallowed in about a third of sessions, also unloaded. No assertion changes.
 
 ## Tests (Red first)
 
@@ -87,7 +92,7 @@ This slice changes tests only, so Red is shown on the old tests under load and o
 
 Named mutations, each run once and restored:
 
-- M-a: remove `| (fs.constants.O_NONBLOCK ?? 0)` from `src/main/files/regular.ts:22`. "F4: read answers \"missing\" at once, and open and reveal refuse it" must fail.
+- M-a (run it with `-t "read answers"`: under M-a the next test reuses the writer-less FIFO and the whole file blocks forever): remove `| (fs.constants.O_NONBLOCK ?? 0)` from `src/main/files/regular.ts:22`. "F4: read answers \"missing\" at once, and open and reveal refuse it" must fail.
 - M-b: replace `claunes-prompt` with `claunes-prompX` in `src/main/terminal/powershellInit.ts:53`. "a Set-StrictMode -Version Latest profile cannot keep a credential or drop the prompt marker" must fail with `pwsh gave no first prompt in 45 s`.
 
 ## Smoke
