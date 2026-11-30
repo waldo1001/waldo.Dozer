@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 // The IPC handlers of `sessions` run against the manager of the test and a spy for `recordStart`.
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(), manager: null as unknown, recordStart: null as unknown }))
@@ -309,15 +309,18 @@ describe('handoverPreview of a chat (B21)', () => {
 })
 
 describe('the IPC handlers (B22): recordStart is for sessions only', () => {
-  /** A fresh module graph per call: the shared api router (slice 122b) refuses a second registration of `sessions:*`. */
-  async function handlers(h: ReturnType<typeof setup>) {
-    vi.resetModules()
+  // One registration for the describe: the shared api router (slice 122b) refuses a second registration of `sessions:*`,
+  // and a fresh import per test timed out on a loaded Windows runner (slice 124). The handlers read ipc.manager at call time.
+  beforeAll(async () => {
     const { registerSessions } = await import('../src/main/ipc/sessions')
     ipc.handlers.clear()
+    registerSessions()
+  })
+
+  function handlers(h: ReturnType<typeof setup>) {
     ipc.manager = h.manager
     const recordStart = vi.fn()
     ipc.recordStart = recordStart
-    registerSessions()
     const call = (name: string, ...args: unknown[]) => ipc.handlers.get(`sessions:${name}`)!(...args)
     return { call, recordStart }
   }

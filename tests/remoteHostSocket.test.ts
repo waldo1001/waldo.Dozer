@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRemoteHost, type RemoteHost, type RemoteHostDeps } from '../src/main/remote/host'
 import { classOf, eventClassOf } from '../src/shared/remoteClasses'
 
+// Remote access is Mac-only (slice 122 P23): the host socket needs POSIX modes 0700/0600. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 const folders: string[] = []
 const hosts: RemoteHost[] = []
 afterEach(async () => {
@@ -26,7 +29,7 @@ function make(socketPath: string): RemoteHost {
 }
 const mode = (path: string): number => statSync(path).mode & 0o777
 
-describe('remote host socket (122c, B2.3)', () => {
+describe.skipIf(macOnly)('remote host socket (122c, B2.3)', () => {
   it('start makes the folder 0700 and the socket 0600; stop removes the socket file', async () => {
     const dir = tmp()
     const socketPath = join(dir, 'remote', 'host.sock')

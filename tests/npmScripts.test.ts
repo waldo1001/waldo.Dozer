@@ -13,7 +13,7 @@ const { ciSteps } = await load<{ ciSteps: (report: string) => Steps }>('ci-windo
 const { installSteps } = await load<{ installSteps: () => Steps }>('install-windows.mjs')
 const { postinstallSteps } = await load<{ postinstallSteps: (platform: string) => string[] }>('postinstall.mjs')
 const { testCommand } = await load<{
-  testCommand: (e: string, argv: string[], env: Record<string, string>) => { command: string; args: string[]; env: Record<string, string> }
+  testCommand: (e: string, argv: string[], env: Record<string, string>, cwd?: string, platform?: string) => { command: string; args: string[]; env: Record<string, string>; cwd: string }
 }>('run-tests.mjs')
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
   scripts: Record<string, string>
@@ -43,11 +43,19 @@ describe('package.json', () => {
 
 describe('run-tests', () => {
   it('runs vitest under Electron as Node and passes every argument through', () => {
-    expect(testCommand('/e', ['--exclude', 'x'], { A: '1' })).toEqual({
+    expect(testCommand('/e', ['--exclude', 'x'], { A: '1' }, '/r', 'darwin')).toEqual({
       command: '/e',
       args: ['node_modules/vitest/vitest.mjs', 'run', '--exclude', 'x'],
-      env: { A: '1', ELECTRON_RUN_AS_NODE: '1' }
+      env: { A: '1', ELECTRON_RUN_AS_NODE: '1' },
+      cwd: '/r'
     })
+  })
+
+  it('uppercases a lowercase drive letter on Windows only', () => {
+    expect(testCommand('e', [], {}, 'c:\\w\\r', 'win32').cwd).toBe('C:\\w\\r')
+    expect(testCommand('e', [], {}, 'C:\\w\\r', 'win32').cwd).toBe('C:\\w\\r')
+    expect(testCommand('e', [], {}, 'c:\\w\\r', 'darwin').cwd).toBe('c:\\w\\r')
+    expect(testCommand('e', [], {}, '\\\\srv\\share', 'win32').cwd).toBe('\\\\srv\\share')
   })
 })
 

@@ -19,7 +19,7 @@ report (tests, mutation, smoke). Read the diff: `git diff origin/main...HEAD` in
 3. **Decisions**: a choice the coder made that `DECISIONS.md` does not cover and the report does not list.
 4. **Tests**: each spec test exists and asserts what the spec says (not a weaker version); the Red evidence shows the right failure;
    the mutation is real (re-run it yourself: apply it, run the named test, confirm it fails, revert) and the test it breaks is
-   the one claimed; tests use only temp dirs, fixtures and the fake SDK.
+   the one claimed; tests use only temp dirs, fixtures and the fake SDK. A new or changed test that relies on POSIX file modes, mkfifo, /bin/sh, a unix socket or a '/'-literal path either passes on Windows or carries it.skipIf/describe.skipIf(process.platform === 'win32') with a comment saying why; tests/windows-known-failures.txt never grows (decision 1302, slice 124).
 5. **Correctness**: trace the main paths; name concrete inputs that break it. Shell scripts: `set -euo pipefail` pitfalls,
    `pgrep` patterns, quoting, SIGPIPE under pipefail.
 6. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.

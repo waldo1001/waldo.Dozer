@@ -27,6 +27,8 @@ Write the tests listed in the spec under `tests/` before any implementation. Run
 right reason (missing module or wrong behaviour, not a syntax error). Tests use only temp dirs via `CLAUNES_HOME`,
 fixture folders you create, and `tests/fakes/fakeSdk.ts`. No test reads `~/.claude` or starts a real `claude`.
 
+A test that relies on POSIX file modes, mkfifo, /bin/sh, a unix socket or a '/'-literal path passes on Windows or carries it.skipIf/describe.skipIf(process.platform === 'win32') with a comment saying why. Never add a line to tests/windows-known-failures.txt (decision 1302).
+
 ## 3. Green
 
 Implement the files the spec names, with the interfaces it gives. Reuse the foundations table in the README. Keep

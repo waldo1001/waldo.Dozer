@@ -11,6 +11,9 @@ import { classOf, eventClassOf } from '../src/shared/remoteClasses'
 import type { RemoteHostEntry } from '../src/shared/remote'
 import { createHarness } from './fakes/sessionsHarness'
 
+// Remote access is Mac-only (slice 122 P23): the host socket needs POSIX modes 0700/0600. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 const folders: string[] = []
 const hosts: RemoteHost[] = []
 const clients: RemoteClient[] = []
@@ -38,7 +41,7 @@ function socketChild(path: string): SshChild {
 
 const MINI: RemoteHostEntry = { id: 'h1', name: 'Mini', target: 'test@mini' }
 
-describe('client against a real host (122d)', () => {
+describe.skipIf(macOnly)('client against a real host (122d)', () => {
   it('invoke runs the host router; a host event arrives at onEvent; a refused class never runs', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'claunes-rt-'))
     folders.push(dir)

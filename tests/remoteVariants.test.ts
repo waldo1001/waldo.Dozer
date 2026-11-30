@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVariants } from '../src/main/remote/variants'
 import { EXPORT_SECRETS_NOTE } from '../src/shared/archiveNotes'
 
+// Remote access is Mac-only (slice 122 P23): POSIX modes. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 let tmp: string
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'claunes-variants-'))
@@ -33,7 +36,7 @@ describe('variants (122e, B5.3)', () => {
     expect(readFileSync(target, 'utf8')).toBe('# T')
   })
 
-  it('the export is saved private (0600) and its dialog carries the secrets note (decision 53, item 1)', async () => {
+  it.skipIf(macOnly)('the export is saved private (0600) and its dialog carries the secrets note (decision 53, item 1)', async () => {
     const target = join(tmp, 'private.md')
     const { variants, saveDialog } = make(async () => '# T', target)
     await variants['archive:saveExport']?.('12345678-aaaa')

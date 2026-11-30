@@ -7,6 +7,9 @@ import { createRemoteHost, type RemoteHost, type RemoteHostDeps } from '../src/m
 import { REMOTE_PROTOCOL, type RemoteFrame } from '../src/shared/remote'
 import { classOf, eventClassOf } from '../src/shared/remoteClasses'
 
+// Remote access is Mac-only (slice 122 P23): the host socket needs POSIX modes 0700/0600. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 const hello = (over: Partial<Extract<RemoteFrame, { t: 'hello' }>> = {}): RemoteFrame => ({ t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: '0.2.0', name: 'laptop', testCopy: false, ...over })
 
 interface TestClient {
@@ -77,7 +80,7 @@ async function startHost(over: Partial<RemoteHostDeps> = {}) {
   return { host, dispatch: deps.dispatch as typeof dispatch, onClients, socketPath, attach }
 }
 
-describe('remote host (122c, B2.4-B2.8)', () => {
+describe.skipIf(macOnly)('remote host (122c, B2.4-B2.8)', () => {
   it('a first frame that is not hello closes the connection and runs nothing', async () => {
     const { socketPath, dispatch } = await startHost()
     const c = await connect(socketPath)

@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { listFolders } from '../src/main/remote/listFolders'
 import { classOf } from '../src/shared/remoteClasses'
 
+// Remote access is Mac-only (slice 122 P23): '/' paths. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 let tmp: string
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'claunes-listfolders-'))
@@ -16,7 +19,7 @@ afterEach(() => {
 const deps = (refused: string[] = []): { home: string; refusedRoots(): string[] } => ({ home: tmp, refusedRoots: () => refused })
 
 describe('listFolders (122e, B5.1)', () => {
-  it('lists the sub-folders sorted without case, hides dot folders and files, marks repos', async () => {
+  it.skipIf(macOnly)('lists the sub-folders sorted without case, hides dot folders and files, marks repos', async () => {
     for (const name of ['b', 'A', '.hidden', 'c']) mkdirSync(join(tmp, name))
     mkdirSync(join(tmp, 'c', '.git'))
     writeFileSync(join(tmp, 'f'), 'x')
@@ -47,7 +50,7 @@ describe('listFolders (122e, B5.1)', () => {
     expect((await listFolders('/', deps())).parent).toBeNull()
   })
 
-  it('a folder whose device and inode match a refused root is refused whatever its name (item 6)', async () => {
+  it.skipIf(macOnly)('a folder whose device and inode match a refused root is refused whatever its name (item 6)', async () => {
     mkdirSync(join(tmp, 'A'))
     mkdirSync(join(tmp, 'alias'))
     mkdirSync(join(tmp, 'other'))

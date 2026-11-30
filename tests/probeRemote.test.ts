@@ -7,6 +7,9 @@ import { checkRemoteScratch, remoteWhere, report, withScratch } from '../scripts
 // @ts-expect-error the transport probe is plain JavaScript without typings
 import { cleanupCommand, SERVER_COMMAND, sshRefusal } from '../scripts/probe-remote-transport.mjs'
 
+// Remote access is Mac-only (slice 122 P23): /tmp, /bin/sh, mkfifo and nc -lU. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 describe('probe-remote-common (slice 122a)', () => {
   let tmp: string
   beforeEach(() => {
@@ -33,7 +36,7 @@ describe('probe-remote-common (slice 122a)', () => {
     expect(parsed).toEqual({ probe: 'T1', ok: true, facts: { a: 1 } })
   })
 
-  it('withScratch removes the folder it made when the body throws, and never removes a folder it was given', () => {
+  it.skipIf(macOnly)('withScratch removes the folder it made when the body throws, and never removes a folder it was given', () => {
     let made = ''
     expect(() =>
       withScratch(undefined, 'claunes-probe-remote-ws-', (dir) => {
@@ -78,7 +81,7 @@ describe('probe-remote-transport ssh mode (slice 122a, fix round 1)', () => {
     expect(cleanupCommand('/tmp/claunes-t1.AbC123')).toContain('rm -r "$D"')
   })
 
-  it('the cleanup kills the server loop that still waits for a client, and its watchdog, and removes the folder', async () => {
+  it.skipIf(macOnly)('the cleanup kills the server loop that still waits for a client, and its watchdog, and removes the folder', async () => {
     const server = spawn('/bin/sh', ['-c', SERVER_COMMAND], { stdio: ['ignore', 'pipe', 'ignore'] })
     const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()))
     let dir = ''

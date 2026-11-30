@@ -33,3 +33,4 @@ Each slice from (b) on removes the files it fixes from `tests/windows-known-fail
 - The Claude Windows package is already in `package-lock.json` through the SDK's optional dependencies.
 - Windows installs without Visual Studio through `node scripts/install-windows.mjs` (113 P16, P17): `better-sqlite3` and `node-pty` ship N-API binaries for win32-x64, but the lockfile makes `npm ci` compile `better-sqlite3`. A local test (2026-11-26) started the app on Windows as a test copy with only the Claude resolver changed.
 - The CI runner of decision 444 is a Mac; the Windows job of 113 runs in its own workflow `ci-windows.yml` on a self-hosted runner on Gunter's Windows PC, report only, and never gates Mac CI or Release (113 P7, P9; decision 1402).
+- Slice 124 (2026-11-30): Remote access tests skip on Windows (122 P23); npm test uppercases the drive letter of its cwd.

@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { addHost, loadHosts, removeHost, setAttached } from '../src/main/remote/hosts'
 import { paths } from '../src/main/platform/paths'
 
+// Remote access is Mac-only (slice 122 P23): POSIX modes and '/' paths. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
@@ -37,7 +40,7 @@ describe('hosts file (122d, B3.1)', () => {
     expect(loadHosts(f).hosts).toHaveLength(8)
   })
 
-  it('the file is private (0600) and holds version 1', () => {
+  it.skipIf(macOnly)('the file is private (0600) and holds version 1', () => {
     const f = file()
     addHost(f, 'Mini', 'u@h')
     expect(statSync(f).mode & 0o777).toBe(0o600)
@@ -46,7 +49,7 @@ describe('hosts file (122d, B3.1)', () => {
     expect(raw.attachedId).toBeNull()
   })
 
-  it('setAttached is read back; removing the attached host clears it', () => {
+  it.skipIf(macOnly)('setAttached is read back; removing the attached host clears it', () => {
     const f = file()
     const [first] = addHost(f, 'Mini', 'u@h')
     setAttached(f, first!.id)
@@ -68,7 +71,7 @@ describe('hosts file (122d, B3.1)', () => {
     expect(loadHosts(join(f, 'nope', 'x.json'))).toEqual({ hosts: [], attachedId: null })
   })
 
-  it('paths.remoteHostsFile lives in CLAUNES_HOME', () => {
+  it.skipIf(macOnly)('paths.remoteHostsFile lives in CLAUNES_HOME', () => {
     expect(paths.remoteHostsFile({ CLAUNES_HOME: '/tmp/h' })).toBe('/tmp/h/remote-hosts.json')
   })
 })

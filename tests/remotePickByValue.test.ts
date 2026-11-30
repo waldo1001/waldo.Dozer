@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pickByValue } from '../src/main/remote/pickByValue'
 
+// Remote access is Mac-only (slice 122 P23): mkfifo. Skipped on Windows only; the Mac runs it (slice 124).
+const macOnly = process.platform === 'win32'
+
 let tmp: string
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'claunes-pickbyvalue-'))
@@ -40,7 +43,7 @@ describe('pickByValue (122e, B5.2)', () => {
     expect(out.tooLarge).toEqual([])
   })
 
-  it('a FIFO is left out and does not block the pick (item 2)', async () => {
+  it.skipIf(macOnly)('a FIFO is left out and does not block the pick (item 2)', async () => {
     const fifo = join(tmp, 'pipe')
     execFileSync('/usr/bin/mkfifo', [fifo])
     const ok = join(tmp, 'ok.txt')
