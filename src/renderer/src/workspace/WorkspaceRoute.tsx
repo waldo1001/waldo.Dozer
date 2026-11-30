@@ -37,11 +37,14 @@ function SingleSession({ summary }: { summary: SessionSummary }): React.JSX.Elem
 
 /** Detail route `{ kind: 'session', sessionId }` and `{ kind: 'space', path }` (B1). */
 export function WorkspaceRoute({ route }: { route: Route }): React.JSX.Element {
-  const { summaries } = useOverview()
+  const { summaries, listLoaded } = useOverview()
   const { select } = useShell()
   const { visible } = useWorkspace()
+  // Slice 126b (P7): until the first list has arrived no session is judged missing, so a session route shows nothing yet.
+  const waiting = !listLoaded && route.kind === 'session'
   const target = routeTarget(route, summaries, visible)
-  const trashedAt = useTrashedAt(String((route as Record<string, unknown>)['sessionId']), target.kind === 'missing')
+  const trashedAt = useTrashedAt(String((route as Record<string, unknown>)['sessionId']), !waiting && target.kind === 'missing')
+  if (waiting) return <></>
   if (target.kind === 'workspace') return <SpaceWorkspace key={target.path} path={target.path} focusSessionId={target.focus} />
   if (target.kind === 'single') {
     const summary = summaries.find((s) => s.id === target.sessionId)

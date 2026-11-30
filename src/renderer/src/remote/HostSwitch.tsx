@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { draftStore } from '../chat/drafts'
+import { useOverview } from '../overview/OverviewProvider'
 import { useShell } from '../shell/ShellProvider'
 import { localWaitingText, switchConfirmText, switchErrorLine, switchMenu, switchNeedsConfirm, switchPickIsNoop, switchRowText, switchVisible } from './remoteModel'
 import { errorText, useRemote } from './useRemote'
@@ -12,6 +13,7 @@ import './remote.css'
 export function HostSwitch(): React.JSX.Element | null {
   const { status, hosts, choose } = useRemote()
   const { select } = useShell()
+  const { listLoaded, loadError, reloadOverview } = useOverview()
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState<{ id: string | null; label: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -53,6 +55,10 @@ export function HostSwitch(): React.JSX.Element | null {
       setConfirm({ id: null, label: item.label })
     } else go(null)
   }
+  // Slice 126b (P5, P7): while the window shows a host, the first list is either on its way or failed.
+  const hostName = status.name ?? 'the host'
+  const loading = status.showsHost && !listLoaded && loadError === null ? `Loading sessions of ${hostName}…` : null
+  const loadFailed = status.showsHost && loadError !== null ? `Could not load the sessions of ${hostName}: ${loadError}` : null
   return (
     <div className="host-switch" ref={root}>
       <button className={status.showsHost ? 'host-switch-row on-host' : 'host-switch-row'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={status.detail ?? undefined}>
@@ -60,6 +66,15 @@ export function HostSwitch(): React.JSX.Element | null {
         <span aria-hidden="true">▾</span>
       </button>
       {second ? <p className="host-switch-error">{second}</p> : null}
+      {loading ? <p className="host-switch-error">{loading}</p> : null}
+      {loadFailed ? (
+        <>
+          <p className="host-switch-error">{loadFailed}</p>
+          <button className="host-switch-retry" onClick={reloadOverview}>
+            Try again
+          </button>
+        </>
+      ) : null}
       {local ? (
         <button className="host-switch-local" onClick={goLocal}>
           {local}

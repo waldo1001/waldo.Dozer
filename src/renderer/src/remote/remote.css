@@ -42,6 +42,17 @@
   font-size: 12px;
   opacity: 0.8;
 }
+.host-switch-retry {
+  display: block;
+  margin: 4px 2px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
 .host-switch-local {
   display: block;
   margin: 4px 2px 0;

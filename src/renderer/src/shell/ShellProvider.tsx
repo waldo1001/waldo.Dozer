@@ -115,6 +115,9 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
     }
   }, [collapsedSections])
 
+  // Slice 126b (P6): a stable identity, so effects keyed on `select` do not re-run on every state change.
+  const select = useCallback((route: Route) => dispatch({ type: 'select', route }), [])
+
   const checkNow = useCallback(async (accountId: AccountId) => {
     try {
       const status = await api.accounts.status(accountId)
@@ -128,7 +131,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
   const value = useMemo<ShellContextValue>(
     () => ({
       state,
-      select: (route) => dispatch({ type: 'select', route }),
+      select,
       refresh,
       checkNow,
       profileById: (id) => state.profiles.find((p) => p.id === id),
@@ -152,7 +155,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }): Reac
       collapsedSections,
       toggleSection: (id) => setCollapsedSections((current) => toggleIn(current, id))
     }),
-    [state, refresh, checkNow, creating, createPrefill, loginFor, addAccount, collapsedSections]
+    [state, select, refresh, checkNow, creating, createPrefill, loginFor, addAccount, collapsedSections]
   )
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>
 }

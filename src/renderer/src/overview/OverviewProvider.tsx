@@ -10,6 +10,7 @@ import { useShell } from '../shell/ShellProvider'
 import { droppedByTrash } from '../spaces/deleteModel'
 import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
+import { isListedSession, startOverviewLoad } from './overviewLoad'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
@@ -50,6 +51,12 @@ export interface OverviewValue {
   openNewChat(accountId?: AccountId): void
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean
+  /** Slice 126b: false until the first `sessions.list()` arrived; a session route is judged missing only after that. */
+  listLoaded: boolean
+  /** Slice 126b: the text of the last failed list load, null when none failed (or since Try again). */
+  loadError: string | null
+  /** Slice 126b: takes the list, chat folder and diagnostics again (the `Try again` button). */
+  reloadOverview(): void
 }
 
 const OverviewContext = createContext<OverviewValue | null>(null)
@@ -101,6 +108,14 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     setDialog(null)
   }, [select])
 
+  const [listLoaded, setListLoaded] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const loader = useRef<{ reload(): void } | null>(null)
+  // Slice 126b: the open-by-notification check reads the current list without re-subscribing.
+  const summariesRef = useRef<SessionSummary[]>([])
+  summariesRef.current = summaries
+  const reloadOverview = useCallback(() => loader.current?.reload(), [])
+
   useEffect(() => {
     // Events that arrive before the first list() answers are newer than the list: keep them.
     const fresh = new Map<SessionId, SessionSummary>()
@@ -109,17 +124,30 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
       if (!loaded) fresh.set(summary.id, summary)
       setSummaries((current) => upsert(current, summary))
     })
-    const offSelect = api.on('app:select-session', ({ sessionId }) => selectSession(sessionId))
-    void api.sessions.list().then((list) => {
-      loaded = true
-      setSummaries([...fresh.values(), ...list.filter((s) => !fresh.has(s.id))])
+    // Slice 126b (P6): an id that is not in the current list opens nothing.
+    const offSelect = api.on('app:select-session', ({ sessionId }) => {
+      if (isListedSession(summariesRef.current, sessionId)) selectSession(sessionId)
     })
-    void api.diagnostics.get().then((d) => setFakeSdk(d.fakeSdk === true))
-    void api.sessions.chatFolder().then(
-      (folder) => setChatFolder(folder),
-      () => setChatFolder('')
-    )
+    // Slice 126b (P6, P7): a rejected list is shown and taken again on `attached`; the chat folder and diagnostics come with it.
+    const load = startOverviewLoad({
+      onStart: () => {
+        loaded = false
+        fresh.clear()
+        setLoadError(null)
+      },
+      onList: (list) => {
+        loaded = true
+        setSummaries([...fresh.values(), ...list.filter((s) => !fresh.has(s.id))])
+        setListLoaded(true)
+      },
+      onListError: setLoadError,
+      onChatFolder: setChatFolder,
+      onFakeSdk: setFakeSdk
+    })
+    loader.current = load
     return () => {
+      loader.current = null
+      load.stop()
       offSummary()
       offSelect()
     }
@@ -188,8 +216,8 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk, listLoaded, loadError, reloadOverview }),
+    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk, listLoaded, loadError, reloadOverview]
   )
   return (
     <OverviewContext.Provider value={value}>

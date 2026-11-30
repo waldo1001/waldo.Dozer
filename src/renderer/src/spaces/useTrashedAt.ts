@@ -12,7 +12,7 @@ export function useTrashedAt(sessionId: string, enabled: boolean): string | null
     let live = true
     api.sessions.trashedAt(sessionId).then(
       (at) => live && setAnswer({ id: sessionId, at }),
-      () => live && setAnswer({ id: sessionId, at: null })
+      () => undefined // Slice 126b: a failed ask shows nothing (it is not "not trashed").
     )
     return () => {
       live = false
