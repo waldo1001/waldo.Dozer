@@ -4,6 +4,11 @@
   flex: none;
   padding: 4px 8px;
 }
+/* Slice 125: every sidebar child is its own z-index 1 layer (motion.css); the switch sits one layer higher so its open menu
+   paints over the sections below it. */
+.sidebar > .host-switch:not(.theme-backdrop) {
+  z-index: 2;
+}
 .host-switch-row {
   display: flex;
   align-items: center;
