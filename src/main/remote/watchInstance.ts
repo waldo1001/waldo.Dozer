@@ -114,7 +114,9 @@ export function startRemoteWatch(): void {
   powerMonitor.on('resume', () => watch?.wake())
   powerMonitor.on('unlock-screen', () => watch?.wake())
   // While attached, This Mac's open sessions are a group: its changes reach the window, coalesced.
-  onSessionSummary(() => {
+  onSessionSummary((summary) => {
+    // Slice 128b (rule 12): the inline This Mac session's summary reaches the window as `remote:inline-summary` (the window gate drops its `session:summary`).
+    inlineInstance()?.onLocalSummary(summary)
     if (localTimer !== null || !remoteStatus().showsHost) return
     localTimer = setTimeout(() => {
       localTimer = null

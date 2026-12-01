@@ -13,6 +13,7 @@ import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
 import { ScheduleScreen } from './schedules/ScheduleScreen'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
+import { RemoteSessionRoute } from './remote/RemoteSessionRoute'
 import { Home } from './shell/Home'
 import { Layout } from './shell/Layout'
 import { SettingsScreen } from './shell/SettingsScreen'
@@ -32,6 +33,12 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
   if (route.kind === 'schedule') return <ScheduleScreen key={String(route['scheduleId'])} scheduleId={String(route['scheduleId'])} />
   if (route.kind === 'session' || route.kind === 'space') return <WorkspaceRoute route={route} />
+  // Slice 128b (decision 1503): a session of another Mac opens as a single view; never a tab, a pane or a judged-missing session.
+  if (route.kind === 'remote-session') {
+    const hostId = (route['hostId'] as string | null) ?? null
+    const sessionId = String(route['sessionId'])
+    return <RemoteSessionRoute key={`${hostId ?? 'this-mac'}:${sessionId}`} hostId={hostId} sessionId={sessionId} />
+  }
   // The chat fixture, reached from Settings ("Chat fixture").
   if (route.kind === 'fixture') {
     return (

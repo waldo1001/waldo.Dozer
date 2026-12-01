@@ -44,14 +44,21 @@ export interface SessionViewProps {
   /** Slice 21b (B4): a failure the workspace could not show itself (Mark done from the tab strip), shown in this view's `.sv-error`. */
   externalError?: string | null
   onDismissExternalError?: () => void
+  /**
+   * Slice 128b (decisions 1502, 1506, 1510): set by `SingleSession` for a session open inline. `badge` is the header badge; `offlineReason` is the tooltip
+   * (`Not connected to <name>.`) while the Mac is not connected, null while it is; `hostId` is where the log is taken again after a reconnect.
+   * The session's profile and account belong to the other Mac, so the header leaves them out, and its Browser tab is off (decision 1504).
+   */
+  inline?: { hostId: string | null; badge: React.ReactNode; offlineReason: string | null }
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
 
 /** Chat feed of one session: the log from `sessions.events` plus live `session:event`s (slice 08, behaviours 2 and 4). */
-export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError }: SessionViewProps): React.JSX.Element {
+export function SessionView({ summary, profile, account, shortcutsActive = true, externalError = null, onDismissExternalError, inline }: SessionViewProps): React.JSX.Element {
   const id = summary.id
-  const events = useSessionEvents(id)
+  const events = useSessionEvents(id, inline ? { hostId: inline.hostId } : undefined)
+  const offline = inline?.offlineReason ?? null
   const [error, setError] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
   // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
@@ -73,7 +80,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
   // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
-  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: profile?.browserEnabled !== false })
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserEnabled !== false })
   const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
   const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
@@ -172,7 +179,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const emptySession = summary.started === false // decision 76: created empty, nothing sent yet
   // Decision 90 (slice 22b): continue on another account; links both ways; the banner while out of usage.
   const handover = handoverButtonState(summary, isChat)
-  const showHandover = handoverShown(summary, account) // 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4); a Copilot one does again (slice 84b)
+  const showHandover = inline === undefined && handoverShown(summary, account) // a session of another Mac continues there, not here (128b); 45c: a chat continues on another account too; a Codex session cannot (slice 68a, B9.4); a Copilot one does again (slice 84b)
   const origin = summary.continuedFromId ? summaries.find((s) => s.id === summary.continuedFromId) : undefined
   const successor = successorOf(summaries, id)
   const successorAccount = successor ? accountOfSummary(successor, profiles, accounts) : undefined
@@ -185,9 +192,12 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         <div className="sv-heading">
           <div className="sv-title">
             {statusBadge(summary.status, summary.unread, summary.runningTasks)} {summary.title || 'Untitled'}
+            {inline?.badge}
           </div>
           <div className="sv-sub">
-            {isChat ? (
+            {inline ? (
+              <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+            ) : isChat ? (
               <span title="Account">{account?.label ?? 'Unknown account'} · Chat</span>
             ) : (
               <>
@@ -216,21 +226,23 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
               </>
             )}
           </div>
-          <div className="sv-pickers">
+          <div className="sv-pickers" title={offline ?? undefined}>
             {!isChat && (copilot ? (summary.copilotMode ?? 'ask') === 'plan' : codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
             <ModelPicker
               list={models}
               value={summary.model}
               defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined}
+              disabled={offline !== null}
               onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
             />
-            {(codex || copilot) && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
+            {(codex || copilot) && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} disabled={offline !== null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
             {!isChat &&
               (copilot ? (
                 <ModePicker
                   mode={summary.copilotMode ?? 'ask'}
                   options={copilotModeMenu()}
                   label="Copilot mode"
+                  disabled={offline !== null}
                   onChange={(mode) => void api.sessions.setCopilotMode(id, mode).catch(report)}
                 />
               ) : codex ? (
@@ -238,10 +250,11 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                   mode={summary.codexMode ?? 'workspace'}
                   options={codexModeMenu()}
                   label="Codex mode"
+                  disabled={offline !== null}
                   onChange={(mode) => void api.sessions.setCodexMode(id, mode).catch(report)}
                 />
               ) : (
-                <ModePicker mode={summary.permissionMode} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
+                <ModePicker mode={summary.permissionMode} disabled={offline !== null} onChange={(mode) => void api.sessions.setPermissionMode(id, mode).catch(report)} />
               ))}
           </div>
         </div>
@@ -252,8 +265,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
         )}
         <button
           className="ov-button"
-          disabled={!canDone}
-          title={canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done'}
+          disabled={!canDone || offline !== null}
+          title={offline ?? (canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done')}
           onClick={() => void api.sessions.markDone(id).catch(report)}
         >
           Done
@@ -292,6 +305,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             events={events}
             composerPlaceholder={emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
             slashMenu={!isChat}
+            offlineReason={offline}
             codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}

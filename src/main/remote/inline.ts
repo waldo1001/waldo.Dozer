@@ -54,6 +54,8 @@ export interface Inline extends InlineRouter {
   onFull(host: RemoteHostEntry, state: FullState, error: string | null): void
   /** An event that arrived over a full connection: it reaches the windows only when it is the inline session's. */
   onFullEvent(host: RemoteHostEntry, event: string, payload: unknown): void
+  /** Slice 128b (rule 12): a summary of this Mac's own session; when it is the inline This Mac session it reaches the windows as `remote:inline-summary`. */
+  onLocalSummary(summary: { id: string }): void
   /** Settings or the shown side changed: a target whose host is gone, is now the shown side, or is This Mac while the window shows none, ends. */
   prune(hostIds: readonly string[], shown: ShownSide): void
 }
@@ -66,6 +68,9 @@ export function sessionIdOf(event: string, payload: unknown): string | null {
 }
 
 export const THIS_MAC = 'This Mac'
+
+/** Slice 128b (rule 12): the one name under which the summary of the inline session reaches a window. */
+export const INLINE_SUMMARY = 'remote:inline-summary'
 
 /** Validates what `remote.setInline` was given (the renderer is untrusted input). */
 export function parseInlineTarget(value: unknown): InlineTarget | null {
@@ -136,7 +141,14 @@ export function createInline(deps: InlineDeps): Inline {
 
     onFullEvent(host, event, payload) {
       if (current === null || current.hostId !== host.id) return
-      if (sessionIdOf(event, payload) === current.sessionId) deps.send(event, payload)
+      if (sessionIdOf(event, payload) !== current.sessionId) return
+      // Rule 12: the summary of the inline session never travels as `session:summary` (every list of the window would take it for its own).
+      deps.send(event === 'session:summary' ? INLINE_SUMMARY : event, payload)
+    },
+
+    onLocalSummary(summary) {
+      if (current === null || current.hostId !== null || summary.id !== current.sessionId) return
+      deps.send(INLINE_SUMMARY, summary)
     },
 
     prune(hostIds, shown) {
@@ -159,7 +171,8 @@ export function windowGateFor(showsHost: () => boolean, inline: () => Pick<Inlin
   return (event, payload) => {
     if (!showsHost() || eventClassOf(event) === 'local') return true
     const t = inline()?.target() ?? null
-    return t !== null && t.hostId === null && sessionIdOf(event, payload) === t.sessionId
+    // Rule 12: the summary of the inline This Mac session is sent as `remote:inline-summary` instead (`onLocalSummary`), never through this gate as itself.
+    return t !== null && t.hostId === null && event !== 'session:summary' && sessionIdOf(event, payload) === t.sessionId
   }
 }
 

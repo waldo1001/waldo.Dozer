@@ -13,6 +13,7 @@ import { pasteWithLinks } from './pasteLinks'
 import { insertAtCaret, linksFromHtml } from './pasteLinksDom'
 import { SlashMenu } from './SlashMenu'
 import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from './slashMenuLogic'
+import { useOffline } from './offline'
 import { StopButton } from './StopButton'
 import { useCommands } from './useCommands'
 import { useDraft } from './useDraft'
@@ -55,7 +56,9 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
   const blocked = waitingKind === 'permission'
-  const canSend = !blocked && (text.trim().length > 0 || attachments.items.length > 0)
+  // Slice 128b (rule 8): an inline session that is not connected cannot send or stop; the draft stays and is still editable.
+  const offline = useOffline()
+  const canSend = !blocked && offline === null && (text.trim().length > 0 || attachments.items.length > 0)
 
   // Slice 42 (B10): the slash menu. `armed` waits for the first edit, so a restored draft never opens it (decision 282).
   const [armed, setArmed] = useState(false)
@@ -270,8 +273,8 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
           <PaperclipIcon />
         </button>
         <span className="composer-spacer" />
-        <StopButton status={status} onStop={onStop} />
-        <button type="button" className="send-button" disabled={!canSend} onClick={send} aria-label="Send" title="Send (Enter)">
+        <StopButton status={status} onStop={onStop} offline={offline} />
+        <button type="button" className="send-button" disabled={!canSend} onClick={send} aria-label="Send" title={offline ?? 'Send (Enter)'}>
           <span aria-hidden="true">↑</span>
         </button>
       </div>

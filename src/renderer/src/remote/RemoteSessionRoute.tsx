@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import type { SessionId, SessionSummary } from '../../../shared/contracts'
+import { api } from '../lib/api'
+import { useOverview } from '../overview/OverviewProvider'
+import { useShell } from '../shell/ShellProvider'
+import { SingleSession } from '../workspace/SingleSession'
+import { createInlineLink, inlineSummaryOf, routeFallback, type InlineStatus } from './inlineModel'
+import { shownHostId } from './remoteSectionModel'
+import { useRemote } from './useRemote'
+
+// Every route instance sends its calls through this one chain, so a clear and a new target of two routes never overtake each other.
+const link = createInlineLink((target) => api.remote.setInline(target))
+
+/**
+ * Slice 128b (decisions 1502, 1503, 1509): the route `{ kind: 'remote-session', hostId, sessionId }`. It opens a session of another Mac, or of
+ * This Mac while the window shows another one, as a single view in this window: no switch, never a tab or a pane. It sets the inline target on
+ * mount and clears it on unmount, always `setInline(null)` first. The session is never judged "missing" against the overview's list, because it
+ * is not on it: the summary comes from the host's Remote group and from `remote:inline-summary`.
+ */
+export function RemoteSessionRoute({ hostId, sessionId }: { hostId: string | null; sessionId: SessionId }): React.JSX.Element {
+  const { remoteGroups } = useOverview()
+  const { select } = useShell()
+  const { status } = useRemote()
+  const [linked, setLinked] = useState(false)
+  const [inline, setInline] = useState<InlineStatus | null>(null)
+  const [pushed, setPushed] = useState<SessionSummary | null>(null)
+
+  useEffect(() => {
+    let current = true
+    setLinked(false)
+    setInline(null)
+    setPushed(null)
+    const offInline = api.on('remote:inline', (next) => {
+      if (next.hostId === hostId) setInline(next)
+    })
+    const offSummary = api.on('remote:inline-summary', (next) => {
+      if (next.id === sessionId) setPushed(next)
+    })
+    // The view opens once the target is set, so its first snapshot of the log is already routed to the Mac of the session.
+    link.open({ hostId, sessionId }).then(
+      () => {
+        if (current) setLinked(true)
+      },
+      () => undefined
+    )
+    return () => {
+      current = false
+      offInline()
+      offSummary()
+      void link.close().catch(() => undefined)
+    }
+  }, [hostId, sessionId])
+
+  // Rule 14: a prune clears the target without an event; when the host leaves `remote.open()` the route falls back.
+  const fallback = routeFallback({ hostId, sessionId }, remoteGroups, shownHostId(status))
+  useEffect(() => {
+    if (fallback.action === 'session') select({ kind: 'session', sessionId: fallback.sessionId })
+    else if (fallback.action === 'home') select({ kind: 'home' })
+  }, [fallback.action, select]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const group = remoteGroups?.find((g) => g.hostId === hostId)
+  const summary = inlineSummaryOf(sessionId, group, pushed)
+  const name = inline?.name ?? group?.name ?? (hostId === null ? 'This Mac' : 'the host')
+  if (!linked || summary === null) return <div className="ov-empty remote-opening">{summary === null && linked ? `Looking for the session on ${name}…` : ''}</div>
+  const shown: InlineStatus = inline ?? { state: 'reconnecting', hostId, name, error: null }
+  return <SingleSession key={`${hostId ?? 'this-mac'}:${sessionId}`} summary={summary} inline={{ hostId, status: shown }} />
+}

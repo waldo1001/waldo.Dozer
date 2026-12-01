@@ -170,10 +170,57 @@
 .remote-retry:hover {
   text-decoration: underline;
 }
-.remote-confirm {
+
+/* Slice 128b (decisions 1506, 1510): the badge of a session open inline, and the Mac's name on its rows in NEEDS ME and the switcher. */
+.remote-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--o-muted);
+  background: color-mix(in srgb, var(--o-muted) 14%, transparent);
+  -webkit-app-region: no-drag;
+}
+.remote-badge.open {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.remote-badge.reconnecting {
+  color: var(--o-muted);
+}
+.remote-badge.failed {
+  color: var(--failed);
+  background: color-mix(in srgb, var(--failed) 14%, transparent);
+}
+.remote-opening {
+  padding: 24px;
+}
+.nm-titleline {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 6px 8px;
-  font-size: 13px;
+  align-items: baseline;
+  min-width: 0;
+}
+.nm-titleline .nm-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.nm-host,
+.sw-host {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--o-muted);
+  background: color-mix(in srgb, var(--o-muted) 14%, transparent);
 }

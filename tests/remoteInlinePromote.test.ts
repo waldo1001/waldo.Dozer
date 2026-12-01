@@ -243,7 +243,7 @@ describe('events and calls over the promoted connection (128a, P1, P7)', () => {
     await c.reply({ t: 'event', event: 'session:summary', payload: row('s2', { status: 'waiting', waitingKind: 'question' }) })
     await c.reply({ t: 'event', event: 'settings:changed', payload: {} })
     await c.reply({ t: 'event', event: 'usage:changed', payload: { accountId: 'x', usage: null } })
-    expect(r.sent.map(([e, p]) => `${e}:${(p as { sessionId?: string; id?: string }).sessionId ?? (p as { id?: string }).id}`)).toEqual(['session:event:s1', 'session:summary:s1'])
+    expect(r.sent.map(([e, p]) => `${e}:${(p as { sessionId?: string; id?: string }).sessionId ?? (p as { id?: string }).id}`)).toEqual(['session:event:s1', 'remote:inline-summary:s1']) // 128b rule 12: the summary never travels as session:summary
     expect(group(r, 'a')!.sessions.map((s) => [s.id, s.status])).toEqual([['s2', 'waiting'], ['s1', 'working']]) // the open list puts the sessions that need you first
   })
 

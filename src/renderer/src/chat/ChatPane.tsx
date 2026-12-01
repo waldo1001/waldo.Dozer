@@ -5,6 +5,7 @@ import { Composer } from './Composer'
 import type { SendFn } from './drafts'
 import { MessageList } from './MessageList'
 import { reduceEvents } from './model'
+import { OfflineContext } from './offline'
 import { OpenPathContext } from './openPath'
 import { RunScriptContext } from './runScript'
 import { ToolJumpContext, type ToolJump } from './toolJump'
@@ -36,6 +37,8 @@ export interface ChatPaneProps {
   slashMenu?: boolean
   /** Slice 73b: a Codex session; passed on to the composer (skills grouped, a pick inserts `$name`; default false). */
   codex?: boolean
+  /** Slice 128b (rule 8): the session is open inline and not connected to its Mac; send, stop and answering are off with this tooltip (the draft stays). */
+  offlineReason?: string | null
 }
 
 /**
@@ -56,13 +59,15 @@ export function ChatPane({
   onOpenPath,
   toolJump,
   slashMenu = true,
-  codex = false
+  codex = false,
+  offlineReason = null
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const attachments = useAttachments(draftKey)
   const [dragging, setDragging] = useState(false)
 
   return (
+    <OfflineContext.Provider value={offlineReason}>
     <RunScriptContext.Provider value={onRunScript ?? null}>
       <OpenPathContext.Provider value={onOpenPath ?? null}>
         <ToolJumpContext.Provider value={toolJump ?? null}>
@@ -109,5 +114,6 @@ export function ChatPane({
         </ToolJumpContext.Provider>
       </OpenPathContext.Provider>
     </RunScriptContext.Provider>
+    </OfflineContext.Provider>
   )
 }

@@ -1055,6 +1055,8 @@ export interface ClaunesEvents {
   'remote:open-session': { hostId: string | null; sessionId: SessionId }
   /** Slice 128a (decision 1510): the state of the session open inline changed. Always this Mac's own event. */
   'remote:inline': { state: 'open' | 'reconnecting' | 'failed'; hostId: string | null; name: string; error: string | null }
+  /** Slice 128b (rule 12): a summary of the session open inline, from either side. Never a `session:summary`, so it stays out of every list of the window. */
+  'remote:inline-summary': SessionSummary
 }
 
 /** Slice 112 (B6): a download that waits for the user's answer. */
