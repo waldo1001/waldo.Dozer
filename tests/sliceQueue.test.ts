@@ -240,7 +240,7 @@ describe('globsOverlap', () => {
 describe('nextParts', () => {
   it('a dependency that is not done keeps the part waiting', () => {
     const r = repo([spec('19', { depends: ['14c'] })], rows('14c=todo', '19=todo'))
-    expect(nextParts(r, { limit: 4 })).toEqual({ start: [], waiting: [{ id: '19', reason: 'depends on 14c (todo)' }] })
+    expect(nextParts(r, { limit: 4 })).toEqual({ start: [], waiting: [{ id: '19', reason: 'depends on 14c (todo)' }], stale: [] })
   })
 
   it('a done dependency lets the part start', () => {
@@ -251,9 +251,9 @@ describe('nextParts', () => {
   it('parts of a slice run in order', () => {
     const s = spec('17', { parts: ['17a', '17b'] })
     const waiting = nextParts(repo([s], rows('17a=todo', '17b=todo')), { limit: 4 })
-    expect(waiting).toEqual({ start: ['17a'], waiting: [{ id: '17b', reason: 'after 17a (todo)' }] })
+    expect(waiting).toEqual({ start: ['17a'], waiting: [{ id: '17b', reason: 'after 17a (todo)' }], stale: [] })
     const after = nextParts(repo([s], rows('17a=done', '17b=todo')), { limit: 4 })
-    expect(after).toEqual({ start: ['17b'], waiting: [] })
+    expect(after).toEqual({ start: ['17b'], waiting: [], stale: [] })
   })
 
   it('a slice id dependency is done only when every row of that slice is done', () => {
@@ -285,7 +285,8 @@ describe('nextParts', () => {
     const b = spec('20')
     expect(nextParts(repo([a, b], rows('17=todo', '20=todo')), { limit: 2 })).toEqual({
       start: ['17'],
-      waiting: [{ id: '20', reason: 'not with 17 (running)' }]
+      waiting: [{ id: '20', reason: 'not with 17 (running)' }],
+      stale: []
     })
   })
 
@@ -313,7 +314,7 @@ describe('nextParts', () => {
     const running = spec('17', { parts: ['17a'], owns: { '17a': ['src/main/files/**'] } })
     const second = spec('19', { parts: ['19a'], owns: { '19a': ['src/main/files/git.ts'] } })
     const out = nextParts(repo([running, second], rows('17a=todo', '19a=todo')), { running: ['17a'], limit: 4 })
-    expect(out).toEqual({ start: [], waiting: [{ id: '19a', reason: 'overlaps 17a on src/main/files/**' }] })
+    expect(out).toEqual({ start: [], waiting: [{ id: '19a', reason: 'overlaps 17a on src/main/files/**' }], stale: [] })
   })
 
   it('a three-digit slice waits on a two-digit slice and starts once it is done', () => {
@@ -322,7 +323,8 @@ describe('nextParts', () => {
     expect(nextParts(repo([old, next], rows('98a=done (a)', '98b=todo', '100a=todo', '100b=todo')), { limit: 4 }).start).toEqual(['98b'])
     expect(nextParts(repo([old, next], rows('98a=done (a)', '98b=done (b)', '100a=todo', '100b=todo')), { limit: 4 })).toEqual({
       start: ['100a'],
-      waiting: [{ id: '100b', reason: expect.stringContaining('100a') }]
+      waiting: [{ id: '100b', reason: expect.stringContaining('100a') }],
+      stale: []
     })
   })
 
@@ -337,14 +339,14 @@ describe('nextParts', () => {
     const a = spec('17', { owns: { '17': ['src/a/**'] } })
     const b = spec('19', { owns: { '19': ['src/a/x.ts'] } })
     const out = nextParts(repo([a, b], rows('17=todo', '19=todo')), { limit: 2 })
-    expect(out).toEqual({ start: ['17'], waiting: [{ id: '19', reason: 'overlaps 17 on src/a/**' }] })
+    expect(out).toEqual({ start: ['17'], waiting: [{ id: '19', reason: 'overlaps 17 on src/a/**' }], stale: [] })
   })
 
   it('notWith applies against a part chosen in the same call', () => {
     const a = spec('17')
     const b = spec('19', { notWith: ['17'] })
     const out = nextParts(repo([a, b], rows('17=todo', '19=todo')), { limit: 2 })
-    expect(out).toEqual({ start: ['17'], waiting: [{ id: '19', reason: 'not with 17 (running)' }] })
+    expect(out).toEqual({ start: ['17'], waiting: [{ id: '19', reason: 'not with 17 (running)' }], stale: [] })
   })
 
   it('shared files never count as an overlap', () => {
@@ -377,13 +379,13 @@ describe('nextParts', () => {
   it('limit 3 with four eligible parts starts three and parks one as limit reached', () => {
     const specs = ['17', '19', '21', '25'].map((s) => spec(s))
     const out = nextParts(repo(specs, rows('17=todo', '19=todo', '21=ready', '25=todo')), { limit: 3 })
-    expect(out).toEqual({ start: ['17', '19', '21'], waiting: [{ id: '25', reason: 'limit reached' }] })
+    expect(out).toEqual({ start: ['17', '19', '21'], waiting: [{ id: '25', reason: 'limit reached' }], stale: [] })
   })
 
   it('running parts count against the limit and are never started again', () => {
     const specs = ['17', '19', '21'].map((s) => spec(s))
     const out = nextParts(repo(specs, rows('17=todo', '19=todo', '21=todo')), { running: ['17'], limit: 2 })
-    expect(out).toEqual({ start: ['19'], waiting: [{ id: '21', reason: 'limit reached' }] })
+    expect(out).toEqual({ start: ['19'], waiting: [{ id: '21', reason: 'limit reached' }], stale: [] })
   })
 
   it('a blocked, review or done part is neither started nor waiting', () => {
@@ -391,7 +393,7 @@ describe('nextParts', () => {
     const out = nextParts(repo(specs, rows('17=blocked (not approved yet)', '19=review (branch x)', '21=done', '25=in progress (s)')), {
       limit: 4
     })
-    expect(out).toEqual({ start: [], waiting: [] })
+    expect(out).toEqual({ start: [], waiting: [], stale: [] })
   })
 
   it('the default limit is 1', () => {

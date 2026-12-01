@@ -87,6 +87,7 @@ describe('slice-queue next', () => {
         { id: '30b', reason: 'after 30a (todo)' },
         { id: '32', reason: 'overlaps 30a on src/alpha/**' }
       ],
+      stale: [],
       noFrontmatter: ['33-held.md']
     })
   })

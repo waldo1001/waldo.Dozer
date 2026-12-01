@@ -353,12 +353,18 @@ export function globsOverlap(a, b) {
 /** Does a notWith entry (part id or slice id) name this part? */
 const entryNames = (entry, partId) => entry === partId || entry === sliceOf(partId)
 
+/** The current date in UTC as YYYY-MM-DD. */
+const utcToday = () => new Date().toISOString().slice(0, 10)
+
+/** Claim lines older than this many calendar days are free again (decision 1533). */
+const STALE_DAYS = 2
+
 /**
  * @param {Repo} repo
- * @param {{ running?: string[], limit?: number }} [opts]
- * @returns {{ start: string[], waiting: { id: string, reason: string }[] }}
+ * @param {{ running?: string[], limit?: number, today?: string }} [opts]
+ * @returns {{ start: string[], waiting: { id: string, reason: string }[], stale: { id: string, who: string, since: string }[] }}
  */
-export function nextParts(repo, { running = [], limit = 1 } = {}) {
+export function nextParts(repo, { running = [], limit = 1, today = utcToday() } = {}) {
   /** @type {Map<string,{ id: string, spec: SliceSpec, index: number }>} */
   const index = new Map()
   for (const s of repo.specs) s.parts.forEach((p, i) => index.set(p, { id: p, spec: s, index: i }))
@@ -366,13 +372,18 @@ export function nextParts(repo, { running = [], limit = 1 } = {}) {
     [...(c.spec.owns[c.id] ?? []), ...(c.spec.edits[c.id] ?? [])].filter((p) => !SHARED_FILES.includes(p))
 
   const candidates = [...index.values()]
-    .filter((c) => !running.includes(c.id) && RUNNABLE.has(rowOfPart(repo, c.id)?.state ?? ''))
+    .filter((c) => {
+      if (running.includes(c.id)) return false
+      const row = rowOfPart(repo, c.id)
+      return row !== null && (RUNNABLE.has(row.state) || isStaleClaim(row, today))
+    })
     .sort((a, b) => Number(a.spec.slice) - Number(b.spec.slice) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
   const others = running.map((id) => index.get(id)).filter((x) => x !== undefined)
   const start = []
   const waiting = []
   const chosen = []
+  const stale = []
 
   for (const c of candidates) {
     const reason = firstFailure(c, [...others, ...chosen])
@@ -382,8 +393,10 @@ export function nextParts(repo, { running = [], limit = 1 } = {}) {
       start.push(c.id)
       chosen.push(c)
     }
+    const claim = parseClaim(rowOfPart(repo, c.id)?.raw ?? '')
+    if (claim && isStaleClaim(rowOfPart(repo, c.id), today)) stale.push({ id: c.id, who: claim.who, since: claim.since })
   }
-  return { start, waiting }
+  return { start, waiting, stale }
 
   function firstFailure(c, against) {
     if (c.index === 0) {
@@ -410,4 +423,94 @@ export function nextParts(repo, { running = [], limit = 1 } = {}) {
     }
     return null
   }
+}
+
+// ---- Claims (slice 132a, decisions 1532-1544): one dated STATUS line per part, pushed to origin/main before any code.
+
+const CLAIM_RE = /^in progress \(since (\d{4}-\d{2}-\d{2}), ([^,]+), branch ([^)]+)\)/
+
+/**
+ * @param {string} raw the state cell of a STATUS row
+ * @returns {{ since: string, who: string, branch: string }|null}
+ */
+export function parseClaim(raw) {
+  const m = CLAIM_RE.exec(raw)
+  return m ? { since: m[1] ?? '', who: m[2] ?? '', branch: m[3] ?? '' } : null
+}
+
+const DAY_MS = 86400000
+const dayNumber = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY_MS
+
+/**
+ * True when the row is a dated claim and `today` is at least 2 calendar days after `since`. Undated or blocked rows never are.
+ * @param {StatusRow} row
+ * @param {string} today YYYY-MM-DD, UTC
+ */
+export function isStaleClaim(row, today) {
+  if (row.state !== 'in_progress') return false
+  const claim = parseClaim(row.raw)
+  if (!claim) return false
+  return dayNumber(today) - dayNumber(claim.since) >= STALE_DAYS
+}
+
+/** The line index and cells of the STATUS row whose first cell starts with exactly this id. */
+function findRow(lines, id) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    if (!line.trimStart().startsWith('|')) continue
+    const cells = line.replace(/\r$/, '').trim().replace(/^\|/, '').split('|')
+    if (/^\s*(\d{2,3}[a-z]?)\b/.exec(cells[0] ?? '')?.[1] === id) return i
+  }
+  return -1
+}
+
+/** Replace the state cell (second cell) of line `i`; every other character of the file stays. */
+function withCell(lines, i, cell) {
+  const line = lines[i] ?? ''
+  const cr = line.endsWith('\r') ? '\r' : ''
+  const body = cr ? line.slice(0, -1) : line
+  const lead = /^\s*/.exec(body)?.[0] ?? ''
+  const cells = body.slice(lead.length).replace(/^\|/, '').split('|')
+  cells[1] = ` ${cell} `
+  const out = [...lines]
+  out[i] = `${lead}|${cells.join('|')}${cr}`
+  return out.join('\n')
+}
+
+/**
+ * @param {string} markdown STATUS.md
+ * @param {string} id part id
+ * @param {{ who: string, branch: string, today: string }} opts
+ */
+export function claimStatus(markdown, id, { who, branch, today }) {
+  const lines = markdown.split('\n')
+  const i = findRow(lines, id)
+  if (i < 0) return { ok: false, reason: 'unknown', cell: '' }
+  const row = parseStatus(`${lines[i]}\n`)[0]
+  const cell = row?.raw ?? ''
+  const mine = parseClaim(cell)
+  const free =
+    row !== undefined &&
+    (RUNNABLE.has(row.state) || isStaleClaim(row, today) || (mine !== null && mine.who === who && mine.branch === branch))
+  if (!free) return { ok: false, reason: 'taken', cell }
+  const line = `in progress (since ${today}, ${who}, branch ${branch})`
+  return { ok: true, markdown: withCell(lines, i, line), line }
+}
+
+/**
+ * @param {string} markdown STATUS.md
+ * @param {string} id part id
+ * @param {{ who: string, blocked?: string, force?: boolean }} opts
+ */
+export function releaseStatus(markdown, id, { who, blocked, force = false }) {
+  const lines = markdown.split('\n')
+  const i = findRow(lines, id)
+  if (i < 0) return { ok: false, reason: 'unknown', cell: '' }
+  const row = parseStatus(`${lines[i]}\n`)[0]
+  const cell = row?.raw ?? ''
+  const claim = row?.state === 'in_progress' ? parseClaim(cell) : null
+  if (!claim) return { ok: false, reason: 'not-claimed', cell }
+  if (claim.who !== who && !force) return { ok: false, reason: 'not-owner', cell, who: claim.who }
+  const next = blocked !== undefined && blocked !== '' ? `blocked (${blocked})` : 'todo'
+  return { ok: true, markdown: withCell(lines, i, next), cell: next }
 }
