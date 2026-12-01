@@ -1,5 +1,6 @@
 import type { SessionSummary } from '../../shared/contracts'
-import { MAX_ANSWER_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup } from '../../shared/remote'
+import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup } from '../../shared/remote'
+import { EVENT_LISTS } from '../../shared/remoteClasses'
 import type { SshChild } from './client'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
 import { openSessions } from './openList'
@@ -12,6 +13,11 @@ const SILENCE_MS = 45_000
 const KILL_AFTER_MS = 3_000
 /** After a wake the live connections are pinged at once; a host that sent nothing within this long is lost (not the 45 s of a quiet host). */
 const WAKE_CHECK_MS = 5_000
+/** Slice 128a (decision 1510): a full connection that failed this many tries in a row is reported as `failed` (`<name> is not reachable.`); its tries go on. */
+const FULL_UNREACHABLE_AFTER = 4
+
+/** What a promoted (full) connection says about itself (slice 128a). */
+export type FullState = 'open' | 'reconnecting' | 'failed'
 
 export interface RemoteWatchDeps {
   /** The ssh child of one host (`spawnSsh` of `clientInstance`): the same command and the same fake-ssh rules as the attach connection. May throw. */
@@ -27,6 +33,10 @@ export interface RemoteWatchDeps {
   /** A `session:summary` of a watched host was applied: the row before it (undefined: unknown until now) and the new one. Not called for the list taken at hello. */
   onSummary?(host: RemoteHostEntry, previous: SessionSummary | undefined, next: SessionSummary): void
   log?(level: 'warn', scope: string, message: string, data: Record<string, unknown>): void
+  /** Slice 128a (decision 1502): the state of the full connection of `host` changed (not called for a watch connection). */
+  onFull?(host: RemoteHostEntry, state: FullState, error: string | null): void
+  /** Slice 128a: an event of the forwarded list that arrived over the full connection of `host` (a `session:summary` also updates the group). */
+  onFullEvent?(host: RemoteHostEntry, event: string, payload: unknown): void
 }
 
 export interface RemoteWatch {
@@ -46,6 +56,13 @@ export interface RemoteWatch {
    * ended); a live connection is pinged at once and is lost when the host says nothing within 5 s.
    */
   wake(): void
+  /**
+   * Slice 128a (decision 1502): the host whose connection is a full client now (null: none; at most one). Its watch connection ends and a
+   * full one (hello without `role`) takes its place; the group keeps its rows and its state meanwhile. The host that had it goes back to watch.
+   */
+  setFull(hostId: string | null): void
+  /** Slice 128a: one call over the full connection of `hostId`; rejects `Not connected to <name>.` while there is none that is live. */
+  invoke(hostId: string, channel: string, args: unknown[]): Promise<unknown>
   /** Ends every ssh child (SIGTERM, SIGKILL after 3 s) and every retry. */
   stop(): Promise<void>
 }
@@ -57,8 +74,18 @@ interface Pending {
   chars: number
 }
 
+interface CallPending {
+  parts: { next: number; total: number; chunks: string[]; chars: number } | null
+  resolve(value: unknown): void
+  reject(error: Error): void
+}
+
 interface Conn {
   child: SshChild
+  /** Slice 128a: a full client (hello without `role`); it carries calls and every forwarded event. */
+  full: boolean
+  pending: Map<number, CallPending>
+  nextId: number
   phase: 'hello' | 'list' | 'live'
   lastSeen: number
   listId: number
@@ -91,6 +118,10 @@ interface Entry {
   /** A refusal (or a spawn that cannot work) ended the retries: only `retry` tries again. */
   gaveUp: boolean
   removed: boolean
+  /** Slice 128a: this host is the one with a full connection. */
+  full: boolean
+  /** The last state told to `onFull` (dedupe), with its error. */
+  fullTold: string | null
 }
 
 function isSummary(value: unknown): value is SessionSummary {
@@ -107,6 +138,8 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   let shownId: string | null = null
   let stopped = false
   let lastSignature = ''
+  /** Slice 128a: the host that has (or is to have) the full connection. */
+  let fullId: string | null = null
 
   const log = (message: string, data: Record<string, unknown>): void => deps.log?.('warn', 'remote', message, data)
   const changed = (): void => {
@@ -114,6 +147,24 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       deps.onChange()
     } catch (error) {
       log('the watch listener failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  function rejectPending(c: Conn, message: string): void {
+    const waiting = [...c.pending.values()]
+    c.pending.clear()
+    for (const p of waiting) p.reject(new Error(message))
+  }
+
+  function tellFull(e: Entry, state: FullState, error: string | null): void {
+    const key = `${state}|${error ?? ''}`
+    if (!e.full && state !== 'failed') return
+    if (e.fullTold === key) return
+    e.fullTold = key
+    try {
+      deps.onFull?.(e.host, state, error)
+    } catch (error2) {
+      log('the watch listener failed', { error: error2 instanceof Error ? error2.message : String(error2) })
     }
   }
 
@@ -178,6 +229,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   function connFailed(e: Entry, c: Conn): void {
     if (e.conn !== c) return
     e.conn = null
+    rejectPending(c, `The connection to ${e.host.name} was lost.`)
     void endChild(c)
     e.failures++
     e.sessions.clear()
@@ -186,6 +238,28 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     if (e.state === 'unreachable') changed()
     else setState(e, 'unreachable')
     scheduleRetry(e)
+    if (e.full) {
+      // 128a (decision 1510): `reconnecting` while the tries go on; after a few in a row `failed`, which a good try ends.
+      if (e.failures >= FULL_UNREACHABLE_AFTER) tellFull(e, 'failed', `${e.host.name} is not reachable.`)
+      else tellFull(e, 'reconnecting', null)
+    }
+  }
+
+  /** A text for a refusal, the same words the attach connection uses (122d). */
+  function refusedText(e: Entry, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
+    const host = e.host.name
+    if (frame.reason === 'versions differ') return `This Mac runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
+    if (frame.reason === 'too many clients') return `${host} already has 4 Macs attached.`
+    return deps.testCopy ? `${host} is not a test copy.` : `${host} is a test copy.`
+  }
+
+  /** A full connection that cannot be had (refused, or a spawn that cannot work): the inline view fails and the host stays on a watch connection. */
+  function fullFailed(e: Entry, text: string): void {
+    e.full = false
+    tellFull(e, 'failed', text)
+    e.gaveUp = false
+    e.failures = 0
+    tryConnect(e)
   }
 
   /** A refusal (versions differ, test copy, too many clients) ends the retries for this host. */
@@ -205,11 +279,16 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     try {
       child = deps.spawn(e.host)
     } catch (error) {
-      giveUp(e, error instanceof Error ? error.message : String(error))
+      const text = error instanceof Error ? error.message : String(error)
+      if (e.full) return fullSpawnFailed(e, text)
+      giveUp(e, text)
       return
     }
     const c: Conn = {
       child,
+      full: e.full,
+      pending: new Map(),
+      nextId: 2,
       phase: 'hello',
       lastSeen: deps.now(),
       listId: 1,
@@ -247,7 +326,14 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       c.cancelHello = null
       connFailed(e, c)
     }, HELLO_TIMEOUT_MS)
-    write(c, { t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy, role: 'watch' })
+    write(c, { t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy, ...(c.full ? {} : { role: 'watch' as const }) })
+  }
+
+  /** A spawn that throws for a full connection: the inline view fails, and the watch connection is tried (it throws the same, which ends its retries). */
+  function fullSpawnFailed(e: Entry, text: string): void {
+    e.full = false
+    tellFull(e, 'failed', text)
+    giveUp(e, text)
   }
 
   function write(c: Conn, frame: RemoteFrame): void {
@@ -283,18 +369,27 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       if (frame.t === 'refused') {
         e.conn = null
         void endChild(c)
+        if (c.full) return fullFailed(e, refusedText(e, frame))
         giveUp(e, frame.reason)
         return
       }
       return connFailed(e, c)
     }
     switch (frame.t) {
-      case 'result':
-        if (frame.id !== c.listId) return
-        return onList(e, c, frame.ok ? { ok: true, value: frame.value } : { ok: false, error: frame.error })
+      case 'result': {
+        if (frame.id === c.listId && c.phase === 'list') return onList(e, c, frame.ok ? { ok: true, value: frame.value } : { ok: false, error: frame.error })
+        const p = c.pending.get(frame.id)
+        if (!p) return
+        c.pending.delete(frame.id)
+        if (frame.ok) p.resolve(frame.value)
+        else p.reject(new Error(frame.error))
+        return
+      }
       case 'result-part':
+        if (c.full && frame.id !== c.listId) return onCallPart(e, c, frame)
         return onPart(e, c, frame)
       case 'event':
+        if (c.full && EVENT_LISTS.forwarded.includes(frame.event)) passFullEvent(e, frame.event, frame.payload)
         if (frame.event !== 'session:summary' || !isSummary(frame.payload)) return
         if (c.phase === 'list') c.queued.push(frame.payload)
         else applySummary(e, frame.payload)
@@ -304,6 +399,46 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       default:
         return connFailed(e, c) // a bye, or a frame a host never sends after the handshake
     }
+  }
+
+  function passFullEvent(e: Entry, event: string, payload: unknown): void {
+    try {
+      deps.onFullEvent?.(e.host, event, payload)
+    } catch (error) {
+      log('the watch listener failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  /** Slice 128a: the pieces of one answer to a call on the full connection (as 126a, at the client). */
+  function onCallPart(e: Entry, c: Conn, frame: Extract<RemoteFrame, { t: 'result-part' }>): void {
+    const p = c.pending.get(frame.id)
+    if (!p) return
+    const have = p.parts ?? { next: 0, total: frame.total, chunks: [], chars: 0 }
+    if (frame.seq !== have.next || frame.total !== have.total) return connFailed(e, c)
+    p.parts = have
+    have.next++
+    have.chars += frame.data.length
+    if (have.chars > MAX_ANSWER_BYTES) {
+      c.pending.delete(frame.id)
+      p.reject(new Error('The answer is too large.'))
+      return
+    }
+    have.chunks.push(frame.data)
+    if (have.next < have.total) return
+    c.pending.delete(frame.id)
+    let joined: RemoteFrame | null = null
+    try {
+      joined = parseFrame(have.chunks.join(''))
+    } catch {
+      joined = null
+    }
+    have.chunks = []
+    if (joined === null || joined.t !== 'result' || joined.id !== frame.id) {
+      p.reject(new Error(`The connection to ${e.host.name} was lost.`))
+      return connFailed(e, c)
+    }
+    if (joined.ok) p.resolve(joined.value)
+    else p.reject(new Error(joined.error))
   }
 
   /** The answer to `sessions:listOpen` can cross in parts (126a); the last one joins them. */
@@ -347,6 +482,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     for (const s of c.queued.splice(0)) last.set(s.id, s)
     for (const s of last.values()) applySummary(e, s, false)
     changed()
+    if (c.full) tellFull(e, 'open', null)
   }
 
   function applySummary(e: Entry, next: SessionSummary, notify = true): void {
@@ -374,7 +510,25 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     const c = e.conn
     e.conn = null
     entries.delete(e.host.id)
-    return c ? endChild(c) : Promise.resolve()
+    if (!c) return Promise.resolve()
+    rejectPending(c, `Not connected to ${e.host.name}.`)
+    return endChild(c)
+  }
+
+  /** Slice 128a: the connection of this host is replaced by one of the other kind (`e.full` is already set). The rows and the state stay. */
+  function swap(e: Entry): void {
+    e.fullTold = null
+    e.cancelRetry?.()
+    e.cancelRetry = null
+    e.gaveUp = false
+    e.failures = 0
+    const c = e.conn
+    e.conn = null
+    if (c) {
+      rejectPending(c, `Not connected to ${e.host.name}.`)
+      void endChild(c)
+    }
+    tryConnect(e)
   }
 
   return {
@@ -390,7 +544,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       for (const e of [...entries.values()]) if (!want.has(e.host.id)) void removeEntry(e)
       for (const host of hosts) {
         if (!want.has(host.id) || entries.has(host.id)) continue
-        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, known: new Set(), conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false }
+        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, known: new Set(), conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false, full: host.id === fullId, fullTold: null }
         entries.set(host.id, e)
         tryConnect(e)
       }
@@ -415,6 +569,12 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
 
     retry(hostId) {
       const e = entries.get(hostId)
+      // 128a: a host whose full connection failed (refused) is tried as a full client again.
+      if (!stopped && e !== undefined && fullId === hostId && !e.full) {
+        e.full = true
+        swap(e)
+        return
+      }
       if (stopped || e === undefined || e.conn !== null) return
       e.cancelRetry?.()
       e.cancelRetry = null
@@ -448,6 +608,50 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
 
     sessions() {
       return [...entries.values()].flatMap((e) => (e.state === 'open' ? [...e.sessions.values()] : []))
+    },
+
+    setFull(hostId) {
+      if (stopped) return
+      fullId = hostId
+      for (const e of [...entries.values()]) {
+        const want = e.host.id === hostId
+        if (e.full === want) continue
+        e.full = want
+        swap(e)
+      }
+    },
+
+    invoke(hostId, channel, args) {
+      const e = entries.get(hostId)
+      const c = e?.conn
+      const fail = (message: string): Promise<unknown> => {
+        log('remote call failed', { channel, error: message })
+        return Promise.reject(new Error(message))
+      }
+      if (e === undefined || !c || !c.full || c.phase !== 'live' || c.killed) return fail(`Not connected to ${e?.host.name ?? 'the host'}.`)
+      const id = c.nextId++
+      let line: string
+      try {
+        line = encodeFrame({ t: 'invoke', id, channel, args })
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error))
+      }
+      if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return fail('The request is too large.')
+      return new Promise<unknown>((resolve, reject) => {
+        c.pending.set(id, { parts: null, resolve, reject })
+        try {
+          c.child.stdin.write(line)
+        } catch (error) {
+          c.pending.delete(id)
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      }).then(
+        (value) => value,
+        (error: unknown) => {
+          log('remote call failed', { channel, error: error instanceof Error ? error.message : String(error) })
+          throw error
+        }
+      )
     },
 
     stop() {

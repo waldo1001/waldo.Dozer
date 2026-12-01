@@ -1,6 +1,6 @@
 import { addRemoteHost, attachRemoteHost, detachRemoteHost, remoteHosts, remoteStatus, removeRemoteHost } from '../remote/clientInstance'
 import { remoteServing } from '../remote/hostInstance'
-import { remoteOpen, retryRemoteWatch, syncRemoteWatch } from '../remote/watchInstance'
+import { remoteOpen, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
 import { registerGroup } from './registry'
 
 /** Slice 122: the `remote` group. 122c has `serving`; 122d adds the client's methods. Every one is class `local` (`remote:*`). */
@@ -31,6 +31,8 @@ export function registerRemote(): void {
     retryWatch: async (hostId) => {
       if (typeof hostId !== 'string') throw new Error('Unknown host.')
       retryRemoteWatch(hostId)
-    }
+    },
+    // Slice 128a (decisions 1502, 1508): the session open inline; its calls and events follow it to its Mac.
+    setInline: async (target) => setRemoteInline(target)
   })
 }

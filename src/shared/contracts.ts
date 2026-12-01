@@ -997,6 +997,8 @@ export interface ClaunesApi {
     open(): Promise<import('./remote').RemoteOpenGroup[]>
     /** Slice 127b: a try at once on the background connection of this host. */
     retryWatch(hostId: string): Promise<void>
+    /** Slice 128a (decisions 1502, 1508): the session open inline now (null: none); its calls and events follow it to its Mac (hostId null: this Mac while the window shows a host). */
+    setInline(target: { hostId: string | null; sessionId: SessionId } | null): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -1051,6 +1053,8 @@ export interface ClaunesEvents {
   'remote:open': import('./remote').RemoteOpenGroup[]
   /** Slice 127b (decision 1494): a notice about a watched session was clicked; the window switches to that Mac (null: this Mac) and opens the session. */
   'remote:open-session': { hostId: string | null; sessionId: SessionId }
+  /** Slice 128a (decision 1510): the state of the session open inline changed. Always this Mac's own event. */
+  'remote:inline': { state: 'open' | 'reconnecting' | 'failed'; hostId: string | null; name: string; error: string | null }
 }
 
 /** Slice 112 (B6): a download that waits for the user's answer. */

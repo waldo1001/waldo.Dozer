@@ -5,7 +5,7 @@ import { app, BrowserWindow, dialog, powerMonitor } from 'electron'
 import type { SessionSummary } from '../../shared/contracts'
 import { isTestCopy, windowTitle } from '../../shared/testCopy'
 import type { RemoteHostEntry, RemoteStatus } from '../../shared/remote'
-import { classOf, eventClassOf } from '../../shared/remoteClasses'
+import { classOf } from '../../shared/remoteClasses'
 import { emitEvent, sendToWindows, setWindowGate } from '../ipc/registry'
 import { apiRouter, type ApiHandler, type Forwarder } from '../ipc/router'
 import { log } from '../platform/log'
@@ -19,31 +19,44 @@ import { addHost, loadHosts, removeHost, setAttached } from './hosts'
 import { remoteSupported } from './hostInstance'
 import { asSshChild, sshArgs, sshBinary, sshEnv } from './ssh'
 import { createVariants } from './variants'
+import { inlineInstance, windowGateFor, type InlineRoute, type InlineRouter } from './inline'
 
 /**
- * B3.8: the forwarder of the router. While the window shows this Mac it leaves every call to the local handler; while it shows a
- * host, by class: `local` stays here, `off` and an unserved `variant` reject, `forwarded` goes to the host. A synchronous throw
- * (a channel with no class, a broken client) becomes a rejection: the router must never throw into a window's call.
+ * B3.8: the forwarder of the router. While the window shows this Mac it leaves every call to the local handler; while it shows a host, by class: `local`
+ * stays here, `off` and an unserved `variant` reject, `forwarded` goes to the host. A synchronous throw (a channel with no class, a broken client)
+ * becomes a rejection: the router must never throw into a window's call.
+ *
+ * Slice 128a (decision 1502): before that, a call whose first argument is the id of the session open inline is routed by `inline`: to the other
+ * Mac that session lives on (the class still counts, the variants of `inlineVariants` use that Mac), or left local (This Mac's session while the
+ * window shows a host, decision 1508). Every other call follows the rules above.
  */
-export function forwarderFor(client: RemoteClient, variants: Record<string, ApiHandler> = {}): Forwarder {
+export function forwarderFor(client: RemoteClient, variants: Record<string, ApiHandler> = {}, inline: InlineRouter | null = null, inlineVariants: Record<string, ApiHandler> = {}): Forwarder {
+  const byClass = (channel: string, args: unknown[], host: string, table: Record<string, ApiHandler>, forwarded: () => Promise<unknown>): Promise<unknown> | undefined => {
+    switch (classOf(channel)) {
+      case 'local':
+        return undefined
+      case 'off':
+        return Promise.reject(new Error(`Not available on ${host}.`))
+      case 'variant': {
+        const variant = table[channel]
+        if (variant === undefined) return Promise.reject(new Error(`Not available on ${host}.`))
+        return Promise.resolve().then(() => variant(...args))
+      }
+      case 'forwarded':
+        return forwarded()
+    }
+  }
   return (channel, args) => {
     try {
       const status = client.status()
+      const routed: InlineRoute | null = inline ? inline.route(channel, args, { showsHost: status.showsHost, hostId: status.showsHost ? status.hostId : null }) : null
+      if (routed !== null) {
+        if (routed.kind === 'local') return undefined
+        return byClass(channel, args, routed.name, inlineVariants, () => routed.invoke(channel, args))
+      }
       if (!status.showsHost) return undefined
       const host = status.name ?? 'the host'
-      switch (classOf(channel)) {
-        case 'local':
-          return undefined
-        case 'off':
-          return Promise.reject(new Error(`Not available on ${host}.`))
-        case 'variant': {
-          const variant = variants[channel]
-          if (variant === undefined) return Promise.reject(new Error(`Not available on ${host}.`))
-          return Promise.resolve().then(() => variant(...args))
-        }
-        case 'forwarded':
-          return status.state === 'attached' ? client.invoke(channel, args) : Promise.reject(new Error(`Not connected to ${host}.`))
-      }
+      return byClass(channel, args, host, variants, () => (status.state === 'attached' ? client.invoke(channel, args) : Promise.reject(new Error(`Not connected to ${host}.`))))
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
@@ -229,24 +242,33 @@ export function startRemoteClient(): void {
     now: () => Date.now()
   })
   client = next
+  const variantDeps = {
+    saveDialog: async (defaultName: string, filter: { name: string; extensions: string[] }, message?: string) => {
+      const options = { defaultPath: defaultName, filters: [filter], ...(message ? { message } : {}), properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }
+      const window = BrowserWindow.getFocusedWindow()
+      const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
+      return result.canceled ? undefined : result.filePath
+    },
+    writeFile: (path: string, data: Buffer | string, options?: { mode: number }) => fsPromises.writeFile(path, data, options),
+    openDiffWindow: (path: string, name: string, branch: string | null) => openDiffWindow(path, name, branch)
+  }
+  // Slice 128a: the registry of the session open inline is made by `startRemoteWatch`; it is looked up per call.
+  const inlineRouter: InlineRouter = { route: (channel, args, shown) => inlineInstance()?.route(channel, args, shown) ?? null }
   apiRouter.setForwarder(
     forwarderFor(
       next,
+      createVariants({ host: (channel, args) => next.invoke(channel, args), ...variantDeps }),
+      inlineRouter,
       createVariants({
-        host: (channel, args) => next.invoke(channel, args),
-        saveDialog: async (defaultName, filter, message) => {
-          const options = { defaultPath: defaultName, filters: [filter], ...(message ? { message } : {}), properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }
-          const window = BrowserWindow.getFocusedWindow()
-          const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
-          return result.canceled ? undefined : result.filePath
-        },
-        writeFile: (path, data, options) => fsPromises.writeFile(path, data, options),
-        openDiffWindow: (path, name, branch) => openDiffWindow(path, name, branch)
+        // The variants of the inline session ask the Mac that session lives on (the route of the call picked them).
+        host: (channel, args) => inlineInstance()?.invoke(channel, args) ?? Promise.reject(new Error('Not connected to the host.')),
+        ...variantDeps
       })
     )
   )
   // B3.8: while the window shows a host, this Mac's own session events do not reach it; the host's arrive through sendToWindows.
-  setWindowGate((event) => !next.status().showsHost || eventClassOf(event) === 'local')
+  // Slice 128a: the events of the inline This Mac session pass (the gate sees the payload).
+  setWindowGate(windowGateFor(() => next.status().showsHost, inlineInstance))
   // B6.2: a woken Mac or an unlocked screen tries again at once.
   powerMonitor.on('resume', () => next.retryNow())
   powerMonitor.on('unlock-screen', () => next.retryNow())
