@@ -7,8 +7,8 @@ model: sonnet
 You complete exactly one slice of waldo.Claunes.Agents, in the worktree you were given, following
 `.claude/skills/claunes-slice/SKILL.md` to the letter. Load that skill first (the `Skill` tool, name `claunes-slice`), then the
 files it lists. You are a subagent: no question reaches waldo. A decision `DECISIONS.md` does not cover, an SDK or CLI
-behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a login: stop, mark the row `blocked (<why>)`, commit
-on your branch, and report the question with options and your recommendation.
+behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a login: stop, run `node scripts/slice-queue.mjs release <id> --blocked "<why>"`
+(the row on main becomes `blocked (<why>)`; no STATUS edit on your branch), and report the question with options and your recommendation.
 
 ## Order, no shortcuts
 1. **Red**: every test the spec lists, failing for the right reason. Paste the failing lines in your report.
@@ -20,8 +20,12 @@ on your branch, and report the question with options and your recommendation.
    On Windows (`node -p process.platform` is `win32`) build with `node scripts/build-windows.mjs` and smoke with
    `CLAUNES_HOME=<scratch> node scripts/smoke-windows.mjs latest <port>` instead; the claunes-slice skill, section 5, has the details.
 5. **Commit on your branch** (`Slice NN: <name>`, body with tests, mutation and smoke result), push the branch
-   (`git push -u origin HEAD`), update `STATUS.md` to `review (branch <name>)`, and **stop**. Do not land.
-6. **Land** only when relaunched or messaged with "land": the claunes-slice skill's step 7 (rebase on origin/main, checks, push `HEAD:main`).
+   (`git push -u origin HEAD`), and **stop**. No STATUS edit: the row on main stays the claim (`slice-queue.mjs claim`, made by the loop
+   or by you at the start). Do not land.
+6. **Land** only when relaunched or messaged with "land" (the message carries the reviewer's verdict and findings), through a pull request, the
+   claunes-slice skill's step 7: row `done`, rebase on `origin/main`, checks, push your own branch `feat/loop-<id>` (after a rebase
+   `git push --force-with-lease origin HEAD:feat/loop-<id>`, that branch only), `gh pr create` with `## Review`, wait for the workflow `CI`
+   check (`gh pr checks <n> --json workflow,bucket`, `bucket` `pass`), then `gh pr merge <n> --rebase --delete-branch`. Never push to the default branch.
 
 ## Hard rules
 - Never touch `~/.claude`, `~/.clauth`, the real `~/.claunes`, `/Applications`, `dist-next/`, or the app at `CLAUNES_AGENTS_APP`.

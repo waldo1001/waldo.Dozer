@@ -26,15 +26,24 @@ on `origin/main`. Nothing is remembered across app restarts: a new `/dev-loop` r
 4. `node scripts/slice-queue.mjs next --parallel N --json` in `loop-base` is the plan. With `dry`, print it and stop. Nothing to start: say why
    (the `waiting` reasons) and stop.
 5. Tell waldo the plan and the cost in one line, for example "starts 17a, 19a: each a Sonnet coder plus an Opus review".
-6. Tell waldo in one line that a slice another session is coding must have its STATUS row set to `in progress` on main, otherwise the loop may start it too.
+6. Every coder claims with `slice-queue.mjs claim`; a part claimed elsewhere is skipped. A claim older than 2 days is free again, and `next` lists it
+   (`stale claim: <id> (<who>, since <date>)`): say so in the plan line.
 
 ## Starting a part
 
 For part `<id>`: first `git fetch origin`, then run `git branch -a --no-merged origin/main` (branches already merged into `origin/main` have
 landed and do not count) and `git worktree list --porcelain` (only worktrees whose branch is in that list count). If any such branch or worktree
 that this loop did not create (not `loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>`
-(NN = the part's slice number), park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. Otherwise create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
-folder or branch of that name: park the part as `blocked (worktree loop-<id> exists)`. Then copy `node_modules` into the worktree by platform (`node -p process.platform`):
+(NN = the part's slice number), park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. An existing
+folder or branch `loop-<id>` or `feat/loop-<id>`: park the part as `blocked (worktree loop-<id> exists)`. These two parks happen before any claim: they are kept in the
+session's `parked` set only, and there is no row to release.
+
+Then **claim it**: `node scripts/slice-queue.mjs claim <id> --branch feat/loop-<id>` (decisions 1532-1538). It writes
+`in progress (since <YYYY-MM-DD>, <who>, branch feat/loop-<id>)` on `origin/main`; the push is the lock.
+- Exit `3` (stdout `taken <id>: <state cell>`): another session or person holds the part. Do not park it, do not create anything; drop it from this round and refill.
+- Exit `1` (stderr: `unknown part`, `git user.name is not set`, `push rejected 3 times`, a fetch error): stop starting parts and report the message to waldo.
+- Exit `0`: `git fetch origin`, then create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`
+  (which now holds the claim). Then copy `node_modules` into the worktree by platform (`node -p process.platform`):
 on `darwin` `cp -c -R <repo>/node_modules <worktree>/node_modules` (APFS clone); on `win32` `cp -R <repo>/node_modules <worktree>/node_modules`
 from Git Bash (`-c` is macOS-only; Git Bash's `cp` refuses it). Never `npm ci` instead: the copy keeps the native modules rebuilt for Electron.
 Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `claunes-coder` agent in the background with exactly the prompt
@@ -45,7 +54,8 @@ Coder prompt template:
 ```
 You are claunes-coder for part {id} of slice {slice} ("{title}"). Worktree {worktree}, branch {branch}, smoke ports {p1} and {p2}.
 Spec: docs/slices/{file}, part {id} only. Follow .claude/agents/claunes-coder.md and the claunes-slice skill exactly: Red, Green,
-the named mutation, smoke, commit, push your branch, STATUS row {id} = review (branch {branch}), then STOP. Do not land until told "land".
+the named mutation, smoke, commit, push your branch, then STOP. Do not touch STATUS.md until told "land". Do not land before then.
+The part is already claimed for you on main (`slice-queue.mjs claim`): do not claim it again.
 Owned: {owns}. Edits allowed: {edits} plus the shared one-line files. Running beside you: {others} — never touch their files or worktrees.
 Never touch /Applications, ~/.claude, ~/.clauth, the real ~/.claunes, dist-next/ or the running app; never quit or kill it.
 Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
@@ -60,27 +70,30 @@ React to agent reports one at a time:
 | Report | Action |
 |---|---|
 | coder `review` | Launch `claunes-reviewer` (background) on the branch with: worktree, branch, sha, spec file and part, the coder's report quoted as unverified, and "Verdict first: LAND, FIX (list) or BLOCK". State `reviewing`. |
-| coder `blocked` | Park: the question is the coder's question with its options. State `parked`. |
-| reviewer `LAND` | No other part `landing`: message the coder "land" (the claunes-slice step 7 protocol: rebase on origin/main, checks, plain push to main, STATUS `done`), state `landing`. Otherwise state `land-queued`. |
-| reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>". |
-| reviewer `BLOCK` | Park with the reviewer's reason. |
-| coder `landed` | Verify: `git fetch`, the part's commit is on `origin/main`, its STATUS row there is `done`, and the `CI` run on that sha (the Mac mini, Apple Silicon) passes: wait until it is `completed`, then read its `conclusion` (decisions 1442, 1501). Do not wait for `CI x64` (the Intel Mac) or `CI Windows`: note their run ids per part and watch them in the background. `CI` red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. `CI` green: state `done`, start the landing of the next `land-queued` part, then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. |
-| coder fails to land (a rebase conflict it cannot resolve, a push rejected 3 times) | Park with its report. |
+| coder `blocked` | Park: the question is the coder's question with its options. State `parked`. The coder already ran `release <id> --blocked "<why>"`; verify the row on `origin/main` is `blocked (...)` and run it yourself when it is not. |
+| reviewer `LAND` | No other part `landing`: message the coder "land" with the reviewer's verdict and findings quoted (the claunes-slice step 7 protocol: row `done`, rebase on origin/main, checks, push the branch, `gh pr create` with `## Review`, wait for the check of workflow `CI` on the PR with `gh pr checks <n> --json workflow,bucket` until its `bucket` is `pass`, then `gh pr merge <n> --rebase --delete-branch`), state `landing`. Otherwise state `land-queued`. |
+| reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>" (see Parking). |
+| reviewer `BLOCK` | Park with the reviewer's reason (see Parking). |
+| coder `landed` | Verify: `git fetch`, the PR is merged (`gh pr view <n> --json state,mergeCommit`), the part's commit is on `origin/main` and its STATUS row there is `done`. Do NOT wait for the `CI` run on main (decision 1541): watch it in the background, together with `CI x64` (the Intel Mac) and `CI Windows`, and note their run ids per part. `CI` on main red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. State `done`, start the landing of the next `land-queued` part (landings stay one at a time), then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. |
+| coder fails to land (`landing failed: CI on PR <url>`, not mergeable after 3 rounds, a rebase conflict it cannot resolve) | Park with its report (see Parking). The PR stays open for waldo. |
 
 ## Refill
 
-Keep a `parked` set in the session. A parked part's `blocked (...)` row exists only on its own branch, so on `origin/main` it is still `todo`
-and `next` would offer it again. After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
+Keep a `parked` set in the session. A parked part's row on `origin/main` is `blocked (...)` and never expires, so `next` does not offer it, but
+the set keeps its files and `notWith` reserved. After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
 `node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued|parked> --json`
 (parked ids included, so their files and `notWith` stay reserved), and start what it returns. Never start a parked id, even when `next` lists it.
-A parked part's dependants stay waiting by construction (its row is not `done`).
+A parked part's dependants stay waiting by construction (its row is not `done`). A part another session claimed is `in progress` on main and `next` skips it.
 
 ## Parking
 
-A parked part holds a slot until waldo answers. A parked part's coder commits STATUS `blocked (<why>)` on its branch and pushes the branch (never main). You keep the question. When every running id is parked
+A parked part holds a slot until waldo answers. A part that stops is `blocked (<why>)` on main, never only on its branch: a coder that stops runs
+`node scripts/slice-queue.mjs release <id> --blocked "<why>"` itself; for a reviewer `BLOCK`, a third `FIX` or a failed landing you run the same command
+(the same git user and host as the claim, so you are the owner). A branch it pushed stays for waldo. You keep the question. When every running id is parked
 (nothing else is coding, reviewing or landing, whether or not `next` returns exit 2): ask all parked questions in one AskUserQuestion round (max 4 questions; more than 4:
-list them all in prose and ask the 3 most blocking). With answers: relaunch those coders with the answer and continue the loop. Without answers
-(waldo says stop): end. A part parked before its coder started has no branch; with waldo's go-ahead start it per Starting a part, otherwise drop it from the parked set.
+list them all in prose and ask the 3 most blocking). With answers: relaunch those coders with the answer and continue the loop. The row on main is still `blocked (...)` and `claim` refuses it (exit 3):
+tell waldo to set the row back to `todo`, a one-line STATUS commit on `origin/main` that only he makes, then run `slice-queue.mjs claim <id> --branch feat/loop-<id>` again before the relaunch.
+Without answers (waldo says stop): end. A part parked before its coder started has no branch; with waldo's go-ahead start it per Starting a part, otherwise drop it from the parked set.
 
 ## End
 
@@ -91,7 +104,7 @@ and the manual steps the coders listed for waldo. Remove the `loop-base` worktre
 ## Never
 
 - Run a part whose row is not `todo` or `ready`; approve a spec.
-- Push to main yourself (only a coder lands, after `LAND`); never force-push main; never run two landings at once.
+- Push code to main yourself (only a coder lands, through a pull request, after `LAND`; the only direct pushes to main are the one-line claim and release commits of `slice-queue.mjs`); never force-push main; never run two landings at once.
 - Exceed 4 parallel parts.
 - Touch the running app, `/Applications`, `~/.claude` or `~/.clauth`.
 - Spawn agents from inside an agent: agents report back, the session decides.

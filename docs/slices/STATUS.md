@@ -1,6 +1,6 @@
 # Slice status
 
-Update your own row only. States: `todo`, `in progress (session name)`, `done (commit)`, `blocked (why)`.
+Update your own row only, with node scripts/slice-queue.mjs claim and release. States: todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.
 
 | Slice | State | Notes |
 |---|---|---|

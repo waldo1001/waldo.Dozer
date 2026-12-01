@@ -28,6 +28,8 @@ describe('dev-loop skill', () => {
 
   it('holds the coder prompt template with its placeholders', () => {
     for (const s of ['{id}', '{worktree}', '{branch}', 'STOP', 'Do not land']) expect(text).toContain(s)
+    expect(text).toContain('Do not touch STATUS.md until told "land"')
+    expect(text).not.toContain('= review (branch')
   })
 
   it('states the limits and the parking rules', () => {
@@ -60,7 +62,7 @@ describe('dev-loop skill', () => {
     expect(starting).not.toMatch(/git branch -a(?! --no-merged origin\/main)/)
     expect(starting).toContain('slice-<NN>')
     expect(starting).toContain('blocked (branch <name> may be coding <id>)')
-    expect(section('Before the first part')).toMatch(/in progress/)
+    expect(section('Before the first part')).toContain('slice-queue.mjs claim')
   })
 
   it('a part parked before its coder started has no branch', () => {

@@ -18,8 +18,15 @@ at the same time in its own worktree; stay inside the files your slice owns.
 5. `CLAUDE.md` of the repo.
 
 Pick the slice: the argument names it; otherwise run `node scripts/slice-queue.mjs next` (the first part of its `start:` line:
-the first runnable row in slice order whose dependencies are `done`; it reads the frontmatter of the specs, decision 108). If you picked it yourself, set your row to `in progress (<your session name>)` and push that one-line change
-first, so parallel sessions do not take the same slice. If you were assigned a slice, skip this.
+the first runnable row in slice order whose dependencies are `done`; it reads the frontmatter of the specs, decision 108).
+
+**Claim it before Red** (decisions 1532-1538), unless the prompt says the part was claimed for you (the `/dev-loop` does that):
+`node scripts/slice-queue.mjs claim <id> --branch <branch>`. It fetches `origin`, writes one line
+`in progress (since <YYYY-MM-DD>, <who>, branch <branch>)` as the part's whole state cell on `origin/main` and pushes it; the push is the lock.
+`<who>` is `git config user.name` + `@` + the short host name. Exit codes: `0` claimed (stdout `claimed <id>: <line>`); `3` taken (stdout
+`taken <id>: <state cell>`, someone else holds it and it is not 2 days old): stop, take another part, never code it; `1` an error on stderr
+(`unknown part <id>`, `git user.name is not set`, `push rejected 3 times`, fetch failed): stop and report; `64` bad usage. A claim older than
+2 days is free again. The command pushes to the `origin` of the repo it runs in.
 
 ## 2. Red
 
@@ -65,24 +72,33 @@ Stop and report, with the question, the options and your recommendation, when:
 - an SDK or CLI behaviour differs from `docs/SDK-FACTS.md` (record what you found there first, marked "observed");
 - a file outside your ownership needs more than the one-line changes the README allows;
 - the smoke step needs a login.
-A stopped slice is marked `blocked (<reason>)` in `STATUS.md` and committed.
+A stopped slice is marked `blocked (<reason>)` on main with `node scripts/slice-queue.mjs release <id> --blocked "<why>"` (exit `0`
+released; `3` the claim is someone else's, only the owner releases, `--force` overrides; `1` an error on stderr), never as a commit of
+`STATUS.md` on your branch. A blocked row never expires.
 
-## 7. Review, then land (decisions 43 and 86)
+## 7. Review, then land through a pull request (decisions 43, 86, 1535-1539)
 
-A slice lands only after `claunes-reviewer` (Opus) returned `LAND` on the branch. As `claunes-coder` you stop after step 6 with
-the branch pushed and `STATUS.md` at `review (branch <name>)`, and do the landing below only when relaunched or messaged
-with "land". `FIX` findings come back to you as a relaunch; fix, commit, push the branch, stop again.
+A slice reaches `main` only after `claunes-reviewer` (Opus) returned `LAND` on the branch, and only through a pull request. As
+`claunes-coder` you stop after step 6 with the branch pushed and **no `STATUS.md` edit** (the row on main stays the claim), and do the
+landing below only when relaunched or messaged with "land"; that message carries the reviewer's verdict and findings. `FIX` findings come
+back to you as a relaunch; fix, commit, push the branch, stop again.
 
-
-1. Update `docs/slices/STATUS.md` (your row: `done`), `README.md` (what the app does now and what to try), and append
-   any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the
-   mutation and the smoke result.
-2. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files
-   are normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`,
-   `README.md`, `package.json`). For `package-lock.json`, take main's version and run `npm install`.
-3. `npm test && npm run typecheck && npm run build` on the rebased tree.
-4. `git push origin HEAD:main`. If it is rejected because main moved, repeat from step 2. Never force-push.
-   Do not check out main: in a worktree it is checked out elsewhere.
+1. Set your row in `docs/slices/STATUS.md` to `done (see git log: Slice NN)`, update `README.md` (what the app does now and what to try), and
+   append any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation and the
+   smoke result. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files are
+   normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`, `README.md`, `package.json`).
+   For `package-lock.json`, take main's version and run `npm install`. Then `npm test && npm run typecheck && npm run build` on the rebased tree.
+2. Push the branch: `git push origin HEAD:feat/loop-<id>` (your branch is `feat/loop-<id>` in the loop; use your own branch name by hand).
+   After a rebase of a branch you already pushed, `git push --force-with-lease origin HEAD:feat/loop-<id>`: only your own branch, never any other ref.
+3. `gh pr create --base main --head <branch> --title "Slice NN: <name>" --body-file <file>`. The body has `## Review` (the verdict and findings
+   exactly as given in the "land" message), `## Tests`, `## Mutation`, `## Smoke`, and ends with
+   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+4. Wait for the check of the workflow named `CI` (the Mac mini; `CI x64` and `CI Windows` are not waited for, and never select by the job name
+   `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
+   `bucket` `fail` or `cancel`: report `landing failed: CI on PR <url>` and stop.
+5. `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved, a conflict): back to 1, at most 3 rounds, then report and stop.
+   Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
+6. Report `landed`, the PR URL and the merged sha.
 
 ## 8. Final message
 
