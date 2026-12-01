@@ -2,11 +2,12 @@ import { app, BrowserWindow, powerMonitor } from 'electron'
 import type { SessionSummary } from '../../shared/contracts'
 import { isTestCopy } from '../../shared/testCopy'
 import type { RemoteHostEntry, RemoteOpenGroup } from '../../shared/remote'
-import { emitEvent } from '../ipc/registry'
+import { emitEvent, sendToWindows } from '../ipc/registry'
 import { log } from '../platform/log'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { onRemoteStatus, remoteHosts, remoteStatus, spawnSsh, thisMacName } from './clientInstance'
 import { remoteSupported } from './hostInstance'
+import { createInline, inlineInstance, parseInlineTarget, setInlineInstance } from './inline'
 import { createRemoteWatch, type RemoteWatch } from './watch'
 
 /** The local manager's changes reach the groups (This Mac, while attached) at most this often. */
@@ -54,7 +55,17 @@ export function watchedSessions(): SessionSummary[] {
 export function syncRemoteWatch(): void {
   if (!watch) return
   const status = remoteStatus()
-  watch.sync(remoteHosts(), status.showsHost ? status.hostId : null)
+  const hosts = remoteHosts()
+  watch.sync(hosts, status.showsHost ? status.hostId : null)
+  // Slice 128a: an inline session whose host went away, became the shown side, or whose window no longer shows a host, ends.
+  inlineInstance()?.prune(hosts.map((h) => h.id), { showsHost: status.showsHost, hostId: status.hostId })
+}
+
+/** `remote.setInline` (slice 128a). */
+export function setRemoteInline(target: unknown): void {
+  const inline = inlineInstance()
+  if (!inline) throw new Error('Remote hosts need a Mac.')
+  inline.set(parseInlineTarget(target))
 }
 
 export function retryRemoteWatch(hostId: string): void {
@@ -81,8 +92,23 @@ export function startRemoteWatch(): void {
     },
     onSummary: (host, previous, next) => {
       for (const listener of [...summaryListeners]) listener(host, previous, next)
-    }
+    },
+    onFull: (host, state, error) => inlineInstance()?.onFull(host, state, error),
+    onFullEvent: (host, event, payload) => inlineInstance()?.onFullEvent(host, event, payload)
   })
+  // Slice 128a (decisions 1502-1510): the session open inline, its routing and its status.
+  setInlineInstance(
+    createInline({
+      watch,
+      hostName: (hostId) => remoteHosts().find((h) => h.id === hostId)?.name ?? 'the host',
+      emit: (state) => emitEvent(() => BrowserWindow.getAllWindows(), 'remote:inline', state),
+      send: sendToWindows,
+      shownHostId: () => {
+        const status = remoteStatus()
+        return status.showsHost ? status.hostId : null
+      }
+    })
+  )
   onRemoteStatus(() => syncRemoteWatch())
   // 122f (B6.2): a woken Mac or an unlocked screen tries again at once, and checks the live connections.
   powerMonitor.on('resume', () => watch?.wake())

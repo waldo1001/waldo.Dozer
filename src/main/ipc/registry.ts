@@ -24,7 +24,7 @@ export function registerGroup<G extends ApiGroup>(group: G, handlers: Handlers<G
 
 export type EventSink = (event: string, payload: unknown) => void
 const sinks = new Set<EventSink>()
-let windowGate: ((event: string) => boolean) | null = null
+let windowGate: ((event: string, payload?: unknown) => boolean) | null = null
 
 /** A sink sees every event `emitEvent` is given, before the window gate (the host socket uses it). Returns the unsubscribe. */
 export function addEventSink(sink: EventSink): () => void {
@@ -34,8 +34,8 @@ export function addEventSink(sink: EventSink): () => void {
   }
 }
 
-/** While a gate is set, `emitEvent` sends to the windows only the events it returns `true` for. */
-export function setWindowGate(gate: ((event: string) => boolean) | null): void {
+/** While a gate is set, `emitEvent` sends to the windows only the events it returns `true` for. Slice 128a: the gate also sees the payload (add-only). */
+export function setWindowGate(gate: ((event: string, payload?: unknown) => boolean) | null): void {
   windowGate = gate
 }
 
@@ -54,7 +54,7 @@ export function emitEvent<E extends keyof ClaunesEvents>(windows: () => BrowserW
       log('warn', 'ipc', 'event sink failed', { event, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  if (windowGate && !windowGate(event)) return
+  if (windowGate && !windowGate(event, payload)) return
   send(windows(), event, payload)
 }
 
