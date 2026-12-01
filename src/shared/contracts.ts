@@ -252,6 +252,8 @@ export interface SessionSummary {
   tokens?: number | null
   /** Slice 98: tasks of this session in state 'running' (every type). In memory only; absent = 0. Claude sessions only. */
   runningTasks?: number
+  /** Slice 128b (add-only): the agent that runs the session, set on every summary the session manager lists or emits for a Codex or Copilot account; absent means Claude. Not stored. A window that shows a session of another Mac has no account for it and reads this. */
+  provider?: 'claude' | 'codex' | 'copilot'
 }
 
 // ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------

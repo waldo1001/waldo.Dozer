@@ -33,7 +33,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
@@ -412,7 +412,8 @@ export class SessionManager {
 
   /** Slice 101 (P1): stored rows; an open session's in-memory `runningTasks` (never stored, slice 98) goes on its row as a copy. */
   list(): SessionSummary[] {
-    return this.deps.repository.list().map((row) => {
+    return this.deps.repository.list().map((stored) => {
+      const row = this.tagged(stored)
       const runningTasks = this.sessions.get(row.id)?.summary.runningTasks
       return runningTasks === undefined ? row : { ...row, runningTasks }
     })
@@ -2111,7 +2112,7 @@ export class SessionManager {
       }
       for (const s of moved.values()) {
         this.deps.repository.upsert(s)
-        this.safeEmit('session:summary', s)
+        this.safeEmit('session:summary', this.tagged(s))
       }
     } catch (error) {
       log('warn', 'sessions', 'moving nested sessions to the continuation failed', { sessionId: fromId, error: String(error) })
@@ -2862,6 +2863,11 @@ export class SessionManager {
   /** Slice 121 (B5.8, decision 1385): messages sent without a card, per pair. */
   private readonly brake = new CardlessBrake()
 
+  /** Slice 128b (FIX 2): a Codex or Copilot summary says so (`provider`) wherever the manager lists or emits it; what is stored stays as it is. */
+  private tagged(summary: SessionSummary): SessionSummary {
+    return withProvider(summary, summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)
+  }
+
   private isCodexSummary(summary: SessionSummary): boolean {
     return isCodexAccount(summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)
   }
@@ -3295,7 +3301,7 @@ export class SessionManager {
     live.summary.tokens = (live.summary.tokens ?? 0) + delta
     this.deps.repository.upsert({ ...live.summary })
     let emitter = this.tokenEmitters.get(live)
-    if (!emitter) this.tokenEmitters.set(live, (emitter = createBrainChangeNotifier(() => this.safeEmit('session:summary', { ...live.summary }))))
+    if (!emitter) this.tokenEmitters.set(live, (emitter = createBrainChangeNotifier(() => this.safeEmit('session:summary', this.tagged({ ...live.summary })))))
     emitter.notify()
   }
 
@@ -3328,7 +3334,7 @@ export class SessionManager {
     }
     const summary = { ...live.summary }
     this.deps.repository.upsert(summary)
-    this.safeEmit('session:summary', summary)
+    this.safeEmit('session:summary', this.tagged(summary))
     // Slice 62 (B12): the turn the parent started is over, however it ended (turn end, failure, Stop, Done, handover).
     if (live.notifyParent && !isBusy(live.summary.status)) {
       live.notifyParent = false

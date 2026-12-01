@@ -63,23 +63,52 @@ export function offlineReason(state: InlineState, name: string): string | null {
   return state === 'open' ? null : `Not connected to ${name}.`
 }
 
-/** Rule 14: `remote.setInline` with the same host is a silent no-op, so a new target is always preceded by `setInline(null)`; the calls go in order. */
+/**
+ * Rule 14: `remote.setInline` with the host the window shows is a silent no-op, so a new target is preceded by `setInline(null)`; the calls go in order.
+ * FIX 1: `close()` waits one macrotask. A hop from one session of a Mac to another (unmount, then mount in the same turn) sends only the new
+ * target, so main keeps the full connection (`stayedOnHost`) instead of demoting and promoting it again, which would be a reconnect per hop.
+ * A move to another Mac or to This Mac, and a first open, still send `null` first; an unmount nobody follows sends it after the wait.
+ */
 export function createInlineLink(setInline: (target: { hostId: string | null; sessionId: SessionId } | null) => Promise<void>): {
   open(target: { hostId: string | null; sessionId: SessionId }): Promise<void>
   close(): Promise<void>
 } {
+  type Target = { hostId: string | null; sessionId: SessionId }
   let chain: Promise<void> = Promise.resolve()
-  const run = (target: { hostId: string | null; sessionId: SessionId } | null): Promise<void> => {
+  let last: Target | null = null
+  let pending: { timer: ReturnType<typeof setTimeout>; done: Promise<void>; release(): void } | null = null
+  const run = (target: Target | null): Promise<void> => {
+    last = target
     const next = chain.then(() => setInline(target))
     chain = next.catch(() => undefined)
     return next
   }
+  const clearThenOpen = (target: Target): Promise<void> => {
+    run(null).catch(() => undefined)
+    return run(target)
+  }
   return {
     open(target) {
-      run(null).catch(() => undefined)
-      return run(target)
+      const waiting = pending
+      if (waiting === null) return clearThenOpen(target)
+      clearTimeout(waiting.timer)
+      pending = null
+      const sameMac = last !== null && last.hostId !== null && last.hostId === target.hostId
+      const opened = sameMac ? run(target) : clearThenOpen(target)
+      waiting.release()
+      return opened
     },
-    close: () => run(null)
+    close() {
+      if (pending !== null) return pending.done
+      let release = (): void => undefined
+      const done = new Promise<void>((resolve) => (release = resolve))
+      const timer = setTimeout(() => {
+        pending = null
+        run(null).then(release, release)
+      }, 0)
+      pending = { timer, done, release }
+      return done
+    }
   }
 }
 
@@ -141,4 +170,16 @@ export function switcherEntries(own: readonly SessionSummary[], groups: readonly
 export function shouldRetakeLog(previous: InlineState | null, next: InlineState, ready: boolean): boolean {
   if (next !== 'open') return false
   return !ready || (previous !== null && previous !== 'open')
+}
+
+/**
+ * FIX 2 (decision 1504): the agent a session of another Mac runs on. The window has no account for it, so it is read from the summary: the field
+ * the host sets (`provider`, from the session's account; a chat before its first turn carries neither a mode nor a thread), else what a Codex or
+ * Copilot summary carries, else Claude.
+ */
+export function inlineProvider(summary: Pick<SessionSummary, 'provider' | 'codexMode' | 'codexThreadId' | 'copilotMode' | 'copilotSessionId'>): 'claude' | 'codex' | 'copilot' {
+  if (summary.provider !== undefined) return summary.provider
+  if (summary.copilotMode || summary.copilotSessionId) return 'copilot'
+  if (summary.codexMode || summary.codexThreadId) return 'codex'
+  return 'claude'
 }
