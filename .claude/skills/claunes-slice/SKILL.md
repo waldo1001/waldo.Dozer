@@ -1,6 +1,6 @@
 ---
 name: claunes-slice
-description: Complete one development slice of waldo.Claunes.Agents autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, commit on main. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
+description: Complete one development slice of waldo.Claunes.Agents autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, land through a PR. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
 ---
 
 # Claunes slice workflow
@@ -26,7 +26,7 @@ the first runnable row in slice order whose dependencies are `done`; it reads th
 `<who>` is `git config user.name` + `@` + the short host name. Exit codes: `0` claimed (stdout `claimed <id>: <line>`); `3` taken (stdout
 `taken <id>: <state cell>`, someone else holds it and it is not 2 days old): stop, take another part, never code it; `1` an error on stderr
 (`unknown part <id>`, `git user.name is not set`, `push rejected 3 times`, fetch failed): stop and report; `64` bad usage. A claim older than
-2 days is free again. The command pushes to the `origin` of the repo it runs in.
+2 days is free again. After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`, which now holds the claim. The command pushes to the `origin` of the repo it runs in.
 
 ## 2. Red
 
@@ -73,7 +73,7 @@ Stop and report, with the question, the options and your recommendation, when:
 - a file outside your ownership needs more than the one-line changes the README allows;
 - the smoke step needs a login.
 A stopped slice is marked `blocked (<reason>)` on main with `node scripts/slice-queue.mjs release <id> --blocked "<why>"` (exit `0`
-released; `3` the claim is someone else's, only the owner releases, `--force` overrides; `1` an error on stderr), never as a commit of
+released; `3` stdout `claimed by <who>` (the claim is someone else's, only the owner releases, `--force` overrides) or `not claimed <id>: <cell>` (the row holds no claim); `1` an error on stderr), never as a commit of
 `STATUS.md` on your branch. A blocked row never expires.
 
 ## 7. Review, then land through a pull request (decisions 43, 86, 1535-1539)
@@ -87,6 +87,7 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
    append any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation and the
    smoke result. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files are
    normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`, `README.md`, `package.json`).
+   A conflict on your own STATUS row resolves to your `done` line alone, never two rows.
    For `package-lock.json`, take main's version and run `npm install`. Then `npm test && npm run typecheck && npm run build` on the rebased tree.
 2. Push the branch: `git push origin HEAD:feat/loop-<id>` (your branch is `feat/loop-<id>` in the loop; use your own branch name by hand).
    After a rebase of a branch you already pushed, `git push --force-with-lease origin HEAD:feat/loop-<id>`: only your own branch, never any other ref.
@@ -95,9 +96,10 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
    `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 4. Wait for the check of the workflow named `CI` (the Mac mini; `CI x64` and `CI Windows` are not waited for, and never select by the job name
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
-   `bucket` `fail` or `cancel`: report `landing failed: CI on PR <url>` and stop.
+   No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
 5. `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved, a conflict): back to 1, at most 3 rounds, then report and stop.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
+   After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands; the worktree stays for waldo.
 6. Report `landed`, the PR URL and the merged sha.
 
 ## 8. Final message

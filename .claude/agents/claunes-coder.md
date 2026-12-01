@@ -26,6 +26,9 @@ behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a lo
    claunes-slice skill's step 7: row `done`, rebase on `origin/main`, checks, push your own branch `feat/loop-<id>` (after a rebase
    `git push --force-with-lease origin HEAD:feat/loop-<id>`, that branch only), `gh pr create` with `## Review`, wait for the workflow `CI`
    check (`gh pr checks <n> --json workflow,bucket`, `bucket` `pass`), then `gh pr merge <n> --rebase --delete-branch`. Never push to the default branch.
+   `bucket` `pending` or no `CI` entry yet: wait and poll again; only `fail` or `cancel` is a failure. After the merge, a `gh` hint to remove the
+   worktree or delete the local branch is not to be run: the merge stands, the worktree stays for waldo. By hand (not started by the loop) use your own
+   branch name instead of `feat/loop-<id>`.
 
 ## Hard rules
 - Never touch `~/.claude`, `~/.clauth`, the real `~/.claunes`, `/Applications`, `dist-next/`, or the app at `CLAUNES_AGENTS_APP`.

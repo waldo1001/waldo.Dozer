@@ -61,4 +61,35 @@ describe('claim first, review before the PR (slice 132b)', () => {
       'Update your own row only, with node scripts/slice-queue.mjs claim and release. States: todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.'
     )
   })
+
+  it('FIX1 M1: after claim exit 0 the branch comes from origin/main; a STATUS conflict keeps one done line', () => {
+    expect(slice).toContain('After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`, which now holds the claim')
+    expect(slice).toContain('A conflict on your own STATUS row resolves to your `done` line alone, never two rows')
+  })
+
+  it('FIX1 M2: gh cleanup hints after the merge are not run', () => {
+    for (const [name, text] of Object.entries(files)) {
+      expect(text, name).toMatch(/hint[\s\S]{0,120}(not (to be )?run|do not run)/)
+      expect(text, name).toContain('the worktree stays for waldo')
+    }
+  })
+
+  it('FIX1 L1: a pending or missing CI entry is polled again, only fail or cancel fails', () => {
+    for (const [name, text] of Object.entries(files)) {
+      expect(text, name).toMatch(/pending[\s\S]{0,160}(poll|wait)/)
+      expect(text, name).toMatch(/only[\s\S]{0,30}`fail`[\s\S]{0,10}`cancel`/i)
+    }
+  })
+
+  it('FIX1 L2: the claunes-slice description lands through a PR; the coder notes the by-hand branch name', () => {
+    const description = /^description: (.*)$/m.exec(slice)?.[1] ?? ''
+    expect(description).toContain('land through a PR')
+    expect(description).not.toContain('commit on main')
+    expect(coder).toContain('By hand (not started by the loop) use your own')
+  })
+
+  it('FIX1 L3: release exit 3 has two stdout forms', () => {
+    expect(slice).toContain('`claimed by <who>`')
+    expect(slice).toContain('`not claimed <id>: <cell>`')
+  })
 })
