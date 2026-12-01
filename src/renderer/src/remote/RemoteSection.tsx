@@ -1,6 +1,7 @@
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
+import { folderGroups } from './remoteFolders'
 import { REMOTE_HEADING, groupBody, moreLine, remoteOpenCount, remoteSectionVisible } from './remoteSectionModel'
 import { useRemoteOpen } from './useRemoteOpen'
 import './remote.css'
@@ -29,11 +30,18 @@ export function RemoteSection(): React.JSX.Element | null {
               <div key={g.hostId ?? 'this-mac'} className="remote-group">
                 <div className="remote-group-name">{g.name}</div>
                 {body.kind === 'rows'
-                  ? g.sessions.map((s) => (
-                      <button key={s.id} className={`sp-session${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
-                        <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
-                        <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-                      </button>
+                  ? folderGroups(g.sessions).map((f) => (
+                      <div key={f.key} className="remote-folder">
+                        <div className="remote-folder-name" title={f.key}>
+                          {f.label}
+                        </div>
+                        {f.sessions.map((s) => (
+                          <button key={s.id} className={`sp-session${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
+                            <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
+                            <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+                          </button>
+                        ))}
+                      </div>
                     ))
                   : null}
                 {body.line ? (
