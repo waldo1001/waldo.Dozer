@@ -149,6 +149,18 @@
   font-weight: 600;
   color: var(--muted);
 }
+/* Slice 133: a folder sub-header inside a host group, one indent step deeper than the host name. */
+.remote-folder-name {
+  padding: 2px 8px 1px 22px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-folder .sp-session {
+  padding-left: 22px;
+}
 .remote-note {
   padding-left: 14px;
   margin: 0;
