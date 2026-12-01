@@ -80,6 +80,13 @@ describe('small helpers', () => {
     expect(pathHint('/x')).toBe('/')
   })
 
+  it('pathHint on a Windows path shows the parent folder, backslashes kept, the home as ~ (slice 129)', () => {
+    expect(pathHint('C:\\_Work\\iFacto\\AL\\DistriApps\\BASE')).toBe('C:\\_Work\\iFacto\\AL\\DistriApps')
+    expect(pathHint('C:\\Users\\Gunte\\Projects\\x')).toBe('~\\Projects')
+    expect(pathHint('c:\\users\\gunte\\x')).toBe('~')
+    expect(pathHint('C:\\x')).toBe('C:\\')
+  })
+
   it('history sessions carry a marker, Claunes sessions do not', () => {
     expect(historyMarker(summary({ origin: 'claunes' }))).toBeNull()
     expect(historyMarker(summary({ origin: 'import' }))).toBe('history')

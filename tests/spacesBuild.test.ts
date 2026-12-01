@@ -33,6 +33,12 @@ describe('buildSpaces: grouping', () => {
     expect(lonely.lastActivityAt).toBe('2026-11-05T09:00:00.000Z')
   })
 
+  it('a Windows project path is named after its folder and keeps its stored path (slice 129)', () => {
+    const spaces = buildSpaces([summary({ id: 'a', projectPath: 'C:\\_Work\\iFacto\\AL\\CodeReviewBrain' })], [], [])
+    expect(spaces[0]!.name).toBe('CodeReviewBrain')
+    expect(spaces[0]!.path).toBe('C:\\_Work\\iFacto\\AL\\CodeReviewBrain')
+  })
+
   it('a trailing slash and the root path do not produce an empty name', () => {
     const spaces = buildSpaces([summary({ id: 'a', projectPath: '/w/alpha/' })], [], [])
     expect(spaces[0]!.name).toBe('alpha')

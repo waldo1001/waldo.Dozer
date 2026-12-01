@@ -9,6 +9,7 @@ import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { offTitle } from '../../remote/remoteModel'
 import { useRemote } from '../../remote/useRemote'
+import { folderName } from '../../../../shared/folderName'
 import { chain, homeLabel, isInsidePath, placeChatFolder, routeOpen } from './chatRoots'
 import { displayPath, hiddenCountText, isMarkdownPath, splitHighlightedLines } from './filesModel'
 import { PreviewHead } from './PreviewHead'
@@ -380,7 +381,7 @@ export function FilesTab({ sessionId, projectPath, active, target, onTargetHandl
     <div className="fp">
       <div className="fp-head">
         <span className="fp-path" title={projectPath}>
-          {projectPath.split('/').filter(Boolean).pop() ?? projectPath}
+          {folderName(projectPath)}
         </span>
         <button
           className="po-button icon"

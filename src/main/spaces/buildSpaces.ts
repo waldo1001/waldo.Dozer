@@ -1,4 +1,5 @@
 import type { IsoDate, Profile, SessionSummary, Space } from '../../shared/contracts'
+import { folderName } from '../../shared/folderName'
 import type { FolderClass } from './folderClass'
 
 /** Decision 78: the done and history group of a space is bounded; `historyCount` still reports the total. */
@@ -17,11 +18,6 @@ export interface SpaceProject {
   removedAt: IsoDate | null
   /** Slice 102: optional so older fixtures stay valid; absent means not a favorite. */
   favoriteAt?: IsoDate | null
-}
-
-function folderName(path: string): string {
-  const parts = path.split('/').filter((part) => part.length > 0)
-  return parts.length === 0 ? path : parts[parts.length - 1]!
 }
 
 /** Decision 102 (refines 77): spaces with an open session (`active.length > 0`) first; inside each group newest activity first, then name, then path. */

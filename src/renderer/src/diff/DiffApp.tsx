@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AppSettings, DiffFile, Space, SpaceDiff } from '../../../shared/contracts'
+import { folderName } from '../../../shared/folderName'
 import { testCopyFromSearch, windowTitle } from '../../../shared/testCopy'
 import { UiIcon } from '../icons/UiIcon'
 import { api } from '../lib/api'
@@ -20,8 +21,8 @@ function filesOf(diff: SpaceDiff | null): Array<{ key: string; file: DiffFile }>
   ]
 }
 
-function titleOf(space: Space | undefined, path: string): string {
-  const name = space?.name ?? path.slice(path.lastIndexOf('/') + 1)
+export function titleOf(space: Space | undefined, path: string): string {
+  const name = space?.name ?? folderName(path)
   return space?.branch ? `Changes — ${name} (⎇ ${space.branch})` : `Changes — ${name}`
 }
 

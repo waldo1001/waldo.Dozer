@@ -1,4 +1,5 @@
 import type { Account, AccountStatus, Profile, Space, SessionSummary } from '../../../shared/contracts'
+import { isWindowsPath } from '../../../shared/folderName'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import type { Route } from '../shell/store'
 
@@ -38,6 +39,12 @@ export function selectedSpacePath(spaces: readonly Pick<Space, 'path' | 'active'
 
 /** The folder a space lives in, as a hint under its name: the parent path with the home directory shortened to `~`. */
 export function pathHint(path: string): string {
+  if (isWindowsPath(path)) {
+    const trimmed = path.replace(/[\\/]+$/, '')
+    let parent = trimmed.replace(/[\\/][^\\/]*$/, '')
+    if (/^[A-Za-z]:$/.test(parent)) parent = `${parent}\\`
+    return parent.replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+(?=[\\/]|$)/i, '~')
+  }
   const parent = path.replace(/\/[^/]*$/, '') || '/'
   return parent.replace(/^\/Users\/[^/]+(?=\/|$)/, '~')
 }
