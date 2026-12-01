@@ -7,7 +7,7 @@ notWith:
 owns.128a: src/main/remote/inline.ts, tests/remoteInlineRoute.test.ts, tests/remoteInlinePromote.test.ts
 edits.128a: src/shared/contracts.ts, src/shared/remoteClasses.ts, src/main/remote/clientInstance.ts, src/main/remote/watch.ts, src/main/remote/watchInstance.ts, src/main/ipc/registry.ts, src/main/ipc/remote.ts, src/main/index.ts, docs/slices/STATUS.md
 owns.128b: src/renderer/src/remote/RemoteSessionRoute.tsx, src/renderer/src/remote/RemoteBadge.tsx, src/renderer/src/remote/inlineModel.ts, tests/remoteInlineView.test.ts
-edits.128b: src/renderer/src/App.tsx, src/renderer/src/remote/RemoteSection.tsx, src/renderer/src/remote/remoteSectionModel.ts, src/renderer/src/remote/useRemoteOpen.ts, src/renderer/src/remote/remote.css, src/renderer/src/overview/OverviewProvider.tsx, src/renderer/src/overview/NeedsMe.tsx, src/renderer/src/overview/QuickSwitcher.tsx, src/renderer/src/workspace/SingleSession.tsx, README.md, docs/slices/STATUS.md
+edits.128b: src/main/remote/inline.ts, src/shared/contracts.ts, src/shared/remoteClasses.ts, src/renderer/src/chat/useSessionEvents.ts, src/renderer/src/App.tsx, src/renderer/src/remote/RemoteSection.tsx, src/renderer/src/remote/remoteSectionModel.ts, src/renderer/src/remote/useRemoteOpen.ts, src/renderer/src/remote/remote.css, src/renderer/src/overview/OverviewProvider.tsx, src/renderer/src/overview/NeedsMe.tsx, src/renderer/src/overview/QuickSwitcher.tsx, src/renderer/src/workspace/SingleSession.tsx, README.md, docs/slices/STATUS.md
 ---
 
 # Slice 128: Open a remote session inline
@@ -84,6 +84,19 @@ Out of scope, by name:
     - **Rows of the side the window shows:** they get no label.
 11. **README:** the "Remote hosts" section gets a paragraph on inline sessions, the badge and the own-list rows.
 
+### Added after the 128a review (2026-12-01)
+
+The 128a review (LAND) found two gaps that belong to 128b. They are not product choices, so they are not P-items.
+
+12. **Inline summaries never mix with the window's own list.** Today 128a forwards the inline session's `session:summary` with `sendToWindows` (`src/main/remote/inline.ts:139`), and the This Mac inline session's summary passes the payload-aware gate (`inline.ts:349-355`). Every renderer listener of `session:summary` then takes it as one of the window's own sessions: `OverviewProvider.tsx:148-151`, `brain/doneStore.ts`, `spaces/useSpaces.ts`, `spaces/useSpaceChanges.ts` and `schedules/ScheduleScreen.tsx`. The remote session would then show in the local tree, NEEDS ME and the switcher as a local one.
+    - **The fix, in `src/main/remote/inline.ts`:** a summary of the inline session, from either side, reaches the window only as the new local event `remote:inline-summary` (`SessionSummary`; contracts add-only, `EVENT_LOCAL`), never as `session:summary`. The gate drops `session:summary` of the This Mac inline session while the window shows a host. Other events of the inline session (`session:event`, `session:tasks`, `terminal:data`, `files:changed`) stay as they are.
+    - **The view:** `RemoteSessionRoute` reads its summary from the host group and from `remote:inline-summary`.
+13. **The log is taken again after a reconnect** (rule 5, decision 1510). `watchSessionEvents` in `src/renderer/src/chat/useSessionEvents.ts:37-43` takes the snapshot again on `remote:status` going reconnecting to attached. For an inline session it does the same on `remote:inline` going `reconnecting` to `open`.
+14. **Two 128a behaviours the route must respect:**
+    - `remote.setInline` with the host the window shows is a silent no-op (`inline.ts:98`), so the route always clears with `setInline(null)` before it sets a new target.
+    - A prune (the host removed, or it becomes the shown side) clears the target without a `remote:inline` event (`inline.ts:142-151`), so the route never waits for one after a detach or a removal. It falls back to a normal `session` route, or to Home, when its host disappears from `remote.open()`.
+    - 128a also sends `remote:inline` `failed` with `<name> is not reachable.` after 4 failed full tries in a row (about 18 s, `watch.ts:17`), while the tries go on (decision 1510).
+
 ## Interfaces
 
 ```ts
@@ -142,6 +155,10 @@ Part 128b:
   - the quick switcher finds remote sessions with the label;
   - a `remote:open-session` opens inline;
   - the route is never judged `missing`.
+- `tests/remoteInlineView.test.ts` (added):
+  - a `session:summary` of the inline session never reaches the overview's own list, because main sends it only as `remote:inline-summary`. Test in main with the inline registry, and in the renderer by checking that `OverviewProvider` never sees it;
+  - `remote:inline` going reconnecting to open takes `sessions.events` again for the inline session;
+  - the route calls `setInline(null)` before a new target, and falls back when its host leaves `remote.open()`.
 - Mutation M-b: let a Remote row click call `remote.attach` again. "a Remote row of another host opens the route remote-session and no switch" must fail.
 
 ## Smoke
