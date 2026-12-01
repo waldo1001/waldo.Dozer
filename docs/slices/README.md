@@ -134,6 +134,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [127 Remote on demand and a Remote section](127-remote-on-demand.md) | 126; released (decisions 1490-1500) | 127a then 127b then 127c: `src/main/remote/{openList,watch,watchInstance}.ts`, `src/renderer/src/remote/{RemoteSection.tsx,remoteSectionModel.ts,useRemoteOpen.ts}`; edits the host, client, runtime, Slots and the overview |
 | queued | [128 Open a remote session inline](128-remote-inline.md) | 127; released (decisions 1502-1512) | 128a then 128b: `src/main/remote/inline.ts`, `src/renderer/src/remote/{RemoteSessionRoute,RemoteBadge}.tsx`, `inlineModel.ts`; edits the client forwarder, watch, window gate, NEEDS ME, quick switcher, SingleSession |
 | queued | [124 Windows test suite green](124-windows-test-suite-green.md) | nothing; released (decisions 1475-1479); coded on Windows (P5) | `scripts/run-tests.mjs`, `tests/chatHandoverManager.test.ts`, the 8 remote test files; edits `tests/npmScripts.test.ts`, `claunes-reviewer.md`, `claunes-slice/SKILL.md` |
+| queued | [129 Folder names for Windows paths](129-folder-names-windows-paths.md) | nothing; released (decisions 1513-1518) | `src/shared/folderName.ts`, `tests/{sharedFolderName,diffTitle}.test.ts`; edits `buildSpaces.ts`, `spaces/model.ts`, `FilesTab.tsx`, `DiffApp.tsx`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
