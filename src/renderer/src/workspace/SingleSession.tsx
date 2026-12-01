@@ -37,7 +37,7 @@ export function SingleSession({ summary, inline }: { summary: SessionSummary; in
         summary={summary}
         profile={inline ? undefined : profiles.find((p) => p.id === summary.profileId)}
         account={inline ? undefined : accountOfSummary(summary, profiles, accounts)}
-        inline={inline ? { hostId: inline.hostId, badge: <RemoteBadge hostId={inline.hostId} inline={inline.status} />, offlineReason: offlineReason(inline.status.state, inline.status.name) } : undefined}
+        inline={inline ? { hostId: inline.hostId, name: inline.status.name, badge: <RemoteBadge hostId={inline.hostId} inline={inline.status} />, offlineReason: offlineReason(inline.status.state, inline.status.name) } : undefined}
       />
     </div>
   )

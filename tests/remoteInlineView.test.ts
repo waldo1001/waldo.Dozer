@@ -31,6 +31,7 @@ import { watchSessionEvents } from '../src/renderer/src/chat/useSessionEvents'
 import {
   badgeOf,
   createInlineLink,
+  inlineProvider,
   inlineSummaryOf,
   needsMeEntries,
   offlineReason,
@@ -44,6 +45,10 @@ import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
 import type { RemoteOpenGroup, RemoteStatus } from '../src/shared/remote'
 import { eventClassOf } from '../src/shared/remoteClasses'
 import { summary as baseSummary } from './overviewHelpers'
+import { codexHarness, until } from './fakes/codexHarness'
+import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
+import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
+import { withProvider } from '../src/shared/provider'
 
 // Slice 128b (decisions 1502-1510): the inline view. The rules are the pure model src/renderer/src/remote/inlineModel.ts; the JSX files get
 // source checks (no browser in npm test), as tests/remoteSection.test.ts does.
@@ -128,7 +133,8 @@ describe('the route (rule 7, 14)', () => {
     expect(calls).toEqual([null, { hostId: 'h1', sessionId: 's1' }])
     gates[1]!()
     await opened
-    await tick()
+    // close() waits one macrotask (FIX 1), then sends its null
+    await new Promise((resolve) => setTimeout(resolve, 5))
     gates[2]?.()
     await closed
     expect(calls).toEqual([null, { hostId: 'h1', sessionId: 's1' }, null])
@@ -443,6 +449,123 @@ describe('the log is taken again after an inline reconnect (rule 13, decision 15
     expect(shouldRetakeLog('open', 'open', true)).toBe(false)
     expect(shouldRetakeLog('open', 'reconnecting', true)).toBe(false)
     expect(shouldRetakeLog('reconnecting', 'reconnecting', false)).toBe(false)
+  })
+})
+
+describe('a hop between two sessions of one Mac keeps its connection (FIX 1, rule 14)', () => {
+  const T1 = { hostId: 'h1', sessionId: 's1' }
+  const T2 = { hostId: 'h1', sessionId: 's2' }
+  const later = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5))
+  const rigLink = (): { calls: Array<{ hostId: string | null; sessionId: string } | null>; link: ReturnType<typeof createInlineLink> } => {
+    const calls: Array<{ hostId: string | null; sessionId: string } | null> = []
+    return { calls, link: createInlineLink(async (target) => void calls.push(target)) }
+  }
+
+  it('h1:s1 to h1:s2 (unmount, then mount in the same turn) sends only the new target', async () => {
+    const { calls, link } = rigLink()
+    await link.open(T1)
+    expect(calls).toEqual([null, T1])
+    void link.close()
+    await link.open(T2)
+    await later()
+    expect(calls).toEqual([null, T1, T2])
+  })
+
+  it('h1 to another host or to This Mac still sends null first', async () => {
+    const a = rigLink()
+    await a.link.open(T1)
+    void a.link.close()
+    await a.link.open({ hostId: 'h2', sessionId: 's9' })
+    await later()
+    expect(a.calls).toEqual([null, T1, null, { hostId: 'h2', sessionId: 's9' }])
+    const b = rigLink()
+    await b.link.open(T1)
+    void b.link.close()
+    await b.link.open({ hostId: null, sessionId: 'l1' })
+    await later()
+    expect(b.calls).toEqual([null, T1, null, { hostId: null, sessionId: 'l1' }])
+  })
+
+  it('an unmount without a mount after it still sends null', async () => {
+    const { calls, link } = rigLink()
+    await link.open(T1)
+    void link.close()
+    expect(calls).toEqual([null, T1])
+    await later()
+    expect(calls).toEqual([null, T1, null])
+    // and a later open on the same host starts over with null
+    await link.open(T2)
+    expect(calls).toEqual([null, T1, null, null, T2])
+  })
+
+  it('the route sends calls in order through one chain and keys the view by host and session', () => {
+    expect(src('remote/RemoteSessionRoute.tsx')).toMatch(/createInlineLink\(/)
+  })
+})
+
+describe('an inline Codex or Copilot session gets its own pickers (FIX 2, decision 1504)', () => {
+  it('the provider comes from the field the host sets, else from what the summary carries, else Claude', () => {
+    expect(inlineProvider(row('a'))).toBe('claude')
+    expect(inlineProvider(row('a', { provider: 'codex' }))).toBe('codex')
+    expect(inlineProvider(row('a', { provider: 'copilot', codexMode: 'plan' }))).toBe('copilot')
+    expect(inlineProvider(row('a', { codexMode: 'workspace' }))).toBe('codex')
+    expect(inlineProvider(row('a', { codexThreadId: 't' }))).toBe('codex')
+    expect(inlineProvider(row('a', { copilotMode: 'ask' }))).toBe('copilot')
+    expect(inlineProvider(row('a', { copilotSessionId: 'c' }))).toBe('copilot')
+  })
+
+  it('SessionView takes the provider of an inline session from its summary, not from an account it does not have', () => {
+    const view = src('overview/SessionView.tsx')
+    expect(view).toMatch(/inlineProvider\(summary\)/)
+    expect(view).toMatch(/const codex = inline \? /)
+    expect(view).toMatch(/const copilot = inline \? /)
+    // a chat on another Mac has no profile
+    expect(view).toMatch(/summary\.profileId === ''/)
+  })
+
+  it('withProvider tags a Codex or Copilot account and leaves Claude as it is', () => {
+    const base = row('a')
+    expect(withProvider(base, { provider: 'codex' })).toEqual({ ...base, provider: 'codex' })
+    expect(withProvider(base, { provider: 'copilot' })).toEqual({ ...base, provider: 'copilot' })
+    expect(withProvider(base, { provider: 'claude' })).toBe(base)
+    expect(withProvider(base, {})).toBe(base)
+    expect(withProvider(base, undefined)).toBe(base)
+  })
+
+  it('the host tags every summary it lists and emits: a Codex session and chat, a Copilot session', async () => {
+    const h = codexHarness()
+    const session = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hi' })
+    const chat = await h.manager.startChat({ accountId: 'x1' })
+    await until(() => h.current(session.id).status === 'idle', 'the turn')
+    expect(h.current(session.id).provider).toBe('codex')
+    expect(h.current(chat.id).provider).toBe('codex') // a chat before its first turn carries no codexMode and no thread: only the field can tell
+    expect(h.current(chat.id).codexMode).toBeUndefined()
+    expect(h.summaries(session.id).length).toBeGreaterThan(0)
+    expect(h.summaries(session.id).every((s) => s.provider === 'codex')).toBe(true)
+    const claude = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
+    expect(h.current(claude.id).provider).toBeUndefined()
+    expect(h.summaries(claude.id).every((s) => s.provider === undefined)).toBe(true)
+
+    const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+    const fake = createFakeCopilotSessions({})
+    const c = createHarness([makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' })], [copilot], { openCopilot: fake.open })
+    const cs = await c.manager.start({ profileId: 'pk', projectPath: '/tmp/project' })
+    expect(c.manager.list().find((x) => x.id === cs.id)?.provider).toBe('copilot')
+    expect(c.summaries(cs.id).every((x) => x.provider === 'copilot')).toBe(true)
+  })
+
+  it('the contract has the add-only field', () => {
+    expect(raw('src/shared/contracts.ts')).toMatch(/provider\?: 'claude' \| 'codex' \| 'copilot'/)
+  })
+})
+
+describe('an inline session asks the other Mac for nothing that is not routed (FIX 3)', () => {
+  it('models and usage are not asked of the shown side for an inline session; the model picker says where the list is', () => {
+    const view = src('overview/SessionView.tsx')
+    expect(view).toMatch(/useModels\(.*inline !== undefined\)/)
+    expect(view).toMatch(/useAccountUsage\(inline \? null :/)
+    expect(view).toMatch(/Models are listed on/)
+    expect(src('chat/pickers/useModels.ts')).toMatch(/skip/)
   })
 })
 

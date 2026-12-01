@@ -7,6 +7,7 @@ import { reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { useSessionEvents } from '../chat/useSessionEvents'
+import { inlineProvider } from '../remote/inlineModel'
 import { codexModeMenu } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
 import { copilotModeMenu } from '../chat/copilot/copilotModes'
@@ -49,7 +50,7 @@ export interface SessionViewProps {
    * (`Not connected to <name>.`) while the Mac is not connected, null while it is; `hostId` is where the log is taken again after a reconnect.
    * The session's profile and account belong to the other Mac, so the header leaves them out, and its Browser tab is off (decision 1504).
    */
-  inline?: { hostId: string | null; badge: React.ReactNode; offlineReason: string | null }
+  inline?: { hostId: string | null; name: string; badge: React.ReactNode; offlineReason: string | null }
 }
 
 const DONE_FROM: ReadonlySet<SessionSummary['status']> = new Set(['idle', 'error', 'interrupted'])
@@ -69,11 +70,13 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const viewRef = useRef<HTMLDivElement>(null)
   const { summaries, profiles, accounts, authByAccount, spaces, selectSession, chatFolder } = useOverview()
   // Slice 45b (B15): a plain chat has a panel (Context, Connectors, usage) but no shell, no files and no Run.
-  const isChat = isChatPath(summary.projectPath, chatFolder)
+  // A session of another Mac: its chat folder is that Mac's, so a chat is told by having no profile (the in-memory form of "no profile").
+  const isChat = inline ? summary.profileId === '' : isChatPath(summary.projectPath, chatFolder)
   // Slice 68c (B12): a Codex session or chat shows Codex's own model, Effort and mode menus; Claude-only parts (Tasks, handover) stay away; the `/` menu lists Codex's skills (slice 73b).
-  const codex = isCodexAccount(account)
+  // 128b (FIX 2): a session of another Mac has no account here; the agent is read from its summary.
+  const codex = inline ? inlineProvider(summary) === 'codex' : isCodexAccount(account)
   // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks; its handover button is back in slice 84b; the `/` menu is on for a session (slice 82c).
-  const copilot = isCopilotAccount(account)
+  const copilot = inline ? inlineProvider(summary) === 'copilot' : isCopilotAccount(account)
   const providerName = copilot ? 'Copilot' : codex ? 'Codex' : 'Claude'
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
@@ -84,9 +87,10 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
   const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
-  const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null)
+  // 128b (FIX 3): the other Mac's profile and account are not asked of the side this window shows; no method that takes a session id lists models or usage.
+  const models = useModels(summary.profileId, summary.turns, isChat ? (summary.accountId ?? null) : null, inline !== undefined)
   // Slices 27, 33: the account's plan limits, shown in the panel whenever the figures are known (P5).
-  const usage = figures(useAccountUsage(summary.accountId ?? null))
+  const usage = figures(useAccountUsage(inline ? null : (summary.accountId ?? null)))
 
   // Slice 94b, B5: the output of a Run in this session is in the composer; nothing is shown while the command runs.
   useEffect(
@@ -228,13 +232,19 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           </div>
           <div className="sv-pickers" title={offline ?? undefined}>
             {!isChat && (copilot ? (summary.copilotMode ?? 'ask') === 'plan' : codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
-            <ModelPicker
-              list={models}
-              value={summary.model}
-              defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined}
-              disabled={offline !== null}
-              onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
-            />
+            {inline ? (
+              <span title={`Models are listed on ${inline.name}; the model shown is the one the session uses.`}>
+                <ModelPicker list={models} value={summary.model} defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined} disabled onChange={() => undefined} />
+              </span>
+            ) : (
+              <ModelPicker
+                list={models}
+                value={summary.model}
+                defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined}
+                disabled={offline !== null}
+                onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
+              />
+            )}
             {(codex || copilot) && <EffortPicker list={models} model={summary.model} value={summary.effort ?? null} disabled={offline !== null} onChange={(effort) => void api.sessions.setEffort(id, effort).catch(report)} />}
             {!isChat &&
               (copilot ? (

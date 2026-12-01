@@ -1,4 +1,4 @@
-import type { Account, AccountProvider } from './contracts'
+import type { Account, AccountProvider, SessionSummary } from './contracts'
 
 /** Slice 66 (decisions 626, 645): an account with no `provider` is a Claude account, so stored accounts need no migration. */
 export function providerOf(account: Pick<Account, 'provider'> | null | undefined): AccountProvider {
@@ -23,3 +23,12 @@ export function isCopilotAccount(account: Pick<Account, 'provider'> | null | und
 export const COPILOT_TAG = 'Copilot'
 export const COPILOT_SESSIONS_NOT_YET = 'Copilot sessions are not available yet.'
 export const COPILOT_CHATS_NOT_YET = 'Copilot chats are not available yet.'
+
+/**
+ * Slice 128b (FIX 2): a summary a host sends to another Mac says which agent runs it, because that Mac has no account for it. Claude stays
+ * unmarked (absent means Claude), so nothing changes for a Claude session.
+ */
+export function withProvider(summary: SessionSummary, account: Pick<Account, 'provider'> | null | undefined): SessionSummary {
+  const provider = providerOf(account)
+  return provider === 'claude' ? summary : { ...summary, provider }
+}
