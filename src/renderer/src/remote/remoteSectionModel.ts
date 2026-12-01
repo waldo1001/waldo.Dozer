@@ -15,6 +15,11 @@ export function remoteSectionVisible(groups: readonly RemoteOpenGroup[]): boolea
   return groups.length > 0
 }
 
+/** Slice 131 (P2): the pill on the Remote header, every open session listed or cut, over all groups. */
+export function remoteOpenCount(groups: readonly RemoteOpenGroup[]): number {
+  return groups.reduce((sum, g) => sum + g.sessions.length + g.more, 0)
+}
+
 /** What a group shows under its name: its rows, or one line (and `Retry` for an unreachable host). */
 export function groupBody(group: RemoteOpenGroup): { kind: 'rows' | 'line'; line: string | null; retry: boolean } {
   if (group.state === 'connecting') return { kind: 'line', line: `Connecting to ${group.name}…`, retry: false }

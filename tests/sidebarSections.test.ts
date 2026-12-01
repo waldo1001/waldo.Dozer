@@ -11,6 +11,10 @@ describe('parseCollapsed', () => {
     expect(parseCollapsed('["spaces","chats"]')).toEqual(new Set(['chats', 'spaces']))
   })
 
+  it('keeps the remote id (slice 131)', () => {
+    expect(parseCollapsed('["remote","chats"]')).toEqual(new Set(['chats', 'remote']))
+  })
+
   it('drops the retired profiles and accounts ids (slice 103)', () => {
     expect(parseCollapsed('["profiles","spaces"]')).toEqual(new Set(['spaces']))
     expect(parseCollapsed('["accounts"]').size).toBe(0)
@@ -27,13 +31,17 @@ describe('parseCollapsed', () => {
 })
 
 describe('serializeCollapsed', () => {
+  it('puts remote last (slice 131)', () => {
+    expect(serializeCollapsed(new Set<SidebarSectionId>(['remote', 'chats']))).toBe('["chats","remote"]')
+  })
+
   it('writes a JSON array in the fixed section order', () => {
     expect(serializeCollapsed(new Set<SidebarSectionId>(['spaces', 'chats']))).toBe('["chats","spaces"]')
     expect(serializeCollapsed(new Set())).toBe('[]')
   })
 
-  it('round-trips all 8 subsets', () => {
-    for (let mask = 0; mask < 8; mask++) {
+  it('round-trips all 16 subsets', () => {
+    for (let mask = 0; mask < 16; mask++) {
       const set = new Set<SidebarSectionId>(SIDEBAR_SECTIONS.filter((_, i) => (mask & (1 << i)) !== 0))
       expect(parseCollapsed(serializeCollapsed(set))).toEqual(set)
     }

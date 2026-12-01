@@ -140,11 +140,6 @@
 }
 
 /* Slice 127c: the Remote section under Scheduled. No z-index of its own: the host switch menu (slice 125, z-index 2) stays above it. */
-.remote-heading {
-  flex: 1;
-  min-width: 0;
-  padding-left: 14px;
-}
 .remote-group {
   margin-bottom: 6px;
 }
