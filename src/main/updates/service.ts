@@ -10,6 +10,7 @@ import { spawnHelper } from './helper'
 import { spawnWindowsHelper } from './helperWindows'
 import { UPDATE_REPO, isNewer, tagVersion, type UpdateSeams } from './version'
 import type { verifyRelease } from './verify'
+import type { WindowsUpdateRefusal } from './windowsAppFolder'
 
 export const FIRST_CHECK_MS = 60_000
 export const CHECK_EVERY_MS = 21_600_000
@@ -24,6 +25,8 @@ export interface UpdateDeps {
   platform: NodeJS.Platform
   target: string
   seams: UpdateSeams
+  /** Slice 130 B4: why a Windows copy may not update; carried into `unsupported`. */
+  refusal?: WindowsUpdateRefusal
   autoUpdate(): boolean
   loginPath(): Promise<string | undefined>
   gh(args: string[], timeoutMs: number): Promise<GhResult>
@@ -67,7 +70,7 @@ export class UpdateService {
   private staged: string | undefined
 
   constructor(private readonly deps: UpdateDeps) {
-    this.current = this.usable ? { kind: 'idle', current: deps.current, checkedAt: null } : { kind: 'unsupported' }
+    this.current = this.usable ? { kind: 'idle', current: deps.current, checkedAt: null } : { kind: 'unsupported', ...(deps.refusal ?? {}) }
   }
 
   /** B5: allowed, and this arch has a release zip. */
@@ -91,7 +94,7 @@ export class UpdateService {
   /** B3, B13. A copy that may not update stays `unsupported`: no timer and no `gh` ever. */
   start(): void {
     if (!this.usable) {
-      this.current = { kind: 'unsupported' }
+      this.current = { kind: 'unsupported', ...(this.deps.refusal ?? {}) }
       return
     }
     const result = this.readLastResult()

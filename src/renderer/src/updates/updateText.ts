@@ -5,6 +5,20 @@ function clock(at: string, timeZone?: string): string {
   return new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone })
 }
 
+/** Slice 130 B6: why this Windows copy does not update itself. */
+function windowsUnsupportedLine(status: Extract<UpdateStatus, { kind: 'unsupported' }>): string {
+  const detail = status.detail ?? ''
+  const reasons: Record<NonNullable<typeof status.reason>, string> = {
+    build: 'it is a build from builds\\',
+    test: 'it is a test copy',
+    unpackaged: 'it is not a packaged app',
+    location: 'it lies in a drive root or on a network folder',
+    foreign: `its folder holds other files too (${detail})`,
+    arch: `there is no Windows release for ${detail}`
+  }
+  return status.reason === undefined ? 'This copy does not update itself.' : `This copy does not update itself: ${reasons[status.reason]}.`
+}
+
 /**
  * Slice 50 B17: the state line of the Settings card. `checking` has no line of its own: the card keeps the previous one
  * (`keepLine`). `null` is "nothing to say".
@@ -28,7 +42,7 @@ export function updateLineText(status: UpdateStatus, timeZone: string | undefine
     case 'off':
       return 'Automatic checks are off.'
     case 'unsupported':
-      return windows ? 'Updates only for the copy in %LOCALAPPDATA%\\Programs\\Claunes Agents.' : 'Updates only for the copy in /Applications.'
+      return windows ? windowsUnsupportedLine(status) : 'Updates only for the copy in /Applications.'
   }
 }
 
