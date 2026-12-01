@@ -6,6 +6,8 @@ import type { RemoteOpenGroup, RemoteStatus } from '../src/shared/remote'
 import {
   OPEN_AFTER_SWITCH_KEY,
   REMOTE_HEADING,
+  createOpenFlow,
+  dropPendingOnStatus,
   groupBody,
   moreLine,
   openPlan,
@@ -186,15 +188,178 @@ describe('After the switch (127c)', () => {
 
   it('waits for the list, selects a listed id, drops an unlisted one', () => {
     const target = { hostId: 'h1', sessionId: 's1' }
-    expect(resolvePendingOpen(target, false, [])).toEqual({ action: 'wait' })
-    expect(resolvePendingOpen(target, true, [summary('s1')])).toEqual({ action: 'select', sessionId: 's1' })
-    expect(resolvePendingOpen(target, true, [summary('other')])).toEqual({ action: 'drop' })
-    expect(resolvePendingOpen(null, true, [summary('s1')])).toEqual({ action: 'drop' })
+    expect(resolvePendingOpen(target, false, [], 'h1')).toEqual({ action: 'wait' })
+    expect(resolvePendingOpen(target, true, [summary('s1')], 'h1')).toEqual({ action: 'select', sessionId: 's1' })
+    expect(resolvePendingOpen(target, true, [summary('other')], 'h1')).toEqual({ action: 'drop' })
+    expect(resolvePendingOpen(null, true, [summary('s1')], 'h1')).toEqual({ action: 'drop' })
+  })
+
+  it('a target whose host is not the side shown after the reload is dropped (fix 1)', () => {
+    const target = { hostId: 'h1', sessionId: 's1' }
+    expect(resolvePendingOpen(target, true, [summary('s1')], null)).toEqual({ action: 'drop' })
+    expect(resolvePendingOpen(target, true, [summary('s1')], 'h2')).toEqual({ action: 'drop' })
+    expect(resolvePendingOpen({ hostId: null, sessionId: 's1' }, true, [summary('s1')], null)).toEqual({ action: 'select', sessionId: 's1' })
+    expect(resolvePendingOpen({ hostId: null, sessionId: 's1' }, true, [summary('s1')], 'h1')).toEqual({ action: 'drop' })
+  })
+
+  it('it waits while the shown side is not known yet (fix 1)', () => {
+    expect(resolvePendingOpen({ hostId: 'h1', sessionId: 's1' }, true, [summary('s1')], undefined)).toEqual({ action: 'wait' })
   })
 
   it('OverviewProvider reads the key once and selects through the resolution', () => {
     const provider = src('overview/OverviewProvider.tsx')
     expect(provider).toContain('takePendingOpen(')
     expect(provider).toContain('resolvePendingOpen(')
+  })
+
+  it('OverviewProvider asks main which side the window shows (fix 1)', () => {
+    const provider = src('overview/OverviewProvider.tsx')
+    expect(provider).toContain('api.remote.status()')
+    expect(provider).toContain('shownHostId(')
+  })
+})
+
+describe('An abandoned or doubled switch (127c fix round 1)', () => {
+  const put = (store: ReturnType<typeof storage>, sessionId = 's1'): void => store.setItem(OPEN_AFTER_SWITCH_KEY, JSON.stringify({ hostId: 'h1', sessionId, at: 1000 }))
+
+  it('connecting then detached (This Mac picked while connecting, no reload) removes the key', () => {
+    const store = storage()
+    put(store)
+    expect(dropPendingOnStatus(store, 'connecting', 'detached')).toBe(true)
+    expect(store.map.size).toBe(0)
+    expect(takePendingOpen(store, 2000)).toBeNull()
+  })
+
+  it('failed removes the key (the switch ended without a reload)', () => {
+    const store = storage()
+    put(store)
+    expect(dropPendingOnStatus(store, 'connecting', 'failed')).toBe(true)
+    expect(store.map.size).toBe(0)
+  })
+
+  it('the moves that reload keep the key: connecting to attached, attached to detached, detached to connecting', () => {
+    for (const [prev, next] of [['connecting', 'attached'], ['attached', 'detached'], ['detached', 'connecting'], ['reconnecting', 'attached'], [null, 'detached']] as const) {
+      const store = storage()
+      put(store)
+      expect(dropPendingOnStatus(store, prev, next)).toBe(false)
+      expect(store.map.size).toBe(1)
+    }
+  })
+
+  it('a second click while still connecting to the same host only replaces the key and does not call choose again', async () => {
+    const store = storage()
+    const choose = vi.fn(async () => undefined)
+    const connecting = status({ state: 'connecting', hostId: 'h1', name: 'Mini' })
+    const result = await requestOpen({ target: { hostId: 'h1', sessionId: 's2' }, status: connecting, hasDraftText: true, storage: store, choose, select: vi.fn(), now: 1000 })
+    expect(result).toBe('switching')
+    expect(choose).not.toHaveBeenCalled()
+    expect(JSON.parse(store.map.get(OPEN_AFTER_SWITCH_KEY) ?? 'null')).toMatchObject({ hostId: 'h1', sessionId: 's2' })
+    expect(openPlan(connecting, { hostId: 'h1', sessionId: 's2' }, true)).toBe('retarget')
+  })
+
+  it('a click on another host while connecting is refused and the first switch key stays', async () => {
+    const store = storage()
+    put(store, 's1')
+    const choose = vi.fn(async () => {
+      throw new Error('Already connecting.')
+    })
+    await expect(startSwitchAndOpen({ hostId: 'h2', sessionId: 'x' }, store, choose, 1000)).rejects.toThrow('Already connecting.')
+    expect(JSON.parse(store.map.get(OPEN_AFTER_SWITCH_KEY) ?? 'null')).toMatchObject({ hostId: 'h1', sessionId: 's1' })
+  })
+
+  it('the whole abandoned switch: click, connecting, This Mac picked, later reload: nothing opens', async () => {
+    const store = storage()
+    await requestOpen({ target: { hostId: 'h1', sessionId: 's1' }, status: status(), hasDraftText: false, storage: store, choose: async () => undefined, select: vi.fn(), now: 1000 })
+    expect(store.map.size).toBe(1)
+    dropPendingOnStatus(store, 'connecting', 'detached')
+    expect(takePendingOpen(store, 2000)).toBeNull()
+  })
+})
+
+describe('The draft question flow (127c fix round 1)', () => {
+  const flow = (over: { status?: RemoteStatus; hasDraftText?: boolean; choose?: (id: string | null) => Promise<void> } = {}) => {
+    const store = storage()
+    const asks: Array<{ target: unknown; name: string } | null> = []
+    const errors: unknown[] = []
+    const choose = vi.fn(over.choose ?? (async () => undefined))
+    const select = vi.fn()
+    const f = createOpenFlow({
+      getStatus: () => over.status ?? status(),
+      hasDraftText: () => over.hasDraftText ?? true,
+      storage: store,
+      choose,
+      select,
+      nameOf: (t) => (t.hostId === null ? 'This Mac' : 'Mini'),
+      onAsk: (a) => void asks.push(a),
+      onError: (e) => void errors.push(e),
+      now: () => 1000
+    })
+    return { f, store, asks, errors, choose, select }
+  }
+
+  it('with draft text a request asks and changes nothing', async () => {
+    const t = flow()
+    await t.f.request({ hostId: 'h1', sessionId: 's1' })
+    expect(t.asks).toEqual([null, { target: { hostId: 'h1', sessionId: 's1' }, name: 'Mini' }])
+    expect(t.store.map.size).toBe(0)
+    expect(t.choose).not.toHaveBeenCalled()
+  })
+
+  it('Switch stores the key, calls the switch path once and closes the question', async () => {
+    const t = flow()
+    await t.f.request({ hostId: 'h1', sessionId: 's1' })
+    await t.f.confirm()
+    expect(t.asks.at(-1)).toBeNull()
+    expect(t.choose).toHaveBeenCalledTimes(1)
+    expect(t.choose).toHaveBeenCalledWith('h1')
+    expect(JSON.parse(t.store.map.get(OPEN_AFTER_SWITCH_KEY) ?? 'null')).toMatchObject({ hostId: 'h1', sessionId: 's1' })
+  })
+
+  it('Cancel closes the question and changes nothing', async () => {
+    const t = flow()
+    await t.f.request({ hostId: 'h1', sessionId: 's1' })
+    t.f.cancel()
+    expect(t.asks.at(-1)).toBeNull()
+    await t.f.confirm()
+    expect(t.store.map.size).toBe(0)
+    expect(t.choose).not.toHaveBeenCalled()
+  })
+
+  it('the question for This Mac names the target by its null host, not by a name', async () => {
+    const t = flow({ status: onMini })
+    await t.f.request({ hostId: null, sessionId: 's9' })
+    expect(t.asks.at(-1)).toEqual({ target: { hostId: null, sessionId: 's9' }, name: 'This Mac' })
+  })
+
+  it('without draft text a request switches at once; on the shown side it selects', async () => {
+    const t = flow({ hasDraftText: false })
+    await t.f.request({ hostId: 'h1', sessionId: 's1' })
+    expect(t.choose).toHaveBeenCalledWith('h1')
+    const shown = flow({ hasDraftText: false, status: onMini })
+    await shown.f.request({ hostId: 'h1', sessionId: 's1' })
+    expect(shown.select).toHaveBeenCalledWith('s1')
+    expect(shown.choose).not.toHaveBeenCalled()
+  })
+
+  it('a refused switch reports the error and leaves no key', async () => {
+    const t = flow({
+      hasDraftText: false,
+      choose: async () => {
+        throw new Error('Could not reach Mini.')
+      }
+    })
+    await t.f.request({ hostId: 'h1', sessionId: 's1' })
+    expect(t.errors.at(-1)).toBeInstanceOf(Error)
+    expect(t.store.map.size).toBe(0)
+  })
+
+  it('the hook and the component use the flow, the status rule, scrollIntoView and the null host', () => {
+    const hook = src('remote/useRemoteOpen.ts')
+    expect(hook).toContain('createOpenFlow(')
+    expect(hook).toContain('dropPendingOnStatus(')
+    const section = src('remote/RemoteSection.tsx')
+    expect(section).toContain('scrollIntoView')
+    expect(section).toContain('confirm.target.hostId === null')
+    expect(section).not.toContain("=== 'This Mac'")
   })
 })

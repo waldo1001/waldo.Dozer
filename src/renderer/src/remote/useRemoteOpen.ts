@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionId } from '../../../shared/contracts'
-import type { RemoteOpenGroup } from '../../../shared/remote'
+import type { RemoteOpenGroup, RemoteState } from '../../../shared/remote'
 import { draftStore } from '../chat/drafts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
-import { OPEN_AFTER_SWITCH_KEY, requestOpen, startSwitchAndOpen, type OpenTarget } from './remoteSectionModel'
+import { createOpenFlow, dropPendingOnStatus, type OpenTarget } from './remoteSectionModel'
 import { errorText, useRemote } from './useRemote'
 
 export interface UseRemoteOpen {
@@ -46,33 +46,32 @@ export function useRemoteOpen(): UseRemoteOpen {
     return off
   }, [])
 
-  const request = useCallback((target: OpenTarget) => {
-    const now = live.current
-    setError(null)
-    requestOpen({ target, status: now.status, hasDraftText: draftStore.hasText(), storage: window.sessionStorage, choose: now.choose, select: now.selectSession }).then(
-      (result) => {
-        if (result !== 'confirm') return
-        const name = target.hostId === null ? 'This Mac' : (now.groups.find((g) => g.hostId === target.hostId)?.name ?? now.hosts.find((h) => h.id === target.hostId)?.name ?? 'the host')
-        setConfirm({ target, name })
-      },
-      (e: unknown) => setError(errorText(e))
-    )
-  }, [])
+  // The draft question flow is `createOpenFlow` (testable without React); this hook mirrors its callbacks into state.
+  const flow = useRef<ReturnType<typeof createOpenFlow> | null>(null)
+  flow.current ??= createOpenFlow({
+    getStatus: () => live.current.status,
+    hasDraftText: () => draftStore.hasText(),
+    storage: window.sessionStorage,
+    choose: (id) => live.current.choose(id),
+    select: (id) => live.current.selectSession(id),
+    nameOf: (target) => (target.hostId === null ? 'This Mac' : (live.current.groups.find((g) => g.hostId === target.hostId)?.name ?? live.current.hosts.find((h) => h.id === target.hostId)?.name ?? 'the host')),
+    onAsk: setConfirm,
+    onError: (e) => setError(e === null ? null : errorText(e))
+  })
+  const request = useCallback((target: OpenTarget) => void flow.current?.request(target), [])
 
   useEffect(() => api.on('remote:open-session', (target) => request({ hostId: target.hostId, sessionId: target.sessionId as SessionId })), [request])
 
-  // A switch that ended `failed` does not reload the window: the stored target must not open anything later.
+  // A switch that ends without the reload that would open the stored session (`failed`, or `connecting` to `detached`: This Mac picked
+  // while connecting) must not open anything later.
+  const lastState = useRef<RemoteState | null>(null)
   useEffect(() => {
-    if (status.state === 'failed') window.sessionStorage.removeItem(OPEN_AFTER_SWITCH_KEY)
+    dropPendingOnStatus(window.sessionStorage, lastState.current, status.state)
+    lastState.current = status.state
   }, [status.state])
 
-  const confirmSwitch = useCallback(() => {
-    if (!confirm) return
-    const target = confirm.target
-    setConfirm(null)
-    startSwitchAndOpen(target, window.sessionStorage, live.current.choose).catch((e: unknown) => setError(errorText(e)))
-  }, [confirm])
-  const cancelSwitch = useCallback(() => setConfirm(null), [])
+  const confirmSwitch = useCallback(() => void flow.current?.confirm(), [])
+  const cancelSwitch = useCallback(() => flow.current?.cancel(), [])
   const retry = useCallback((hostId: string) => {
     api.remote.retryWatch(hostId).catch(() => undefined)
   }, [])

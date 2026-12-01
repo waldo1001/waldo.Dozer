@@ -1,5 +1,5 @@
 import type { SessionId, SessionSummary } from '../../../shared/contracts'
-import type { RemoteOpenGroup, RemoteStatus } from '../../../shared/remote'
+import type { RemoteOpenGroup, RemoteState, RemoteStatus } from '../../../shared/remote'
 import { switchNeedsConfirm } from './remoteModel'
 
 /** Slice 127c (decision 1496): the heading of the section under Scheduled. */
@@ -49,25 +49,44 @@ export function shownHostId(status: RemoteStatus): string | null {
 
 /**
  * Decision 1492: a session of the side the window already shows is selected; any other side is switched to, and with draft text the
- * switch asks first (the rules of the host switch, `switchNeedsConfirm`).
+ * switch asks first (the rules of the host switch, `switchNeedsConfirm`). While the window is still connecting to that very host
+ * (an earlier click), the switch is already on its way: `retarget` only replaces the stored session (a second `attach` is refused).
  */
-export function openPlan(status: RemoteStatus, target: OpenTarget, hasDraftText: boolean): 'select' | 'confirm' | 'switch' {
+export function openPlan(status: RemoteStatus, target: OpenTarget, hasDraftText: boolean): 'select' | 'confirm' | 'switch' | 'retarget' {
   if (target.hostId === shownHostId(status)) return 'select'
+  if (status.state === 'connecting' && target.hostId !== null && status.hostId === target.hostId) return 'retarget'
   return switchNeedsConfirm(status, { id: target.hostId, label: '', checked: false }, hasDraftText) ? 'confirm' : 'switch'
+}
+
+function storeTarget(target: OpenTarget, storage: PendingStorage, now: number): void {
+  storage.setItem(OPEN_AFTER_SWITCH_KEY, JSON.stringify({ hostId: target.hostId, sessionId: target.sessionId, at: now }))
 }
 
 /**
  * Stores the target, then switches through the existing path (`choose`: `remote.attach(hostId)`, or `remote.detach()` for null). A
- * refused switch removes the key again and rethrows, so a window that did not reload opens nothing later.
+ * refused switch puts the key back as it was (removed, or the key of a switch that is still on its way) and rethrows, so a window that
+ * did not reload opens nothing later.
  */
 export async function startSwitchAndOpen(target: OpenTarget, storage: PendingStorage, choose: (hostId: string | null) => Promise<void>, now: number = Date.now()): Promise<void> {
-  storage.setItem(OPEN_AFTER_SWITCH_KEY, JSON.stringify({ hostId: target.hostId, sessionId: target.sessionId, at: now }))
+  const previous = storage.getItem(OPEN_AFTER_SWITCH_KEY)
+  storeTarget(target, storage, now)
   try {
     await choose(target.hostId)
   } catch (error) {
-    storage.removeItem(OPEN_AFTER_SWITCH_KEY)
+    if (previous === null) storage.removeItem(OPEN_AFTER_SWITCH_KEY)
+    else storage.setItem(OPEN_AFTER_SWITCH_KEY, previous)
     throw error
   }
+}
+
+/**
+ * A status change that ends a switch without the reload that would open the stored session: `failed`, or `connecting` to `detached` (This
+ * Mac picked while connecting; `detach` does not reload). The key is removed; returns whether it was. Every other move keeps it.
+ */
+export function dropPendingOnStatus(storage: PendingStorage, previous: RemoteState | null, next: RemoteState): boolean {
+  if (next !== 'failed' && !(previous === 'connecting' && next === 'detached')) return false
+  storage.removeItem(OPEN_AFTER_SWITCH_KEY)
+  return true
 }
 
 export interface RequestOpenArgs {
@@ -88,6 +107,10 @@ export async function requestOpen(args: RequestOpenArgs): Promise<'selected' | '
     return 'selected'
   }
   if (plan === 'confirm') return 'confirm'
+  if (plan === 'retarget') {
+    storeTarget(args.target, args.storage, args.now ?? Date.now())
+    return 'switching'
+  }
   await startSwitchAndOpen(args.target, args.storage, args.choose, args.now)
   return 'switching'
 }
@@ -107,9 +130,63 @@ export function takePendingOpen(storage: PendingStorage, now: number = Date.now(
   }
 }
 
-/** Once the list is loaded: a listed id is selected, an unlisted one is dropped silently; until then wait. */
-export function resolvePendingOpen(pending: OpenTarget | null, listLoaded: boolean, summaries: readonly SessionSummary[]): { action: 'wait' } | { action: 'drop' } | { action: 'select'; sessionId: SessionId } {
+/**
+ * Once the list is loaded: a listed id is selected, an unlisted one is dropped silently; until then wait. `shown` is the side the window
+ * shows after the reload (`shownHostId` of `remote.status()`; `undefined` while not known yet): a target for another side is dropped, so an
+ * abandoned switch can never open a session of the wrong Mac.
+ */
+export function resolvePendingOpen(pending: OpenTarget | null, listLoaded: boolean, summaries: readonly SessionSummary[], shown: string | null | undefined): { action: 'wait' } | { action: 'drop' } | { action: 'select'; sessionId: SessionId } {
   if (pending === null) return { action: 'drop' }
-  if (!listLoaded) return { action: 'wait' }
+  if (!listLoaded || shown === undefined) return { action: 'wait' }
+  if (pending.hostId !== shown) return { action: 'drop' }
   return summaries.some((s) => s.id === pending.sessionId) ? { action: 'select', sessionId: pending.sessionId } : { action: 'drop' }
+}
+
+export interface OpenFlowDeps {
+  getStatus(): RemoteStatus
+  hasDraftText(): boolean
+  storage: PendingStorage
+  choose(hostId: string | null): Promise<void>
+  select(sessionId: SessionId): void
+  /** The name shown in the draft question. */
+  nameOf(target: OpenTarget): string
+  /** The draft question opens (a value) or closes (null). */
+  onAsk(asking: { target: OpenTarget; name: string } | null): void
+  /** A refused switch (the error as thrown); `null` clears the last one. */
+  onError(error: unknown): void
+  now?(): number
+}
+
+/** The draft question flow of a click or a notification: `request`, then `confirm` (Switch) or `cancel`. The hook only mirrors its callbacks into state. */
+export function createOpenFlow(deps: OpenFlowDeps): { request(target: OpenTarget): Promise<void>; confirm(): Promise<void>; cancel(): void } {
+  let asking: { target: OpenTarget; name: string } | null = null
+  const ask = (next: { target: OpenTarget; name: string } | null): void => {
+    asking = next
+    deps.onAsk(next)
+  }
+  return {
+    async request(target) {
+      deps.onError(null)
+      ask(null)
+      try {
+        const result = await requestOpen({ target, status: deps.getStatus(), hasDraftText: deps.hasDraftText(), storage: deps.storage, choose: deps.choose, select: deps.select, now: deps.now?.() })
+        if (result === 'confirm') ask({ target, name: deps.nameOf(target) })
+      } catch (e) {
+        deps.onError(e)
+      }
+    },
+    async confirm() {
+      if (!asking) return
+      const target = asking.target
+      ask(null)
+      try {
+        await startSwitchAndOpen(target, deps.storage, deps.choose, deps.now?.())
+      } catch (e) {
+        deps.onError(e)
+      }
+    },
+    cancel() {
+      ask(null)
+    }
+  }
 }

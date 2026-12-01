@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { switchConfirmText } from './remoteModel'
 import { REMOTE_HEADING, groupBody, moreLine, remoteSectionVisible } from './remoteSectionModel'
@@ -11,9 +12,14 @@ import './remote.css'
  */
 export function RemoteSection(): React.JSX.Element | null {
   const { groups, confirm, error, open, confirmSwitch, cancelSwitch, retry } = useRemoteOpen()
+  // A notification click can ask while the tree slot is scrolled away: bring the question into view when it appears.
+  const question = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (confirm) question.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [confirm])
   const asking = confirm ? (
-    <div className="remote-confirm">
-      <p>{switchConfirmText(confirm.name === 'This Mac' ? null : confirm.name)}</p>
+    <div className="remote-confirm" ref={question}>
+      <p>{switchConfirmText(confirm.target.hostId === null ? null : confirm.name)}</p>
       <div className="card-actions">
         <button onClick={confirmSwitch}>Switch</button>
         <button onClick={cancelSwitch}>Cancel</button>

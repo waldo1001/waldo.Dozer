@@ -11,7 +11,7 @@ import { droppedByTrash } from '../spaces/deleteModel'
 import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
 import { isListedSession, startOverviewLoad } from './overviewLoad'
-import { resolvePendingOpen, takePendingOpen, type OpenTarget } from '../remote/remoteSectionModel'
+import { resolvePendingOpen, shownHostId, takePendingOpen, type OpenTarget } from '../remote/remoteSectionModel'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
@@ -121,17 +121,25 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   // once the list is loaded and lists it, dropped silently when it does not. A ref flag, because StrictMode runs the effect twice.
   const pendingOpen = useRef<OpenTarget | null>(null)
   const pendingTaken = useRef(false)
+  // The side this window shows now (null = This Mac), asked of main only when a target is waiting; undefined until known.
+  const [shownSide, setShownSide] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     if (!pendingTaken.current) {
       pendingTaken.current = true
       pendingOpen.current = takePendingOpen(window.sessionStorage)
+      if (pendingOpen.current !== null) {
+        api.remote.status().then(
+          (status) => setShownSide(shownHostId(status)),
+          () => setShownSide(null)
+        )
+      }
     }
     if (pendingOpen.current === null) return
-    const resolution = resolvePendingOpen(pendingOpen.current, listLoaded, summaries)
+    const resolution = resolvePendingOpen(pendingOpen.current, listLoaded, summaries, shownSide)
     if (resolution.action === 'wait') return
     pendingOpen.current = null
     if (resolution.action === 'select') selectSession(resolution.sessionId)
-  }, [listLoaded, summaries, selectSession])
+  }, [listLoaded, summaries, shownSide, selectSession])
 
   useEffect(() => {
     // Events that arrive before the first list() answers are newer than the list: keep them.
