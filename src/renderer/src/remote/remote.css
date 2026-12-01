@@ -138,3 +138,42 @@
   gap: 4px;
   font-size: 12px;
 }
+
+/* Slice 127c: the Remote section under Scheduled. No z-index of its own: the host switch menu (slice 125, z-index 2) stays above it. */
+.remote-heading {
+  flex: 1;
+  min-width: 0;
+  padding-left: 14px;
+}
+.remote-group {
+  margin-bottom: 6px;
+}
+.remote-group-name {
+  padding: 3px 8px 1px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.remote-note {
+  padding-left: 14px;
+  margin: 0;
+}
+.remote-retry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.remote-retry:hover {
+  text-decoration: underline;
+}
+.remote-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}

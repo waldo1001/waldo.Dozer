@@ -11,6 +11,7 @@ import { droppedByTrash } from '../spaces/deleteModel'
 import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
 import { isListedSession, startOverviewLoad } from './overviewLoad'
+import { resolvePendingOpen, takePendingOpen, type OpenTarget } from '../remote/remoteSectionModel'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
@@ -115,6 +116,22 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const summariesRef = useRef<SessionSummary[]>([])
   summariesRef.current = summaries
   const reloadOverview = useCallback(() => loader.current?.reload(), [])
+
+  // Slice 127c (decision 1492): the session a Remote row asked for before the window switched. Read and cleared once per window load; opened
+  // once the list is loaded and lists it, dropped silently when it does not. A ref flag, because StrictMode runs the effect twice.
+  const pendingOpen = useRef<OpenTarget | null>(null)
+  const pendingTaken = useRef(false)
+  useEffect(() => {
+    if (!pendingTaken.current) {
+      pendingTaken.current = true
+      pendingOpen.current = takePendingOpen(window.sessionStorage)
+    }
+    if (pendingOpen.current === null) return
+    const resolution = resolvePendingOpen(pendingOpen.current, listLoaded, summaries)
+    if (resolution.action === 'wait') return
+    pendingOpen.current = null
+    if (resolution.action === 'select') selectSession(resolution.sessionId)
+  }, [listLoaded, summaries, selectSession])
 
   useEffect(() => {
     // Events that arrive before the first list() answers are newer than the list: keep them.
