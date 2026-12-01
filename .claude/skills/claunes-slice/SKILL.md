@@ -50,6 +50,14 @@ The real `~/.claude` may be read through the default profile; never log in, log 
 change its settings during a smoke test. Kill the app afterwards and delete the scratch folder. Steps that need
 waldo's browser login go in the final message under "Manual steps for waldo". Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
+On Windows (`node -p process.platform` is `win32`, slice 117) `scripts/smoke.sh` and `scripts/build-app-copy.sh` do not run. Build with
+`node scripts/build-windows.mjs` (`builds\<stamp>\win-unpacked`) and smoke with `CLAUNES_HOME=$(mktemp -d) node scripts/smoke-windows.mjs latest <port>`:
+it launches a minimised TEST COPY with a scratch `--user-data-dir`, prints the window text and stops its own child. It has no `SMOKE_KEEP`:
+for steps driven through the DevTools protocol, launch `builds\<stamp>\win-unpacked\Claunes Agents.exe` yourself with
+`--remote-debugging-port=<port> --user-data-dir=<scratch>\electron-user-data` and `CLAUNES_HOME=<scratch> CLAUNES_TEST_COPY=1 CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1`
+on the same command (the env `smoke-windows.mjs` sets), and stop only that pid. A spec smoke step that is Mac-only (keychain, `/Applications`,
+a unix socket) is not run on Windows: list it in the report as "not run on Windows" for the Mac CI or waldo.
+
 ## 6. Stop conditions
 
 Stop and report, with the question, the options and your recommendation, when:

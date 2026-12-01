@@ -34,7 +34,9 @@ For part `<id>`: first `git fetch origin`, then run `git branch -a --no-merged o
 landed and do not count) and `git worktree list --porcelain` (only worktrees whose branch is in that list count). If any such branch or worktree
 that this loop did not create (not `loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>`
 (NN = the part's slice number), park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. Otherwise create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. An existing
-folder or branch of that name: park the part as `blocked (worktree loop-<id> exists)`. Then `cp -c -R <repo>/node_modules <worktree>/node_modules`.
+folder or branch of that name: park the part as `blocked (worktree loop-<id> exists)`. Then copy `node_modules` into the worktree by platform (`node -p process.platform`):
+on `darwin` `cp -c -R <repo>/node_modules <worktree>/node_modules` (APFS clone); on `win32` `cp -R <repo>/node_modules <worktree>/node_modules`
+from Git Bash (`-c` is macOS-only; Git Bash's `cp` refuses it). Never `npm ci` instead: the copy keeps the native modules rebuilt for Electron.
 Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `claunes-coder` agent in the background with exactly the prompt
 below, filled in. Keep, per part: worktree, branch, slot, agent id, FIX round count (0), state `coding`.
 

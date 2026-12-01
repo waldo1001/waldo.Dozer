@@ -17,6 +17,8 @@ on your branch, and report the question with options and your recommendation.
 4. **Smoke**: the spec's smoke section on a built TEST COPY (`scripts/build-app-copy.sh --adhoc`, `scripts/smoke.sh` with
    `SMOKE_APP`), scratch `CLAUNES_HOME`, `--user-data-dir` in scratch, `Test-*` only. Kill only pids you started.
    Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
+   On Windows (`node -p process.platform` is `win32`) build with `node scripts/build-windows.mjs` and smoke with
+   `CLAUNES_HOME=<scratch> node scripts/smoke-windows.mjs latest <port>` instead; the claunes-slice skill, section 5, has the details.
 5. **Commit on your branch** (`Slice NN: <name>`, body with tests, mutation and smoke result), push the branch
    (`git push -u origin HEAD`), update `STATUS.md` to `review (branch <name>)`, and **stop**. Do not land.
 6. **Land** only when relaunched or messaged with "land": the claunes-slice skill's step 7 (rebase on origin/main, checks, push `HEAD:main`).
