@@ -4,6 +4,7 @@ const spawn = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async (importOriginal) => ({ ...(await importOriginal<typeof import('node:child_process')>()), spawn }))
 vi.mock('../src/main/platform/log', () => ({ log: () => undefined }))
 
+import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 import { psQuote, spawnWindowsHelper, windowsHelperScript } from '../src/main/updates/helperWindows'
 
 const input = {
@@ -12,7 +13,8 @@ const input = {
   target: 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents',
   version: '1.2.3',
   reopen: true,
-  home: 'C:\\Users\\a\\.claunes'
+  home: 'C:\\Users\\a\\.claunes',
+  appEntries: [...WINDOWS_APP_ENTRIES]
 }
 
 /** The first index of `needle` in `text`, failing the test when it is missing. */
@@ -41,12 +43,17 @@ describe('windowsHelperScript', () => {
   it('throws for a pid that is not an integer, a bad version, a wrong target, an empty or multi-line path', () => {
     for (const pid of [1.5, Number.NaN, 0, -3, Infinity]) expect(() => windowsHelperScript({ ...input, pid })).toThrow()
     for (const version of ['1.2', '1.2.3.4', 'v1.2.3', '1.2.x', '', "1.2.3'; x"]) expect(() => windowsHelperScript({ ...input, version })).toThrow()
-    for (const target of ['C:\\Applications\\Claunes Agents', 'C:\\Users\\a\\AppData\\Local\\Programs\\Other', 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents2', 'Programs\\Claunes Agents', '/Applications/Claunes Agents.app', '']) {
+    for (const target of ['C:\\', 'C:', '\\\\s\\x', 'C:\\Builds\\20261201-101010\\win-unpacked', 'C:\\dist\\WIN-UNPACKED', 'Programs\\Claunes Agents', '/Applications/Claunes Agents.app', '']) {
       expect(() => windowsHelperScript({ ...input, target }), target).toThrow()
+    }
+    for (const target of ['D:\\Tools\\Claunes', 'C:\\Program Files\\Claunes Agents', 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents', 'c:\\x\\Other']) {
+      expect(() => windowsHelperScript({ ...input, target }), target).not.toThrow()
+    }
+    for (const appEntries of [[], ['a\\b'], ['a/b'], ['..'], ['.'], ['a:b'], ['a*'], ['a"b'], ['']]) {
+      expect(() => windowsHelperScript({ ...input, appEntries }), JSON.stringify(appEntries)).toThrow(/entries/)
     }
     for (const home of ['', 'C:\\a\nb']) expect(() => windowsHelperScript({ ...input, home })).toThrow()
     expect(() => windowsHelperScript({ ...input, staged: '' })).toThrow()
-    expect(() => windowsHelperScript({ ...input, target: 'c:\\users\\A\\appdata\\local\\programs\\claunes agents' })).not.toThrow()
   })
 
   it('has the steps of B10 in order: copy next to the target first, then two renames, then the Recycle Bin, then the reopen', () => {
@@ -57,10 +64,11 @@ describe('windowsHelperScript', () => {
       '# step 2', "'unverified' 'version'",
       '# step 3', "'failed' 'recycle'",
       '# step 4', 'Copy-Item', "'failed' 'copy'",
-      '# step 5', "Rename-Item -LiteralPath $target -NewName 'Claunes Agents.previous'", "'failed' 'rename'",
-      '# step 6', "Rename-Item -LiteralPath $new -NewName 'Claunes Agents'", "Rename-Item -LiteralPath $prev -NewName 'Claunes Agents'", "'failed' 'rollback'",
+      "-Verb RunAs",
+      '# step 5', "Rename-Item -LiteralPath $target -NewName ($leaf + '.previous')", "'failed' 'rename'",
+      '# step 6', "Rename-Item -LiteralPath $new -NewName $leaf", "Rename-Item -LiteralPath $prev -NewName $leaf", "'failed' 'rollback'",
       '# step 7', "'installed' 'done'",
-      '# step 8', 'Start-Process'
+      '# step 8', '\nReopen\n'
     ]
     const positions = order.map((token) => at(s, token))
     expect([...positions].sort((x, y) => x - y)).toEqual(positions)
@@ -71,7 +79,6 @@ describe('windowsHelperScript', () => {
     expect(s.lastIndexOf('Recycle $old')).toBeGreaterThan(at(s, '# step 7'))
     expect(s).toContain('-Timeout 120')
     expect(s).toContain('Start-Sleep -Milliseconds 500')
-    expect(s).toContain("\\Programs\\Claunes Agents")
   })
 
   it('a failed rename-back writes the distinct step rollback and says where the old version is', () => {
@@ -85,7 +92,7 @@ describe('windowsHelperScript', () => {
 
   it('a failed copy or rename recycles only the .new folder: the old app is never touched before the copy is whole', () => {
     const s = windowsHelperScript(input)
-    expect(s.indexOf('Copy-Item')).toBeLessThan(s.indexOf("-NewName 'Claunes Agents.previous'"))
+    expect(s.indexOf('Copy-Item')).toBeLessThan(s.indexOf("-NewName ($leaf + '.previous')"))
     const copy = s.slice(at(s, '# step 4'), at(s, '# step 5'))
     expect(copy).toContain('Recycle $new')
     expect(copy).not.toContain('Rename-Item')
@@ -120,15 +127,54 @@ describe('windowsHelperScript', () => {
     const s = windowsHelperScript(input)
     const lines = s.split('\n')
     expect(lines.filter((l) => l.includes('CLAUNES_TEST_COPY'))).toHaveLength(1)
-    const overrides = lines.filter((l) => /CLAUNES_TEST_(RENAME_SECONDS|RECYCLE_DIR)/.test(l))
+    const overrides = lines.filter((l) => /CLAUNES_TEST_(RENAME_SECONDS|RECYCLE_DIR|ELEVATE_FILE)/.test(l))
     expect(overrides.length).toBeGreaterThan(2)
     for (const l of overrides) expect(l).toContain('$testMode')
-    // Test mode: LOCALAPPDATA and the test Recycle folder must lie under the temp folder, otherwise the script refuses.
+    // Test mode: the target, the test Recycle folder and the elevate file must lie under the temp folder, otherwise the script refuses.
     expect(s).toMatch(/\$testMode[\s\S]*GetTempPath/)
-    expect(lines.find((l) => l.includes('GetTempPath'))).toContain('CLAUNES_TEST_RECYCLE_DIR')
+    const tmpLine = lines.find((l) => l.includes('GetTempPath'))!
+    for (const name of ['CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_ELEVATE_FILE', '$target']) expect(tmpLine).toContain(name)
     // The only variables the script reads from its environment.
     const names = [...s.matchAll(/\$env:([A-Za-z_]+)/g)].map((m) => m[1]).filter((v, i, a) => a.indexOf(v) === i).sort()
-    expect(names).toEqual(['CLAUNES_TEST_COPY', 'CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_RENAME_SECONDS', 'LOCALAPPDATA', 'SystemRoot'])
+    expect(names).toEqual(['CLAUNES_TEST_COPY', 'CLAUNES_TEST_ELEVATE_FILE', 'CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_RENAME_SECONDS', 'SystemRoot'])
+  })
+
+  it('names the siblings from the target leaf, quotes the app entries and holds no LOCALAPPDATA (B8, B9, B9a)', () => {
+    const s = windowsHelperScript({ ...input, target: 'D:\\Tools\\Any Name' })
+    expect(s).toContain('$leaf = Split-Path $target -Leaf')
+    expect(s).not.toContain("'Claunes Agents.previous'")
+    expect(s).not.toContain("'Claunes Agents.failed'")
+    expect(s).not.toContain("'Claunes Agents.new'")
+    expect(s).not.toMatch(/LOCALAPPDATA/i)
+    expect(s).toContain("$leaf + '.'")
+    expect(s).toContain('@(' + WINDOWS_APP_ENTRIES.map((e) => psQuote(e)).join(',') + ')')
+    const quoted = windowsHelperScript({ ...input, appEntries: ["it's.txt"] })
+    expect(quoted).toContain("@('it''s.txt')")
+    const guards = s.slice(at(s, '# step 0'), at(s, '# step 1'))
+    expect(guards).toContain('Get-ChildItem -LiteralPath $target -Force')
+    expect(guards).toContain("'foreign entry: '")
+    expect(guards).toContain('-PathType Container')
+  })
+
+  it('elevates once, after the copy step, only behind -not $isAdmin, with the command line read back (B10, B11)', () => {
+    const s = windowsHelperScript(input)
+    expect(s.match(/-Verb RunAs/g)).toHaveLength(1)
+    expect(at(s, '-Verb RunAs')).toBeGreaterThan(at(s, 'Copy-Item'))
+    expect(at(s, '-Verb RunAs')).toBeLessThan(at(s, '# step 5'))
+    expect(s).toContain('GetCommandLineArgs')
+    expect(s).toContain('if ($denied -and -not $isAdmin) {')
+    expect(s).toContain("'-EncodedCommand'")
+    const block = s.slice(at(s, 'access denied: asking for administrator permission'), at(s, '# step 5'))
+  })
+
+  it('a failed elevation reopens the old app through Explorer before exit 5', () => {
+    const s = windowsHelperScript(input)
+    expect(s).toContain('function Reopen {')
+    expect(s.slice(at(s, 'function Reopen {'), at(s, 'function Reopen {') + 260)).toContain("'explorer.exe'")
+    const block = s.slice(at(s, 'access denied: asking for administrator permission'), at(s, '# step 5'))
+    expect(block).toContain("elevation refused: ")
+    expect(block.match(/Result 'failed' 'elevate'; Reopen; exit 5/g)!.length).toBeGreaterThanOrEqual(3)
+    expect(block).toContain('exit $p.ExitCode')
   })
 
   it('writes last-result.json without a byte order mark (JSON.parse in the app reads it)', () => {

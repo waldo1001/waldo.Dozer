@@ -23,7 +23,9 @@ function powershellPath(systemRoot: string): string {
   return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 }
 
-type HelperInput = { pid: number; staged: string; target: string; version: string; reopen: boolean; home: string }
+type HelperInput = { pid: number; staged: string; target: string; version: string; reopen: boolean; home: string; appEntries: string[] }
+
+const BAD_ENTRY = /[\\/:*?"<>|\0\r\n]/
 
 function validate(input: HelperInput): void {
   if (!Number.isSafeInteger(input.pid) || input.pid <= 0) throw new Error('the update helper needs an integer pid')
@@ -32,8 +34,14 @@ function validate(input: HelperInput): void {
     if (typeof value !== 'string' || value === '' || BAD_PATH.test(value)) throw new Error(`the update helper needs a one-line ${name} path`)
   }
   const target = win32.normalize(input.target)
-  if (!win32.isAbsolute(target) || !/\\Programs\\Claunes Agents$/i.test(target)) {
-    throw new Error('the update helper only installs to <LOCALAPPDATA>\\Programs\\Claunes Agents')
+  const leaf = win32.basename(target)
+  // Slice 130 B8: any absolute local folder with a drive letter; not a network path, a drive root or one of our own build folders.
+  if (!/^[A-Za-z]:\\/.test(target) || target.startsWith('\\\\') || win32.parse(target).root === target || /^win-unpacked$/i.test(leaf)) {
+    throw new Error('the update helper refuses this target')
+  }
+  const entries = input.appEntries
+  if (!Array.isArray(entries) || entries.length === 0 || entries.some((e) => typeof e !== 'string' || e === '' || e === '.' || e === '..' || BAD_ENTRY.test(e))) {
+    throw new Error("the update helper needs the app's entries")
   }
 }
 
@@ -66,23 +74,32 @@ export function windowsHelperScript(input: HelperInput): string {
     "function Full($path) { return [IO.Path]::GetFullPath($path).TrimEnd('\\') }",
     // The Recycle Bin, never a delete. A reparse point is refused. Test mode only: a Move into a folder of the test instead of the Bin.
     "function Recycle($path) { if (Reparse $path) { throw ('reparse point: ' + $path) }; if ($testMode -and $env:CLAUNES_TEST_RECYCLE_DIR) { Move-Item -LiteralPath $path -Destination (Join-Path $env:CLAUNES_TEST_RECYCLE_DIR ([guid]::NewGuid().ToString())) } else { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
+    // Access denied: the exception or its inner exception is an UnauthorizedAccessException (slice 130 B10).
+    'function IsDenied($err) { $e = $err.Exception; return (($e -is [UnauthorizedAccessException]) -or ($e.InnerException -is [UnauthorizedAccessException])) }',
+    // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment (and an elevated run opens it un-elevated).
+    "function Reopen { if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"') } }",
     '',
     '# step 0: arguments and guards',
     'Say ("update helper: pid " + $appPid + ", version " + $version)',
     "if ($appPid -notmatch '^\\d+$' -or $version -notmatch '^\\d+\\.\\d+\\.\\d+$' -or $reopenArg -notmatch '^[01]$' -or -not $staged -or -not $target -or -not $dataHome) { Say 'refused arguments'; exit 2 }",
+    '$leaf = Split-Path $target -Leaf',
     '$prev = $target + \'.previous\'',
     '$failed = $target + \'.failed\'',
     '$new = $target + \'.new\'',
+    `$appEntries = @(${input.appEntries.map(psQuote).join(',')})`,
+    '$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+    '$denied = $false',
     'try {',
-    '  $local = $env:LOCALAPPDATA',
-    // Test mode: LOCALAPPDATA (and the test Recycle folder) must lie under the temp folder, so a test can never steer the script at a real install.
-    "  if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; if (-not $local -or -not (Full $local).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 }; if ($env:CLAUNES_TEST_RECYCLE_DIR -and -not (Full $env:CLAUNES_TEST_RECYCLE_DIR).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 } }",
-    "  $wantTarget = if ($local) { Join-Path $local 'Programs\\Claunes Agents' } else { '' }",
-    "  if (-not $wantTarget -or (Full $target) -ne (Full $wantTarget) -or ((Test-Path -LiteralPath $target) -and (Reparse $target))) { Result 'refused' 'target'; exit 4 }",
+    // Test mode: the target, the test Recycle folder and the elevate file must lie under the temp folder, so a test can never steer the script at a real install.
+    "  if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; foreach ($p in @($target, $env:CLAUNES_TEST_RECYCLE_DIR, $env:CLAUNES_TEST_ELEVATE_FILE)) { if ($p -and -not (Full $p).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Result 'refused' 'target'; exit 4 } } }",
+    "  if (-not (Test-Path -LiteralPath $target -PathType Container) -or (Reparse $target)) { Result 'refused' 'target'; exit 4 }",
     // The siblings: the names are the target's plus a suffix, in the same folder, and not reparse points.
-    "  foreach ($side in @($prev, $failed, $new)) { if ((Split-Path $side) -ne (Split-Path $target) -or -not ((Split-Path $side -Leaf).StartsWith('Claunes Agents.')) -or ((Test-Path -LiteralPath $side) -and (Reparse $side))) { Result 'refused' 'target'; exit 4 } }",
+    "  foreach ($side in @($prev, $failed, $new)) { if ((Split-Path $side) -ne (Split-Path $target) -or -not ((Split-Path $side -Leaf).StartsWith($leaf + '.')) -or ((Test-Path -LiteralPath $side) -and (Reparse $side))) { Result 'refused' 'target'; exit 4 } }",
     "  $wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Claunes Agents'",
     "  if ((Full $staged) -ne (Full $wantStaged) -or -not (Test-Path -LiteralPath $staged -PathType Container) -or (Reparse $staged)) { Result 'refused' 'stage'; exit 4 }",
+    // The app-files guard (slice 130 B9a): the folder may hold only the app's own top-level entries and the new version's.
+    "  $allowed = @($appEntries) + @(Get-ChildItem -LiteralPath $staged -Force | ForEach-Object { $_.Name })",
+    "  foreach ($entry in @(Get-ChildItem -LiteralPath $target -Force)) { if ($allowed -notcontains $entry.Name) { Say ('foreign entry: ' + $entry.Name); Result 'refused' 'target'; exit 4 } }",
     '} catch { Say (\'guard failed: \' + $_.Exception.Message); Result \'refused\' \'guard\'; exit 4 }',
     '',
     '# step 1: wait for the app to exit',
@@ -97,17 +114,36 @@ export function windowsHelperScript(input: HelperInput): string {
     "if (-not $ok) { Result 'unverified' 'version'; exit 1 }",
     '',
     '# step 3: leftovers of an earlier run go to the Recycle Bin first',
-    "foreach ($old in @($prev, $failed, $new)) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('recycle failed: ' + $_.Exception.Message); Result 'failed' 'recycle'; exit 5 } } }",
+    // Access denied while not elevated is not a failure yet: step 4 asks for administrator permission (slice 130 B10).
+    "foreach ($old in @($prev, $failed, $new)) { if (Test-Path -LiteralPath $old) { try { Recycle $old; Say ('moved to the Recycle Bin: ' + $old) } catch { Say ('recycle failed: ' + $_.Exception.Message); if ((IsDenied $_) -and -not $isAdmin) { $denied = $true; break }; Result 'failed' 'recycle'; exit 5 } } }",
     '',
     '# step 4: copy the new folder next to the target; the old app is not touched',
-    'try {',
-    '  New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null',
-    '  Copy-Item -LiteralPath $staged -Destination $new -Recurse -ErrorAction Stop',
-    "  Say ('copied: ' + $new)",
-    '} catch {',
-    "  Say ('copy failed: ' + $_.Exception.Message)",
-    "  try { if (Test-Path -LiteralPath $new) { Recycle $new } } catch { Say ('warning: could not recycle ' + $new) }",
-    "  Result 'failed' 'copy'; exit 5",
+    'if (-not $denied) {',
+    '  try {',
+    '    New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null',
+    '    Copy-Item -LiteralPath $staged -Destination $new -Recurse -ErrorAction Stop',
+    "    Say ('copied: ' + $new)",
+    '  } catch {',
+    "    Say ('copy failed: ' + $_.Exception.Message)",
+    "    try { if (Test-Path -LiteralPath $new) { Recycle $new } } catch { Say ('warning: could not recycle ' + $new) }",
+    "    if ((IsDenied $_) -and -not $isAdmin) { $denied = $true } else { Result 'failed' 'copy'; exit 5 }",
+    '  }',
+    '}',
+    // Slice 130 B10, B11: ask once for administrator permission; the elevated run is this same script, and it does the swap and the reopen.
+    'if ($denied -and -not $isAdmin) {',
+    "  Say 'access denied: asking for administrator permission'",
+    '  $encoded = $null',
+    '  $argv = [Environment]::GetCommandLineArgs()',
+    "  for ($i = 0; $i -lt $argv.Length - 1; $i++) { if ($argv[$i] -ieq '-EncodedCommand') { $encoded = $argv[$i + 1]; break } }",
+    "  if (-not $encoded) { Say 'the command line holds no -EncodedCommand'; Result 'failed' 'elevate'; Reopen; exit 5 }",
+    "  if ($testMode -and $env:CLAUNES_TEST_ELEVATE_FILE) { try { [IO.File]::WriteAllText($env:CLAUNES_TEST_ELEVATE_FILE, $encoded, $utf8) } catch { }; Result 'failed' 'elevate'; Reopen; exit 5 }",
+    '  try {',
+    "    $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$encoded -Wait -PassThru",
+    '  } catch {',
+    "    Say ('elevation refused: ' + $_.Exception.Message); Result 'failed' 'elevate'; Reopen; exit 5",
+    '  }',
+    "  Say ('elevated run ended: ' + $p.ExitCode)",
+    '  exit $p.ExitCode',
     '}',
     '',
     '# step 5: set the old folder aside',
@@ -116,19 +152,19 @@ export function windowsHelperScript(input: HelperInput): string {
     'if (Test-Path -LiteralPath $target) {',
     '  $deadline = [DateTime]::UtcNow.AddSeconds($renameS)',
     '  while ($true) {',
-    "    try { Rename-Item -LiteralPath $target -NewName 'Claunes Agents.previous' -ErrorAction Stop; Say ('set aside: ' + $target); break }",
+    "    try { Rename-Item -LiteralPath $target -NewName ($leaf + '.previous') -ErrorAction Stop; Say ('set aside: ' + $target); break }",
     "    catch { if ([DateTime]::UtcNow -ge $deadline) { Say ('rename failed: ' + $_.Exception.Message); try { Recycle $new } catch { Say ('warning: could not recycle ' + $new) }; Result 'failed' 'rename'; exit 5 }; Start-Sleep -Milliseconds 500 }",
     '  }',
     '}',
     '',
     '# step 6: put the new folder in place; roll back on failure',
     'try {',
-    "  Rename-Item -LiteralPath $new -NewName 'Claunes Agents' -ErrorAction Stop",
+    '  Rename-Item -LiteralPath $new -NewName $leaf -ErrorAction Stop',
     "  Say ('in place: ' + $target)",
     '} catch {',
     "  Say ('put in place failed: ' + $_.Exception.Message)",
     '  if (Test-Path -LiteralPath $prev) {',
-    "    try { Rename-Item -LiteralPath $prev -NewName 'Claunes Agents' -ErrorAction Stop; Say ('rolled back: ' + $target) }",
+    "    try { Rename-Item -LiteralPath $prev -NewName $leaf -ErrorAction Stop; Say ('rolled back: ' + $target) }",
     "    catch { Say ('rollback failed: the old version is in ' + $prev + ', rename it back to ' + $target); Result 'failed' 'rollback'; exit 5 }",
     '  }',
     "  try { Recycle $new } catch { Say ('warning: could not recycle ' + $new) }",
@@ -141,7 +177,7 @@ export function windowsHelperScript(input: HelperInput): string {
     '',
     // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment, not this script's five variables.
     '# step 8: reopen only after Restart now',
-    "if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"') }",
+    'Reopen',
     'exit 0',
     ''
   ]
