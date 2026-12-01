@@ -993,6 +993,10 @@ export interface ClaunesApi {
     attach(id: string): Promise<import('./remote').RemoteStatus>
     /** 122d, B3.6: back to this Mac. */
     detach(): Promise<import('./remote').RemoteStatus>
+    /** Slice 127b (decisions 1493-1496): the open sessions per host, taken over the background connections; while attached, This Mac first. */
+    open(): Promise<import('./remote').RemoteOpenGroup[]>
+    /** Slice 127b: a try at once on the background connection of this host. */
+    retryWatch(hostId: string): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }
@@ -1043,6 +1047,10 @@ export interface ClaunesEvents {
   'remote:serving': import('./remote').RemoteServing
   /** Slice 122d (B3.4): the client's state changed. Always this Mac's own event. */
   'remote:status': import('./remote').RemoteStatus
+  /** Slice 127b (decision 1496): the groups of `remote.open()` changed. Always this Mac's own event. */
+  'remote:open': import('./remote').RemoteOpenGroup[]
+  /** Slice 127b (decision 1494): a notice about a watched session was clicked; the window switches to that Mac (null: this Mac) and opens the session. */
+  'remote:open-session': { hostId: string | null; sessionId: SessionId }
 }
 
 /** Slice 112 (B6): a download that waits for the user's answer. */

@@ -106,12 +106,12 @@ export function invokeOnHost(channel: string, args: unknown[]): Promise<unknown>
   return client ? client.invoke(channel, args) : Promise.reject(new Error('Not connected to the host.'))
 }
 
-const thisMacName = (): string => hostname().replace(/\.local$/i, '')
+export const thisMacName = (): string => hostname().replace(/\.local$/i, '')
 
 const unsupported = (): RemoteStatus => ({ supported: false, state: 'detached', showsHost: false, hostId: null, name: null, error: null, detail: null, localWaiting: 0 })
 
 /** The ssh child of B3.3. A test copy runs `CLAUNES_REMOTE_SSH` and nothing else; the real `ssh` reads its own keys, Claunes never does. */
-function spawnSsh(host: RemoteHostEntry): SshChild {
+export function spawnSsh(host: RemoteHostEntry): SshChild {
   const binary = sshBinary(process.env, testCopy)
   if (binary === null) throw new Error('A test copy attaches only through a fake ssh.')
   const args = sshArgs(host.target)

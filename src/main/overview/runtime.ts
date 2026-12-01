@@ -9,7 +9,8 @@ import { updateService } from '../updates/instance'
 import { join } from 'node:path'
 import { hostClientCount } from '../remote/hostInstance'
 import { invokeOnHost, onHostCatchUp, onHostEvent, onRemoteStatus, remoteStatus, setLocalWaiting } from '../remote/clientInstance'
-import { badgeCount, catchUpNotice, hostMapRefill, localNotifyAllowed } from '../remote/remoteNotices'
+import { badgeCount, catchUpNotice, hostMapRefill, localNotifyAllowed, planWatchNotice } from '../remote/remoteNotices'
+import { onWatchChange, onWatchSummary, watchedSessions } from '../remote/watchInstance'
 import { waitingCount } from './dockBadge'
 import { createWaitingCountNotifier } from './taskbarBadge'
 import { loadNotificationPrefs, planNotification, type NotificationPlan } from './notifications'
@@ -59,6 +60,20 @@ function showNotice(notice: { title: string; body: string }, deps: OverviewDeps)
   notification.show()
 }
 
+/** Slice 127b (decision 1494): a watched session needs the user; a click focuses the window and asks it to switch to that Mac and open the session. */
+function showWatchNotice(plan: NonNullable<ReturnType<typeof planWatchNotice>>, deps: OverviewDeps): void {
+  log('info', 'overview', 'watch notification', { body: plan.body })
+  if (!Notification.isSupported()) return
+  const notification = new Notification({ title: plan.title, body: plan.body, silent: false })
+  notification.on('click', () => {
+    const window = focusWindow(deps)
+    const send = (): void => emitEvent(() => [window], plan.click.event, plan.click.payload)
+    if (window.webContents.isLoading()) window.webContents.once('did-finish-load', send)
+    else send()
+  })
+  notification.show()
+}
+
 /** Wires notifications (decision 23), the dock badge (24) and the quit guard (22) to the session manager. */
 export function startOverview(deps: OverviewDeps): void {
   const manager = sessionManager()
@@ -72,9 +87,11 @@ export function startOverview(deps: OverviewDeps): void {
   const refreshBadge = (): void => {
     const local = [...known.values()]
     const host = [...hostKnown.values()]
-    const count = badgeCount(local, host, showsHost())
+    // Slice 127b: the sessions of the hosts watched in the background count too.
+    const watched = watchedSessions()
+    const count = badgeCount(local, host, showsHost(), watched)
     if (process.platform === 'darwin') app.dock?.setBadge(count > 0 ? String(count) : '')
-    countNotifier.refresh(showsHost() ? [...local, ...host] : local)
+    countNotifier.refresh([...local, ...(showsHost() ? host : []), ...watched])
     setLocalWaiting(waitingCount(local))
   }
   // B6: a window that finished loading (first load or a reload) draws the badge again.
@@ -87,6 +104,14 @@ export function startOverview(deps: OverviewDeps): void {
     known.set(next.id, next)
     refreshBadge()
     if (plan && localNotifyAllowed({ showsHost: showsHost(), hostClients: hostClientCount() })) show(plan, deps)
+  })
+
+  // Slice 127b (decision 1494): a watched session that newly needs the user, while the window does not show that host.
+  onWatchChange(() => refreshBadge())
+  onWatchSummary((host, previous, next) => {
+    const status = remoteStatus()
+    const plan = planWatchNotice(previous, next, host, { prefs, shownHostId: status.showsHost ? status.hostId : null })
+    if (plan) showWatchNotice(plan, deps)
   })
 
   onHostEvent((event, payload) => {

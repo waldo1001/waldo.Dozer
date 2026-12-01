@@ -1,0 +1,409 @@
+import type { SessionSummary } from '../../shared/contracts'
+import { MAX_ANSWER_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup } from '../../shared/remote'
+import type { SshChild } from './client'
+import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
+import { openSessions } from './openList'
+import { retryDelay } from './reconnect'
+
+/** The same timing as the attach connection (122d, 122f): hello within 15 s, a ping every 15 s, 45 s of silence is a lost host, SIGKILL 3 s after SIGTERM. */
+const HELLO_TIMEOUT_MS = 15_000
+const PING_EVERY_MS = 15_000
+const SILENCE_MS = 45_000
+const KILL_AFTER_MS = 3_000
+
+export interface RemoteWatchDeps {
+  /** The ssh child of one host (`spawnSsh` of `clientInstance`): the same command and the same fake-ssh rules as the attach connection. May throw. */
+  spawn(host: RemoteHostEntry): SshChild
+  appVersion: string
+  /** This Mac's name, sent in `hello`. */
+  name: string
+  testCopy: boolean
+  setTimer(fn: () => void, ms: number): () => void
+  now(): number
+  /** Some group changed (a state, a row). */
+  onChange(): void
+  /** A `session:summary` of a watched host was applied: the row before it (undefined: unknown until now) and the new one. Not called for the list taken at hello. */
+  onSummary?(host: RemoteHostEntry, previous: SessionSummary | undefined, next: SessionSummary): void
+  log?(level: 'warn', scope: string, message: string, data: Record<string, unknown>): void
+}
+
+export interface RemoteWatch {
+  /**
+   * The hosts of Settings and the host the window shows now (null: this Mac). Starts a connection for a host without one, ends the
+   * connection of a host that is gone or that the window shows.
+   */
+  sync(hosts: readonly RemoteHostEntry[], shownHostId: string | null): void
+  /** One group per host in the order of `sync`, the shown host left out. With `thisMac` (the window is attached) a group `This Mac` comes first. No hosts: empty. */
+  groups(thisMac: readonly SessionSummary[] | null): RemoteOpenGroup[]
+  /** A try at once (`remote.retryWatch`). Does nothing while a try runs or for an unknown host. */
+  retry(hostId: string): void
+  /** Every open session of every watched host that is `open` (the dock badge counts them). */
+  sessions(): SessionSummary[]
+  /** Ends every ssh child (SIGTERM, SIGKILL after 3 s) and every retry. */
+  stop(): Promise<void>
+}
+
+interface Pending {
+  next: number
+  total: number
+  chunks: string[]
+  chars: number
+}
+
+interface Conn {
+  child: SshChild
+  phase: 'hello' | 'list' | 'live'
+  lastSeen: number
+  listId: number
+  parts: Pending | null
+  /** Summaries that arrived while the list was still on its way: applied after it. */
+  queued: SessionSummary[]
+  cancelHello: (() => void) | null
+  cancelTick: (() => void) | null
+  cancelKill: (() => void) | null
+  killed: boolean
+  exited: boolean
+  exitWaiters: Array<() => void>
+}
+
+interface Entry {
+  host: RemoteHostEntry
+  state: RemoteOpenGroup['state']
+  sessions: Map<string, SessionSummary>
+  /** The host's own `more` of the list taken at hello. */
+  baseMore: number
+  conn: Conn | null
+  /** Failed tries in a row since the last good list. */
+  failures: number
+  cancelRetry: (() => void) | null
+  /** A refusal (or a spawn that cannot work) ended the retries: only `retry` tries again. */
+  gaveUp: boolean
+  removed: boolean
+}
+
+function isSummary(value: unknown): value is SessionSummary {
+  return typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { status?: unknown }).status === 'string'
+}
+
+/**
+ * Slice 127b (decision 1493): one light "watch" connection per host of Settings, for the Remote section. It carries the open list of
+ * `sessions:listOpen` and the `session:summary` events after it. Pure of Electron: spawn, timers and the clock are injected.
+ */
+export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
+  const entries = new Map<string, Entry>()
+  let order: RemoteHostEntry[] = []
+  let shownId: string | null = null
+  let stopped = false
+  let lastSignature = ''
+
+  const log = (message: string, data: Record<string, unknown>): void => deps.log?.('warn', 'remote', message, data)
+  const changed = (): void => {
+    try {
+      deps.onChange()
+    } catch (error) {
+      log('the watch listener failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  function markExited(c: Conn): void {
+    if (c.exited) return
+    c.exited = true
+    c.cancelKill?.()
+    c.cancelKill = null
+    for (const w of c.exitWaiters.splice(0)) w()
+  }
+
+  /** SIGTERM now, SIGKILL after 3 s unless it exited; resolves when the child is gone. */
+  function endChild(c: Conn): Promise<void> {
+    c.cancelHello?.()
+    c.cancelTick?.()
+    c.cancelHello = null
+    c.cancelTick = null
+    const done = new Promise<void>((resolve) => {
+      if (c.exited) resolve()
+      else c.exitWaiters.push(resolve)
+    })
+    if (c.killed) return done
+    c.killed = true
+    if (c.exited) return done
+    try {
+      c.child.kill('SIGTERM')
+    } catch {
+      // already gone
+    }
+    c.cancelKill = deps.setTimer(() => {
+      c.cancelKill = null
+      if (c.exited) return
+      try {
+        c.child.kill('SIGKILL')
+      } catch {
+        // already gone
+      }
+      markExited(c)
+    }, KILL_AFTER_MS)
+    return done
+  }
+
+  function setState(e: Entry, state: RemoteOpenGroup['state']): void {
+    if (e.state === state) return
+    e.state = state
+    changed()
+  }
+
+  function scheduleRetry(e: Entry): void {
+    e.cancelRetry?.()
+    e.cancelRetry = null
+    if (stopped || e.removed || e.gaveUp) return
+    e.cancelRetry = deps.setTimer(() => {
+      e.cancelRetry = null
+      tryConnect(e)
+    }, retryDelay(Math.max(0, e.failures - 1)))
+  }
+
+  /** A try or a live connection ended: the group is unreachable (its rows are stale), the next try follows after 1, 2, 5, 10, 30 s. */
+  function connFailed(e: Entry, c: Conn): void {
+    if (e.conn !== c) return
+    e.conn = null
+    void endChild(c)
+    e.failures++
+    e.sessions.clear()
+    e.baseMore = 0
+    if (e.state === 'unreachable') changed()
+    else setState(e, 'unreachable')
+    scheduleRetry(e)
+  }
+
+  /** A refusal (versions differ, test copy, too many clients) ends the retries for this host. */
+  function giveUp(e: Entry, why: string): void {
+    e.gaveUp = true
+    e.sessions.clear()
+    e.baseMore = 0
+    log('the watch connection ended', { host: e.host.name, why })
+    if (e.state === 'unreachable') changed()
+    else setState(e, 'unreachable')
+  }
+
+  function tryConnect(e: Entry): void {
+    if (stopped || e.removed || e.conn !== null) return
+    let child: SshChild
+    try {
+      child = deps.spawn(e.host)
+    } catch (error) {
+      giveUp(e, error instanceof Error ? error.message : String(error))
+      return
+    }
+    const c: Conn = {
+      child,
+      phase: 'hello',
+      lastSeen: deps.now(),
+      listId: 1,
+      parts: null,
+      queued: [],
+      cancelHello: null,
+      cancelTick: null,
+      cancelKill: null,
+      killed: false,
+      exited: false,
+      exitWaiters: []
+    }
+    e.conn = c
+    const decoder = createFrameDecoder(
+      (frame) => onFrame(e, c, frame),
+      () => connFailed(e, c)
+    )
+    child.stdout.on('data', (chunk: Buffer | string) => {
+      c.lastSeen = deps.now()
+      decoder.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+    })
+    child.stderr.on('data', () => undefined)
+    child.stdin.on('error', () => undefined)
+    const ended = (how: 'exit' | 'error'): void => {
+      if (how === 'exit') markExited(c)
+      if (c.killed || e.conn !== c) return
+      connFailed(e, c)
+    }
+    child.on('exit', () => ended('exit'))
+    child.on('error', () => ended('error'))
+    c.cancelHello = deps.setTimer(() => {
+      c.cancelHello = null
+      connFailed(e, c)
+    }, HELLO_TIMEOUT_MS)
+    write(c, { t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy, role: 'watch' })
+  }
+
+  function write(c: Conn, frame: RemoteFrame): void {
+    try {
+      c.child.stdin.write(encodeFrame(frame))
+    } catch {
+      // the child is ending; its exit says so
+    }
+  }
+
+  function scheduleTick(e: Entry, c: Conn): void {
+    c.cancelTick = deps.setTimer(() => {
+      c.cancelTick = null
+      if (e.conn !== c || c.killed) return
+      if (deps.now() - c.lastSeen > SILENCE_MS) return connFailed(e, c)
+      write(c, { t: 'ping' })
+      scheduleTick(e, c)
+    }, PING_EVERY_MS)
+  }
+
+  function onFrame(e: Entry, c: Conn, frame: RemoteFrame): void {
+    if (e.conn !== c || c.killed) return
+    if (c.phase === 'hello') {
+      if (frame.t === 'hello') {
+        c.cancelHello?.()
+        c.cancelHello = null
+        c.phase = 'list'
+        c.lastSeen = deps.now()
+        scheduleTick(e, c)
+        write(c, { t: 'invoke', id: c.listId, channel: 'sessions:listOpen', args: [] })
+        return
+      }
+      if (frame.t === 'refused') {
+        e.conn = null
+        void endChild(c)
+        giveUp(e, frame.reason)
+        return
+      }
+      return connFailed(e, c)
+    }
+    switch (frame.t) {
+      case 'result':
+        if (frame.id !== c.listId) return
+        return onList(e, c, frame.ok ? { ok: true, value: frame.value } : { ok: false, error: frame.error })
+      case 'result-part':
+        return onPart(e, c, frame)
+      case 'event':
+        if (frame.event !== 'session:summary' || !isSummary(frame.payload)) return
+        if (c.phase === 'list') c.queued.push(frame.payload)
+        else applySummary(e, frame.payload)
+        return
+      case 'ping':
+        return
+      default:
+        return connFailed(e, c) // a bye, or a frame a host never sends after the handshake
+    }
+  }
+
+  /** The answer to `sessions:listOpen` can cross in parts (126a); the last one joins them. */
+  function onPart(e: Entry, c: Conn, frame: Extract<RemoteFrame, { t: 'result-part' }>): void {
+    if (frame.id !== c.listId || c.phase !== 'list') return
+    const have = c.parts ?? { next: 0, total: frame.total, chunks: [], chars: 0 }
+    if (frame.seq !== have.next || frame.total !== have.total) return connFailed(e, c)
+    c.parts = have
+    have.next++
+    have.chars += frame.data.length
+    if (have.chars > MAX_ANSWER_BYTES) return connFailed(e, c)
+    have.chunks.push(frame.data)
+    if (have.next < have.total) return
+    let joined: RemoteFrame | null = null
+    try {
+      joined = parseFrame(have.chunks.join(''))
+    } catch {
+      joined = null
+    }
+    c.parts = null
+    if (joined === null || joined.t !== 'result' || joined.id !== c.listId) return connFailed(e, c)
+    onList(e, c, joined.ok ? { ok: true, value: joined.value } : { ok: false, error: joined.error })
+  }
+
+  function onList(e: Entry, c: Conn, answer: { ok: true; value: unknown } | { ok: false; error: string }): void {
+    if (c.phase !== 'list') return
+    const value = answer.ok ? (answer.value as { sessions?: unknown; more?: unknown } | null) : null
+    if (!answer.ok || value === null || typeof value !== 'object' || !Array.isArray(value.sessions)) {
+      log('the open list could not be taken', { host: e.host.name, error: answer.ok ? 'unexpected answer' : answer.error })
+      return connFailed(e, c)
+    }
+    c.phase = 'live'
+    e.failures = 0
+    e.sessions = new Map()
+    for (const s of value.sessions) if (isSummary(s) && s.origin === 'claunes' && s.status !== 'done') e.sessions.set(s.id, s)
+    e.baseMore = typeof value.more === 'number' && value.more > 0 ? Math.floor(value.more) : 0
+    e.state = 'open'
+    const queued = c.queued.splice(0)
+    for (const s of queued) applySummary(e, s, false)
+    changed()
+  }
+
+  function applySummary(e: Entry, next: SessionSummary, notify = true): void {
+    if (next.origin !== 'claunes') return
+    const previous = e.sessions.get(next.id)
+    if (next.status === 'done') e.sessions.delete(next.id)
+    else e.sessions.set(next.id, next)
+    if (notify) changed()
+    try {
+      deps.onSummary?.(e.host, previous, next)
+    } catch (error) {
+      log('the watch listener failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  function removeEntry(e: Entry): Promise<void> {
+    e.removed = true
+    e.cancelRetry?.()
+    e.cancelRetry = null
+    const c = e.conn
+    e.conn = null
+    entries.delete(e.host.id)
+    return c ? endChild(c) : Promise.resolve()
+  }
+
+  return {
+    sync(hosts, shown) {
+      if (stopped) return
+      // A status change that moves nothing (the same hosts, the same shown host) changes nothing and tells nobody.
+      const signature = JSON.stringify([hosts.map((h) => [h.id, h.name, h.target]), shown])
+      if (signature === lastSignature) return
+      lastSignature = signature
+      order = [...hosts]
+      shownId = shown
+      const want = new Set(hosts.filter((h) => h.id !== shown).map((h) => h.id))
+      for (const e of [...entries.values()]) if (!want.has(e.host.id)) void removeEntry(e)
+      for (const host of hosts) {
+        if (!want.has(host.id) || entries.has(host.id)) continue
+        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false }
+        entries.set(host.id, e)
+        tryConnect(e)
+      }
+      changed()
+    },
+
+    groups(thisMac) {
+      if (order.length === 0) return []
+      const out: RemoteOpenGroup[] = []
+      if (thisMac !== null) {
+        const mine = openSessions(thisMac)
+        out.push({ hostId: null, name: 'This Mac', state: 'open', sessions: mine.sessions, more: mine.more })
+      }
+      for (const host of order) {
+        const e = entries.get(host.id)
+        if (e === undefined || host.id === shownId) continue
+        const open = e.state === 'open' ? openSessions([...e.sessions.values()]) : { sessions: [], more: 0 }
+        out.push({ hostId: host.id, name: host.name, state: e.state, sessions: open.sessions, more: open.more + (e.state === 'open' ? e.baseMore : 0) })
+      }
+      return out
+    },
+
+    retry(hostId) {
+      const e = entries.get(hostId)
+      if (stopped || e === undefined || e.conn !== null) return
+      e.cancelRetry?.()
+      e.cancelRetry = null
+      e.gaveUp = false
+      e.failures = 0
+      setState(e, 'connecting')
+      tryConnect(e)
+    },
+
+    sessions() {
+      return [...entries.values()].flatMap((e) => (e.state === 'open' ? [...e.sessions.values()] : []))
+    },
+
+    stop() {
+      stopped = true
+      return Promise.all([...entries.values()].map((e) => removeEntry(e))).then(() => undefined)
+    }
+  }
+}

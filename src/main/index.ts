@@ -35,6 +35,7 @@ import { paths } from './platform/paths'
 import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
+import { startRemoteWatch, stopRemoteWatch } from './remote/watchInstance'
 import { currentWindowTitle, startRemoteClient, stopRemoteClient, windowShowsHost } from './remote/clientInstance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
@@ -136,6 +137,7 @@ function main(): void {
     stopSchedules()
     void stopRemoteHost() // slice 122 (B2.9): bye to every client and the socket file goes, before the database closes
     void stopRemoteClient() // slice 122 (B3.11): the ssh child ends (SIGTERM, SIGKILL after 3 s); the stored host stays
+    void stopRemoteWatch() // slice 127b (decision 1493): the background connections end the same way
     browserPages().closeAll() // slice 112 (B2.7): the pages and the parking window go before the database closes
     closeDb()
     sweepRunFiles('quit')
@@ -218,6 +220,8 @@ function main(): void {
     startRemoteHost()
     // Slice 122 (B3): the client side, before the first window: the forwarder and the gate are set before any call arrives.
     startRemoteClient()
+    // Slice 127b (decision 1493): one background connection per host, for the Remote section and its notices.
+    startRemoteWatch()
     // Slice 24a: a Done session ends its shell (B6.2). Shells only exist once the service was created by the first attach or Run
     // (which also writes the init files, B4.1), so a summary before that has nothing to end.
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
