@@ -9,7 +9,7 @@ import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 // Slice 130 B10: the helper meets an access-denied folder, so it must ask for administrator permission. No UAC prompt here: test mode with
 // CLAUNES_TEST_ELEVATE_FILE makes the script write the encoded command it would have started elevated and end `failed elevate`.
 // Temp folders under os.tmpdir() only. The "read-only" parent is an icacls deny entry for the current user, removed in afterEach.
-const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\Windows'
+const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows'
 const POWERSHELL = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 const ICACLS = join(SYSTEM_ROOT, 'System32', 'icacls.exe')
 const VERSION = '7.7.8'
@@ -29,7 +29,6 @@ function setup() {
   const ro = join(root, 'ro')
   const target = join(ro, 'App')
   mkdirSync(target, { recursive: true })
-  writeFileSync(join(target, 'Claunes Agents.exe'), 'old version')
   const staged = join(home, 'updates', VERSION, 'Claunes Agents')
   mkdirSync(staged, { recursive: true })
   writeFileSync(join(staged, 'new.txt'), 'new')
@@ -37,9 +36,9 @@ function setup() {
 }
 
 /** A staged exe whose version resource says VERSION, compiled by PowerShell 5.1 (as in the helper's own real test). */
-function buildExe(exe: string): void {
+function buildExe(exe: string, outputType: 'ConsoleApplication' | 'WindowsApplication' = 'ConsoleApplication'): void {
   const src = ['using System.Reflection;', `[assembly: AssemblyFileVersion("${VERSION}")]`, `[assembly: AssemblyInformationalVersion("${VERSION}")]`, 'public static class P { public static void Main() { } }'].join('\n')
-  const script = [`$src = @'`, src, `'@`, `Add-Type -TypeDefinition $src -OutputAssembly '${exe.replace(/'/g, "''")}' -OutputType ConsoleApplication`].join('\n')
+  const script = [`$src = @'`, src, `'@`, `Add-Type -TypeDefinition $src -OutputAssembly '${exe.replace(/'/g, "''")}' -OutputType ${outputType}`].join('\n')
   const out = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 100_000, windowsHide: true })
   if (out.status !== 0 || !existsSync(exe)) throw new Error(`could not build the tiny exe: ${out.stdout}${out.stderr}`)
 }
@@ -47,6 +46,9 @@ function buildExe(exe: string): void {
 function runScript(reopen: boolean) {
   const s = setup()
   buildExe(join(s.staged, 'Claunes Agents.exe'))
+  // The old app is a tiny exe that exits at once, so a reopen through Explorer leaves nothing running behind (and nothing locks the folder in afterEach).
+  buildExe(join(s.target, 'Claunes Agents.exe'), 'WindowsApplication')
+  const oldBytes = readFileSync(join(s.target, 'Claunes Agents.exe'))
   const user = process.env['USERNAME'] ?? ''
   const deny = spawnSync(ICACLS, [s.ro, '/deny', `${user}:(OI)(CI)(WD,AD,DC)`], { encoding: 'utf8', windowsHide: true })
   expect(deny.status, deny.stdout + deny.stderr).toBe(0)
@@ -57,7 +59,7 @@ function runScript(reopen: boolean) {
     SystemRoot: SYSTEM_ROOT,
     USERPROFILE: s.root,
     TEMP: tmpdir(),
-    PATH: `${SYSTEM_ROOT}\System32;${SYSTEM_ROOT}`,
+    PATH: `${SYSTEM_ROOT}\\System32;${SYSTEM_ROOT}`,
     CLAUNES_TEST_COPY: '1',
     CLAUNES_TEST_RENAME_SECONDS: '2',
     CLAUNES_TEST_ELEVATE_FILE: s.elev
@@ -67,6 +69,7 @@ function runScript(reopen: boolean) {
   const logFile = join(s.home, 'logs', 'update-helper.log')
   return {
     s,
+    oldBytes,
     script,
     status: out.status,
     stderr: out.stderr,
@@ -75,14 +78,17 @@ function runScript(reopen: boolean) {
   }
 }
 
-describe.skipIf(process.platform !== 'win32')('the Windows update helper meets a folder it may not write (slice 130 B10)', () => {
+// An elevated shell can write the folder, so the helper would copy instead of asking for elevation (the CI runner user is not an administrator).
+const isAdmin = process.platform === 'win32' && spawnSync(join(SYSTEM_ROOT, 'System32', 'net.exe'), ['session'], { windowsHide: true }).status === 0
+
+describe.skipIf(process.platform !== 'win32' || isAdmin)('the Windows update helper meets a folder it may not write (slice 130 B10)', () => {
   it('asks for elevation: exit 5, failed elevate, the encoded command is the script, the target is untouched', () => {
     const r = runScript(false)
     expect(r.status, r.stderr + r.log).toBe(5)
     expect(r.result).toMatchObject({ outcome: 'failed', step: 'elevate' })
     expect(r.log).toContain('access denied: asking for administrator permission')
     expect(Buffer.from(readFileSync(r.s.elev, 'utf8'), 'base64').toString('utf16le')).toBe(r.script)
-    expect(readFileSync(join(r.s.target, 'Claunes Agents.exe'), 'utf8')).toBe('old version')
+    expect(readFileSync(join(r.s.target, 'Claunes Agents.exe')).equals(r.oldBytes)).toBe(true)
     expect(readdirSync(r.s.target)).toEqual(['Claunes Agents.exe'])
     expect(readdirSync(r.s.ro)).toEqual(['App'])
     expect(r.log).not.toContain('opening')

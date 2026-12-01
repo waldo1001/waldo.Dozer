@@ -172,6 +172,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
   }, 120_000)
 
   it('a target outside the temp folder refuses (exit 4) in test mode', async () => {
+    // This only proves exit 4: the missing folder hits the existence check of B8 first. The script-text test covers the temp guard itself.
     const s = await setup()
     const r = run(s, { target: 'C:\\claunes-test-not-a-temp-folder\\Any Name' })
     expect(r.status).toBe(4)

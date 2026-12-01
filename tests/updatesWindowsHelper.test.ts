@@ -164,7 +164,6 @@ describe('windowsHelperScript', () => {
     expect(s).toContain('GetCommandLineArgs')
     expect(s).toContain('if ($denied -and -not $isAdmin) {')
     expect(s).toContain("'-EncodedCommand'")
-    const block = s.slice(at(s, 'access denied: asking for administrator permission'), at(s, '# step 5'))
   })
 
   it('a failed elevation reopens the old app through Explorer before exit 5', () => {
