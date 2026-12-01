@@ -669,7 +669,7 @@ export interface AppSettings {
   remoteHost: boolean
 }
 
-/** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
+/** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy that may not update: on the Mac all but the packaged one in /Applications; on Windows the refusals of slice 130 (reason, detail). */
 export type UpdateStatus =
   | { kind: 'unsupported'; reason?: 'unpackaged' | 'test' | 'arch' | 'build' | 'location' | 'foreign'; detail?: string }
   | { kind: 'off'; current: string }
