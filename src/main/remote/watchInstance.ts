@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, powerMonitor } from 'electron'
 import type { SessionSummary } from '../../shared/contracts'
 import { isTestCopy } from '../../shared/testCopy'
 import type { RemoteHostEntry, RemoteOpenGroup } from '../../shared/remote'
@@ -84,6 +84,9 @@ export function startRemoteWatch(): void {
     }
   })
   onRemoteStatus(() => syncRemoteWatch())
+  // 122f (B6.2): a woken Mac or an unlocked screen tries again at once, and checks the live connections.
+  powerMonitor.on('resume', () => watch?.wake())
+  powerMonitor.on('unlock-screen', () => watch?.wake())
   // While attached, This Mac's open sessions are a group: its changes reach the window, coalesced.
   onSessionSummary(() => {
     if (localTimer !== null || !remoteStatus().showsHost) return

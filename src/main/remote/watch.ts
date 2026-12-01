@@ -10,6 +10,8 @@ const HELLO_TIMEOUT_MS = 15_000
 const PING_EVERY_MS = 15_000
 const SILENCE_MS = 45_000
 const KILL_AFTER_MS = 3_000
+/** After a wake the live connections are pinged at once; a host that sent nothing within this long is lost (not the 45 s of a quiet host). */
+const WAKE_CHECK_MS = 5_000
 
 export interface RemoteWatchDeps {
   /** The ssh child of one host (`spawnSsh` of `clientInstance`): the same command and the same fake-ssh rules as the attach connection. May throw. */
@@ -39,6 +41,11 @@ export interface RemoteWatch {
   retry(hostId: string): void
   /** Every open session of every watched host that is `open` (the dock badge counts them). */
   sessions(): SessionSummary[]
+  /**
+   * The Mac woke or its screen unlocked (122f, B6.2): an entry that waits for its retry tries at once (a refused host does not: its retries
+   * ended); a live connection is pinged at once and is lost when the host says nothing within 5 s.
+   */
+  wake(): void
   /** Ends every ssh child (SIGTERM, SIGKILL after 3 s) and every retry. */
   stop(): Promise<void>
 }
@@ -60,6 +67,9 @@ interface Conn {
   queued: SessionSummary[]
   cancelHello: (() => void) | null
   cancelTick: (() => void) | null
+  cancelWake: (() => void) | null
+  /** Anything arrived since the last wake ping. */
+  heard: boolean
   cancelKill: (() => void) | null
   killed: boolean
   exited: boolean
@@ -72,6 +82,8 @@ interface Entry {
   sessions: Map<string, SessionSummary>
   /** The host's own `more` of the list taken at hello. */
   baseMore: number
+  /** The ids of the list taken at hello and of every summary seen since: a summary of any other id came out of the host's cut. */
+  known: Set<string>
   conn: Conn | null
   /** Failed tries in a row since the last good list. */
   failures: number
@@ -117,6 +129,8 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   function endChild(c: Conn): Promise<void> {
     c.cancelHello?.()
     c.cancelTick?.()
+    c.cancelWake?.()
+    c.cancelWake = null
     c.cancelHello = null
     c.cancelTick = null
     const done = new Promise<void>((resolve) => {
@@ -167,6 +181,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     void endChild(c)
     e.failures++
     e.sessions.clear()
+    e.known.clear()
     e.baseMore = 0
     if (e.state === 'unreachable') changed()
     else setState(e, 'unreachable')
@@ -177,6 +192,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   function giveUp(e: Entry, why: string): void {
     e.gaveUp = true
     e.sessions.clear()
+    e.known.clear()
     e.baseMore = 0
     log('the watch connection ended', { host: e.host.name, why })
     if (e.state === 'unreachable') changed()
@@ -201,6 +217,8 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       queued: [],
       cancelHello: null,
       cancelTick: null,
+      cancelWake: null,
+      heard: false,
       cancelKill: null,
       killed: false,
       exited: false,
@@ -213,6 +231,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     )
     child.stdout.on('data', (chunk: Buffer | string) => {
       c.lastSeen = deps.now()
+      c.heard = true
       decoder.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
     })
     child.stderr.on('data', () => undefined)
@@ -322,14 +341,22 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     for (const s of value.sessions) if (isSummary(s) && s.origin === 'claunes' && s.status !== 'done') e.sessions.set(s.id, s)
     e.baseMore = typeof value.more === 'number' && value.more > 0 ? Math.floor(value.more) : 0
     e.state = 'open'
-    const queued = c.queued.splice(0)
-    for (const s of queued) applySummary(e, s, false)
+    e.known = new Set(e.sessions.keys())
+    // Events that crossed before the list answer can be older than the list: only the last of each id counts, against the listed row.
+    const last = new Map<string, SessionSummary>()
+    for (const s of c.queued.splice(0)) last.set(s.id, s)
+    for (const s of last.values()) applySummary(e, s, false)
     changed()
   }
 
   function applySummary(e: Entry, next: SessionSummary, notify = true): void {
     if (next.origin !== 'claunes') return
     const previous = e.sessions.get(next.id)
+    // A session the list did not hold came out of the host's cut: it is no longer counted in `more` (once per id).
+    if (!e.known.has(next.id)) {
+      e.known.add(next.id)
+      if (e.baseMore > 0) e.baseMore--
+    }
     if (next.status === 'done') e.sessions.delete(next.id)
     else e.sessions.set(next.id, next)
     if (notify) changed()
@@ -363,7 +390,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       for (const e of [...entries.values()]) if (!want.has(e.host.id)) void removeEntry(e)
       for (const host of hosts) {
         if (!want.has(host.id) || entries.has(host.id)) continue
-        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false }
+        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, known: new Set(), conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false }
         entries.set(host.id, e)
         tryConnect(e)
       }
@@ -395,6 +422,28 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       e.failures = 0
       setState(e, 'connecting')
       tryConnect(e)
+    },
+
+    wake() {
+      if (stopped) return
+      for (const e of [...entries.values()]) {
+        if (e.removed || e.gaveUp) continue
+        if (e.conn === null) {
+          if (e.cancelRetry === null) continue
+          e.cancelRetry()
+          e.cancelRetry = null
+          tryConnect(e)
+          continue
+        }
+        const c = e.conn
+        if (c.phase === 'hello' || c.killed || c.cancelWake !== null) continue
+        c.heard = false
+        write(c, { t: 'ping' })
+        c.cancelWake = deps.setTimer(() => {
+          c.cancelWake = null
+          if (e.conn === c && !c.killed && !c.heard) connFailed(e, c)
+        }, WAKE_CHECK_MS)
+      }
     },
 
     sessions() {

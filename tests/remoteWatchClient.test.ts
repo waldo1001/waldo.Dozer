@@ -307,3 +307,95 @@ describe('remote watch: the attached host, hosts, quit (127b, P6)', () => {
     expect(r.spawn).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('remote watch: wake (127b fix 1, 122f B6.2)', () => {
+  it('on wake an entry waiting 30 s for its retry tries at once', async () => {
+    const r = rig()
+    r.watch.sync([A], null)
+    await flush()
+    for (const wait of [0, 1_500, 2_500, 5_500, 10_500]) {
+      if (wait > 0) await vi.advanceTimersByTimeAsync(wait)
+      r.children[r.children.length - 1]!.exit(255)
+    }
+    expect(r.spawn).toHaveBeenCalledTimes(5)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(r.spawn).toHaveBeenCalledTimes(5)
+    r.watch.wake()
+    await flush()
+    expect(r.spawn).toHaveBeenCalledTimes(6)
+  })
+
+  it('a refused host does not try again on wake, and a retry-less entry stays quiet', async () => {
+    const r = rig()
+    r.watch.sync([A, B], null)
+    await flush()
+    await r.children[0]!.reply({ t: 'refused', reason: 'versions differ', appVersion: '0.2.0' })
+    r.watch.wake()
+    await flush()
+    expect(r.spawn).toHaveBeenCalledTimes(2) // only the connecting one of B, no new try for A
+    expect(stateOf(r, 'a')).toBe('unreachable')
+    r.watch.retry('a') // an explicit retry still works
+    expect(r.spawn).toHaveBeenCalledTimes(3)
+  })
+
+  it('on wake a live connection gets a ping at once; a host that says nothing within 5 s is lost, one that answers stays', async () => {
+    const r = rig()
+    r.watch.sync([A, B], null)
+    await flush()
+    await goOpen(r.children[0]!, [row('s1')])
+    await goOpen(r.children[1]!, [row('s2')])
+    const pings = (c: FakeChild): number => c.written.filter((f) => f.t === 'ping').length
+    r.watch.wake()
+    await flush()
+    expect(pings(r.children[0]!)).toBe(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await r.children[0]!.reply({ t: 'ping' }) // the host answers
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(r.children[0]!.kills).toEqual([])
+    expect(r.children[1]!.kills).toEqual(['SIGTERM']) // silent for 6 s since the wake
+    expect(stateOf(r, 'b')).toBe('unreachable')
+    expect(stateOf(r, 'a')).toBe('open')
+  })
+})
+
+describe('remote watch: more counts once (127b fix 2)', () => {
+  it('25 open on the host: 20 listed, more 5; the summary of a session that was cut does not add a sixth', async () => {
+    const r = rig()
+    r.watch.sync([A], null)
+    await flush()
+    const c = r.children[0]!
+    const listed = Array.from({ length: 20 }, (_, i) => row(`s${String(i).padStart(2, '0')}`, { status: 'working' }))
+    await goOpen(c, listed, 5)
+    expect(r.watch.groups(null)[0]).toMatchObject({ more: 5 })
+    await c.reply({ t: 'event', event: 'session:summary', payload: row('cut1', { status: 'working', startedAt: '2026-11-04T10:00:00.000Z' }) })
+    const group = r.watch.groups(null)[0]!
+    expect(group.sessions).toHaveLength(20)
+    expect(group.more).toBe(5) // 25 open, 20 shown
+    // a second summary of the same id lowers nothing more
+    await c.reply({ t: 'event', event: 'session:summary', payload: row('cut1', { status: 'waiting', startedAt: '2026-11-04T10:00:00.000Z' }) })
+    expect(r.watch.groups(null)[0]!.more).toBe(5)
+    // never below 0
+    const r2 = rig()
+    r2.watch.sync([A], null)
+    await flush()
+    await goOpen(r2.children[0]!, [row('x')], 0)
+    await r2.children[0]!.reply({ t: 'event', event: 'session:summary', payload: row('y') })
+    expect(r2.watch.groups(null)[0]!.more).toBe(0)
+  })
+})
+
+describe('remote watch: queued events repeat no notice (127b fix 3)', () => {
+  it('list says waiting, queued [working, waiting]: the notice planner sees waiting after waiting, once', async () => {
+    const r = rig()
+    r.watch.sync([A], null)
+    await flush()
+    const c = r.children[0]!
+    await c.reply(helloFrom())
+    const id = (c.written.find((f) => f.t === 'invoke') as { id: number }).id
+    await c.reply({ t: 'event', event: 'session:summary', payload: row('s1', { status: 'working' }) })
+    await c.reply({ t: 'event', event: 'session:summary', payload: row('s1', { status: 'waiting' }) })
+    await c.reply({ t: 'result', id, ok: true, value: { sessions: [row('s1', { status: 'waiting' })], more: 0 } })
+    expect(r.seen.map((x) => [x.previous?.status, x.next.status])).toEqual([['waiting', 'waiting']])
+    expect(r.watch.groups(null)[0]!.sessions[0]!.status).toBe('waiting')
+  })
+})
