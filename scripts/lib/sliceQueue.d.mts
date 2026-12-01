@@ -35,6 +35,7 @@ export interface Claim {
   who: string
   branch: string
 }
+export function resolveRowId(markdown: string, specs: SliceSpec[], id: string): string
 export function parseClaim(raw: string): Claim | null
 export function isStaleClaim(row: StatusRow, today: string): boolean
 export function claimStatus(

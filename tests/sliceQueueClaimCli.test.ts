@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -52,6 +52,10 @@ beforeAll(() => {
   git(seed, 'config', 'user.name', 'seed')
   git(seed, 'config', 'user.email', 'seed@example.test')
   cpSync(FIXTURE, join(seed, 'docs/slices'), { recursive: true })
+  // A single-part slice whose spec lists part 34a but whose STATUS row is the slice row 34 (rowOfPart fallback)
+  writeFileSync(join(seed, 'docs/slices/34-delta.md'), '---\nslice: 34\ntitle: Delta\nparts: 34a\nowns.34a: src/delta/**\n---\n\n# Slice 34: Delta\n')
+  const statusFile = join(seed, 'docs/slices/STATUS.md')
+  writeFileSync(statusFile, `${readFileSync(statusFile, 'utf8').trimEnd()}\n| 34 Delta | todo | single part, named 34a |\n`)
   git(seed, 'add', '.')
   git(seed, 'commit', '-q', '-m', 'initial')
   git(seed, 'remote', 'add', 'origin', origin)
@@ -136,6 +140,78 @@ describe('slice-queue claim and release against a scratch origin', () => {
     expect(r.err).toContain('unknown part 77')
   })
 
+  it('a same-day re-claim by the same who and branch exits 0 without a second commit', () => {
+    const args = ['claim', '31', '--branch', 'feat/r', '--who', 'r@R', '--today', '2026-12-01', '--repo', clones.A!]
+    const line = 'in progress (since 2026-12-01, r@R, branch feat/r)'
+    for (let i = 0; i < 2; i++) {
+      const r = run(...args)
+      expect(r.err).toBe('')
+      expect(r.code).toBe(0)
+      expect(r.out).toBe(`claimed 31: ${line}\n`)
+    }
+    git(clones.A!, 'fetch', '-q', 'origin')
+    const log = git(clones.A!, 'log', '--format=%s', 'origin/main').split('\n')
+    expect(log.filter((l) => l === 'Claim 31: r@R')).toHaveLength(1)
+  })
+
+  it('a part id resolves to the slice row of a single-part slice, from the specs on origin/main', () => {
+    const r = run('claim', '34a', '--branch', 'feat/d', '--who', 'd@D', '--today', '2026-12-01', '--repo', clones.A!)
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('claimed 34a: in progress (since 2026-12-01, d@D, branch feat/d)\n')
+    expect(cellOf('34 Delta')).toBe('in progress (since 2026-12-01, d@D, branch feat/d)')
+    const rel = run('release', '34a', '--who', 'd@D', '--repo', clones.A!)
+    expect(rel.out).toBe('released 34a: todo\n')
+    expect(cellOf('34 Delta')).toBe('todo')
+  })
+
+  it('refuses a who or branch that would break the claim line, before any fetch', () => {
+    const bad = join(root, 'not-a-repo')
+    for (const who of ['a,b@A', 'a)b@A', 'a|b@A', 'a\nb@A']) {
+      const r = run('claim', '30b', '--branch', 'feat/a', '--who', who, '--repo', bad)
+      expect(r.code).toBe(64)
+      expect(r.err).toContain(`invalid --who: ${who}`)
+    }
+    for (const b of ['feat/a b', 'feat)a', 'feat|a']) {
+      const r = run('claim', '30b', '--branch', b, '--who', 'a@A', '--repo', bad)
+      expect(r.code).toBe(64)
+      expect(r.err).toContain(`invalid --branch: ${b}`)
+    }
+    expect(run('release', '30b', '--who', 'a,b@A', '--repo', bad).code).toBe(64)
+  })
+
+  it('refuses a who taken from git user.name when it would break the claim line', () => {
+    const d = clone('D')
+    git(d, 'config', 'user.name', 'Doe, John')
+    const r = run('claim', '30b', '--branch', 'feat/a', '--repo', d)
+    expect(r.code).toBe(64)
+    expect(r.err).toContain('invalid --who: Doe, John@')
+  })
+
+  it('refuses a pipe or newline in --blocked', () => {
+    for (const why of ['a|b', 'a\nb']) {
+      const r = run('release', '30b', '--who', 'a@A', '--blocked', why, '--repo', clones.A!)
+      expect(r.code).toBe(64)
+      expect(r.err).toContain(`invalid --blocked: ${why}`)
+    }
+  })
+
+  // A pre-receive hook is a POSIX shell script: skipped on Windows.
+  it.skipIf(process.platform === 'win32')('a push that keeps failing exits 1 with the last git error and leaves no worktree', () => {
+    const origin2 = join(root, 'origin2.git')
+    git(root, 'clone', '-q', '--bare', origin, origin2)
+    const hook = join(origin2, 'hooks/pre-receive')
+    writeFileSync(hook, '#!/bin/sh\necho nope-from-hook >&2\nexit 1\n')
+    chmodSync(hook, 0o755)
+    const e = join(root, 'E')
+    git(root, 'clone', '-q', origin2, e)
+    const r = run('claim', '30b', '--branch', 'feat/e', '--who', 'e@E', '--repo', e)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('push rejected 3 times')
+    expect(r.err).toContain('nope-from-hook')
+    expect(git(e, 'worktree', 'list')).not.toContain('claunes-claim-')
+  })
+
   it('T13: no claunes-claim- worktree remains in any clone', () => {
     for (const dir of Object.values(clones)) expect(git(dir, 'worktree', 'list')).not.toContain('claunes-claim-')
   })
@@ -144,7 +220,7 @@ describe('slice-queue claim and release against a scratch origin', () => {
     const d = mkdtempSync(join(tmpdir(), 'claunes-cq-next-'))
     cpSync(FIXTURE, d, { recursive: true })
     const file = join(d, 'STATUS.md')
-    const text = spawnSync('cat', [file], { encoding: 'utf8' }).stdout.replace('| 30a Alpha one | todo |', `| 30a Alpha one | ${CLAIM_A} |`)
+    const text = readFileSync(file, 'utf8').replace('| 30a Alpha one | todo |', `| 30a Alpha one | ${CLAIM_A} |`)
     writeFileSync(file, text)
     const r = run('next', '--dir', d, '--today', '2026-12-03', '--json')
     rmSync(d, { recursive: true, force: true })

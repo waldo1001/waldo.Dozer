@@ -514,3 +514,18 @@ export function releaseStatus(markdown, id, { who, blocked, force = false }) {
   const next = blocked !== undefined && blocked !== '' ? `blocked (${blocked})` : 'todo'
   return { ok: true, markdown: withCell(lines, i, next), cell: next }
 }
+
+/**
+ * The STATUS row id a part id stands for, by rowOfPart's rule: the row of that id, else the slice row of a single-part slice.
+ * @param {string} markdown STATUS.md
+ * @param {SliceSpec[]} specs
+ * @param {string} id part id
+ * @returns {string} the id to hand to claimStatus and releaseStatus (the input when nothing matches)
+ */
+export function resolveRowId(markdown, specs, id) {
+  const rows = parseStatus(markdown)
+  if (rows.some((r) => r.id === id)) return id
+  const spec = specs.find((s) => s.parts.includes(id))
+  if (spec && spec.parts.length === 1 && rows.some((r) => r.id === spec.slice)) return spec.slice
+  return id
+}
