@@ -11,6 +11,7 @@ vi.mock('../src/main/updates/helper', async (importOriginal) => ({ ...(await imp
 
 import { recycleInUpdatesCommand } from '../src/main/updates/helperWindows'
 import { UpdateService, type UpdateDeps } from '../src/main/updates/service'
+import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
@@ -110,6 +111,7 @@ describe('stage on win32', () => {
       version: '0.7.3',
       reopen: true
     })
+    expect(input['appEntries']).toEqual([...WINDOWS_APP_ENTRIES])
     expect(String(input['staged'])).not.toContain('.app')
   })
 })

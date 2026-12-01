@@ -10,7 +10,7 @@ import { spawnHelper } from './helper'
 import { spawnWindowsHelper } from './helperWindows'
 import { UPDATE_REPO, isNewer, tagVersion, type UpdateSeams } from './version'
 import type { verifyRelease } from './verify'
-import type { WindowsUpdateRefusal } from './windowsAppFolder'
+import { WINDOWS_APP_ENTRIES, type WindowsUpdateRefusal } from './windowsAppFolder'
 
 export const FIRST_CHECK_MS = 60_000
 export const CHECK_EVERY_MS = 21_600_000
@@ -274,6 +274,7 @@ export class UpdateService {
         target: this.deps.target,
         version,
         reopen: this.reopen,
+        appEntries: [...WINDOWS_APP_ENTRIES],
         env: process.env
       })
     } catch (error) {
