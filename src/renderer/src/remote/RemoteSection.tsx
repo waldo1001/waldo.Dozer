@@ -21,39 +21,39 @@ export function RemoteSection(): React.JSX.Element | null {
         <span className="section-icon-slot" aria-hidden="true" />
       </div>
       {collapsedSections.has('remote') ? null : (
-      <div id="section-remote">
-        {groups.map((g) => {
-          const body = groupBody(g)
-          const more = moreLine(g)
-          return (
-            <div key={g.hostId ?? 'this-mac'} className="remote-group">
-              <div className="remote-group-name">{g.name}</div>
-              {body.kind === 'rows'
-                ? g.sessions.map((s) => (
-                    <button key={s.id} className={`sp-session${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
-                      <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
-                      <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-                    </button>
-                  ))
-                : null}
-              {body.line ? (
-                <p className="sidebar-note remote-note">
-                  {body.line}
-                  {body.retry && g.hostId !== null ? (
-                    <>
-                      {' '}
-                      <button className="remote-retry" onClick={() => retry(g.hostId as string)}>
-                        Retry
+        <div id="section-remote">
+          {groups.map((g) => {
+            const body = groupBody(g)
+            const more = moreLine(g)
+            return (
+              <div key={g.hostId ?? 'this-mac'} className="remote-group">
+                <div className="remote-group-name">{g.name}</div>
+                {body.kind === 'rows'
+                  ? g.sessions.map((s) => (
+                      <button key={s.id} className={`sp-session${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
+                        <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
+                        <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                       </button>
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-              {more ? <p className="sidebar-note remote-note">{more}</p> : null}
-            </div>
-          )
-        })}
-      </div>
+                    ))
+                  : null}
+                {body.line ? (
+                  <p className="sidebar-note remote-note">
+                    {body.line}
+                    {body.retry && g.hostId !== null ? (
+                      <>
+                        {' '}
+                        <button className="remote-retry" onClick={() => retry(g.hostId as string)}>
+                          Retry
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+                {more ? <p className="sidebar-note remote-note">{more}</p> : null}
+              </div>
+            )
+          })}
+        </div>
       )}
     </nav>
   )
