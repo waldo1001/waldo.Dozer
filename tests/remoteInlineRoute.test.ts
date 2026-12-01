@@ -130,7 +130,8 @@ describe('This Mac inline while attached (128a, P7, decision 1508)', () => {
     r.inline.set({ hostId: null, sessionId: 'l1' })
     const gate = windowGateFor(() => true, () => r.inline)
     expect(gate('session:event', { sessionId: 'l1', event: { type: 'status' } })).toBe(true)
-    expect(gate('session:summary', { id: 'l1' })).toBe(true)
+    // 128b rule 12: its summary reaches the window as remote:inline-summary (onLocalSummary), never through the gate as itself
+    expect(gate('session:summary', { id: 'l1' })).toBe(false)
     expect(gate('session:event', { sessionId: 'l2', event: {} })).toBe(false)
     expect(gate('session:summary', { id: 'l2' })).toBe(false)
     expect(gate('session:event', undefined)).toBe(false)
@@ -183,7 +184,7 @@ describe('the registry (128a)', () => {
     r.inline.onFullEvent(MINI, 'session:summary', { id: 's2' })
     r.inline.onFullEvent(MINI, 'usage:changed', { accountId: 'a' })
     r.inline.onFullEvent({ id: 'h2', name: 'Studio', target: 'x' }, 'session:event', { sessionId: 's1', event: {} })
-    expect(r.sent.map(([e, p]) => [e, sessionIdOf(e, p)])).toEqual([['session:event', 's1'], ['session:summary', 's1']])
+    expect(r.sent.map(([e, p]) => [e, e === 'remote:inline-summary' ? (p as { id: string }).id : sessionIdOf(e, p)])).toEqual([['session:event', 's1'], ['remote:inline-summary', 's1']])
   })
 
   it('prune ends a target whose host is gone, became the shown side, or whose This Mac window shows none', () => {

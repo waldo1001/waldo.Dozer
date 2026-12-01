@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
+import { useOffline } from './offline'
 import { NO_RECOMMENDED_TITLE, buildAnswerInput, isQuestionAnswerable, parseQuestions, questionOutcome, recommendedSelections } from './answers'
 import type { QuestionDef, QuestionSelection, Selections } from './answers'
 
@@ -87,6 +88,7 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
   const questions = useMemo(() => parseQuestions(request.input), [request.input])
   const recommended = useMemo(() => recommendedSelections(questions), [questions])
   const [selections, setSelections] = useState<Selections>({})
+  const offline = useOffline() // slice 128b (rule 8): an inline session that is not connected cannot be answered
 
   if (answer !== null || !active || readOnly) {
     return (
@@ -113,12 +115,12 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
           onChange={(next) => setSelections({ ...selections, [q.question]: next })}
         />
       ))}
-      <div className="permission-actions">
+      <div className="permission-actions" title={offline ?? undefined}>
         <button
           type="button"
           className="btn"
-          disabled={recommended === null}
-          title={recommended === null ? NO_RECOMMENDED_TITLE : undefined}
+          disabled={recommended === null || offline !== null}
+          title={offline ?? (recommended === null ? NO_RECOMMENDED_TITLE : undefined)}
           onClick={() => {
             if (recommended) onAnswer(request.id, { kind: 'answer', updatedInput: buildAnswerInput(request.input, recommended) })
           }}
@@ -128,7 +130,7 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
         <button
           type="button"
           className="btn primary"
-          disabled={!ready}
+          disabled={!ready || offline !== null}
           onClick={() => onAnswer(request.id, { kind: 'answer', updatedInput: buildAnswerInput(request.input, selections) })}
         >
           Submit

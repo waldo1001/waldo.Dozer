@@ -1,39 +1,12 @@
-import { useEffect } from 'react'
-import type { SessionSummary } from '../../../shared/contracts'
-import { accountOfSummary } from '../accounts/labels'
-import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
-import { SessionView } from '../overview/SessionView'
 import { useShell } from '../shell/ShellProvider'
 import type { Route } from '../shell/store'
 import { trashedMessage, useTrashedAt } from '../spaces/useTrashedAt'
 import { routeTarget } from './layout'
+import { SingleSession } from './SingleSession'
 import { SpaceWorkspace } from './SpaceWorkspace'
 import { useWorkspace } from './WorkspaceProvider'
 import './workspace.css'
-
-/** B1: a session that is not a tab (a Done source behind "Continued from", "Open session" in the archive) opens alone, as before. */
-function SingleSession({ summary }: { summary: SessionSummary }): React.JSX.Element {
-  const { profiles, accounts } = useOverview()
-  const id = summary.id
-  // B9: reports what is on screen itself, and only through setVisible (never `workspace.reportVisible`, which would make the id bounce the route).
-  useEffect(() => {
-    const report = (): void => void api.sessions.setVisible(document.hasFocus() ? [id] : [])
-    report()
-    window.addEventListener('focus', report)
-    window.addEventListener('blur', report)
-    return () => {
-      window.removeEventListener('focus', report)
-      window.removeEventListener('blur', report)
-      void api.sessions.setVisible([])
-    }
-  }, [id])
-  return (
-    <div className="session-route">
-      <SessionView key={id} summary={summary} profile={profiles.find((p) => p.id === summary.profileId)} account={accountOfSummary(summary, profiles, accounts)} />
-    </div>
-  )
-}
 
 /** Detail route `{ kind: 'session', sessionId }` and `{ kind: 'space', path }` (B1). */
 export function WorkspaceRoute({ route }: { route: Route }): React.JSX.Element {

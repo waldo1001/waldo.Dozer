@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountId, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
+import type { RemoteOpenGroup } from '../../../shared/remote'
 import { NewChatDialog } from '../chats/NewChatDialog'
 import { loginAccountsOf } from '../accounts/labels'
 import { lastNonBrainRoute, toggleBrainRoute } from '../brain/route'
@@ -11,7 +12,9 @@ import { droppedByTrash } from '../spaces/deleteModel'
 import { useSpaces } from '../spaces/useSpaces'
 import { NewSessionDialog } from './NewSessionDialog'
 import { isListedSession, startOverviewLoad } from './overviewLoad'
-import { resolvePendingOpen, shownHostId, takePendingOpen, type OpenTarget } from '../remote/remoteSectionModel'
+import { needsMeEntries, openRemoteRow, type ListEntry } from '../remote/inlineModel'
+import { useRemote } from '../remote/useRemote'
+import { useRemoteGroups } from '../remote/useRemoteGroups'
 import { startableProfiles } from './profileFilters'
 import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
@@ -25,8 +28,14 @@ export interface OverviewValue {
   accounts: Account[]
   /** Latest live status per account (plan, email), for the "Profile · account · plan" rows. */
   authByAccount: Record<string, AccountStatus>
-  /** Decision 20 order; Cmd+1..9 pick from this. */
+  /** Decision 20 order of the window's own sessions. */
   needsMe: SessionSummary[]
+  /** Slice 128b (decision 1505): the needs-you rows of the window's own list and of every open Remote group, in the NEEDS ME order; Cmd+1..9 pick from this. */
+  needsMeRows: ListEntry[]
+  /** Slice 128b: the groups of `remote.open()` (the other Macs, and This Mac while attached); null until the first answer. */
+  remoteGroups: RemoteOpenGroup[] | null
+  /** Slice 128b (decisions 1505, 1509): opens a session of any side in this window, without switching. `hostId` null is This Mac. */
+  openRemoteSession(hostId: string | null, sessionId: SessionId): void
   /** Accounts whose login is dead (decision 18); shown in Needs me. */
   loginAccounts: Account[]
   selectedId: SessionId | null
@@ -117,30 +126,6 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   summariesRef.current = summaries
   const reloadOverview = useCallback(() => loader.current?.reload(), [])
 
-  // Slice 127c (decision 1492): the session a Remote row asked for before the window switched. Read and cleared once per window load; opened
-  // once the list is loaded and lists it, dropped silently when it does not. A ref flag, because StrictMode runs the effect twice.
-  const pendingOpen = useRef<OpenTarget | null>(null)
-  const pendingTaken = useRef(false)
-  // The side this window shows now (null = This Mac), asked of main only when a target is waiting; undefined until known.
-  const [shownSide, setShownSide] = useState<string | null | undefined>(undefined)
-  useEffect(() => {
-    if (!pendingTaken.current) {
-      pendingTaken.current = true
-      pendingOpen.current = takePendingOpen(window.sessionStorage)
-      if (pendingOpen.current !== null) {
-        api.remote.status().then(
-          (status) => setShownSide(shownHostId(status)),
-          () => setShownSide(null)
-        )
-      }
-    }
-    if (pendingOpen.current === null) return
-    const resolution = resolvePendingOpen(pendingOpen.current, listLoaded, summaries, shownSide)
-    if (resolution.action === 'wait') return
-    pendingOpen.current = null
-    if (resolution.action === 'select') selectSession(resolution.sessionId)
-  }, [listLoaded, summaries, shownSide, selectSession])
-
   useEffect(() => {
     // Events that arrive before the first list() answers are newer than the list: keep them.
     const fresh = new Map<SessionId, SessionSummary>()
@@ -180,6 +165,17 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
 
   const profiles = useMemo(() => state.profiles.filter((p) => p.deletedAt === null), [state.profiles])
   const needsMe = useMemo(() => needsMeList(summaries), [summaries])
+  // Slice 128b (decisions 1505, 1506): one subscription to the groups; NEEDS ME, the switcher, the Remote section and the inline route read it from here.
+  const remoteGroups = useRemoteGroups()
+  const { status: remoteStatus } = useRemote()
+  const needsMeRows = useMemo(() => needsMeEntries(summaries, remoteGroups ?? []), [summaries, remoteGroups])
+  const openRemoteSession = useCallback(
+    (hostId: string | null, sessionId: SessionId) => {
+      openRemoteRow({ hostId, sessionId }, remoteStatus, select)
+      setDialog(null)
+    },
+    [remoteStatus, select]
+  )
   const accounts = state.accounts
   const authByAccount = state.authByAccount
   const loginAccounts = useMemo(() => loginAccountsOf(accounts, authByAccount), [accounts, authByAccount])
@@ -209,8 +205,9 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
       event.preventDefault()
       switch (action.type) {
         case 'needs-me': {
-          const target = needsMe[action.index]
-          if (target) selectSession(target.id)
+          const target = needsMeRows[action.index]
+          if (target?.remote) openRemoteSession(target.remote.hostId, target.summary.id)
+          else if (target) selectSession(target.summary.id)
           break
         }
         case 'switcher':
@@ -235,19 +232,19 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [needsMe, summaries, selectedId, selectSession, openNewSession, openNewChat, state.route, select])
+  }, [needsMeRows, summaries, selectedId, selectSession, openRemoteSession, openNewSession, openNewChat, state.route, select])
 
   const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk, listLoaded, loadError, reloadOverview }),
-    [summaries, profiles, accounts, authByAccount, needsMe, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk, listLoaded, loadError, reloadOverview]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk, listLoaded, loadError, reloadOverview }),
+    [summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk, listLoaded, loadError, reloadOverview]
   )
   return (
     <OverviewContext.Provider value={value}>
       {chatFolder !== null && children}
-      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} profiles={profiles} accounts={accounts} chatFolder={chatFolder ?? ''} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'switcher' && <QuickSwitcher sessions={summaries} remoteGroups={remoteGroups ?? []} onSelectRemote={(ref, id) => openRemoteSession(ref.hostId, id)} profiles={profiles} accounts={accounts} chatFolder={chatFolder ?? ''} authByAccount={authByAccount} onSelect={selectSession} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new' && <NewSessionDialog profiles={startableProfiles(profiles, accounts)} accounts={accounts} authByAccount={authByAccount} initialProfileId={dialog.profileId} initialProjectPath={dialog.projectPath} rememberedProfiles={remembered} pinnedProfiles={pinned} onStarted={(summary) => { selectSession(summary.id); refreshSpaces() }} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'chat' && (
         <NewChatDialog

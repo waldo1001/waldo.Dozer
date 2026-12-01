@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
 import { toolSummary } from '../../../shared/toolSummary'
+import { useOffline } from './offline'
 
 interface Props {
   request: PermissionRequest
@@ -39,6 +40,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 export function PermissionCard({ request, answer, active, readOnly, onAnswer }: Props): React.JSX.Element {
   const [note, setNote] = useState('')
   const [details, setDetails] = useState(false)
+  const offline = useOffline() // slice 128b (rule 8): an inline session that is not connected cannot be answered
   const send = request.toolName === SEND_TOOL
   const sendTitle = text(request.input['title'])
   const summary = send ? `"${sendTitle}"` : toolSummary(request.toolName, request.input)
@@ -74,17 +76,17 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         <span>Details</span>
       </button>
       {details && <pre className="permission-input">{JSON.stringify(request.input, null, 2)}</pre>}
-      <div className="permission-actions">
-        <button type="button" className="btn primary" onClick={() => onAnswer(request.id, { kind: 'allow_once' })}>
+      <div className="permission-actions" title={offline ?? undefined}>
+        <button type="button" className="btn primary" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_once' })}>
           Allow once
         </button>
         {request.offersSession === true && (
-          <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
+          <button type="button" className="btn" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
             Allow for this session
           </button>
         )}
         {typeof request.alwaysOn === 'string' && request.alwaysOn !== '' && (
-          <button type="button" className="btn" onClick={() => onAnswer(request.id, { kind: 'allow_always' })}>
+          <button type="button" className="btn" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_always' })}>
             Always allow on {request.alwaysOn}
           </button>
         )}
@@ -102,6 +104,7 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
           <button
             type="button"
             className="btn danger"
+            disabled={offline !== null}
             onClick={() => onAnswer(request.id, note.trim() ? { kind: 'deny', note: note.trim() } : { kind: 'deny' })}
           >
             Deny

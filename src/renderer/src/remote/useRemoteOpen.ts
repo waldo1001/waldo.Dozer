@@ -1,79 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { SessionId } from '../../../shared/contracts'
-import type { RemoteOpenGroup, RemoteState } from '../../../shared/remote'
-import { draftStore } from '../chat/drafts'
+import type { RemoteOpenGroup } from '../../../shared/remote'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
-import { createOpenFlow, dropPendingOnStatus, type OpenTarget } from './remoteSectionModel'
-import { errorText, useRemote } from './useRemote'
+import { useShell } from '../shell/ShellProvider'
+import { openRemoteRow } from './inlineModel'
+import type { OpenTarget } from './remoteSectionModel'
+import { useRemote } from './useRemote'
+
+const NONE: RemoteOpenGroup[] = []
 
 export interface UseRemoteOpen {
   groups: RemoteOpenGroup[]
-  /** The draft question of a switch that waits for the answer: the name of the side to switch to. */
-  confirm: { target: OpenTarget; name: string } | null
-  error: string | null
-  /** A row click: select on the shown side, else (after the draft question) switch and open. */
+  /** A row click or a `remote:open-session` notification click: opens the session in this window, as the route `remote-session` (or `session` on the shown side). */
   open(target: OpenTarget): void
-  confirmSwitch(): void
-  cancelSwitch(): void
   retry(hostId: string): void
+  /** The row of the route on screen: the session open inline now, for the highlight. */
+  selected: { hostId: string | null; sessionId: string } | null
 }
 
-/** Slice 127c: the groups of `remote.open()` (kept current by `remote:open`) and the switch-and-open of a click or of `remote:open-session`. */
+/**
+ * Slice 127c, rewritten in 128b (decisions 1505, 1509): the groups of the Remote section and the click that opens a session. The window never
+ * switches for it; the 127c switch-and-open (`remote.attach` plus a stored target) is gone.
+ */
 export function useRemoteOpen(): UseRemoteOpen {
-  const { status, hosts, choose } = useRemote()
-  const { selectSession } = useOverview()
-  const [groups, setGroups] = useState<RemoteOpenGroup[]>([])
-  const [confirm, setConfirm] = useState<{ target: OpenTarget; name: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  // The event handlers read the newest values without re-subscribing.
-  const live = useRef({ status, hosts, groups, choose, selectSession })
-  live.current = { status, hosts, groups, choose, selectSession }
+  const { status } = useRemote()
+  const { remoteGroups } = useOverview()
+  const { state, select } = useShell()
+  // The event handler reads the newest values without re-subscribing.
+  const live = useRef({ status, select })
+  live.current = { status, select }
 
-  useEffect(() => {
-    let received = false
-    const off = api.on('remote:open', (next) => {
-      received = true
-      setGroups(next)
-    })
-    // An event that arrives before the first answer is newer than it.
-    api.remote.open().then(
-      (first) => {
-        if (!received) setGroups(first)
-      },
-      () => undefined
-    )
-    return off
-  }, [])
+  const open = useCallback((target: OpenTarget) => openRemoteRow(target, live.current.status, live.current.select), [])
+  useEffect(() => api.on('remote:open-session', (target) => open({ hostId: target.hostId, sessionId: target.sessionId as SessionId })), [open])
 
-  // The draft question flow is `createOpenFlow` (testable without React); this hook mirrors its callbacks into state.
-  const flow = useRef<ReturnType<typeof createOpenFlow> | null>(null)
-  flow.current ??= createOpenFlow({
-    getStatus: () => live.current.status,
-    hasDraftText: () => draftStore.hasText(),
-    storage: window.sessionStorage,
-    choose: (id) => live.current.choose(id),
-    select: (id) => live.current.selectSession(id),
-    nameOf: (target) => (target.hostId === null ? 'This Mac' : (live.current.groups.find((g) => g.hostId === target.hostId)?.name ?? live.current.hosts.find((h) => h.id === target.hostId)?.name ?? 'the host')),
-    onAsk: setConfirm,
-    onError: (e) => setError(e === null ? null : errorText(e))
-  })
-  const request = useCallback((target: OpenTarget) => void flow.current?.request(target), [])
-
-  useEffect(() => api.on('remote:open-session', (target) => request({ hostId: target.hostId, sessionId: target.sessionId as SessionId })), [request])
-
-  // A switch that ends without the reload that would open the stored session (`failed`, or `connecting` to `detached`: This Mac picked
-  // while connecting) must not open anything later.
-  const lastState = useRef<RemoteState | null>(null)
-  useEffect(() => {
-    dropPendingOnStatus(window.sessionStorage, lastState.current, status.state)
-    lastState.current = status.state
-  }, [status.state])
-
-  const confirmSwitch = useCallback(() => void flow.current?.confirm(), [])
-  const cancelSwitch = useCallback(() => flow.current?.cancel(), [])
   const retry = useCallback((hostId: string) => {
     api.remote.retryWatch(hostId).catch(() => undefined)
   }, [])
-  return { groups, confirm, error, open: request, confirmSwitch, cancelSwitch, retry }
+  const route = state.route
+  const selected = route.kind === 'remote-session' ? { hostId: (route['hostId'] as string | null) ?? null, sessionId: String(route['sessionId']) } : null
+  return { groups: remoteGroups ?? NONE, open, retry, selected }
 }
