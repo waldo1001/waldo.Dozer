@@ -9,6 +9,8 @@ name: Release
 # Decision 1415: no Intel (x64) Mac asset in a release. The Intel Mac only runs CI x64 (ci-x64.yml); build-x64, sign-x64 and
 # publish-x64 are gone, which also drops their artifact hand-offs (the Actions artifact storage quota failed release 0.18.0).
 # Decision 1416: no Actions artifact at all. build-arm64 and publish are one job, publish; the quota also failed release 0.18.1.
+# The intel job (amends 1415) adds the unsigned Intel Mac zip (-intel.zip + .sha256) after publish, on the Intel Mac runner (claunes-x64),
+# the same optional way as windows: it follows when that Mac picks the job up; re-run alone with gh run rerun <id> --failed.
 # Slice 118a: the unsigned Windows zip is built and added after publish by the windows job on the self-hosted Windows PC (no secret, no
 # billed minutes); it follows when the PC picks the job up. A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
 
@@ -136,6 +138,48 @@ jobs:
         run: |
           [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  intel:
+    # Optional: adds the unsigned (ad-hoc sealed) Intel Mac zip once Gunter's Intel Mac picks the job up, like the windows job.
+    # No secret, no signing, no notarization: the token is the job's own, only in the upload step. gh must be installed on the runner.
+    # A failed or dropped job is re-run alone: gh run rerun <id> --failed.
+    needs: publish
+    runs-on: [self-hosted, claunes-x64]
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+
+      - name: Check tag matches VERSION
+        run: |
+          VERSION=$(cat VERSION)
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match VERSION $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - name: Build the Intel zip (unsigned)
+        run: |
+          scripts/build-app-copy.sh --adhoc
+          APP=$(ls -d builds/*/mac/Claunes\ Agents.app)
+          scripts/check-bundle-arch.sh "$APP" x86_64
+          mkdir -p dist
+          ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          ditto -c -k --keepParent "$APP" "dist/$ZIP"
+          (cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256")
+          test -s "dist/$ZIP" && test -s "dist/$ZIP.sha256"
+
+      - name: Add the Intel zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" "dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256" --clobber
 
   windows:
     # Optional: adds the unsigned Windows zip once the Windows PC picks the job up (GitHub drops a run queued 24 hours).
