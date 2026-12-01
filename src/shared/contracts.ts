@@ -669,9 +669,9 @@ export interface AppSettings {
   remoteHost: boolean
 }
 
-/** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications. */
+/** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy but the packaged one in /Applications (Windows: slice 130a, any folder that holds only the app; `reason` says why not). */
 export type UpdateStatus =
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; reason?: 'unpackaged' | 'test' | 'arch' | 'build' | 'location' | 'foreign'; detail?: string }
   | { kind: 'off'; current: string }
   | { kind: 'idle'; current: string; checkedAt: IsoDate | null }
   | { kind: 'checking'; current: string }
