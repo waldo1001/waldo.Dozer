@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, readdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { appSettings } from '../appSettings/instance'
 import { emitEvent } from '../ipc/registry'
@@ -14,8 +14,7 @@ import { recycleInUpdatesCommand } from './helperWindows'
 import { UpdateService, ditto } from './service'
 import { verifyRelease } from './verify'
 import { verifyWindowsRelease } from './verifyWindows'
-import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed } from './version'
-import { windowsUpdateRefusal, type WindowsUpdateRefusal } from './windowsAppFolder'
+import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed, windowsInstallDir } from './version'
 
 let instance: UpdateService | undefined
 
@@ -71,22 +70,7 @@ export function startUpdates(): void {
   if (seams.target === undefined) {
     for (const name of SEAM_VARIABLES) if (env[name] !== undefined) log('warn', 'updates', 'an update test switch is set and ignored', { name })
   }
-  // Slice 130a B3: on Windows the copy's own folder is the target, whatever its name; windowsUpdateRefusal says whether it may update.
-  let refusal: WindowsUpdateRefusal | null = null
-  let windowsTarget: string | undefined
-  if (process.platform === 'win32') {
-    windowsTarget = win32.dirname(exe)
-    let entries: string[] | null
-    try {
-      entries = readdirSync(windowsTarget)
-    } catch {
-      entries = null
-    }
-    refusal = windowsUpdateRefusal({ isPackaged: app.isPackaged, exePath: exe, env, arch: process.arch, entries })
-    if (refusal !== null) log('info', 'updates', 'windows refusal', { reason: refusal.reason, detail: refusal.detail })
-  }
-  const allowed =
-    seams.target !== undefined || (process.platform === 'win32' ? refusal === null : updatesAllowed({ isPackaged: app.isPackaged, exePath: exe, env, platform: process.platform }))
+  const allowed = seams.target !== undefined || updatesAllowed({ isPackaged: app.isPackaged, exePath: exe, env, platform: process.platform })
   const home = paths.home()
   const updatesDir = join(home, 'updates')
   const gh = seams.gh ?? 'gh'
@@ -96,8 +80,7 @@ export function startUpdates(): void {
     allowed,
     arch: process.arch,
     platform: process.platform,
-    target: seams.target ?? windowsTarget ?? APP_TARGET,
-    refusal: refusal ?? undefined,
+    target: seams.target ?? (process.platform === 'win32' ? (windowsInstallDir(env) ?? APP_TARGET) : APP_TARGET),
     seams,
     autoUpdate: () => appSettings().autoUpdate,
     loginPath: () => getLoginShellPath(),
