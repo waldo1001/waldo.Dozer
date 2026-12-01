@@ -39,6 +39,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   `windows` job (slice 118a), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
   open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
 - A release needs only the Mac Mini runner online. There is no Intel asset in a release (decision 1415); the Intel Mac only runs CI x64.
+- Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` (the Intel Mac) or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
 
 ## 4. Verify
 - `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists two assets: `waldo.Claunes.Agents-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Claunes.Agents-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
