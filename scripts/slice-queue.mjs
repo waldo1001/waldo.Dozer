@@ -7,7 +7,7 @@
 //   node scripts/slice-queue.mjs release <id> [--blocked "<why>"] [--force] [--who <who>] [--repo <dir>]
 // claim and release (slice 132a) write one STATUS line on origin/main through a temp worktree; the push is the lock.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -163,8 +163,15 @@ function changeStatus(decide) {
       lastError = pushed.err
     } finally {
       gitIn(repoDir, 'worktree', 'remove', '--force', tmp)
-      // Our own mkdtemp folder: gone already after a clean remove; left behind when `worktree add` failed.
-      if (existsSync(tmp)) rmSync(tmp, { recursive: true, force: true })
+      // Our own mkdtemp folder: gone already after a clean remove; left behind (empty) when `worktree add` failed.
+      // Never a recursive delete: remove it only when empty, else leave it and say so.
+      if (existsSync(tmp)) {
+        try {
+          rmdirSync(tmp)
+        } catch {
+          process.stderr.write(`temp folder left: ${tmp}\n`)
+        }
+      }
       gitIn(repoDir, 'worktree', 'prune')
     }
   }
