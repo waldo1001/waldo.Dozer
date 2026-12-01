@@ -10,12 +10,20 @@ describe('updateLineText on Windows (slice 118 B13)', () => {
     expect(updateLineText({ kind: 'no-gh', current: cur }, TZ, true)).toBe('gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.')
     expect(keepLine({ kind: 'no-gh', current: cur }, null, TZ, true)).toBe('gh is not installed. Install it with winget install GitHub.cli, then run gh auth login.')
   })
-  it('unsupported names the install folder', () => {
-    expect(updateLineText({ kind: 'unsupported' }, TZ, true)).toBe('Updates only for the copy in %LOCALAPPDATA%\\Programs\\Claunes Agents.')
+  it('unsupported gives the reason line (slice 130 B6)', () => {
+    const line = (s: UpdateStatus): string | null => updateLineText(s, TZ, true)
+    expect(line({ kind: 'unsupported', reason: 'build' })).toBe('This copy does not update itself: it is a build from builds\\.')
+    expect(line({ kind: 'unsupported', reason: 'test' })).toBe('This copy does not update itself: it is a test copy.')
+    expect(line({ kind: 'unsupported', reason: 'unpackaged' })).toBe('This copy does not update itself: it is not a packaged app.')
+    expect(line({ kind: 'unsupported', reason: 'location' })).toBe('This copy does not update itself: it lies in a drive root or on a network folder.')
+    expect(line({ kind: 'unsupported', reason: 'foreign', detail: 'notes.txt' })).toBe('This copy does not update itself: its folder holds other files too (notes.txt).')
+    expect(line({ kind: 'unsupported', reason: 'arch', detail: 'arm64' })).toBe('This copy does not update itself: there is no Windows release for arm64.')
+    expect(line({ kind: 'unsupported' })).toBe('This copy does not update itself.')
   })
   it('the Mac lines stay with windows false', () => {
     expect(updateLineText({ kind: 'no-gh', current: cur }, TZ, false)).toBe('gh is not installed. Install it with Homebrew, then run gh auth login.')
     expect(updateLineText({ kind: 'unsupported' }, TZ, false)).toBe('Updates only for the copy in /Applications.')
+    expect(updateLineText({ kind: 'unsupported', reason: 'test' }, TZ, false)).toBe('Updates only for the copy in /Applications.')
   })
   it('every other kind is the same in both', () => {
     const others: UpdateStatus[] = [
