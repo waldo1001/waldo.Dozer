@@ -17,6 +17,7 @@ import { assertFolder } from '../spaces/service'
 import { paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
 import { listFolders } from '../remote/listFolders'
+import { openSessions } from '../remote/openList'
 import { pickByValue } from '../remote/pickByValue'
 import { registerGroup } from './registry'
 
@@ -33,6 +34,8 @@ function assertDirectory(path: string): void {
 export function registerSessions(): void {
   registerGroup('sessions', {
     list: async () => sessionManager().list(),
+    // Slice 127a (decisions 1491, 1498): a host's open Claunes sessions for the Remote section of another Mac.
+    listOpen: async () => openSessions(sessionManager().list()),
     start: async (request) => {
       const parsed = parseNewSessionRequest(request, isGrantedPath)
       assertDirectory(parsed.projectPath)

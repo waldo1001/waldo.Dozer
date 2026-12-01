@@ -3,13 +3,17 @@
 export const REMOTE_PROTOCOL = 1
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024
 export const MAX_REMOTE_CLIENTS = 4
+/** Slice 127a (decision 1497): a watch connection (hello `role: 'watch'`) has its own limit and takes none of the `MAX_REMOTE_CLIENTS` places. */
+export const MAX_WATCH_CLIENTS = 8
+/** Slice 127a (decision 1498): the most rows `sessions:listOpen` returns; the rest is counted in `more`. */
+export const MAX_OPEN_ROWS = 20
 /** Slice 126a (decisions 1483, 1485): an answer over 1 MiB crosses in `result-part` frames of at most this many characters, up to `MAX_ANSWER_BYTES`. */
 export const RESULT_PART_BYTES = 1024 * 1024
 export const MAX_ANSWER_BYTES = 512 * 1024 * 1024
 
 export type RefusedReason = 'versions differ' | 'too many clients' | 'test copy'
 export type RemoteFrame =
-  | { t: 'hello'; protocol: number; appVersion: string; name: string; testCopy: boolean }
+  | { t: 'hello'; protocol: number; appVersion: string; name: string; testCopy: boolean; role?: 'watch' }
   | { t: 'refused'; reason: RefusedReason; appVersion: string }
   | { t: 'invoke'; id: number; channel: string; args: unknown[] }
   | { t: 'result'; id: number; ok: true; value: unknown }
@@ -50,4 +54,13 @@ export interface RemoteStatus {
   error: string | null
   detail: string | null
   localWaiting: number
+}
+
+/** Slice 127a (decisions 1495, 1496): one host's open sessions, as the Remote section shows them. `hostId` null is This Mac (while the window is attached). */
+export interface RemoteOpenGroup {
+  hostId: string | null
+  name: string
+  state: 'connecting' | 'open' | 'unreachable'
+  sessions: import('./contracts').SessionSummary[]
+  more: number
 }

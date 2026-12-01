@@ -131,7 +131,7 @@ export function stopRemoteHost(): Promise<void> {
   return chain
 }
 
-/** For `settings`-free callers: how many clients are attached to this Mac as a host (122f's notification rule). */
+/** For `settings`-free callers: how many clients are connected to this Mac as a host, attached and watch (122f's notification rule, widened by 127a, decision 1494). */
 export function hostClientCount(): number {
-  return host?.clients() ?? 0
+  return host?.connected() ?? 0
 }

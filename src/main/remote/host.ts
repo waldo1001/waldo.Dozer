@@ -1,7 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { dirname } from 'node:path'
-import { MAX_ANSWER_BYTES, MAX_REMOTE_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
+import { MAX_ANSWER_BYTES, MAX_REMOTE_CLIENTS, MAX_WATCH_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
 import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame } from './frames'
 
@@ -24,7 +24,10 @@ export interface RemoteHost {
   start(): Promise<void>
   send(event: string, payload: unknown): void
   stop(): Promise<void>
+  /** The attached (full) clients; a watch client is not counted. */
   clients(): number
+  /** Slice 127a (decision 1494): attached and watch clients together, what the host's own silence is judged on. */
+  connected(): number
 }
 
 /** A unix socket path holds at most 103 bytes on macOS. */
@@ -33,10 +36,16 @@ const MAX_SOCKET_PATH_BYTES = 103
 const MAX_UNSENT_BYTES = 64 * 1024 * 1024
 /** B2.7: a client that sent nothing for this long is closed. */
 const SILENCE_MS = 45_000
+/** Slice 127a: the one method a watch connection may invoke. */
+const WATCH_CHANNEL = 'sessions:listOpen'
+
+const isClaunesSummary = (value: unknown): boolean => typeof value === 'object' && value !== null && (value as { origin?: unknown }).origin === 'claunes'
 
 interface Client {
   socket: net.Socket
   attached: boolean
+  /** Slice 127a (decision 1497): hello said `role: 'watch'`: only `sessions:listOpen` and `session:summary` of Claunes sessions. */
+  watch: boolean
   lastSeen: number
   closed: boolean
 }
@@ -70,12 +79,13 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   let timer: NodeJS.Timeout | null = null
   let stopping = false
 
-  const attachedCount = (): number => [...all].filter((c) => c.attached && !c.closed).length
+  const attachedCount = (): number => [...all].filter((c) => c.attached && !c.watch && !c.closed).length
+  const watchCount = (): number => [...all].filter((c) => c.attached && c.watch && !c.closed).length
 
   function drop(client: Client): void {
     if (client.closed) return
     client.closed = true
-    const wasAttached = client.attached
+    const wasAttached = client.attached && !client.watch
     client.attached = false
     all.delete(client)
     client.socket.destroy()
@@ -118,7 +128,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
 
   function goodbye(client: Client, reason: 'host quit' | 'slow client'): void {
     if (client.closed) return
-    const wasAttached = client.attached
+    const wasAttached = client.attached && !client.watch
     client.attached = false
     client.socket.end(encodeFrame({ t: 'bye', reason }))
     const kill = setTimeout(() => drop(client), reason === 'slow client' ? 2000 : 500)
@@ -135,10 +145,12 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   function onHello(client: Client, frame: Extract<RemoteFrame, { t: 'hello' }>): void {
     if (frame.testCopy !== deps.testCopy) return refuse(client, 'test copy')
     if (frame.protocol !== REMOTE_PROTOCOL || frame.appVersion !== deps.appVersion) return refuse(client, 'versions differ')
-    if (attachedCount() >= MAX_REMOTE_CLIENTS) return refuse(client, 'too many clients')
+    const watch = frame.role === 'watch'
+    if (watch ? watchCount() >= MAX_WATCH_CLIENTS : attachedCount() >= MAX_REMOTE_CLIENTS) return refuse(client, 'too many clients')
     client.attached = true
+    client.watch = watch
     write(client, encodeFrame({ t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy }))
-    deps.onClients(attachedCount())
+    if (!watch) deps.onClients(attachedCount())
   }
 
   async function onInvoke(client: Client, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
@@ -149,6 +161,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       if (bytes > (deps.maxAnswerBytes ?? MAX_ANSWER_BYTES)) return void write(client, encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' }))
       void writeParts(client, frame.id, line.slice(0, -1))
     }
+    if (client.watch && frame.channel !== WATCH_CHANNEL) return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available to a watch connection.' })
     let cls: RemoteClass
     try {
       cls = deps.classOf(frame.channel)
@@ -157,7 +170,9 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     }
     if (cls !== 'forwarded') return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another Mac.' })
     try {
-      const value = await deps.dispatch(frame.channel, frame.args)
+      let value = await deps.dispatch(frame.channel, frame.args)
+      // Slice 127a (decision 1490): the attach list is the Claunes sessions only; imported ones (94,891 on the real mini) never cross.
+      if (frame.channel === 'sessions:list' && Array.isArray(value)) value = value.filter(isClaunesSummary)
       try {
         answer({ t: 'result', id: frame.id, ok: true, value })
       } catch (error) {
@@ -186,7 +201,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   }
 
   function accept(socket: net.Socket): void {
-    const client: Client = { socket, attached: false, lastSeen: deps.now(), closed: false }
+    const client: Client = { socket, attached: false, watch: false, lastSeen: deps.now(), closed: false }
     // A client that never said hello and is being refused is already ending; it is counted by nobody.
     all.add(client)
     const decoder = createFrameDecoder(
@@ -260,7 +275,9 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       } catch {
         return // a payload JSON cannot hold is dropped, never thrown into the emitter
       }
-      for (const client of targets) write(client, line)
+      // A watch client sees only the summaries of Claunes sessions (decision 1497); everything else is dropped for it.
+      const watchSees = event === 'session:summary' && isClaunesSummary(payload)
+      for (const client of targets) if (!client.watch || watchSees) write(client, line)
     },
 
     async stop() {
@@ -282,6 +299,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       rmSync(deps.socketPath, { force: true })
     },
 
-    clients: attachedCount
+    clients: attachedCount,
+    connected: () => attachedCount() + watchCount()
   }
 }

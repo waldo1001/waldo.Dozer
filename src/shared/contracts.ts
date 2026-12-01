@@ -774,6 +774,8 @@ export interface ClaunesApi {
   }
   sessions: {
     list(): Promise<SessionSummary[]>
+    /** Slice 127a (decisions 1491, 1498): the open Claunes sessions (not done), needs-me first, then working, then the rest by newest activity; at most `MAX_OPEN_ROWS`, `more` counts the cut ones. */
+    listOpen(): Promise<{ sessions: SessionSummary[]; more: number }>
     start(request: NewSessionRequest): Promise<SessionSummary>
     /** Slice 45: starts a plain chat on an account (no profile, no folder, no file tools). */
     startChat(request: NewChatRequest): Promise<SessionSummary>
