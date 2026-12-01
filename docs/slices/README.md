@@ -138,6 +138,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [130 Windows updates from any folder](130-windows-updates-any-folder.md) | 118 (done); released (decisions 1519-1527) | 130a, then 130b: `src/main/updates/windowsAppFolder.ts`, `tests/updatesWindows{Folder,Elevate.real}.test.ts`; edits `version.ts`, `instance.ts`, `service.ts`, `helperWindows.ts`, `updateText.ts`; see the spec's frontmatter |
 | queued | [131 Fold the Remote section](131-fold-remote-section.md) | 128b (done); released (decisions 1528-1531) | `tests/remoteSectionFold.test.ts`; edits `sidebarSections.ts`, `RemoteSection.tsx`, `remoteSectionModel.ts`, `remote.css`, `tests/sidebarSections.test.ts`; renderer only |
 | queued | [132 Claim first, review before the PR](132-claim-first-review-before-pr.md) | nothing; released (decisions 1532-1544) | 132a, then 132b: `scripts/slice-queue.mjs`, `scripts/lib/sliceQueue.{mjs,d.mts}`, the dev-loop and claunes-slice skills, `claunes-coder.md`; see the spec's frontmatter |
+| queued | [133 Folders in the Remote section](133-remote-folders.md) | 131 (done); released (decisions 1545-1550) | `src/renderer/src/remote/remoteFolders.ts`, `tests/remoteFolders.test.ts`; edits `RemoteSection.tsx`, `remote.css`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
