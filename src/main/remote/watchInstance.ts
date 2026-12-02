@@ -8,6 +8,8 @@ import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { onRemoteStatus, remoteHosts, remoteStatus, spawnSsh, thisMacName } from './clientInstance'
 import { remoteSupported } from './hostInstance'
 import { createInline, inlineInstance, parseInlineTarget, setInlineInstance } from './inline'
+import { createStartDialog, setStartDialogInstance, startDialogInstance } from './startDialog'
+import { spaceLinksRepo } from '../db/repositories'
 import { createRemoteWatch, type RemoteWatch } from './watch'
 
 /** The local manager's changes reach the groups (This Mac, while attached) at most this often. */
@@ -68,6 +70,24 @@ export function setRemoteInline(target: unknown): void {
   inline.set(parseInlineTarget(target))
 }
 
+function dialog(): NonNullable<ReturnType<typeof startDialogInstance>> {
+  const d = startDialogInstance()
+  if (!d) throw new Error('Remote hosts need a Mac.')
+  return d
+}
+
+/** Slice 135: the start dialog's methods (the `remote` IPC group validates the host id). */
+export function remoteDialogOpen(hostId: string): Promise<void> {
+  const d = dialog()
+  if (!remoteHosts().some((h) => h.id === hostId)) return Promise.reject(new Error('Unknown host.')) // else the wait would never end
+  return d.open(hostId)
+}
+export function remoteDialogEnd(): void {
+  startDialogInstance()?.end()
+}
+export const remoteDialogCall = (hostId: string, channel: string, args: unknown[]): Promise<unknown> => dialog().call(hostId, channel, args)
+export const remoteStartOnHost = (hostId: string, input: { spacePath: string; profileId: string; projectPath: string }): Promise<SessionSummary> => dialog().start(hostId, input)
+
 export function retryRemoteWatch(hostId: string): void {
   watch?.retry(hostId)
 }
@@ -93,7 +113,10 @@ export function startRemoteWatch(): void {
     onSummary: (host, previous, next) => {
       for (const listener of [...summaryListeners]) listener(host, previous, next)
     },
-    onFull: (host, state, error) => inlineInstance()?.onFull(host, state, error),
+    onFull: (host, state, error) => {
+      inlineInstance()?.onFull(host, state, error)
+      startDialogInstance()?.onFull(host, state, error) // slice 135: the start dialog's hold
+    },
     onFullEvent: (host, event, payload) => inlineInstance()?.onFullEvent(host, event, payload)
   })
   // Slice 128a (decisions 1502-1510): the session open inline, its routing and its status.
@@ -107,6 +130,17 @@ export function startRemoteWatch(): void {
         const status = remoteStatus()
         return status.showsHost ? status.hostId : null
       }
+    })
+  )
+  // Slice 135 (P5): the start dialog beside the inline registry; both take the one full connection.
+  const inline = inlineInstance()!
+  setStartDialogInstance(
+    createStartDialog({
+      watch,
+      inline,
+      hostName: (hostId) => remoteHosts().find((h) => h.id === hostId)?.name ?? 'the host',
+      links: spaceLinksRepo,
+      now: () => new Date().toISOString()
     })
   )
   onRemoteStatus(() => syncRemoteWatch())

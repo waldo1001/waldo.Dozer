@@ -1,9 +1,16 @@
 import { addRemoteHost, attachRemoteHost, detachRemoteHost, remoteHosts, remoteStatus, removeRemoteHost } from '../remote/clientInstance'
 import { remoteServing } from '../remote/hostInstance'
-import { remoteOpen, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
+import type { Account, Profile, RemoteFolderList, Space } from '../../shared/contracts'
+import { spaceLinksRepo } from '../db/repositories'
+import { remoteDialogCall, remoteDialogEnd, remoteDialogOpen, remoteOpen, remoteStartOnHost, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
 import { registerGroup } from './registry'
 
 /** Slice 122: the `remote` group. 122c has `serving`; 122d adds the client's methods. Every one is class `local` (`remote:*`). */
+function hostIdOf(value: unknown): string {
+  if (typeof value !== 'string' || value === '') throw new Error('Unknown host.')
+  return value
+}
+
 export function registerRemote(): void {
   registerGroup('remote', {
     serving: async () => remoteServing(),
@@ -33,6 +40,25 @@ export function registerRemote(): void {
       retryRemoteWatch(hostId)
     },
     // Slice 128a (decisions 1502, 1508): the session open inline; its calls and events follow it to its Mac.
-    setInline: async (target) => setRemoteInline(target)
+    setInline: async (target) => setRemoteInline(target),
+    // Slice 135 (decisions 1571, 1575): the start dialog on another Mac. Every call goes over the dialog's full connection.
+    dialogOpen: async (hostId) => remoteDialogOpen(hostIdOf(hostId)),
+    dialogEnd: async () => remoteDialogEnd(),
+    hostSpaces: async (hostId) => remoteDialogCall(hostIdOf(hostId), 'sessions:spaces', []) as Promise<Space[]>,
+    hostProfiles: async (hostId) => {
+      const id = hostIdOf(hostId)
+      const [profiles, accounts] = await Promise.all([remoteDialogCall(id, 'profiles:list', []), remoteDialogCall(id, 'accounts:list', [])])
+      return { profiles: profiles as Profile[], accounts: accounts as Account[] }
+    },
+    hostFolders: async (hostId, path) => {
+      if (path !== null && typeof path !== 'string') throw new Error('Unknown folder.')
+      return remoteDialogCall(hostIdOf(hostId), 'sessions:listFolders', [path]) as Promise<RemoteFolderList>
+    },
+    startOnHost: async (hostId, input) => {
+      const i = input as { spacePath?: unknown; profileId?: unknown; projectPath?: unknown } | null
+      if (typeof i !== 'object' || i === null || typeof i.spacePath !== 'string' || typeof i.profileId !== 'string' || typeof i.projectPath !== 'string') throw new Error('Unknown folder.')
+      return remoteStartOnHost(hostIdOf(hostId), { spacePath: i.spacePath, profileId: i.profileId, projectPath: i.projectPath })
+    },
+    spaceLinks: async () => spaceLinksRepo.list()
   })
 }

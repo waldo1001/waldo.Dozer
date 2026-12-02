@@ -56,6 +56,8 @@ export interface Inline extends InlineRouter {
   onFullEvent(host: RemoteHostEntry, event: string, payload: unknown): void
   /** Slice 128b (rule 12): a summary of this Mac's own session; when it is the inline This Mac session it reaches the windows as `remote:inline-summary`. */
   onLocalSummary(summary: { id: string }): void
+  /** Slice 135 (P9): the start dialog took the full connection to another Mac: the inline view shows Reconnecting. */
+  suspend(): void
   /** Settings or the shown side changed: a target whose host is gone, is now the shown side, or is This Mac while the window shows none, ends. */
   prune(hostIds: readonly string[], shown: ShownSide): void
 }
@@ -149,6 +151,11 @@ export function createInline(deps: InlineDeps): Inline {
     onLocalSummary(summary) {
       if (current === null || current.hostId !== null || summary.id !== current.sessionId) return
       deps.send(INLINE_SUMMARY, summary)
+    },
+
+    suspend() {
+      if (current === null || current.hostId === null) return
+      emit('reconnecting', current.hostId, null)
     },
 
     prune(hostIds, shown) {
