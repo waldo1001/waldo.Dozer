@@ -91,6 +91,14 @@ describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () =>
     expect(r.status).toBe(0)
   })
 
+  it('B1: runs node scripts/ensure-electron.mjs after npm run build and before the first build_once call (slice 137)', () => {
+    const text = readFileSync(SCRIPT, 'utf8')
+    const ensure = text.indexOf('node scripts/ensure-electron.mjs')
+    expect(ensure).toBeGreaterThan(-1)
+    expect(ensure).toBeGreaterThan(text.indexOf('npm run build'))
+    expect(ensure).toBeLessThan(text.indexOf('until build_once'))
+  })
+
   it('contains no rm, signs with the Dynex identity and ignores builds/', () => {
     const text = readFileSync(SCRIPT, 'utf8')
     expect(text).not.toMatch(/(^|[\s;&|(])rm\s/m)
