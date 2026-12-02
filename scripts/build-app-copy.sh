@@ -89,6 +89,8 @@ fi
 
 cd "$ROOT"
 npm run build
+# Electron 45 downloads its binary on the first require; electron-builder needs node_modules/electron/dist (slice 137).
+node scripts/ensure-electron.mjs
 
 build_once() {
   if [ "$ADHOC" = "1" ]; then
