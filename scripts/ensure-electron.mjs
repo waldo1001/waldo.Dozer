@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Slice 137 (P1): makes sure node_modules/electron/dist exists before packaging. Electron 45 has no install script: the binary is
 // downloaded on the first require('electron'), so the `intel` release job (no tests before packaging) must trigger it itself.
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 /** Slice 137 (P1): makes sure node_modules/electron/dist exists before packaging; Electron 45 downloads it on the first require. */
 export function ensureElectron({ load, exists, distDir }) {
@@ -19,7 +19,8 @@ export function ensureElectron({ load, exists, distDir }) {
   return { ok: true, path }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath on argv[1]: a symlinked start path (/var -> /private/var) must not skip this part silently.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const result = ensureElectron({
     load: () => createRequire(join(root, 'package.json'))('electron'),

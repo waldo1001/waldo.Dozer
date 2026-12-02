@@ -491,7 +491,7 @@ Build a copy beside a running app (self-hosting, never touches `dist/` or `dist-
 
 ```sh
 scripts/build-app-copy.sh            # Developer ID signed, into builds/<YYYYMMDD-HHMMSS>/mac-arm64/ (mac/ on an Intel Mac)
-scripts/build-app-copy.sh --adhoc    # ad-hoc signed, no keychain needed
+scripts/build-app-copy.sh --adhoc    # ad-hoc signed, no keychain needed (both first make sure node_modules/electron/dist exists, downloading Electron when missing)
 ```
 
 It prints the `open` command for the new copy, refuses to build into a folder a copy runs from, retries the
