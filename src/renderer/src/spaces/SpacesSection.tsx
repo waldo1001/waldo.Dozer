@@ -9,7 +9,10 @@ import { openRemoteRow } from '../remote/inlineModel'
 import { offTitle } from '../remote/remoteModel'
 import { selectedRemoteOf } from '../remote/remoteSectionModel'
 import { mergeRemote, sortWithRemote, type RemoteRow } from '../remote/spaceMatch'
+import { StartOnHostDialog } from '../remote/StartOnHostDialog'
+import { menuItemState } from '../remote/startOnHostModel'
 import { useRemote } from '../remote/useRemote'
+import { useSpaceLinks } from '../remote/useSpaceLinks'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
@@ -44,9 +47,11 @@ interface SpaceBlockProps {
   remote: readonly RemoteRow[]
   onToggleExpanded(): void
   onOpenMenu(open: boolean): void
+  /** Slice 135b: `New session on <Mac>…` of this space's menu. */
+  onStartOn(host: { hostId: string; name: string }): void
 }
 
-function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
+function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu, onStartOn }: SpaceBlockProps): React.JSX.Element {
   const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
@@ -55,8 +60,9 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
   }, [menuOpen])
   const preselect = preselectProfileOf(space)
   // Slice 122e (P22): Reveal in Finder and Open in VS Code act on this Mac's disk, and the folder is the host's.
-  const remoteStatus = useRemote().status
+  const { status: remoteStatus, hosts } = useRemote()
   const offText = offTitle(remoteStatus)
+  const { remoteGroups } = useOverview()
   const { select, state } = useShell()
   const rowMenu = useSessionRowMenu()
   const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
@@ -106,6 +112,25 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
             <CopyPathItem path={space.path} onDone={() => onOpenMenu(false)} />
             <FolderActionItem label="Reveal in Finder" run={() => api.files.revealSpace(space.path)} onDone={() => onOpenMenu(false)} disabledTitle={offText} />
             <FolderActionItem label="Open in VS Code" run={() => api.files.openSpaceInVsCode(space.path)} onDone={() => onOpenMenu(false)} disabledTitle={offText} />
+            {/* Slice 135b (P1, P8, P10): one item per configured Mac, only while the window shows This Mac. */}
+            {remoteStatus.showsHost === false &&
+              hosts.map((host) => {
+                const item = menuItemState(remoteGroups?.find((g) => g.hostId === host.id), host.name)
+                return (
+                  <button
+                    key={host.id}
+                    role="menuitem"
+                    disabled={!item.enabled}
+                    title={item.title ?? undefined}
+                    onClick={() => {
+                      onOpenMenu(false)
+                      onStartOn({ hostId: host.id, name: host.name })
+                    }}
+                  >
+                    {`New session on ${host.name}…`}
+                  </button>
+                )
+              })}
             <button role="menuitem" aria-haspopup="menu" aria-expanded={submenuOpen} onClick={() => setSubmenuOpen((open) => !open)}>
               Default profile{' '}
               <span className="sp-caret" aria-hidden>
@@ -178,6 +203,8 @@ export function SpacesSection(): React.JSX.Element {
   const [showHidden, setShowHidden] = useState(false)
   const [auto, setAuto] = useState<AutoExpandState>({ expanded: new Set(), lastAuto: null })
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // Slice 135b: the start dialog lives here, not in the block, so a refresh of the space list cannot unmount it.
+  const [startOn, setStartOn] = useState<{ space: Space; hostId: string; name: string } | null>(null)
   // Slice 90: what Remove and Trash may do per hidden space, the one row that is in a confirm, and the note after a Trash that left files behind.
   const [deleteStates, setDeleteStates] = useState<Record<string, SpaceDeleteState> | null>(null)
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
@@ -192,7 +219,8 @@ export function SpacesSection(): React.JSX.Element {
   const { favorites, others: unsorted } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
   // Slice 134b (P4, P6, P2): the open chats of another Mac stand in the matching space (only while the window shows This Mac); such a space counts as open and sorts first.
   const remoteStatus = useRemote().status
-  const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost), [spaces, remoteGroups, remoteStatus.showsHost])
+  const { links } = useSpaceLinks()
+  const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost, links), [spaces, remoteGroups, remoteStatus.showsHost, links])
   const alsoOpen = useMemo(() => new Set(bySpace.keys()), [bySpace])
   const others = useMemo(() => sortWithRemote(unsorted, bySpace), [unsorted, bySpace])
   const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath, alsoOpen }), [others, query, showAll, keepPath, alsoOpen])
@@ -258,6 +286,7 @@ export function SpacesSection(): React.JSX.Element {
       remote={bySpace.get(space.path) ?? NO_REMOTE}
       onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
       onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
+      onStartOn={(host) => setStartOn({ space, ...host })}
     />
   )
 
@@ -319,6 +348,7 @@ export function SpacesSection(): React.JSX.Element {
           )}
         </div>
       )}
+      {startOn !== null && <StartOnHostDialog space={startOn.space} hostId={startOn.hostId} hostName={startOn.name} onClose={() => setStartOn(null)} />}
     </nav>
   )
 }

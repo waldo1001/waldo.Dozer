@@ -1,4 +1,4 @@
-import type { SessionSummary, Space } from '../../../shared/contracts'
+import type { SessionSummary, Space, SpaceLink } from '../../../shared/contracts'
 import { folderName } from '../../../shared/folderName'
 import type { RemoteOpenGroup } from '../../../shared/remote'
 import { folderKey } from './remoteFolders'
@@ -41,8 +41,8 @@ export function matchSpace(spaces: readonly Space[], remoteFolder: string, origi
   return byName(candidates.filter((s) => s.originKey === null || s.originKey === undefined))
 }
 
-/** P4, P14: while attached nothing merges. A group that gave up all its open chats and has no cut rows is dropped; one that gave up nothing is untouched. */
-export function mergeRemote(spaces: readonly Space[], groups: readonly RemoteOpenGroup[], attached: boolean): RemoteMerge {
+/** P4, P14 (135 P11: `links` first): while attached nothing merges. A group that gave up all its open chats and has no cut rows is dropped; one that gave up nothing is untouched. */
+export function mergeRemote(spaces: readonly Space[], groups: readonly RemoteOpenGroup[], attached: boolean, links: readonly SpaceLink[] = []): RemoteMerge {
   const bySpace = new Map<string, RemoteRow[]>()
   if (attached) return { bySpace, leftovers: [...groups] }
   const leftovers: RemoteOpenGroup[] = []
@@ -53,7 +53,10 @@ export function mergeRemote(spaces: readonly Space[], groups: readonly RemoteOpe
     }
     const kept: SessionSummary[] = []
     for (const session of g.sessions) {
-      const path = matchSpace(spaces, folderKey(session.projectPath), session.originKey ?? null)
+      const key = folderKey(session.projectPath)
+      // Slice 135 (P11): a folder remembered for a visible space and this Mac counts first.
+      const linked = links.find((l) => l.hostId === g.hostId && folderKey(l.remotePath) === key && spaces.some((s) => s.path === l.spacePath && s.hidden !== true))
+      const path = linked !== undefined ? linked.spacePath : matchSpace(spaces, key, session.originKey ?? null)
       if (path === null) {
         kept.push(session)
         continue
