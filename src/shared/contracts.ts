@@ -394,6 +394,8 @@ export interface ModelList {
 
 /** Slice 122e (B5.1): one folder the folder picker of a host lists. */
 export interface RemoteFolder { path: string; name: string; isRepo: boolean }
+/** Slice 135 (P2, P4): the folder on another Mac remembered for a local space. */
+export interface SpaceLink { spacePath: string; hostId: string; remotePath: string; updatedAt: IsoDate }
 export interface RemoteFolderList { path: string; parent: string | null; folders: RemoteFolder[]; more: boolean }
 /** Slice 122e (B5.2): files picked on this Mac for a host: the bytes go with the call, never a path. `tooLarge` holds the names over 5 MiB. */
 export interface PickedValueFiles { files: Array<{ name: string; size: number; dataUrl: string }>; tooLarge: string[] }
@@ -1005,6 +1007,16 @@ export interface ClaunesApi {
     retryWatch(hostId: string): Promise<void>
     /** Slice 128a (decisions 1502, 1508): the session open inline now (null: none); its calls and events follow it to its Mac (hostId null: this Mac while the window shows a host). */
     setInline(target: { hostId: string | null; sessionId: SessionId } | null): Promise<void>
+    /** Slice 135 (P5): holds a full connection to this host for the start dialog; resolves when it is live, rejects with the reason. */
+    dialogOpen(hostId: string): Promise<void>
+    /** Slice 135: ends the dialog's hold; the full connection goes back to the inline session's Mac (or none). */
+    dialogEnd(): Promise<void>
+    hostSpaces(hostId: string): Promise<Space[]>
+    hostProfiles(hostId: string): Promise<{ profiles: Profile[]; accounts: Account[] }>
+    hostFolders(hostId: string, path: string | null): Promise<RemoteFolderList>
+    /** Slice 135: `sessions:start` on that Mac; on success the folder is remembered for `spacePath`. */
+    startOnHost(hostId: string, input: { spacePath: string; profileId: ProfileId; projectPath: string }): Promise<SessionSummary>
+    spaceLinks(): Promise<SpaceLink[]>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }

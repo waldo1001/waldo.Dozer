@@ -6,6 +6,7 @@ import type {
   SessionOrigin,
   SessionStatus,
   SessionSummary,
+  SpaceLink,
   TitleSource,
   UsageLimit,
   WaitingKind
@@ -342,6 +343,28 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
   }
 }
 
+/** Slice 135 (P4): the folder on another Mac remembered for a local space. Upsert only; no row is deleted. */
+export function makeSpaceLinksRepo(cdb: ClaunesDb) {
+  const { db } = cdb
+  return {
+    list(): SpaceLink[] {
+      const rows = db.prepare('SELECT space_path, host_id, remote_path, updated_at FROM space_remote_folders ORDER BY space_path, host_id').all() as {
+        space_path: string
+        host_id: string
+        remote_path: string
+        updated_at: string
+      }[]
+      return rows.map((r) => ({ spacePath: r.space_path, hostId: r.host_id, remotePath: r.remote_path, updatedAt: r.updated_at }))
+    },
+    set(spacePath: string, hostId: string, remotePath: string, at: IsoDate = new Date().toISOString()): void {
+      db.prepare(
+        `INSERT INTO space_remote_folders (space_path, host_id, remote_path, updated_at) VALUES (@spacePath, @hostId, @remotePath, @at)
+         ON CONFLICT(space_path, host_id) DO UPDATE SET remote_path = excluded.remote_path, updated_at = excluded.updated_at`
+      ).run({ spacePath, hostId, remotePath, at })
+    }
+  }
+}
+
 // ---- archive files ----------------------------------------------------------------------------------------------
 
 export interface ArchiveFileRow {
@@ -450,6 +473,11 @@ export const projectsRepo: ReturnType<typeof makeProjectsRepo> = {
   setRemoved: (...a) => makeProjectsRepo(getDb()).setRemoved(...a),
   setRemovedInside: (...a) => makeProjectsRepo(getDb()).setRemovedInside(...a),
   setFavorite: (...a) => makeProjectsRepo(getDb()).setFavorite(...a)
+}
+
+export const spaceLinksRepo: ReturnType<typeof makeSpaceLinksRepo> = {
+  list: (...a) => makeSpaceLinksRepo(getDb()).list(...a),
+  set: (...a) => makeSpaceLinksRepo(getDb()).set(...a)
 }
 
 export const archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo> = {
