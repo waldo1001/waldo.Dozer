@@ -18,13 +18,50 @@ describe('slice 135b: wiring', () => {
     const open = src.indexOf('openRemoteRow(')
     expect(set).toBeGreaterThan(-1)
     expect(open).toBeGreaterThan(set)
-    expect(src.indexOf('dialogEnd(', open)).toBeGreaterThan(open)
-    expect(src.match(/dialogEnd\(/g)!.length).toBeGreaterThanOrEqual(2)
+    expect(src.indexOf('endDialog()', open)).toBeGreaterThan(open)
+    expect(src.slice(src.indexOf('function close()'))).toMatch(/function close\(\)[\s\S]*?endDialog\(\)/)
   })
 
   it('V3: the folder picker takes an optional list function that defaults to sessions.listFolders', () => {
     const src = read('remote/RemoteFolderPicker.tsx')
     expect(src).toContain('list?:')
     expect(src).toContain('list ?? api.sessions.listFolders')
+  })
+
+  const dialog = (): string => read('remote/StartOnHostDialog.tsx')
+  const bodyOf = (src: string, head: string): string => {
+    const i = src.indexOf(head)
+    expect(i).toBeGreaterThan(-1)
+    return src.slice(i, src.indexOf('\n  }\n', i))
+  }
+
+  it('V4 (FIX 1): every close path is ignored while Start runs', () => {
+    const src = dialog()
+    expect(bodyOf(src, 'function close()')).toMatch(/busyRef\.current[\s\S]*return/)
+    expect(src).toMatch(/disabled=\{busy\}/)
+  })
+
+  it('V5 (FIX 1): dialogEnd is called from one place, guarded by a single endedRef', () => {
+    const src = dialog()
+    expect(src.match(/api\.remote\.dialogEnd\(/g)!.length).toBe(1)
+    expect(bodyOf(src, 'function endDialog()')).toContain('endedRef.current')
+  })
+
+  it('V6 (FIX 3): the effect cleanup gives the full connection back', () => {
+    expect(dialog()).toMatch(/return \(\) => \{[^}]*endDialog\(\)/)
+  })
+
+  it('V7 (FIX 4): once startOnHost returned a summary it is never called again', () => {
+    const src = dialog()
+    const guard = src.indexOf('startedRef.current')
+    expect(guard).toBeGreaterThan(-1)
+    expect(guard).toBeLessThan(src.indexOf('api.remote.startOnHost('))
+    expect(src).toMatch(/startedRef\.current = /)
+  })
+
+  it('V8 (FIX 2): Escape closes from anywhere (a window listener), not only with focus in the form', () => {
+    const src = dialog()
+    expect(src).toContain("addEventListener('keydown'")
+    expect(src).toContain("'Escape'")
   })
 })
