@@ -24,6 +24,8 @@ export function remoteOpenCount(groups: readonly RemoteOpenGroup[]): number {
 export function groupBody(group: RemoteOpenGroup): { kind: 'rows' | 'line'; line: string | null; retry: boolean } {
   if (group.state === 'connecting') return { kind: 'line', line: `Connecting to ${group.name}…`, retry: false }
   if (group.state === 'unreachable') return { kind: 'line', line: `${group.name} is not reachable.`, retry: true }
+  // Slice 134b (P15): everything open merged into spaces and only cut rows are left: the more line alone.
+  if (group.sessions.length === 0 && group.more > 0) return { kind: 'rows', line: null, retry: false }
   if (group.sessions.length === 0) return { kind: 'line', line: `Nothing open on ${group.name}.`, retry: false }
   return { kind: 'rows', line: null, retry: false }
 }
@@ -36,4 +38,9 @@ export function moreLine(group: RemoteOpenGroup): string | null {
 /** The side the window shows now: the attached host's id, or null for This Mac (also while connecting or failed). */
 export function shownHostId(status: RemoteStatus): string | null {
   return status.showsHost ? status.hostId : null
+}
+
+/** Slice 134b: the remote row the route has open inline, for the highlight in the Remote section and in the spaces. */
+export function selectedRemoteOf(route: { kind: string; [key: string]: unknown }): { hostId: string | null; sessionId: string } | null {
+  return route.kind === 'remote-session' ? { hostId: (route['hostId'] as string | null | undefined) ?? null, sessionId: String(route['sessionId']) } : null
 }

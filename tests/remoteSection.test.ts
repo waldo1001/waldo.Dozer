@@ -24,6 +24,10 @@ describe('Remote section wording (127c, decision 1496)', () => {
     expect(groupBody(group({ sessions: [] }))).toEqual({ kind: 'line', line: 'Nothing open on Mini.', retry: false })
   })
 
+  it('R1 (134b): an open group with no rows but cut rows shows only the more line', () => {
+    expect(groupBody(group({ sessions: [], more: 3 }))).toEqual({ kind: 'rows', line: null, retry: false })
+  })
+
   it('connecting says Connecting to <name>…', () => {
     expect(groupBody(group({ state: 'connecting', sessions: [] }))).toEqual({ kind: 'line', line: 'Connecting to Mini…', retry: false })
   })

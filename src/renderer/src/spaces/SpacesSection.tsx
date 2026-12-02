@@ -5,7 +5,10 @@ import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
+import { openRemoteRow } from '../remote/inlineModel'
 import { offTitle } from '../remote/remoteModel'
+import { selectedRemoteOf } from '../remote/remoteSectionModel'
+import { mergeRemote, sortWithRemote, type RemoteRow } from '../remote/spaceMatch'
 import { useRemote } from '../remote/useRemote'
 import { useShell } from '../shell/ShellProvider'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
@@ -23,6 +26,8 @@ import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
+const NO_REMOTE: readonly RemoteRow[] = []
+
 function shortDate(iso: string): string {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -35,11 +40,13 @@ interface SpaceBlockProps {
   hint: string | null
   menuOpen: boolean
   startable: Profile[]
+  /** Slice 134b: open chats of another Mac that belong in this space. */
+  remote: readonly RemoteRow[]
   onToggleExpanded(): void
   onOpenMenu(open: boolean): void
 }
 
-function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
+function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu }: SpaceBlockProps): React.JSX.Element {
   const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
@@ -48,7 +55,8 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
   }, [menuOpen])
   const preselect = preselectProfileOf(space)
   // Slice 122e (P22): Reveal in Finder and Open in VS Code act on this Mac's disk, and the folder is the host's.
-  const offText = offTitle(useRemote().status)
+  const remoteStatus = useRemote().status
+  const offText = offTitle(remoteStatus)
   const { select, state } = useShell()
   const rowMenu = useSessionRowMenu()
   const profileHint = preselect !== null ? undefined : 'No profile remembered yet: pick one in the dialog'
@@ -133,7 +141,12 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
           </div>
         )}
       </div>
-      <NestedRows active={space.active} activeId={activeId} onSelectSession={selectSession} onSelectHistory={(sessionId) => select({ kind: 'history', sessionId })} onContextMenu={rowMenu.open} />
+      <NestedRows active={space.active} activeId={activeId} onSelectSession={selectSession} onSelectHistory={(sessionId) => select({ kind: 'history', sessionId })}
+        onContextMenu={rowMenu.open}
+        remote={remote}
+        selectedRemote={selectedRemoteOf(state.route)}
+        onSelectRemote={(row) => openRemoteRow({ hostId: row.hostId, sessionId: row.session.id }, remoteStatus, select)}
+      />
       {expanded && space.historyCount > 0 && (
         <>
           <div className="sp-done-label">Done ({space.historyCount})</div>
@@ -158,7 +171,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, onTo
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
+  const { spaces, spacesLoaded, remoteGroups, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
   const { state, collapsedSections } = useShell()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -176,8 +189,13 @@ export function SpacesSection(): React.JSX.Element {
   // Only open spaces and the one being looked at, until Show all (slice 51).
   const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
   // Slice 102: favorites stand in their own group; the rest goes through the list rules, so `more` never counts a favorite.
-  const { favorites, others } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
-  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath }), [others, query, showAll, keepPath])
+  const { favorites, others: unsorted } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
+  // Slice 134b (P4, P6, P2): the open chats of another Mac stand in the matching space (only while the window shows This Mac); such a space counts as open and sorts first.
+  const remoteStatus = useRemote().status
+  const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost), [spaces, remoteGroups, remoteStatus.showsHost])
+  const alsoOpen = useMemo(() => new Set(bySpace.keys()), [bySpace])
+  const others = useMemo(() => sortWithRemote(unsorted, bySpace), [unsorted, bySpace])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath, alsoOpen }), [others, query, showAll, keepPath, alsoOpen])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -237,6 +255,7 @@ export function SpacesSection(): React.JSX.Element {
       hint={dupes.has(space.name) ? pathHint(space.path) : null}
       menuOpen={menuFor === space.path}
       startable={startable}
+      remote={bySpace.get(space.path) ?? NO_REMOTE}
       onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
       onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
     />

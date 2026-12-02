@@ -1,7 +1,11 @@
+import { useMemo } from 'react'
+import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { folderGroups } from './remoteFolders'
+import { mergeRemote } from './spaceMatch'
+import { useRemote } from './useRemote'
 import { REMOTE_HEADING, groupBody, moreLine, remoteOpenCount, remoteSectionVisible } from './remoteSectionModel'
 import { useRemoteOpen } from './useRemoteOpen'
 import './remote.css'
@@ -12,8 +16,12 @@ import './remote.css'
  * mounted either way, so a notification click (`remote:open-session`) works while the section is hidden.
  */
 export function RemoteSection(): React.JSX.Element | null {
-  const { groups, open, retry, selected } = useRemoteOpen()
+  const { groups: all, open, retry, selected } = useRemoteOpen()
   const { collapsedSections } = useShell()
+  const { spaces } = useOverview()
+  const { status } = useRemote()
+  // Slice 134b (P14): what merged into a space is not listed here, nor counted; the section lists what is left.
+  const groups = useMemo(() => mergeRemote(spaces ?? [], all, status.showsHost).leftovers, [spaces, all, status.showsHost])
   if (!remoteSectionVisible(groups)) return null
   return (
     <nav className="sp-section remote-section" aria-label={REMOTE_HEADING}>

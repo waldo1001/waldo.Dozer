@@ -18,11 +18,11 @@ export function splitSpaces(spaces: readonly Space[]): { visible: Space[]; hidde
 /**
  * Visible spaces for the section (slice 51, P5): a name query or `showAll` lists every match; otherwise only spaces with an
  * open session plus `keepPath` (the space being looked at, P6) are listed and the rest is counted in `more`.
- * `collapsible` is true while "Show fewer" would hide something.
+ * `alsoOpen` (slice 134b, P2): spaces open only on another Mac count as open. `collapsible` is true while "Show fewer" would hide something.
  */
-export function visibleSpaces(spaces: readonly Space[], options: { query: string; showAll: boolean; keepPath?: string | null }): { shown: Space[]; more: number; collapsible: boolean } {
+export function visibleSpaces(spaces: readonly Space[], options: { query: string; showAll: boolean; keepPath?: string | null; alsoOpen?: ReadonlySet<string> }): { shown: Space[]; more: number; collapsible: boolean } {
   const matching = filterSpaces(splitSpaces(spaces).visible, options.query)
-  const inView = (s: Space): boolean => s.active.length > 0 || s.path === options.keepPath
+  const inView = (s: Space): boolean => s.active.length > 0 || options.alsoOpen?.has(s.path) === true || s.path === options.keepPath
   if (options.query.trim() !== '' || options.showAll) return { shown: matching, more: 0, collapsible: matching.some((s) => !inView(s)) }
   const shown = matching.filter(inView)
   const more = matching.length - shown.length
