@@ -179,7 +179,7 @@ describe('release.yml', () => {
     expect(intel).toContain('check-bundle-arch.sh "$APP" x86_64')
     expect(intel).toContain('-intel-unsigned.zip')
     expect(intel).not.toContain('secrets.')
-    // The Intel runner is named only in the intel job, and no job needs it: the arm64 release never depends on the Intel Mac.
+    // The Intel runner is named only in the intel job, and only sign-intel needs it: the arm64 release never depends on the Intel Mac.
     expect(code(release.replace(intel, ''))).not.toContain('claunes-x64')
   })
 

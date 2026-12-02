@@ -36,7 +36,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   wait for the Mac job, not for the whole run: poll
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
   until it says `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
-  `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
+  `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which wait for the Windows PC or the Intel Mac (the Windows one up to 24 h) and the Windows one fails until `gh` is installed there (M0); the run's overall status stays
   open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
 - A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (Gunter's Intel Mac) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows`.
 - Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` (the Intel Mac) or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
