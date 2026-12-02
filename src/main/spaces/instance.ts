@@ -10,6 +10,7 @@ import { scheduleRuntime } from '../schedules/instance'
 import { chatFolder } from '../sessions/chat'
 import { sessionManager } from '../sessions/singleton'
 import { spaceBranch } from './branch'
+import { spaceOriginKey } from './origin'
 import { createDeleteSpace, type DeleteSpace } from './deleteSpace'
 import { trashRefusal } from './deleteGuard'
 import { classifyFolder, defaultTempRoots, hasGitDirectory } from './folderClass'
@@ -27,6 +28,7 @@ export function spacesService(): SpacesService {
     projects: projectsRepo,
     profiles: () => getProfileStore().list(),
     readBranch: spaceBranch,
+    readOrigin: spaceOriginKey,
     isChat: (path) => isChatPath(path, chatFolder()),
     classifyFolder: (path) => classifyFolder(path, { hasGitDir: hasGitDirectory, tempRoots })
   })

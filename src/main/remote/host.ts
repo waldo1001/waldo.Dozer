@@ -1,6 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { dirname } from 'node:path'
+import type { SessionSummary } from '../../shared/contracts'
 import { MAX_ANSWER_BYTES, MAX_REMOTE_CLIENTS, MAX_WATCH_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
 import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame } from './frames'
@@ -19,6 +20,8 @@ export interface RemoteHostDeps {
   checkEveryMs?: number
   /** Slice 126a: the ceiling of one answer. Default `MAX_ANSWER_BYTES`; a test makes it small. */
   maxAnswerBytes?: number
+  /** Slice 134: adds `originKey` to the summaries of `sessions:listOpen` and `session:summary`. A throw leaves the summary as is. */
+  decorate?(summary: SessionSummary): SessionSummary
 }
 export interface RemoteHost {
   start(): Promise<void>
@@ -80,6 +83,16 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   let stopping = false
 
   const attachedCount = (): number => [...all].filter((c) => c.attached && !c.watch && !c.closed).length
+  /** Slice 134 (P5): the summary with the optional `decorate` applied; the summary as it was when `decorate` throws. */
+  function safeDecorate(summary: SessionSummary): SessionSummary {
+    if (!deps.decorate) return summary
+    try {
+      return deps.decorate(summary)
+    } catch {
+      return summary
+    }
+  }
+
   const watchCount = (): number => [...all].filter((c) => c.attached && c.watch && !c.closed).length
 
   function drop(client: Client): void {
@@ -173,6 +186,10 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       let value = await deps.dispatch(frame.channel, frame.args)
       // Slice 127a (decision 1490): the attach list is the Claunes sessions only; imported ones (94,891 on the real mini) never cross.
       if (frame.channel === 'sessions:list' && Array.isArray(value)) value = value.filter(isClaunesSummary)
+      // Slice 134 (P5): the open list gets the repo identity of each session; nothing else is decorated.
+      if (frame.channel === 'sessions:listOpen' && typeof value === 'object' && value !== null && Array.isArray((value as { sessions?: unknown }).sessions)) {
+        value = { ...(value as { sessions: SessionSummary[] }), sessions: (value as { sessions: SessionSummary[] }).sessions.map(safeDecorate) }
+      }
       try {
         answer({ t: 'result', id: frame.id, ok: true, value })
       } catch (error) {
@@ -267,6 +284,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
 
     send(event, payload) {
       if (deps.eventClassOf(event) !== 'forwarded') return
+      if (event === 'session:summary' && isClaunesSummary(payload)) payload = safeDecorate(payload as SessionSummary)
       const targets = [...all].filter((c) => c.attached)
       if (targets.length === 0) return
       let line: string

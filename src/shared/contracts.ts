@@ -205,6 +205,8 @@ export interface SessionSummary {
   /** Decision 62: the account the session ran under (its transcript lives in that account's config dir). */
   accountId?: AccountId | null
   projectPath: string
+  /** Slice 134 (P5): set only by a host on what it sends to another Mac: the normalised origin of the session's repo; absent locally. */
+  originKey?: string | null
   title: string
   titleSource: TitleSource
   origin: SessionOrigin
@@ -587,6 +589,8 @@ export interface Space {
   branch?: string | null
   /** Slice 102: marked as a favorite and not hidden; listed in the Favorites group. `buildSpaces` always sets it. Optional for fixtures. */
   favorite?: boolean
+  /** Slice 134 (P7): the normalised `origin` URL of the folder's repo (`host/path`, lowercase), null when none. Set by `list()`. Never the raw URL. */
+  originKey?: string | null
 }
 
 export interface ArchiveSearchQuery {
