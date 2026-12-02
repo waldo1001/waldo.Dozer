@@ -140,6 +140,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [132 Claim first, review before the PR](132-claim-first-review-before-pr.md) | nothing; released (decisions 1532-1544) | 132a, then 132b: `scripts/slice-queue.mjs`, `scripts/lib/sliceQueue.{mjs,d.mts}`, the dev-loop and claunes-slice skills, `claunes-coder.md`; see the spec's frontmatter |
 | queued | [133 Folders in the Remote section](133-remote-folders.md) | 131 (done); released (decisions 1545-1550) | `src/renderer/src/remote/remoteFolders.ts`, `tests/remoteFolders.test.ts`; edits `RemoteSection.tsx`, `remote.css`; renderer only |
 | queued | [134 Remote chats in local spaces](134-remote-chats-in-spaces.md) | 133 (done); released (decisions 1551-1565) | 134a then 134b: `src/shared/gitOrigin.ts`, `src/main/spaces/origin.ts`, `src/renderer/src/remote/spaceMatch.ts` and their tests; see the spec's frontmatter for one-concern edits |
+| queued | [135 Start a session on another Mac from a space](135-start-on-another-mac.md) | 134b (done); released (decisions 1567-1578) | 135a then 135b: `017_space_remote_folder.ts`, `src/main/remote/startDialog.ts`, `StartOnHostDialog.tsx`, `startOnHostModel.ts`, `useSpaceLinks.ts` and their tests; see the spec's frontmatter for one-concern edits |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
