@@ -153,6 +153,13 @@ describe('slice 135b: mergeRemote links', () => {
     expect(hidden.leftovers).toEqual(groups)
   })
 
+  it('K1b: the link wins over a name match that points to another space', () => {
+    const s = summary({ id: 'r1', projectPath: '/r/z' })
+    const got = mergeRemote([space('a'), space('z')], [group({ sessions: [s] })], false, [lk('h1', '/r/z')])
+    expect(got.bySpace.get('/l/a')?.length).toBe(1)
+    expect(got.bySpace.has('/l/z')).toBe(false)
+  })
+
   it('K2: a link of another host does not apply', () => {
     const s = summary({ id: 'r1', projectPath: '/r/z' })
     const got = mergeRemote([space('a')], [group({ sessions: [s] })], false, [lk('h2', '/r/z')])

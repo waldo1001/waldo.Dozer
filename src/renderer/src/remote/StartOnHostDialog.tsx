@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Account, Profile, Space } from '../../../shared/contracts'
+import type { Account, Profile, SessionSummary, Space } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { startableProfiles } from '../overview/profileFilters'
 import { useShell } from '../shell/ShellProvider'
@@ -31,12 +31,21 @@ export function StartOnHostDialog({ space, hostId, hostName, onClose }: { space:
   const [error, setError] = useState<string | null>(null)
   const linksRef = useRef(links)
   linksRef.current = links
+  // FIX 1, 3, 4: refs, because the key listener and the effect cleanup must see the newest values.
+  const busyRef = useRef(false)
+  const endedRef = useRef(false)
+  const mountedRef = useRef(true)
+  /** Once `startOnHost` returned, the session exists: a retry only repeats the inline open, never creates a second session. */
+  const startedRef = useRef<SessionSummary | null>(null)
+  const closeRef = useRef<() => void>(() => undefined)
   const list = (path: string | null) => api.remote.hostFolders(hostId, path)
 
   const startable = useMemo(() => startableProfiles(mini.profiles, mini.accounts), [mini])
 
   useEffect(() => {
     let current = true
+    mountedRef.current = true
+    endedRef.current = false
     void (async () => {
       try {
         await api.remote.dialogOpen(hostId)
@@ -58,8 +67,19 @@ export function StartOnHostDialog({ space, hostId, hostName, onClose }: { space:
     })()
     return () => {
       current = false
+      mountedRef.current = false
+      endDialog()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // FIX 2: Escape closes from anywhere while the dialog is open; nothing takes focus on mount (the menu item that opened it is gone).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') closeRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   // P3: the profile follows the folder (the Mac space's default, else its last used one, else none); a pick stays while the list still has it.
@@ -71,25 +91,45 @@ export function StartOnHostDialog({ space, hostId, hostName, onClose }: { space:
     })
   }, [folder, miniSpaces, startable])
 
-  function close(): void {
-    onClose()
+  /** The one place that gives the full connection back, at most once per dialog. */
+  function endDialog(): void {
+    if (endedRef.current) return
+    endedRef.current = true
     void api.remote.dialogEnd().catch(() => undefined)
   }
+
+  /** FIX 1: while Start runs nothing closes the dialog: a close would drop the connection under the call. */
+  function close(): void {
+    if (busyRef.current) return
+    onClose()
+    endDialog()
+  }
+  closeRef.current = close
 
   const ready = phase.kind === 'ready' && !busy && folder !== null && startable.some((p) => p.id === profileId)
 
   async function start(): Promise<void> {
     if (!ready || folder === null) return
+    busyRef.current = true
     setBusy(true)
     setError(null)
     try {
-      const summary = await api.remote.startOnHost(hostId, { spacePath: space.path, profileId, projectPath: folder })
+      let summary = startedRef.current
+      if (summary === null) {
+        summary = await api.remote.startOnHost(hostId, { spacePath: space.path, profileId, projectPath: folder })
+        startedRef.current = summary
+      }
+      if (!mountedRef.current) return
       await api.remote.setInline({ hostId, sessionId: summary.id })
+      if (!mountedRef.current) return
       openRemoteRow({ hostId, sessionId: summary.id }, status, select)
       await refresh()
+      busyRef.current = false
       onClose()
-      void api.remote.dialogEnd().catch(() => undefined)
+      endDialog()
     } catch (caught) {
+      busyRef.current = false
+      if (!mountedRef.current) return
       setError(errorText(caught))
       setBusy(false)
     }
@@ -101,9 +141,6 @@ export function StartOnHostDialog({ space, hostId, hostName, onClose }: { space:
         className="ov-dialog new-session"
         aria-label={`New session on ${hostName}`}
         onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') close()
-        }}
         onSubmit={(e) => {
           e.preventDefault()
           void start()
@@ -174,7 +211,7 @@ export function StartOnHostDialog({ space, hostId, hostName, onClose }: { space:
               </label>
             )}
             <div className="ov-actions">
-              <button type="button" className="ov-button" onClick={close}>
+              <button type="button" className="ov-button" disabled={busy} onClick={close}>
                 Cancel
               </button>
               <button type="submit" className="ov-button primary" disabled={!ready}>
