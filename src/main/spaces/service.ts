@@ -20,6 +20,8 @@ export interface SpacesDeps {
   isChat?: (path: string) => boolean
   /** Slice 56: the branch of a space folder; omitted in tests that do not care (branch is then null). */
   readBranch?: (path: string) => string | null
+  /** Slice 134a: the normalised origin of a space folder's repo; omitted in tests that do not care (originKey is then null). */
+  readOrigin?: (path: string) => string | null
   now?: () => Date
 }
 
@@ -34,7 +36,7 @@ export function createSpacesService(deps: SpacesDeps) {
   return {
     list(): Space[] {
       const spaces = buildSpaces(deps.sessions.list(), deps.projects.list(), deps.profiles(), { classify: deps.classifyFolder, isChat: deps.isChat })
-      return spaces.map((space) => ({ ...space, branch: deps.readBranch?.(space.path) ?? null }))
+      return spaces.map((space) => ({ ...space, branch: deps.readBranch?.(space.path) ?? null, originKey: deps.readOrigin?.(space.path) ?? null }))
     },
     hide(path: string): void {
       const folder = assertFolder(path)

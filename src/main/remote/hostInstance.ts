@@ -8,6 +8,7 @@ import { addEventSink, emitEvent } from '../ipc/registry'
 import { apiRouter } from '../ipc/router'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { spaceOriginKey } from '../spaces/origin'
 import { createRemoteHost, type RemoteHost } from './host'
 
 /** Slice 122 (P23): hosts and clients are Macs only; on another platform nothing of the slice shows or runs. */
@@ -65,6 +66,8 @@ async function reconcile(): Promise<void> {
       dispatch: (channel, args) => apiRouter.dispatch(channel, args),
       classOf,
       eventClassOf,
+      // Slice 134a (P5): the repo identity of what a watch client sees, read at each send from the config file, no cache.
+      decorate: (s) => ({ ...s, originKey: spaceOriginKey(s.projectPath) }),
       onClients: (count) => {
         clients = count
         publish()
