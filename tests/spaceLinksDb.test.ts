@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { migration017 } from '../src/main/db/migrations/017_space_remote_folder'
 import { makeSpaceLinksRepo } from '../src/main/db/repositories'
 
 /** Slice 135a (P4): the folder on another Mac remembered per local space and Mac. */
@@ -22,6 +23,7 @@ describe('the space_remote_folders migration', () => {
     cdb = openDatabase(file)
     const tables = (cdb.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name)
     expect(tables).toContain('space_remote_folders')
+    expect(() => migration017.up(cdb.db)).not.toThrow() // a second run of the migration itself
     cdb.close()
     expect(() => {
       cdb = openDatabase(file)

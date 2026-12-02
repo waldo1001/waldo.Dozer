@@ -53,7 +53,10 @@ export function createStartDialog(deps: StartDialogDeps): StartDialog {
       cancelWaiter()
       dialogHost = hostId
       const target = deps.inline.target()
-      if (target !== null && target.hostId !== null && target.hostId !== hostId) deps.inline.suspend() // P9
+      if (target !== null && target.hostId !== null && target.hostId !== hostId) {
+        deps.inline.suspend() // P9
+        lastState.delete(target.hostId) // demoted: the watch tells it nothing, so its last state is stale from now on
+      }
       deps.watch.setFull(hostId)
       if (target !== null && target.hostId === hostId && lastState.get(hostId) === 'open') return Promise.resolve()
       return new Promise<void>((resolve, reject) => {
@@ -63,9 +66,12 @@ export function createStartDialog(deps: StartDialogDeps): StartDialog {
 
     end() {
       cancelWaiter()
+      const held = dialogHost
       dialogHost = null
       const t = deps.inline.target()
-      deps.watch.setFull(t !== null && t.hostId !== null ? t.hostId : null)
+      const back = t !== null && t.hostId !== null ? t.hostId : null
+      if (held !== null && held !== back) lastState.delete(held) // the full connection moves away from it: its last state goes stale
+      deps.watch.setFull(back)
     },
 
     onFull(host, state, error) {

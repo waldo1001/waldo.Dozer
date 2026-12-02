@@ -56,7 +56,8 @@ export function registerRemote(): void {
     },
     startOnHost: async (hostId, input) => {
       const i = input as { spacePath?: unknown; profileId?: unknown; projectPath?: unknown } | null
-      if (typeof i !== 'object' || i === null || typeof i.spacePath !== 'string' || typeof i.profileId !== 'string' || typeof i.projectPath !== 'string') throw new Error('Unknown folder.')
+      if (typeof i !== 'object' || i === null || typeof i.spacePath !== 'string' || typeof i.projectPath !== 'string') throw new Error('Unknown folder.')
+      if (typeof i.profileId !== 'string') throw new Error('Unknown profile.')
       return remoteStartOnHost(hostIdOf(hostId), { spacePath: i.spacePath, profileId: i.profileId, projectPath: i.projectPath })
     },
     spaceLinks: async () => spaceLinksRepo.list()

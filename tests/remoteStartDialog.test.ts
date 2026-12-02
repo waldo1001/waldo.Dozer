@@ -107,6 +107,23 @@ describe('startDialog', () => {
     await expect(second).resolves.toBeUndefined()
   })
 
+  it('D10: a stale open of a demoted host does not resolve a later open', async () => {
+    const r = rig({ hostId: 'h1', sessionId: 's' })
+    r.dialog.onFull(H1, 'open', null)
+    const toH2 = r.dialog.open('h2')
+    const cancelled = expect(toH2).rejects.toThrow('Cancelled.')
+    r.dialog.end() // the inline session is still on h1: the full connection goes back to it
+    await cancelled
+    let done = false
+    const again = r.dialog.open('h1').then(() => (done = true))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(done).toBe(false)
+    r.dialog.onFull(H1, 'open', null)
+    await again
+    expect(done).toBe(true)
+  })
+
   it('D9: inline.suspend emits reconnecting for a host target and nothing for This Mac', () => {
     const states: InlineState[] = []
     const inline = createInline({
