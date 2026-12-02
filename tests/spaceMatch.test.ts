@@ -139,3 +139,23 @@ describe('slice 134b: selectedRemoteOf', () => {
     expect(selectedRemoteOf({ kind: 'session' })).toBeNull()
   })
 })
+
+describe('slice 135b: mergeRemote links', () => {
+  const lk = (hostId: string, remotePath: string) => ({ spacePath: '/l/a', hostId, remotePath, updatedAt: 't' })
+  it('K1: a remembered link wins when origin and name do not match; a hidden space is no candidate', () => {
+    const s = summary({ id: 'r1', projectPath: '/r/z' })
+    const groups = [group({ sessions: [s] })]
+    const got = mergeRemote([space('a')], groups, false, [lk('h1', '/r/z')])
+    expect(got.bySpace.get('/l/a')?.length).toBe(1)
+    expect(got.leftovers).toEqual([])
+    const hidden = mergeRemote([space('a', { hidden: true })], groups, false, [lk('h1', '/r/z')])
+    expect(hidden.bySpace.size).toBe(0)
+    expect(hidden.leftovers).toEqual(groups)
+  })
+
+  it('K2: a link of another host does not apply', () => {
+    const s = summary({ id: 'r1', projectPath: '/r/z' })
+    const got = mergeRemote([space('a')], [group({ sessions: [s] })], false, [lk('h2', '/r/z')])
+    expect(got.bySpace.size).toBe(0)
+  })
+})
