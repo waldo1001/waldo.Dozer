@@ -9,8 +9,9 @@ name: Release
 # Decision 1415: no Intel (x64) Mac asset in a release. The Intel Mac only runs CI x64 (ci-x64.yml); build-x64, sign-x64 and
 # publish-x64 are gone, which also drops their artifact hand-offs (the Actions artifact storage quota failed release 0.18.0).
 # Decision 1416: no Actions artifact at all. build-arm64 and publish are one job, publish; the quota also failed release 0.18.1.
-# The intel job (amends 1415) adds the unsigned Intel Mac zip (-intel.zip + .sha256) after publish, on the Intel Mac runner (claunes-x64),
-# the same optional way as windows: it follows when that Mac picks the job up; re-run alone with gh run rerun <id> --failed.
+# The intel job (amends 1415) builds the ad hoc Intel Mac app on the Intel Mac runner (claunes-x64) and adds it as -intel-unsigned.zip
+# (+ .sha256); sign-intel (slice 136) then signs, notarizes and staples it on the Mac Mini and replaces that pair with -intel.zip
+# (+ .sha256). Both follow when the Intel Mac picks the job up; nothing waits for them. Re-run alone with gh run rerun <id> --failed.
 # Slice 118a: the unsigned Windows zip is built and added after publish by the windows job on the self-hosted Windows PC (no secret, no
 # billed minutes); it follows when the PC picks the job up. A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
 
@@ -170,16 +171,136 @@ jobs:
           APP=$(ls -d builds/*/mac/Claunes\ Agents.app)
           scripts/check-bundle-arch.sh "$APP" x86_64
           mkdir -p dist
-          ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          ZIP="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
           ditto -c -k --keepParent "$APP" "dist/$ZIP"
           (cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256")
           test -s "dist/$ZIP" && test -s "dist/$ZIP.sha256"
 
-      - name: Add the Intel zip to the release
+      - name: Add the unsigned Intel zip to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$TAG" "dist/waldo.Claunes.Agents-$VERSION-intel.zip" "dist/waldo.Claunes.Agents-$VERSION-intel.zip.sha256" --clobber
+        run: gh release upload "$TAG" "dist/waldo.Claunes.Agents-$VERSION-intel-unsigned.zip" "dist/waldo.Claunes.Agents-$VERSION-intel-unsigned.zip.sha256" --clobber
+
+  sign-intel:
+    # Slice 136: signs, notarizes and staples the Intel zip on the Mac Mini, so the certificate never reaches the Intel Mac.
+    # The app comes and goes through the release itself, never an Actions artifact or cache (decisions 1416, 494).
+    # Nothing needs this job: the arm64 release never waits for the Intel Mac (decision 1501). Re-run alone: gh run rerun <id> --failed.
+    needs: intel
+    runs-on: [self-hosted, claunes]
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          # No cache: npm. The self-hosted runner keeps ~/.npm on its own disk; uploading it to the Actions cache hung a job.
+
+      - name: Check tag matches VERSION
+        run: |
+          VERSION=$(cat VERSION)
+          [ "$TAG" = "v$VERSION" ] || { echo "::error::tag $TAG does not match VERSION $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Check Rosetta
+        run: arch -x86_64 /usr/bin/true || { echo "::error::Rosetta is not installed on the Mac Mini; run softwareupdate --install-rosetta --agree-to-license"; exit 1; }
+
+      - run: npm ci
+
+      - name: Download the unsigned Intel zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          IN="$RUNNER_TEMP/in"
+          rm -rf "$IN" && mkdir -p "$IN"
+          U="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
+          gh release download "$TAG" -p "$U" -p "$U.sha256" -D "$IN"
+          (cd "$IN" && shasum -a 256 -c "$U.sha256")
+          ditto -x -k "$IN/$U" "$IN"
+          test -d "$IN/Claunes Agents.app"
+
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          [ -n "$MACOS_CERT_P12" ] || { echo "::error::MACOS_CERT_P12 is not set; refusing to publish unsigned"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          # The Mac Mini has no Xcode, so Apple's Developer ID intermediates are not installed and find-identity -v finds no
+          # valid identity. Import them, pinned by hash, into this temporary keychain only.
+          for CA in DeveloperIDG2CA.cer:f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a \
+                    DeveloperIDCA.cer:7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f; do
+            F="${CA%%:*}"; H="${CA##*:}"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
+            echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
+            security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert
+            rm "$RUNNER_TEMP/$F"
+          done
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Sign and notarize
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          if [ -n "$NOTARY_KEY_P8" ]; then
+            export NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
+            echo "$NOTARY_KEY_P8" | base64 --decode > "$NOTARY_KEY_PATH"
+          elif [ -z "$NOTARY_APPLE_ID" ]; then
+            echo "::error::no notarization secrets set"
+            exit 1
+          fi
+          scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Claunes Agents.app"
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Verify
+        run: |
+          APP="dist/mac/Claunes Agents.app"
+          ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          xcrun stapler validate "$APP"
+          spctl -a -vv -t exec "$APP"
+          scripts/check-bundle-arch.sh "$APP" x86_64
+          cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256"
+
+      - name: Publish the signed Intel zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ZIP="dist/waldo.Claunes.Agents-$VERSION-intel.zip"
+          for f in "$ZIP" "$ZIP.sha256"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
+          gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
+          U="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
+          gh release delete-asset "$TAG" "$U" --yes
+          gh release delete-asset "$TAG" "$U.sha256" --yes
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+          rm -rf "$RUNNER_TEMP/in"
 
   windows:
     # Optional: adds the unsigned Windows zip once the Windows PC picks the job up (GitHub drops a run queued 24 hours).
