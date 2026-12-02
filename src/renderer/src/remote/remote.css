@@ -216,7 +216,8 @@
   min-width: 0;
 }
 .nm-host,
-.sw-host {
+.sw-host,
+.sp-host {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 45%;

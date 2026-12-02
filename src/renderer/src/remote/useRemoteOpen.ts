@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { useShell } from '../shell/ShellProvider'
 import { openRemoteRow } from './inlineModel'
-import type { OpenTarget } from './remoteSectionModel'
+import { selectedRemoteOf, type OpenTarget } from './remoteSectionModel'
 import { useRemote } from './useRemote'
 
 const NONE: RemoteOpenGroup[] = []
@@ -37,7 +37,5 @@ export function useRemoteOpen(): UseRemoteOpen {
   const retry = useCallback((hostId: string) => {
     api.remote.retryWatch(hostId).catch(() => undefined)
   }, [])
-  const route = state.route
-  const selected = route.kind === 'remote-session' ? { hostId: (route['hostId'] as string | null) ?? null, sessionId: String(route['sessionId']) } : null
-  return { groups: remoteGroups ?? NONE, open, retry, selected }
+  return { groups: remoteGroups ?? NONE, open, retry, selected: selectedRemoteOf(state.route) }
 }
