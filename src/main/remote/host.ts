@@ -284,9 +284,10 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
 
     send(event, payload) {
       if (deps.eventClassOf(event) !== 'forwarded') return
-      if (event === 'session:summary' && isClaunesSummary(payload)) payload = safeDecorate(payload as SessionSummary)
       const targets = [...all].filter((c) => c.attached)
       if (targets.length === 0) return
+      // Slice 134: only with a client to send to (the decorate reads a file), and before encoding.
+      if (event === 'session:summary' && isClaunesSummary(payload)) payload = safeDecorate(payload as SessionSummary)
       let line: string
       try {
         line = encodeFrame({ t: 'event', event, payload })

@@ -157,7 +157,7 @@ describe.skipIf(macOnly)('the host decorates what a watch client sees (134a, P5)
     mkdirSync(join(repo, '.git'))
     writeFileSync(join(repo, '.git', 'config'), '[remote "origin"]\n\turl = https://u:secret@github.com/a/B.git\n')
     const { host, path } = await startHost({ decorate: (s) => ({ ...s, originKey: spaceOriginKey(s.projectPath) }) })
-    // dispatch answers with the temp repo as the session's folder
+    // the pushed summary has the temp repo as its folder
     const peer = await connect(path, 'watch')
     host.send('session:summary', summary({ id: 'c9', projectPath: repo }))
     await peer.next((f) => f.t === 'event')
