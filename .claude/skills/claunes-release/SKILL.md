@@ -36,14 +36,15 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   wait for the Mac job, not for the whole run: poll
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
   until it says `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
-  `windows` job (slice 118a), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
+  `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which waits for the Windows PC (up to 24 h) and fails until `gh` is installed there (M0); the run's overall status stays
   open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
-- A release needs only the Mac Mini runner online. There is no Intel asset in a release (decision 1415); the Intel Mac only runs CI x64.
+- A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (Gunter's Intel Mac) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows`.
 - Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` (the Intel Mac) or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
 
 ## 4. Verify
 - `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists two assets: `waldo.Claunes.Agents-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Claunes.Agents-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
   the Windows PC (slice 118a) and may come late (the job waits for the PC, up to 24 hours): the release is complete with two assets and gets four when it runs. Do not wait for it.
+  The Intel pair (`waldo.Claunes.Agents-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the Intel Mac built it; until then the release may show `waldo.Claunes.Agents-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
 - Notarization accepted:
   `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log | grep -E "status: Accepted|source=Notarized"`.
 
@@ -57,6 +58,8 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
   - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
+  - Only `intel` or `sign-intel` failed or was dropped (the Mac assets are out): re-run alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. An `-intel-unsigned` pair still in the release means `sign-intel` did not finish; the release is complete without it.
+  - `sign-intel` fails at `Check Rosetta`: waldo runs `softwareupdate --install-rosetta --agree-to-license` on the Mac Mini, then re-run. `sign-intel` fails at `Download the unsigned Intel zip` after a partly finished earlier run: delete the leftover `-intel-unsigned` assets with `gh release delete-asset vX.Y.Z <name> --yes`.
   - `Artifact storage quota has been hit`: a job uploads an Actions artifact again; release.yml must not (decision 1416, test `moves nothing through Actions artifacts`). Fix the workflow, then re-run for the tag; deleting artifacts or releases frees nothing for the current month.
   - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
 - Re-run a fixed release for an existing tag:
