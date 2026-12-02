@@ -142,6 +142,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [134 Remote chats in local spaces](134-remote-chats-in-spaces.md) | 133 (done); released (decisions 1551-1565) | 134a then 134b: `src/shared/gitOrigin.ts`, `src/main/spaces/origin.ts`, `src/renderer/src/remote/spaceMatch.ts` and their tests; see the spec's frontmatter for one-concern edits |
 | queued | [135 Start a session on another Mac from a space](135-start-on-another-mac.md) | 134b (done); released (decisions 1567-1578) | 135a then 135b: `017_space_remote_folder.ts`, `src/main/remote/startDialog.ts`, `StartOnHostDialog.tsx`, `startOnHostModel.ts`, `useSpaceLinks.ts` and their tests; see the spec's frontmatter for one-concern edits |
 | queued | [136 Signed Intel zip in a release](136-signed-intel-zip.md) | nothing; released (decisions 1579-1587) | `tests/releaseIntelSign.test.ts`; edits `.github/workflows/release.yml` (`intel` renamed upload, new `sign-intel`), `tests/ciWorkflow.test.ts`, the claunes-release skill |
+| queued | [137 Ensure the Electron binary before packaging](137-ensure-electron-binary.md) | nothing; released (decisions 1589-1590) | `scripts/ensure-electron.mjs`, `tests/ensureElectron.test.ts`; edits `build-app-copy.sh` (one line), `tests/buildAppCopyScript.test.ts` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
