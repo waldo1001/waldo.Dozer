@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ensureElectron } from '../scripts/ensure-electron.mjs'
 
@@ -40,5 +42,19 @@ describe('ensureElectron', () => {
     const r = spawnSync(process.execPath, ['scripts/ensure-electron.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('Electron binary: ')
+  })
+
+  // A symlink needs rights Windows does not give by default.
+  it.skipIf(process.platform === 'win32')('E6: the CLI part also runs when argv[1] is a path through a symlink', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'claunes-ee-'))
+    try {
+      const link = join(dir, 'scripts-link')
+      symlinkSync(resolve(root, 'scripts'), link)
+      const r = spawnSync(process.execPath, [join(link, 'ensure-electron.mjs')], { cwd: root, encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+      expect(r.stdout).toContain('Electron binary: ')
+      expect(r.status).toBe(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
