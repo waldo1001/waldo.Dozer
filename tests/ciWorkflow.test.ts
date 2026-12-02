@@ -162,13 +162,25 @@ describe('release.yml', () => {
     return next < 0 ? rest : rest.slice(0, next + 1)
   }
 
-  it('has one Mac job, publish, on the Mac Mini and windows on the Windows runner after it; no x64 job (decisions 1415, 1416)', () => {
+  it('has one signed Mac job, publish, on the Mac Mini; windows and intel follow it on their own runners (decisions 1415, 1416, 1566)', () => {
     expect(release).toContain('\n  windows:')
     expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(job('windows')).toContain('needs: publish\n')
     expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
     for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish-x64']) expect(release).not.toContain(`\n  ${n}:`)
-    expect(release).not.toContain('claunes-x64')
+  })
+
+  it('has the optional intel job only after publish, unsigned, and nothing waits for it (decision 1566, amends 1415)', () => {
+    const intel = job('intel')
+    expect(intel).toContain('needs: publish\n')
+    expect(intel).toContain('runs-on: [self-hosted, claunes-x64]')
+    expect(intel).toContain('scripts/build-app-copy.sh --adhoc')
+    expect(intel).toContain('check-bundle-arch.sh "$APP" x86_64')
+    expect(intel).toContain('-intel.zip')
+    expect(intel).not.toContain('secrets.')
+    // The Intel runner is named only in the intel job, and no job needs it: the arm64 release never depends on the Intel Mac.
+    expect(code(release.replace(intel, ''))).not.toContain('claunes-x64')
+    expect(release).not.toMatch(/needs:\s*\[?[^\n]*\bintel\b/)
   })
 
   it('moves nothing through Actions artifacts (decisions 494, 1416)', () => {
