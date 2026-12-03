@@ -3,10 +3,11 @@ import { READ_PAGE_SCRIPT, SIGN_IN_SCRIPT, formatRead, type ReadElement, type Re
 import { SIGN_IN_TEXT } from '../src/main/browser/signIn'
 import { loadOutcome } from '../src/main/browser/toolset/load'
 import { createBrowserKit } from './fakes/fakeBrowserHost'
+import { FakeNode, runRead } from './fakes/fakeDom'
 
 // Slice 139 (B1, B3, B4): the read_page script, its text, and the sign-in hint after a load.
 
-const el = (n: number, over: Partial<ReadElement> = {}): ReadElement => ({ n, role: 'button', name: `B${n}`, row: '', state: '', x: n, y: n * 2, frame: 0, off: false, dialog: 0, ...over })
+const el = (n: number, over: Partial<ReadElement> = {}): ReadElement => ({ n, role: 'button', name: `B${n}`, row: '', state: '', x: n, y: n * 2, frame: 0, off: false, dialog: 0, value: null, invalid: false, message: '', ...over })
 const value = (over: Partial<ReadValue> = {}): ReadValue => ({
   url: 'https://a.example/',
   title: 'A page',
@@ -18,6 +19,7 @@ const value = (over: Partial<ReadValue> = {}): ReadValue => ({
   elements: [],
   total: 0,
   grids: [],
+  inert: 0,
   ...over
 })
 
@@ -84,10 +86,66 @@ describe('formatRead (T2 to T5)', () => {
 
   it('T4: the cut notes', () => {
     expect(formatRead(value({ cut: true }), 800, false)).toContain('Hi\n(text cut at 20,000 characters)\n\nElements: none')
-    const many = (total: number) => value({ elements: Array.from({ length: 300 }, (_, i) => el(i + 1)), total })
-    expect(formatRead(many(412), 800, false).split('\n').at(-1)).toBe('(300 of 412 elements listed)')
-    expect(formatRead(many(1240), 800, false).split('\n').at(-1)).toBe('(300 of 1,240 elements listed)')
+    const many = (total: number, inert = 0) => value({ elements: Array.from({ length: 300 }, (_, i) => el(i + 1)), total, inert })
+    expect(formatRead(many(412), 800, false).split('\n').at(-1)).toBe('(300 of 412 elements listed, the ones in view first)')
+    expect(formatRead(many(1240), 800, false).split('\n').at(-1)).toBe('(300 of 1,240 elements listed, the ones in view first)')
     expect(formatRead(many(300), 800, false)).not.toContain('elements listed')
+    expect(formatRead(many(337, 486), 800, false).split('\n').slice(-2)).toEqual([
+      '(300 of 337 elements listed, the ones in view first)',
+      '(486 elements of a part of the page that is switched off were left out)'
+    ])
+    expect(formatRead(value({ inert: 1 }), 800, false).split('\n').at(-1)).toBe('(1 element of a part of the page that is switched off was left out)')
+    expect(formatRead(value({ inert: 1204 }), 800, false).split('\n').at(-1)).toBe('(1,204 elements of a part of the page that is switched off were left out)')
+  })
+
+  it('the inert note stands before the grids', () => {
+    const v = value({ inert: 3, grids: [{ n: 1, name: 'G', rows: 1, cols: 2, frame: 0 }] })
+    const lines = formatRead(v, 800, false).split('\n')
+    expect(lines.indexOf('(3 elements of a part of the page that is switched off were left out)')).toBeLessThan(lines.indexOf('Grids:'))
+  })
+
+  it('T7: invalid fields stand after the dialogs and before the frames, and not under Elements', () => {
+    const v = value({
+      dialogs: [{ frame: 0, role: 'dialog', text: 'Sure?' }],
+      frames: [{ n: 1, src: 'about:srcdoc', readable: true, x: 0, y: 0, w: 1, h: 1 }],
+      elements: [
+        el(1, { name: 'Yes', dialog: 1 }),
+        el(57, {
+          role: 'textbox',
+          name: "Quantity Your entry of 'abc' is not an acceptable value for 'Quantity'. 'abc' is not a part of a valid decimal expression.",
+          value: 'abc',
+          row: 'Item',
+          x: 363,
+          y: 826,
+          frame: 1,
+          invalid: true,
+          message: ''
+        }),
+        el(58, { role: 'input', name: 'Email', value: 'x', x: 300, y: 200, invalid: true, message: 'Enter a valid email address.' }),
+        el(59, { name: 'Other' })
+      ],
+      total: 4
+    })
+    const lines = formatRead(v, 800, false).split('\n')
+    const at = lines.indexOf('Invalid fields:')
+    expect(lines.indexOf('Dialog (dialog): "Sure?"')).toBeLessThan(at)
+    expect(at).toBeLessThan(lines.indexOf('Frames:'))
+    expect(lines.slice(at, at + 4)).toEqual([
+      'Invalid fields:',
+      `  57. textbox "Quantity Your entry of 'abc' is not an acceptable value for 'Quantity'. 'abc' is not a part of a valid decimal expression." value "abc" in row "Item" at (363, 826) (frame 1)`,
+      '  58. input "Email" value "x" at (300, 200): Enter a valid email address.',
+      ''
+    ])
+    const under = lines.slice(lines.indexOf('Elements:'))
+    expect(under.some((l) => l.startsWith('57.') || l.startsWith('58.'))).toBe(false)
+    expect(under).toContain('59. button "Other" at (59, 118)')
+  })
+
+  it('a value is printed after the name, also when empty', () => {
+    const v = value({ elements: [el(41, { role: 'textbox', name: 'Quantity', value: '3', row: 'Item', x: 363, y: 826, frame: 1 }), el(42, { role: 'input', name: 'Note', value: '' })], total: 2 })
+    const lines = formatRead(v, 800, false).split('\n')
+    expect(lines).toContain('41. textbox "Quantity" value "3" in row "Item" at (363, 826) (frame 1)')
+    expect(lines).toContain('42. input "Note" value "" at (42, 84)')
   })
 
   it('T5: a sign-in makes the fourth line the hint', () => {
@@ -163,79 +221,8 @@ describe('loadOutcome after a load (T10)', () => {
   })
 })
 
-// A tiny DOM, enough for the grid part of READ_PAGE_SCRIPT (the repo has no jsdom): elements with a tag, attributes and text, and the selectors the script uses.
-class FakeNode {
-  parentElement: FakeNode | null = null
-  readonly children: FakeNode[] = []
-  clientLeft = 0
-  clientTop = 0
-  clientWidth = 100
-  clientHeight = 20
-  ownerDocument!: { defaultView: unknown; baseURI: string }
-  constructor(
-    readonly tagName: string,
-    readonly attrs: Record<string, string> = {},
-    readonly innerText = ''
-  ) {}
-  add(...nodes: FakeNode[]): this {
-    for (const n of nodes) {
-      n.parentElement = this
-      this.children.push(n)
-    }
-    return this
-  }
-  getAttribute(name: string): string | null {
-    return this.attrs[name] ?? null
-  }
-  getBoundingClientRect() {
-    return { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 }
-  }
-  private simple(sel: string): boolean {
-    const tag = /^[a-z]+/.exec(sel)?.[0]
-    if (tag && tag !== this.tagName.toLowerCase()) return false
-    for (const m of sel.matchAll(/(:not\()?\[([a-z-]+)="([^"]*)"\]\)?/g)) {
-      const has = this.attrs[m[2]!] === m[3]
-      if (m[1] ? has : !has) return false
-    }
-    return true
-  }
-  matches(selector: string): boolean {
-    return selector.split(', ').some((s) => this.simple(s))
-  }
-  closest(selector: string): FakeNode | null {
-    for (let p: FakeNode | null = this; p; p = p.parentElement) if (p.matches(selector)) return p
-    return null
-  }
-  querySelector(selector: string): FakeNode | null {
-    return this.querySelectorAll(selector)[0] ?? null
-  }
-  querySelectorAll(selector: string): FakeNode[] {
-    const found: FakeNode[] = []
-    const visit = (n: FakeNode): void => {
-      for (const c of n.children) {
-        if (c.matches(selector)) found.push(c)
-        visit(c)
-      }
-    }
-    visit(this)
-    return found
-  }
-}
-
 function gridsOf(...body: FakeNode[]): ReadValue['grids'] {
-  const root = new FakeNode('html')
-  const doc = { defaultView: undefined as unknown, baseURI: 'http://x/', title: 'T', body: new FakeNode('body', {}, 'text'), documentElement: root, querySelectorAll: (s: string) => root.querySelectorAll(s) }
-  const win = { getComputedStyle: () => ({ visibility: 'visible', overflowX: 'visible', overflowY: 'visible' }), frameElement: null }
-  doc.defaultView = win
-  const tree = (n: FakeNode): void => {
-    n.ownerDocument = doc
-    n.children.forEach(tree)
-  }
-  root.add(doc.body.add(...body))
-  tree(root)
-  const run = new Function('document', 'location', 'innerWidth', 'innerHeight', 'window', `return ${READ_PAGE_SCRIPT}`)
-  const win2: Record<symbol, unknown> = {}
-  return (run(doc, { href: 'http://x/' }, 1280, 800, win2) as ReadValue).grids
+  return runRead(body).grids
 }
 
 const cell = (role: string, text: string) => new FakeNode('div', { role }, text)

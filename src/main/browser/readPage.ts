@@ -1,4 +1,5 @@
 import { PAGE_WIDTH } from '../../shared/browser'
+import { INVALID_MAX, INVALID_NAME_MAX, LABEL_HELPERS, NAME_MAX } from './label'
 import { SIGN_IN_TEXT } from './signIn'
 
 /** Slice 139 (B1, B3): `read_page` reads the page and the frames of the same site, numbers what can be clicked and describes it as text. */
@@ -14,6 +15,11 @@ export interface ReadElement {
   frame: number
   off: boolean
   dialog: number
+  /** Slice 147a (A3): the value of a field (`null` for anything else and for a password), cut at 80. */
+  value: string | null
+  /** Slice 147a (A5): the page marks the field invalid (the first `INVALID_MAX` of a page). */
+  invalid: boolean
+  message: string
 }
 export interface ReadFrame {
   n: number
@@ -47,6 +53,8 @@ export interface ReadValue {
   elements: ReadElement[]
   total: number
   grids: ReadGrid[]
+  /** Slice 147a (A1): the elements left out because they sit in a part of the page that is switched off (`inert`). */
+  inert: number
 }
 
 export const ELEMENT_MAX = 300
@@ -77,13 +85,15 @@ const ELEMENT_SELECTOR = [
   '[role="combobox"]',
   '[role="textbox"]',
   '[role="searchbox"]',
-  '[role="treeitem"]'
+  '[role="treeitem"]',
+  '[aria-invalid="true"]'
 ].join(', ')
 const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]'
 const GRID_SELECTOR = 'table:not([role="presentation"]):not([role="none"]), [role="grid"], [role="treegrid"]'
 const ROW_SELECTOR = 'tr, [role="row"]'
+/** The cells of a grid (columns and rows of `grids`); the row label of an element has its own rule in label.ts. */
 const CELL_SELECTOR = 'td, th, [role="gridcell"], [role="cell"], [role="rowheader"]'
-/** The column headers: kept out of CELL_SELECTOR, so the row label of an element never picks one up (B1.4). */
+/** The column headers of a grid. */
 const HEADER_SELECTOR = 'th, [role="columnheader"]'
 
 /**
@@ -92,20 +102,22 @@ const HEADER_SELECTOR = 'th, [role="columnheader"]'
  */
 export const READ_PAGE_SCRIPT = String.raw`(() => {
   const ELEMENT_MAX = ${ELEMENT_MAX}, FRAME_MAX = ${FRAME_MAX}, FRAME_DEPTH = ${FRAME_DEPTH}, GRID_MAX = ${GRID_MAX}, DIALOG_MAX = ${DIALOG_MAX}, TEXT_MAX = ${TEXT_MAX}
+  const NAME_MAX = ${NAME_MAX}, INVALID_NAME_MAX = ${INVALID_NAME_MAX}, INVALID_MAX = ${INVALID_MAX}
   const ELEMENTS = '${ELEMENT_SELECTOR}'
   const DIALOGS = '${DIALOG_SELECTOR}'
   const GRIDS = '${GRID_SELECTOR}'
   const ROWS = '${ROW_SELECTOR}'
   const CELLS = '${CELL_SELECTOR}'
   const HEADERS = '${HEADER_SELECTOR}'
-  const clean = (value, max) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max)
+  ${LABEL_HELPERS}
   const isVisible = (el) => {
     const rect = el.getBoundingClientRect()
     return rect.width > 0 && rect.height > 0 && el.ownerDocument.defaultView.getComputedStyle(el).visibility !== 'hidden'
   }
   const meet = (a, b) => ({ l: Math.max(a.l, b.l), t: Math.max(a.t, b.t), r: Math.min(a.r, b.r), b: Math.min(a.b, b.b) })
   const registry = { elements: [], labels: [], frames: [], grids: [] }
-  const out = { url: location.href, title: document.title, password: false, dialogs: [], frames: [], texts: [], cut: false, elements: [], total: 0, grids: [] }
+  const out = { url: location.href, title: document.title, password: false, dialogs: [], frames: [], texts: [], cut: false, elements: [], total: 0, grids: [], inert: 0 }
+  const candidates = []
   let room = TEXT_MAX
   const closestGrid = (el) => {
     for (let p = el.parentElement; p; p = p.parentElement) if (p.matches(GRIDS)) return p
@@ -116,13 +128,13 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
     const dialogIndex = new Map()
     for (const d of doc.querySelectorAll(DIALOGS)) {
       if (out.dialogs.length >= DIALOG_MAX) break
-      if (!isVisible(d)) continue
+      if (!isVisible(d) || isInert(d)) continue
       out.dialogs.push({ frame: n, role: d.getAttribute('role') || d.tagName.toLowerCase(), text: clean(d.innerText, 500) })
       dialogIndex.set(d, out.dialogs.length)
     }
     for (const grid of doc.querySelectorAll(GRIDS)) {
       if (registry.grids.length >= GRID_MAX) break
-      if (!isVisible(grid)) continue
+      if (!isVisible(grid) || isInert(grid)) continue
       const rows = [...grid.querySelectorAll(ROWS)].filter((row) => closestGrid(row) === grid)
       const cellsOf = (row) => [...row.querySelectorAll(CELLS)].filter((cell) => closestGrid(cell) === grid)
       const headersOf = (row) => [...row.querySelectorAll(HEADERS)].filter((cell) => closestGrid(cell) === grid)
@@ -137,7 +149,7 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
       registry.grids.push(grid)
     }
     if (!out.password) for (const input of doc.querySelectorAll('input[type="password"]')) if (isVisible(input)) { out.password = true; break }
-    const body = doc.body ? doc.body.innerText || '' : ''
+    const body = doc.body ? textOf(doc.body) : ''
     if (body.length > room) out.cut = true
     if (room > 0 && body.length > 0) {
       out.texts.push({ frame: n, text: body.slice(0, room) })
@@ -145,33 +157,8 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
     }
     for (const el of doc.querySelectorAll(ELEMENTS)) {
       if (!isVisible(el)) continue
-      out.total += 1
-      if (registry.elements.length >= ELEMENT_MAX) continue
-      const tag = el.tagName.toLowerCase()
-      const type = String(el.getAttribute('type') || '').toLowerCase()
-      const role = el.getAttribute('role') || (tag === 'input' && (type === 'checkbox' || type === 'radio') ? type : tag)
-      let name = ''
-      for (const candidate of [el.getAttribute('aria-label'), el.innerText, el.value, el.placeholder, el.title, el.name]) {
-        name = clean(candidate, 80)
-        if (name) break
-      }
-      let row = ''
-      const rowEl = el.closest(ROWS)
-      if (rowEl) {
-        for (const cell of rowEl.querySelectorAll(CELLS)) {
-          const text = clean(cell.innerText, 40)
-          if (text) { row = text; break }
-        }
-        if (row === name) row = ''
-      }
-      let state = ''
-      if (tag === 'input' && (type === 'checkbox' || type === 'radio')) state = el.checked ? 'checked' : 'unchecked'
-      else {
-        const aria = el.getAttribute('aria-checked')
-        if (aria === 'true') state = 'checked'
-        else if (aria === 'false') state = 'unchecked'
-        else if (aria === 'mixed') state = 'mixed'
-      }
+      if (isInert(el)) { out.inert += 1; continue }
+      if (isAriaHidden(el)) continue
       const rect = el.getBoundingClientRect()
       let box = { l: rect.left + ox, t: rect.top + oy, r: rect.right + ox, b: rect.bottom + oy }
       for (let p = el.parentElement; p; p = p.parentElement) {
@@ -184,14 +171,12 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
       const x = Math.round(rect.left + rect.width / 2 + ox)
       const y = Math.round(rect.top + rect.height / 2 + oy)
       const dialogEl = el.closest(DIALOGS)
-      const number = registry.elements.length + 1
-      out.elements.push({ n: number, role, name, row, state, x, y, frame: n, off: !(x >= box.l && x < box.r && y >= box.t && y < box.b), dialog: (dialogEl && dialogIndex.get(dialogEl)) || 0 })
-      registry.elements.push(el)
-      registry.labels.push(role + ' "' + name + '"' + (row ? ' in row "' + row + '"' : ''))
+      candidates.push({ el, frame: n, x, y, off: !(x >= box.l && x < box.r && y >= box.t && y < box.b), dialog: (dialogEl && dialogIndex.get(dialogEl)) || 0, invalid: false })
     }
     if (depth >= FRAME_DEPTH) return
     for (const f of doc.querySelectorAll('iframe, frame')) {
       if (registry.frames.length >= FRAME_MAX) break
+      if (isInert(f)) continue
       const rect = f.getBoundingClientRect()
       const fx = rect.left + (f.clientLeft || 0) + ox
       const fy = rect.top + (f.clientTop || 0) + oy
@@ -215,6 +200,33 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
     }
   }
   walk(document, 0, 0, 0, 0, { l: 0, t: 0, r: innerWidth, b: innerHeight })
+  let invalidCount = 0
+  for (const c of candidates) {
+    if (c.dialog === 0 && invalidCount < INVALID_MAX && c.el.getAttribute('aria-invalid') === 'true') { c.invalid = true; invalidCount += 1 }
+  }
+  out.total = candidates.length
+  let picked = candidates
+  if (candidates.length > ELEMENT_MAX) {
+    const chosen = new Set()
+    for (const group of [(c) => c.invalid, (c) => !c.invalid && !c.off, (c) => !c.invalid && c.off]) {
+      for (const c of candidates) {
+        if (chosen.size >= ELEMENT_MAX) break
+        if (group(c)) chosen.add(c)
+      }
+    }
+    picked = candidates.filter((c) => chosen.has(c))
+  }
+  for (const c of picked) {
+    const el = c.el
+    const tag = el.tagName.toLowerCase()
+    const type = String(el.getAttribute('type') || '').toLowerCase()
+    const role = el.getAttribute('role') || (tag === 'input' && (type === 'checkbox' || type === 'radio') ? type : tag)
+    const name = nameOf(el, c.invalid ? INVALID_NAME_MAX : NAME_MAX)
+    const row = rowOf(el, name)
+    out.elements.push({ n: out.elements.length + 1, role, name, row, state: stateOf(el), x: c.x, y: c.y, frame: c.frame, off: c.off, dialog: c.dialog, value: valueOf(el), invalid: c.invalid, message: c.invalid ? messageOf(el) : '' })
+    registry.elements.push(el)
+    registry.labels.push(role + ' "' + name + '"' + (row ? ' in row "' + row + '"' : ''))
+  }
   window[Symbol.for('claunes.read')] = registry
   return out
 })()`
@@ -238,17 +250,25 @@ export const SIGN_IN_SCRIPT = String.raw`(() => {
 })()`
 
 const grouped = (n: number): string => n.toLocaleString('en-US')
-const stateOf = (e: ReadElement): string => (e.state ? ` [${e.state}]` : '')
-const labelOf = (e: ReadElement): string => `${e.role} "${e.name}"${e.row ? ` in row "${e.row}"` : ''}`
+const stateText = (e: ReadElement): string => (e.state ? ` [${e.state}]` : '')
+/** A7: `role "name"`, then ` value "..."` when there is a value (also an empty one), then ` in row "..."`. */
+const labelOf = (e: ReadElement): string => `${e.role} "${e.name}"${e.value !== null && e.value !== undefined ? ` value "${e.value}"` : ''}${e.row ? ` in row "${e.row}"` : ''}`
+const tailOf = (e: ReadElement): string => `${stateText(e)} at (${e.x}, ${e.y})${e.frame !== 0 ? ` (frame ${e.frame})` : ''}${e.off ? ' (off screen)' : ''}`
 
 /** B3: the text `read_page` answers. */
 export function formatRead(value: ReadValue, pageHeight: number, signIn: boolean): string {
   const lines = [`Size: ${PAGE_WIDTH}x${pageHeight}`, `URL: ${value.url}`, `Title: ${value.title}`, signIn ? SIGN_IN_TEXT : 'Sign-in: no', '']
   value.dialogs.forEach((dialog, i) => {
     lines.push(dialog.frame === 0 ? `Dialog (${dialog.role}): "${dialog.text}"` : `Dialog (frame ${dialog.frame}, ${dialog.role}): "${dialog.text}"`)
-    for (const e of value.elements.filter((candidate) => candidate.dialog === i + 1)) lines.push(`  ${e.n}. ${labelOf(e)}${stateOf(e)} at (${e.x}, ${e.y})${e.off ? ' (off screen)' : ''}`)
+    for (const e of value.elements.filter((candidate) => candidate.dialog === i + 1)) lines.push(`  ${e.n}. ${labelOf(e)}${stateText(e)} at (${e.x}, ${e.y})${e.off ? ' (off screen)' : ''}`)
     lines.push('')
   })
+  const invalid = value.elements.filter((e) => e.invalid)
+  if (invalid.length > 0) {
+    lines.push('Invalid fields:')
+    for (const e of invalid) lines.push(`  ${e.n}. ${labelOf(e)}${tailOf(e)}${e.message ? `: ${e.message}` : ''}`)
+    lines.push('')
+  }
   if (value.frames.length > 0) {
     lines.push('Frames:')
     for (const f of value.frames) lines.push(`frame ${f.n} ${f.src}${f.readable ? '' : ' (not readable)'} at (${f.x}, ${f.y}) ${f.w}x${f.h}`)
@@ -261,13 +281,16 @@ export function formatRead(value: ReadValue, pageHeight: number, signIn: boolean
   }
   if (value.cut) lines.push('(text cut at 20,000 characters)')
   lines.push('')
-  const listed = value.elements.filter((e) => e.dialog === 0)
+  const listed = value.elements.filter((e) => e.dialog === 0 && !e.invalid)
   if (listed.length === 0) lines.push('Elements: none')
   else {
     lines.push('Elements:')
-    for (const e of listed) lines.push(`${e.n}. ${labelOf(e)}${stateOf(e)} at (${e.x}, ${e.y})${e.frame !== 0 ? ` (frame ${e.frame})` : ''}${e.off ? ' (off screen)' : ''}`)
+    for (const e of listed) lines.push(`${e.n}. ${labelOf(e)}${tailOf(e)}`)
   }
-  if (value.total > ELEMENT_MAX) lines.push(`(${grouped(value.elements.length)} of ${grouped(value.total)} elements listed)`)
+  if (value.total > ELEMENT_MAX) lines.push(`(${grouped(value.elements.length)} of ${grouped(value.total)} elements listed, the ones in view first)`)
+  if (value.inert > 0) {
+    lines.push(value.inert === 1 ? '(1 element of a part of the page that is switched off was left out)' : `(${grouped(value.inert)} elements of a part of the page that is switched off were left out)`)
+  }
   if (value.grids.length > 0) {
     lines.push('', 'Grids:')
     for (const g of value.grids) lines.push(`grid ${g.n} "${g.name}": ${g.rows} rows x ${g.cols} columns${g.frame !== 0 ? ` (frame ${g.frame})` : ''}`)

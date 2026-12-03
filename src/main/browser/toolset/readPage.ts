@@ -9,7 +9,7 @@ export const readPage: BrowserTool = {
   name: 'read_page',
   kind: 'read',
   description:
-    'Read the page and its frames: address, title, whether it asks for a sign-in, open dialogs, visible text, numbered links, buttons and fields with their state and coordinates, and numbered grids.',
+    'Read the page and its frames: address, title, whether it asks for a sign-in, open dialogs, the fields the page marks invalid, visible text, numbered links, buttons and fields with their state, value and coordinates, and numbered grids.',
   schema: {},
   async handle(page) {
     const answer = await page.view.send('Runtime.evaluate', { expression: READ_PAGE_SCRIPT, returnByValue: true })
