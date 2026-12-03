@@ -17,10 +17,13 @@ export interface BrowserPort {
 /** The cap of one tool call (`docs/SDK-FACTS.md`: the server `timeout`). A load waits 30 s at most. */
 const SERVER_TIMEOUT_MS = 60_000
 
+/** Slice 143 (B1, P10): the sentence about element numbers and wait_for, in both paragraphs. */
+const FRAMES_TEXT =
+  ' read_page numbers the elements of the page and of its frames: click, type and scroll take such a number and bring the element into view themselves. After an action that redraws the page, use wait_for instead of repeated screenshots.'
 const SESSION_TEXT =
-  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click."
+  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES_TEXT
 const CHAT_TEXT =
-  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat."
+  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES_TEXT + ' Downloads are not available in a chat.'
 const CHROME_TEXT = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 /** B4.7: word for word. With Claude in Chrome on as well, the model is told which browser is which. */
