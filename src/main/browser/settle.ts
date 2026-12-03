@@ -29,6 +29,8 @@ export function snapshotScript(element: number | null): string {
     return !view || view.getComputedStyle(el).visibility !== 'hidden'
   }
   // C3: the centre of the element in its own document plus the box of every frame element up the chain.
+  // A password is never read: not as the focused field, not as the element acted on (read_page carries only that a field is a password).
+  const secret = (el) => el.tagName === 'INPUT' && String(el.type || el.getAttribute('type') || '').toLowerCase() === 'password'
   const where = (el, offset) => {
     const rect = el.getBoundingClientRect()
     return { x: Math.round(offset.x + rect.left + rect.width / 2), y: Math.round(offset.y + rect.top + rect.height / 2) }
@@ -72,7 +74,7 @@ export function snapshotScript(element: number | null): string {
     if (el && el.isConnected) {
       const isBox = el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')
       const checked = isBox ? String(el.checked) : el.getAttribute('aria-checked')
-      target = { checked: checked === undefined ? null : checked, value: typeof el.value === 'string' && checked == null ? el.value : null }
+      target = { checked: checked === undefined ? null : checked, value: typeof el.value === 'string' && checked == null && !secret(el) ? el.value : null }
     }
   }
   let active = document.activeElement
@@ -87,7 +89,7 @@ export function snapshotScript(element: number | null): string {
     active = inner
   }
   let focus = null
-  if (active) focus = typeof active.value === 'string' ? active.value : active.isContentEditable ? active.innerText : null
+  if (active && !secret(active)) focus = typeof active.value === 'string' ? active.value : active.isContentEditable ? active.innerText : null
   return { dialogs, target, focus: typeof focus === 'string' ? focus : null }
 })()`
 }

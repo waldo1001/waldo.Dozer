@@ -40,6 +40,51 @@ describe('snapshotScript (T8)', () => {
   })
 })
 
+// A tiny DOM, enough to run snapshotScript (the repo has no jsdom): no dialogs, no frames, an active element and a registry.
+interface FakeField {
+  tagName: string
+  type?: string
+  value?: string
+  isConnected: boolean
+  isContentEditable?: boolean
+  getAttribute(name: string): string | null
+}
+const field = (type: string | undefined, value: string): FakeField => ({
+  tagName: 'INPUT',
+  type,
+  value,
+  isConnected: true,
+  getAttribute: (name) => (name === 'type' ? (type ?? null) : null)
+})
+function runSnapshot(element: number | null, active: FakeField | null, elements: FakeField[] = []): Snapshot {
+  const doc = { querySelectorAll: () => [], activeElement: active }
+  const win = { [Symbol.for('claunes.read')]: { elements, labels: [], frames: [], grids: [] } }
+  return new Function('document', 'window', 'return ' + snapshotScript(element))(doc, win) as Snapshot
+}
+
+describe('snapshotScript never reads a password (review FIX 1)', () => {
+  it('the focus and the target of a password field give null, whatever the case of its type', () => {
+    for (const type of ['password', 'PASSWORD', 'Password']) {
+      const pw = field(type, 'hunter2')
+      expect(runSnapshot(null, pw).focus).toBeNull()
+      expect(runSnapshot(1, pw, [pw]).target).toEqual({ checked: null, value: null })
+    }
+  })
+
+  it('a text field still gives its value, so the Value lines keep working', () => {
+    const text = field('text', '100')
+    expect(runSnapshot(null, text).focus).toBe('100')
+    expect(runSnapshot(1, text, [text]).target).toEqual({ checked: null, value: '100' })
+  })
+
+  it('so a Tab away from a password field cannot print it', () => {
+    const pw = field('password', 'hunter2')
+    const button = field('submit', '')
+    const lines = effectLines(runSnapshot(null, pw), runSnapshot(null, button), null, 'u', 'u')
+    expect(lines.join('\n')).not.toContain('hunter2')
+  })
+})
+
 describe('effectLines (T9 to T11)', () => {
   it('T9: nothing changed gives no line; a new address gives only the address line', () => {
     expect(effectLines(empty, empty, null, 'https://a/', 'https://a/')).toEqual([])
