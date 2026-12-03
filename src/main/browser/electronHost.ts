@@ -46,6 +46,8 @@ class ElectronView implements PageView {
   private attached = false
   private parent: BrowserWindow | null = null
   private readonly listeners = new Map<string, Listener[]>()
+  /** 140b B6: frame id -> default execution context id, kept from the debugger's `Runtime.executionContext*` events. */
+  private readonly contexts = new Map<string, number>()
 
   constructor(
     readonly view: WebContentsView,
@@ -76,7 +78,18 @@ class ElectronView implements PageView {
     })
     wc.debugger.on('message', (_event, method, params) => {
       if (method === 'Runtime.consoleAPICalled') this.emit('console', params)
+      else if (method === 'Runtime.executionContextCreated') {
+        const context = params?.context
+        const frameId = context?.auxData?.frameId
+        if (context?.auxData?.isDefault === true && typeof frameId === 'string' && typeof context.id === 'number') this.contexts.set(frameId, context.id)
+      } else if (method === 'Runtime.executionContextDestroyed') {
+        for (const [frameId, id] of [...this.contexts]) if (id === params?.executionContextId) this.contexts.delete(frameId)
+      } else if (method === 'Runtime.executionContextsCleared') this.contexts.clear()
     })
+  }
+
+  contextOf(frameId: string): number | null {
+    return this.contexts.get(frameId) ?? null
   }
 
   private emit(event: string, ...args: unknown[]): void {

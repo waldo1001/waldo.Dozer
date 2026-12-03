@@ -47,6 +47,8 @@ export class FakeView implements PageView {
   outcome: LoadOutcome = { kind: 'loaded' }
   /** Scripted CDP answers by method; a function gets the params. */
   readonly answers = new Map<string, unknown | ((params: Record<string, unknown>) => unknown)>()
+  /** 140b B6: frame id -> default execution context id, as the debugger's events would build it. */
+  readonly contexts = new Map<string, number>()
   private readonly listeners = new Map<string, Array<(...args: any[]) => void>>()
 
   constructor(
@@ -92,6 +94,10 @@ export class FakeView implements PageView {
     if (answer !== undefined) return answer
     if (method === 'Runtime.evaluate' && String(params['expression']).includes('devicePixelRatio')) return { result: { value: 1 } }
     return { result: {} }
+  }
+
+  contextOf(frameId: string): number | null {
+    return this.contexts.get(frameId) ?? null
   }
 
   async capture(width: number, height: number): Promise<string | null> {
