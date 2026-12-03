@@ -21,7 +21,8 @@ export function tableScript(n: number, columns: string[] | null): string {
   const WANT = ${JSON.stringify(columns)}
   const ROW_MAX = ${TABLE_ROW_MAX}
   const CELL_MAX = ${TABLE_CELL_MAX}
-  const SCOPE = 'table, [role="grid"], [role="treegrid"]'
+  // The grid selector of slice 139 (GRID_SELECTOR in src/main/browser/readPage.ts, B1.7): its registry numbers the grids, so its definition of a grid wins and a layout table is not one.
+  const SCOPE = 'table:not([role="presentation"]):not([role="none"]), [role="grid"], [role="treegrid"]'
   const clean = (value) => String(value == null ? '' : value).replace(/\\s+/g, ' ').trim().slice(0, CELL_MAX)
   const reg = window[Symbol.for('claunes.read')]
   const grid = reg && reg.grids && reg.grids[N - 1]
