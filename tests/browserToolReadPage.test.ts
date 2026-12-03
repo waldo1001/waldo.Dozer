@@ -13,9 +13,10 @@ const value = (over: Partial<ReadValue> = {}): ReadValue => ({
   frames: [],
   texts: [{ frame: 0, text: 'Hello' }],
   cut: false,
-  elements: [{ n: 1, role: 'button', name: 'Go', row: '', state: '', x: 100, y: 60, frame: 0, off: false, dialog: 0 }],
+  elements: [{ n: 1, role: 'button', name: 'Go', row: '', state: '', x: 100, y: 60, frame: 0, off: false, dialog: 0, value: null, invalid: false, message: '' }],
   total: 1,
   grids: [],
+  inert: 0,
   ...over
 })
 
@@ -57,7 +58,7 @@ describe('read_page', () => {
     const tool = BROWSER_TOOL_LIST.find((t) => t.name === 'read_page')!
     expect(tool.kind).toBe('read')
     expect(tool.description).toBe(
-      'Read the page and its frames: address, title, whether it asks for a sign-in, open dialogs, visible text, numbered links, buttons and fields with their state and coordinates, and numbered grids.'
+      'Read the page and its frames: address, title, whether it asks for a sign-in, open dialogs, the fields the page marks invalid, visible text, numbered links, buttons and fields with their state, value and coordinates, and numbered grids.'
     )
   })
 })

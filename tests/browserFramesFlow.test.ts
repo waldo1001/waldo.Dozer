@@ -16,9 +16,10 @@ const grid: ReadValue = {
   frames: [{ n: 1, src: 'http://127.0.0.1:8765/app.html', readable: true, x: 0, y: 0, w: 1280, h: 800 }],
   texts: [{ frame: 1, text: 'USER.J' }],
   cut: false,
-  elements: [{ n: 12, role: 'checkbox', name: 'Register Time', row: 'USER.J', state: 'checked', x: 436, y: 342, frame: 1, off: true, dialog: 0 }],
+  elements: [{ n: 12, role: 'checkbox', name: 'Register Time', row: 'USER.J', state: 'checked', x: 436, y: 342, frame: 1, off: true, dialog: 0, value: null, invalid: false, message: '' }],
   total: 1,
-  grids: []
+  grids: [],
+  inert: 0
 }
 
 describe('T2: navigate, read_page, click and wait_for on the fixture case', () => {

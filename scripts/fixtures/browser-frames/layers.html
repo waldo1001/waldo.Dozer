@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Layers fixture</title>
+<style>body{margin:0;font:14px sans-serif}iframe{border:0;width:100%;height:400px;display:block}</style></head>
+<body>
+<iframe id="app" srcdoc='
+<!doctype html><html><head><title>Layers app</title><style>
+body{margin:0;font:14px sans-serif}.view{position:absolute;inset:0;background:#fff}
+td,th{border:1px solid #eee;padding:4px 8px}.tip{position:absolute;width:0;height:0;overflow:hidden}
+</style></head><body>
+<div class="view" inert>BEHIND TEXT <button>Behind 1</button><button>Behind 2</button>
+<table role="grid" aria-label="Behind grid"><tbody><tr><td>B.ROW</td><td><input type="checkbox" aria-label="Behind box"></td></tr></tbody></table></div>
+<div class="view">
+<table role="grid" aria-label="Front grid"><thead><tr>
+<th><a role="button" id="h1">User ID</a></th><th><a role="button" id="h2">Register Time</a><button aria-hidden="true">Ghost</button></th><th><a role="button" id="h3">Quantity</a></th>
+</tr></thead><tbody><tr>
+<td><span>USER.A</span></td>
+<td><div id="c1" role="checkbox" tabindex="0" aria-checked="false" aria-label="(Blank)" aria-labelledby="h2 c1"><input type="checkbox" tabindex="-1" aria-hidden="true"></div></td>
+<td><input id="q" aria-labelledby="h3" aria-invalid="false" value="3"></td>
+</tr></tbody></table>
+<button id="after">After</button>
+<div class="tip" id="tip"></div>
+<div style="height:600px"></div><div id="fill"></div>
+</div>
+<script>
+c1.onclick=()=>{const on=c1.getAttribute("aria-checked")!=="true";c1.setAttribute("aria-checked",String(on));c1.firstElementChild.checked=on};
+q.onblur=()=>{const bad=isNaN(Number(q.value));q.setAttribute("aria-invalid",String(bad));q.setAttribute("aria-labelledby",bad?"h3 tip":"h3");
+tip.textContent=bad?"Your entry of &#39;"+q.value+"&#39; is not an acceptable value for &#39;Quantity&#39;.":""};
+fill.innerHTML=[...Array(320)].map((_,i)=>"<button>Filler "+(i+1)+"</button>").join(" ");
+</script></body></html>'></iframe>
+</body></html>
