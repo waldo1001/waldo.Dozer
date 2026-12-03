@@ -233,4 +233,4 @@ Update your own row only, with node scripts/slice-queue.mjs claim and release. S
 | 142a Browser read_table | todo | Spec `142-browser-table-and-results.md`: the tool `read_table` (read-only), tab-separated, 200 rows. After 138; parallel with 139, 140, 141. |
 | 142b Browser action results | todo | `withEffects`: address, dialog opened or closed, checked or value after `click`, `type`, `press_key`. After 142a. |
 | 143 Browser instructions for element numbers and wait_for | todo | Spec `143-browser-frames-instructions.md`: one sentence in the server instructions, an end-to-end test and smoke; its PR closes GitHub issue #20. After 139, 140, 141. |
-| 145 Collapsible Favorites | todo | Spec `145-collapsible-favorites.md`: the Favorites label folds the favorites without an open session, `Favorites (n)` counts the folded ones; remembered in localStorage. Renderer only. |
+| 145 Collapsible Favorites | in progress (since 2026-12-03, waldo@waldos-Mac-3, branch feat/loop-145) | Spec `145-collapsible-favorites.md`: the Favorites label folds the favorites without an open session, `Favorites (n)` counts the folded ones; remembered in localStorage. Renderer only. |
