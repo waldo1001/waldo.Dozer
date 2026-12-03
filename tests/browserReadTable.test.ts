@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TABLE_CELL_MAX, TABLE_ROW_MAX, formatTable, tableScript } from '../src/main/browser/table'
+import { TABLE_CELL_MAX, TABLE_ROW_MAX, formatTable, tableScript, type TableValue } from '../src/main/browser/table'
 import { BROWSER_TOOL_LIST } from '../src/main/browser/toolset/index'
 import { registeredBrowserTools } from '../src/main/browser/server'
 import { setup } from './fakes/browserToolKit'
@@ -109,5 +109,86 @@ describe('read_table (T5 to T7)', () => {
       'Read a grid from the last read_page by its number: every column, also the ones scrolled out of view, one line per row with tabs between the cells. columns: only these column names.'
     )
     expect(registeredBrowserTools('read')).toContain('read_table')
+  })
+})
+
+// A tiny DOM, enough for the row and cell walk of tableScript (the repo has no jsdom): elements with a tag, attributes and text, and the selectors the script uses.
+// Copied in shape from the FakeNode of tests/browserReadPage.test.ts, which this slice does not edit.
+class FakeNode {
+  parentElement: FakeNode | null = null
+  readonly children: FakeNode[] = []
+  readonly isConnected = true
+  ownerDocument: unknown = { defaultView: { frameElement: null } }
+  constructor(
+    readonly tagName: string,
+    readonly attrs: Record<string, string> = {},
+    readonly innerText = ''
+  ) {}
+  add(...nodes: FakeNode[]): this {
+    for (const n of nodes) {
+      n.parentElement = this
+      this.children.push(n)
+    }
+    return this
+  }
+  getAttribute(name: string): string | null {
+    return this.attrs[name] ?? null
+  }
+  private simple(sel: string): boolean {
+    const tag = /^[a-z]+/.exec(sel)?.[0]
+    if (tag && tag !== this.tagName.toLowerCase()) return false
+    for (const m of sel.matchAll(/(:not\()?\[([a-z-]+)="([^"]*)"\]\)?/g)) {
+      const has = this.attrs[m[2]!] === m[3]
+      if (m[1] ? has : !has) return false
+    }
+    return true
+  }
+  matches(selector: string): boolean {
+    return selector.split(', ').some((s) => this.simple(s))
+  }
+  closest(selector: string): FakeNode | null {
+    for (let p: FakeNode | null = this; p; p = p.parentElement) if (p.matches(selector)) return p
+    return null
+  }
+  querySelector(selector: string): FakeNode | null {
+    return this.querySelectorAll(selector)[0] ?? null
+  }
+  querySelectorAll(selector: string): FakeNode[] {
+    const found: FakeNode[] = []
+    const visit = (n: FakeNode): void => {
+      for (const c of n.children) {
+        if (c.matches(selector)) found.push(c)
+        visit(c)
+      }
+    }
+    visit(this)
+    return found
+  }
+}
+
+const runTable = (grid: FakeNode, n: number, columns: string[] | null): TableValue => {
+  const win: Record<symbol, unknown> = { [Symbol.for('claunes.read')]: { elements: [], labels: [], frames: [], grids: [grid] } }
+  return new Function('window', `return ${tableScript(n, columns)}`)(win) as TableValue
+}
+const cellOf = (role: string, text: string): FakeNode => new FakeNode('div', { role }, text)
+
+describe('the rows of a grid (T8, slice 139 B1.7 over 142 B1.2)', () => {
+  it('T8: a layout table inside a role=grid does not own the rows: the grid does, as read_page counts them', () => {
+    const table = new FakeNode('table', { role: 'presentation' }).add(
+      new FakeNode('tr', { role: 'row' }).add(cellOf('columnheader', 'A'), cellOf('columnheader', 'B')),
+      new FakeNode('tr', { role: 'row' }).add(cellOf('gridcell', '1'))
+    )
+    const grid = new FakeNode('div', { role: 'grid', 'aria-label': 'P' }).add(table)
+    const value = runTable(grid, 1, null)
+    expect(value).toMatchObject({ kind: 'ok', name: 'P', cols: ['A', 'B'], picked: ['A', 'B'], rows: [['1', '']], rowCount: 1, partial: false })
+    expect(tableScript(1, null)).toContain('table:not([role="presentation"]):not([role="none"]), [role="grid"], [role="treegrid"]')
+  })
+
+  it('T8: a plain table still reads its own header and rows', () => {
+    const grid = new FakeNode('table', { 'aria-label': 'Plain' }).add(
+      new FakeNode('tr').add(new FakeNode('th', {}, 'User ID'), new FakeNode('th', {}, 'Name')),
+      new FakeNode('tr').add(new FakeNode('td', {}, 'USER.A'), new FakeNode('td', {}, 'Ann'))
+    )
+    expect(runTable(grid, 1, ['Name'])).toMatchObject({ kind: 'ok', cols: ['User ID', 'Name'], picked: ['Name'], rows: [['Ann']], rowCount: 1 })
   })
 })
