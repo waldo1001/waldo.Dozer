@@ -162,3 +162,103 @@ describe('loadOutcome after a load (T10)', () => {
     expect(evaluates(view)).toBe(before)
   })
 })
+
+// A tiny DOM, enough for the grid part of READ_PAGE_SCRIPT (the repo has no jsdom): elements with a tag, attributes and text, and the selectors the script uses.
+class FakeNode {
+  parentElement: FakeNode | null = null
+  readonly children: FakeNode[] = []
+  clientLeft = 0
+  clientTop = 0
+  clientWidth = 100
+  clientHeight = 20
+  ownerDocument!: { defaultView: unknown; baseURI: string }
+  constructor(
+    readonly tagName: string,
+    readonly attrs: Record<string, string> = {},
+    readonly innerText = ''
+  ) {}
+  add(...nodes: FakeNode[]): this {
+    for (const n of nodes) {
+      n.parentElement = this
+      this.children.push(n)
+    }
+    return this
+  }
+  getAttribute(name: string): string | null {
+    return this.attrs[name] ?? null
+  }
+  getBoundingClientRect() {
+    return { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 }
+  }
+  private simple(sel: string): boolean {
+    const tag = /^[a-z]+/.exec(sel)?.[0]
+    if (tag && tag !== this.tagName.toLowerCase()) return false
+    for (const m of sel.matchAll(/(:not\()?\[([a-z-]+)="([^"]*)"\]\)?/g)) {
+      const has = this.attrs[m[2]!] === m[3]
+      if (m[1] ? has : !has) return false
+    }
+    return true
+  }
+  matches(selector: string): boolean {
+    return selector.split(', ').some((s) => this.simple(s))
+  }
+  closest(selector: string): FakeNode | null {
+    for (let p: FakeNode | null = this; p; p = p.parentElement) if (p.matches(selector)) return p
+    return null
+  }
+  querySelector(selector: string): FakeNode | null {
+    return this.querySelectorAll(selector)[0] ?? null
+  }
+  querySelectorAll(selector: string): FakeNode[] {
+    const found: FakeNode[] = []
+    const visit = (n: FakeNode): void => {
+      for (const c of n.children) {
+        if (c.matches(selector)) found.push(c)
+        visit(c)
+      }
+    }
+    visit(this)
+    return found
+  }
+}
+
+function gridsOf(...body: FakeNode[]): ReadValue['grids'] {
+  const root = new FakeNode('html')
+  const doc = { defaultView: undefined as unknown, baseURI: 'http://x/', title: 'T', body: new FakeNode('body', {}, 'text'), documentElement: root, querySelectorAll: (s: string) => root.querySelectorAll(s) }
+  const win = { getComputedStyle: () => ({ visibility: 'visible', overflowX: 'visible', overflowY: 'visible' }), frameElement: null }
+  doc.defaultView = win
+  const tree = (n: FakeNode): void => {
+    n.ownerDocument = doc
+    n.children.forEach(tree)
+  }
+  root.add(doc.body.add(...body))
+  tree(root)
+  const run = new Function('document', 'location', 'innerWidth', 'innerHeight', 'window', `return ${READ_PAGE_SCRIPT}`)
+  const win2: Record<symbol, unknown> = {}
+  return (run(doc, { href: 'http://x/' }, 1280, 800, win2) as ReadValue).grids
+}
+
+const cell = (role: string, text: string) => new FakeNode('div', { role }, text)
+
+describe('grids of ARIA divs (B1.7)', () => {
+  it('counts role=columnheader cells as the columns and role=row rows with a gridcell as the rows', () => {
+    const grid = new FakeNode('div', { role: 'grid', 'aria-label': 'Aria' }).add(
+      new FakeNode('div', { role: 'row' }).add(cell('columnheader', 'A'), cell('columnheader', 'B'), cell('columnheader', 'C')),
+      new FakeNode('div', { role: 'row' }).add(cell('gridcell', '1'), cell('gridcell', '2'), cell('gridcell', '3'))
+    )
+    expect(gridsOf(grid)).toEqual([{ n: 1, name: 'Aria', rows: 1, cols: 3, frame: 0 }])
+  })
+
+  it('does not skip a grid that holds only its header row', () => {
+    const grid = new FakeNode('div', { role: 'grid', 'aria-label': 'Head' }).add(new FakeNode('div', { role: 'row' }).add(cell('columnheader', 'A'), cell('columnheader', 'B')))
+    expect(gridsOf(grid)).toEqual([{ n: 1, name: 'Head', rows: 0, cols: 2, frame: 0 }])
+  })
+
+  it('still counts the th cells of a table', () => {
+    const table = new FakeNode('table', { 'aria-label': 'T' }).add(
+      new FakeNode('tr').add(new FakeNode('th', {}, 'A'), new FakeNode('th', {}, 'B')),
+      new FakeNode('tr').add(new FakeNode('td', {}, '1'), new FakeNode('td', {}, '2'))
+    )
+    expect(gridsOf(table)).toEqual([{ n: 1, name: 'T', rows: 1, cols: 2, frame: 0 }])
+  })
+})
