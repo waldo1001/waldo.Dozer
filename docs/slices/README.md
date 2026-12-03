@@ -149,6 +149,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [141 Browser acts on element numbers](141-browser-act-on-elements.md) | 138; parallel with 139, 140, 142 | `src/main/browser/elements.ts`, `toolset/{click,type,scroll}.ts` and their tests |
 | queued | [142 Browser read_table and action results](142-browser-table-and-results.md) | 138; parallel with 139, 140, 141 | 142a then 142b: `src/main/browser/{table,settle}.ts`, `toolset/{readTable,effects}.ts` and their tests |
 | queued | [143 Browser instructions for element numbers and wait_for](143-browser-frames-instructions.md) | 139, 140, 141; closes issue #20 | `tests/browserFramesFlow.test.ts`; edits `src/main/browser/server.ts`, `tests/browserServer.test.ts` |
+| queued | [145 Collapsible Favorites](145-collapsible-favorites.md) | 102; released (decisions 1612-1621) | `src/renderer/src/spaces/FavoritesToggle.tsx`, `tests/{spacesFavoritesFold,spacesFavoritesToggleView}.test.ts`; edits `spaces/{favorites.ts,SpacesSection.tsx,spaces.css}`, `tests/spacesFavoritesView.test.ts`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
