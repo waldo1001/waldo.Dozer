@@ -23,7 +23,7 @@ describe('read_page', () => {
   it('T7: sends the script once and answers formatRead, with the sign-in hint on a sign-in address', async () => {
     const { view, tools } = await setup()
     const v = value({ url: 'https://login.microsoftonline.com/x' })
-    view.currentUrl = v.url
+    view.currentUrl = 'https://a.example/' // the answer's own address decides, not the view's
     view.evaluate(READ_PAGE_SCRIPT, v)
     const before = view.sentTo('Runtime.evaluate').filter((p) => p['expression'] === READ_PAGE_SCRIPT).length
     const result = await tools.read_page({})

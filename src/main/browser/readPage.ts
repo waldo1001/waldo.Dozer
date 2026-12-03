@@ -83,6 +83,8 @@ const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], [aria-modal="tru
 const GRID_SELECTOR = 'table:not([role="presentation"]):not([role="none"]), [role="grid"], [role="treegrid"]'
 const ROW_SELECTOR = 'tr, [role="row"]'
 const CELL_SELECTOR = 'td, th, [role="gridcell"], [role="cell"], [role="rowheader"]'
+/** The column headers: kept out of CELL_SELECTOR, so the row label of an element never picks one up (B1.4). */
+const HEADER_SELECTOR = 'th, [role="columnheader"]'
 
 /**
  * B1: one self-contained expression, evaluated in the top context. It walks the page and its frames (a frame of another site has no document to read: it is
@@ -95,6 +97,7 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
   const GRIDS = '${GRID_SELECTOR}'
   const ROWS = '${ROW_SELECTOR}'
   const CELLS = '${CELL_SELECTOR}'
+  const HEADERS = '${HEADER_SELECTOR}'
   const clean = (value, max) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max)
   const isVisible = (el) => {
     const rect = el.getBoundingClientRect()
@@ -122,10 +125,11 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
       if (!isVisible(grid)) continue
       const rows = [...grid.querySelectorAll(ROWS)].filter((row) => closestGrid(row) === grid)
       const cellsOf = (row) => [...row.querySelectorAll(CELLS)].filter((cell) => closestGrid(cell) === grid)
+      const headersOf = (row) => [...row.querySelectorAll(HEADERS)].filter((cell) => closestGrid(cell) === grid)
       const dataRows = rows.filter((row) => cellsOf(row).some((cell) => cell.matches('td, [role="gridcell"], [role="cell"]')))
       let cols = 0
-      const headed = rows.find((row) => cellsOf(row).some((cell) => cell.matches('th, [role="columnheader"]')))
-      if (headed) cols = cellsOf(headed).filter((cell) => cell.matches('th, [role="columnheader"]')).length
+      const headed = rows.find((row) => headersOf(row).length > 0)
+      if (headed) cols = headersOf(headed).length
       else if (rows[0]) cols = cellsOf(rows[0]).length
       if (dataRows.length === 0 && cols === 0) continue
       const caption = grid.querySelector('caption')
