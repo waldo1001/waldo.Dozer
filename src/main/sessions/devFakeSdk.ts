@@ -505,6 +505,36 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield resultSuccess(sessionId)
       return
     }
+    // Slice 138 (B5, P21): `browser call <tool> <json>` calls any handler by name, so no later slice edits this file for a new tool.
+    const toolCall = /\bbrowser call (\w+)(?: (\{.*\}))?\s*$/is.exec(text)
+    if (toolCall) {
+      const handlers = browserHandlersOf(options.mcpServers?.[BROWSER_SERVER])
+      const name = toolCall[1] as string
+      let input: unknown
+      let reply = ''
+      if (!handlers) reply = 'This run has no browser tools (fake).'
+      else if (!Object.hasOwn(handlers, name)) reply = 'Unknown browser tool (fake).'
+      else {
+        try {
+          input = JSON.parse(toolCall[2] ?? '{}')
+        } catch {
+          reply = 'Bad JSON (fake).'
+        }
+      }
+      if (reply !== '') {
+        yield* streamed(reply, signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, browserToolName(name), input as Record<string, unknown>, model)
+      const out = await (handlers as Record<string, (input: unknown) => Promise<{ text: string; isError?: boolean }>>)[name]!(input)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed('Called (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     // Slice 112 (B5.8): `browse <address>` navigates and reads the page, `browser click <x> <y>` clicks. The fake calls a handler directly, so an action tool raises no card here.
     const browseCall = /\bbrowse (\S+)/i.exec(text)
     const clickCall = /\bbrowser click (\d+) (\d+)/i.exec(text)

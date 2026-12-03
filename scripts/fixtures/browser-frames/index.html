@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Frame fixture</title>
+<style>body{margin:0;font:14px sans-serif}header{height:48px;background:#222;color:#fff;display:flex;align-items:center;padding:0 16px}
+iframe{border:0;width:100%;display:block}</style></head>
+<body>
+<header><button>Shell button</button></header>
+<iframe id="app" style="height:500px" srcdoc='
+<!doctype html><html><head><title>Inner app</title><style>
+body{margin:0;font:14px sans-serif}
+.bar{padding:8px;display:flex;gap:8px}
+.wrap{width:900px;height:300px;overflow:auto;border:1px solid #ccc}
+table{border-collapse:collapse}
+td,th{border:1px solid #eee;padding:4px 8px;white-space:nowrap;min-width:120px}
+.dlg{position:fixed;inset:30% 30% auto 30%;background:#fff;border:2px solid #c00;padding:16px;display:none}
+</style></head><body>
+<div class="bar"><button id="new">New</button><button id="err">Raise error</button>
+<span style="position:relative"><button id="cov">Covered</button><span id="lid" role="note" aria-label="Lid" style="position:absolute;inset:0"></span></span>
+<input id="qty" aria-label="Quantity" value="100"></div>
+<div class="wrap" role="region" aria-label="grid scroller">
+<table role="grid" aria-label="User Setup"><thead><tr id="h"></tr></thead><tbody id="b"></tbody></table>
+</div>
+<div class="dlg" role="alertdialog" aria-modal="true" id="d"><p id="dt"></p><button onclick="d.style.display=`none`">OK</button></div>
+<script>
+const cols=[...Array(45)].map((_,i)=>i===0?"User ID":i===39?"Register Time":"Column "+i);
+h.innerHTML=cols.map(c=>"<th>"+c+"</th>").join("");
+setTimeout(()=>{ b.innerHTML=[...Array(10)].map((_,r)=>"<tr>"+cols.map((c,i)=>
+  i===0?"<td><span><span>USER."+String.fromCharCode(65+r)+"</span></span></td>":
+  i===39?"<td><input type=checkbox aria-label=\"Register Time\" "+(r===9?"checked":"")+"></td>":
+  "<td>v"+r+"."+i+"</td>").join("")+"</tr>").join(""); }, 1500);
+window.clicks=[];
+document.getElementById("new").onclick=()=>window.clicks.push("new");
+document.getElementById("cov").onclick=()=>window.clicks.push("cov");
+err.onclick=()=>{ window.clicks.push("err"); dt.textContent="The field No. of table Sales Line contains a value (XYZ) that cannot be found in the related table (Item)."; d.style.display="block"; };
+</script></body></html>'></iframe>
+<iframe id="xo" src="http://localhost:8765/cross.html" style="height:40px"></iframe>
+<div style="height:1500px"></div>
+</body></html>

@@ -83,8 +83,8 @@ import { PromptQueue } from './input'
 import { fallbackModelList, modelListFromSdk } from '../../shared/models'
 import { PermissionBroker } from './permissions'
 import { SessionToolGrants, isGrantableTool } from './toolGrants'
-import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, browserToolName } from '../../shared/browser'
-import type { BrowserPort } from '../browser/server'
+import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
+import { registeredBrowserTools, type BrowserPort } from '../browser/server'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
@@ -2239,7 +2239,7 @@ export class SessionManager {
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? BROWSER_READ_TOOLS.map(browserToolName) : [])]
+    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2258,7 +2258,7 @@ export class SessionManager {
       canUseTool: (toolName, input, canUseOptions) => {
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
-        if (browserOn && (BROWSER_ACTION_TOOLS as readonly string[]).map(browserToolName).includes(toolName)) {
+        if (browserOn && registeredBrowserTools('action').map(browserToolName).includes(toolName)) {
           if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
           return this.broker.ask(summary.id, toolName, input, canUseOptions)
         }

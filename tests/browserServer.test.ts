@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER } from '../src/shared/browser'
-import { browserHandlersOf, browserInstructions, browserServer } from '../src/main/browser/server'
+import { browserHandlersOf, browserInstructions, browserServer, registeredBrowserTools } from '../src/main/browser/server'
 import { createBrowserKit } from './fakes/fakeBrowserHost'
 
 // Slice 112a, B4.7 and B5.5: the instructions word for word, the twelve handlers, and when the tab is revealed.
@@ -33,11 +33,14 @@ describe('T8: the size in the instructions', () => {
 })
 
 describe('browserServer (T30)', () => {
-  it('is named claunes-browser and has exactly the twelve handlers', () => {
+  it('is named claunes-browser and has the fourteen handlers and registers twelve tools', () => {
     const { pages } = createBrowserKit()
     const config = browserServer(pages, 's1', { chat: false, chrome: false })
     expect(config.name).toBe(BROWSER_SERVER)
     expect(Object.keys(browserHandlersOf(config)!).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
+    expect(Object.keys(browserHandlersOf(config)!)).toHaveLength(14)
+    expect(registeredBrowserTools('read')).toEqual(['screenshot', 'read_page', 'read_console'])
+    expect(registeredBrowserTools('action')).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'])
     expect(browserHandlersOf(config)).toBeDefined()
     expect(browserHandlersOf({})).toBeUndefined()
     expect(browserHandlersOf(undefined)).toBeUndefined()

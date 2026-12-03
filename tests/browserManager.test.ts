@@ -7,9 +7,9 @@ import { openDatabase, type ClaunesDb } from '../src/main/db/database'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import type { BrowserPort } from '../src/main/browser/server'
+import { registeredBrowserTools, type BrowserPort } from '../src/main/browser/server'
 import type { PermissionRequest } from '../src/shared/contracts'
-import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS, BROWSER_SERVER, browserToolName } from '../src/shared/browser'
+import { BROWSER_SERVER, browserToolName } from '../src/shared/browser'
 import { LINK_SERVER } from '../src/main/sessionLinks/server'
 import { rateLimitEvent, resultError, resultSuccess, systemInit } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile, type FakeRun } from './fakes/sessionsHarness'
@@ -27,8 +27,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const READ_NAMES = BROWSER_READ_TOOLS.map(browserToolName)
-const ACTION_NAMES = BROWSER_ACTION_TOOLS.map(browserToolName)
+const READ_NAMES = registeredBrowserTools('read').map(browserToolName)
+const ACTION_NAMES = registeredBrowserTools('action').map(browserToolName)
 const CLICK = browserToolName('click')
 
 function stubPort() {
@@ -80,6 +80,14 @@ describe('the server at launch (T31)', () => {
     for (const name of READ_NAMES) expect(options.allowedTools).toContain(name)
     for (const name of ACTION_NAMES) expect(options.allowedTools).not.toContain(name)
     expect(options.allowedTools).toContain('mcp__claunes-links__read_session')
+  })
+
+  it('T5: read_page is allowed at launch and wait_for, which is not registered yet, is not', async () => {
+    const h = setup()
+    await startSession(h)
+    const allowed = h.runs[0]!.options.allowedTools
+    expect(allowed).toContain('mcp__claunes-browser__read_page')
+    expect(allowed).not.toContain('mcp__claunes-browser__wait_for')
   })
 
   it('browserEnabled false gives neither the server nor the tools', async () => {

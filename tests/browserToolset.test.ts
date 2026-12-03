@@ -1,0 +1,161 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BROWSER_ACTION_TOOLS, BROWSER_READ_TOOLS } from '../src/shared/browser'
+import { BROWSER_TOOL_LIST, browserTools } from '../src/main/browser/toolset/index'
+import { loadOutcome } from '../src/main/browser/toolset/load'
+import { withEffects } from '../src/main/browser/toolset/effects'
+import { createBrowserKit } from './fakes/fakeBrowserHost'
+import { setup } from './fakes/browserToolKit'
+
+// Slice 112a B4 and 112b B10.4, moved in slice 138 (B6), and the new tests of the toolset (T1 to T4).
+
+vi.mock('../src/main/browser/toolset/effects', () => ({
+  withEffects: vi.fn(async (_page: unknown, _input: unknown, action: () => Promise<unknown>) => action())
+}))
+
+afterEach(() => vi.useRealTimers())
+
+// Slice 138 T1: the descriptions of the twelve tools, copied from `DESCRIPTIONS` in `src/main/browser/server.ts` at dd2ae2c.
+const DESCRIPTIONS: Record<string, string> = {
+  navigate: 'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://.',
+  go_back: 'Go back one page in the history of the browser.',
+  go_forward: 'Go forward one page in the history of the browser.',
+  reload: 'Reload the page.',
+  screenshot: 'Take a screenshot of the page: a PNG 1280 px wide, as high as the page.',
+  read_page: 'Read the page: its address, title, visible text and its links, buttons and fields with the coordinates of each.',
+  click: 'Click at a point of the page, in CSS pixels from its top left (x 0 to 1279, y 0 to the page height minus 1; read_page and screenshot give the height).',
+  type: 'Type text into the field that has the focus. Click the field first.',
+  press_key: 'Press one key: Enter, Tab, Escape, Backspace, Delete, an arrow, Home, End, PageUp, PageDown or Space.',
+  scroll: 'Scroll the page with the mouse wheel by dy pixels (down is positive), and dx sideways.',
+  run_javascript: 'Run JavaScript in the page and return its value as JSON. A promise is awaited.',
+  read_console: 'Read the last console messages of the page.'
+}
+
+describe('the tool list (T1)', () => {
+  it('T1: the twelve tools in order, with their description, kind, effects and queue flags', () => {
+    expect(BROWSER_TOOL_LIST.map((t) => t.name)).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'screenshot', 'read_page', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'read_console'])
+    for (const t of BROWSER_TOOL_LIST) expect(t.description).toBe(DESCRIPTIONS[t.name])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.kind === 'read').map((t) => t.name)).toEqual(['screenshot', 'read_page', 'read_console'])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.effects === true).map((t) => t.name)).toEqual(['click', 'type', 'press_key'])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.queued === false).map((t) => t.name)).toEqual(['read_console'])
+  })
+})
+
+describe('the handlers (T2, T3)', () => {
+  it('T2: all fourteen names have a handler; wait_for and read_table are not available yet and send nothing', async () => {
+    const { pages, view, tools } = await setup()
+    expect(Object.keys(tools).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
+    expect(Object.keys(tools)).toHaveLength(14)
+    const start = view.sent.length
+    expect(await tools['wait_for']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
+    expect(await tools['read_table']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
+    expect(view.sent).toHaveLength(start)
+    expect(pages).toBeDefined()
+  })
+
+  it('T3: click goes through withEffects with its input, scroll does not', async () => {
+    const { tools } = await setup()
+    vi.mocked(withEffects).mockClear()
+    await tools.click({ x: 5, y: 5 })
+    expect(vi.mocked(withEffects)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(withEffects).mock.calls[0]![1]).toEqual({ x: 5, y: 5 })
+    await tools.scroll({ dy: 1 })
+    expect(vi.mocked(withEffects)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('loadOutcome (T4)', () => {
+  it('T4: loaded, failed and timeout', async () => {
+    const { pages } = await setup()
+    const page = await pages.ensure('s1')
+    expect(await loadOutcome(page, { kind: 'loaded', url: 'https://a/', title: 'A' })).toEqual({ result: { text: 'Opened https://a/\nTitle: A' }, loaded: true, signIn: false })
+    const failed = await loadOutcome(page, { kind: 'failed', url: 'https://a/', description: 'ERR_X' })
+    expect(failed).toEqual({ result: { text: 'Could not open https://a/: ERR_X', isError: true }, loaded: false, signIn: false })
+    const timeout = await loadOutcome(page, { kind: 'timeout', url: 'https://a/' })
+    expect(timeout).toEqual({ result: { text: 'Still loading after 30 s: https://a/' }, loaded: false, signIn: false })
+  })
+})
+
+describe('a session without a browser', () => {
+  it('every tool answers the refusal as an error and throws nothing', async () => {
+    const { pages } = createBrowserKit()
+    const tools = browserTools(pages, 'nobody')
+    // 138: the two names without a tool yet (wait_for, read_table) answer 'This tool is not available yet.' without asking for a page (T2).
+    for (const t of BROWSER_TOOL_LIST) {
+      expect(await tools[t.name as keyof typeof tools]({})).toEqual({ text: 'The browser is not available for this session.', isError: true })
+    }
+    expect(Object.keys(tools)).toHaveLength(14)
+  })
+})
+
+describe('notes (B4.1)', () => {
+  it('are added to the result as "Note: ..." once and then forgotten', async () => {
+    const { pages, tools } = await setup()
+    const page = await pages.ensure('s1')
+    page.notes.push('first', 'second')
+    expect((await tools.read_console({})).text).toBe('No console messages.\n\nNote: first\n\nNote: second')
+    expect((await tools.read_console({})).text).toBe('No console messages.')
+  })
+  it('also follow an error result', async () => {
+    const { pages, tools } = await setup()
+    const page = await pages.ensure('s1')
+    page.notes.push('n')
+    expect(await tools.navigate({ url: 'ftp://x' })).toEqual({ text: 'Only http and https addresses can be opened.\n\nNote: n', isError: true })
+  })
+})
+
+// Slice 112b, B10.4 (decisions 1293-1297): every tool but read_console goes through `act`.
+
+const FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
+const BUSY = 'The browser is busy with another session on this profile. Try again.'
+
+async function twoPagesOfOneJar() {
+  const kit = createBrowserKit()
+  const a = await kit.viewOf('s1')
+  const b = await kit.viewOf('s3')
+  a.navigate('https://a.example/')
+  b.navigate('https://a.example/')
+  const toolsB = browserTools(kit.pages, 's3')
+  return { ...kit, a, b, toolsB }
+}
+
+describe('shared zoom and the queue in the tools (T55, T56)', () => {
+  it('T55: a click puts its own zoom back first, then waits two frames, then runs its own frames and the three mouse events', async () => {
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    expect(pages.setBounds('s1', 'panel', { x: 10, y: 50, width: 640, height: 900 })).toBe('shown')
+    expect(b.zoom()).toBe(0.5)
+    const start = b.log.length
+    const start2 = b.sent.length
+    expect(await toolsB.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
+    expect(b.log.slice(start, start + 2)).toEqual(['place parking 1280x800 zoom 1', 'Runtime.evaluate'])
+    const sent = b.sent.slice(start2)
+    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(sent[0]!.params).toMatchObject({ expression: FRAMES, awaitPromise: true })
+    expect(sent[1]!.params).toMatchObject({ expression: FRAMES, awaitPromise: true })
+  })
+
+  it('T55: read_console answers at once while an action of its jar is held, and sends no place', async () => {
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    const pageA = await pages.ensure('s1')
+    let release!: () => void
+    const held = pages.act(pageA, () => new Promise<void>((resolve) => (release = resolve)))
+    const placed = b.placements.length
+    const sent = b.sent.length
+    expect(await toolsB.read_console({})).toEqual({ text: 'No console messages.' })
+    expect(b.placements).toHaveLength(placed)
+    expect(b.sent).toHaveLength(sent)
+    release()
+    await held
+  })
+
+  it('T56: a tool that waited 20,000 ms for its jar is a busy error and loads nothing', async () => {
+    vi.useFakeTimers()
+    const { pages, b, toolsB } = await twoPagesOfOneJar()
+    const pageA = await pages.ensure('s1')
+    const never = new Promise<void>(() => undefined)
+    void pages.act(pageA, () => never)
+    const pending = toolsB.navigate({ url: 'https://b.example/' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await pending).toEqual({ text: BUSY, isError: true })
+    expect(b.loads).toEqual(['about:blank'])
+  })
+})
