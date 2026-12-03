@@ -3,6 +3,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { rmGitTree } from './fakes/rmGitTree'
 
 // Every command here runs against a scratch bare origin and scratch clones (--repo), never the real origin.
 const SCRIPT = resolve(__dirname, '../scripts/slice-queue.mjs')
@@ -64,7 +65,8 @@ beforeAll(() => {
   clone('B')
   clone('C')
 })
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+// rmGitTree, not rmSync: git marks its object files read-only, and Electron's rmSync (npm test) fails on them with EPERM on Windows.
+afterAll(() => rmGitTree(root))
 
 const CLAIM_A = 'in progress (since 2026-12-01, a@A, branch feat/a)'
 
