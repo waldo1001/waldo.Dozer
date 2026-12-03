@@ -1,15 +1,23 @@
 import { z } from 'zod'
+import { evaluateCode, frameContext } from '../evaluate'
 import { cut, fail, type BrowserTool } from './types'
 
 export const runJavascript: BrowserTool = {
   name: 'run_javascript',
   kind: 'action',
-  description: 'Run JavaScript in the page and return its value as JSON. A promise is awaited.',
-  schema: { code: z.string() },
+  description:
+    'Run JavaScript in the page, or in the frame with this number from the last read_page, and return the value of its last expression as JSON. A promise is awaited. Works like the DevTools console: await is allowed and names can be declared again.',
+  schema: { code: z.string(), frame: z.number().optional() },
   async handle(page, input) {
     const code = typeof input['code'] === 'string' ? input['code'] : ''
-    const answer = await page.view.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true, timeout: 10_000 })
-    if (answer?.exceptionDetails) return fail(String(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text ?? 'The script failed.'))
-    return { text: cut(String(JSON.stringify(answer?.result?.value))) }
+    let contextId: number | undefined
+    if (input['frame'] !== undefined) {
+      const found = await frameContext(page.view, input['frame'])
+      if (found.kind === 'error') return fail(found.text)
+      contextId = found.contextId
+    }
+    const answer = await evaluateCode(page.view, code, contextId)
+    if (!answer.ok) return fail(answer.text)
+    return { text: cut(String(JSON.stringify(answer.value))) }
   }
 }

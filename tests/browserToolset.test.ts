@@ -28,7 +28,8 @@ const DESCRIPTIONS: Record<string, string> = {
   type: 'Type text into the field that has the focus, or into the element with this number from the last read_page (it is clicked first).',
   press_key: 'Press one key: Enter, Tab, Escape, Backspace, Delete, an arrow, Home, End, PageUp, PageDown or Space.',
   scroll: 'Turn the mouse wheel by dy pixels (down is positive), and dx sideways, over an element by its number, over a point (x, y), or over the middle of the page. The answer names what scrolled and where it is now.',
-  run_javascript: 'Run JavaScript in the page and return its value as JSON. A promise is awaited.',
+  run_javascript:
+    'Run JavaScript in the page, or in the frame with this number from the last read_page, and return the value of its last expression as JSON. A promise is awaited. Works like the DevTools console: await is allowed and names can be declared again.',
   read_console: 'Read the last console messages of the page.',
   wait_for: 'Wait until a text is on the page (text) or no longer on it (gone), in the page and its frames. timeoutMs is 10,000 by default, at most 30,000.'
 }
