@@ -58,7 +58,7 @@ describe('SpacesSection wiring', () => {
     expect(section).toContain('splitFavorites(spaces, query)')
     expect(section).not.toContain('sessionFilter')
     expect(section).toContain('visibleSpaces(others,')
-    expect(section).toContain('>Favorites<')
+    expect(section).toContain('<FavoritesToggle')
     expect(section).toContain('sp-fav-rule')
     expect(section).toMatch(/favorites\.length === 0[^\n]*shown\.length === 0|shown\.length === 0[^\n]*favorites\.length === 0/)
   })
