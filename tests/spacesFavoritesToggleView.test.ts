@@ -64,6 +64,6 @@ describe('SpacesSection wiring', () => {
     expect(toggle).toBeGreaterThan(-1)
     expect(rule).toBeGreaterThan(toggle)
     expect(section.slice(toggle, rule)).toContain('fold.shown.map')
-    expect(section.slice(toggle, rule)).toContain('shown.length > 0')
+    expect(section.slice(toggle, rule)).toMatch(/\{shown\.length > 0 &&/)
   })
 })
