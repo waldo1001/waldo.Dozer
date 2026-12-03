@@ -35,8 +35,7 @@ describe('T2: navigate, read_page, click and wait_for on the fixture case', () =
     expect(opened.text.endsWith('Found "USER.J" after 0 s.')).toBe(true)
 
     const read = await tools.read_page({})
-    expect(read.text).toContain('12. checkbox "Register Time" in row "USER.J" [checked] at (')
-    expect(read.text).toContain('(frame 1) (off screen)')
+    expect(read.text).toMatch(/^12\. checkbox "Register Time" in row "USER\.J" \[checked\] at \(.*\) \(frame 1\) \(off screen\)$/m)
 
     const clicked = await tools.click({ element: 12 })
     expect(clicked.isError).toBeUndefined()
