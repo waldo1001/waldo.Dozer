@@ -3,6 +3,12 @@ import { SIGN_IN_SCRIPT } from '../readPage'
 import { SIGN_IN_TEXT, signInHost } from '../signIn'
 import { fail, type BrowserResult } from './types'
 
+/** 148 (B1). */
+export const STAY_TEXT = 'The page asks to stay: something on it is open or not saved. Close it first, or call this tool again with leave: true. Nothing was loaded.'
+export const LEFT_LINE = 'The page asked to stay and was left.'
+/** 148 (B1): the end of the descriptions of navigate, go_back, go_forward and reload. */
+export const LEAVE_SENTENCE = ' leave: true leaves a page that asks to stay (what is not saved on it is lost).'
+
 export interface LoadOutcome {
   result: BrowserResult
   loaded: boolean
@@ -23,8 +29,10 @@ async function asksForSignIn(page: Page, url: string): Promise<boolean> {
 export async function loadOutcome(page: Page, result: LoadResult): Promise<LoadOutcome> {
   if (result.kind === 'loaded') {
     const signIn = await asksForSignIn(page, result.url)
-    return { result: { text: `Opened ${result.url}\nTitle: ${result.title}${signIn ? `\n${SIGN_IN_TEXT}` : ''}` }, loaded: true, signIn }
+    const left = result.leftAsked === true ? `\n${LEFT_LINE}` : ''
+    return { result: { text: `Opened ${result.url}\nTitle: ${result.title}${left}${signIn ? `\n${SIGN_IN_TEXT}` : ''}` }, loaded: true, signIn }
   }
+  if (result.kind === 'stayed') return { result: fail(STAY_TEXT), loaded: false, signIn: false }
   if (result.kind === 'failed') return { result: fail(`Could not open ${result.url}: ${result.description}`), loaded: false, signIn: false }
   return { result: { text: `Still loading after 30 s: ${result.url}` }, loaded: false, signIn: false }
 }

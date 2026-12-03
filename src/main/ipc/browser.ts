@@ -21,18 +21,19 @@ export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'
       const target = openableUrl(url)
       if (target === null) throw new Error('Only http and https addresses can be opened.')
       const page = await pages().ensure(id)
-      void page.view.load(target) // the toolbar follows the page's state events; it does not wait for the load
+      pages().userLoad(page, () => void page.view.load(target)) // the toolbar follows the page's state events; it does not wait for the load
     },
     back: async (sessionId) => {
       const page = pages().peek(parseId(sessionId, 'session id'))
-      if (page?.view.canGoBack()) page.view.goBack()
+      if (page?.view.canGoBack()) pages().userLoad(page, () => page.view.goBack())
     },
     forward: async (sessionId) => {
       const page = pages().peek(parseId(sessionId, 'session id'))
-      if (page?.view.canGoForward()) page.view.goForward()
+      if (page?.view.canGoForward()) pages().userLoad(page, () => page.view.goForward())
     },
     reload: async (sessionId) => {
-      pages().peek(parseId(sessionId, 'session id'))?.view.reload()
+      const page = pages().peek(parseId(sessionId, 'session id'))
+      if (page) pages().userLoad(page, () => page.view.reload())
     },
     setBounds: async (sessionId, host, rect) => {
       const id = parseId(sessionId, 'session id')

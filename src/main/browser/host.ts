@@ -29,6 +29,8 @@ export interface PageView {
    * `console` (the params of `Runtime.consoleAPICalled`), `gone` (render-process-gone), `popup` (url), `will-leave` (url; a main-frame navigation that is not in-page), `zoom-changed` (the user zoomed with the wheel; the page puts its zoom back).
    */
   on(event: 'loaded' | 'failed' | 'navigated' | 'title' | 'loading' | 'console' | 'gone' | 'popup' | 'will-leave' | 'zoom-changed', listener: (...args: any[]) => void): void
+  /** 148: `decide` is called at once when the page asks to stay (Electron `will-prevent-unload`); exactly `true` leaves the page anyway. One function; a later call replaces it. */
+  onStayAsked(decide: () => boolean): void
   close(): void
 }
 

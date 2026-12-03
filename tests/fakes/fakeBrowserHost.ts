@@ -49,6 +49,9 @@ export class FakeView implements PageView {
   readonly answers = new Map<string, unknown | ((params: Record<string, unknown>) => unknown)>()
   /** 140b B6: frame id -> default execution context id, as the debugger's events would build it. */
   readonly contexts = new Map<string, number>()
+  /** 148: while true, load, reload, goBack and goForward ask the decide function first; on `false` (or without one) they change nothing and fire no event. */
+  staysOn = false
+  private decide: (() => boolean) | null = null
   private readonly listeners = new Map<string, Array<(...args: any[]) => void>>()
 
   constructor(
@@ -106,7 +109,22 @@ export class FakeView implements PageView {
     return this.captureData
   }
 
+  onStayAsked(decide: () => boolean): void {
+    this.decide = decide
+  }
+
+  /** Calls the decide function as the real view would (a page that asks to stay); false when there is none. */
+  askStay(): boolean {
+    return this.decide === null ? false : this.decide()
+  }
+
+  /** 148: true when the page stays (the decide function said no, or there is none). */
+  private stays(): boolean {
+    return this.staysOn && this.decide?.() !== true
+  }
+
   async load(url: string): Promise<void> {
+    if (this.stays()) return
     this.log.push(`load ${url}`)
     this.loads.push(url)
     this.currentUrl = url
@@ -127,14 +145,17 @@ export class FakeView implements PageView {
     this.stopped += 1
   }
   reload(): void {
+    if (this.stays()) return
     this.reloaded += 1
     this.settle()
   }
   goBack(): void {
+    if (this.stays()) return
     this.wentBack += 1
     this.settle()
   }
   goForward(): void {
+    if (this.stays()) return
     this.wentForward += 1
     this.settle()
   }
@@ -278,7 +299,8 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     publish: (event, payload) => void published.push({ event, payload }),
     ...(over.fs ? { fs: over.fs } : {}),
     ...(over.now ? { now: over.now } : {}),
-    ...(over.pointerColors ? { pointerColors: over.pointerColors } : {})
+    ...(over.pointerColors ? { pointerColors: over.pointerColors } : {}),
+    ...(over.confirmLeave ? { confirmLeave: over.confirmLeave } : {})
   })
   const viewOf = async (sessionId: string): Promise<FakeView> => {
     await pages.ensure(sessionId)

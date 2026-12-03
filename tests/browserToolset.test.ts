@@ -17,10 +17,10 @@ afterEach(() => vi.useRealTimers())
 // Slice 138 T1: the descriptions of the twelve tools, copied from `DESCRIPTIONS` in `src/main/browser/server.ts` at dd2ae2c.
 const DESCRIPTIONS: Record<string, string> = {
   navigate:
-    'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://. waitFor: text that must be on the page before the answer comes (at most 10 s).',
-  go_back: 'Go back one page in the history of the browser.',
-  go_forward: 'Go forward one page in the history of the browser.',
-  reload: 'Reload the page.',
+    'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://. waitFor: text that must be on the page before the answer comes (at most 10 s). leave: true leaves a page that asks to stay (what is not saved on it is lost).',
+  go_back: 'Go back one page in the history of the browser. leave: true leaves a page that asks to stay (what is not saved on it is lost).',
+  go_forward: 'Go forward one page in the history of the browser. leave: true leaves a page that asks to stay (what is not saved on it is lost).',
+  reload: 'Reload the page. leave: true leaves a page that asks to stay (what is not saved on it is lost).',
   screenshot: 'Take a screenshot of the page: a PNG 1280 px wide, as high as the page.',
   read_page:
     'Read the page and its frames: address, title, whether it asks for a sign-in, open dialogs, the fields the page marks invalid, visible text, numbered links, buttons and fields with their state, value and coordinates, and numbered grids.',

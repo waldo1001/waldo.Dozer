@@ -109,3 +109,43 @@ describe('browser IPC (T35)', () => {
     await expect(handlers.bringBack('s1')).resolves.toBeUndefined()
   })
 })
+
+// Slice 148 (B6): waldo's toolbar goes through BrowserPages.userLoad.
+describe('the toolbar and a page that asks to stay (148)', () => {
+  async function staying() {
+    const confirmLeave = vi.fn(async () => true)
+    const kit = createBrowserKit({ confirmLeave })
+    const handlers = browserHandlers(() => kit.pages)
+    const view = await kit.viewOf('s1')
+    view.staysOn = true
+    return { ...kit, handlers, view, confirmLeave }
+  }
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  it('navigate stays first, asks once and ends on the new address after Leave', async () => {
+    const { handlers, view, confirmLeave } = await staying()
+    await handlers.navigate('s1', 'example.com')
+    await flush()
+    expect(confirmLeave).toHaveBeenCalledTimes(1)
+    expect(view.url()).toBe('https://example.com/')
+  })
+
+  it('back, forward and reload ask too; back without canGoBack calls nothing', async () => {
+    const { handlers, view, confirmLeave } = await staying()
+    await handlers.back('s1')
+    await flush()
+    expect(confirmLeave).not.toHaveBeenCalled()
+    view.back = true
+    view.forward = true
+    await handlers.back('s1')
+    await flush()
+    await handlers.forward('s1')
+    await flush()
+    await handlers.reload('s1')
+    await flush()
+    expect(confirmLeave).toHaveBeenCalledTimes(3)
+    expect([view.wentBack, view.wentForward, view.reloaded]).toEqual([1, 1, 1])
+  })
+})
