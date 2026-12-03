@@ -82,12 +82,13 @@ describe('the server at launch (T31)', () => {
     expect(options.allowedTools).toContain('mcp__claunes-links__read_session')
   })
 
-  it('T5: read_page is allowed at launch and wait_for, which is not registered yet, is not', async () => {
+  it('T5: read_page and wait_for are allowed at launch, read_table (not registered yet) is not', async () => {
     const h = setup()
     await startSession(h)
     const allowed = h.runs[0]!.options.allowedTools
     expect(allowed).toContain('mcp__claunes-browser__read_page')
-    expect(allowed).not.toContain('mcp__claunes-browser__wait_for')
+    expect(allowed).toContain('mcp__claunes-browser__wait_for')
+    expect(allowed).not.toContain('mcp__claunes-browser__read_table')
   })
 
   it('browserEnabled false gives neither the server nor the tools', async () => {

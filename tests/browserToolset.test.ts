@@ -16,7 +16,8 @@ afterEach(() => vi.useRealTimers())
 
 // Slice 138 T1: the descriptions of the twelve tools, copied from `DESCRIPTIONS` in `src/main/browser/server.ts` at dd2ae2c.
 const DESCRIPTIONS: Record<string, string> = {
-  navigate: 'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://.',
+  navigate:
+    'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://. waitFor: text that must be on the page before the answer comes (at most 10 s).',
   go_back: 'Go back one page in the history of the browser.',
   go_forward: 'Go forward one page in the history of the browser.',
   reload: 'Reload the page.',
@@ -27,26 +28,26 @@ const DESCRIPTIONS: Record<string, string> = {
   press_key: 'Press one key: Enter, Tab, Escape, Backspace, Delete, an arrow, Home, End, PageUp, PageDown or Space.',
   scroll: 'Scroll the page with the mouse wheel by dy pixels (down is positive), and dx sideways.',
   run_javascript: 'Run JavaScript in the page and return its value as JSON. A promise is awaited.',
-  read_console: 'Read the last console messages of the page.'
+  read_console: 'Read the last console messages of the page.',
+  wait_for: 'Wait until a text is on the page (text) or no longer on it (gone), in the page and its frames. timeoutMs is 10,000 by default, at most 30,000.'
 }
 
 describe('the tool list (T1)', () => {
-  it('T1: the twelve tools in order, with their description, kind, effects and queue flags', () => {
-    expect(BROWSER_TOOL_LIST.map((t) => t.name)).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'screenshot', 'read_page', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'read_console'])
+  it('T1: the thirteen tools in order, with their description, kind, effects and queue flags', () => {
+    expect(BROWSER_TOOL_LIST.map((t) => t.name)).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'screenshot', 'read_page', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'read_console', 'wait_for'])
     for (const t of BROWSER_TOOL_LIST) expect(t.description).toBe(DESCRIPTIONS[t.name])
-    expect(BROWSER_TOOL_LIST.filter((t) => t.kind === 'read').map((t) => t.name)).toEqual(['screenshot', 'read_page', 'read_console'])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.kind === 'read').map((t) => t.name)).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for'])
     expect(BROWSER_TOOL_LIST.filter((t) => t.effects === true).map((t) => t.name)).toEqual(['click', 'type', 'press_key'])
-    expect(BROWSER_TOOL_LIST.filter((t) => t.queued === false).map((t) => t.name)).toEqual(['read_console'])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.queued === false).map((t) => t.name)).toEqual(['read_console', 'wait_for'])
   })
 })
 
 describe('the handlers (T2, T3)', () => {
-  it('T2: all fourteen names have a handler; wait_for and read_table are not available yet and send nothing', async () => {
+  it('T2: all fourteen names have a handler; read_table is not available yet and sends nothing', async () => {
     const { view, tools } = await setup()
     expect(Object.keys(tools).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
     expect(Object.keys(tools)).toHaveLength(14)
     const start = view.sent.length
-    expect(await tools['wait_for']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
     expect(await tools['read_table']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
     expect(view.sent).toHaveLength(start)
   })
