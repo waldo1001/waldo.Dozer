@@ -5,10 +5,12 @@ import { createBrowserKit } from './fakes/fakeBrowserHost'
 
 // Slice 112a, B4.7 and B5.5: the instructions word for word, the twelve handlers, and when the tab is revealed.
 
+const FRAMES =
+  " read_page numbers the elements of the page and of its frames: click, type and scroll take such a number and bring the element into view themselves. After an action that redraws the page, use wait_for instead of repeated screenshots."
 const SESSION =
-  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click."
+  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES
 const CHAT =
-  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click. Downloads are not available in a chat."
+  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES + " Downloads are not available in a chat."
 const CHROME = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 describe('browserInstructions (T29)', () => {
@@ -19,6 +21,16 @@ describe('browserInstructions (T29)', () => {
   it('with Claude in Chrome on, each ends with the Chrome sentence', () => {
     expect(browserInstructions({ chat: false, chrome: true })).toBe(SESSION + CHROME)
     expect(browserInstructions({ chat: true, chrome: true })).toBe(CHAT + CHROME)
+  })
+})
+
+describe('T1 (slice 143): the order of the sentences', () => {
+  it('a chat with Chrome on: click sentence, frames sentence, downloads sentence, Chrome sentence, in this order', () => {
+    const text = browserInstructions({ chat: true, chrome: true })
+    const marks = ['before you click.', ' read_page numbers the elements', ' Downloads are not available in a chat.', ' The mcp__claude-in-chrome__*']
+    const at = marks.map((m) => text.indexOf(m))
+    expect(at.every((i) => i >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 })
 
