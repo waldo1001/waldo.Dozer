@@ -23,10 +23,10 @@ const DESCRIPTIONS: Record<string, string> = {
   reload: 'Reload the page.',
   screenshot: 'Take a screenshot of the page: a PNG 1280 px wide, as high as the page.',
   read_page: 'Read the page: its address, title, visible text and its links, buttons and fields with the coordinates of each.',
-  click: 'Click at a point of the page, in CSS pixels from its top left (x 0 to 1279, y 0 to the page height minus 1; read_page and screenshot give the height).',
-  type: 'Type text into the field that has the focus. Click the field first.',
+  click: 'Click an element by its number from the last read_page (it is brought into view first), or a point of the page in CSS pixels from its top left (x 0 to 1279, y 0 to the page height minus 1).',
+  type: 'Type text into the field that has the focus, or into the element with this number from the last read_page (it is clicked first).',
   press_key: 'Press one key: Enter, Tab, Escape, Backspace, Delete, an arrow, Home, End, PageUp, PageDown or Space.',
-  scroll: 'Scroll the page with the mouse wheel by dy pixels (down is positive), and dx sideways.',
+  scroll: 'Turn the mouse wheel by dy pixels (down is positive), and dx sideways, over an element by its number, over a point (x, y), or over the middle of the page. The answer names what scrolled and where it is now.',
   run_javascript: 'Run JavaScript in the page and return its value as JSON. A promise is awaited.',
   read_console: 'Read the last console messages of the page.',
   wait_for: 'Wait until a text is on the page (text) or no longer on it (gone), in the page and its frames. timeoutMs is 10,000 by default, at most 30,000.'

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { pointerScript } from '../src/main/browser/pointer'
-import { onlyTheFrameWait, setup } from './fakes/browserToolKit'
+import { locateScript } from '../src/main/browser/elements'
+import { click as clickTool } from '../src/main/browser/toolset/click'
+import { onlyTheFrameWait, REZOOM_FRAMES, setup } from './fakes/browserToolKit'
 
 // Slice 112a B4 and 120b, moved in slice 138 (B6): click and the pointer.
 
@@ -68,5 +70,40 @@ describe('the pointer (T12, T13, T14)', () => {
     const start = view.sent.length
     expect(await tools.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
     expect(view.sent.slice(start).filter((s) => s.method === 'Input.dispatchMouseEvent')).toHaveLength(3)
+  })
+})
+
+describe('click on an element (T8, T9)', () => {
+  it('T8: locate, the two frames, the pointer, then the three mouse events at the point', async () => {
+    const { pages, view, tools } = await setup()
+    expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })).toBe('shown')
+    const label = 'checkbox "Register Time" in row "USER.J"'
+    view.evaluate(locateScript(12, true), { kind: 'ok', x: 436, y: 342, label })
+    const start = view.sent.length
+    expect(await tools.click({ element: 12 })).toEqual({ text: `Clicked ${label} at (436, 342).` })
+    const sent = view.sent.slice(start)
+    expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(sent[0]!.params['expression']).toBe(REZOOM_FRAMES)
+    expect(sent[1]!.params['expression']).toBe(locateScript(12, true))
+    expect(sent[2]!.params['expression']).toBe(REZOOM_FRAMES)
+    expect(sent[3]!.params['expression']).toBe(pointerScript(436, 342, { fill: '#112233', outline: '#445566' }))
+    expect(sent.slice(4).map((s) => s.params)).toEqual([
+      { type: 'mouseMoved', x: 436, y: 342 },
+      { type: 'mousePressed', x: 436, y: 342, button: 'left', clickCount: 1 },
+      { type: 'mouseReleased', x: 436, y: 342, button: 'left', clickCount: 1 }
+    ])
+  })
+
+  it('T9: covered refuses without a mouse event; neither and both are errors; the description and effects', async () => {
+    const { view, tools } = await setup()
+    view.evaluate(locateScript(12, true), { kind: 'covered', by: 'dialog "Confirm"' })
+    expect(await tools.click({ element: 12 })).toEqual({ text: 'Element 12 is covered by dialog "Confirm". Close it or click by coordinates.', isError: true })
+    expect(view.sentTo('Input.dispatchMouseEvent')).toEqual([])
+    expect(await tools.click({})).toEqual({ text: 'Give an element or x and y.', isError: true })
+    expect(await tools.click({ element: 1, x: 5 })).toEqual({ text: 'Give an element or x and y, not both.', isError: true })
+    expect(clickTool.description).toBe(
+      'Click an element by its number from the last read_page (it is brought into view first), or a point of the page in CSS pixels from its top left (x 0 to 1279, y 0 to the page height minus 1).'
+    )
+    expect(clickTool.effects).toBe(true)
   })
 })
