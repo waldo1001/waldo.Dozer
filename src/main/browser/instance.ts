@@ -1,4 +1,4 @@
-import { BrowserWindow, app, nativeTheme } from 'electron'
+import { BrowserWindow, app, dialog, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { sessionsRepo } from '../db'
 import { emitEvent } from '../ipc/registry'
@@ -9,6 +9,7 @@ import { isChatPath } from '../../shared/chat'
 import { appSettings } from '../appSettings/instance'
 import { sweepStaging } from './downloads'
 import { ElectronPageHost } from './electronHost'
+import { confirmLeave } from './leaveDialog'
 import { jarOwnerOf, type JarOwner } from './jar'
 import { BrowserPages } from './pages'
 import { pointerColors } from './pointer'
@@ -51,7 +52,10 @@ export function browserPages(): BrowserPages {
       close: closeBrowserWindow
     },
     publish: (event, payload) => emitEvent(() => BrowserWindow.getAllWindows(), event, payload),
-    pointerColors: () => pointerColors(appSettings(), nativeTheme.shouldUseDarkColors)
+    pointerColors: () => pointerColors(appSettings(), nativeTheme.shouldUseDarkColors),
+    // 148 (B7): the dialog of waldo's toolbar, over the main window or the session's own browser window; a test copy never shows it.
+    confirmLeave: (sessionId, window) =>
+      confirmLeave(window === 'main' ? mainWindow() : browserWindowOf(sessionId), process.env, (parent, box) => (parent ? dialog.showMessageBox(parent, box) : dialog.showMessageBox(box)))
   })
   return pages
 }

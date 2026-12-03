@@ -141,8 +141,8 @@ describe('navigate with waitFor (T9 to T12)', () => {
   it('T12: the description and the schema', () => {
     const tool = BROWSER_TOOL_LIST.find((t) => t.name === 'navigate')!
     expect(tool.description).toBe(
-      'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://. waitFor: text that must be on the page before the answer comes (at most 10 s).'
+      'Open an http or https address in the browser of this session and wait until it has loaded. An address without a scheme gets https://. waitFor: text that must be on the page before the answer comes (at most 10 s). leave: true leaves a page that asks to stay (what is not saved on it is lost).'
     )
-    expect(Object.keys(tool.schema)).toEqual(['url', 'waitFor'])
+    expect(Object.keys(tool.schema)).toEqual(['url', 'waitFor', 'leave'])
   })
 })

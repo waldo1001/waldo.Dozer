@@ -10,10 +10,14 @@ import { jarPartition, type JarOwner } from './jar'
 
 export const NOT_AVAILABLE = 'The browser is not available for this session.'
 export const CRASH_NOTE = 'The page crashed and was closed.'
+/** 148 (B1): what the model is told with its next tool result when a page asked to stay while no load of its own waited. */
+export const STAY_NOTE = 'The page asked to stay, so it was not left. Use navigate with leave: true to leave it.'
 /** B4.2. */
 export const LOAD_TIMEOUT_MS = 30_000
 /** B2.6. */
 export const STATE_INTERVAL_MS = 100
+/** 148: the longest the repeat after Leave waits for the aborted load to end. */
+const STAY_SETTLE_MS = 2_000
 /** B10.3 (P26): the longest a tool action waits for the turn of its jar; the SDK's own tool timeout is 60 s. */
 export const JAR_WAIT_MS = 20_000
 export const JAR_BUSY = 'The browser is busy with another session on this profile. Try again.'
@@ -42,6 +46,8 @@ export interface BrowserPagesDeps {
   now?: () => number
   /** 120b (B5.5): the pointer's colours, read at every click. Absent in tests that do not care. */
   pointerColors?(): { fill: string; outline: string }
+  /** 148 (B7): asks waldo whether to leave a page that asks to stay; true is Leave. Absent in tests that need none: the page stays. */
+  confirmLeave?(sessionId: SessionId, window: 'main' | 'own'): Promise<boolean>
 }
 
 export interface BrowserWindowPort {
@@ -50,7 +56,11 @@ export interface BrowserWindowPort {
   close(sessionId: SessionId): void
 }
 
-export type LoadResult = { kind: 'loaded'; url: string; title: string } | { kind: 'failed'; url: string; description: string } | { kind: 'timeout'; url: string }
+export type LoadResult =
+  | { kind: 'loaded'; url: string; title: string; leftAsked?: true }
+  | { kind: 'failed'; url: string; description: string }
+  | { kind: 'timeout'; url: string }
+  | { kind: 'stayed'; url: string }
 
 export interface ConsoleEntry {
   level: string
@@ -94,6 +104,16 @@ export class Page {
   /** What `place` was last called with: Electron resets a view's zoom on a navigation, so it is put back (docs/SDK-FACTS.md). */
   lastPlace: { window: 'parking' | 'main' | 'own'; bounds: BrowserBounds; zoom: number } | null = null
   private readonly waiters = new Set<LoadWaiter>()
+  /** 148 (B3): a load of a tool with `leave: true` is running; the page is allowed to go. */
+  leave = false
+  /** 148: the page asked to stay during such a load and was left. */
+  asked = false
+  /** 148 (B6): waldo said Leave; the repeated toolbar action leaves once. */
+  leaveOnce = false
+  /** 148 (B6): waldo's dialog is open. */
+  asking = false
+  /** 148 (B6): what waldo's toolbar started last, to repeat after Leave; null when none waits. */
+  userRetry: (() => void) | null = null
 
   constructor(
     readonly sessionId: SessionId,
@@ -114,7 +134,9 @@ export class Page {
    * B4.2: runs `start` (which begins a load) and waits for the page to stop loading, for a main-frame failure or for 30 s. The waiter is in place before
    * `start` runs, so an event that fires at once is not lost. `requested` is the address the caller asked for (null for back, forward and reload).
    */
-  load(start: () => void, requested: string | null): Promise<LoadResult> {
+  load(start: () => void, requested: string | null, leave = false): Promise<LoadResult> {
+    this.leave = leave
+    this.asked = false
     return new Promise<LoadResult>((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       const waiter: LoadWaiter = {
@@ -122,6 +144,7 @@ export class Page {
         resolve: (result) => {
           if (timer !== undefined) clearTimeout(timer)
           this.waiters.delete(waiter)
+          this.leave = false
           resolve(result)
         }
       }
@@ -136,7 +159,18 @@ export class Page {
   }
 
   settleLoaded(): void {
-    for (const waiter of [...this.waiters]) waiter.resolve({ kind: 'loaded', url: this.view.url(), title: this.view.title() })
+    const leftAsked = this.asked
+    this.asked = false
+    for (const waiter of [...this.waiters]) waiter.resolve({ kind: 'loaded', url: this.view.url(), title: this.view.title(), ...(leftAsked ? { leftAsked: true as const } : {}) })
+  }
+
+  /** 148 (B3): the page asked to stay and was not allowed to go: every waiting load ends. */
+  settleStayed(): void {
+    for (const waiter of [...this.waiters]) waiter.resolve({ kind: 'stayed', url: this.view.url() })
+  }
+
+  hasWaiters(): boolean {
+    return this.waiters.size > 0
   }
 
   settleFailed(description: string, url: string): void {
@@ -232,17 +266,24 @@ export class BrowserPages {
   /** B2.4, B2.5, B2.6, B2.7, B2.9: what the view reports. */
   private wire(page: Page): void {
     const { view } = page
+    view.onStayAsked(() => this.stayAsked(page))
     view.on('loaded', () => {
+      page.userRetry = null
+      page.leaveOnce = false
       page.settleLoaded()
       this.changed(page)
       this.eventReapply(page)
     })
     view.on('failed', (code: number, description: string, url: string) => {
+      page.userRetry = null
+      page.leaveOnce = false
       if (code === -3) return // an aborted load: the load that replaced it decides
       page.settleFailed(description, url)
       this.changed(page)
     })
     view.on('navigated', () => {
+      page.userRetry = null
+      page.leaveOnce = false
       this.changed(page)
       this.eventReapply(page)
     })
@@ -275,6 +316,70 @@ export class BrowserPages {
       }
       if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'about:') view.stop()
     })
+  }
+
+  /**
+   * 148 (B4): a page asks to stay (Electron `will-prevent-unload`), called inside the call that tries to leave. true leaves the page anyway. The first rule that holds:
+   * a tool with `leave: true`; waldo's Leave; an action of the model (its load ends as stayed, any other action gets a note); waldo's toolbar (the dialog opens, the page
+   * stays for now); a parked page (a note); anything else (a link waldo clicked) just stays.
+   */
+  private stayAsked(page: Page): boolean {
+    if (page.leave) {
+      page.asked = true
+      return true
+    }
+    if (page.leaveOnce) {
+      page.leaveOnce = false
+      return true
+    }
+    const turn = this.turns.get(page.jar)
+    if (turn?.running === true && turn.holder === page) {
+      if (page.hasWaiters()) page.settleStayed()
+      else this.noteStay(page)
+      return false
+    }
+    if (page.userRetry !== null) {
+      const retry = page.userRetry
+      page.userRetry = null
+      void this.askLeave(page, retry)
+      return false
+    }
+    if (page.placement === 'parked') this.noteStay(page)
+    return false
+  }
+
+  private noteStay(page: Page): void {
+    if (page.notes.at(-1) !== STAY_NOTE) page.note(STAY_NOTE)
+  }
+
+  /** 148 (B6): waldo's dialog; it does not block the main process. Leave repeats what the toolbar started, with the page allowed to go once. */
+  private async askLeave(page: Page, retry: () => void): Promise<void> {
+    page.asking = true
+    let leave = false
+    try {
+      leave = (await this.deps.confirmLeave?.(page.sessionId, page.placement === 'window' ? 'own' : 'main')) === true
+    } catch {
+      // no dialog: the page stays
+    }
+    // The stay ends with its own `failed` (-3) and `loaded` events (docs/SDK-FACTS.md, U-1): they clear `leaveOnce` and must be over before the repeat starts.
+    // A person takes longer than that; a test copy's instant answer does not.
+    for (let waited = 0; leave && page.view.loading() && waited < STAY_SETTLE_MS; waited += 25) await new Promise((resolve) => setTimeout(resolve, 25))
+    page.asking = false
+    if (!leave || this.pages.get(page.sessionId) !== page) return
+    page.leaveOnce = true
+    page.userRetry = null
+    try {
+      retry()
+    } catch {
+      page.leaveOnce = false
+    }
+  }
+
+  /** 148 (B6): what waldo's toolbar does. While the dialog is open a second action does nothing; the action is kept to repeat after Leave. */
+  userLoad(page: Page, start: () => void): void {
+    if (page.asking) return
+    page.userRetry = start
+    start()
   }
 
   /** Zoom is kept per partition and origin, and a navigation to another origin resets it: the zoom the page was placed with goes back on, every time. */

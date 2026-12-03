@@ -1005,3 +1005,15 @@ Verified 2026-12-03 by `scripts/probe-browser-frames.mjs` (Electron 45.2.3, macO
 - **X-4**: a CDP click at the box of `#xo` plus the centre of `#c` raised `window.hit` to 1 in the frame (read through its session), but only after a 500 ms wait after the target attached; the first run, without the wait, left `window.hit` undefined. A click sent at once after the attach is lost, like the one after a load.
 - **X-5**: `mouseWheel` over `#xo` with a 3,000 px tall body set through its session did not change that frame's `scrollY` (0); the top window scrolled by 100 instead. Scrolling inside a frame of another site needs more than a wheel at the main session (a later slice).
 
+
+## Built-in browser (slice 148)
+
+Verified 2026-12-03 by `scripts/probe-browser-unload.mjs` (Electron 45.2.3, macOS arm64, hidden 1280x800 window, one `WebContentsView` with `sandbox: true`, fixture `scripts/fixtures/browser-frames/stay.html`, a server of its own on 127.0.0.1). U-1, U-2, U-3 and U-5 passed (4 of 4); `RESULT: 4 of 4 checks ok`, exit 0. "Armed" means a click on `#arm` (or on `#arm-frame` inside the same-site frame) set `window.onbeforeunload`.
+
+- **U-1**: after a click on `#arm`, `wc.loadURL(<index.html>)` fires `will-prevent-unload` 3 to 4 ms later (inside the call, before anything else). Without `event.preventDefault()` the address is still `stay.html` 1,000 ms later. The promise of `loadURL` REJECTS (3 to 5 ms) with `ERR_ABORTED (-3)`. The events: `will-prevent-unload`, then `did-fail-load` (code `-3`, `ERR_ABORTED`, main frame), then `did-stop-loading`; no `did-start-navigation`. So a stay is a `loaded` event of the view (`did-stop-loading`) after a `failed` -3 that the page ignores: `will-prevent-unload` comes first and is the only reliable sign.
+- **U-2**: with `event.preventDefault()` in the listener the same `loadURL` resolves (about 60 ms), `did-start-navigation` follows the event, and `index.html` loads (title `Frame fixture`).
+- **U-3**: with the handler set from inside the same-site `srcdoc` frame (a click on `#arm-frame`), the event fires and the page stays, as in U-1.
+- **U-4** (info): a page that sets `onbeforeunload` itself (`stay.html?armed=1`) and got no click: the event does NOT fire, and `index.html` loads. Chromium asks only after a user gesture on the page.
+- **U-5**: after a click on `#arm`, `wc.reload()` and `wc.navigationHistory.goBack()` each fire `will-prevent-unload` (3 to 4 ms), end with `did-fail-load` -3 and `did-stop-loading`, and the page stays on `stay.html`. Their calls return nothing to reject.
+- **U-6** (info): `wc.close()` on an armed page does not fire `will-prevent-unload` and the web contents is destroyed within 1 ms: closing a page is not held up (P6 rule 4 holds).
+- **Smoke (observed)**: with an instant answer (a test copy), the repeat after Leave started before the `did-fail-load` (-3) and `did-stop-loading` of the aborted load had reached the page; those events clear `leaveOnce`, so the repeat stayed. `BrowserPages.askLeave` therefore waits for `view.loading()` to be false (at most 2 s) before it repeats.

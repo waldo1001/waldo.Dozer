@@ -48,6 +48,8 @@ class ElectronView implements PageView {
   private readonly listeners = new Map<string, Listener[]>()
   /** 140b B6: frame id -> default execution context id, kept from the debugger's `Runtime.executionContext*` events. */
   private readonly contexts = new Map<string, number>()
+  /** 148: the page's answer to "may this page be left?"; none means the page stays. */
+  private decide: (() => boolean) | null = null
 
   constructor(
     readonly view: WebContentsView,
@@ -67,6 +69,16 @@ class ElectronView implements PageView {
     wc.on('page-title-updated', () => this.emit('title'))
     wc.on('render-process-gone', () => this.emit('gone'))
     wc.on('zoom-changed', () => this.emit('zoom-changed'))
+    // 148 (docs/SDK-FACTS.md, probe U-1 to U-5): the event fires inside the call that tries to leave; `preventDefault()` here lets the page go. Anything but `true` stays.
+    wc.on('will-prevent-unload', (event) => {
+      let leave = false
+      try {
+        leave = this.decide?.() === true
+      } catch {
+        // an exception counts as: the page stays
+      }
+      if (leave) event.preventDefault()
+    })
     // B2.4: nothing opens a window; an address that may be opened loads in this same page (the page does that on `popup`).
     wc.setWindowOpenHandler(({ url }) => {
       this.emit('popup', url)
@@ -86,6 +98,10 @@ class ElectronView implements PageView {
         for (const [frameId, id] of [...this.contexts]) if (id === params?.executionContextId) this.contexts.delete(frameId)
       } else if (method === 'Runtime.executionContextsCleared') this.contexts.clear()
     })
+  }
+
+  onStayAsked(decide: () => boolean): void {
+    this.decide = decide
   }
 
   contextOf(frameId: string): number | null {
