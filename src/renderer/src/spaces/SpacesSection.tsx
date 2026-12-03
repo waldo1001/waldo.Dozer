@@ -21,7 +21,8 @@ import { CopyPathItem } from './CopyPathItem'
 import { failedFilesNote, statesErrorNote } from './deleteModel'
 import { errorText } from '../panel/overview/ContextRefresh'
 import { FavoriteStar } from './FavoriteStar'
-import { favoriteMenuLabel, splitFavorites } from './favorites'
+import { FAVORITES_FOLD_KEY, favoriteMenuLabel, foldFavorites, parseFavoritesFolded, serializeFavoritesFolded, splitFavorites } from './favorites'
+import { FavoritesToggle } from './FavoritesToggle'
 import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
@@ -194,6 +195,14 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
   )
 }
 
+function readFavoritesFolded(): boolean {
+  try {
+    return parseFavoritesFolded(localStorage.getItem(FAVORITES_FOLD_KEY))
+  } catch {
+    return false
+  }
+}
+
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
   const { spaces, spacesLoaded, remoteGroups, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
@@ -201,6 +210,8 @@ export function SpacesSection(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
+  // Slice 145 (P4): the fold of the Favorites group is remembered in renderer localStorage under its own key.
+  const [favFolded, setFavFolded] = useState<boolean>(readFavoritesFolded)
   const [auto, setAuto] = useState<AutoExpandState>({ expanded: new Set(), lastAuto: null })
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // Slice 135b: the start dialog lives here, not in the block, so a refresh of the space list cannot unmount it.
@@ -222,11 +233,21 @@ export function SpacesSection(): React.JSX.Element {
   const { links } = useSpaceLinks()
   const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost, links), [spaces, remoteGroups, remoteStatus.showsHost, links])
   const alsoOpen = useMemo(() => new Set(bySpace.keys()), [bySpace])
+  // Slice 145 (P2, P3): folded, only favorites in view stay; after `alsoOpen`, which it reads.
+  const fold = useMemo(() => foldFavorites(favorites, { folded: favFolded, query, keepPath, alsoOpen }), [favorites, favFolded, query, keepPath, alsoOpen])
   const others = useMemo(() => sortWithRemote(unsorted, bySpace), [unsorted, bySpace])
   const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath, alsoOpen }), [others, query, showAll, keepPath, alsoOpen])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_FOLD_KEY, serializeFavoritesFolded(favFolded))
+    } catch {
+      // Storage unavailable: the fold is just not remembered.
+    }
+  }, [favFolded])
 
   // Decision 103: a selected Done session expands its space once; the same id never overrules a later collapse.
   useEffect(() => setAuto((s) => autoExpand(s, spaces, activeId)), [activeId, spaces])
@@ -306,8 +327,8 @@ export function SpacesSection(): React.JSX.Element {
           <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
           {favorites.length > 0 && (
             <>
-              <div className="sp-group-label">Favorites</div>
-              {favorites.map(renderBlock)}
+              <FavoritesToggle folded={favFolded} count={fold.folded} onToggle={() => setFavFolded((v) => !v)} />
+              {fold.shown.map(renderBlock)}
               {shown.length > 0 && <div className="sp-fav-rule" role="separator" />}
             </>
           )}

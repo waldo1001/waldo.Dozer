@@ -284,3 +284,4 @@
 .sp-star:hover { filter: brightness(1.2); }
 .sp-group-label { padding: 3px 6px 2px 12px; color: var(--muted); font-size: 12px; }
 .sp-fav-rule { height: 1px; margin: 6px 8px; background: var(--line); }
+.sp-fav-toggle { margin-top: 2px; }
