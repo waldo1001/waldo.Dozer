@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointerScript } from '../src/main/browser/pointer'
 import { locateScript } from '../src/main/browser/elements'
 import { click as clickTool } from '../src/main/browser/toolset/click'
-import { onlyTheFrameWait, REZOOM_FRAMES, setup } from './fakes/browserToolKit'
+import { isSnapshotEvaluate, onlyTheFrameWait, REZOOM_FRAMES, setup } from './fakes/browserToolKit'
 
 // Slice 112a B4 and 120b, moved in slice 138 (B6): click and the pointer.
 
@@ -12,7 +12,7 @@ describe('click (T17)', () => {
     const start = view.sent.length
     const result = await tools.click({ x: 100, y: 60 })
     expect(result).toEqual({ text: 'Clicked at (100, 60).' })
-    const sent = view.sent.slice(start)
+    const sent = view.sent.slice(start).filter((s) => !isSnapshotEvaluate(s))
     // The first two are the frame waits of `act` (B10.3) and of the click itself (B4.5).
     expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
     expect(sent[1]!.params).toMatchObject({ expression: 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', awaitPromise: true })
@@ -43,21 +43,21 @@ describe('click (T17)', () => {
 
 describe('the pointer (T12, T13, T14)', () => {
   const evals = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }, start: number) =>
-    view.sent.slice(start).filter((s) => s.method === 'Runtime.evaluate').map((s) => String(s.params['expression']))
+    view.sent.slice(start).filter((s) => s.method === 'Runtime.evaluate' && !isSnapshotEvaluate(s)).map((s) => String(s.params['expression']))
 
   it('T12: a shown page gets the pointer evaluate after the two frames and before the three mouse events; a parked page none', async () => {
     const { pages, view, tools } = await setup()
     expect(pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })).toBe('shown')
     const start = view.sent.length
     expect(await tools.click({ x: 5, y: 5 })).toEqual({ text: 'Clicked at (5, 5).' })
-    const sent = view.sent.slice(start)
+    const sent = view.sent.slice(start).filter((s) => !isSnapshotEvaluate(s))
     expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
     expect(sent[2]!.params['expression']).toBe(pointerScript(5, 5, { fill: '#112233', outline: '#445566' }))
     expect(sent[2]!.params).toMatchObject({ awaitPromise: true })
     pages.setBounds('s1', 'panel', null)
     const parkedStart = view.sent.length
     await tools.click({ x: 5, y: 5 })
-    expect(view.sent.slice(parkedStart).map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
+    expect(view.sent.slice(parkedStart).filter((s) => !isSnapshotEvaluate(s)).map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
   })
 
   it('T13: a pointer evaluate that rejects still lets the click go', async () => {
@@ -81,7 +81,7 @@ describe('click on an element (T8, T9)', () => {
     view.evaluate(locateScript(12, true), { kind: 'ok', x: 436, y: 342, label })
     const start = view.sent.length
     expect(await tools.click({ element: 12 })).toEqual({ text: `Clicked ${label} at (436, 342).` })
-    const sent = view.sent.slice(start)
+    const sent = view.sent.slice(start).filter((s) => !isSnapshotEvaluate(s))
     expect(sent.map((s) => s.method)).toEqual(['Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Runtime.evaluate', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent', 'Input.dispatchMouseEvent'])
     expect(sent[0]!.params['expression']).toBe(REZOOM_FRAMES)
     expect(sent[1]!.params['expression']).toBe(locateScript(12, true))
