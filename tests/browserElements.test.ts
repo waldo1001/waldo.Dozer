@@ -60,6 +60,10 @@ describe('locate (T2, T3)', () => {
     view.answers.set('Runtime.evaluate', { exceptionDetails: { text: 'x' } })
     expect(await locate(page, 12, true)).toEqual({ ok: false, text: 'There is no element 12. Read the page first.' })
     expect(script).toContain('12')
+    for (const value of [{ kind: 'ok', label: 'x' }, { kind: 'ok', x: '4', y: 5, label: 'x' }, { kind: 'ok', x: 4, y: Number.NaN, label: 'x' }]) {
+      view.answers.set('Runtime.evaluate', { result: { value } })
+      expect(await locate(page, 12, true)).toEqual({ ok: false, text: 'There is no element 12. Read the page first.' })
+    }
     view.answers.delete('Runtime.evaluate')
     const start = view.sent.length
     for (const value of [0, 1.5, '3'] as const) {

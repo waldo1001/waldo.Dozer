@@ -25,6 +25,7 @@ describe('type into an element (T12)', () => {
     const { view, tools } = await setup()
     view.evaluate(locateScript(3, true), { kind: 'ok', x: 200, y: 80, label: 'textbox "Quantity"' })
     expect(await tools.type({ text: 'abc', element: 3 })).toEqual({ text: 'Typed 3 characters into textbox "Quantity".' })
+    expect(view.sent.filter((s) => s.method === 'Input.dispatchMouseEvent' || s.method === 'Input.insertText').map((s) => s.params['type'] ?? s.method)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased', 'Input.insertText'])
     expect(view.sentTo('Input.dispatchMouseEvent').map((p) => p['type'])).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased'])
     expect(view.sentTo('Input.dispatchMouseEvent')[0]).toMatchObject({ x: 200, y: 80 })
     expect(view.sentTo('Input.insertText')).toEqual([{ text: 'abc' }])
