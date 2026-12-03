@@ -86,7 +86,8 @@ export async function locate(page: Page, element: unknown, check: boolean): Prom
   if (!value || typeof value !== 'object') return none()
   switch (value.kind) {
     case 'ok':
-      return { ok: true, x: value.x as number, y: value.y as number, label: value.label ?? `element ${element}` }
+      if (typeof value.x !== 'number' || typeof value.y !== 'number' || !Number.isFinite(value.x) || !Number.isFinite(value.y)) return none()
+      return { ok: true, x: value.x, y: value.y, label: value.label ?? `element ${element}` }
     case 'gone':
       return { ok: false, text: `Element ${element} is no longer on the page. Read the page again.` }
     case 'outside':
