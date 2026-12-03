@@ -48,7 +48,9 @@ export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'
     },
     // Slice 112c (B8).
     popOut: async (sessionId) => pages().popOut(parseId(sessionId, 'session id')),
-    bringBack: async (sessionId) => pages().bringBack(parseId(sessionId, 'session id'))
+    bringBack: async (sessionId) => pages().bringBack(parseId(sessionId, 'session id')),
+    // Slice 146 (B5).
+    dismissPasskeyHint: async (sessionId) => pages().dismissPasskeyHint(parseId(sessionId, 'session id'))
   }
 }
 

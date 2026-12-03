@@ -5,6 +5,7 @@ import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
 import { jarPartition, type JarOwner } from './jar'
+import { passkeyPage } from './signIn'
 
 /** Slice 112 (B2, B3, B6): one page per session, on the jar of its profile (its account for a chat). Electron only behind `PageHost`. */
 
@@ -114,6 +115,8 @@ export class Page {
   asking = false
   /** 148 (B6): what waldo's toolbar started last, to repeat after Leave; null when none waits. */
   userRetry: (() => void) | null = null
+  /** 146 (B5): the page is Entra's passkey page and the hint was not dismissed. */
+  passkeyHint = false
 
   constructor(
     readonly sessionId: SessionId,
@@ -281,9 +284,10 @@ export class BrowserPages {
       page.settleFailed(description, url)
       this.changed(page)
     })
-    view.on('navigated', () => {
+    view.on('navigated', (url?: string) => {
       page.userRetry = null
       page.leaveOnce = false
+      page.passkeyHint = passkeyPage(typeof url === 'string' ? url : view.url())
       this.changed(page)
       this.eventReapply(page)
     })
@@ -482,7 +486,7 @@ export class BrowserPages {
 
   state(sessionId: SessionId): BrowserState {
     const page = this.pages.get(sessionId)
-    if (!page) return { exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [] }
+    if (!page) return { exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [], passkeyHint: false }
     const url = page.view.url()
     return {
       exists: true,
@@ -492,7 +496,8 @@ export class BrowserPages {
       canGoBack: page.view.canGoBack(),
       canGoForward: page.view.canGoForward(),
       placement: page.placement,
-      downloads: page.downloads.map((d) => ({ ...d.pending }))
+      downloads: page.downloads.map((d) => ({ ...d.pending })),
+      passkeyHint: page.passkeyHint
     }
   }
 
@@ -720,6 +725,14 @@ export class BrowserPages {
     }
     this.removeStaging(tracked)
     if (live) this.changed(page)
+  }
+
+  /** 146 (B5.2): hides the passkey hint of the page; nothing when there is no page or no hint. */
+  dismissPasskeyHint(sessionId: SessionId): void {
+    const page = this.pages.get(sessionId)
+    if (!page || !page.passkeyHint) return
+    page.passkeyHint = false
+    this.changed(page)
   }
 
   /** B6.5: Save drops the download from the list at once (decision 1292); its file is moved when it is complete. Refuse cancels it and removes what was staged. */

@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { BrowserSurface } from './BrowserSurface'
 import { BrowserToolbar } from './BrowserToolbar'
 import { DownloadBar } from './DownloadBar'
+import { PasskeyHintBar } from './PasskeyHintBar'
 import { useBrowser } from './useBrowser'
 import './browser.css'
 
@@ -12,6 +13,7 @@ export function BrowserWindowAppView({ sessionId, state }: { sessionId: SessionI
   return (
     <div className="browser-tab browser-window">
       <BrowserToolbar sessionId={sessionId} state={state} windowButton={{ label: 'Back to panel', onClick: () => void api.browser.bringBack(sessionId).catch(() => undefined) }} />
+      {state.passkeyHint ? <PasskeyHintBar onDismiss={() => void api.browser.dismissPasskeyHint(sessionId).catch(() => undefined)} /> : null}
       {oldest ? <DownloadBar download={oldest} onAnswer={(answer) => void api.browser.answerDownload(sessionId, oldest.id, answer).catch(() => undefined)} /> : null}
       <BrowserSurface sessionId={sessionId} host="window" visible onResult={() => undefined} />
     </div>

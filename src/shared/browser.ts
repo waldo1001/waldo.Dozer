@@ -12,6 +12,9 @@ export const PAGE_DEFAULT_HEIGHT = 800
 export const ZOOM_MIN = 0.25
 export const DOWNLOAD_MAX_BYTES = 524_288_000
 
+/** Slice 146 (B3): the text of the passkey hint bar. */
+export const PASSKEY_HINT_BAR_TEXT = 'This sign-in asks for a passkey. Claunes cannot use passkeys for this site. Choose "Sign in another way".'
+
 const MAX_ADDRESS_LENGTH = 2048
 
 /**

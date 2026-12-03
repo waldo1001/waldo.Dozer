@@ -15,9 +15,9 @@ function setup() {
 }
 
 describe('browser IPC (T35)', () => {
-  it('registers the nine methods of the group', () => {
+  it('registers the ten methods of the group', () => {
     registerBrowser()
-    expect(handled.sort()).toEqual(['answerDownload', 'back', 'bringBack', 'forward', 'navigate', 'popOut', 'reload', 'setBounds', 'state'].map((m) => `browser:${m}`).sort())
+    expect(handled.sort()).toEqual(['answerDownload', 'back', 'bringBack', 'dismissPasskeyHint', 'forward', 'navigate', 'popOut', 'reload', 'setBounds', 'state'].map((m) => `browser:${m}`).sort())
   })
 
   it('navigate refuses an address that is not http or https and touches nothing', async () => {
@@ -87,6 +87,17 @@ describe('browser IPC (T35)', () => {
     const { handlers, pages } = setup()
     await pages.ensure('s1')
     await expect(handlers.answerDownload('s1', 'nope', 'save')).rejects.toThrow('Unknown download.')
+  })
+
+  it('dismissPasskeyHint (T10, 146) refuses an id that parseId refuses (empty, not a string) and reaches the pages once for a valid id', async () => {
+    const { handlers, pages } = setup()
+    const spy = vi.spyOn(pages, 'dismissPasskeyHint')
+    await expect(handlers.dismissPasskeyHint('')).rejects.toThrow('Invalid session id')
+    await expect(handlers.dismissPasskeyHint(7 as never)).rejects.toThrow('Invalid session id')
+    expect(spy).not.toHaveBeenCalled()
+    await handlers.dismissPasskeyHint('s1')
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith('s1')
   })
 
   it('popOut ensures the page and puts it in its own window; bringBack takes it back (112c)', async () => {
