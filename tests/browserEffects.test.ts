@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { SETTLE_STEPS, SETTLE_STEP_MS, effectLines, snapshotScript, type Snapshot } from '../src/main/browser/settle'
 import { withEffects } from '../src/main/browser/toolset/effects'
 import { setup } from './fakes/browserToolKit'
+import { FakeNode, makeDoc } from './fakes/fakeDom'
 
 // Slice 142b: what a click, a typed text or a key did (B3 the snapshot, B4 withEffects).
 
-const empty: Snapshot = { dialogs: [], target: null, focus: null }
+const empty: Snapshot = { dialogs: [], target: null, focus: null, invalid: [] }
+const focusOf = (id: number, value: string | null): NonNullable<Snapshot['focus']> => ({ id, label: '', checked: null, value })
 const dialog = (text: string, buttons: Snapshot['dialogs'][number]['buttons'] = []): Snapshot['dialogs'][number] => ({ key: `|dialog|${text}`, text, buttons })
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({ ...empty, ...over })
 const MARK = "Symbol.for('claunes.read')"
@@ -41,23 +43,10 @@ describe('snapshotScript (T8)', () => {
 })
 
 // A tiny DOM, enough to run snapshotScript (the repo has no jsdom): no dialogs, no frames, an active element and a registry.
-interface FakeField {
-  tagName: string
-  type?: string
-  value?: string
-  isConnected: boolean
-  isContentEditable?: boolean
-  getAttribute(name: string): string | null
-}
-const field = (type: string | undefined, value: string): FakeField => ({
-  tagName: 'INPUT',
-  type,
-  value,
-  isConnected: true,
-  getAttribute: (name) => (name === 'type' ? (type ?? null) : null)
-})
-function runSnapshot(element: number | null, active: FakeField | null, elements: FakeField[] = []): Snapshot {
-  const doc = { querySelectorAll: () => [], activeElement: active }
+const field = (type: string | undefined, value: string): FakeNode =>
+  Object.assign(new FakeNode('input', type === undefined ? {} : { type }, '', { value }), { isConnected: true })
+function runSnapshot(element: number | null, active: FakeNode | null, elements: FakeNode[] = []): Snapshot {
+  const doc = Object.assign(makeDoc(...elements, ...(active && !elements.includes(active) ? [active] : [])), { activeElement: active })
   const win = { [Symbol.for('claunes.read')]: { elements, labels: [], frames: [], grids: [] } }
   return new Function('document', 'window', 'return ' + snapshotScript(element))(doc, win) as Snapshot
 }
@@ -66,14 +55,15 @@ describe('snapshotScript never reads a password (review FIX 1)', () => {
   it('the focus and the target of a password field give null, whatever the case of its type', () => {
     for (const type of ['password', 'PASSWORD', 'Password']) {
       const pw = field(type, 'hunter2')
-      expect(runSnapshot(null, pw).focus).toBeNull()
+      expect(runSnapshot(null, pw).focus?.value ?? null).toBeNull()
+      expect(JSON.stringify(runSnapshot(null, pw))).not.toContain('hunter2')
       expect(runSnapshot(1, pw, [pw]).target).toEqual({ checked: null, value: null })
     }
   })
 
   it('a text field still gives its value, so the Value lines keep working', () => {
     const text = field('text', '100')
-    expect(runSnapshot(null, text).focus).toBe('100')
+    expect(runSnapshot(null, text).focus?.value).toBe('100')
     expect(runSnapshot(1, text, [text]).target).toEqual({ checked: null, value: '100' })
   })
 
@@ -82,6 +72,7 @@ describe('snapshotScript never reads a password (review FIX 1)', () => {
     const button = field('submit', '')
     const lines = effectLines(runSnapshot(null, pw), runSnapshot(null, button), null, 'u', 'u')
     expect(lines.join('\n')).not.toContain('hunter2')
+    expect(JSON.stringify(runSnapshot(null, pw))).not.toContain('hunter2')
   })
 })
 
@@ -111,8 +102,8 @@ describe('effectLines (T9 to T11)', () => {
     expect(effectLines(t(null, '100'), t(null, '150'), 12, 'u', 'u')).toEqual(['Value: "100" -> "150"'])
     const long = 'x'.repeat(100)
     expect(effectLines(t(null, long), t(null, 'y'), 12, 'u', 'u')).toEqual([`Value: "${'x'.repeat(80)}" -> "y"`])
-    expect(effectLines(snap({ focus: '100' }), snap({ focus: '1007' }), null, 'u', 'u')).toEqual(['Value: "100" -> "1007"'])
-    expect(effectLines(snap({ focus: '100' }), snap({ focus: '1007' }), 12, 'u', 'u')).toEqual([])
+    expect(effectLines(snap({ focus: focusOf(1, '100') }), snap({ focus: focusOf(1, '1007') }), null, 'u', 'u')).toEqual(['Value: "100" -> "1007"'])
+    expect(effectLines(snap({ focus: focusOf(1, '100') }), snap({ focus: focusOf(1, '1007') }), 12, 'u', 'u')).toEqual([])
     expect(effectLines(t('true', null), null, 12, 'u', 'u')).toEqual([])
     expect(effectLines(empty, null, null, 'u', 'v')).toEqual(['Address: v'])
   })
@@ -158,7 +149,7 @@ describe('withEffects (T12 to T14)', () => {
   it('T14: a page that keeps changing is read ten times and the last one counts; an error result comes back unchanged', async () => {
     const { pages, view } = await setup()
     const page = await pages.ensure('s1')
-    const changing: Snapshot[] = [snap(), ...Array.from({ length: 10 }, (_, i) => snap({ focus: String(i) }))]
+    const changing: Snapshot[] = [snap(), ...Array.from({ length: 10 }, (_, i) => snap({ focus: focusOf(1, String(i)) }))]
     scriptSnapshots(view, changing)
     const s = sleeper()
     const result = await withEffects(page, {}, async () => ({ text: 'Typed 1 characters.' }), s)
