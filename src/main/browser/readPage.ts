@@ -1,6 +1,6 @@
 import { PAGE_WIDTH } from '../../shared/browser'
 import { INVALID_MAX, INVALID_NAME_MAX, LABEL_HELPERS, NAME_MAX } from './label'
-import { SIGN_IN_TEXT } from './signIn'
+import { PASSKEY_TEXT, SIGN_IN_TEXT } from './signIn'
 
 /** Slice 139 (B1, B3): `read_page` reads the page and the frames of the same site, numbers what can be clicked and describes it as text. */
 
@@ -256,8 +256,8 @@ const labelOf = (e: ReadElement): string => `${e.role} "${e.name}"${e.value !== 
 const tailOf = (e: ReadElement): string => `${stateText(e)} at (${e.x}, ${e.y})${e.frame !== 0 ? ` (frame ${e.frame})` : ''}${e.off ? ' (off screen)' : ''}`
 
 /** B3: the text `read_page` answers. */
-export function formatRead(value: ReadValue, pageHeight: number, signIn: boolean): string {
-  const lines = [`Size: ${PAGE_WIDTH}x${pageHeight}`, `URL: ${value.url}`, `Title: ${value.title}`, signIn ? SIGN_IN_TEXT : 'Sign-in: no', '']
+export function formatRead(value: ReadValue, pageHeight: number, signIn: boolean, passkey = false): string {
+  const lines = [`Size: ${PAGE_WIDTH}x${pageHeight}`, `URL: ${value.url}`, `Title: ${value.title}`, signIn ? SIGN_IN_TEXT : 'Sign-in: no', ...(passkey ? [PASSKEY_TEXT] : []), '']
   value.dialogs.forEach((dialog, i) => {
     lines.push(dialog.frame === 0 ? `Dialog (${dialog.role}): "${dialog.text}"` : `Dialog (frame ${dialog.frame}, ${dialog.role}): "${dialog.text}"`)
     for (const e of value.elements.filter((candidate) => candidate.dialog === i + 1)) lines.push(`  ${e.n}. ${labelOf(e)}${stateText(e)} at (${e.x}, ${e.y})${e.off ? ' (off screen)' : ''}`)

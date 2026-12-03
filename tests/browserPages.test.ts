@@ -60,7 +60,7 @@ describe('ensure (T6, T7, T8)', () => {
 describe('state', () => {
   it('has no page before the first ensure; then the fields of the view, with about:blank shown as no address', async () => {
     const { pages, viewOf } = createBrowserKit()
-    expect(pages.state('s1')).toEqual({ exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [] })
+    expect(pages.state('s1')).toEqual({ exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [], passkeyHint: false })
     const view = await viewOf('s1')
     expect(pages.state('s1')).toMatchObject({ exists: true, url: '', placement: 'parked' })
     view.currentUrl = 'https://a.example/'

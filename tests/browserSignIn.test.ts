@@ -9,6 +9,7 @@ describe('signInHost (T1)', () => {
       'https://login.microsoftonline.com/x/oauth2/authorize',
       'https://login.live.com/',
       'https://login.windows.net/a',
+      'https://login.microsoft.com/t/bridge/fido?x=1',
       'https://accounts.google.com/signin',
       'https://github.com/login?return_to=x'
     ]) {

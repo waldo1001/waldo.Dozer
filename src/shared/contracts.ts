@@ -986,6 +986,8 @@ export interface ClaunesApi {
     popOut(sessionId: SessionId): Promise<void>
     /** Slice 112c (B8.4): the page back to the panel; its window closes. */
     bringBack(sessionId: SessionId): Promise<void>
+    /** Slice 146: hides the passkey hint bar of this session's page until its next load of a passkey page. */
+    dismissPasskeyHint(sessionId: SessionId): Promise<void>
   }
   /** Slice 122: remote hosts. */
   remote: {
@@ -1095,6 +1097,8 @@ export interface BrowserState {
   canGoForward: boolean
   placement: BrowserPlacement
   downloads: PendingDownload[]
+  /** Slice 146: the page is Entra's passkey page and the user has not dismissed the hint. */
+  passkeyHint?: boolean
 }
 export type BrowserBounds = { x: number; y: number; width: number; height: number }
 export type BrowserBoundsResult = 'shown' | 'hidden' | 'too-narrow' | 'elsewhere' | 'no-page'

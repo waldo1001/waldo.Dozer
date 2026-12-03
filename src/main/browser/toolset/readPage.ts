@@ -1,5 +1,5 @@
 import { READ_PAGE_SCRIPT, formatRead, type ReadValue } from '../readPage'
-import { signInHost } from '../signIn'
+import { passkeyPage, signInHost } from '../signIn'
 import { fail, type BrowserTool } from './types'
 
 export { READ_PAGE_SCRIPT } from '../readPage'
@@ -15,6 +15,6 @@ export const readPage: BrowserTool = {
     const answer = await page.view.send('Runtime.evaluate', { expression: READ_PAGE_SCRIPT, returnByValue: true })
     const value = answer?.result?.value as ReadValue | undefined
     if (answer?.exceptionDetails || !value) return fail('The page could not be read.')
-    return { text: formatRead(value, page.pageHeight, value.password || signInHost(value.url)) }
+    return { text: formatRead(value, page.pageHeight, value.password || signInHost(value.url), passkeyPage(value.url)) }
   }
 }

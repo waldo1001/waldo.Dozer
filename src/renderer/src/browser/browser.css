@@ -75,6 +75,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 146: the passkey hint is a sentence the user must read to the end; it wraps instead of being cut. */
+.browser-downloads[role='note'] .browser-download-text {
+  white-space: normal;
+}
 .browser-surface {
   position: relative;
   flex: 1;

@@ -1,6 +1,6 @@
 import type { LoadResult, Page } from '../pages'
 import { SIGN_IN_SCRIPT } from '../readPage'
-import { SIGN_IN_TEXT, signInHost } from '../signIn'
+import { PASSKEY_TEXT, SIGN_IN_TEXT, passkeyPage, signInHost } from '../signIn'
 import { fail, type BrowserResult } from './types'
 
 /** 148 (B1). */
@@ -30,7 +30,7 @@ export async function loadOutcome(page: Page, result: LoadResult): Promise<LoadO
   if (result.kind === 'loaded') {
     const signIn = await asksForSignIn(page, result.url)
     const left = result.leftAsked === true ? `\n${LEFT_LINE}` : ''
-    return { result: { text: `Opened ${result.url}\nTitle: ${result.title}${left}${signIn ? `\n${SIGN_IN_TEXT}` : ''}` }, loaded: true, signIn }
+    return { result: { text: `Opened ${result.url}\nTitle: ${result.title}${left}${signIn ? `\n${SIGN_IN_TEXT}` : ''}${passkeyPage(result.url) ? `\n${PASSKEY_TEXT}` : ''}` }, loaded: true, signIn }
   }
   if (result.kind === 'stayed') return { result: fail(STAY_TEXT), loaded: false, signIn: false }
   if (result.kind === 'failed') return { result: fail(`Could not open ${result.url}: ${result.description}`), loaded: false, signIn: false }

@@ -6,6 +6,7 @@ import { ELSEWHERE_TEXT, NO_PAGE_TEXT, TOO_NARROW_TEXT, bodyKind, effectiveResul
 import { BrowserSurface } from './BrowserSurface'
 import { BrowserToolbar } from './BrowserToolbar'
 import { DownloadBar } from './DownloadBar'
+import { PasskeyHintBar } from './PasskeyHintBar'
 import { useBrowser } from './useBrowser'
 import './browser.css'
 
@@ -25,6 +26,7 @@ export function BrowserTabView({ sessionId, state, result, visible, onResult }: 
   return (
     <div className="browser-tab">
       <BrowserToolbar sessionId={sessionId} state={state} windowButton={{ label: 'Open in window', onClick: () => void api.browser.popOut(sessionId).catch(() => undefined) }} />
+      {state.passkeyHint ? <PasskeyHintBar onDismiss={() => void api.browser.dismissPasskeyHint(sessionId).catch(() => undefined)} /> : null}
       {oldest ? <DownloadBar download={oldest} onAnswer={(answer) => void api.browser.answerDownload(sessionId, oldest.id, answer).catch(() => undefined)} /> : null}
       {kind === 'no-page' ? (
         <p className="browser-note">{NO_PAGE_TEXT}</p>

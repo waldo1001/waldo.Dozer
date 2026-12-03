@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PASSKEY_TEXT } from '../src/main/browser/signIn'
 import { READ_PAGE_SCRIPT, SIGN_IN_SCRIPT, formatRead, type ReadElement, type ReadValue } from '../src/main/browser/readPage'
 import { SIGN_IN_TEXT } from '../src/main/browser/signIn'
 import { loadOutcome } from '../src/main/browser/toolset/load'
@@ -78,6 +79,13 @@ describe('formatRead (T2 to T5)', () => {
   it('a dialog of the page itself has no frame in its line', () => {
     const v = value({ dialogs: [{ frame: 0, role: 'dialog', text: 'Sure?' }], elements: [el(1, { name: 'Yes', dialog: 1, off: true })], total: 1 })
     expect(formatRead(v, 800, false).split('\n').slice(4, 8)).toEqual(['', 'Dialog (dialog): "Sure?"', '  1. button "Yes" at (1, 2) (off screen)', ''])
+  })
+
+  it('T3 (146): the passkey flag adds one line after the sign-in line; without it the output is as before', () => {
+    const lines = formatRead(value(), 800, true, true).split('\n')
+    expect(lines.slice(3, 6)).toEqual([SIGN_IN_TEXT, PASSKEY_TEXT, ''])
+    expect(formatRead(value(), 800, false)).toBe(formatRead(value(), 800, false, false))
+    expect(formatRead(value(), 800, false).split('\n').slice(3, 5)).toEqual(['Sign-in: no', ''])
   })
 
   it('T3: nothing to list gives the short form', () => {
