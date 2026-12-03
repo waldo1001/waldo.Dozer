@@ -42,14 +42,13 @@ describe('the tool list (T1)', () => {
 
 describe('the handlers (T2, T3)', () => {
   it('T2: all fourteen names have a handler; wait_for and read_table are not available yet and send nothing', async () => {
-    const { pages, view, tools } = await setup()
+    const { view, tools } = await setup()
     expect(Object.keys(tools).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
     expect(Object.keys(tools)).toHaveLength(14)
     const start = view.sent.length
     expect(await tools['wait_for']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
     expect(await tools['read_table']({})).toEqual({ text: 'This tool is not available yet.', isError: true })
     expect(view.sent).toHaveLength(start)
-    expect(pages).toBeDefined()
   })
 
   it('T3: click goes through withEffects with its input, scroll does not', async () => {
