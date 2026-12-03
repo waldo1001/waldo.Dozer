@@ -4,11 +4,28 @@ import { join } from 'node:path'
 import { afterEach } from 'vitest'
 
 const dirs: string[] = []
+const locked = new Set<string>()
+
+/**
+ * Opt-in for one scratch dir: on Windows its cleanup may fail with EPERM, and the OS temp folder keeps it. Only for a test that
+ * knowingly lets Electron's patched fs open an app.asar, which stays locked until the test process ends. Every other scratch
+ * dir must delete cleanly, so a leaked handle elsewhere still fails the suite.
+ */
+export function allowLockedScratch(dir: string): void {
+  locked.add(dir)
+}
 
 /** Registers its own cleanup: call at the top level of a test file. */
 export function useScratch(): () => string {
   afterEach(() => {
-    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+    for (const d of dirs.splice(0)) {
+      const tolerate = locked.delete(d)
+      try {
+        rmSync(d, { recursive: true, force: true })
+      } catch (error) {
+        if (!(tolerate && process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM')) throw error
+      }
+    }
   })
   return () => {
     // Resolved: /var/folders is a symbolic link on macOS, and the updater refuses a target below a symbolic link.

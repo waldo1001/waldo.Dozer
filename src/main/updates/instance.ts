@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { mkdirSync, readdirSync } from 'node:fs'
-import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { appSettings } from '../appSettings/instance'
 import { emitEvent } from '../ipc/registry'
 import { log } from '../platform/log'
+import { copyTree } from '../platform/originalFs'
 import { paths } from '../platform/paths'
 import { getLoginShellPath, loginShellPathNow } from '../profiles/loginShell'
 import { runGh, updateGhEnv } from './gh'
@@ -55,11 +55,6 @@ function recycleInUpdates(updatesDir: string, path: string): Promise<void> {
   })
 }
 
-/** Slice 118 B11: the Windows copy of the verified folder to the stage. */
-function copyFolder(from: string, to: string): Promise<void> {
-  return cp(from, to, { recursive: true })
-}
-
 /** Slice 50. Creates the service and starts it; calling it twice is a no-op. */
 export function startUpdates(): void {
   if (instance) return
@@ -106,7 +101,8 @@ export function startUpdates(): void {
         ? verifyWindowsRelease(dir, version)
         : verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch, platform: process.platform }),
     trash: (path) => (process.platform === 'win32' ? recycleInUpdates(updatesDir, path) : trashInUpdates(updatesDir, path)),
-    copyApp: process.platform === 'win32' ? copyFolder : ditto,
+    // Slice 118 B11: through `original-fs`, since Electron's `fs.cp` fails on `resources\app.asar`.
+    copyApp: process.platform === 'win32' ? copyTree : ditto,
     emit: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'updates:status', status),
     now: () => new Date(),
     setTimer: (fn, ms) => {

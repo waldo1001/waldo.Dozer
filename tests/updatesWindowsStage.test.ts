@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '../src/shared/contracts'
@@ -9,10 +10,11 @@ vi.mock('../src/main/platform/log', () => ({ log: () => undefined }))
 vi.mock('../src/main/updates/helperWindows', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/main/updates/helperWindows')>()), spawnWindowsHelper }))
 vi.mock('../src/main/updates/helper', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/main/updates/helper')>()), spawnHelper }))
 
+import { copyTree, originalFs } from '../src/main/platform/originalFs'
 import { recycleInUpdatesCommand } from '../src/main/updates/helperWindows'
 import { UpdateService, type UpdateDeps } from '../src/main/updates/service'
 import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
-import { useScratch } from './updatesHelpers'
+import { allowLockedScratch, useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
 
@@ -113,6 +115,91 @@ describe('stage on win32', () => {
     })
     expect(input['appEntries']).toEqual([...WINDOWS_APP_ENTRIES])
     expect(String(input['staged'])).not.toContain('.app')
+  })
+})
+
+/** A minimal valid asar archive (Chromium Pickle header + one file), so Electron's patched `fs` treats it as an archive. */
+function writeAsar(file: string): void {
+  const json = Buffer.from(JSON.stringify({ files: { 'a.txt': { size: 2, offset: '0' } } }))
+  const padded = Math.ceil(json.length / 4) * 4
+  const header = Buffer.alloc(8 + padded)
+  header.writeUInt32LE(4 + padded, 0)
+  header.writeUInt32LE(json.length, 4)
+  json.copy(header, 8)
+  const size = Buffer.alloc(8)
+  size.writeUInt32LE(4, 0)
+  size.writeUInt32LE(header.length, 4)
+  originalFs.writeFileSync(file, Buffer.concat([size, header, Buffer.from('hi')]))
+}
+
+describe('a download that holds resources/app.asar (Electron fs treats it as a folder)', () => {
+  function asarRig(): Rig {
+    const r = rig('win32')
+    const deps = (r.service as unknown as { deps: UpdateDeps }).deps
+    deps.gh = async (args) => {
+      if (args[0] === 'api') return { kind: 'ok', stdout: 'v0.7.3\n' }
+      const dir = args[args.indexOf('-D') + 1]!
+      mkdirSync(join(dir, 'x', 'Claunes Agents', 'resources'), { recursive: true })
+      writeAsar(join(dir, 'x', 'Claunes Agents', 'resources', 'app.asar'))
+      return { kind: 'ok', stdout: '' }
+    }
+    // The production copy of instance.ts, not a stand-in: reverting copyTree to node:fs cp must fail this suite.
+    deps.copyApp = copyTree
+    return r
+  }
+
+  it('stages the asar as a file, ends ready and leaves no download folder', async () => {
+    const r = asarRig()
+    r.service.start()
+    await r.service.check(true)
+    expect(r.service.status()).toEqual({ kind: 'ready', current: '0.7.2', version: '0.7.3' })
+    expect(originalFs.statSync(join(r.home, 'updates', '0.7.3', 'Claunes Agents', 'resources', 'app.asar')).isFile()).toBe(true)
+    expect(readdirSync(join(r.home, 'updates')).filter((n) => n.startsWith('.download-'))).toEqual([])
+  })
+
+  // The patched cp keeps app.asar open in this process, so the folder stays until the next start sweeps it; the point is the reason.
+  it('a copy that fails on the asar reports its own error, not the EPERM of the cleanup', async () => {
+    const r = asarRig()
+    const deps = (r.service as unknown as { deps: UpdateDeps }).deps
+    // The pre-fix copy: Electron's patched fs.cp opens app.asar as an archive and fails; that open handle made the old rmSync fail with EPERM.
+    deps.copyApp = (from, to) => cp(from, to, { recursive: true })
+    allowLockedScratch(r.home)
+    r.service.start()
+    await r.service.check(true)
+    const status = r.service.status()
+    expect(status.kind).toBe('failed')
+    expect((status as { reason: string }).reason).toContain('Invalid package')
+    expect((status as { reason: string }).reason).not.toContain('EPERM')
+  })
+
+  it('start() sends download folders an earlier run left to the Recycle Bin, and only those', async () => {
+    const r = asarRig()
+    const left = join(r.home, 'updates', '.download-0a1b2c')
+    mkdirSync(join(left, 'x', 'resources'), { recursive: true })
+    writeAsar(join(left, 'x', 'resources', 'app.asar'))
+    for (const other of ['.download-keep', '.download-xyz123', '0.7.2']) mkdirSync(join(r.home, 'updates', other), { recursive: true })
+    r.service.start()
+    await (r.service as unknown as { sweep: Promise<void> }).sweep
+    expect(r.trashed).toEqual([left])
+    expect(readdirSync(join(r.home, 'updates')).sort()).toEqual(['.download-keep', '.download-xyz123', '0.7.2'])
+  })
+
+  it('the sweep runs in the background: start() returns while the Recycle Bin is still busy, and a refusal is only logged', async () => {
+    const r = asarRig()
+    mkdirSync(join(r.home, 'updates', '.download-0a1b2c'), { recursive: true })
+    mkdirSync(join(r.home, 'updates', '.download-3d4e5f'), { recursive: true })
+    const deps = (r.service as unknown as { deps: UpdateDeps }).deps
+    const calls: string[] = []
+    let refuse!: (error: Error) => void
+    deps.trash = (path) => {
+      calls.push(path)
+      return calls.length === 1 ? new Promise<void>((_, reject) => (refuse = reject)) : Promise.resolve()
+    }
+    r.service.start()
+    expect(calls).toHaveLength(1)
+    refuse(new Error('Recycle Bin refused'))
+    await expect((r.service as unknown as { sweep: Promise<void> }).sweep).resolves.toBeUndefined()
+    expect(calls).toHaveLength(2)
   })
 })
 

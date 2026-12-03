@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, join } from 'node:path'
 import type { UpdateStatus } from '../../shared/contracts'
 import { log } from '../platform/log'
+import { originalFs } from '../platform/originalFs'
 import { GH_DOWNLOAD_MS, GH_LOOKUP_MS, type GhResult } from './gh'
 import { releaseZipName } from './asset'
 import { spawnHelper } from './helper'
@@ -45,7 +46,8 @@ interface State {
 }
 
 const VERSION_DIR = /^\d+\.\d+\.\d+$/
-const DOWNLOAD_DIR = /^\.download-[a-z0-9]{6}$/
+/** Hex, as `download()` names it and as the Recycle Bin guard (`recycleInUpdatesCommand`) accepts it. */
+const DOWNLOAD_DIR = /^\.download-[0-9a-f]{6}$/
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -68,6 +70,8 @@ export class UpdateService {
   private timer: { clear(): void } | undefined
   /** The version staged in `ready`; kept apart from `current` because a check does not change a ready status. */
   private staged: string | undefined
+  /** The start-up sweep of left-over download folders (runs in the background; tests await it). */
+  private sweep: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: UpdateDeps) {
     this.current = this.usable ? { kind: 'idle', current: deps.current, checkedAt: null } : { kind: 'unsupported', ...(deps.refusal ?? {}) }
@@ -97,6 +101,8 @@ export class UpdateService {
       this.current = { kind: 'unsupported', ...(this.deps.refusal ?? {}) }
       return
     }
+    // No check runs yet (the first is a timer away), so no download folder of this run can exist.
+    this.sweep = this.sweepDownloads()
     const result = this.readLastResult()
     if (result && result.outcome === 'unverified') {
       this.writeState({ skipped: result.version, check: result.step })
@@ -187,7 +193,7 @@ export class UpdateService {
     const got = await this.deps.gh(['release', 'download', `v${version}`, '-R', UPDATE_REPO, '-p', zip, '-p', `${zip}.sha256`, '-D', dir], GH_DOWNLOAD_MS)
     if (got.kind !== 'ok') {
       log('info', 'updates', 'download failed', { exitCode: got.kind === 'failed' ? got.exitCode : undefined })
-      this.removeDownload(dir)
+      await this.removeDownload(dir)
       return this.report(got.kind === 'missing' ? { kind: 'no-gh', current } : { kind: 'failed', current, reason: got.reason, checkedAt: this.deps.now().toISOString() })
     }
     const verified = await this.deps.verify(dir, version)
@@ -201,12 +207,12 @@ export class UpdateService {
       await this.stage(version, verified.app)
     } catch (error) {
       // The earlier stage, if any, is already in the Trash: nothing is ready any more.
-      this.removeDownload(dir)
+      await this.removeDownload(dir)
       this.staged = undefined
       this.current = { kind: 'idle', current, checkedAt: null }
       return this.report({ kind: 'failed', current, reason: message(error).slice(0, 200), checkedAt: this.deps.now().toISOString() })
     }
-    this.removeDownload(dir)
+    await this.removeDownload(dir)
     this.staged = version
     this.set({ kind: 'ready', current, version })
     log('info', 'updates', 'update ready', { version })
@@ -222,10 +228,40 @@ export class UpdateService {
     await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'))
   }
 
-  /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decision 87). */
-  private removeDownload(dir: string): void {
+  /**
+   * P13: our own `.download-xxxxxx` folder of this check, guarded by name, is the one hard delete (decision 87). Through
+   * `original-fs`: the unpacked app holds `resources/app.asar`, which Electron's `fs` cannot delete (EPERM). Async, so it
+   * never blocks the main process, and without `maxRetries`: in Electron the async rm with retries never settles on a locked
+   * file (a check would hang), while without them it fails at once with EBUSY. Never rejects: a leftover folder goes to the
+   * Trash at the next start, and a failed cleanup must not hide the result of the check.
+   */
+  private async removeDownload(dir: string): Promise<void> {
     const name = basename(dir)
-    if (DOWNLOAD_DIR.test(name) && dir === join(this.updatesDir, name)) rmSync(dir, { recursive: true, force: true })
+    if (!DOWNLOAD_DIR.test(name) || dir !== join(this.updatesDir, name)) return
+    try {
+      await originalFs.promises.rm(dir, { recursive: true, force: true })
+    } catch (error) {
+      log('warn', 'updates', 'could not remove the download folder', { name, error: message(error) })
+    }
+  }
+
+  /**
+   * Download folders an earlier run left (a crash, a quit mid-download, a Trash that refused an unverified download, or the
+   * asar EPERM before this fix). To the Trash, not a hard delete: an unverified download is meant to stay recoverable. In
+   * the background, one by one; the names are read now, before any check of this run can create a folder.
+   */
+  private sweepDownloads(): Promise<void> {
+    let names: string[]
+    try {
+      names = readdirSync(this.updatesDir).filter((name) => DOWNLOAD_DIR.test(name))
+    } catch {
+      return Promise.resolve()
+    }
+    return (async () => {
+      for (const name of names) {
+        await this.deps.trash(join(this.updatesDir, name)).catch((error) => log('warn', 'updates', 'could not trash a left-over download', { name, error: message(error) }))
+      }
+    })()
   }
 
   /** B14. Throws `No update is ready.` unless `ready`. */
