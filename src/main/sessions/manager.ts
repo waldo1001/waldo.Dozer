@@ -169,6 +169,8 @@ export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
 export interface SessionManagerDeps {
   sdk: SdkClient
+  /** Slice 150: the app-wide switch, read at every launch and for every arriving suggestion. Absent: off. */
+  promptSuggestions?: () => boolean
   /** Slice 111 (B7): stores a lasting grant on the account; throws on a store error. Absent in tests that do not need it: allow_always then throws `Always allow is not available.` */
   addAlwaysAllowedTool?(accountId: AccountId, toolName: string): void
   getProfile(id: ProfileId): Profile
@@ -2247,6 +2249,8 @@ export class SessionManager {
       pathToClaudeCodeExecutable: this.deps.claudePath,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
+      // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
+      ...(this.deps.promptSuggestions?.() === true && !scheduled ? { promptSuggestions: true } : {}),
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
@@ -2394,6 +2398,7 @@ export class SessionManager {
     }
     for (const event of translate(message, live.translateContext, () => this.now())) {
       if (event.type === 'turn_result') this.onTurnResult(live, event)
+      else if (event.type === 'prompt_suggestion' && (this.deps.promptSuggestions?.() !== true || live.summary.status === 'working' || live.summary.status === 'waiting')) continue // slice 150 (rule 8): switched off meanwhile, or it belongs to a turn that is over
       else this.append(live, event)
     }
   }
@@ -3251,6 +3256,8 @@ export class SessionManager {
       // The result of a Codex command replaces the output streamed while it ran, so the log holds the output once.
       live.events = live.events.filter((e) => !(e.type === 'tool_output_delta' && e.toolUseId === event.toolUseId))
     }
+    // Slice 150 (rule 9, decision 1658): the log never holds two, and the next turn's message drops the old one (the smoke expects 0 after a discarded suggestion).
+    if (event.type === 'prompt_suggestion' || event.type === 'user_message') live.events = live.events.filter((e) => e.type !== 'prompt_suggestion')
     live.events.push(event)
     this.safeEmit('session:event', { sessionId: live.summary.id, event })
     // Slice 97 (B3.2): what the brain shows changed: a request came or went, or a session said something new.

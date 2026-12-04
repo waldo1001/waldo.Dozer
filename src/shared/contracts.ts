@@ -524,6 +524,8 @@ export type ChatEvent =
   | { type: 'copilot_picture'; pictureId: string; bytes: number; width: number | null; height: number | null; prompt: string | null; at: IsoDate }
   /** Slice 17c (P8): the CLI compacted the context (`system/compact_boundary`). Live only: a restored log does not carry it. */
   | { type: 'compacted'; preTokens: number; postTokens: number | null; at: IsoDate }
+  /** Slice 150 (add-only): Claude only. The SDK's predicted next user message, after a turn. Live only: memory, never a transcript, never the archive. */
+  | { type: 'prompt_suggestion'; id: string; text: string; at: IsoDate }
 
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -673,6 +675,8 @@ export interface AppSettings {
   brain3d: boolean
   /** Slice 122 (B2.1, decision 1422): this Mac lets other Macs attach through ssh. Off by default; macOS only. */
   remoteHost: boolean
+  /** Slice 150: ask Claude sessions for a likely next message and show it in the composer. Default true. */
+  promptSuggestions: boolean
 }
 
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy that may not update: on the Mac all but the packaged one in /Applications; on Windows the refusals of slice 130 (reason, detail). */

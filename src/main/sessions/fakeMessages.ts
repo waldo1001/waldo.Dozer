@@ -180,3 +180,8 @@ export const taskProgress = (sessionId: string, fields: Fields): SDKMessage =>
 export const taskUpdated = (sessionId: string, taskId: string, patch: Fields): SDKMessage => taskFrame('task_updated', sessionId, { task_id: taskId, patch })
 export const taskNotification = (sessionId: string, fields: Fields): SDKMessage => taskFrame('task_notification', sessionId, { status: 'completed', summary: 'done', output_file: '/dev/null', ...fields })
 export const backgroundTasksChanged = (sessionId: string, tasks: Fields[]): SDKMessage => taskFrame('background_tasks_changed', sessionId, { tasks })
+
+/** Slice 150: the SDK's `prompt_suggestion` message, sent after a turn when `promptSuggestions` is on. */
+export function promptSuggestion(sessionId: string, suggestion: string, id: string = uuid()): SDKMessage {
+  return { type: 'prompt_suggestion', suggestion, uuid: id, session_id: sessionId } as unknown as SDKMessage
+}
