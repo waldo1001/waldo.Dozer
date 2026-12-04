@@ -20,6 +20,8 @@ answered every choice (P1-P13 below are decisions 1685-1697; they supersede 1668
 the per-profile switch this slice copies). Decisions followed: 16, 39, 62, 63, 65, 80, 581, 606-615, 1417-1441 (122), 1657 (scheduled runs excluded, as for prompt suggestions). Owns: see the frontmatter.
 Order: 151a (done), 151d, then waldo's live run M1, then 151b, then 151c.
 
+**2026-12-04, waldo:** this slice is Gunter's to build. waldo's builds of 151a and 151d were reverted (the probe files are back to their state before 151a, and the "Remote Control (slice 151)" section of `docs/SDK-FACTS.md` is removed), so every part starts from scratch; all four rows are `blocked (left for Gunter ...)` and Gunter sets a row to `todo` when he starts it. Where this spec says "(done)" or "waldo's live run", read: not done, and Gunter's run.
+
 ## Goal
 
 A profile gets a switch "Remote Control" (default off, confirmed when turned on). With it on, every real project session and nested session of that profile starts the Claude CLI's own Remote
