@@ -17,6 +17,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
@@ -63,7 +64,7 @@ const baseEnv = (env: Env, home: string | undefined): Record<string, string | un
 
 /** No login, nothing spawned: the options of each route, and the proof that no bridge key is on the command line. */
 function fixtureMode(): number {
-  const scratch = mkdtempSync('/tmp/claunes-remote-control-fixture-')
+  const scratch = mkdtempSync(join(tmpdir(), 'claunes-remote-control-fixture-'))
   try {
     checkRemotePath(scratch)
     const runFiles = createRunFiles({ root: join(scratch, 'run') })
@@ -102,7 +103,7 @@ async function liveMode(args: { scratch?: string; route: RouteName; holdSeconds:
     checkRemotePath(configDir)
     if (args.scratch !== undefined) scratch = args.scratch
     else {
-      scratch = mkdtempSync('/tmp/claunes-remote-control-')
+      scratch = mkdtempSync(join(tmpdir(), 'claunes-remote-control-'))
       made = true
     }
     checkRemotePath(scratch)
