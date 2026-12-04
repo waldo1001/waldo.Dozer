@@ -85,6 +85,8 @@ import { PermissionBroker } from './permissions'
 import { SessionToolGrants, isGrantableTool } from './toolGrants'
 import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { registeredBrowserTools, type BrowserPort } from '../browser/server'
+import type { HelpPort } from '../help/server'
+import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
@@ -222,6 +224,8 @@ export interface SessionManagerDeps {
   brainChanged?: () => void
   /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
   browser?: BrowserPort
+  /** Slice 152b (B9): the `claunes-help` server for project sessions. Without it a launch is unchanged. */
+  help?: HelpPort
 }
 
 interface LiveSession {
@@ -2237,11 +2241,16 @@ export class SessionManager {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
     }
+    // Slice 152b (B9): the guide tools for every Claude project session, nested ones included; not plain chats, not scheduled runs. No server when the guide has nothing.
+    const help = this.deps.help
+    const helpOn = help !== undefined && !chat && !scheduled
+    const helpServer = helpOn ? help.serverFor({ assistant: false }) : undefined
     const sdkServers: NonNullable<Options['mcpServers']> = {
+      ...(helpServer ? { [HELP_SERVER]: helpServer } : {}),
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : [])]
+    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2260,6 +2269,8 @@ export class SessionManager {
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
       ...(allowedTools.length > 0 ? { allowedTools } : {}),
       canUseTool: (toolName, input, canUseOptions) => {
+        // Slice 152b (B9): the guide tools are read-only and ask nothing, before every other rule.
+        if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
         if (browserOn && registeredBrowserTools('action').map(browserToolName).includes(toolName)) {

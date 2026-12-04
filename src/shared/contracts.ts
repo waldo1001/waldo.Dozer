@@ -679,6 +679,13 @@ export interface AppSettings {
   promptSuggestions: boolean
 }
 
+/** Slice 152b (B7): the version this app runs, the one it ran before, and whether the "what is new" banner shows. */
+export interface HelpStatus {
+  current: string
+  previous: string | null
+  banner: boolean
+}
+
 /** Slice 50 (decisions 406-421): what the updater knows. `unsupported` is every copy that may not update: on the Mac all but the packaged one in /Applications; on Windows the refusals of slice 130 (reason, detail). */
 export type UpdateStatus =
   | { kind: 'unsupported'; reason?: 'unpackaged' | 'test' | 'arch' | 'build' | 'location' | 'foreign'; detail?: string }
@@ -1023,6 +1030,12 @@ export interface ClaunesApi {
     /** Slice 135: `sessions:start` on that Mac; on success the folder is remembered for `spacePath`. */
     startOnHost(hostId: string, input: { spacePath: string; profileId: ProfileId; projectPath: string }): Promise<SessionSummary>
     spaceLinks(): Promise<SpaceLink[]>
+  }
+  /** Slice 152b: what the banner after an update needs; it asks once at mount. */
+  help: {
+    status(): Promise<HelpStatus>
+    /** The banner of the current version is not shown again. */
+    dismissBanner(): Promise<void>
   }
   on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
 }

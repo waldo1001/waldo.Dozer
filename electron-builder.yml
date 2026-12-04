@@ -22,6 +22,12 @@ asarUnpack:
 extraResources:
   - from: resources/licenses
     to: licenses
+  - from: docs/user
+    to: help/user
+    filter:
+      - "*.md"
+  - from: CHANGELOG.md
+    to: help/CHANGELOG.md
 mac:
   target: dir
   icon: resources/icon.icns
