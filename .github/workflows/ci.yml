@@ -10,12 +10,15 @@ name: CI
 on:
   push:
     branches: [main]
-    # Decision 1733 (amends 83): a push that changes only docs/ (slice specs, claims, facts) starts no build. docs/user/ is packaged
-    # into the app (electron-builder.yml) and tested, so it still does. Later patterns win: everything, minus docs/, plus docs/user/.
+    # Decisions 1733 and 1739 (amend 83): a push that changes only docs/ or .md files in the repo root (slice specs, claims, facts,
+    # DECISIONS, README, CLAUDE) starts no build. docs/user/ and CHANGELOG.md are packaged into the app (electron-builder.yml) and
+    # tested, so they still do. Later patterns win: everything, minus docs/ and root *.md, plus docs/user/ and CHANGELOG.md.
     paths:
       - '**'
       - '!docs/**'
+      - '!*.md'
       - 'docs/user/**'
+      - 'CHANGELOG.md'
   pull_request:
   workflow_dispatch:
 
