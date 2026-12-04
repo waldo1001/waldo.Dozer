@@ -95,17 +95,87 @@ const ok = (text: string): LinkResult => ({ text, isError: false })
 
 /** What the broker says when the user answers Deny without a note, or the call is cancelled: not a note of the user. */
 const BROKER_DEFAULTS = ['Denied by the user', 'Cancelled', 'Stopped by the user']
-const noteOf = (message: string | undefined): string => (message !== undefined && message.trim() !== '' && !BROKER_DEFAULTS.includes(message) ? ` Note: ${message}` : '')
+export const noteOf = (message: string | undefined): string => (message !== undefined && message.trim() !== '' && !BROKER_DEFAULTS.includes(message) ? ` Note: ${message}` : '')
 
 const MODES: readonly string[] = ['default', 'acceptEdits', 'auto', 'dontAsk']
 const NOT_YOURS = 'You can only change a schedule this session created, or the schedule of this run.'
 const SUMMARY_MAX = 200
 
-function nextRun(cron: string, now: Date): Date | null {
+export function nextRun(cron: string, now: Date): Date | null {
   const parsed = parseCron(cron)
   return parsed.ok ? nextAfter(parsed.spec, now) : null
 }
-const when = (date: Date | null): string => (date === null ? 'never' : formatSlot(date))
+export const when = (date: Date | null): string => (date === null ? 'never' : formatSlot(date))
+
+/** What `updateSchedule` needs of the app: the store, the clock, the summaries, the card and the change signal. */
+export type UpdateScheduleDeps = Pick<ScheduleToolDeps, 'store' | 'now' | 'summaryOf' | 'ask' | 'onChanged'>
+
+/** Which schedules a caller may change, the tool the card is raised for, and the refusal for any other. */
+export interface UpdateRule {
+  toolName: string
+  allowed(s: ScheduleRecord, reader: SessionSummary): boolean
+  notAllowed: string
+}
+
+/**
+ * Slice 152d (D6): the body of `update_schedule`, with the rule of who may change which schedule as a parameter. The `claunes-links` tool passes
+ * `mine`; the Assistant's tool passes any schedule that is not deleted.
+ */
+export async function updateSchedule(deps: UpdateScheduleDeps, readerId: string, rawInput: unknown, signal: AbortSignal | undefined, rule: UpdateRule): Promise<LinkResult> {
+  const { store } = deps
+  const reader = deps.summaryOf(readerId)
+  if (!reader) return refuse(`Unknown session ${readerId}`)
+  const input = (typeof rawInput === 'object' && rawInput !== null ? rawInput : {}) as Record<string, unknown>
+  const id = typeof input['id'] === 'string' && input['id'] !== '' ? (input['id'] as string) : (reader.scheduleId ?? '')
+  if (id === '') return refuse('Give the id of the schedule to change.')
+  const mine = (s: ScheduleRecord | null): s is ScheduleRecord => s !== null && rule.allowed(s, reader)
+  const stored = store.get(id)
+  if (!mine(stored)) return refuse(rule.notAllowed)
+  const given = ['name', 'prompt', 'cron', 'paused'].filter((key) => input[key] !== undefined)
+  if (given.length === 0) return refuse('Nothing to change.')
+
+  const merged = validateSchedule(
+    {
+      name: typeof input['name'] === 'string' ? input['name'] : stored.name,
+      prompt: typeof input['prompt'] === 'string' ? input['prompt'] : stored.prompt,
+      cron: typeof input['cron'] === 'string' ? input['cron'] : stored.cron,
+      permissionMode: stored.permissionMode,
+      model: stored.model
+    },
+    { activeCount: store.activeCount(), isUpdate: true, now: deps.now() }
+  )
+  if (!merged.ok) return refuse(merged.error)
+  const v = merged.value
+  const cronChanged = v.cron !== stored.cron
+  const pausedWanted = typeof input['paused'] === 'boolean' ? (input['paused'] as boolean) : stored.paused
+  const changes: string[] = []
+  if (v.name !== stored.name) changes.push(`name "${stored.name}" to "${v.name}"`)
+  if (cronChanged) changes.push(`timing ${describeCron(stored.cron)} to ${describeCron(v.cron)}`)
+  if (v.prompt !== stored.prompt) changes.push('prompt changed (see Details)')
+  if (pausedWanted !== stored.paused) changes.push(pausedWanted ? 'paused' : 'resumed')
+  if (changes.length === 0) return refuse('Nothing to change.')
+
+  const cardInput: Record<string, unknown> = { id }
+  for (const key of given) cardInput[key] = input[key]
+  const answer = await deps.ask(readerId, rule.toolName, cardInput, { signal, decisionReason: `Changes the schedule "${stored.name}": ${changes.join('; ')}` })
+  if (answer.behavior !== 'allow') return refuse(`The user did not allow this change.${noteOf(answer.message)}`)
+
+  const fresh = store.get(id)
+  if (!mine(fresh)) return refuse(rule.notAllowed) // deleted while the card waited
+  const now = deps.now().toISOString()
+  const resumed = fresh.paused && !pausedWanted
+  const record = store.patch(id, {
+    name: v.name,
+    prompt: v.prompt,
+    cron: v.cron,
+    paused: pausedWanted,
+    // B5b.6: no catch-up for the slots before a new timing or a resume.
+    ...(v.cron !== fresh.cron || resumed ? { lastSlotAt: now } : {})
+  })
+  deps.onChanged()
+  if (record.paused) return ok(pausedWanted && !fresh.paused ? `Paused "${record.name}".` : `Updated "${record.name}". It stays paused.`)
+  return ok(`Updated "${record.name}". Next run ${when(nextRun(record.cron, deps.now()))}.`)
+}
 
 export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers {
   const { store } = deps
@@ -162,60 +232,12 @@ export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers
       return ok(`Scheduled "${again.value.name}" (id ${id}): ${describeCron(again.value.cron)}. Next run ${when(nextRun(again.value.cron, deps.now()))}. Each run starts a new session in the Scheduled section.`)
     },
 
-    async update(readerId, rawInput, signal) {
-      const reader = deps.summaryOf(readerId)
-      if (!reader) return refuse(`Unknown session ${readerId}`)
-      const input = (typeof rawInput === 'object' && rawInput !== null ? rawInput : {}) as Record<string, unknown>
-      const id = typeof input['id'] === 'string' && input['id'] !== '' ? (input['id'] as string) : (reader.scheduleId ?? '')
-      if (id === '') return refuse('Give the id of the schedule to change.')
-      const mine = (s: ScheduleRecord | null): s is ScheduleRecord => s !== null && s.deletedAt === null && (s.sourceSessionId === readerId || reader.scheduleId === s.id)
-      const stored = store.get(id)
-      if (!mine(stored)) return refuse(NOT_YOURS)
-      const given = ['name', 'prompt', 'cron', 'paused'].filter((key) => input[key] !== undefined)
-      if (given.length === 0) return refuse('Nothing to change.')
-
-      const merged = validateSchedule(
-        {
-          name: typeof input['name'] === 'string' ? input['name'] : stored.name,
-          prompt: typeof input['prompt'] === 'string' ? input['prompt'] : stored.prompt,
-          cron: typeof input['cron'] === 'string' ? input['cron'] : stored.cron,
-          permissionMode: stored.permissionMode,
-          model: stored.model
-        },
-        { activeCount: store.activeCount(), isUpdate: true, now: deps.now() }
-      )
-      if (!merged.ok) return refuse(merged.error)
-      const v = merged.value
-      const cronChanged = v.cron !== stored.cron
-      const pausedWanted = typeof input['paused'] === 'boolean' ? (input['paused'] as boolean) : stored.paused
-      const changes: string[] = []
-      if (v.name !== stored.name) changes.push(`name "${stored.name}" to "${v.name}"`)
-      if (cronChanged) changes.push(`timing ${describeCron(stored.cron)} to ${describeCron(v.cron)}`)
-      if (v.prompt !== stored.prompt) changes.push('prompt changed (see Details)')
-      if (pausedWanted !== stored.paused) changes.push(pausedWanted ? 'paused' : 'resumed')
-      if (changes.length === 0) return refuse('Nothing to change.')
-
-      const cardInput: Record<string, unknown> = { id }
-      for (const key of given) cardInput[key] = input[key]
-      const answer = await deps.ask(readerId, UPDATE_SCHEDULE_TOOL, cardInput, { signal, decisionReason: `Changes the schedule "${stored.name}": ${changes.join('; ')}` })
-      if (answer.behavior !== 'allow') return refuse(`The user did not allow this change.${noteOf(answer.message)}`)
-
-      const fresh = store.get(id)
-      if (!mine(fresh)) return refuse(NOT_YOURS) // deleted while the card waited
-      const now = deps.now().toISOString()
-      const resumed = fresh.paused && !pausedWanted
-      const record = store.patch(id, {
-        name: v.name,
-        prompt: v.prompt,
-        cron: v.cron,
-        paused: pausedWanted,
-        // B5b.6: no catch-up for the slots before a new timing or a resume.
-        ...(v.cron !== fresh.cron || resumed ? { lastSlotAt: now } : {})
-      })
-      deps.onChanged()
-      if (record.paused) return ok(pausedWanted && !fresh.paused ? `Paused "${record.name}".` : `Updated "${record.name}". It stays paused.`)
-      return ok(`Updated "${record.name}". Next run ${when(nextRun(record.cron, deps.now()))}.`)
-    },
+    update: (readerId, rawInput, signal) =>
+      updateSchedule(deps, readerId, rawInput, signal, {
+        toolName: UPDATE_SCHEDULE_TOOL,
+        allowed: (s, reader) => s.deletedAt === null && (s.sourceSessionId === readerId || reader.scheduleId === s.id),
+        notAllowed: NOT_YOURS
+      }),
 
     async report(readerId, rawInput) {
       const input = (typeof rawInput === 'object' && rawInput !== null ? rawInput : {}) as Record<string, unknown>

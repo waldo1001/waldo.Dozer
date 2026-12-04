@@ -111,16 +111,16 @@ describe('its launch (C3, C4)', () => {
     expect(h.readAccountMcpServers).not.toHaveBeenCalled()
   })
 
-  it('has the link server as a chat has it: the link tools, no message tools, no nest tool, no Chrome note', async () => {
+  it('has the link server: the link tools and (since 152d, D1) the message tools, no nest tool, no Chrome note', async () => {
     const h = setup()
     await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
     const options = h.runs[0]!.options
     expect(options.mcpServers?.[LINK_SERVER]).toBe(LINK_CONFIG)
     for (const name of LINK_TOOLS) expect(options.allowedTools).toContain(name)
-    for (const name of MESSAGE_TOOLS) expect(options.allowedTools).not.toContain(name)
+    for (const name of MESSAGE_TOOLS) expect(options.allowedTools).toContain(name) // slice 152d (D1): the Assistant lists and sends, each send behind a card
     expect(options.allowedTools).not.toContain(NEST_TOOL)
     const opts = h.linkServerFor.mock.calls[0]![1]!
-    expect(opts).toMatchObject({ nest: false, message: false })
+    expect(opts).toMatchObject({ nest: false, message: true })
     expect(opts).not.toHaveProperty('chrome')
     expect(opts).not.toHaveProperty('signIn')
   })

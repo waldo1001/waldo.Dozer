@@ -43,7 +43,7 @@ const SEND_DESCRIPTION =
 const LIST_DESCRIPTION = 'List the open Claunes sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
 
 export interface LinkHandlers {
-  read(input: unknown): Promise<LinkResult>
+  read(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   wait(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 62: only on a server built with `nest: true`. */
   start?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -66,13 +66,15 @@ const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, 
 export function linkServer(
   service: LinkService,
   readerId: string,
-  opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote; scheduleHandlers?: ScheduleHandlers } = { nest: false }
+  opts: { nest: boolean; message?: boolean; readAsk?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote; scheduleHandlers?: ScheduleHandlers } = { nest: false }
 ): McpSdkServerConfigWithInstance {
-  const read = (input: unknown): Promise<LinkResult> => {
+  const read = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
-    return service.read(readerId, { link, before, after, entry })
+    // Slice 152d (D8): only the server of an Assistant chat asks a read card; every other call is as it was.
+    return opts.readAsk === true ? service.read(readerId, { link, before, after, entry }, { readAsk: true }, signal) : service.read(readerId, { link, before, after, entry })
   }
-  const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => service.wait(readerId, { link: (input as { link: string }).link }, signal)
+  const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> =>
+    opts.readAsk === true ? service.wait(readerId, { link: (input as { link: string }).link }, signal, { readAsk: true }) : service.wait(readerId, { link: (input as { link: string }).link }, signal)
   const start = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
     const { title, prompt } = input as { title: string; prompt: string }
     return service.start(readerId, { title, prompt }, signal)
@@ -90,7 +92,7 @@ export function linkServer(
     timeout: SERVER_TIMEOUT_MS,
     instructions: linkInstructions({ ...opts, schedule: flags }),
     tools: [
-      tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args) => asContent(await read(args)), {
+      tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args, extra) => asContent(await read(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
         annotations: { readOnlyHint: true },
         searchHint: 'claunes session link read another session'
       }),
