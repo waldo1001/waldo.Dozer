@@ -1,0 +1,149 @@
+/**
+ * Slice 151a: the pure and file-making helpers of `probe-remote-control.ts` (a test imports them). No login, no spawn, no network here.
+ * The four routes below answer, one run each, what a headless `claude` (the SDK `query()`, as Claunes runs it) does about the Remote Control bridge.
+ * Nothing here prints or keeps a prompt, an answer, a session address or a token.
+ */
+import { join } from 'node:path'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { buildSessionEnv } from '../src/main/profiles/env'
+import { createRunFiles } from '../src/main/setups/runFiles'
+import { bin } from './probe-panel-common'
+
+/** The bundled `claude` of this Mac: the shared `bin` names arm64 only, and an Intel Mac has the x64 package (P1 of the 151a report). */
+export const claudeBinary = (): string => (process.platform === 'darwin' && process.arch === 'x64' ? bin.replace('claude-agent-sdk-darwin-arm64', 'claude-agent-sdk-darwin-x64') : bin)
+
+export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled'
+export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled']
+
+/** The run id of the probe's run file: `<scratch>/run/probe-rc/settings.json`. */
+export const RUN_ID = 'probe-rc'
+export const DEFAULT_HOLD_SECONDS = 90
+export const MAX_HOLD_SECONDS = 600
+export const PROMPT = 'Reply with the word ok.'
+
+export interface RouteInput {
+  /** The folder the session runs in; the run file goes under `<scratch>/run`. */
+  scratch: string
+  /** The config dir of the `Test-*` account (`CLAUDE_CONFIG_DIR`). */
+  configDir: string
+  /** The variables `buildSessionEnv` may keep (HOME, PATH, LANG); default `process.env`. */
+  base?: Record<string, string | undefined>
+}
+
+/**
+ * The SDK options of one route (decision 80: a setting travels in a 0600 run file made by `createRunFiles`, whose PATH goes in `settings`; the object would
+ * become a command-line argument). `sessionSetupOptions` is not used: it also loads a profile's setup, which the probe does not need. Writes the run file for
+ * `setting` and `disabled`; `removeRouteFiles` takes it away again.
+ */
+export function routeOptions(route: RouteName, input: RouteInput): Options {
+  const settings: Record<string, unknown> | undefined =
+    route === 'setting' ? { remoteControlAtStartup: true } : route === 'disabled' ? { disableRemoteControl: true } : undefined
+  const written = settings ? createRunFiles({ root: runRoot(input.scratch) }).write(RUN_ID, { settings }) : undefined
+  const base = input.base ?? process.env
+  return {
+    cwd: input.scratch,
+    pathToClaudeCodeExecutable: claudeBinary(),
+    env: buildSessionEnv({ base: { HOME: base['HOME'], PATH: base['PATH'], LANG: 'en_US.UTF-8' }, configDir: input.configDir }),
+    settingSources: [],
+    ...(written?.settings ? { settings: written.settings } : {}),
+    ...(route === 'flag' ? { extraArgs: { 'remote-control': null } } : {}),
+    persistSession: false
+  }
+}
+
+const runRoot = (scratch: string): string => join(scratch, 'run')
+
+/** Takes the run file of `routeOptions` away (the folder `<scratch>/run/probe-rc`). Never throws. */
+export function removeRouteFiles(scratch: string): void {
+  createRunFiles({ root: runRoot(scratch) }).remove(RUN_ID)
+}
+
+export type ParsedArgs = { mode: 'live'; scratch?: string; route: RouteName; holdSeconds: number } | { mode: 'fixture' } | { error: string }
+
+const USAGE = `usage: remote-control.mjs --live [<scratch>] [--route ${ROUTES.join('|')}] [--hold <0-${MAX_HOLD_SECONDS}>] (PROBE_CONFIG_DIR set) | --fixture`
+
+/** `--live [<scratch>] [--route <name>] [--hold <seconds>]` or `--fixture`; anything else is `{ error }`. */
+export function parseArgs(argv: readonly string[]): ParsedArgs {
+  const [mode, ...rest] = argv
+  if (mode === '--fixture') return rest.length === 0 ? { mode: 'fixture' } : { error: USAGE }
+  if (mode !== '--live') return { error: USAGE }
+  let scratch: string | undefined
+  let route: RouteName = 'setting'
+  let holdSeconds = DEFAULT_HOLD_SECONDS
+  let i = 0
+  if (rest[0] !== undefined && !rest[0].startsWith('--')) scratch = rest[i++]
+  while (i < rest.length) {
+    const flag = rest[i++]
+    const value = rest[i++]
+    if (flag === '--route') {
+      if (!ROUTES.includes(value as RouteName)) return { error: `unknown route ${JSON.stringify(value ?? null)}; the routes are ${ROUTES.join(', ')}` }
+      route = value as RouteName
+    } else if (flag === '--hold') {
+      if (value === undefined || !/^\d+$/.test(value) || Number(value) > MAX_HOLD_SECONDS) return { error: `--hold takes whole seconds from 0 to ${MAX_HOLD_SECONDS}` }
+      holdSeconds = Number(value)
+    } else {
+      return { error: USAGE }
+    }
+  }
+  return { mode: 'live', ...(scratch !== undefined ? { scratch } : {}), route, holdSeconds }
+}
+
+export interface Summary {
+  /** The `subtype` of every system message, in order. */
+  subtypes: string[]
+  /** NAMES (never values) of init fields that contain `remote` or `bridge`. */
+  initFieldNamesWithRemoteOrBridge: string[]
+  /** `type` or `type/subtype` of each message after the first `result`, with a count (what the stream does with a phone-sent turn). Names only. */
+  typesAfterResult: Record<string, number>
+  /** The first `result` was not an error. */
+  resultOk: boolean
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+export const REMOTE_FIELD = /remote|bridge/i
+
+/** What the probe prints about a list of SDK messages: types, subtypes and field names, never a text. */
+export function summarise(messages: readonly unknown[]): Summary {
+  const subtypes: string[] = []
+  const fields = new Set<string>()
+  const typesAfterResult: Record<string, number> = {}
+  let resultSeen = false
+  let resultOk = false
+  for (const message of messages) {
+    if (!isRecord(message)) continue
+    const type = String(message['type'])
+    const subtype = typeof message['subtype'] === 'string' ? message['subtype'] : undefined
+    if (resultSeen) {
+      const key = subtype !== undefined ? `${type}/${subtype}` : type
+      typesAfterResult[key] = (typesAfterResult[key] ?? 0) + 1
+    }
+    if (type === 'system') {
+      subtypes.push(String(message['subtype']))
+      if (message['subtype'] === 'init') for (const name of Object.keys(message)) if (REMOTE_FIELD.test(name)) fields.add(name)
+    }
+    if (type === 'result' && !resultSeen) {
+      resultSeen = true
+      resultOk = message['is_error'] !== true
+    }
+  }
+  return { subtypes, initFieldNamesWithRemoteOrBridge: [...fields], typesAfterResult, resultOk }
+}
+
+/** A copy of an SDK message without any text: `type`, `subtype`, `is_error`, and the remote-ish field names of an init message (value `true`). */
+export function reduceMessage(message: unknown): Record<string, unknown> {
+  if (!isRecord(message)) return { type: 'unknown' }
+  const out: Record<string, unknown> = { type: message['type'] }
+  if (typeof message['subtype'] === 'string') out['subtype'] = message['subtype']
+  if (typeof message['is_error'] === 'boolean') out['is_error'] = message['is_error']
+  if (message['type'] === 'system' && message['subtype'] === 'init') for (const name of Object.keys(message)) if (REMOTE_FIELD.test(name)) out[name] = true
+  return out
+}
+
+/** Why a live run is refused in this environment, or `undefined`. A live run uses the real HOME, PATH and keychain, so a Claunes or Claude Code session must not start one. */
+export function sessionRefusal(env: Record<string, string | undefined>): string | undefined {
+  const marked = [env['CLAUNES_AGENTS_SESSION'] === '1' ? 'CLAUNES_AGENTS_SESSION' : '', env['CLAUDECODE'] ? 'CLAUDECODE' : ''].filter(Boolean)
+  return marked.length > 0 ? `refusing: ${marked.join(' and ')} is set. Run this probe from a normal Terminal window, by hand.` : undefined
+}
+
+/** The number of lines with `caffeinate` in the text of `pmset -g assertions`. */
+export const countCaffeinate = (text: string): number => text.split('\n').filter((line) => line.includes('caffeinate')).length
