@@ -92,7 +92,7 @@ describe.skipIf(macOnly)('client against a real host (122d)', () => {
     expect(list).toEqual(JSON.parse(JSON.stringify(h.manager.list())))
     expect(list).toHaveLength(1)
 
-    await expect(client.invoke('updates:restart', [])).rejects.toThrow('Not available from another Mac.')
+    await expect(client.invoke('updates:restart', [])).rejects.toThrow('Not available from another computer.')
 
     const summary = h.manager.list()[0]!
     host.send('session:summary', summary)

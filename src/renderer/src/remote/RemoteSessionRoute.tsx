@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { SessionId, SessionSummary } from '../../../shared/contracts'
+import { deviceWord } from '../../../shared/device'
 import { api } from '../lib/api'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { useOverview } from '../overview/OverviewProvider'
 import { useShell } from '../shell/ShellProvider'
 import { SingleSession } from '../workspace/SingleSession'
@@ -60,7 +62,7 @@ export function RemoteSessionRoute({ hostId, sessionId }: { hostId: string | nul
 
   const group = remoteGroups?.find((g) => g.hostId === hostId)
   const summary = inlineSummaryOf(sessionId, group, pushed)
-  const name = inline?.name ?? group?.name ?? (hostId === null ? 'This Mac' : 'the host')
+  const name = inline?.name ?? group?.name ?? (hostId === null ? `This ${deviceWord(isWindowsRenderer())}` : 'the host')
   if (!linked || summary === null) return <div className="ov-empty remote-opening">{summary === null && linked ? `Looking for the session on ${name}…` : ''}</div>
   const shown: InlineStatus = inline ?? { state: 'reconnecting', hostId, name, error: null }
   return <SingleSession key={`${hostId ?? 'this-mac'}:${sessionId}`} summary={summary} inline={{ hostId, status: shown }} />

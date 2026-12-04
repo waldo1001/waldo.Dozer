@@ -9,11 +9,11 @@ const serving = (over: Partial<RemoteServing> = {}): RemoteServing => ({ support
 
 describe('Remote access card (122c, B2.10)', () => {
   it('lists the target and the number of attached Macs', () => {
-    expect(accessLines(serving())).toEqual(['Attach from another Mac with the target waldo@mini', '2 attached'])
+    expect(accessLines(serving())).toEqual(['Attach from another computer with the target waldo@mini', '2 attached'])
   })
 
   it('no Mac attached for zero', () => {
-    expect(accessLines(serving({ clients: 0 }))).toEqual(['Attach from another Mac with the target waldo@mini', 'No Mac attached'])
+    expect(accessLines(serving({ clients: 0 }))).toEqual(['Attach from another computer with the target waldo@mini', 'Nothing attached'])
   })
 
   it('an error is the only line', () => {
@@ -34,6 +34,6 @@ describe('Remote access card (122c, B2.10)', () => {
 
   it('the card carries its texts, follows remote:serving and disables the switch in a test copy', () => {
     const card = src('remote/RemoteAccessCard.tsx')
-    for (const text of ['Lets your other Macs attach to this Mac through your own ssh', 'Needs Remote Login (System Settings, Sharing) on this Mac.', 'Let my other Macs attach to this Mac', "api.on('remote:serving'", 'A test copy serves only when started for it.', 'serving.supported']) expect(card).toContain(text)
+    for (const text of ['Lets your other Macs and Windows PCs attach to this Mac through your own ssh', 'Needs Remote Login (System Settings, Sharing) on this Mac.', 'Let my other computers attach to this Mac', "api.on('remote:serving'", 'A test copy serves only when started for it.', 'serving.supported']) expect(card).toContain(text)
   })
 })

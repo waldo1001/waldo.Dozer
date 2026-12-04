@@ -37,7 +37,7 @@ describe('remote client, start attached (122f, B6.3)', () => {
     const s = setup({ initialHost: MINI })
     await flush()
     await s.children[0]!.reply({ t: 'refused', reason: 'too many clients', appVersion: '0.1.0' })
-    expect(s.client.status()).toMatchObject({ state: 'failed', showsHost: false, error: 'Mini already has 4 Macs attached.' })
+    expect(s.client.status()).toMatchObject({ state: 'failed', showsHost: false, error: 'Mini already has 4 computers attached.' })
     expect(s.saved).toEqual([null])
     expect(s.onSwitch).toHaveBeenCalledTimes(1)
   })

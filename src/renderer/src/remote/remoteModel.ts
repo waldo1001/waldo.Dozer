@@ -1,7 +1,9 @@
+import { deviceWord, type Device } from '../../../shared/device'
 import type { RemoteHostEntry, RemoteStatus } from '../../../shared/remote'
+import { isWindowsRenderer } from '../lib/platformKeys'
 
 /** B3.10: the row at the top of the sidebar. `failed` reads `This Mac`: the error goes on a second line (`switchErrorLine`). */
-export function switchRowText(status: RemoteStatus): string {
+export function switchRowText(status: RemoteStatus, device: Device = deviceWord(isWindowsRenderer())): string {
   const host = status.name ?? 'the host'
   switch (status.state) {
     case 'connecting':
@@ -11,7 +13,7 @@ export function switchRowText(status: RemoteStatus): string {
     case 'reconnecting':
       return `Reconnecting to ${host}…`
     default:
-      return 'This Mac'
+      return `This ${device}`
   }
 }
 
@@ -21,16 +23,16 @@ export function switchErrorLine(status: RemoteStatus): string | null {
 }
 
 /** B3.10: `This Mac`, then one item per host; the shown one is checked (while connecting the window still shows this Mac). */
-export function switchMenu(hosts: RemoteHostEntry[], status: RemoteStatus): Array<{ id: string | null; label: string; checked: boolean }> {
+export function switchMenu(hosts: RemoteHostEntry[], status: RemoteStatus, device: Device = deviceWord(isWindowsRenderer())): Array<{ id: string | null; label: string; checked: boolean }> {
   return [
-    { id: null, label: 'This Mac', checked: !status.showsHost },
+    { id: null, label: `This ${device}`, checked: !status.showsHost },
     ...hosts.map((h) => ({ id: h.id, label: h.name, checked: status.showsHost && status.hostId === h.id }))
   ]
 }
 
 /** B3.10 (P17): asked first when a draft holds text, because the switch reloads the window. */
-export function switchConfirmText(name: string | null): string {
-  return `Switch to ${name ?? 'this Mac'}? The text you are writing is lost.`
+export function switchConfirmText(name: string | null, device: Device = deviceWord(isWindowsRenderer())): string {
+  return `Switch to ${name ?? `this ${device}`}? The text you are writing is lost.`
 }
 
 /** B3.10: shown when this Mac supports it and there is a host to switch to or something to report. */
@@ -62,7 +64,7 @@ export function offTitle(status: RemoteStatus | null): string | null {
 }
 
 /** B6.7 (P16): the second line of the switch while the window shows a host and this Mac's own sessions wait; `null` for none. */
-export function localWaitingText(count: number): string | null {
+export function localWaitingText(count: number, device: Device = deviceWord(isWindowsRenderer())): string | null {
   if (!(count > 0)) return null
-  return count === 1 ? '1 session on this Mac needs you' : `${count} sessions on this Mac need you`
+  return count === 1 ? `1 session on this ${device} needs you` : `${count} sessions on this ${device} need you`
 }

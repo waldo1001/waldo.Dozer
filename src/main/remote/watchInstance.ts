@@ -6,7 +6,8 @@ import { emitEvent, sendToWindows } from '../ipc/registry'
 import { log } from '../platform/log'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
 import { onRemoteStatus, remoteHosts, remoteStatus, spawnSsh, thisMacName } from './clientInstance'
-import { remoteSupported } from './hostInstance'
+import { deviceWord } from '../../shared/device'
+import { remoteClientSupported } from './clientPlatform'
 import { createInline, inlineInstance, parseInlineTarget, setInlineInstance } from './inline'
 import { createStartDialog, setStartDialogInstance, startDialogInstance } from './startDialog'
 import { spaceLinksRepo } from '../db/repositories'
@@ -92,13 +93,14 @@ export function retryRemoteWatch(hostId: string): void {
   watch?.retry(hostId)
 }
 
-/** Slice 127b (P4): one watch connection per host while the app runs, after `startRemoteClient()`. Mac only. */
+/** Slice 127b (P4): one watch connection per host while the app runs, after `startRemoteClient()`. Mac and Windows. */
 export function startRemoteWatch(): void {
-  if (watch !== null || !remoteSupported()) return
+  if (watch !== null || !remoteClientSupported()) return
   watch = createRemoteWatch({
     spawn: spawnSsh,
     appVersion: app.getVersion(),
     name: thisMacName(),
+    device: deviceWord(process.platform === 'win32'),
     testCopy: isTestCopy(process.env),
     setTimer: (fn, ms) => {
       const timer = setTimeout(fn, ms)
@@ -126,6 +128,7 @@ export function startRemoteWatch(): void {
       hostName: (hostId) => remoteHosts().find((h) => h.id === hostId)?.name ?? 'the host',
       emit: (state) => emitEvent(() => BrowserWindow.getAllWindows(), 'remote:inline', state),
       send: sendToWindows,
+      device: deviceWord(process.platform === 'win32'),
       shownHostId: () => {
         const status = remoteStatus()
         return status.showsHost ? status.hostId : null

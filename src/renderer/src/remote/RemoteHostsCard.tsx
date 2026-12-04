@@ -1,30 +1,18 @@
-import { useEffect, useState } from 'react'
-import type { RemoteServing } from '../../../shared/remote'
-import { api } from '../lib/api'
+import { useState } from 'react'
+import { deviceWord } from '../../../shared/device'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { errorText, useRemote } from './useRemote'
 import './remote.css'
 
-/** Slice 122d (B3.2): the Macs this Mac can attach to. Only on a Mac. Adding and removing go through main, which validates. */
+/** Slice 122d (B3.2): the Macs this Mac can attach to. Mac and Windows. Adding and removing go through main, which validates. */
 export function RemoteHostsCard(): React.JSX.Element | null {
-  const { hosts, addHost, removeHost } = useRemote()
-  const [serving, setServing] = useState<RemoteServing | null>(null)
+  const { hosts, status, addHost, removeHost } = useRemote()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    let current = true
-    void api.remote
-      .serving()
-      .then((next) => {
-        if (current) setServing(next)
-      })
-      .catch(() => undefined)
-    return () => {
-      current = false
-    }
-  }, [])
-  if (serving === null || !serving.supported) return null
+  if (!status.supported) return null
+  const device = deviceWord(isWindowsRenderer())
   const cancel = (): void => {
     setAdding(false)
     setName('')
@@ -44,7 +32,8 @@ export function RemoteHostsCard(): React.JSX.Element | null {
       <div className="card-head">
         <div>
           <h3>Remote hosts</h3>
-          <p className="muted small">Macs that run Claunes with Remote access on. Attaching shows that Mac&apos;s sessions in this window; this Mac&apos;s own sessions keep running.</p>
+          <p className="muted small">Macs that run Claunes with Remote access on. Attaching shows that Mac&apos;s sessions in this window; this {device}&apos;s own sessions keep running.</p>
+          {isWindowsRenderer() ? <p className="muted small">{'Needs a key login: run ssh <target> once in PowerShell. See the README.'}</p> : null}
         </div>
       </div>
       {hosts.length === 0 ? <p className="muted small">No hosts yet.</p> : null}

@@ -1,5 +1,6 @@
 import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteState, type RemoteStatus } from '../../shared/remote'
 import type { SessionSummary } from '../../shared/contracts'
+import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
 import { retryDelay } from './reconnect'
@@ -19,6 +20,8 @@ export interface RemoteClientDeps {
   appVersion: string
   /** This Mac's name, sent in `hello`. */
   name: string
+  /** Slice 149: the word for this computer in the texts; default Mac. */
+  device?: Device
   testCopy: boolean
   onEvent(event: string, payload: unknown): void
   onStatus(status: RemoteStatus): void
@@ -272,8 +275,8 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
 
   function hostRefusedText(c: Conn, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
     const host = c.host.name
-    if (frame.reason === 'versions differ') return `This Mac runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
-    if (frame.reason === 'too many clients') return `${host} already has 4 Macs attached.`
+    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
+    if (frame.reason === 'too many clients') return `${host} already has 4 computers attached.`
     return deps.testCopy ? `${host} is not a test copy.` : `${host} is a test copy.`
   }
 
@@ -437,7 +440,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     if (c.phase === 'live') return lost(c)
     if (c.retrying) return retryFailed(c)
     if (how === 'error' && (arg as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-      failAttach(c, 'ssh was not found on this Mac.')
+      failAttach(c, deps.device === 'PC' ? 'ssh was not found on this PC. Turn on OpenSSH Client in Settings, System, Optional features.' : 'ssh was not found on this Mac.')
       return
     }
     const text = c.stderr
@@ -445,7 +448,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     // says. macOS `nc -U` says nothing for a socket that is missing or refuses (observed, SDK-FACTS) and exits 1, which ssh passes on;
     // so exit 1 counts like the two texts of B3.5.
     if (how === 'exit' && arg !== 255 && (text.includes('No such file or directory') || text.includes('Connection refused') || arg === 1)) {
-      failAttach(c, `${c.host.name} does not accept other Macs. Turn on Remote access in its Settings.`)
+      failAttach(c, `${c.host.name} does not accept other computers. Turn on Remote access in its Settings.`)
       return
     }
     failAttach(c, `Could not reach ${c.host.name}.`)
