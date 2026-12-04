@@ -6,11 +6,11 @@
 import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
+import { bundledBinaryFile, bundledBinaryPackage } from '../src/main/platform/bundledBinary'
 import { createRunFiles } from '../src/main/setups/runFiles'
-import { bin } from './probe-panel-common'
 
-/** The bundled `claude` of this Mac: the shared `bin` names arm64 only, and an Intel Mac has the x64 package (P1 of the 151a report). */
-export const claudeBinary = (): string => (process.platform === 'darwin' && process.arch === 'x64' ? bin.replace('claude-agent-sdk-darwin-arm64', 'claude-agent-sdk-darwin-x64') : bin)
+/** The bundled `claude` of this machine, by the app's own helpers (the shared `bin` of probe-panel-common names arm64 only). */
+export const claudeBinary = (): string => join(process.cwd(), 'node_modules', bundledBinaryPackage(process.platform, process.arch), bundledBinaryFile(process.platform))
 
 export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled'
 export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled']
