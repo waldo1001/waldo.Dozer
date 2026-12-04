@@ -10,6 +10,7 @@ import { OpenPathContext } from './openPath'
 import { RunScriptContext } from './runScript'
 import { ToolJumpContext, type ToolJump } from './toolJump'
 import { useAttachments } from './useAttachments'
+import { useSuggestionsOn } from './useSuggestionsOn'
 import './highlight.css'
 import './chat.css'
 
@@ -63,6 +64,7 @@ export function ChatPane({
   offlineReason = null
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
+  const suggestionsOn = useSuggestionsOn() // slice 150 (P7): unticking the Settings switch hides it at once
   const attachments = useAttachments(draftKey)
   const [dragging, setDragging] = useState(false)
 
@@ -105,6 +107,7 @@ export function ChatPane({
                     shortcutsActive={shortcutsActive}
                     slashMenu={slashMenu}
                     codex={codex}
+                    suggestion={suggestionsOn ? view.suggestion : null}
                   />
                 </div>
               </div>

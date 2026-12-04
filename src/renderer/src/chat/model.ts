@@ -34,6 +34,8 @@ export interface ChatView {
   waitingKind: WaitingKind | null
   /** The oldest permission or question request that is still unanswered, while the session can still use the answer. */
   pending: PermissionRequest | null
+  /** Slice 150: the suggestion for the next message, until the next turn starts. */
+  suggestion: { id: string; text: string } | null
 }
 
 type AssistantItem = Extract<ChatItem, { kind: 'assistant' }>
@@ -64,6 +66,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
   const permissions = new Map<string, Extract<ChatItem, { kind: 'permission' }>>()
   let status: SessionStatus = 'idle'
   let waitingKind: WaitingKind | null = null
+  let suggestion: { id: string; text: string } | null = null
 
   function listFor(event: ChatEvent): ChatItem[] {
     const parent = parentOf(event)
@@ -146,6 +149,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
   for (const event of events) {
     switch (event.type) {
       case 'user_message':
+        suggestion = null
         items.push({ kind: 'user', id: event.id, text: event.text, attachments: [...event.attachments], ...(event.files ? { files: event.files } : {}), ...(event.from ? { from: event.from } : {}), at: event.at })
         break
       case 'text_delta':
@@ -179,8 +183,13 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
       case 'status':
         status = event.status
         waitingKind = event.waitingKind
+        if (event.status === 'working' || event.status === 'waiting') suggestion = null
+        break
+      case 'prompt_suggestion':
+        suggestion = { id: event.id, text: event.text }
         break
       case 'turn_result':
+        suggestion = null
         items.push({
           kind: 'turn',
           success: event.success,
@@ -221,7 +230,7 @@ export function reduceEvents(events: ChatEvent[]): ChatView {
       }
     }
   }
-  return { items, status, waitingKind, pending }
+  return { items, status, waitingKind, pending, suggestion }
 }
 
 /** Decision 702: how many lines of a running command's output a card shows. */

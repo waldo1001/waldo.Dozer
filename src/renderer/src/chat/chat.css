@@ -980,3 +980,7 @@ a.md-inert {
 .chat .pinned-prompt-bubble.files {
   color: var(--c-muted);
 }
+
+/* Slice 150: prompt suggestion */
+.chat .composer-ghost { position: absolute; top: 0; left: 0; right: 0; box-sizing: border-box; padding: 4px 8px; max-height: 220px; overflow: hidden; color: var(--c-muted); white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none; }
+.chat .cg-key { margin-left: 8px; padding: 0 5px; border: 1px solid var(--c-line); border-radius: 4px; font: inherit; font-size: 0.8em; color: var(--c-muted); white-space: nowrap; }
