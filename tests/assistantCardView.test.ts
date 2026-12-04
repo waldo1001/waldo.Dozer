@@ -42,7 +42,7 @@ describe('AssistantCardView (E8)', () => {
     expect(out).not.toContain('Test-Codex')
   })
   it('Not set is chosen while no account is stored; the stored account is chosen otherwise', () => {
-    expect(html()).toMatch(/<select[^>]*value=""/)
+    expect(html()).toMatch(/<option value="" selected/)
     expect(html({ accountId: 'c1' })).toMatch(/<option value="c1" selected/)
   })
   it('a change calls onChange with the picked id; Not set is not passed on (the select snaps back)', () => {

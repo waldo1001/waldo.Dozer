@@ -3,6 +3,7 @@ import type { Account, ArchiveHit, ArchiveProgress, ChatEvent, Profile } from '.
 import { ChatPane } from '../chat/ChatPane'
 import { api } from '../lib/api'
 import { ProviderTag } from '../accounts/ProviderTag'
+import { isAssistantHit } from '../assistant/model'
 import { useOverview } from '../overview/OverviewProvider'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
@@ -118,7 +119,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
           <div className="muted small">
             <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}
             {accountLabel}
-            <ProviderTag account={hitAccount(hit, accounts)} /> · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder)}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
+            <ProviderTag account={hitAccount(hit, accounts)} /> · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder, isAssistantHit(hit, summaries))}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
             {hit.attribution === 'mixed' && (
               <span className="ar-badge" title="Imported from before Claunes existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
                 mixed account
@@ -175,7 +176,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
 }
 
 export function ArchiveBrowser(): React.JSX.Element {
-  const { profiles, accounts, chatFolder } = useOverview()
+  const { profiles, accounts, summaries, chatFolder } = useOverview()
   const { state } = useShell()
   // A space's "Show all in Archive" opens the browser with the folder filter set and lists its sessions without a search text.
   const { projectPath: routeProject, alsoProjectPaths: routeAlsoPaths } = routeArchiveFilter(state.route)
@@ -295,7 +296,7 @@ export function ArchiveBrowser(): React.JSX.Element {
                   <span className="ar-hit-title">{hit.title || 'Untitled'}</span>
                   <span className="ar-hit-meta muted small">
                     <span className="ar-dot" style={{ background: profile?.color ?? '#8a8780' }} aria-hidden /> {profile ? `${profile.name} · ` : ''}{hitAccountLabel(hit, accounts)}
-                    <ProviderTag account={hitAccount(hit, accounts)} /> · {archiveFolderLabel(hit.projectPath, chatFolder)} · {dateText(hit.startedAt)}
+                    <ProviderTag account={hitAccount(hit, accounts)} /> · {archiveFolderLabel(hit.projectPath, chatFolder, isAssistantHit(hit, summaries))} · {dateText(hit.startedAt)}
                   </span>
                   <Snippet text={hit.snippet} />
                 </button>

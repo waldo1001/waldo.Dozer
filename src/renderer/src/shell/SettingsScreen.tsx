@@ -3,6 +3,7 @@ import type { AppSettings } from '../../../shared/contracts'
 import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { isWindowsRenderer } from '../lib/platformKeys'
+import { AssistantCard } from '../assistant/AssistantCard'
 import { RemoteAccessCard } from '../remote/RemoteAccessCard'
 import { RemoteHostsCard } from '../remote/RemoteHostsCard'
 import { ThemeCard } from '../theme/ThemeCard'
@@ -177,6 +178,7 @@ export function SettingsScreen(): React.JSX.Element {
       <UsageMeterCard />
       <KeepAwakeCard />
       <MessageSuggestionsCard />
+      <AssistantCard />
       <RemoteAccessCard />
       <RemoteHostsCard />
       <UpdatesCard />

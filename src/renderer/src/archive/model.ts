@@ -63,9 +63,9 @@ const NO_TRANSCRIPT_REASON = 'Claude Code no longer has this transcript (it was 
 /** Slice 80b (B6.2): a Copilot hit is resumable while its `events.jsonl` is still in the account's home. */
 export const NO_COPILOT_SESSION_REASON = 'Copilot no longer has this session (its folder was deleted). The archive copy is read-only.'
 
-/** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. */
-export function archiveFolderLabel(path: string, chatFolder: string): string {
-  return isChatPath(path, chatFolder) ? 'Chat' : projectName(path)
+/** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. Slice 152e (E7): `Assistant` for a chat that is the Claunes Assistant. */
+export function archiveFolderLabel(path: string, chatFolder: string, assistant = false): string {
+  return isChatPath(path, chatFolder) ? (assistant ? 'Assistant' : 'Chat') : projectName(path)
 }
 
 /**

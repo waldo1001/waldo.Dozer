@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
+import { WhatsNewBanner } from '../assistant/WhatsNewBanner'
 import { HostSwitch } from '../remote/HostSwitch'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { IfactoLogo } from '../theme/ifacto/IfactoLogo'
@@ -69,6 +70,7 @@ export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element 
       <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />
       <section className="detail">
         <div className="drag-strip" />
+        <WhatsNewBanner />
         <div className="detail-body">{children}</div>
       </section>
     </div>

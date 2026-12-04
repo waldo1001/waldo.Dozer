@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account, AccountStatus, ArchiveHit, AssistantStatus, SessionSummary } from '../src/shared/contracts'
 import { archiveFolderLabel } from '../src/renderer/src/archive/model'
@@ -161,5 +163,19 @@ describe('openAssistantFlow (E3)', () => {
     const s = rig(new Error('boom'))
     await openAssistantFlow(s.deps)
     expect(s.showDialog).toHaveBeenCalledWith({ firstMessage: undefined, storedAccountId: null, error: 'boom' })
+  })
+})
+
+describe('no shortcut (E2, P36)', () => {
+  const read = (path: string): string => readFileSync(join(__dirname, '..', path), 'utf8')
+  it('the overview shortcuts know nothing of the Assistant and Cmd+Shift+A stays Attach files', () => {
+    expect(read('src/renderer/src/overview/shortcuts.ts')).not.toMatch(/assistant/i)
+    expect(read('src/renderer/src/chat/Composer.tsx')).toMatch(/Attach/)
+  })
+  it('no text of the window names a shortcut for the Assistant', () => {
+    const dir = join(__dirname, '../src/renderer/src/assistant')
+    for (const file of readdirSync(dir)) expect(readFileSync(join(dir, file), 'utf8'), file).not.toMatch(/shortcutLabel|Cmd\+|Ctrl\+|⌘/)
+    const section = read('src/renderer/src/chats/ChatsSection.tsx')
+    expect(section).toMatch(/title=\{ASSISTANT_TITLE\}/)
   })
 })
