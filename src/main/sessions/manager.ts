@@ -2253,7 +2253,7 @@ export class SessionManager {
         this.notice(live, 'warning', `The MCP servers added to this account were left out of this session. ${reason}`)
       }
     }
-    const fullSetup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
+    const fullSetup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers, assistant) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
     // Slice 152c (P15): the Assistant loads no plugin of the account (a plugin brings tools and servers).
     const { plugins: _accountPlugins, pluginDelivery: _pluginDelivery, ...setupWithoutPlugins } = fullSetup
     const setup: Partial<Options> = assistant ? setupWithoutPlugins : fullSetup
@@ -2357,7 +2357,7 @@ export class SessionManager {
   }
 
   /** Slice 45, B4 and B5: the account alone, for a chat. Settings and MCP configs go through run files (decision 80). */
-  private chatSetupOptions(sessionId: SessionId, account: Account, loginShellPath: string | undefined, accountServers: Record<string, unknown>): Partial<Options> {
+  private chatSetupOptions(sessionId: SessionId, account: Account, loginShellPath: string | undefined, accountServers: Record<string, unknown>, assistant = false): Partial<Options> {
     return sessionSetupOptions({
       account,
       sourceDir: this.deps.setup.sourceDir,
@@ -2371,7 +2371,8 @@ export class SessionManager {
       exists: this.deps.setup.exists ? (path) => this.deps.setup.exists!(path) : undefined,
       mcpConfigs: () => ({}),
       accountMcpConfigs: () => accountServers,
-      purpose: 'chat'
+      purpose: 'chat',
+      assistant // slice 152f (F2, P37): the Assistant's settings run file turns the claude.ai connectors off
     })
   }
 

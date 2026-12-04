@@ -48,6 +48,11 @@ export interface SetupContentInput {
    * (so no CLAUDE.md, project or user settings), hooks off, the account's own plugins and MCP servers and nothing of a profile or ~/.claude.
    */
   purpose?: 'session' | 'title' | 'bare' | 'chat'
+  /**
+   * Slice 152f (P37): the chat is the Claunes Assistant. Read only with `purpose: 'chat'`: its settings then carry
+   * `disableClaudeAiConnectors: true`, so the claude.ai login connectors never reach its tool list. Settings run file only (decision 80).
+   */
+  assistant?: boolean
 }
 
 /** What `sessionSetupOptions` needs on top of the content: the run the files belong to and where they are written (decision 80). */
@@ -229,7 +234,7 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
     // Slice 45, B5 (P23, P26): the account's plugins load, their hooks do not (`disableAllHooks`, probe C of docs/SDK-FACTS.md); every
     // server and plugin comes from the account's own files, whatever the (empty) profile says.
     const own = accountPlugins(input, warn, exists)
-    let chatSettings: Record<string, unknown> = { ...(override ?? {}), disableAllHooks: true }
+    let chatSettings: Record<string, unknown> = { ...(override ?? {}), disableAllHooks: true, ...(input.assistant === true ? { disableClaudeAiConnectors: true } : {}) }
     if (Object.keys(own.pluginConfigs).length > 0) chatSettings = deepMerge(chatSettings, { pluginConfigs: own.pluginConfigs })
     let chatServers: Record<string, unknown> = {}
     try {
