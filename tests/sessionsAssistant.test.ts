@@ -11,7 +11,7 @@ import { BROWSER_SERVER } from '../src/shared/browser'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL } from '../src/main/sessionLinks/server'
 import type { SessionLinksPort } from '../src/main/sessions/manager'
 import { resultSuccess } from './fakes/fakeSdk'
-import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
+import { createHarness, flush, makeAccount, makeProfile, settingsOf } from './fakes/sessionsHarness'
 
 // Slice 152c (C2, C3, C4, C7): the Assistant chat in the session manager.
 
@@ -224,5 +224,20 @@ describe('the refusals (C7)', () => {
     const h = setup({ accounts: [makeAccount(), makeAccount({ id: 'a2', label: 'Test-B' })] })
     const s = await h.manager.startChat({ accountId: 'a1' }, { assistant: true })
     await expect(h.manager.continueChatOnAccount(s.id, 'a2')).rejects.toThrow('The Assistant does not move to another account. Change its account in Settings.')
+  })
+})
+
+describe('claude.ai connectors (152f, P37)', () => {
+  it('the Assistant settings file holds disableClaudeAiConnectors, a plain chat on the same account has none', async () => {
+    const h = setup()
+    await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
+    const assistant = settingsOf(h.runs[0]!.options) as Record<string, unknown>
+    expect(typeof h.runs[0]!.options.settings).toBe('string')
+    expect(assistant['disableClaudeAiConnectors']).toBe(true)
+    expect(assistant['disableAllHooks']).toBe(true)
+    const plain = setup()
+    await plain.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
+    const plainSettings = settingsOf(plain.runs[0]!.options) as Record<string, unknown>
+    expect(plainSettings).not.toHaveProperty('disableClaudeAiConnectors')
   })
 })
