@@ -2226,7 +2226,10 @@ export class SessionManager {
         this.notice(live, 'warning', `The MCP servers added to this account were left out of this session. ${reason}`)
       }
     }
-    const setup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
+    const fullSetup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
+    // Slice 152c (P15): the Assistant loads no plugin of the account (a plugin brings tools and servers).
+    const { plugins: _accountPlugins, pluginDelivery: _pluginDelivery, ...setupWithoutPlugins } = fullSetup
+    const setup: Partial<Options> = assistant ? setupWithoutPlugins : fullSetup
     if (profileGone) this.notice(live, 'info', PROFILE_DELETED_NOTICE)
     const queue = new PromptQueue()
     const abort = new AbortController()
@@ -2246,7 +2249,7 @@ export class SessionManager {
     // Slice 112 (B5.1, B5.2): a Claude session of a profile that has the switch on, and every chat, gets the built-in browser; then the slice 64 note is not sent.
     const browser = this.deps.browser
     const browserOn = browser !== undefined && !assistant && (chat || profile?.browserEnabled !== false) // 152c: the Assistant has no built-in browser
-    const note = browserOn || assistant ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
+    const note = browserOn ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
@@ -2282,6 +2285,8 @@ export class SessionManager {
         // Slice 152b (B9): the guide tools are read-only and ask nothing, before every other rule.
         if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
+        if (assistant) return Promise.resolve(ASSISTANT_TOOLS.includes(toolName as (typeof ASSISTANT_TOOLS)[number]) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The Claunes Assistant has no such tool.' })
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
         if (browserOn && registeredBrowserTools('action').map(browserToolName).includes(toolName)) {
           if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })

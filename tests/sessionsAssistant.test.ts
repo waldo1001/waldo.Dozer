@@ -8,12 +8,23 @@ import type { HelpPort } from '../src/main/help/server'
 import { ASSISTANT_TITLE } from '../src/shared/assistant'
 import { HELP_SERVER, HELP_TOOLS } from '../src/shared/help'
 import { BROWSER_SERVER } from '../src/shared/browser'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL } from '../src/main/sessionLinks/server'
+import type { SessionLinksPort } from '../src/main/sessions/manager'
 import { resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 152c (C2, C3, C4, C7): the Assistant chat in the session manager.
 
 const HELP_CONFIG = { type: 'sdk', name: HELP_SERVER, instance: {} } as unknown as McpSdkServerConfigWithInstance
+const LINK_CONFIG = { type: 'sdk', name: LINK_SERVER, instance: {} } as unknown as McpSdkServerConfigWithInstance
+
+// What `claude` finds in the account's own config dir: one plugin (a plain chat loads it, the Assistant must not).
+const CONFIG_DIR = '/fixture/home/accounts/a1/claude'
+const PLUGIN = `${CONFIG_DIR}/plugins/cache/mkt/acct-plugin/1.0.0`
+const FILES: Record<string, unknown> = {
+  [join(CONFIG_DIR, 'settings.json')]: { enabledPlugins: { 'acct-plugin@mkt': true } },
+  [join(CONFIG_DIR, 'plugins', 'installed_plugins.json')]: { version: 2, plugins: { 'acct-plugin@mkt': [{ scope: 'user', installPath: PLUGIN }] } }
+}
 
 function setup(opts: { accounts?: ReturnType<typeof makeAccount>[] } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-assistant-mgr-')))
@@ -22,13 +33,17 @@ function setup(opts: { accounts?: ReturnType<typeof makeAccount>[] } = {}) {
   const serverFor = vi.fn<HelpPort['serverFor']>(() => HELP_CONFIG)
   const readAccountMcpServers = vi.fn((_id: string): Record<string, unknown> => ({ 'acct-server': { type: 'http', url: 'https://x.example' } }))
   const browserServerFor = vi.fn(() => ({ type: 'sdk', name: BROWSER_SERVER, instance: {} }) as unknown as McpSdkServerConfigWithInstance)
-  const h = createHarness([makeProfile()], opts.accounts ?? [makeAccount()], {
+  const linkServerFor = vi.fn<SessionLinksPort['serverFor']>(() => LINK_CONFIG)
+  const sessionLinks: SessionLinksPort = { recordLinks: () => [], copyGrants: () => undefined, serverFor: linkServerFor, grantChild: () => undefined, grantRead: () => false }
+  const h = createHarness([makeProfile()], opts.accounts ?? [makeAccount({ configDir: CONFIG_DIR })], {
     chatFolder: () => chat,
     help: { serverFor },
+    sessionLinks,
     readAccountMcpServers,
-    browser: { serverFor: browserServerFor, close: () => undefined } as never
+    browser: { serverFor: browserServerFor, close: () => undefined } as never,
+    setup: { sourceDir: '/fixture/source', prepare: () => '/fixture/setup', readJson: (path) => FILES[path], exists: () => true }
   })
-  return { ...h, chat, serverFor, readAccountMcpServers, browserServerFor }
+  return { ...h, chat, serverFor, readAccountMcpServers, browserServerFor, linkServerFor }
 }
 
 describe('startChat as the Assistant (C2)', () => {
@@ -87,7 +102,7 @@ describe('its launch (C3, C4)', () => {
     expect(options.sessionId).toBe(s.id)
   })
 
-  it('has no claunes-browser key, no Chrome note and never reads the account MCP servers', async () => {
+  it('has no claunes-browser key and never reads the account MCP servers', async () => {
     const h = setup()
     await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
     const options = h.runs[0]!.options
@@ -96,10 +111,49 @@ describe('its launch (C3, C4)', () => {
     expect(h.readAccountMcpServers).not.toHaveBeenCalled()
   })
 
-  it('still has the link server, as a chat, without the message tools', async () => {
+  it('has the link server as a chat has it: the link tools, no message tools, no nest tool, no Chrome note', async () => {
     const h = setup()
     await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
-    expect(h.runs[0]!.options.canUseTool).toBeTypeOf('function')
+    const options = h.runs[0]!.options
+    expect(options.mcpServers?.[LINK_SERVER]).toBe(LINK_CONFIG)
+    for (const name of LINK_TOOLS) expect(options.allowedTools).toContain(name)
+    for (const name of MESSAGE_TOOLS) expect(options.allowedTools).not.toContain(name)
+    expect(options.allowedTools).not.toContain(NEST_TOOL)
+    const opts = h.linkServerFor.mock.calls[0]![1]!
+    expect(opts).toMatchObject({ nest: false, message: false })
+    expect(opts).not.toHaveProperty('chrome')
+    expect(opts).not.toHaveProperty('signIn')
+  })
+
+  it('loads no plugin of the account, while a plain chat on the same account does', async () => {
+    const plain = setup()
+    await plain.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
+    expect(plain.runs[0]!.options.plugins).toEqual([{ type: 'local', path: PLUGIN }])
+    const h = setup()
+    await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
+    const options = h.runs[0]!.options
+    expect(options.plugins).toBeUndefined()
+    expect(options.pluginDelivery).toBeUndefined()
+  })
+
+  it('denies every other tool with no card, even a connector tool the account always allows (P15)', async () => {
+    const h = setup({ accounts: [makeAccount({ configDir: CONFIG_DIR, alwaysAllowedTools: ['mcp__claude_ai_Gmail__send'] })] })
+    const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, { assistant: true })
+    const run = h.runs[0]!
+    const ask = (toolName: string) => run.options.canUseTool!(toolName, { x: 1 }, { signal: new AbortController().signal, toolUseID: 't', suggestions: [] } as never)
+    for (const name of ['mcp__claude_ai_Gmail__send', 'mcp__other__thing', 'WebSearch', 'Bash', 'Read']) {
+      expect(await ask(name), name).toMatchObject({ behavior: 'deny' })
+    }
+    // Still allowed: ToolSearch, the guide and the link tools.
+    for (const name of ['ToolSearch', ...HELP_TOOLS, ...LINK_TOOLS]) expect(await ask(name), name).toMatchObject({ behavior: 'allow' })
+    expect(h.requests(s.id)).toHaveLength(0)
+  })
+
+  it('a plain chat is unchanged: a connector tool the account always allows runs with no card', async () => {
+    const h = setup({ accounts: [makeAccount({ configDir: CONFIG_DIR, alwaysAllowedTools: ['mcp__claude_ai_Gmail__send'] })] })
+    await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
+    const result = await h.runs[0]!.options.canUseTool!('mcp__claude_ai_Gmail__send', { x: 1 }, { signal: new AbortController().signal, toolUseID: 't', suggestions: [] } as never)
+    expect(result).toMatchObject({ behavior: 'allow' })
   })
 
   it('a plain chat is unchanged: web tools, the chat prompt, the browser, the account servers, no help', async () => {

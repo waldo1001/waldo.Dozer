@@ -683,7 +683,6 @@ export interface AppSettings {
   promptSuggestions: boolean
 }
 
-/** Slice 152b (B7): the version this app runs, the one it ran before, and whether the "what is new" banner shows. */
 /** Slice 152c (add-only): the account the Assistant runs on (null: none set, or it is gone) and the open Assistant chat (null: none). */
 export interface AssistantStatus {
   accountId: AccountId | null
@@ -702,6 +701,7 @@ export interface OpenAssistantResult {
   sent: boolean
 }
 
+/** Slice 152b (B7): the version this app runs, the one it ran before, and whether the "what is new" banner shows. */
 export interface HelpStatus {
   current: string
   previous: string | null
