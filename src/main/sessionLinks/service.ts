@@ -65,7 +65,8 @@ export class LinkService {
     if (!this.canRead(readerId, id)) {
       // Slice 152d (D8): an Assistant chat may read a session after a card; the session is looked up first, so no card is asked for a session that is gone.
       if (opts.readAsk !== true || !this.deps.askRead) return refuse(NO_ACCESS)
-      if (!this.deps.subject(id)) return refuse(GONE)
+      const subject = this.deps.subject(id)
+      if (!subject || subject.summary.origin !== 'claunes') return refuse(GONE) // only this path: every other reader answers as before
       if (!(await this.deps.askRead(readerId, id, signal))) return refuse(READ_DENIED)
     }
     return { id }

@@ -14,7 +14,7 @@ function setup(opts: { answer?: boolean; withAsk?: boolean; granted?: boolean } 
   const granted = new Set<string>(opts.granted ? [`reader>${TARGET}`] : [])
   const events: ChatEvent[] = []
   const subject: LinkSubject = { summary: summary({ id: TARGET, title: 'Target', origin: 'claunes' }), accountLabel: 'Test-Acct', pending: [], continuedAs: null, runningSubagents: 0 }
-  const state = { answer: opts.answer ?? true, asked: 0, subjectGone: false }
+  const state = { answer: opts.answer ?? true, asked: 0, subjectGone: false, origin: 'claunes' as 'claunes' | 'external' }
   const askRead = vi.fn(async (readerId: string, targetId: string) => {
     state.asked++
     if (state.answer) reads.add(`${readerId}>${targetId}`)
@@ -22,7 +22,7 @@ function setup(opts: { answer?: boolean; withAsk?: boolean; granted?: boolean } 
   })
   const deps: LinkServiceDeps = {
     grants: { has: (r: string, t: string) => granted.has(`${r}>${t}`) } as never,
-    subject: () => (state.subjectGone ? undefined : subject),
+    subject: () => (state.subjectGone ? undefined : { ...subject, summary: { ...subject.summary, origin: state.origin } }),
     chain: (id) => [id],
     loadEvents: async () => events,
     readerBusy: () => true,
@@ -63,6 +63,14 @@ describe('read with readAsk', () => {
     const { service, askRead, state } = setup()
     state.subjectGone = true
     expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
+    expect(askRead).not.toHaveBeenCalled()
+  })
+
+  it('a session that is not a Claunes session (imported, history) is answered as gone before any card', async () => {
+    const { service, askRead, state } = setup()
+    state.origin = 'external'
+    expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
+    expect(await service.wait('reader', { link: LINK }, undefined, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
     expect(askRead).not.toHaveBeenCalled()
   })
 
