@@ -37,6 +37,7 @@ import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
 import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
 import { startRemoteWatch, stopRemoteWatch } from './remote/watchInstance'
 import { currentWindowTitle, startRemoteClient, stopRemoteClient, windowShowsHost } from './remote/clientInstance'
+import { recordHelpRun } from './help/instance'
 import { startSchedules, stopSchedules } from './schedules/instance'
 import { startUpdates, updateService } from './updates/instance'
 import { installUpdateOnQuit } from './updates/quit'
@@ -118,6 +119,8 @@ function focusOrCreateWindow(): void {
 
 function main(): void {
   registerAllIpc()
+  // Slice 152b (B7): remember the version this run is, and the one before it; a failure is logged and never stops the start.
+  recordHelpRun()
   // Slice 50: look for a newer release with the user's gh (only the packaged copy in /Applications, B1).
   startUpdates()
   // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().

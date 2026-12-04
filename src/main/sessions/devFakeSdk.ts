@@ -52,6 +52,8 @@ import { sessionLinkOf } from '../../shared/sessionLinks'
 import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { browserHandlersOf } from '../browser/server'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
+import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
+import { helpHandlersOf } from '../help/server'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -406,6 +408,33 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    // Slice 152b (B10): `help search <text>`, `help read <page>` or `help read <page>|<section>`, `help new` or `help new <X.Y.Z>` call the guide tools of this run.
+    const helpCall = /\bhelp (search|read|new)\b[ \t]*([^\n]*)/i.exec(text)
+    if (helpCall) {
+      const handlers = helpHandlersOf(options.mcpServers?.[HELP_SERVER])
+      if (!handlers) {
+        yield* streamed('No help tools in this session (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const verb = (helpCall[1] as string).toLowerCase()
+      const arg = (helpCall[2] as string).trim()
+      const [page = '', section] = arg.split('|').map((part) => part.trim())
+      const call =
+        verb === 'search'
+          ? { tool: HELP_TOOLS[0], input: { query: arg }, run: () => handlers.search({ query: arg }) }
+          : verb === 'read'
+            ? { tool: HELP_TOOLS[1], input: { page, ...(section !== undefined ? { section } : {}) }, run: () => handlers.read({ page, ...(section !== undefined ? { section } : {}) }) }
+            : { tool: HELP_TOOLS[2], input: arg === '' ? {} : { sinceVersion: arg }, run: () => handlers.whatsNew(arg === '' ? {} : { sinceVersion: arg }) }
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, call.tool, call.input, model)
+      const out = call.run()
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.text, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     // Slice 48: the link tools. `read id <uuid>` builds the link from a bare id, so the text carries no link and gives no grant.
     const linkCall = /\b(read link|read id|wait link|say link) (\S+)/i.exec(text)
     if (linkCall) {

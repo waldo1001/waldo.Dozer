@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sessions can answer questions about Claunes itself from the built-in guide.
 - A Windows PC can now attach to a Mac that runs Claunes: add the Mac in Remote hosts, see its sessions and open them inline. A PC cannot be a host.
 - After Claude answers, the message box can show a likely next message in grey: Tab puts it in the box. The switch is Settings, Message suggestions.
 

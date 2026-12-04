@@ -3,12 +3,12 @@ import type { SessionId } from '../../shared/contracts'
 /** Slice 111 (B1): the longest tool name that can be granted. */
 export const GRANTABLE_MAX = 256
 
-/** Claunes's own link server (`LINK_SERVER`): its tools (start session, schedules) raise their own approval cards; they are not connectors (P1 of the coder). */
-const OWN_SERVER_PREFIX = 'mcp__claunes-links__'
+/** Claunes's own servers: the link server (`LINK_SERVER`, its start session and schedule tools raise their own cards) and the help server (slice 152b, read-only, no card); they are not connectors (P1 of the coder). */
+const OWN_SERVER_PREFIXES = ['mcp__claunes-links__', 'mcp__claunes-help__'] as const
 
 /** Slice 111 (B1): only connector tools (`mcp__...`) can be granted, for a session or for an account. Claunes's own link tools never can. */
 export function isGrantableTool(toolName: string): boolean {
-  return typeof toolName === 'string' && toolName.startsWith('mcp__') && toolName.length <= GRANTABLE_MAX && !toolName.startsWith(OWN_SERVER_PREFIX)
+  return typeof toolName === 'string' && toolName.startsWith('mcp__') && toolName.length <= GRANTABLE_MAX && !OWN_SERVER_PREFIXES.some((prefix) => toolName.startsWith(prefix))
 }
 
 /** Slice 111 (B2): "Allow for this session" on a connector tool, by exact tool name. In memory only, until Claunes quits (decision 1267). */
