@@ -2982,12 +2982,16 @@ export class SessionManager {
     )
     if (answer.behavior !== 'allow') return refuse('The user did not allow this session.')
     if (this.openStartedBy(assistantId).length >= ASSISTANT_MAX_OPEN) return refuse(capText) // the card may have waited
+    // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
+    const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
+    if (!again.ok) return refuse(again.error)
+    if (again.profile.id !== target.profile.id || again.account.id !== target.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
 
     try {
       const child = await this.startSession(
         {
-          profileId: target.profile.id,
-          projectPath: target.space.path,
+          profileId: again.profile.id,
+          projectPath: again.space.path,
           permissionMode: 'default',
           firstMessage: `${nestedHeader({ direction: 'peer', sessionId: assistantId, title: ASSISTANT_TITLE })}\n${prompt}`
         },

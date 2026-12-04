@@ -57,7 +57,7 @@ function setup(accountOverrides: Partial<Account> = {}) {
     assistant: { serverFor: () => ASSISTANT_CONFIG, targets: () => targets }
   })
   holder.manager = h.manager
-  return { ...h, grants, links, serverFor, chat }
+  return { ...h, grants, links, serverFor, chat, space }
 }
 type H = ReturnType<typeof setup>
 
@@ -191,6 +191,19 @@ describe('startFromAssistant (D3)', () => {
     expect((await call({ prompt: 'x'.repeat(20_001) })).text).toBe('Give the task as a prompt of 1 to 20000 characters.')
     expect((await call({ space: '/not/a/space' })).text).toMatch(/^That folder is not one of the user's spaces/)
     expect(h.requests(a.id)).toHaveLength(0)
+  })
+
+  it('a space hidden while the card is pending: allowing it starts nothing and returns the target error', async () => {
+    const h = setup()
+    const a = await assistantOf(h)
+    const { promise, request } = await start(h, a.id)
+    h.space.hidden = true
+    await h.manager.answer(a.id, request!.id, { kind: 'allow_once' })
+    const out = await promise
+    expect(out.isError).toBe(true)
+    expect(out.text).toMatch(/^That folder is not one of the user's spaces/)
+    expect(startedBy(h, a.id)).toHaveLength(0)
+    expect(h.manager.list().filter((s) => s.projectPath === proj)).toHaveLength(0)
   })
 
   it('the sixth open one returns the text of D3.5, and marking one Done frees a place', async () => {
