@@ -12,8 +12,8 @@
 //                                                                   PROBE_SSH_BIN names a stand-in for ssh. Run it from a normal Terminal.
 //
 // Prints one JSON line {"probe","ok","facts"}; never a secret, a token or a prompt. Touches no home folder: the only files are in a
-// mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end.
-//   On Windows (slice 149a, run by waldo, M-W1) the ssh mode uses %SystemRoot%\System32\OpenSSH\ssh.exe and the app's env allowlist, and adds
+// mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end (the Windows run uses os.tmpdir()/claunes-t1w-* for its known_hosts and missing-binary checks).
+//   On Windows (slice 149a, run by Gunter, M-W1) the ssh mode uses %SystemRoot%\System32\OpenSSH\ssh.exe and the app's env allowlist, and adds
 //   binary, envNames, sshVersion, hostKeyUnknown, missingBinary and quotedCommand to the facts:
 //   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs   from a normal PowerShell window (not a Claunes terminal tab: sshRefusal)
 // PROBE_SSH_BIN (default `ssh`) lets a test stand in for ssh; it is not used by the app.
@@ -291,7 +291,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     ok = await viaSsh(process.env.PROBE_SSH_TARGET)
   } else {
-    console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs')
+    console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs (Windows: from a normal PowerShell window, not a Claunes terminal tab)')
     ok = false
   }
   process.exit(ok ? 0 : 1)
