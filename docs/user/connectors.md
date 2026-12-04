@@ -28,7 +28,7 @@ Servers and plugins you add to an account reach every profile on that account in
   - A server you added to the account: the row **Needs a login?** shows two terminal commands to run with the account's own configuration folder, `claude mcp add-json <name> '<json>' --scope user` and `claude mcp login <name>`. After that, press **Reconnect**.
   - A server that comes from a plugin cannot be signed in from Claunes yet.
 - A URL with a user name or password inside it is refused. A damaged server file is reported by name and the session starts without those servers, with a notice.
-- **Allow for this session** lasts until Claunes quits. A tool of the built-in browser, Claunes' own tools to link sessions and the Assistant's actions never offer **Always allow**.
+- **Allow for this session** lasts until Claunes quits. A tool of the built-in browser, and Claunes' own tools to link sessions never offer **Always allow**.
 - **Claude in Chrome** (a switch in the profile form, off by default) only works in the installed app, never in a copy you build yourself, and is not used by chats.
 - Codex and GitHub Copilot sessions use your MCP servers too, but they show their own cards and without a **Reconnect** button; see their pages.
 

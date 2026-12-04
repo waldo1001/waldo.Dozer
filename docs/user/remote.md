@@ -8,7 +8,7 @@ You may have a Mac that runs your sessions all day (a Mac mini, say) and a lapto
 
 The connection goes through your own `ssh`. Claunes reads no key and no file of `~/.ssh`. The host listens on a private socket in its own Claunes folder, never on a network port. Sessions, schedules and shells keep running on the host whether a window is connected or not.
 
-Remote access is a Mac feature. Log in the accounts on the host itself: logins live under the host's own user.
+A Mac can be a host. A Mac or a Windows PC can attach to a host; on a PC the texts say `This PC` instead of `This Mac`. A Windows PC cannot be a host. Log in the accounts on the host itself: logins live under the host's own user.
 
 ## How to use it
 
@@ -18,7 +18,8 @@ Remote access is a Mac feature. Log in the accounts on the host itself: logins l
 4. While attached, the window shows the host's sessions, spaces, accounts and schedules. Calls run on the host; your own settings, updates and quit dialog stay local.
 5. Without attaching, the sidebar has a **Remote** section under **Scheduled** when a host exists. It lists the host's open sessions (those that need you first). Click a row to open that session inline, with a badge `● <name>` next to its title. Open sessions of a host that match one of your spaces by repository or folder name appear inside that space, labelled with the Mac.
 6. In the **…** menu of a space, **New session on <Mac>…** starts a session on another Mac in the folder that matches.
-7. In the New session dialog while attached, **Browse…** lists the folders of the host's disk, and **Choose this folder** fills the field.
+7. **From a Windows PC:** Claunes uses `%SystemRoot%\System32\OpenSSH\ssh.exe` and no other ssh, with your own key login. Set it up once in PowerShell: turn on OpenSSH Client (Settings, System, Optional features); start the agent in an administrator PowerShell with `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`; run `ssh-keygen -t ed25519`, then `ssh-add`; put the public key on the Mac in `~/.ssh/authorized_keys`; run `ssh <target>` once, answer `yes` to the host key, and check that it logs in without a password. Then add the host in **Remote hosts**.
+8. In the New session dialog while attached, **Browse…** lists the folders of the host's disk, and **Choose this folder** fills the field.
 
 ## Limits
 
@@ -28,7 +29,6 @@ Remote access is a Mac feature. Log in the accounts on the host itself: logins l
 - Attaching asks first if switching would drop text you are writing.
 - A lost connection (for example a closed laptop) does not detach you: the row reads `Reconnecting to <name>…`, and the window catches up when it is back. The window retries after 1, 2, 5, 10 and 30 seconds, then every 30 seconds, and at once when the Mac wakes. Drafts survive.
 - A host that does not listen reads `<name> does not accept other Macs. Turn on Remote access in its Settings.`; anything else is `Could not reach <name>.`
-- The Claunes Assistant is hidden while the window shows another Mac.
 
 ## Tips
 

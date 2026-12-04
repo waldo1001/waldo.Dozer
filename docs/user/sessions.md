@@ -15,16 +15,16 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 3. When Claude asks a question, answer it on the card, or type a message in the box instead: the card reads Skipped and your message goes into the same turn.
 4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.
 5. Use the two menus in the header: the model (**Default** plus the models of the account) and the permission mode: **Ask**, **Accept edits**, **Plan**, **Auto** and **Don't ask**. Both act on the live session.
-6. Attach files with the paperclip, by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, text and code files as text, and anything else as its path.
-7. Stop a working session with `⌘.` (`Ctrl+.`). Press **Done** in the header when you are finished: the session leaves the list but stays in the archive.
+6. Attach files with the paperclip or `⌘⇧A` (`Ctrl+Shift+A` on Windows), by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, text and code files as text, and anything else as its path.
+7. Stop a working session with `⌘.` (`Ctrl+.` on Windows). Press **Done** in the header when you are finished: the session leaves the list but stays in the archive.
 
-Press `⌘K` (`Ctrl+K`) for a quick switcher that finds a session by title, folder or profile.
+Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds a session by title, folder or profile.
 
 ## Limits
 
 - **Done** is only available when the session is not working.
 - Sending a message to an interrupted or Done session resumes it.
-- Quitting with `⌘Q` while sessions work asks first. **Interrupt and quit** marks them interrupted; they resume when you send a message.
+- Quitting while sessions work asks first. **Interrupt and quit** marks them interrupted; they resume when you send a message.
 - A session that comes back after a restart shows its earlier conversation from its transcript: the latest 2,000 lines, without old permission cards.
 - A session keeps your prompt pinned at the top while you read its reply; click the pinned copy to jump back to the full message.
 - Your message box keeps what you typed and attached while the app runs, also when you switch to another session. It is gone after you quit.

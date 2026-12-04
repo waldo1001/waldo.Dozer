@@ -14,7 +14,6 @@ Sessions and navigation:
 |---|---|
 | `⌘N` | New session: pick a profile and a folder |
 | `⌘⇧N` | New chat: pick an account |
-| `⌘⇧A` | Open the Claunes Assistant (the same open chat if there is one) |
 | `⌘K` | Quick switcher: find a session by title, folder or profile |
 | `⌘1` to `⌘9` | Open the nth entry of **Needs me** |
 | `⌘.` | Stop the open session |
@@ -40,6 +39,7 @@ In the message box:
 | `/` at the start | Commands, skills and MCP prompts of this session; arrows move, `Enter` or `Tab` inserts, `Esc` closes |
 | `Tab` | Put the grey suggestion for your next message in the box |
 | `Esc` | Drop the suggestion |
+| `⌘⇧A` | Attach files: opens the file picker (several files) |
 | `⌘⇧V` | Paste as plain text, without the addresses of links |
 | `⌘Enter` | Send from inside a fenced code block (`Enter` adds a line there) |
 
@@ -47,7 +47,6 @@ In the message box:
 
 - On some non-US layouts (for example Belgian or French AZERTY) `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. Use `Ctrl+Tab` for tabs and the **Split** and **Panel** buttons instead.
 - `⌘`-combinations go to the app, not to the shell, when you are in the **Terminal** tab: `⌘K`, `⌘\`, copy and paste work as everywhere.
-- The Claunes Assistant shortcut and the icon are hidden while the window shows another Mac.
 - Shortcuts that change a session act on the session in view. In a split, that is the focused pane.
 - Windows keeps `Ctrl+Tab` as it is; everything else uses `Ctrl` in place of `⌘`.
 
@@ -59,12 +58,11 @@ In the message box:
 2. `⌘N` again for a second session in another folder.
 3. `⌘1` to jump to whichever one waits for you first, and answer. `⌘.` stops one that goes the wrong way.
 
-### Ask a question about Claunes from the keyboard
+### Attach files without the mouse
 
-Press `⌘⇧A`, and type for example:
+1. Press `⌘⇧A`. Pick the files in the picker.
+2. Type what Claude should do with them and press `Enter`:
 
 ```
-Which shortcut splits the window into two panes?
+Read the attached files and tell me what they have in common. Then list anything that looks wrong.
 ```
-
-The Assistant answers from this guide. Press `⌘⇧A` again later to return to the same chat.

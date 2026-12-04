@@ -16,7 +16,7 @@ The cards, from the top:
 - **Keep Mac awake** (**Keep PC awake** on Windows): **Keep this Mac awake while sessions work**, on by default. It keeps the computer from sleeping while a session or subagent works, and it may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off, and closing the lid can still put it to sleep.
 - **Message suggestions**: **Suggest my next message**, on by default. After Claude answers, a likely next message shows in grey in the box; `Tab` puts it in. It uses a little of your plan, applies to Claude sessions only and is never saved.
 - **Claunes Assistant**: the **Account** the Assistant runs on, with the first choice **Not set**. A change applies to the next Assistant chat. See the page on the Claunes Assistant.
-- **Remote access** and **Remote hosts** (Mac only): see the page on remote hosts.
+- **Remote access** (Mac only) and **Remote hosts**: see the page on remote hosts.
 - **Updates**: the version, **Check for updates automatically**, **Check now** and the state line. See the page on updates.
 - **Chat fixture**: a button **Open** that shows the chat on a canned conversation, to look at it without a session.
 
@@ -31,7 +31,7 @@ The cards, from the top:
 ## Limits
 
 - The settings of this screen belong to the app, not to an account: they apply to every session. A profile's own settings (model, mode, shared items) are on the profile.
-- Remote access and Remote hosts do not exist on Windows.
+- The **Remote access** card exists on a Mac only: a Windows PC can attach to a Mac but cannot be a host. **Remote hosts** exists on both.
 - While the window shows another Mac, settings, updates and the quit dialog stay those of the Mac you are sitting at.
 - Changing the Assistant's account does not move an open Assistant chat: it takes effect for the next one.
 
@@ -40,7 +40,7 @@ The cards, from the top:
 ### Give the Assistant a home
 
 1. In **Settings**, find the **Claunes Assistant** card and pick your main Claude account under **Account**.
-2. Press `⌘⇧A` and ask:
+2. Click the Assistant icon in the **Chats** header and ask:
 
 ```
 Which settings can I change in the Settings screen, and what does each one do?

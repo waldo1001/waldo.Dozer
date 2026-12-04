@@ -37,6 +37,6 @@ Make a lean profile (nothing shared, no MCP servers) for quick questions and a f
 
 ### Pin a profile to a folder
 
-If you alternate between accounts in one folder, press **…** next to the space in the sidebar, open **Default profile** and pick one. Later **+** on that space and `⌘N` start with that profile already chosen. Pick **Last used (automatic)** to let Claunes remember the last one instead.
+If you alternate between accounts in one folder, press **…** next to the space in the sidebar, open **Default profile** and pick one. Later **+** on that space and `⌘N` (`Ctrl+N` on Windows) start with that profile already chosen. Pick **Last used (automatic)** to let Claunes remember the last one instead.
 
 In the New session dialog the checkbox **Make this the default for this folder** does the same: starting with it ticked pins the profile, starting with it unticked clears a pin that was on the profile you chose.
