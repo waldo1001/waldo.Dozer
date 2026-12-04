@@ -117,6 +117,20 @@ describe('arriving suggestions (S10-S14)', () => {
     expect(kept[0]!.id).toBe('u2')
   })
 
+  it('S16 rule 9 alone: u1 then u2 while idle, no message between (a follow-up turn), leaves only u2', async () => {
+    const h = await started()
+    h.run.emit(resultSuccess(h.id))
+    await flush()
+    h.run.emit(promptSuggestion(h.id, 'Run the tests', 'u1'))
+    await flush()
+    h.run.emit(promptSuggestion(h.id, 'Commit it', 'u2'))
+    await flush()
+    expect(h.manager.list().find((x) => x.id === h.id)!.status).toBe('idle')
+    const kept = suggestions(h.manager.events(h.id))
+    expect(kept).toHaveLength(1)
+    expect(kept[0]!.id).toBe('u2')
+  })
+
   it('S12 switched off meanwhile: an arriving suggestion is discarded', async () => {
     let enabled = true
     const h = await started({ promptSuggestions: () => enabled })
