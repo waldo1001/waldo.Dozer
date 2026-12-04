@@ -181,7 +181,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     } catch (error) {
       return answer({ t: 'result', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
     }
-    if (cls !== 'forwarded') return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another Mac.' })
+    if (cls !== 'forwarded') return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another computer.' })
     try {
       let value = await deps.dispatch(frame.channel, frame.args)
       // Slice 127a (decision 1490): the attach list is the Claunes sessions only; imported ones (94,891 on the real mini) never cross.

@@ -4,5 +4,5 @@ import type { RemoteServing } from '../../../shared/remote'
 export function accessLines(serving: RemoteServing): string[] {
   if (serving.error !== null) return [`Remote access is off: ${serving.error}`]
   if (!serving.listening) return []
-  return [`Attach from another Mac with the target ${serving.target}`, serving.clients === 0 ? 'No Mac attached' : `${serving.clients} attached`]
+  return [`Attach from another computer with the target ${serving.target}`, serving.clients === 0 ? 'Nothing attached' : `${serving.clients} attached`]
 }

@@ -1,5 +1,6 @@
 import type { SessionSummary } from '../../shared/contracts'
 import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup } from '../../shared/remote'
+import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import type { SshChild } from './client'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
@@ -25,6 +26,8 @@ export interface RemoteWatchDeps {
   appVersion: string
   /** This Mac's name, sent in `hello`. */
   name: string
+  /** Slice 149: the word for this computer in the texts; default Mac. */
+  device?: Device
   testCopy: boolean
   setTimer(fn: () => void, ms: number): () => void
   now(): number
@@ -248,8 +251,8 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   /** A text for a refusal, the same words the attach connection uses (122d). */
   function refusedText(e: Entry, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
     const host = e.host.name
-    if (frame.reason === 'versions differ') return `This Mac runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
-    if (frame.reason === 'too many clients') return `${host} already has 4 Macs attached.`
+    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
+    if (frame.reason === 'too many clients') return `${host} already has 4 computers attached.`
     return deps.testCopy ? `${host} is not a test copy.` : `${host} is a test copy.`
   }
 
@@ -556,7 +559,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       const out: RemoteOpenGroup[] = []
       if (thisMac !== null) {
         const mine = openSessions(thisMac)
-        out.push({ hostId: null, name: 'This Mac', state: 'open', sessions: mine.sessions, more: mine.more })
+        out.push({ hostId: null, name: `This ${deps.device ?? 'Mac'}`, state: 'open', sessions: mine.sessions, more: mine.more })
       }
       for (const host of order) {
         const e = entries.get(host.id)

@@ -145,7 +145,7 @@ describe('promotion (128a, P1, decision 1502)', () => {
     await goOpen(r.children[0]!, [row('s1')])
     r.inline.set({ hostId: 'a', sessionId: 's1' })
     await r.children[1]!.reply({ t: 'refused', reason: 'too many clients', appVersion: '0.1.0' })
-    expect(r.states.at(-1)).toEqual({ state: 'failed', hostId: 'a', name: 'Mini', error: 'Mini already has 4 Macs attached.' })
+    expect(r.states.at(-1)).toEqual({ state: 'failed', hostId: 'a', name: 'Mini', error: 'Mini already has 4 computers attached.' })
     expect(r.spawn).toHaveBeenCalledTimes(3)
     expect(r.children[2]!.written[0]).toMatchObject({ t: 'hello', role: 'watch' })
     expect(group(r, 'a')!.state).toBe('open')

@@ -150,7 +150,7 @@ describe('remote client, attach (122d, B3.5)', () => {
     let done = a.client.attach(MINI)
     await flush()
     await a.children[0]!.reply({ t: 'refused', reason: 'too many clients', appVersion: '0.1.0' })
-    expect((await done).error).toBe('Mini already has 4 Macs attached.')
+    expect((await done).error).toBe('Mini already has 4 computers attached.')
 
     done = a.client.attach(MINI)
     await flush()
@@ -187,7 +187,7 @@ describe('remote client, attach (122d, B3.5)', () => {
       await s.children[0]!.stderr(`Warning: something\n${line}\n`)
       s.children[0]!.exit(1)
       const status = await done
-      expect(status.error).toBe('Mini does not accept other Macs. Turn on Remote access in its Settings.')
+      expect(status.error).toBe('Mini does not accept other computers. Turn on Remote access in its Settings.')
       expect(status.detail).toBe(line)
     }
   })
@@ -198,7 +198,7 @@ describe('remote client, attach (122d, B3.5)', () => {
     await flush()
     s.children[0]!.exit(1)
     const status = await done
-    expect(status.error).toBe('Mini does not accept other Macs. Turn on Remote access in its Settings.')
+    expect(status.error).toBe('Mini does not accept other computers. Turn on Remote access in its Settings.')
     expect(status.detail).toBeNull()
   })
 

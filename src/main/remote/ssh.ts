@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { win32 } from 'node:path'
 import type { SshChild } from './client'
 
 /** The remote command: ends in the host's socket. The one constant to change when a probe (M1) shows another form is needed. */
@@ -21,9 +22,12 @@ export function sshArgs(target: string): string[] {
  * B3.3: the ssh child gets only what ssh needs: HOME and USER, the login shell's PATH, the agent socket and LANG. No token or
  * API key of this process travels into it (decision 80). Claunes reads no key and no ~/.ssh file (decision 136).
  */
-export function sshEnv(base: NodeJS.ProcessEnv, loginShellPath: string | undefined): NodeJS.ProcessEnv {
+export const WINDOWS_SSH_ENV_NAMES = ['SystemRoot', 'windir', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'ProgramData'] as const
+
+export function sshEnv(base: NodeJS.ProcessEnv, loginShellPath: string | undefined, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
-  for (const key of ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG'] as const) {
+  const names: readonly string[] = platform === 'win32' ? ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG', ...WINDOWS_SSH_ENV_NAMES] : ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG']
+  for (const key of names) {
     const value = base[key]
     if (value !== undefined) out[key] = value
   }
@@ -32,9 +36,14 @@ export function sshEnv(base: NodeJS.ProcessEnv, loginShellPath: string | undefin
   return out
 }
 
+/** Slice 149 (B3, P5): the OpenSSH Client of Windows, never an `ssh` found on PATH. */
+export function windowsSshPath(env: NodeJS.ProcessEnv): string {
+  return win32.join(env['SystemRoot'] || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
+}
+
 /** B3.3 (P14): a test copy attaches only through `CLAUNES_REMOTE_SSH` (null without it); a normal copy ignores that variable. */
-export function sshBinary(env: NodeJS.ProcessEnv, testCopy: boolean): string | null {
-  if (!testCopy) return 'ssh'
+export function sshBinary(env: NodeJS.ProcessEnv, testCopy: boolean, platform: NodeJS.Platform = process.platform): string | null {
+  if (!testCopy) return platform === 'win32' ? windowsSshPath(env) : 'ssh'
   const fake = env['CLAUNES_REMOTE_SSH']
   return fake !== undefined && fake !== '' ? fake : null
 }

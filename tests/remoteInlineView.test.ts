@@ -222,7 +222,7 @@ describe('the badge (rule 8, P5, P9)', () => {
   it('failed reads <name> is not reachable. with Retry; a refusal shows its own text', () => {
     expect(badgeOf({ state: 'failed', name: 'Mini', error: 'Mini is not reachable.' })).toEqual({ text: 'Mini is not reachable.', state: 'failed', retry: true })
     expect(badgeOf({ state: 'failed', name: 'Mini', error: null }).text).toBe('Mini is not reachable.')
-    expect(badgeOf({ state: 'failed', name: 'Mini', error: 'Mini already has 4 Macs attached.' })).toEqual({ text: 'Mini already has 4 Macs attached.', state: 'failed', retry: true })
+    expect(badgeOf({ state: 'failed', name: 'Mini', error: 'Mini already has 4 computers attached.' })).toEqual({ text: 'Mini already has 4 computers attached.', state: 'failed', retry: true })
   })
 
   it('actions are disabled with Not connected to <name>. unless the state is open', () => {

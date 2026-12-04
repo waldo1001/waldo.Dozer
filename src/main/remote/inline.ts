@@ -1,3 +1,4 @@
+import type { Device } from '../../shared/device'
 import type { RemoteHostEntry } from '../../shared/remote'
 import { eventClassOf } from '../../shared/remoteClasses'
 import type { FullState, RemoteWatch } from './watch'
@@ -42,6 +43,8 @@ export interface InlineDeps {
   send(event: string, payload: unknown): void
   /** The host the window shows now; null when it shows This Mac. */
   shownHostId(): string | null
+  /** Slice 149: the word for this computer in the name of This side; default Mac. */
+  device?: Device
 }
 
 export interface Inline extends InlineRouter {
@@ -69,7 +72,6 @@ export function sessionIdOf(event: string, payload: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-export const THIS_MAC = 'This Mac'
 
 /** Slice 128b (rule 12): the one name under which the summary of the inline session reaches a window. */
 export const INLINE_SUMMARY = 'remote:inline-summary'
@@ -86,7 +88,7 @@ export function createInline(deps: InlineDeps): Inline {
   let current: InlineTarget | null = null
   let last: InlineState | null = null
 
-  const nameOf = (hostId: string | null): string => (hostId === null ? THIS_MAC : deps.hostName(hostId))
+  const nameOf = (hostId: string | null): string => (hostId === null ? `This ${deps.device ?? 'Mac'}` : deps.hostName(hostId))
   const emit = (state: FullState, hostId: string | null, error: string | null): void => {
     last = { state, hostId, name: nameOf(hostId), error }
     deps.emit(last)

@@ -33,7 +33,7 @@ describe('ssh child (122d, B3.3)', () => {
   it('sshBinary: a test copy uses CLAUNES_REMOTE_SSH or null, a normal copy ignores it', () => {
     expect(sshBinary({ CLAUNES_REMOTE_SSH: '/x' }, true)).toBe('/x')
     expect(sshBinary({}, true)).toBeNull()
-    expect(sshBinary({ CLAUNES_REMOTE_SSH: '/x' }, false)).toBe('ssh')
+    expect(sshBinary({ CLAUNES_REMOTE_SSH: '/x' }, false, 'darwin')).toBe('ssh')
   })
 
   it('asSshChild ends on close, after the stdio drained, not on exit', () => {

@@ -44,12 +44,12 @@ export function RemoteAccessCard(): React.JSX.Element | null {
         <div>
           <h3>Remote access</h3>
           <p className="muted small">
-            Lets your other Macs attach to this Mac through your own ssh and work with its sessions. Sessions here keep running when the other Mac sleeps. Needs Remote Login (System Settings, Sharing) on this Mac.
+            Lets your other Macs and Windows PCs attach to this Mac through your own ssh and work with its sessions. Sessions here keep running when the other computer sleeps. Needs Remote Login (System Settings, Sharing) on this Mac.
           </p>
         </div>
       </div>
       <label title={serving.testCopy ? 'A test copy serves only when started for it.' : undefined}>
-        <input type="checkbox" disabled={settings === null || serving.testCopy} checked={serving.testCopy ? serving.on : (settings?.remoteHost ?? serving.on)} onChange={(e) => change(e.target.checked)} /> Let my other Macs attach to this Mac
+        <input type="checkbox" disabled={settings === null || serving.testCopy} checked={serving.testCopy ? serving.on : (settings?.remoteHost ?? serving.on)} onChange={(e) => change(e.target.checked)} /> Let my other computers attach to this Mac
       </label>
       {serving.testCopy && <p className="muted small">A test copy serves only when started for it.</p>}
       {accessLines(serving).map((line) => (

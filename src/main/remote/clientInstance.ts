@@ -16,7 +16,8 @@ import { browserPages } from '../browser/instance'
 import { openDiffWindow } from '../git/diffWindow'
 import { createRemoteClient, type RemoteClient, type SshChild } from './client'
 import { addHost, loadHosts, removeHost, setAttached } from './hosts'
-import { remoteSupported } from './hostInstance'
+import { deviceWord } from '../../shared/device'
+import { remoteClientSupported } from './clientPlatform'
 import { asSshChild, sshArgs, sshBinary, sshEnv } from './ssh'
 import { createVariants } from './variants'
 import { inlineInstance, windowGateFor, type InlineRoute, type InlineRouter } from './inline'
@@ -192,9 +193,9 @@ function switchWindows(): void {
   })
 }
 
-/** B3: the client of this window. Mac only; called once from `main()` before `createWindow()`. */
+/** B3: the client of this window. Mac and Windows (slice 149); called once from `main()` before `createWindow()`. */
 export function startRemoteClient(): void {
-  if (client !== null || !remoteSupported()) return
+  if (client !== null || !remoteClientSupported()) return
   // B6.3 (P20): the host the window showed at quit; an unknown id is cleared.
   let initialHost: RemoteHostEntry | null = null
   try {
@@ -220,6 +221,7 @@ export function startRemoteClient(): void {
     log,
     appVersion: app.getVersion(),
     name: thisMacName(),
+    device: deviceWord(process.platform === 'win32'),
     testCopy,
     onEvent: (event, payload) => {
       sendToWindows(event, payload)
@@ -284,24 +286,24 @@ export function remoteStatus(): RemoteStatus {
 }
 
 export function remoteHosts(): RemoteHostEntry[] {
-  return remoteSupported() ? loadHosts(paths.remoteHostsFile()).hosts : []
+  return remoteClientSupported() ? loadHosts(paths.remoteHostsFile()).hosts : []
 }
 
 export function addRemoteHost(name: string, target: string): RemoteHostEntry[] {
-  if (!remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  if (!remoteClientSupported()) throw new Error('Remote hosts need a Mac.')
   return addHost(paths.remoteHostsFile(), name, target)
 }
 
 /** Removing the host the window shows (or is connecting to) detaches first (B3.2). */
 export async function removeRemoteHost(id: string): Promise<RemoteHostEntry[]> {
-  if (!remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  if (!remoteClientSupported()) throw new Error('Remote hosts need a Mac.')
   const status = client?.status()
   if (client && status && status.hostId === id && status.state !== 'detached' && status.state !== 'failed') await client.detach()
   return removeHost(paths.remoteHostsFile(), id)
 }
 
 export async function attachRemoteHost(id: string): Promise<RemoteStatus> {
-  if (!client || !remoteSupported()) throw new Error('Remote hosts need a Mac.')
+  if (!client || !remoteClientSupported()) throw new Error('Remote hosts need a Mac.')
   const host = loadHosts(paths.remoteHostsFile()).hosts.find((h) => h.id === id)
   if (host === undefined) throw new Error('Unknown host.')
   return { ...(await client.attach(host)), supported: true }
