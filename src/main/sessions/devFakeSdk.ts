@@ -34,6 +34,7 @@ import {
   assistantToolUse,
   compactBoundary,
   messageStart,
+  promptSuggestion,
   rateLimitEvent,
   resultError,
   resultSuccess,
@@ -289,6 +290,9 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
         const blocks = isTitleRequest ? [] : describeBlocks(user)
         if (blocks.length > 0) log('debug', 'fake-sdk', 'user message received', { sessionId, blocks })
         yield* isTitleRequest ? titleTurn(promptText(user)) : scriptTurn(promptText(user), controller.signal, blocks)
+        // Slice 150 (rule 11): the suggestion comes after the turn's result, as the real CLI sends it; the capture is passed as is.
+        const suggested = isTitleRequest || options.promptSuggestions !== true ? null : /\bsuggest next: ([^\n]{1,600})/i.exec(promptText(user))
+        if (suggested) yield promptSuggestion(sessionId, suggested[1] as string)
       } finally {
         turn = null
       }

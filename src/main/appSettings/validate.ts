@@ -49,6 +49,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'remoteHost') {
       if (typeof value !== 'boolean') throw new Error('remoteHost must be true or false')
       changes.remoteHost = value
+    } else if (key === 'promptSuggestions') {
+      if (typeof value !== 'boolean') throw new Error('promptSuggestions must be true or false')
+      changes.promptSuggestions = value
     } else if (key === 'customThemes') {
       changes.customThemes = parseCustomThemes(value)
     } else if (key === 'customTheme') {

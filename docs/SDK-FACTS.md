@@ -1017,3 +1017,10 @@ Verified 2026-12-03 by `scripts/probe-browser-unload.mjs` (Electron 45.2.3, macO
 - **U-5**: after a click on `#arm`, `wc.reload()` and `wc.navigationHistory.goBack()` each fire `will-prevent-unload` (3 to 4 ms), end with `did-fail-load` -3 and `did-stop-loading`, and the page stays on `stay.html`. Their calls return nothing to reject.
 - **U-6** (info): `wc.close()` on an armed page does not fire `will-prevent-unload` and the web contents is destroyed within 1 ms: closing a page is not held up (P6 rule 4 holds).
 - **Smoke (observed)**: with an instant answer (a test copy), the repeat after Leave started before the `did-fail-load` (-3) and `did-stop-loading` of the aborted load had reached the page; those events clear `leaveOnce`, so the repeat stayed. `BrowserPages.askLeave` therefore waits for `view.loading()` to be false (at most 2 s) before it repeats.
+
+## Prompt suggestions (slice 150; read in SDK 0.3.327, not yet observed with a live call)
+
+- **[read 0.3.327]** The option `promptSuggestions?: boolean` (`sdk.d.ts:2225-2241`): when true the agent emits a `prompt_suggestion` message after each turn; at most one per turn, after the `result`, so a consumer must keep reading the stream after `result`. Suppressed on the first turn, after API errors, in plan mode, near or at the plan usage limit, by `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, and by `promptSuggestionEnabled: false` in settings.json (`sdk.d.ts:9840-9843`).
+- **[read 0.3.327]** The message is `{ type: 'prompt_suggestion'; suggestion: string; uuid: UUID; session_id: string }` (`sdk.d.ts:6171-6179`), a member of `SDKMessage` (`sdk.d.ts:5866`).
+- **[read 0.3.327]** The option travels in the initialize request: `grep -o "promptSuggestions:this.initConfig?.promptSuggestions" node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs` has one hit. It is not a command-line argument, so `src/main/setups/argv.ts` lists it under `NON_ARGV_KEYS`.
+- Whether a live call really sends the message on the second turn, how long after `result`, and in which session state: manual step M1 (`scripts/probe-prompt-suggestions.ts`), recorded here when waldo has run it.

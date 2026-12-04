@@ -1,5 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { claudeTokens } from '../brain/tokens'
+import { cleanSuggestion } from '../../shared/promptSuggestion'
 import { PERMISSION_MODES, type ChatEvent, type ContentBlock, type PermissionMode } from '../../shared/contracts'
 
 /**
@@ -114,6 +115,12 @@ export function translate(message: SDKMessage, ctx: TranslateContext = createTra
           ...(tokens === null ? {} : { tokens })
         }
       ]
+    }
+
+    case 'prompt_suggestion': {
+      // Slice 150 (rule 7): the SDK's predicted next message; an empty or over-long one is dropped.
+      const text = cleanSuggestion(m['suggestion'])
+      return text === null ? [] : [{ type: 'prompt_suggestion', id: asString(m['uuid'], at()), text, at: at() }]
     }
 
     default:

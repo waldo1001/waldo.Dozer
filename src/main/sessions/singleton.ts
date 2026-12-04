@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { appSettings } from '../appSettings/instance'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
 import { createBrainActivity } from '../brain/activity'
@@ -97,6 +98,7 @@ export function sessionManager(): SessionManager {
     const brainActivity = createBrainActivity((spark) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:spark', spark), () => new Date())
     manager = new SessionManager({
       brainChanged: () => brainChanged.notify(),
+      promptSuggestions: () => appSettings().promptSuggestions, // slice 150
       sdk: { start: (params) => currentSdk().start(params) },
       getProfile,
       getAccount,

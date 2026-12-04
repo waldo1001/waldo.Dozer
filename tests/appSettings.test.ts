@@ -30,16 +30,16 @@ describe('loadAppSettings', () => {
   it('30. defaults for a missing, broken or wrongly typed file', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
-    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
+    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     writeFileSync(file, 'not json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     writeFileSync(file, '{"usageMeter":"no"}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     writeFileSync(file, '[]')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     writeFileSync(file, '{"usageMeter":false}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
   })
 
   it('the file lives in CLAUNES_HOME', () => {
@@ -52,16 +52,16 @@ describe('saveAppSettings', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
     writeFileSync(file, '{"other":1}')
-    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified",\n  "customThemes": [],\n  "customTheme": null,\n  "brain3d": false,\n  "remoteHost": false\n}\n')
+    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
+    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified",\n  "customThemes": [],\n  "customTheme": null,\n  "brain3d": false,\n  "remoteHost": false,\n  "promptSuggestions": true\n}\n')
     expect(readdirSync(dir)).toEqual(['app-settings.json'])
     expect(existsSync(`${file}.tmp`)).toBe(false)
   })
 
   it('creates the folder', () => {
     const file = join(scratch(), 'nested', 'app-settings.json')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
   })
 })
 
@@ -92,9 +92,9 @@ describe('theme setting (slice 37a B3)', () => {
   it('34. saveAppSettings keeps an unknown key and writes theme', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":{"a":1}}')
-    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
   })
 
   it('35. parseSettingsChanges accepts a known theme and throws Unknown theme: <value> otherwise', () => {
@@ -102,6 +102,29 @@ describe('theme setting (slice 37a B3)', () => {
     expect(() => parseSettingsChanges({ theme: 'nope' })).toThrow('Unknown theme: nope')
     expect(() => parseSettingsChanges({ theme: 5 })).toThrow('Unknown theme: 5')
     expect(() => parseSettingsChanges({ theme: null })).toThrow('Unknown theme: null')
+  })
+})
+
+describe('promptSuggestions setting (slice 150a, rule 3)', () => {
+  it('A1 loads a boolean, a wrong type reads as the default true', () => {
+    const file = join(scratch(), 'app-settings.json')
+    writeFileSync(file, '{"promptSuggestions": false}')
+    expect(loadAppSettings(file).promptSuggestions).toBe(false)
+    writeFileSync(file, '{"promptSuggestions": "no"}')
+    expect(loadAppSettings(file).promptSuggestions).toBe(true)
+  })
+
+  it('A2 save then load keeps false, and an unknown key survives', () => {
+    const file = join(scratch(), 'app-settings.json')
+    writeFileSync(file, '{"future":{"a":1}}')
+    saveAppSettings(file, { ...loadAppSettings(file), promptSuggestions: false })
+    expect(loadAppSettings(file).promptSuggestions).toBe(false)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ future: { a: 1 }, promptSuggestions: false })
+  })
+
+  it('A3 parseSettingsChanges takes a boolean and refuses anything else', () => {
+    expect(parseSettingsChanges({ promptSuggestions: false })).toEqual({ promptSuggestions: false })
+    expect(() => parseSettingsChanges({ promptSuggestions: 1 })).toThrow('promptSuggestions must be true or false')
   })
 })
 
@@ -138,7 +161,7 @@ describe('keepAwake setting (slice 46)', () => {
   it('T21: saveAppSettings writes keepAwake and keeps an unknown key', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":1}')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     expect(saved['keepAwake']).toBe(false)
     expect(saved['future']).toBe(1)
