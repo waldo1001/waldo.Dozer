@@ -1,7 +1,7 @@
 ---
 slice: 152
 title: Claunes Assistant
-parts: 152a, 152b, 152c, 152d, 152e
+parts: 152a, 152b, 152c, 152d, 152f, 152e
 owns.152a: docs/user/**, CHANGELOG.md, scripts/changelog-release.mjs, tests/userGuide.test.ts, tests/changelog.test.ts, tests/changelogRelease.test.ts
 edits.152a: scripts/bump-version.sh, tests/bumpVersionScript.test.ts, docs/slices/TEMPLATE.md, .claude/skills/claunes-slice/SKILL.md, .claude/skills/claunes-release/SKILL.md, .claude/skills/claunes-spec/SKILL.md, .claude/agents/claunes-reviewer.md, README.md, CLAUDE.md, docs/slices/STATUS.md
 owns.152b: src/shared/help.ts, src/main/help/**, src/main/ipc/help.ts, tests/helpGuide.test.ts, tests/helpSearch.test.ts, tests/helpChangelog.test.ts, tests/helpVersions.test.ts, tests/helpServer.test.ts, tests/helpBundle.test.ts, tests/sessionsHelp.test.ts
@@ -10,8 +10,10 @@ owns.152c: src/shared/assistant.ts, src/main/sessions/assistant.ts, src/main/ass
 edits.152c: src/shared/contracts.ts, src/shared/ipc.ts, src/shared/remoteClasses.ts, src/main/db/migrations/index.ts, src/main/db/repositories.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/ipc/sessions.ts, src/main/sessions/devFakeSdk.ts, README.md, CHANGELOG.md, docs/slices/STATUS.md
 owns.152d: src/main/assistant/targets.ts, src/main/assistant/actions.ts, src/main/assistant/server.ts, tests/assistantTargets.test.ts, tests/assistantActions.test.ts, tests/assistantServer.test.ts, tests/sessionsAssistantActions.test.ts, tests/sessionLinksReadAsk.test.ts
 edits.152d: src/shared/assistant.ts, src/main/sessions/assistant.ts, src/main/assistant/instance.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/toolGrants.ts, src/main/sessions/devFakeSdk.ts, src/main/sessionLinks/service.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/instance.ts, src/main/schedules/tools.ts, docs/user/assistant.md, README.md, CHANGELOG.md, docs/slices/STATUS.md
+owns.152f: tests/setupsAssistant.test.ts
+edits.152f: src/main/setups/options.ts, src/main/sessions/manager.ts, tests/sessionsAssistant.test.ts, docs/SDK-FACTS.md, README.md, docs/slices/STATUS.md
 owns.152e: src/renderer/src/assistant/**, tests/assistantModel.test.ts, tests/assistantDialogView.test.ts, tests/assistantBannerView.test.ts, tests/assistantCardView.test.ts
-edits.152e: src/renderer/src/sidebarActions/ActionIcon.tsx, src/renderer/src/chats/ChatsSection.tsx, src/renderer/src/chats/model.ts, src/renderer/src/overview/shortcuts.ts, src/renderer/src/overview/OverviewProvider.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/handover/model.ts, src/renderer/src/archive/model.ts, src/renderer/src/archive/ArchiveBrowser.tsx, src/renderer/src/shell/Layout.tsx, src/renderer/src/shell/SettingsScreen.tsx, src/renderer/src/styles.css, tests/overviewShortcuts.test.ts, docs/user/assistant.md, docs/user/shortcuts.md, README.md, CHANGELOG.md, docs/slices/STATUS.md
+edits.152e: src/renderer/src/sidebarActions/ActionIcon.tsx, src/renderer/src/chats/ChatsSection.tsx, src/renderer/src/chats/model.ts, src/renderer/src/overview/OverviewProvider.tsx, src/renderer/src/overview/SessionView.tsx, src/renderer/src/handover/model.ts, src/renderer/src/archive/model.ts, src/renderer/src/archive/ArchiveBrowser.tsx, src/renderer/src/shell/Layout.tsx, src/renderer/src/shell/SettingsScreen.tsx, src/renderer/src/styles.css, docs/user/assistant.md, README.md, CHANGELOG.md, docs/slices/STATUS.md
 ---
 
 # Slice 152: Claunes Assistant
@@ -21,7 +23,12 @@ edits.152e: src/renderer/src/sidebarActions/ActionIcon.tsx, src/renderer/src/cha
 2026-12-04 and are decisions 1698-1732 (P<n> is 1697 + n). They amend decisions 319 and 320 (the Assistant has no web tools and no connectors), 377
 (the Assistant may read a session after a card, without a pasted link), 1010 (the Assistant may create a schedule) and 1387 (the
 Assistant gets `list_sessions` and `send_to_session`); decision 587 stands (a session the Assistant starts is not nested).
-Five parts, strictly in order: 152a, 152b, 152c, 152d, 152e.
+Six parts, strictly in order: 152a, 152b, 152c, 152d, 152f, 152e.
+
+**Revision of 2026-12-04 by waldo (P36-P40, decisions 1734-1738)**, after 152a-152c landed and while 152d was coding: the Assistant gets
+**no keyboard shortcut** (P36; Cmd+Shift+A already attaches files, decision 79, so P16 and decision 1713 were wrong); a new part **152f**
+keeps the claude.ai login connectors out of the Assistant's tool list with the `disableClaudeAiConnectors` setting (P37-P40); C3 now
+records what 152c built in its review round. 152f comes after 152d (both edit `manager.ts`) and before 152e.
 
 ## Goal
 
@@ -78,8 +85,12 @@ change to `src/preload`.
 | `isGrantableTool` offers "Always allow" for every `mcp__` tool but `mcp__claunes-links__` | `src/main/sessions/toolGrants.ts:7-12` | The two new servers join the exception |
 | The dev fake SDK calls in-process tools from words in the message (`schedule ...`, `tell ...`, `list sessions`) through `linkHandlersOf` | `src/main/sessions/devFakeSdk.ts:420-510` | The smokes of 152b-152d use the same pattern |
 | `tests/remoteClassesComplete.test.ts` fails for an API method that is in no list of `src/shared/remoteClasses.ts`; `settings:*` and `updates:*` are `LOCAL` | `src/shared/remoteClasses.ts:1-9`, `tests/remoteClassesComplete.test.ts:49` | Every new method is listed in the part that adds it |
-| `useRemote().status.showsHost` is true while the window shows another Mac | `src/renderer/src/remote/useRemote.ts:5, 30`, `src/shared/remote.ts:48-57` | The icon, the shortcut and the banner hide on it |
-| Shortcuts in use with Shift: `N` (new chat), `B` (brain) | `src/renderer/src/overview/shortcuts.ts:18-20` | `A` is free |
+| `useRemote().status.showsHost` is true while the window shows another Mac | `src/renderer/src/remote/useRemote.ts:5, 30`, `src/shared/remote.ts:48-57` | The icon and the banner hide on it |
+| Shortcuts in use with Shift: `N` (new chat), `B` (brain) in the overview; `A` is Attach files, a window-wide keydown listener in the composer (decision 79) | `src/renderer/src/overview/shortcuts.ts:18-20`, `src/renderer/src/chat/Composer.tsx:134-145`, `README.md:134` | `A` is NOT free: the Assistant gets no shortcut (P36) |
+| SDK `Settings.disableClaudeAiConnectors?: boolean`: "When true in any settings source, claude.ai MCP cloud connectors are not auto-fetched or connected, and a claudeai-proxy server passed explicitly ... does not connect either ... Any-source-true wins" | `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts:7681-7684` (SDK 0.3.327; read, not observed) | 152f puts it in the Assistant's settings run file |
+| The CLI also names the opt-out: "Automatic loading of claude.ai connectors is disabled in this Claude Code session (disableClaudeAiConnectors setting or ENABLE_CLAUDEAI_MCP_SERVERS env var)" | `perl -ne 'while(/([\x20-\x7e]{0,220}ENABLE_CLAUDEAI_MCP_SERVERS[\x20-\x7e]{0,220})/g){print "$1\n"}' node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude` (2026-12-04; read, not observed) | Confirms the key name; the env var is not used (P37) |
+| A chat's settings are built in the `chat` branch of `sessionSetupContent`: `chatSettings = { ...override, disableAllHooks: true }`, then written to `<CLAUNES_HOME>/run/<id>/settings.json` (0600) by `sessionSetupOptions` | `src/main/setups/options.ts:228-245`, `:194-205` | 152f adds one key there, only for the Assistant |
+| `manager.chatSetupOptions(sessionId, account, loginShellPath, accountServers)` calls `sessionSetupOptions({ ..., purpose: 'chat' })`; `launch` calls it with `const assistant = chat && summary.assistant === true` in scope | `src/main/sessions/manager.ts:2194`, `:2229`, `:2327-2343` | 152f passes `assistant` through |
 | The Chats header has one icon button, `ActionIcon kind="chat"`; `ActionIconKind` is `'session' \| 'chat'` | `src/renderer/src/chats/ChatsSection.tsx:46-48`, `src/renderer/src/sidebarActions/ActionIcon.tsx:3` | 152e adds a kind and a button |
 | The chat header reads `<account> · Chat`; the composer placeholder is `Message <provider>`; the handover button comes from `handoverButtonState(summary, isChat)` | `src/renderer/src/overview/SessionView.tsx:185, 205, 316`, `src/renderer/src/handover/model.ts:6-10` | 152e branches on the marker in these three places |
 | The Archive labels a chat `Chat` through `archiveFolderLabel(path, chatFolder)`; `ArchiveHit` has `sessionId` and no marker | `src/renderer/src/archive/model.ts:67-68`, `src/shared/contracts.ts:619-629` | The label looks the marker up in `summaries` by `sessionId` |
@@ -274,6 +285,10 @@ C3. **Its launch** (`manager.launch`, `const assistant = chat && summary.assista
 - no built-in browser: `browserOn` is false, and no Chrome note is sent;
 - the `claunes-help` server with `{ assistant: true }` (so `helpOn` becomes `help !== undefined && (!chat || assistant) && !scheduled`);
 - `claunes-links` as for a chat (read and wait on pasted links).
+- As built in 152c's review round (to hold P15): `canUseTool` of an Assistant allows only `ASSISTANT_TOOLS`, the help tools and the link
+  tools and denies every other tool with `The Claunes Assistant has no such tool.`, before the browser rule, the session grants and
+  `alwaysAllowedTools` (`manager.ts:2289`); the account's plugins are stripped from its setup (`plugins`, `pluginDelivery`,
+  `manager.ts:2229-2232`). 152d widens that allow list by name for its own tools only; P40 keeps the deny after 152f.
 
 C4. **The system prompt** (`src/main/sessions/assistant.ts`, paragraphs joined by an empty line, literally):
 1. `You are the Claunes Assistant, built into the Claunes Agents app. You help the user work with Claunes: what it can do, how to do it, and what is new.`
@@ -402,15 +417,33 @@ D10. **Fake SDK** (`assistantHandlersOf(options.mcpServers?.[ASSISTANT_SERVER])`
 `assistant schedule <path>|<name>|<cron>|<prompt to the end of the line>`, `assistant pause <id>`, `assistant resume <id>`. The reply is
 the tool's text, streamed. Without the server: `No assistant tools in this session (fake).`
 
+### 152f: claude.ai connectors out of the Assistant's tool list
+
+F1. **The setting** (P37). `SetupContentInput` (`src/main/setups/options.ts`) gains `assistant?: boolean` (read only with `purpose: 'chat'`).
+In the `chat` branch of `sessionSetupContent`, when `input.assistant === true`, `chatSettings` gains `disableClaudeAiConnectors: true`
+(after `disableAllHooks`, before `pluginConfigs`). Nothing else in that branch changes, and every other purpose ignores the flag. The key
+reaches the CLI only through the settings run file (decision 80): no env variable, no argument, no `strictMcpConfig`.
+
+F2. **Passing it.** `manager.chatSetupOptions(sessionId, account, loginShellPath, accountServers, assistant = false)` passes `assistant`
+into `sessionSetupOptions`; `launch` passes its `assistant` constant. The other callers of `chatSetupOptions` (if any) keep the default.
+
+F3. **The deny stays** (P40): the `canUseTool` rule of C3 is not touched; the P15 test in `tests/sessionsAssistant.test.ts` stays green
+unchanged.
+
+F4. **The fact** (P38). `docs/SDK-FACTS.md` gets a section `## Claunes Assistant (slice 152)` with one line, marked
+`[read 0.3.327, not observed]`, quoting `sdk.d.ts:7681-7684` and the CLI text of the verification table, and naming
+`tests/setupsAssistant.test.ts` as the proof that Claunes writes the key. No live probe and no manual step.
+
 ### 152e: the window
 
 E1. **The icon.** `ActionIconKind` gains `'assistant'`: the speech bubble of `chat` without the plus, and inside it
 `<path d="M6.6 5.6a1.5 1.5 0 1 1 2.2 1.3c-.5.3-.8.6-.8 1.1" />` and `<path d="M8 9.6v.1" />` (a question mark). In `ChatsSection` a
-second `icon-button` sits left of New chat: `title` `Claunes Assistant (<shortcutLabel(['primary', 'shift', 'A'])>)`, `aria-label`
+second `icon-button` sits left of New chat: `title` `Claunes Assistant`, `aria-label`
 `Claunes Assistant`, `onClick` `openAssistant()`. It is not rendered while `useRemote().status.showsHost`.
 
-E2. **The shortcut.** `matchShortcut` returns `{ type: 'assistant' }` for the primary key with Shift, without Alt, and `a`; checked
-with the other Shift combinations. `OverviewProvider` calls `openAssistant()` for it, and does nothing while `showsHost`.
+E2. **No shortcut** (P36, revised 2026-12-04). The Assistant has no keyboard shortcut. `src/renderer/src/overview/shortcuts.ts` and
+`tests/overviewShortcuts.test.ts` are not touched; Cmd+Shift+A stays Attach files (`src/renderer/src/chat/Composer.tsx:134-145`).
+No text anywhere names a shortcut for the Assistant.
 
 E3. **`openAssistant(firstMessage?: string)`** in `OverviewProvider` (the logic in `src/renderer/src/assistant/model.ts`,
 `assistantOpening(status, accounts, authByAccount)`):
@@ -549,7 +582,7 @@ Asked of waldo on 2026-12-04:
 | P13 | One or many | The icon selects the open Assistant chat, else starts a new one. |
 | P14 | Account | A setting, asked once in a dialog, changeable in Settings; the dialog returns when that account is gone or logged out. |
 | P15 | Other tools | None: no web, no connectors, no built-in browser. |
-| P16 | Shortcut | Cmd+Shift+A (Ctrl+Shift+A on Windows). |
+| P16 | Shortcut | Cmd+Shift+A (Ctrl+Shift+A on Windows). **Superseded by P36: no shortcut.** |
 | P17 | Guide pages | The 24 pages of A1, each ending with Tips. |
 | P18 | Changelog backfill | The 10 newest versions in detail, one paragraph for everything earlier. |
 | P19 | Keeping the changelog current | An `Unreleased` section, `bump-version.sh` turns it into the version's section, a test fails for a version without a non-empty section, one step in each skill. |
@@ -562,13 +595,23 @@ Asked of waldo on 2026-12-04:
 | P26 | waldo's own review of the guide | After 152a landed, before the release that ships the icon (manual step M1). |
 | P27 | Limits and edge rules | As listed: 5 results, 300-character excerpts, 20,000 characters per read, 10 versions, 5 open started sessions, 20 schedules, no banner on a first install, in a test copy or after a downgrade, no deleting a schedule. |
 | P28 | Language | The guide in English; the Assistant answers in the user's language and keeps the window's labels in English. |
-| P29 | Remote hosts | No Assistant while the window shows another Mac: icon, shortcut and banner hidden, that Mac's Assistant chats read-only. |
+| P29 | Remote hosts | No Assistant while the window shows another Mac: icon, shortcut and banner hidden, that Mac's Assistant chats read-only. (The shortcut part is void since P36.) |
 | P30 | First message of a started session | Marked with the header line that messages between sessions use; the title is the one the Assistant gave. |
 | P31 | A Claunes question in a project session | Answered there, from the guide; the instructions name the Assistant for what only it can do. |
 | P32 | Wording | The strings of E1-E9 as written. |
 | P33 | Banner link while the Assistant is busy | The question goes into its message box, unsent. |
 | P34 | Place of the banner | The top of the main area. |
 | P35 | Rename | None: `Claunes Assistant` everywhere. (The window has no rename today; the main process refuses it.) |
+
+Asked of waldo on 2026-12-04, revision (after 152a-152c landed):
+
+| P | Question | Answer |
+|---|---|---|
+| P36 | Who keeps Cmd+Shift+A | Attach files keeps it; the Assistant gets no shortcut (opens from the icon only). Supersedes P16. |
+| P37 | How the claude.ai connectors leave the Assistant's tool list | `disableClaudeAiConnectors: true` in the Assistant's settings run file. |
+| P38 | Proof before it ships | A unit test that the key is written; the SDK-FACTS line is marked read, not observed; no manual step. |
+| P39 | Which part | A new part 152f, after 152d and before 152e. |
+| P40 | The canUseTool deny of 152c | Kept as a second layer. |
 
 ## Tests (Red first)
 
@@ -638,8 +681,16 @@ Asked of waldo on 2026-12-04:
 - same file: without `readAsk` the answer is still `NO_ACCESS`; after `markDone` of the reader `hasSessionRead` is false; nothing was added to the grants table.
 - **Mutation 152d:** in `resolveTarget`, drop the check that `space` is one of the spaces; `tests/assistantTargets.test.ts` "returns each of the five errors" (the "not one of the user's spaces" case) must fail.
 
+**152f**
+- `tests/setupsAssistant.test.ts`: `sessionSetupContent({ ...chat input, purpose: 'chat', assistant: true })` has `settings.disableClaudeAiConnectors === true` and still `settings.disableAllHooks === true`.
+- same file: the same input without `assistant` (and with `assistant: false`) has no `disableClaudeAiConnectors` key in `settings`.
+- same file: `purpose: 'session'` with `assistant: true` has no `disableClaudeAiConnectors` key (the flag is read only for a chat).
+- same file: `sessionSetupOptions` with `assistant: true` writes a settings run file whose JSON holds `"disableClaudeAiConnectors": true`, and its returned `settings` is that file's path (never an object).
+- `tests/sessionsAssistant.test.ts` (edited, harness): the Assistant's launch options `settings` path points at a file holding `disableClaudeAiConnectors: true`; a plain chat on the same account has a settings file without the key.
+- same file: the existing test "denies every other tool with no card, even a connector tool the account always allows (P15)" is unchanged and green.
+- **Mutation 152f:** in the `chat` branch, drop the `disableClaudeAiConnectors` line; `tests/setupsAssistant.test.ts` "has `settings.disableClaudeAiConnectors === true`" must fail.
+
 **152e**
-- `tests/overviewShortcuts.test.ts` (edited): primary+Shift+A gives `{ type: 'assistant' }`; with Alt it gives null; Ctrl+Shift+A on Windows gives it too.
 - `tests/assistantModel.test.ts`: `assistantAccounts` leaves out Codex, Copilot and deleted accounts and marks one that needs a login; `assistantOpening` returns `select`, `start` or `dialog` for the cases of E3.
 - same file: `archiveFolderLabel(chatFolder, chatFolder, true)` is `Assistant`, with `false` it is `Chat`; `chatsOf` still lists an Assistant chat among the chats.
 - `tests/assistantDialogView.test.ts` (fake DOM, fake api): the dialog shows the text of E4, Start is disabled for an account that needs a login, and Start calls `openAssistant` with the picked `accountId`.
@@ -670,8 +721,11 @@ Every launch below is a test copy: `CLAUNES_HOME` and `--user-data-dir` in a scr
   session `Smoke child` appears in that space and its first message starts with `[Claunes] From session "Claunes Assistant"`. Send
   `assistant schedule <path>|Smoke watch|*/30 * * * *|say hi report quiet`, allow, and find `Smoke watch` under Scheduled; `assistant
   pause <id>`, allow, and see the `Paused` pill.
-- **152e**: in the window press ⌘⇧A: the dialog appears, pick the Test account, Start; the row `Claunes Assistant` with its icon is in
-  Chats and the header reads `<account> · Assistant`; press ⌘⇧A again: the same chat is selected, no dialog. Settings shows the card with
+- **152f**: `npm test`, `npm run typecheck`, `npm run build`; then a test copy on the fake SDK: `openAssistant({ accountId: <Test-A> })`,
+  and while that chat is open `cat <scratch home>/run/<its id>/settings.json` shows `"disableClaudeAiConnectors": true`; a plain chat's
+  run file does not. If the fake SDK leaves no run file, say so in the report: the harness test is then the proof.
+- **152e**: in the window click the Assistant icon in the Chats header: the dialog appears, pick the Test account, Start; the row `Claunes Assistant` with its icon is in
+  Chats and the header reads `<account> · Assistant`; click the icon again: the same chat is selected, no dialog. No key opens the Assistant; Cmd+Shift+A in a session still opens the file picker. Settings shows the card with
   that account. (The banner never shows in a test copy: it is covered by its tests and by M2.)
 
 Manual steps for waldo:
@@ -687,8 +741,9 @@ Manual steps for waldo:
 - 152b: `CHANGELOG.md`, Unreleased: `- Sessions can answer questions about Claunes itself from the built-in guide.`
 - 152c: nothing visible to the user.
 - 152d: `docs/user/assistant.md` corrected to the texts and limits as built. No changelog line (152e carries it).
-- 152e: `docs/user/assistant.md` and `docs/user/shortcuts.md` corrected to the window as built. `CHANGELOG.md`, Unreleased:
-  `- New: the Claunes Assistant (the icon in the Chats header, ⌘⇧A) answers questions about Claunes and can start sessions and schedules for you.`
+- 152f: nothing visible to the user.
+- 152e: `docs/user/assistant.md` corrected to the window as built (no shortcut). `CHANGELOG.md`, Unreleased:
+  `- New: the Claunes Assistant (the icon in the Chats header) answers questions about Claunes and can start sessions and schedules for you.`
   and `- After an update, a banner offers to show what is new.`
 
 ## Files
@@ -697,13 +752,14 @@ Owned and edited files per part: the frontmatter. Shared files and the one conce
 - `src/shared/contracts.ts` (add-only): 152b `HelpStatus` and the `help` group; 152c the two `SessionSummary` fields, three types, three `sessions` methods.
 - `src/shared/ipc.ts`, `src/main/ipc/index.ts`: 152b the `help` group and `registerHelp()`; 152c the three `sessions` channels.
 - `src/shared/remoteClasses.ts`: 152b `'help:*'` in `LOCAL`; 152c the three `sessions:` names in `LOCAL`.
-- `src/main/sessions/manager.ts`: 152b `helpOn` in `launch` and the `help` dep; 152c `startChat` opts, the `assistant` branch of `launch`, the two refusals; 152d the flags and the second server in `launch`, `startFromAssistant`, `askReadAccess`, `hasSessionRead`, the fourth argument of `startSession`, the Assistant rule in `sendToSession`.
+- `src/main/sessions/manager.ts`: 152b `helpOn` in `launch` and the `help` dep; 152c `startChat` opts, the `assistant` branch of `launch`, the two refusals; 152d the flags and the second server in `launch`, `startFromAssistant`, `askReadAccess`, `hasSessionRead`, the fourth argument of `startSession`, the Assistant rule in `sendToSession`; 152f the `assistant` argument of `chatSetupOptions`.
+- `src/main/setups/options.ts`: 152f the `assistant` input and the one key in the `chat` branch.
 - `src/main/sessions/singleton.ts`: one dep per part (`help`, then the assistant service, then `assistant`).
 - `src/main/sessions/devFakeSdk.ts`: B10, then D10.
 - `README.md`: each part adds its paragraph under a new heading `## Claunes Assistant (slice 152)`.
 - `docs/slices/STATUS.md`: each part its own row.
 
-`src/main/sessions/manager.ts`, `singleton.ts`, `contracts.ts` and `devFakeSdk.ts` are also edited by 151b; the parts of this slice are
+`src/main/sessions/manager.ts`, `singleton.ts`, `contracts.ts`, `devFakeSdk.ts` and `src/main/setups/options.ts` are also edited by 151b (left for Gunter); the parts of this slice are
 in order among themselves, and a rebase conflict with 151b in those files keeps both sides' lines.
 
 ## Done when
@@ -711,7 +767,7 @@ in order among themselves, and a rebase conflict with 151b in those files keeps 
 Per part: the tests above are green with their Red evidence, the named mutation fails its named test, the smoke ran as written,
 `npm test`, `npm run typecheck` and `npm run build` pass, the `STATUS.md` row is `done (see git log: Slice 152x)`, the README paragraph
 and this spec's `## User guide and changelog` lines are in, `claunes-reviewer` returned `LAND`, and the part landed through a pull
-request. The slice is done when 152e landed; the release that ships it waits for M1.
+request. The slice is done when 152e (the last part) landed; the release that ships it waits for M1.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
@@ -720,5 +776,5 @@ request. The slice is done when 152e landed; the release that ships it waits for
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
 - [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.
-- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (The one unrecorded point, a single file in `extraResources`, is proven by the first step of the 152b smoke, with its fallback named.)
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (The one unrecorded point, a single file in `extraResources`, is proven by the first step of the 152b smoke, with its fallback named. `disableClaudeAiConnectors` is read in the SDK types, not observed; waldo chose a unit test as its proof (P38), and the 152c deny stays as the safety net (P40).)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
