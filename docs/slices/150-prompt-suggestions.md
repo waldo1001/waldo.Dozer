@@ -3,7 +3,7 @@ slice: 150
 title: Prompt suggestions in the composer
 parts: 150a, 150b
 owns.150a: src/shared/promptSuggestion.ts, scripts/probe-prompt-suggestions.ts, tests/promptSuggestionClean.test.ts, tests/sessionsPromptSuggestion.test.ts
-edits.150a: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/main/setups/argv.ts, src/main/sessions/translate.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/fakeMessages.ts, src/main/sessions/devFakeSdk.ts, tests/appSettings.test.ts, tests/remoteSettings.test.ts, tests/remoteWatchHost.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md
+edits.150a: src/shared/contracts.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, src/main/setups/argv.ts, src/main/sessions/translate.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/fakeMessages.ts, src/main/sessions/devFakeSdk.ts, tests/appSettings.test.ts, docs/SDK-FACTS.md, docs/slices/STATUS.md
 owns.150b: src/renderer/src/chat/suggestion.ts, src/renderer/src/chat/useSuggestionsOn.ts, src/renderer/src/chat/ComposerGhost.tsx, tests/chatSuggestionModel.test.ts, tests/chatSuggestionView.test.ts
 edits.150b: src/renderer/src/chat/model.ts, src/renderer/src/chat/Composer.tsx, src/renderer/src/chat/ChatPane.tsx, src/renderer/src/chat/chat.css, src/renderer/src/shell/SettingsScreen.tsx, README.md, docs/slices/STATUS.md
 ---
@@ -40,7 +40,7 @@ the switch changes, a new IPC method or event, any change to `src/preload`.
 | `AppSettings` has ten keys; `DEFAULT_APP_SETTINGS`, `loadAppSettings` and `saveAppSettings` each name every key; `parseSettingsChanges` has one branch per key | `contracts.ts:655-676`, `src/main/appSettings/store.ts:10`, `loadAppSettings`, `saveAppSettings`, `src/main/appSettings/validate.ts:25` | P2: one more key in those four places |
 | `settings.update` saves, then emits `settings:changed` with the whole object to every window | `src/main/ipc/settings.ts` (`update`) | No edit there: the manager reads `appSettings()` at use, the renderer follows the event |
 | The manager gets its deps in `singleton.ts`; it does not import `appSettings` | `src/main/sessions/singleton.ts:98`; `grep -n appSettings src/main/sessions/manager.ts src/main/sessions/singleton.ts` (no hit) | A new optional dep, wired in `singleton.ts` |
-| Three test files spell out every `AppSettings` key | `grep -rl "remoteHost: \(false\|true\)" tests`: `appSettings.test.ts`, `remoteSettings.test.ts`, `remoteWatchHost.test.ts` | 150a adds `promptSuggestions: true` to those literals |
+| Only `tests/appSettings.test.ts` holds full `AppSettings` literals; `tests/remoteSettings.test.ts` and `tests/remoteWatchHost.test.ts` hold partial objects and a mock (`{ remoteHost: false }`) | `grep -rl "remoteHost: \(false\|true\)" tests`, read in the three files | 150a adds `promptSuggestions: true` to the literals of `appSettings.test.ts` only; the other two are not edited |
 | `read_session` renders events through a `switch` with `default` | `src/main/sessionLinks/view.ts:110` | Another session never reads a suggestion; a test pins it |
 | The dev fake runs one scripted turn per user message: `yield* ... scriptTurn(promptText(user), ...)` inside `for await (const user of prompt)`; every script ends with `resultSuccess` | `src/main/sessions/devFakeSdk.ts:279-296`, `:393` | The fake's suggestion is yielded right after that `yield*` |
 | `fakeMessages.ts` builds SDK messages for tests and the dev fake; `tests/fakes/fakeSdk.ts:152` re-exports it | `src/main/sessions/fakeMessages.ts:78` (`resultSuccess`) | New builder `promptSuggestion` |
@@ -82,8 +82,8 @@ the switch changes, a new IPC method or event, any change to `src/preload`.
 8. **Filter.** In `handleMessage`, in the loop over `translate(...)`: a `prompt_suggestion` event is skipped (not appended, not emitted)
    when `this.deps.promptSuggestions?.() !== true` (P7: switched off while the process still produces them) or when
    `live.summary.status` is `'working'` or `'waiting'` (it belongs to a turn that is already over).
-9. **One at a time.** In `append`, before the push: for a `prompt_suggestion` event, earlier `prompt_suggestion` events are removed from
-   `live.events`. The log never holds two.
+9. **One at a time.** In `append`, before the push: for a `prompt_suggestion` or a `user_message` event, earlier `prompt_suggestion` events
+   are removed from `live.events`. The log never holds two, and holds none once the next turn has started (decision 1658).
 10. **Never logged.** No `log(...)` call carries the suggestion text (README rule: never log content).
 11. **Fakes.** `promptSuggestion(sessionId, suggestion, uuid = uuid())` in `fakeMessages.ts` returns
     `{ type: 'prompt_suggestion', suggestion, uuid, session_id: sessionId }`. In `devFakeSdk.ts`, right after the `yield*` of the turn:
@@ -268,7 +268,7 @@ made on 2026-12-04:
 - A2 `saveAppSettings` then `loadAppSettings` keeps `promptSuggestions: false`, and an unknown key in the file survives the save.
 - A3 `parseSettingsChanges({ promptSuggestions: false })` → `{ promptSuggestions: false }`; `({ promptSuggestions: 1 })` throws `promptSuggestions must be true or false`.
 
-`tests/remoteSettings.test.ts`, `tests/remoteWatchHost.test.ts` (edit): the full `AppSettings` literals gain `promptSuggestions: true`; nothing else.
+`tests/remoteSettings.test.ts` and `tests/remoteWatchHost.test.ts` hold no full `AppSettings` literal (partial objects and a mock): not edited.
 
 **Mutation 150a:** in `handleMessage`, remove the `live.summary.status` check of rule 8. Test S13 must fail.
 
@@ -313,13 +313,15 @@ Scratch only, fake SDK, `Test-*` profiles. Inside Claunes (`CLAUNES_AGENTS_SESSI
 ```sh
 CLAUNES_HOME=$(mktemp -d); export CLAUNES_HOME
 mkdir -p "$CLAUNES_HOME/Alpha"
-CLAUNES_HOME="$CLAUNES_HOME" CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9449     # TEST COPY banner; "app left running, pid <PID>"
+CLAUNES_HOME="$CLAUNES_HOME" CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_STEP_MS=20 SMOKE_KEEP=1 scripts/smoke.sh 9449     # TEST COPY banner; "app left running, pid <PID>"
 E() { node scripts/eval-window.mjs 9449 "$1"; }
 W='new Promise(r => setTimeout(r, 1500))'
 ACC=$(E "window.claunes.accounts.create({label:'Test-Acc'}).then(a => a.id)" | tr -d '"')
 P=$(E "window.claunes.profiles.create({name:'Test-A', color:'#336699', icon:'A', accountId: '$ACC'}).then(p => p.id)" | tr -d '"')
 S=$(E "window.claunes.sessions.start({profileId: '$P', projectPath: '$CLAUNES_HOME/Alpha'}).then(s => s.id)" | tr -d '"')
 ```
+
+`CLAUNES_FAKE_STEP_MS=20` is on the launch line because the dev fake's default step of 250 ms makes a scripted turn outlast the 1500 ms waits below.
 
 150a (API only):
 
@@ -381,7 +383,7 @@ Manual steps for waldo (after landing, on his real Mac):
 - `src/main/sessions/manager.ts`: the dep in `SessionManagerDeps`, one line in `launch`, the filter in `handleMessage`, the replace in `append`.
 - `src/main/sessions/singleton.ts`: one dep line and the `appSettings` import.
 - `src/main/sessions/fakeMessages.ts`: `promptSuggestion`. `src/main/sessions/devFakeSdk.ts`: the yield after the turn.
-- `tests/appSettings.test.ts`, `tests/remoteSettings.test.ts`, `tests/remoteWatchHost.test.ts`: the new key in the full literals; A1-A3.
+- `tests/appSettings.test.ts`: the new key in the full literals; A1-A3. `tests/remoteSettings.test.ts` and `tests/remoteWatchHost.test.ts` are not edited.
 - `docs/SDK-FACTS.md`: the section of rule 1 (append only). `docs/slices/STATUS.md`: own row.
 
 If `npm run typecheck` names another file that must handle the new `ChatEvent` variant or the new `AppSettings` key, the fix there is a
