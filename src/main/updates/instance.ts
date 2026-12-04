@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { mkdirSync, readdirSync } from 'node:fs'
-import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { app, BrowserWindow } from 'electron'
@@ -10,6 +9,7 @@ import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { getLoginShellPath, loginShellPathNow } from '../profiles/loginShell'
 import { runGh, updateGhEnv } from './gh'
+import { copyFolder } from './copyFolder'
 import { recycleInUpdatesCommand } from './helperWindows'
 import { UpdateService, ditto } from './service'
 import { verifyRelease } from './verify'
@@ -53,11 +53,6 @@ function recycleInUpdates(updatesDir: string, path: string): Promise<void> {
     }
     execFile(command.file, command.args, { windowsHide: true, timeout: 120_000 }, (error) => (error ? reject(error) : resolve()))
   })
-}
-
-/** Slice 118 B11: the Windows copy of the verified folder to the stage. */
-function copyFolder(from: string, to: string): Promise<void> {
-  return cp(from, to, { recursive: true })
 }
 
 /** Slice 50. Creates the service and starts it; calling it twice is a no-op. */

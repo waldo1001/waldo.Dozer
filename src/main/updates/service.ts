@@ -225,7 +225,13 @@ export class UpdateService {
   /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decision 87). */
   private removeDownload(dir: string): void {
     const name = basename(dir)
-    if (DOWNLOAD_DIR.test(name) && dir === join(this.updatesDir, name)) rmSync(dir, { recursive: true, force: true })
+    if (!DOWNLOAD_DIR.test(name) || dir !== join(this.updatesDir, name)) return
+    // A failed cleanup must not replace the real outcome (it hid the stage error behind an EPERM on Windows).
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch (error) {
+      log('warn', 'updates', 'could not remove the download folder', { error: message(error) })
+    }
   }
 
   /** B14. Throws `No update is ready.` unless `ready`. */
