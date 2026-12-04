@@ -6,7 +6,7 @@
 export type RemoteClass = 'forwarded' | 'local' | 'off' | 'variant'
 export type RemoteEventClass = 'forwarded' | 'local' | 'off'
 
-const LOCAL: readonly string[] = ['remote:*', 'settings:*', 'updates:*', 'help:*', 'sessions:confirmQuit', 'sessions:cancelQuit', 'sessions:setViewed', 'sessions:setVisible', 'sessions:pickFilesByValue']
+const LOCAL: readonly string[] = ['remote:*', 'settings:*', 'updates:*', 'help:*', 'sessions:confirmQuit', 'sessions:cancelQuit', 'sessions:setViewed', 'sessions:setVisible', 'sessions:pickFilesByValue', 'sessions:assistantStatus', 'sessions:setAssistantAccount', 'sessions:openAssistant']
 
 const OFF: readonly string[] = [
   'files:open', 'files:reveal', 'files:openInVsCode', 'files:revealSpace', 'files:openSpaceInVsCode', 'git:openFile',

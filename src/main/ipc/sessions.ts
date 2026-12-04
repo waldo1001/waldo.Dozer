@@ -19,6 +19,8 @@ import { getProfileStore } from '../profiles/instance'
 import { listFolders } from '../remote/listFolders'
 import { openSessions } from '../remote/openList'
 import { pickByValue } from '../remote/pickByValue'
+import { assistantService } from '../assistant/instance'
+import type { OpenAssistantRequest } from '../../shared/contracts'
 import { registerGroup } from './registry'
 
 function assertDirectory(path: string): void {
@@ -29,6 +31,22 @@ function assertDirectory(path: string): void {
     // reported below
   }
   if (!isDirectory) throw new Error(`The project folder does not exist: ${path}`)
+}
+
+/** Slice 152c (C6): `accountId` and `firstMessage` are strings when present, `firstMessage` 1 to 20,000 characters; anything else is `Invalid request.` */
+export function parseOpenAssistantRequest(value: unknown): OpenAssistantRequest {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid request.')
+  const v = value as Record<string, unknown>
+  const request: OpenAssistantRequest = {}
+  if (v['accountId'] !== undefined) {
+    if (typeof v['accountId'] !== 'string' || v['accountId'].length === 0 || v['accountId'].length > 200) throw new Error('Invalid request.')
+    request.accountId = v['accountId']
+  }
+  if (v['firstMessage'] !== undefined) {
+    if (typeof v['firstMessage'] !== 'string' || v['firstMessage'].length < 1 || v['firstMessage'].length > 20_000) throw new Error('Invalid request.')
+    request.firstMessage = v['firstMessage']
+  }
+  return request
 }
 
 export function registerSessions(): void {
@@ -108,6 +126,10 @@ export function registerSessions(): void {
     },
     // Slice 45c: a chat has no folder to remember and no profile, so `recordStart` is not called.
     continueChatOnAccount: async (id, accountId) => sessionManager().continueChatOnAccount(parseId(id), parseId(accountId, 'account id')),
+    // Slice 152c (C6): the Claunes Assistant: its account and its one open chat.
+    assistantStatus: async () => assistantService().status(),
+    setAssistantAccount: async (accountId) => assistantService().setAccount(parseId(accountId, 'account id')),
+    openAssistant: async (request) => assistantService().open(parseOpenAssistantRequest(request)),
     // Slice 75 (decisions 790-798): a Codex picture; the manager checks the file (`pictureFile`), this layer only holds the Electron calls.
     picture: async (id, itemId) => sessionManager().picture(parseId(id), parseId(itemId, 'item id')),
     revealPicture: async (id, itemId) => shell.showItemInFolder((await sessionManager().pictureFile(parseId(id), parseId(itemId, 'item id'))).path),

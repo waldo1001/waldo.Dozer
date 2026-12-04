@@ -256,6 +256,10 @@ export interface SessionSummary {
   runningTasks?: number
   /** Slice 128b (add-only): the agent that runs the session, set on every summary the session manager lists or emits for a Codex or Copilot account; absent means Claude. Not stored. A window that shows a session of another Mac has no account for it and reads this. */
   provider?: 'claude' | 'codex' | 'copilot'
+  /** Slice 152c (add-only): present and true only for a Claunes Assistant chat (a chat that answers about Claunes). Stored. */
+  assistant?: boolean
+  /** Slice 152c (add-only): present only for a session a Claunes Assistant chat started (set by slice 152d). Stored. */
+  startedByAssistantId?: SessionId
 }
 
 // ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------
@@ -680,6 +684,24 @@ export interface AppSettings {
 }
 
 /** Slice 152b (B7): the version this app runs, the one it ran before, and whether the "what is new" banner shows. */
+/** Slice 152c (add-only): the account the Assistant runs on (null: none set, or it is gone) and the open Assistant chat (null: none). */
+export interface AssistantStatus {
+  accountId: AccountId | null
+  openId: SessionId | null
+}
+
+/** Slice 152c (add-only): `accountId` is stored first; `firstMessage` (1 to 20,000 characters) is sent to the chat. */
+export interface OpenAssistantRequest {
+  accountId?: AccountId
+  firstMessage?: string
+}
+
+/** Slice 152c (add-only): `sent` is true when `firstMessage` went to the chat. */
+export interface OpenAssistantResult {
+  summary: SessionSummary
+  sent: boolean
+}
+
 export interface HelpStatus {
   current: string
   previous: string | null
@@ -877,6 +899,12 @@ export interface ClaunesApi {
     continueOnAccount(id: SessionId, profileId: ProfileId): Promise<SessionSummary>
     /** Slice 45c (B22): like `continueOnAccount` for a chat, which has no profile: copies the transcript to the account and returns the new chat. */
     continueChatOnAccount(id: SessionId, accountId: AccountId): Promise<SessionSummary>
+    /** Slice 152c: the Assistant's account and its open chat. */
+    assistantStatus(): Promise<AssistantStatus>
+    /** Slice 152c: stores the account of the Assistant (a Claude account only). */
+    setAssistantAccount(accountId: AccountId): Promise<AssistantStatus>
+    /** Slice 152c: selects the open Assistant chat, or starts one; sends `firstMessage` to an idle one. */
+    openAssistant(request: OpenAssistantRequest): Promise<OpenAssistantResult>
   }
   archive: {
     search(query: ArchiveSearchQuery): Promise<ArchiveHit[]>

@@ -87,6 +87,8 @@ import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { registeredBrowserTools, type BrowserPort } from '../browser/server'
 import type { HelpPort } from '../help/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
+import { ASSISTANT_TITLE } from '../../shared/assistant'
+import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
@@ -558,11 +560,14 @@ export class SessionManager {
    * Slice 45, B3 (decisions 317-344): a plain chat on an account: no profile, no setup, the chat folder as its folder. Login state is not
    * checked here, as for a session; a failing turn reports it (B8).
    */
-  async startChat(request: NewChatRequest): Promise<SessionSummary> {
+  async startChat(request: NewChatRequest, opts?: { assistant: true }): Promise<SessionSummary> {
     const folder = this.requireChatFolder() // fail closed: no chat is saved without its folder
     const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
     if (stored && !isChatPath(stored.projectPath, folder)) throw new Error('That session is not a chat.')
     const account = this.accountForChat(stored?.accountId ?? request.accountId)
+    // Slice 152c (C2): the Claunes Assistant is a chat with a marker; a resume of a stored Assistant row keeps it. It runs on a Claude account.
+    const assistant = opts?.assistant === true || stored?.assistant === true
+    if (assistant && (isCodexAccount(account) || isCopilotAccount(account))) throw new Error('The Assistant runs on a Claude account.')
     // Slice 77b (B4.2): a Codex chat resumes with the thread of its row, as a session does; the gap of slice 68 (a resume started a new thread) is closed.
     const resumeThread = isCodexAccount(account) && request.resumeSessionId !== undefined ? stored?.codexThreadId : undefined
     if (isCodexAccount(account) && request.resumeSessionId !== undefined && !resumeThread) throw new Error(CODEX_NO_THREAD)
@@ -576,8 +581,8 @@ export class SessionManager {
       profileId: '', // the in-memory form of "no profile" (stored as NULL)
       accountId: account.id,
       projectPath: folder,
-      title: empty ? CHAT_TITLE : firstMessageTitle(request.firstMessage ?? '') || CHAT_TITLE,
-      titleSource: 'first_message',
+      title: assistant ? ASSISTANT_TITLE : empty ? CHAT_TITLE : firstMessageTitle(request.firstMessage ?? '') || CHAT_TITLE,
+      titleSource: assistant ? 'manual' : 'first_message', // 152c: the Assistant's name is fixed, no title is generated
       origin: 'claunes',
       status: 'idle',
       waitingKind: null,
@@ -591,7 +596,8 @@ export class SessionManager {
       ...(empty ? { started: false } : {}),
       ...(isCodexAccount(account) || isCopilotAccount(account) ? { effort: request.effort ?? null } : {}), // slice 68 (P13), slice 74a: a Codex or Copilot chat has an effort and no mode
       ...(resumeThread ? { codexThreadId: resumeThread } : {}),
-      ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {})
+      ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {}),
+      ...(assistant ? { assistant: true } : {})
     })
     return this.openLive(live, request, true)
   }
@@ -837,6 +843,7 @@ export class SessionManager {
 
   async rename(id: SessionId, title: string): Promise<void> {
     const live = this.require(id)
+    if (live.summary.assistant === true) throw new Error('The Assistant keeps its name.') // slice 152c (C7, P35)
     live.summary.title = title
     live.summary.titleSource = 'manual'
     this.publish(live)
@@ -1377,6 +1384,8 @@ export class SessionManager {
 
   /** Slice 45c, B22: like `continueOnAccount` for a chat, which has no profile: the target is an account. */
   async continueChatOnAccount(id: SessionId, accountId: AccountId): Promise<SessionSummary> {
+    // Slice 152c (C7, P24): an Assistant chat stays on its account; it is changed in Settings.
+    if ((this.sessions.get(id)?.summary ?? this.deps.repository.get(id))?.assistant === true) throw new Error('The Assistant does not move to another account. Change its account in Settings.')
     return this.continueFrom(id, { kind: 'account', id: accountId })
   }
 
@@ -2182,6 +2191,7 @@ export class SessionManager {
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
     const chat = this.isChat(summary)
+    const assistant = chat && summary.assistant === true // slice 152c (C3): the Claunes Assistant, a chat with a marker
     // A session without a profile is a chat or nothing: never the profile-gone path, which would start every built-in tool.
     if (!chat && summary.profileId === '') throw new Error('Chats are unavailable: the chat folder could not be made.')
     // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b). A chat has none.
@@ -2207,7 +2217,7 @@ export class SessionManager {
       log('warn', 'sessions', 'login shell PATH unavailable', { error: String(error) })
     }
     let accountServers: Record<string, unknown> = {}
-    if ((profile || chat) && this.deps.readAccountMcpServers) {
+    if ((profile || chat) && !assistant && this.deps.readAccountMcpServers) { // 152c: the Assistant gets no connectors of the account
       try {
         accountServers = this.deps.readAccountMcpServers(account.id)
       } catch (error) {
@@ -2235,22 +2245,22 @@ export class SessionManager {
     live.chromeCheck = chrome === 'on'
     // Slice 112 (B5.1, B5.2): a Claude session of a profile that has the switch on, and every chat, gets the built-in browser; then the slice 64 note is not sent.
     const browser = this.deps.browser
-    const browserOn = browser !== undefined && (chat || profile?.browserEnabled !== false)
-    const note = browserOn ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
+    const browserOn = browser !== undefined && !assistant && (chat || profile?.browserEnabled !== false) // 152c: the Assistant has no built-in browser
+    const note = browserOn || assistant ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })
       this.notice(live, 'info', CHROME_SKIPPED_TEXT)
     }
     // Slice 152b (B9): the guide tools for every Claude project session, nested ones included; not plain chats, not scheduled runs. No server when the guide has nothing.
     const help = this.deps.help
-    const helpOn = help !== undefined && !chat && !scheduled
-    const helpServer = helpOn ? help.serverFor({ assistant: false }) : undefined
+    const helpOn = help !== undefined && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
+    const helpServer = helpOn ? help.serverFor({ assistant }) : undefined
     const sdkServers: NonNullable<Options['mcpServers']> = {
       ...(helpServer ? { [HELP_SERVER]: helpServer } : {}),
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2263,7 +2273,7 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
+      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(false) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
       // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
