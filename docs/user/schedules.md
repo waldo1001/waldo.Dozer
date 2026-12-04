@@ -1,0 +1,54 @@
+# Schedules
+
+A schedule runs a prompt on a timing, as a new session each time, while Claunes is running.
+
+## What it is
+
+Tell a Claude project session "run this every day at 8" and it proposes a schedule. You allow it on a card (name, timing, mode, model, next run). From then on, every slot of the timing starts a **new** session on that profile and folder with the fixed prompt. The first message of a run links the previous run, so the new run can read what the last one found.
+
+A run ends in one of two ways. The run calls `report_run`: with no news it closes by itself (no banner, not in **Needs me**). With news it finishes like any turn, with its one-line summary as the banner text and as `Scheduled · <summary>` in **Needs me**.
+
+The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
+
+## How to use it
+
+1. In a Claude project session, ask for the schedule in plain words, and say what counts as news. The card shows the schedule; press the allow button.
+2. Click the schedule in **Scheduled** to open its screen. It has:
+   - **Name**, **Prompt**, **Timing** (a cron line, with a plain-English line and the next run), **Mode** and **Model**,
+   - **Save**, **Pause** (or **Resume**), **Run now** and **Delete**. **Delete** asks first, and the runs stay in the **Archive**.
+   - **Last runs**: the newest 20, each as `News`, `No change`, `Open`, `Closed`, `Skipped` or `Failed: <reason>`, with `(catch-up)` or `(run now)` where it applies.
+3. Open a closed run from the list: a **Reopen** button puts it back to idle.
+4. Right-click a run and choose **Copy link to session** to give it to another session.
+
+Timing is a 5-field cron line in your local time. For example `0 8 * * *` is every day at 8:00, and `*/30 * * * *` is every 30 minutes.
+
+## Limits
+
+- A schedule runs at most every 30 minutes, and you can have at most 20.
+- The **Mode** of a schedule is one of `default`, `acceptEdits`, `auto` or `dontAsk`, as the list on its screen shows: never plan mode. The name is 1 to 60 characters and the prompt 1 to 20,000.
+- Schedules run only while Claunes runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
+- A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
+- A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.
+- A scheduled run does not get the tools to message other sessions.
+
+## Tips
+
+### A watch that only speaks when there is news
+
+Ask a session in the project to create this schedule:
+
+```
+Create a schedule called "Build watch" that runs every weekday at 8:00. Each run: check whether the main branch's last CI run failed. If it did not fail, report no news and end. If it failed, report news with a one-line summary of the failing job.
+```
+
+Allow the card. A quiet run closes by itself and leaves no banner. A run with news shows `Scheduled · <summary>` in **Needs me**. Press **Run now** on the schedule to try it without waiting.
+
+### A schedule that builds on its previous run
+
+Each run's first message links the previous run, so the prompt can ask for a comparison:
+
+```
+Create a schedule called "Dependency drift" every Monday at 9:00. Each run: read the previous run linked in your first message, list the dependencies that are newer now than they were then, and report news only if a major version changed.
+```
+
+When you want to change a schedule later, ask the same session, or open the schedule and press **Save** after editing its **Prompt** or **Timing**. **Pause** keeps it but stops the runs until you press **Resume**.

@@ -1,0 +1,53 @@
+# Settings
+
+Settings is the screen at the bottom of the sidebar with your profiles, accounts and the switches of the app.
+
+## What it is
+
+**Settings** is a column of cards. At the top it reads `Claunes Agents <version>, Electron <version>`. The **Settings** row in the sidebar carries an amber count when an account needs a login or its check failed. Settings that are about one account or one profile live on that account's or profile's own screen, which you reach from here and which has a link back to **Settings**.
+
+The cards, from the top:
+
+- **Profiles**: your profiles with icon, name and account, and **+ New profile**. See the page on profiles.
+- **Accounts**: your accounts with their state, and **+ Add account**. See the page on accounts.
+- **Theme**: the look of the window and **Theme animations**. See the page on themes.
+- **Diagnostics**: whether the search database and the Claude Code binary are healthy.
+- **Usage meter**: **Show the usage meter** turns the limits in the right panel and on the account screens on or off. See the page on usage.
+- **Keep Mac awake** (**Keep PC awake** on Windows): **Keep this Mac awake while sessions work**, on by default. It keeps the computer from sleeping while a session or subagent works, and it may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off, and closing the lid can still put it to sleep.
+- **Message suggestions**: **Suggest my next message**, on by default. After Claude answers, a likely next message shows in grey in the box; `Tab` puts it in. It uses a little of your plan, applies to Claude sessions only and is never saved.
+- **Claunes Assistant**: the **Account** the Assistant runs on, with the first choice **Not set**. A change applies to the next Assistant chat. See the page on the Claunes Assistant.
+- **Remote access** and **Remote hosts** (Mac only): see the page on remote hosts.
+- **Updates**: the version, **Check for updates automatically**, **Check now** and the state line. See the page on updates.
+- **Chat fixture**: a button **Open** that shows the chat on a canned conversation, to look at it without a session.
+
+## How to use it
+
+1. Click **Settings** at the bottom of the sidebar.
+2. Change a switch: it saves at once. If it cannot be saved, the card says `Could not save the setting: <message>`.
+3. To go from an account or profile screen back, click the link back to **Settings**.
+4. Drag the right edge of the sidebar to resize it (between 200 and 400 pixels; Claunes remembers it).
+5. Fold **Chats**, **Scheduled** or **Spaces** with the caret in their header. The fold is remembered.
+
+## Limits
+
+- The settings of this screen belong to the app, not to an account: they apply to every session. A profile's own settings (model, mode, shared items) are on the profile.
+- Remote access and Remote hosts do not exist on Windows.
+- While the window shows another Mac, settings, updates and the quit dialog stay those of the Mac you are sitting at.
+- Changing the Assistant's account does not move an open Assistant chat: it takes effect for the next one.
+
+## Tips
+
+### Give the Assistant a home
+
+1. In **Settings**, find the **Claunes Assistant** card and pick your main Claude account under **Account**.
+2. Press `⌘⇧A` and ask:
+
+```
+Which settings can I change in the Settings screen, and what does each one do?
+```
+
+### Quiet the window down
+
+1. Untick **Suggest my next message** if the grey suggestion distracts you.
+2. In **Theme**, untick **Theme animations**, or pick a plain theme such as **Light** or **Dark**.
+3. Untick **Show the usage meter** if you do not want the limits in the right panel. This also stops the usage requests.

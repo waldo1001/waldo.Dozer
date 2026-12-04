@@ -22,13 +22,31 @@ function sh(cwd: string, cmd: string, args: string[]) {
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')}: ${r.stderr}`)
 }
 
-function run(args: string[]) {
-  return spawnSync('zsh', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '' } })
+function run(args: string[], extraEnv: Record<string, string> = {}) {
+  return spawnSync('zsh', [SCRIPT, ...args], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...extraEnv } })
 }
 
-// A committed scratch repo with a minimal package.json, package-lock.json and VERSION.
-function repo(): string {
+const CHANGELOG = [
+  '# What is new in Claunes Agents',
+  '',
+  '## Unreleased',
+  '',
+  '- A visible change.',
+  '',
+  '## 1.2.3 (2026-01-01)',
+  '',
+  '- Older.',
+  '',
+  '## Earlier versions',
+  '',
+  'Before.',
+  ''
+].join('\n')
+
+// A committed scratch repo with a minimal package.json, package-lock.json, VERSION and CHANGELOG.md.
+function repo(changelog: string = CHANGELOG): string {
   const d = scratch()
+  writeFileSync(join(d, 'CHANGELOG.md'), changelog)
   writeFileSync(join(d, 'VERSION'), '1.2.3\n')
   writeFileSync(join(d, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.2.3' }, null, 2) + '\n')
   writeFileSync(
@@ -63,7 +81,7 @@ describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
 
   it('writes VERSION, package.json and package-lock.json together', () => {
     const d = repo()
-    const r = run(['1.3.0', '--root', d])
+    const r = run(['1.3.0', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
     expect(r.status).toBe(0)
     expect(read(d, 'VERSION')).toBe('1.3.0\n')
     expect(JSON.parse(read(d, 'package.json')).version).toBe('1.3.0')
@@ -74,7 +92,24 @@ describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
     expect(r.stdout).toContain('git tag v1.3.0')
   })
 
-  it.each(['VERSION', 'package.json', 'package-lock.json'])('refuses when %s has uncommitted changes', (file) => {
+  it('turns Unreleased into the new version section', () => {
+    const d = repo()
+    const r = run(['9.9.9', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
+    expect(r.status).toBe(0)
+    expect(read(d, 'CHANGELOG.md')).toContain('## Unreleased\n\n## 9.9.9 (2026-01-02)\n\n- A visible change.')
+    expect(r.stdout).toContain('CHANGELOG.md       Unreleased -> 9.9.9')
+  })
+
+  it('refuses an empty Unreleased with exit 1 and leaves VERSION alone', () => {
+    const d = repo(CHANGELOG.replace('- A visible change.\n', ''))
+    const r = run(['9.9.9', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('refusing: CHANGELOG.md has nothing under "## Unreleased". Add what is new for the user first.')
+    expect(read(d, 'VERSION')).toBe('1.2.3\n')
+    expect(JSON.parse(read(d, 'package.json')).version).toBe('1.2.3')
+  })
+
+  it.each(['VERSION', 'package.json', 'package-lock.json', 'CHANGELOG.md'])('refuses when %s has uncommitted changes', (file) => {
     const d = repo()
     writeFileSync(join(d, file), read(d, file) + '\n')
     const before = read(d, 'VERSION')

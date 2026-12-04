@@ -1,0 +1,52 @@
+# Sessions
+
+A session is one conversation with Claude in a project folder, started on a profile.
+
+## What it is
+
+A session shows Claude's replies as they stream in, with the tools Claude uses collapsed into cards (edits show before and after). The session header shows the profile and account, a model menu and a permission mode menu. The sidebar shows a badge per session: green while it works, orange while it waits for you, grey when idle, bold when there is something unread, red on an error, and a pause sign when it was interrupted.
+
+Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type starts the conversation and names the session; no process runs before it.
+
+## How to use it
+
+1. Press `⌘N`, pick the **Profile** and the **Project folder**, and press **Start**. Type your message. Enter sends, Shift+Enter starts a new line.
+2. When Claude wants to run a tool that needs your approval, a card appears with **Allow once**, **Deny**, and often **Allow for this session**. A plan appears as a card with **Approve** or **Keep planning**; add a note if you like.
+3. When Claude asks a question, answer it on the card, or type a message in the box instead: the card reads Skipped and your message goes into the same turn.
+4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.
+5. Use the two menus in the header: the model (**Default** plus the models of the account) and the permission mode: **Ask**, **Accept edits**, **Plan**, **Auto** and **Don't ask**. Both act on the live session.
+6. Attach files with the paperclip, by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, text and code files as text, and anything else as its path.
+7. Stop a working session with `⌘.` (`Ctrl+.`). Press **Done** in the header when you are finished: the session leaves the list but stays in the archive.
+
+Press `⌘K` (`Ctrl+K`) for a quick switcher that finds a session by title, folder or profile.
+
+## Limits
+
+- **Done** is only available when the session is not working.
+- Sending a message to an interrupted or Done session resumes it.
+- Quitting with `⌘Q` while sessions work asks first. **Interrupt and quit** marks them interrupted; they resume when you send a message.
+- A session that comes back after a restart shows its earlier conversation from its transcript: the latest 2,000 lines, without old permission cards.
+- A session keeps your prompt pinned at the top while you read its reply; click the pinned copy to jump back to the full message.
+- Your message box keeps what you typed and attached while the app runs, also when you switch to another session. It is gone after you quit.
+- A long-running task started by Claude (a subagent or a background shell) keeps the badge green even when the turn ended.
+
+## Tips
+
+### Plan first, then let it run
+
+1. Pick **Plan** in the mode menu before your first message.
+2. Paste this:
+
+```
+Plan how to add input validation to the signup form. Do not change anything yet.
+```
+
+3. Read the plan card, add a note if something is missing, and press **Approve**. Then switch the mode to **Accept edits** so edits no longer ask each time.
+
+### Reuse a code block
+
+Every code block in a reply has a **Copy** button. A block labelled `bash`, `sh`, `zsh` or `shell` also has **Run**, which runs it in the **Terminal** tab of the right panel and puts the output into your message box when the command ends. Nothing is sent until you press Enter.
+
+### Pick up a finished session later
+
+Right-click a session and choose **Copy link to session**. Paste the link in another session so that one can read it (see the page on linking sessions), or find the session again from **Archive**.

@@ -7,7 +7,7 @@ Read `DECISIONS.md` first: a decision not covered there goes to waldo, never gue
 
 Layout: `src/main` holds all logic and process work (`db`, `profiles`, `auth`, `mcp`, `sessions`, `archive`,
 `overview`, `platform`, `ipc`), `src/preload` the generic bridge (frozen), `src/renderer` the React UI, `src/shared`
-the types across processes (add-only), `tests` Vitest with the fake SDK in `tests/fakes`, `scripts` probes, smoke and release.
+the types across processes (add-only), `tests` Vitest with the fake SDK in `tests/fakes`, `scripts` probes, smoke and release. `docs/user` is the user guide and `CHANGELOG.md` what is new for the user: both ship in the app, so write them for users, never for developers.
 
 Build and test: `npm test` (runs under Electron's Node so native modules match), `npm run typecheck`, `npm run build`,
 `npm run dev`, `npm run app`, `scripts/smoke.sh`, `scripts/bump-version.sh X.Y.Z`, `node scripts/slice-queue.mjs validate|next|reserve` (the slice queue: frontmatter, dependencies, what can start, the next free slice number). CI packages and smoke-launches the app; a tag

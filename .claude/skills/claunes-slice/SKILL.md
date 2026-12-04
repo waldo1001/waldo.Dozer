@@ -83,8 +83,10 @@ A slice reaches `main` only after `claunes-reviewer` (Opus) returned `LAND` on t
 landing below only when relaunched or messaged with "land"; that message carries the reviewer's verdict and findings. `FIX` findings come
 back to you as a relaunch; fix, commit, push the branch, stop again.
 
-1. Set your row in `docs/slices/STATUS.md` to `done (see git log: Slice NN)`, update `README.md` (what the app does now and what to try), and
-   append any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation and the
+1. Set your row in `docs/slices/STATUS.md` to `done (see git log: Slice NN)`, update `README.md` (what the app does now and what to try), carry out the spec's `## User guide and
+   changelog` section: edit the named `docs/user` page and add the named line under `## Unreleased` in `CHANGELOG.md` (on a rebase
+   conflict there keep both sides' lines). A spec written before slice 152 has no such section: add one line when the slice changes
+   something the user sees, and edit the page that covers it. Append any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation and the
    smoke result. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files are
    normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`, `README.md`, `package.json`).
    A conflict on your own STATUS row resolves to your `done` line alone, never two rows.

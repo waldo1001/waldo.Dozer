@@ -729,11 +729,17 @@ A Windows PC can attach to a Mac host: add hosts, attach the window, see the Rem
 5. `ssh <target>` once, answer `yes` to the host key, and check that it logs in without a password.
 6. Add the host in Settings, `Remote hosts`.
 
+## Claunes Assistant (slice 152)
+
+Part 152a (no app code): the user guide `docs/user/` (24 pages in a fixed shape, written for users, checked by `tests/userGuide.test.ts`) and the user-facing `CHANGELOG.md` (`## Unreleased` first, one section per version, checked by `tests/changelog.test.ts`). `scripts/changelog-release.mjs <root> <X.Y.Z> <YYYY-MM-DD>` turns `## Unreleased` into the section of a release and refuses when it is empty; `scripts/bump-version.sh` runs it first (`CLAUNES_CHANGELOG_DATE=YYYY-MM-DD` fixes the date) and includes `CHANGELOG.md` in its dirty check. Every spec has a section `## User guide and changelog`, which the coder carries out and the reviewer checks. Try it in a scratch git repo with the three version files and a `CHANGELOG.md` holding one Unreleased line: `CLAUNES_CHANGELOG_DATE=2026-01-02 scripts/bump-version.sh 9.9.9 --root <scratch>` leaves `## 9.9.9 (2026-01-02)` in it. The parts 152b to 152e bring the guide into the app and the Assistant.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
 - `DECISIONS.md`: every decision and the spike results.
 - `docs/SDK-FACTS.md`: verified Agent SDK, CLI and config-file facts.
 - `docs/slices/`: the development slices, their waves and status; `.claude/skills/claunes-slice` is how one gets done.
+- `docs/user/`: the user guide, one page per feature; it ships in the app and the Claunes Assistant answers from it.
+- `CHANGELOG.md`: what is new for the user, per version.
 
 On Windows (slice 119) every Cmd shortcut is the same shortcut with Ctrl and labels read `Ctrl+Shift+N`; the taskbar button shows a red badge with the number of sessions waiting for you (1-9, 9+).

@@ -1,0 +1,62 @@
+# What is new in Claunes Agents
+
+## Unreleased
+
+- After Claude answers, the message box can show a likely next message in grey: Tab puts it in the box. The switch is Settings, Message suggestions.
+
+## 0.22.2 (2026-12-04)
+
+- Claunes removes leftover half-downloaded update folders when it starts.
+
+## 0.22.1 (2026-12-04)
+
+- Windows: improved how an update is copied into place.
+
+## 0.22.0 (2026-12-03)
+
+- The built-in browser warns you when a Microsoft sign-in waits for a passkey, which Claunes cannot use, and tells Claude to ask for another sign-in method.
+- The built-in browser reads only the page in use and skips earlier pages that apps such as Business Central keep behind it.
+- After a click, a key press or typing, Claude is told which field has the focus and which field became invalid. A password is never read.
+- A page that asks to stay when it is left is respected: Claude is told, and your own toolbar asks Leave this page or Stay.
+
+## 0.21.0 (2026-12-03)
+
+- The built-in browser reads pages inside frames of the same site and can wait for text to appear.
+- Claude can read a whole table of a web app, also the columns scrolled out of view.
+- Claude can click, type and scroll on the numbered elements of a page, and the results say what the action caused.
+- The Favorites group of Spaces can be folded.
+
+## 0.20.1 (2026-12-02)
+
+- Fixes and internal changes.
+
+## 0.20.0 (2026-12-02)
+
+- You can start a session on another Mac from a space: the "…" menu has "New session on <Mac>…".
+- The open chats of another Mac show inside the matching space on this Mac, labelled with the Mac's name.
+- In the Remote section, the open chats of a Mac are grouped by folder.
+- Windows updates now work from any folder that holds only the app.
+- A release now includes a signed build for Intel Macs.
+
+## 0.19.6 (2026-12-01)
+
+- The Remote section of the sidebar can be folded away.
+
+## 0.19.5 (2026-12-01)
+
+- A session of another Mac opens inline from the Remote section, from Needs me, from the quick switcher or from a notification, without switching the whole window.
+- Folder names of Windows paths show correctly.
+
+## 0.19.4 (2026-12-01)
+
+- The sidebar has a Remote section with the open sessions of each Mac you added, even while the window shows this Mac.
+- A session that needs you on another Mac notifies you, and a click opens it.
+
+## 0.19.3 (2026-11-30)
+
+- A Mac with a very large number of sessions now loads completely when you attach to it.
+- While the sessions of another Mac load, the window says so, and a failed load offers Try again.
+
+## Earlier versions
+
+Claunes Agents started on 5 November 2026 as one window for several Claude accounts. Before 0.19.3 it gained accounts and profiles with their own logins, chat-first sessions with permission, plan and question cards, the Needs me queue, spaces with tabs and split panes, a permanent searchable archive with Resume and Export, plain chats, links between sessions, nested sessions and messages between sessions, scheduled prompts, the right panel with files, a terminal, context and usage rings, the built-in browser, connectors and plugins, fourteen themes and custom themes, Codex and GitHub Copilot accounts, the Agents screen, automatic updates, a Windows app, and attaching to sessions on another Mac.
