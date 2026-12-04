@@ -26,7 +26,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   (no tag yet: the whole log).
 - Pick semver from those commits (fix -> patch, feature -> minor) unless the user named one. Nothing since the last tag: stop.
 - `## Unreleased` in `CHANGELOG.md` must hold what this release changes for the user; read it against `git log <last tag>..HEAD` and
-  add what is missing. `scripts/bump-version.sh` turns it into the version's section and refuses when it is empty.
+  add what is missing, then commit `CHANGELOG.md` on its own (`bump-version.sh` refuses a dirty `CHANGELOG.md`). `scripts/bump-version.sh` turns it into the version's section and refuses when it is empty.
 - `scripts/bump-version.sh X.Y.Z` (writes `VERSION`, `package.json`, `package-lock.json` together and moves `## Unreleased` of
   `CHANGELOG.md` to the new version's section; `tests/version.test.ts` pins the three), then `git commit -am "Release X.Y.Z"` and push `main`.
 - Wait for that commit's CI: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`, then

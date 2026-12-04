@@ -16,11 +16,11 @@ Every project session also has three read-only help tools on the same guide, so 
 
 ## How to use it
 
-1. Click the Assistant icon (the speech bubble with a question mark) in the **Chats** header, or press `⌘⇧A` (`Ctrl+Shift+A` on Windows).
+1. Click the Assistant icon (the speech bubble with a question mark) in the **Chats** header.
 2. The first time, a dialog asks you to **Pick the Claude account the Assistant runs on**. Choose an **Account** and press **Start**. It uses that account's subscription. You can change the account later in **Settings**, in the **Claunes Assistant** card; a change applies to the next Assistant chat.
 3. The chat opens as **Claunes Assistant** in the **Chats** section, with the header `<account> · Assistant`. Type your question in the box that says **Ask about Claunes**.
 4. To let it act, ask in plain words. Before it changes anything, a card shows what it is about to do: the profile, the account and the folder for a session, or the timing and the next run for a schedule. Press **Allow** or **Deny**.
-5. Press the icon or `⌘⇧A` again later: you return to the same open Assistant chat. When you are done, press **Done**; **Resume** it from the **Archive** if you need it again.
+5. Click the icon again later: you return to the same open Assistant chat. When you are done, press **Done**; **Resume** it from the **Archive** if you need it again.
 
 After an update, a quiet banner at the top of the window reads "Claunes was updated to <version>." with **See what is new** and **Dismiss**. **See what is new** opens the Assistant and asks what changed since your last version.
 
@@ -33,7 +33,7 @@ After an update, a quiet banner at the top of the window reads "Claunes was upda
 - It cannot delete a schedule, and cannot change a schedule's mode or model. It cannot change a setting of the app.
 - Reading a session of yours, starting a session, creating a schedule and sending a message each ask first, every time. There is no **Always allow** for these.
 - It keeps its name. It cannot be renamed and does not continue on another account.
-- While the window shows another Mac, the icon, the shortcut and the banner are hidden, and the Assistant chats of that Mac are read-only here.
+- While the window shows another Mac, the icon and the banner are hidden, and the Assistant chats of that Mac are read-only here.
 - There is no banner on a first install or after a downgrade.
 
 ## Tips

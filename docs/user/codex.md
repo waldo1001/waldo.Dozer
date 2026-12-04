@@ -12,7 +12,7 @@ A Codex session gets your MCP servers (the ticked ones of the profile and the on
 
 1. Open **Settings**, press **+ Add account**, type a label and choose the type **Codex (ChatGPT)**. Press **Add and log in**.
 2. The Codex login sheet shows a warning and the sign-in address with **Copy**. Finish in your browser, then press **That's right** (or **Wrong account, log out**).
-3. Make a profile on the account (**+ New profile**) and start sessions as usual: `⌘N` (`Ctrl+N` on Windows), pick the profile and folder. For a chat, `⌘⇧N` and pick the account.
+3. Make a profile on the account (**+ New profile**) and start sessions as usual: `⌘N` (`Ctrl+N` on Windows), pick the profile and folder. For a chat, `⌘⇧N` (`Ctrl+Shift+N`) and pick the account.
 4. The mode menu has **Edit in folder** (edits project files, asks for anything else; commands have no network), **Ask before every change** (read only) and **Plan**.
 5. Every MCP tool call shows a card: **Allow once**, **Deny**, **Stop**. A command or file-change card can offer a choice for the session as well.
 6. Pictures Codex makes show inline. Click one to enlarge it. You can **Save as…**, **Reveal in Finder** and **Use in next message**.
@@ -24,7 +24,6 @@ A Codex session gets your MCP servers (the ticked ones of the profile and the on
 - The **Reconnect** button does not exist for Codex connectors, and a connector that needs a login says that Claunes cannot log in to it yet.
 - A Codex session can read and wait for another session through its link, and start a nested Codex session. Its start card reads `Codex wants to start a nested session "<title>"` with only **Allow once** and **Deny**.
 - Shell commands run without network in the default modes, as the hints of the mode menu say.
-- Features that run on Claude only, such as the Claunes Assistant, cannot use a Codex account.
 
 ## Tips
 

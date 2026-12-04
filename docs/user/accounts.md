@@ -22,7 +22,6 @@ The account screen also has cards for usage, plugins and MCP servers, nested ses
 
 - One login runs at a time per account. Closing the login sheet, or pressing **Cancel**, stops it and the account keeps the state it had.
 - Claunes checks every account when it starts and every 15 minutes. A login that died shows **needs login** on the account, as an amber count on the **Settings** row, and as an entry in **Needs me** with a **Log in** button. Other sessions keep running.
-- Accounts of the type Codex and GitHub Copilot cannot be used for the features that run on Claude only, such as the Claunes Assistant.
 
 ## Tips
 

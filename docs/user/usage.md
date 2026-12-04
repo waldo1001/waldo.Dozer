@@ -30,7 +30,7 @@ A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilo
 ### Spread work over two accounts
 
 1. Look at the rings of both accounts: open each account screen from **Settings**.
-2. Start the next big task on the account with the lowest percentage: press `⌘N` and pick its profile.
+2. Start the next big task on the account with the lowest percentage: press `⌘N` (`Ctrl+N` on Windows) and pick its profile.
 3. When a rate limit still hits, use **Continue on another account…** on the session that stopped.
 
 ### Know when the week is nearly gone

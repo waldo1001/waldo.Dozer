@@ -10,7 +10,7 @@ Every project session has a few extra tools next to Claude's own. Three ideas ma
 - **A nested session.** A session can start a child session for a task. The child opens under its parent in the sidebar, indented with a `↳`. When the child ends, the parent gets a notice.
 - **A message.** A session can list the open sessions and send one a message. It arrives like a message you typed, under the header `From session "<title>" claunes://session/<id>`.
 
-A plain chat and a scheduled run do not get these tools. The Claunes Assistant has its own, and asks you before it uses them.
+A plain chat and a scheduled run do not get these tools.
 
 ## How to use it
 

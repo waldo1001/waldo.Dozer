@@ -47,4 +47,4 @@ Look at this folder and tell me in five lines what it is for and how it is organ
 
 Add a second account with **+ Add account**, make a profile on it, and start a session on each profile in the same folder. Both sessions show under the same space in **Spaces**, and **Needs me** lists whichever one waits first.
 
-Open **Agents** at the bottom of the sidebar (`⌘⇧B`) to see every open session as one picture.
+Open **Agents** at the bottom of the sidebar (`⌘⇧B`, `Ctrl+Shift+B` on Windows) to see every open session as one picture.

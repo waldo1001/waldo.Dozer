@@ -49,4 +49,4 @@ Fix the failing test. Show me the diff before you change anything else.
 
 ### Watch the context fill up
 
-Open **Overview** while a long session works. When **Context** nears full, ask Claude to wrap up or start a new session with `⌘N`. A thin divider `Context compacted` appears in the chat when the window was compacted.
+Open **Overview** while a long session works. When **Context** nears full, ask Claude to wrap up or start a new session with `⌘N` (`Ctrl+N` on Windows). A thin divider `Context compacted` appears in the chat when the window was compacted.
