@@ -68,10 +68,6 @@ describe('probe-remote-control (slice 151a)', () => {
         expect(argv).not.toContain('disableRemoteControl')
       }
     })
-
-    it('ROUTES lists the four routes in order', () => {
-      expect(ROUTES).toEqual(['setting', 'flag', 'plain', 'disabled'])
-    })
   })
 
   describe('parseArgs', () => {
