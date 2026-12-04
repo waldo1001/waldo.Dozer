@@ -463,6 +463,14 @@ link, `[text](url)`. Outlook Safe Links are unwrapped to the real address, `mail
 its address is left alone, a text is matched as a whole word only (`here` never links the end of `There`), and inside a fenced code block the paste stays plain. Cmd+Z removes the paste in one step. Cmd+Shift+V pastes the plain text
 without the addresses. Try it: copy a mail with a link, Cmd+V in a chat, then Cmd+Shift+V.
 
+## Message suggestions (slice 150)
+
+After Claude answers, the empty message box shows a likely next message in grey with a small `Tab` keycap, as Claude Code does in VS Code. Tab puts it in the box
+as normal text (nothing is sent; Enter on an empty box still sends nothing), Esc drops it until the next one, and typing hides it (emptying the box brings it back).
+Settings, `Message suggestions`, has the switch `Suggest my next message` (default on; unticking hides it in every open chat at once). Claude sessions only (project,
+nested, plain chat), not scheduled runs; a suggestion lives in memory only, never on disk or in the archive. A profile's own `promptSuggestionEnabled: false` in its
+settings also turns it off. Try it: `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, send "suggest next: Run the tests", look at the message box.
+
 ## Run output to the composer (slice 94, decisions 1089-1099, 1113)
 
 After a click on Run on a shell block, the command's output is captured in main (the shell prints an exit-code OSC before its prompt marker). When the command

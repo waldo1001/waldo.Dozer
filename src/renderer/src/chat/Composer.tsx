@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CommandRow, SessionStatus, WaitingKind } from '../../../shared/contracts'
 import { matchCommands, slashQuery } from '../../../shared/slashCommands'
 import { pickText, SKILL_SIGIL } from './codex/codexSkillsMenu'
 import { menuGroups } from './copilot/copilotSkillsMenu'
 import { caretInCodeBlock, codeBlockHint, enterAction } from './backticks'
 import { isWindowsRenderer, primaryKey, shortcutLabel } from '../lib/platformKeys'
+import { ComposerGhost } from './ComposerGhost'
 import { ComposerMirror } from './ComposerMirror'
 import { draftStore, submitDraft, type SendFn } from './drafts'
 import { formatBytes } from './format'
@@ -15,6 +16,7 @@ import { SlashMenu } from './SlashMenu'
 import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from './slashMenuLogic'
 import { useOffline } from './offline'
 import { StopButton } from './StopButton'
+import { fieldHeight, shownSuggestion, suggestionDescription, suggestionDismissals, type Suggestion } from './suggestion'
 import { useCommands } from './useCommands'
 import { useDraft } from './useDraft'
 import type { AttachmentsApi } from './useAttachments'
@@ -37,6 +39,8 @@ interface Props {
   slashMenu?: boolean
   /** Slice 73b (B6.2): a Codex session: the menu groups skills by `group` and a pick inserts `$<name> ` (default false). */
   codex?: boolean
+  /** Slice 150: the suggestion to show in the empty field; null or absent shows none. */
+  suggestion?: Suggestion | null
 }
 
 /** Slice 59 (B6): the placeholder of the message field. A waiting question says that writing skips it. */
@@ -51,10 +55,16 @@ export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false }: Props): React.JSX.Element {
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false, suggestion }: Props): React.JSX.Element {
   const draft = useDraft(draftKey)
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
+  const ghostRef = useRef<HTMLDivElement>(null)
+  // Slice 150 (rule 16): the grey suggestion shows in an empty, idle field until Esc drops it. The third argument is for the server render of the view tests.
+  const subscribeDropped = useCallback((listener: () => void) => suggestionDismissals.subscribe(draftKey, listener), [draftKey])
+  const snapshotDropped = useCallback(() => suggestionDismissals.dropped(draftKey), [draftKey])
+  const droppedId = useSyncExternalStore(subscribeDropped, snapshotDropped, snapshotDropped)
+  const ghost = shownSuggestion({ suggestion: suggestion ?? null, text, waitingKind, status, droppedId })
   const blocked = waitingKind === 'permission'
   // Slice 128b (rule 8): an inline session that is not connected cannot send or stop; the draft stays and is still editable.
   const offline = useOffline()
@@ -98,8 +108,8 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     const el = area.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`
-  }, [text])
+    el.style.height = `${fieldHeight(el.scrollHeight, ghostRef.current?.offsetHeight ?? 0)}px`
+  }, [text, ghost?.id])
 
   // B13: after a pick the caret goes behind the inserted `/name `, with the focus in the field.
   useLayoutEffect(() => {
@@ -191,13 +201,15 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
       {hint !== null && <div className="composer-arg-hint">{hint}</div>}
       <div className="composer-field">
         <ComposerMirror text={text} areaRef={area} />
+        {ghost !== null && <ComposerGhost text={ghost.text} ref={ghostRef} />}
         <textarea
           ref={area}
           rows={1}
           value={text}
           disabled={blocked}
-          placeholder={composerPlaceholder(waitingKind, placeholder)}
+          placeholder={ghost !== null ? '' : composerPlaceholder(waitingKind, placeholder)}
           aria-label="Message"
+          {...(ghost !== null ? { 'aria-description': suggestionDescription(ghost.text) } : {})}
           onChange={(event) => {
             draftStore.setText(draftKey, event.target.value)
             setArmed(true)
@@ -244,6 +256,21 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
                   pickRow(menuRows[Math.min(highlight, menuRows.length - 1)]!)
                   return
                 }
+              }
+            }
+            // Slice 150 (decision 1655): Tab puts the grey suggestion in the box (nothing is sent); Esc drops it until the next one. Without a suggestion Tab moves the focus as before.
+            if (ghost !== null && !event.nativeEvent.isComposing) {
+              if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                event.preventDefault()
+                caretAtEnd.current = true
+                draftStore.setText(draftKey, ghost.text)
+                return
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                suggestionDismissals.drop(draftKey, ghost.id)
+                return
               }
             }
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return

@@ -31,7 +31,7 @@ function textOf(item: ChatItem | undefined): string {
 
 describe('reduceEvents', () => {
   it('starts idle with no items', () => {
-    expect(reduceEvents([])).toEqual({ items: [], status: 'idle', waitingKind: null, pending: null })
+    expect(reduceEvents([])).toEqual({ items: [], status: 'idle', waitingKind: null, pending: null, suggestion: null })
   })
 
   it('shows a user message', () => {

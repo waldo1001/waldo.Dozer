@@ -103,6 +103,46 @@ export function KeepAwakeCard(): React.JSX.Element {
   )
 }
 
+/** Slice 150 (P8): the app-wide switch for the grey next-message suggestion. Same structure as KeepAwakeCard. */
+export function MessageSuggestionsCard(): React.JSX.Element {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    const off = api.on('settings:changed', (next) => setSettings(next))
+    void api.settings
+      .get()
+      .then((next) => {
+        if (current) setSettings((now) => now ?? next)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+      off()
+    }
+  }, [])
+  const change = (promptSuggestions: boolean): void => {
+    setError(null)
+    api.settings.update({ promptSuggestions }).then(setSettings, (e: unknown) =>
+      setError(`Could not save the setting: ${e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)}`)
+    )
+  }
+  return (
+    <section className="card" aria-label="Message suggestions">
+      <div className="card-head">
+        <div>
+          <h3>Message suggestions</h3>
+          <p className="muted small">After Claude answers, shows a likely next message in grey in the message box. Tab puts it in the box. Claude sessions only; uses a little of your plan.</p>
+        </div>
+      </div>
+      <label>
+        <input type="checkbox" disabled={settings === null} checked={settings?.promptSuggestions ?? true} onChange={(e) => change(e.target.checked)} /> Suggest my next message
+      </label>
+      {error && <p className="muted small">{error}</p>}
+    </section>
+  )
+}
+
 /** Diagnostics from phase 0 and the app version. Slice 12 adds model defaults here. */
 export function SettingsScreen(): React.JSX.Element {
   const { select } = useShell()
@@ -136,6 +176,7 @@ export function SettingsScreen(): React.JSX.Element {
       </section>
       <UsageMeterCard />
       <KeepAwakeCard />
+      <MessageSuggestionsCard />
       <RemoteAccessCard />
       <RemoteHostsCard />
       <UpdatesCard />
