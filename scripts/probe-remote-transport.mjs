@@ -13,13 +13,17 @@
 //
 // Prints one JSON line {"probe","ok","facts"}; never a secret, a token or a prompt. Touches no home folder: the only files are in a
 // mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end.
+//   On Windows (slice 149a, run by waldo, M-W1) the ssh mode uses %SystemRoot%\System32\OpenSSH\ssh.exe and the app's env allowlist, and adds
+//   binary, envNames, sshVersion, hostKeyUnknown, missingBinary and quotedCommand to the facts:
+//   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs   from a normal PowerShell window (not a Claunes terminal tab: sshRefusal)
 // PROBE_SSH_BIN (default `ssh`) lets a test stand in for ssh; it is not used by the app.
 // The far side runs in its own /tmp/claunes-t1.XXXXXX folder; the cleanup kills every process whose command line holds that folder
 // before it removes it, and the server ends itself after SERVER_LIFETIME_S seconds if the cleanup never ran (a dropped connection).
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import net from 'node:net'
-import { join } from 'node:path'
+import path, { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const PROBE = 'T1'
@@ -67,8 +71,8 @@ function collect(child, count, ms) {
 }
 
 /** Runs the 1 MiB check and the 1000-frame timing through one connection that `command args` opens. */
-async function runThrough(command, args) {
-  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+async function runThrough(command, args, env) {
+  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env })
   child.stdin.on('error', () => {})
   let stderr = ''
   child.stderr.on('data', (d) => (stderr += d.toString()))
@@ -178,12 +182,32 @@ export function sshRefusal(env) {
   return `refusing: ${marked.join(' and ')} is set (this runs inside a Claunes session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`
 }
 
+/** The names the app lets through to ssh on Windows, besides HOME, USER, SSH_AUTH_SOCK, LANG and PATH (slice 149a; kept equal to src/main/remote/ssh.ts). */
+export const WINDOWS_SSH_ENV_NAMES = ['SystemRoot', 'windir', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'ProgramData']
+
+/** The ssh binary of the probe: PROBE_SSH_BIN, else Windows' own OpenSSH on win32, else `ssh`. */
+export function probeSshBinary(env, platform) {
+  if (env.PROBE_SSH_BIN) return env.PROBE_SSH_BIN
+  if (platform === 'win32') return path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
+  return 'ssh'
+}
+
+/** The env of every ssh child: on win32 an allowlist, elsewhere `env` itself (the Mac run is unchanged). */
+export function probeSshEnv(env, platform) {
+  if (platform !== 'win32') return env
+  const out = {}
+  for (const name of ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG', 'PATH', ...WINDOWS_SSH_ENV_NAMES]) if (env[name] !== undefined) out[name] = env[name]
+  return out
+}
+
 const SSH_OPTIONS = ['-T', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--']
 
 async function viaSsh(target) {
-  const ssh = process.env.PROBE_SSH_BIN || 'ssh'
+  const ssh = probeSshBinary(process.env, process.platform)
+  const sshEnv = probeSshEnv(process.env, process.platform)
+  const windows = process.platform === 'win32'
   // The echo server on the far side: one connection (the fifo loop), in a mktemp folder there.
-  const serverChild = spawn(ssh, [...SSH_OPTIONS, target, SERVER_COMMAND], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const serverChild = spawn(ssh, [...SSH_OPTIONS, target, SERVER_COMMAND], { stdio: ['ignore', 'pipe', 'pipe'], env: sshEnv })
   let dir = ''
   await new Promise((resolve) => {
     let text = ''
@@ -210,23 +234,43 @@ async function viaSsh(target) {
   const facts = { mode: 'ssh', remoteCommand: 'exec nc -U "<remote socket>"', remoteFolder: dir }
   let ok = false
   try {
-    const run = await runThrough(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/s"`])
+    const run = await runThrough(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/s"`], sshEnv)
     Object.assign(facts, run)
     ok = run.bytesEqual && run.framesOk
     // Failure forms: an unknown host name, and a socket path that does not exist.
-    const unknown = await runFailure(ssh, [...SSH_OPTIONS, 'claunes-probe-unknown-host.invalid', 'exec nc -U "/nonexistent/host.sock"'])
-    const missing = await runFailure(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/missing.sock"`])
+    const unknown = await runFailure(ssh, [...SSH_OPTIONS, 'claunes-probe-unknown-host.invalid', 'exec nc -U "/nonexistent/host.sock"'], sshEnv)
+    const missing = await runFailure(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/missing.sock"`], sshEnv)
     Object.assign(facts, { unknownHost: unknown, missingSocket: missing })
+    if (windows) Object.assign(facts, await windowsFacts(ssh, sshEnv, target, run))
   } finally {
     serverChild.kill('SIGTERM')
-    await runFailure(ssh, [...SSH_OPTIONS, target, cleanupCommand(dir)])
+    await runFailure(ssh, [...SSH_OPTIONS, target, cleanupCommand(dir)], sshEnv)
   }
   report(ok, facts)
   return ok
 }
 
-async function runFailure(command, args) {
-  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+/** The extra facts of the Windows run (slice 149a A3). */
+async function windowsFacts(ssh, sshEnv, target, run) {
+  const tmp = mkdtempSync(join(os.tmpdir(), 'claunes-t1w-'))
+  try {
+    const version = await runFailure(ssh, ['-V'], sshEnv)
+    const known = join(tmp, 'known_hosts')
+    writeFileSync(known, '')
+    const hostKeyUnknown = await runFailure(ssh, [...SSH_OPTIONS.slice(0, -1), '-o', `UserKnownHostsFile=${known}`, '-o', `GlobalKnownHostsFile=${known}`, '--', target, 'exec nc -U "/nonexistent/host.sock"'], sshEnv)
+    const missingBinary = await new Promise((resolve) => {
+      const child = spawn(join(tmp, 'no-ssh.exe'), [], { stdio: 'ignore' })
+      child.once('error', (e) => resolve(e.code ?? 'error'))
+      child.once('exit', () => resolve('started'))
+    })
+    return { binary: ssh, envNames: Object.keys(sshEnv).sort(), sshVersion: version.stderrLast, hostKeyUnknown, missingBinary, quotedCommand: run.bytesEqual && run.framesOk }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+async function runFailure(command, args, env) {
+  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env })
   let stderr = ''
   child.stderr.on('data', (d) => (stderr += d.toString()))
   const code = await Promise.race([new Promise((r) => child.once('exit', (c, sig) => r(c ?? sig))), wait(20000).then(() => 'timeout')])
