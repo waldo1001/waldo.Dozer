@@ -65,6 +65,11 @@ that must make a named test fail.
 The exact commands and what to look for, with a scratch `CLAUNES_HOME`, `--user-data-dir` in scratch, `Test-*` profiles and the
 fake SDK. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`. Steps that need waldo's login or his real Mac go under "Manual steps for waldo".
 
+## User guide and changelog
+
+The `docs/user/<page>.md` this slice changes and what changes in it, and the literal `## Unreleased` line or lines for
+`CHANGELOG.md`. Or the one sentence `Nothing visible to the user.`
+
 ## Files
 
 Owned files (no other slice edits them) and the allowed one-line edits to shared files.
@@ -77,6 +82,7 @@ README rules, `STATUS.md` row, the review by `claunes-reviewer`, then land.
 
 - [ ] Every file to create or edit is named with its path; every function with its signature.
 - [ ] Every behaviour has the literal strings, numbers and exit codes it needs.
+- [ ] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
 - [ ] Every claim about existing code has a file:line or command in the verification table.
 - [ ] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
 - [ ] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions.

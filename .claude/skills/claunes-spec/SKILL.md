@@ -65,6 +65,7 @@ do not pick a number yourself. Revising an existing spec keeps its number. An ab
 - Tests are listed one per line with setup, call and assertion, plus one named mutation. The smoke section uses only scratch
   dirs, `Test-*` profiles and the fake SDK.
 - Every choice waldo made is a `P<n>` in the Decisions section with his answer. Never number a decision yourself before release.
+- Fill `## User guide and changelog`: the page and the line are decided here, with waldo, not by the coder.
 - Add the `STATUS.md` row or rows, state `blocked (not approved yet)`, and a row in the `docs/slices/README.md` table.
 - Run `node scripts/slice-queue.mjs validate`; it must print `ok`.
 
