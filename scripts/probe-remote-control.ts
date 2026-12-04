@@ -37,6 +37,8 @@ export interface ProbeDeps {
   query?: typeof sdkQuery
   ask?: () => Promise<Listed>
   pmset?: () => string | null
+  /** The path check; the default is `checkRemotePath`. */
+  checkPath?: (path: string) => string
 }
 
 const PROMPT = 'Reply with the word ok.'
@@ -99,15 +101,17 @@ async function liveMode(args: { scratch?: string; route: RouteName; holdSeconds:
   }
   let scratch: string
   let made = false
+  const check = deps.checkPath ?? checkRemotePath
   try {
-    checkRemotePath(configDir)
+    check(configDir)
     if (args.scratch !== undefined) scratch = args.scratch
     else {
       scratch = mkdtempSync(join(tmpdir(), 'claunes-remote-control-'))
       made = true
     }
-    checkRemotePath(scratch)
+    check(scratch)
   } catch (e) {
+    if (made) rmSync(scratch!, { recursive: true, force: true }) // the folder this probe made is not left behind when its check refuses it
     console.error(`probe: refuses a real home (${e instanceof Error ? e.message.split(':')[0] : 'refused'})`)
     return 2
   }

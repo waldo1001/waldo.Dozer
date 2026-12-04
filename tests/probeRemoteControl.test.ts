@@ -169,6 +169,31 @@ describe('probe-remote-control (slice 151a)', () => {
       }
     })
 
+    it('removes the scratch folder it made itself when the path check refuses it (exit 2)', async () => {
+      const out = quiet()
+      const query = vi.fn()
+      const made: string[] = []
+      try {
+        const code = await run(['--live'], { PROBE_CONFIG_DIR: join(tmp, 'cfg') }, {
+          query: query as never,
+          checkPath: (p) => {
+            if (p.includes('claunes-remote-control-')) {
+              made.push(p)
+              expect(existsSync(p)).toBe(true)
+              throw new Error('refusing: pretend it overlaps a real home')
+            }
+            return p
+          }
+        })
+        expect(code).toBe(2)
+        expect(made).toHaveLength(1)
+        expect(existsSync(made[0]!)).toBe(false)
+        expect(query).not.toHaveBeenCalled()
+      } finally {
+        out.restore()
+      }
+    })
+
     it('a live run (fake query, hold 0) prints one A2 line with the facts and never the prompt or an answer', async () => {
       const out = quiet()
       const seen: { prompt: string; settings: unknown; extraArgs: unknown }[] = []
