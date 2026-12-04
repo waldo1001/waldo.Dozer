@@ -18,12 +18,12 @@ export function sshArgs(target: string): string[] {
   return ['-T', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', target, REMOTE_COMMAND]
 }
 
+export const WINDOWS_SSH_ENV_NAMES = ['SystemRoot', 'windir', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'ProgramData'] as const
+
 /**
  * B3.3: the ssh child gets only what ssh needs: HOME and USER, the login shell's PATH, the agent socket and LANG. No token or
  * API key of this process travels into it (decision 80). Claunes reads no key and no ~/.ssh file (decision 136).
  */
-export const WINDOWS_SSH_ENV_NAMES = ['SystemRoot', 'windir', 'USERPROFILE', 'USERNAME', 'HOMEDRIVE', 'HOMEPATH', 'ProgramData'] as const
-
 export function sshEnv(base: NodeJS.ProcessEnv, loginShellPath: string | undefined, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
   const names: readonly string[] = platform === 'win32' ? ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG', ...WINDOWS_SSH_ENV_NAMES] : ['HOME', 'USER', 'SSH_AUTH_SOCK', 'LANG']

@@ -72,7 +72,6 @@ export function sessionIdOf(event: string, payload: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-
 /** Slice 128b (rule 12): the one name under which the summary of the inline session reaches a window. */
 export const INLINE_SUMMARY = 'remote:inline-summary'
 
