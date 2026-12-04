@@ -1,14 +1,17 @@
 /**
  * Slice 122a probe A2, extended by slice 151a: does a headless session (the SDK `query()`, as Claunes runs it) start the Remote Control bridge, and does
- * `disableRemoteControl` keep it off? One run per route (`--route setting|flag|plain|disabled`, see `probe-remote-control-core.ts`).
+ * `disableRemoteControl` keep it off? One run per route (`--route setting|flag|plain|disabled|local-false`, see `probe-remote-control-core.ts`).
  *
  *   node_modules/.bin/rolldown scripts/probe-remote-control.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/remote-control.mjs
  *   node out/probe/remote-control.mjs --fixture
  *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch CLAUNES_HOME> node out/probe/remote-control.mjs --live <scratch> --route setting --hold 90
  *
- * `--fixture` needs no login and spawns nothing: it prints, per route, the settings keys, the extra-arg names and the command-line text the SDK would build,
- * then `fixture: ok`. `--live` is waldo's (M1, from a normal Terminal window, never from a session): the run stays open for `--hold` seconds after the first
+ * Every route reads the setting sources of a real session (`project`, `local`); route `local-false` writes `<scratch>/.claude/settings.local.json` with
+ * `remoteControlAtStartup: false` (slice 151d; the probe removes that file again after a live run it wrote it in).
+ *
+ * `--fixture` needs no login and spawns nothing: it prints, per route (five), the settings keys, the extra-arg names and the command-line text the SDK would build
+ * (for `local-false` also `localSettingsKeys`), then `fixture: ok`. `--live` is waldo's (M1, from a normal Terminal window, never from a session): the run stays open for `--hold` seconds after the first
  * result (default 90, 0 to 600) so waldo can look at claude.ai/code and the Claude app, then asks `listed? [y/n/skip]` on a terminal.
  *
  * The bridge key travels in a 0600 run file made by `createRunFiles` (decision 80): its path goes in `settings`, never the object (it would become a
@@ -16,7 +19,7 @@
  * of what arrives after the first result, and never a prompt, an answer, a session address or a token. Refuses a scratch folder or config dir that overlaps a real home.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -27,7 +30,7 @@ import { PromptQueue, userMessage } from '../src/main/sessions/input'
 import { argvExposure } from '../src/main/setups/argv'
 import { createRunFiles } from '../src/main/setups/runFiles'
 import { checkRemotePath, report } from './probe-remote-common'
-import { countCaffeinate, parseArgs, ROUTES, routeOptions, RUN_ID, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
+import { countCaffeinate, localSettingsPath, parseArgs, ROUTES, routeOptions, RUN_ID, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
 
 type Env = Record<string, string | undefined>
 type Listed = 'y' | 'n' | 'skip'
@@ -78,7 +81,9 @@ function fixtureMode(): number {
       const settingsKeys = typeof options.settings === 'string' ? Object.keys(JSON.parse(readFileSync(options.settings, 'utf8')) as Record<string, unknown>) : []
       const argv = argvExposure(options)
       if (argv.some((a) => /remoteControlAtStartup|disableRemoteControl/.test(a))) clean = false
-      console.log(JSON.stringify({ route, settingsKeys, extraArgKeys: Object.keys(options.extraArgs ?? {}), argv }))
+      const localSettingsKeys = route === 'local-false' ? Object.keys(JSON.parse(readFileSync(localSettingsPath(scratch), 'utf8')) as Record<string, unknown>) : undefined
+      console.log(JSON.stringify({ route, settingsKeys, extraArgKeys: Object.keys(options.extraArgs ?? {}), argv, ...(localSettingsKeys !== undefined ? { localSettingsKeys } : {}) }))
+      if (route === 'local-false') rmSync(localSettingsPath(scratch), { force: true })
       runFiles.remove(RUN_ID)
     }
     console.log(clean ? 'fixture: ok' : 'fixture: FAILED (a bridge key is on the command line)')
@@ -122,6 +127,8 @@ async function liveMode(args: { scratch?: string; route: RouteName; holdSeconds:
   const pmset = deps.pmset ?? realPmset
   let caffeinateAssertions: number | null = null
   let hold: Promise<void> | undefined
+  const localFile = localSettingsPath(scratch)
+  const localPreexisted = existsSync(localFile)
   try {
     const sessionEnv = buildSessionEnv({ base: baseEnv(env, env['HOME']), configDir })
     const options = routeOptions(args.route, { scratch, configDir, runFiles, env: sessionEnv })
@@ -149,6 +156,15 @@ async function liveMode(args: { scratch?: string; route: RouteName; holdSeconds:
   } finally {
     queue.close()
     runFiles.remove(RUN_ID)
+    if (args.route === 'local-false' && !localPreexisted) {
+      // The probe wrote this file itself: leave no `false` behind that would change the next route run in this scratch folder.
+      rmSync(localFile, { force: true })
+      try {
+        rmdirSync(join(scratch, '.claude'))
+      } catch {
+        /* not empty: someone else's files stay */
+      }
+    }
     if (made) rmSync(scratch, { recursive: true, force: true })
   }
   const summary = summarise(messages)

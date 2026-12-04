@@ -47,11 +47,11 @@ describe('probe-remote-control (slice 151a)', () => {
     expect(options.extraArgs).toBeUndefined()
   })
 
-  it('every route runs headless-safe: persistSession false, no setting sources, the given env', () => {
+  it('every route runs headless-safe: persistSession false, setting sources project and local, the given env', () => {
     for (const route of ROUTES) {
       const options = build(route)
       expect(options.persistSession).toBe(false)
-      expect(options.settingSources).toEqual([])
+      expect(options.settingSources).toEqual(['project', 'local'])
       expect(options.env).toEqual({ HOME: tmp })
       expect(options.cwd).toBe(tmp)
     }
@@ -137,7 +137,7 @@ describe('probe-remote-control (slice 151a)', () => {
       }
     })
 
-    it('the fixture mode prints the four routes and fixture: ok, exit 0, and writes nothing in the folder it is given', async () => {
+    it('the fixture mode prints the five routes and fixture: ok, exit 0, and writes nothing in the folder it is given', async () => {
       const out = quiet()
       try {
         expect(await run(['--fixture'], {})).toBe(0)

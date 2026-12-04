@@ -2,12 +2,14 @@
  * Pure helpers of the slice 151a probe (`scripts/probe-remote-control.ts`): the argument parser, the options of each route and the summary of a
  * message stream. Nothing here spawns a process, reads a login or touches a real home. Never returns a prompt, an answer, a session address or a token.
  */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { RunFiles } from '../src/main/setups/runFiles'
 import { bin } from './probe-panel-common'
 
-export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled'
-export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled']
+export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled' | 'local-false'
+export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled', 'local-false']
 
 export interface ProbeArgs {
   mode: 'live' | 'fixture'
@@ -53,13 +55,18 @@ export function parseArgs(argv: string[]): ProbeArgs | { error: string } {
       return { error: `unknown argument ${arg}` }
     }
   }
-  if (mode === undefined) return { error: 'usage: --live [<scratch>] [--route setting|flag|plain|disabled] [--hold <seconds>] | --fixture' }
+  if (mode === undefined) return { error: 'usage: --live [<scratch>] [--route setting|flag|plain|disabled|local-false] [--hold <seconds>] | --fixture' }
   return { mode, ...(scratch !== undefined ? { scratch } : {}), route, holdSeconds }
 }
+
+/** Where route `local-false` writes its one setting: the local settings of the scratch folder, which the probe's sessions read (`settingSources` has `local`). */
+export const localSettingsPath = (scratch: string): string => join(scratch, '.claude', 'settings.local.json')
 
 /**
  * The `query()` options of one route. The bridge keys travel only in a 0600 run file whose PATH goes in `settings` (decision 80: an
  * object would become a command-line argument); the flag route uses `extraArgs`, which carries a name and no value.
+ * Every route reads the setting sources of a real session, `['project', 'local']` (`src/main/setups/options.ts:289`); route `local-false` writes
+ * `<scratch>/.claude/settings.local.json` with `remoteControlAtStartup: false` (a plain file, no secret) to see whether it keeps the bridge off.
  * `input.env` is the session env already built by `buildSessionEnv()`; `configDir` is accepted for the caller's bookkeeping only.
  */
 export function routeOptions(route: RouteName, input: { scratch: string; configDir: string; runFiles: RunFiles; env: Record<string, string> }): Partial<Options> {
@@ -67,7 +74,7 @@ export function routeOptions(route: RouteName, input: { scratch: string; configD
     cwd: input.scratch,
     pathToClaudeCodeExecutable: bin,
     env: input.env,
-    settingSources: [],
+    settingSources: ['project', 'local'],
     persistSession: false
   }
   if (route === 'flag') options.extraArgs = { 'remote-control': null }
@@ -75,6 +82,10 @@ export function routeOptions(route: RouteName, input: { scratch: string; configD
     const settings = route === 'setting' ? { remoteControlAtStartup: true } : { disableRemoteControl: true }
     const written = input.runFiles.write(RUN_ID, { settings })
     if (written.settings) options.settings = written.settings
+  }
+  if (route === 'local-false') {
+    mkdirSync(join(input.scratch, '.claude'), { recursive: true })
+    writeFileSync(localSettingsPath(input.scratch), JSON.stringify({ remoteControlAtStartup: false }))
   }
   return options
 }
