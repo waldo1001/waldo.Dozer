@@ -118,6 +118,36 @@ describe('which copy', () => {
   })
 })
 
+describe('leftover downloads (decision 1642)', () => {
+  it('start() hard-deletes every .download-xxxxxx left in updates/ and nothing else', () => {
+    const r = rig()
+    const updates = join(r.home, 'updates')
+    for (const name of ['.download-f89e23', '.download-0a1b2c']) {
+      mkdirSync(join(updates, name, 'x'), { recursive: true })
+      writeFileSync(join(updates, name, 'x', 'file'), 'data')
+    }
+    mkdirSync(join(updates, '0.7.3'), { recursive: true })
+    mkdirSync(join(updates, '.download-toolong1'), { recursive: true })
+    writeFileSync(join(updates, 'state.json'), '{}\n')
+    r.service.start()
+    expect(readdirSync(updates).sort()).toEqual(['.download-toolong1', '0.7.3', 'state.json'])
+    expect(r.trashed).toEqual([])
+  })
+
+  it('start() does not throw when there is no updates folder yet', () => {
+    const r = rig()
+    expect(() => r.service.start()).not.toThrow()
+    expect(existsSync(join(r.home, 'updates'))).toBe(false)
+  })
+
+  it('an unsupported copy leaves the updates folder alone', () => {
+    const r = rig({ allowed: false })
+    mkdirSync(join(r.home, 'updates', '.download-f89e23'), { recursive: true })
+    r.service.start()
+    expect(existsSync(join(r.home, 'updates', '.download-f89e23'))).toBe(true)
+  })
+})
+
 describe('arch', () => {
   it('an x64 copy downloads the -intel zip and its .sha256', async () => {
     const r = rig({ arch: 'x64' })

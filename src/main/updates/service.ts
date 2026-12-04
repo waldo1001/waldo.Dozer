@@ -97,6 +97,7 @@ export class UpdateService {
       this.current = { kind: 'unsupported', ...(this.deps.refusal ?? {}) }
       return
     }
+    this.removeLeftoverDownloads()
     const result = this.readLastResult()
     if (result && result.outcome === 'unverified') {
       this.writeState({ skipped: result.version, check: result.step })
@@ -222,7 +223,7 @@ export class UpdateService {
     await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'))
   }
 
-  /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decision 87). */
+  /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decisions 87, 420, 1642). */
   private removeDownload(dir: string): void {
     const name = basename(dir)
     if (!DOWNLOAD_DIR.test(name) || dir !== join(this.updatesDir, name)) return
@@ -232,6 +233,17 @@ export class UpdateService {
     } catch (error) {
       log('warn', 'updates', 'could not remove the download folder', { error: message(error) })
     }
+  }
+
+  /** Decision 1642: at start no download runs, so every `.download-xxxxxx` in `updates/` is a leftover of a failed or killed run. */
+  private removeLeftoverDownloads(): void {
+    let names: string[]
+    try {
+      names = readdirSync(this.updatesDir)
+    } catch {
+      return
+    }
+    for (const name of names) if (DOWNLOAD_DIR.test(name)) this.removeDownload(join(this.updatesDir, name))
   }
 
   /** B14. Throws `No update is ready.` unless `ready`. */
