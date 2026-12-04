@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAssistantService, type AssistantManagerPort } from '../src/main/assistant/service'
+import { createAssistantService, parseOpenAssistantRequest, type AssistantManagerPort } from '../src/main/assistant/service'
 import type { Account, SessionSummary } from '../src/shared/contracts'
 import { ASSISTANT_TITLE } from '../src/shared/assistant'
 
@@ -156,5 +156,20 @@ describe('open (C5)', () => {
     const result = await s.service.open({})
     expect(result).toMatchObject({ sent: false, summary: { id: 'c9' } })
     expect(s.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('parseOpenAssistantRequest (C6)', () => {
+  it('accepts an empty request, an account, a message, and both', () => {
+    expect(parseOpenAssistantRequest({})).toEqual({})
+    expect(parseOpenAssistantRequest({ accountId: 'a1' })).toEqual({ accountId: 'a1' })
+    expect(parseOpenAssistantRequest({ firstMessage: 'x'.repeat(20_000) })).toEqual({ firstMessage: 'x'.repeat(20_000) })
+    expect(parseOpenAssistantRequest({ accountId: 'a1', firstMessage: 'hi' })).toEqual({ accountId: 'a1', firstMessage: 'hi' })
+  })
+
+  it('refuses a non-object, an empty or too long message and a non-string account with "Invalid request."', () => {
+    for (const bad of [null, 'x', 5, [], { firstMessage: '' }, { firstMessage: 'x'.repeat(20_001) }, { firstMessage: 5 }, { accountId: 5 }, { accountId: null }]) {
+      expect(() => parseOpenAssistantRequest(bad), JSON.stringify(bad)?.slice(0, 40)).toThrow('Invalid request.')
+    }
   })
 })

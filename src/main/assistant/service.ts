@@ -75,3 +75,19 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
     }
   }
 }
+
+/** C6: `accountId` and `firstMessage` are strings when present, `firstMessage` 1 to 20,000 characters; anything else is `Invalid request.` */
+export function parseOpenAssistantRequest(value: unknown): OpenAssistantRequest {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid request.')
+  const v = value as Record<string, unknown>
+  const request: OpenAssistantRequest = {}
+  if (v['accountId'] !== undefined) {
+    if (typeof v['accountId'] !== 'string') throw new Error('Invalid request.')
+    request.accountId = v['accountId']
+  }
+  if (v['firstMessage'] !== undefined) {
+    if (typeof v['firstMessage'] !== 'string' || v['firstMessage'].length < 1 || v['firstMessage'].length > 20_000) throw new Error('Invalid request.')
+    request.firstMessage = v['firstMessage']
+  }
+  return request
+}
