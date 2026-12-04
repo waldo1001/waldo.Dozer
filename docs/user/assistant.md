@@ -31,7 +31,9 @@ After an update, a quiet banner at the top of the window reads "Claunes was upda
 - It starts sessions only in your own spaces (not hidden ones), in default mode, on a profile that has a Claude account. A space without a profile needs one named.
 - At most 5 sessions it started can be open at once. Mark one **Done** to free a place. A schedule is limited like any schedule: at most 20, and at most every 30 minutes.
 - It cannot delete a schedule, and cannot change a schedule's mode or model. It cannot change a setting of the app.
-- Reading a session of yours, starting a session, creating a schedule and sending a message each ask first, every time. There is no **Always allow** for these.
+- Starting a session, creating a schedule, changing a schedule and sending a message each ask first, every time. There is no **Allow for this session** and no **Always allow** for these.
+- Reading a session of yours asks once per session: **Allow** holds until you mark the Assistant chat **Done**. A session the Assistant started itself it may read at once.
+- A session it starts is an ordinary session in that space, not a nested one. A new schedule runs in default mode and on the profile's model, unless you ask for **acceptEdits**, **auto** or **dontAsk**; the card shows the mode.
 - It keeps its name. It cannot be renamed and does not continue on another account.
 - While the window shows another Mac, the icon and the banner are hidden, and the Assistant chats of that Mac are read-only here.
 - There is no banner on a first install or after a downgrade.

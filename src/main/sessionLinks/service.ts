@@ -27,6 +27,15 @@ export interface LinkServiceDeps {
   listSessions?(readerId: string): Promise<LinkResult>
   /** Slice 97 (B2): told of every read and wait, for the brain's sparks. Absent where the brain is not wired. */
   activity?: BrainActivity
+  /** Slice 152d (D8): `manager.askReadAccess`: the card of an Assistant chat that reads a session it has no grant for. Absent where it is not wired. */
+  askRead?(readerId: string, targetId: string, signal?: AbortSignal): Promise<boolean>
+  /** Slice 152d (D8): `manager.hasSessionRead`: the reader was allowed to read the target by such a card. */
+  sessionRead?(readerId: string, targetId: string): boolean
+}
+
+/** Slice 152d (D8): `readAsk` is set on the server of an Assistant chat only; then a read without a grant asks a card first. */
+export interface ReadOptions {
+  readAsk?: boolean
 }
 
 export type LinkResult = { text: string; isError: boolean }
@@ -37,6 +46,7 @@ const NOT_A_LINK = 'That is not a session link. A link looks like claunes://sess
 const OWN_LINK = 'That link is this session itself.'
 const NO_ACCESS = "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
 const GONE = 'That session no longer exists in Claunes.'
+const READ_DENIED = 'The user did not allow reading that session.'
 const MESSAGES_OFF = 'Messages between sessions are not available.'
 
 export class LinkService {
@@ -44,20 +54,25 @@ export class LinkService {
 
   /** B12: a grant for the target, or for a session the target continues. */
   private canRead(readerId: string, targetId: string): boolean {
-    return this.deps.chain(targetId).some((id) => this.deps.grants.has(readerId, id))
+    return this.deps.chain(targetId).some((id) => this.deps.grants.has(readerId, id) || this.deps.sessionRead?.(readerId, id) === true)
   }
 
   /** The refusals shared by both tools; `id` when the call may go on. */
-  private check(readerId: string, link: string): { id: string } | LinkResult {
+  private async check(readerId: string, link: string, opts: ReadOptions, signal?: AbortSignal): Promise<{ id: string } | LinkResult> {
     const id = parseSessionLink(link)
     if (id === null) return refuse(NOT_A_LINK)
     if (id === readerId) return refuse(OWN_LINK)
-    if (!this.canRead(readerId, id)) return refuse(NO_ACCESS)
+    if (!this.canRead(readerId, id)) {
+      // Slice 152d (D8): an Assistant chat may read a session after a card; the session is looked up first, so no card is asked for a session that is gone.
+      if (opts.readAsk !== true || !this.deps.askRead) return refuse(NO_ACCESS)
+      if (!this.deps.subject(id)) return refuse(GONE)
+      if (!(await this.deps.askRead(readerId, id, signal))) return refuse(READ_DENIED)
+    }
     return { id }
   }
 
-  async read(readerId: string, input: { link: string; before?: number; after?: number; entry?: number }): Promise<LinkResult> {
-    const checked = this.check(readerId, input.link)
+  async read(readerId: string, input: { link: string; before?: number; after?: number; entry?: number }, opts: ReadOptions = {}, signal?: AbortSignal): Promise<LinkResult> {
+    const checked = await this.check(readerId, input.link, opts, signal)
     if ('text' in checked) return checked
     const subject = this.deps.subject(checked.id)
     if (!subject) return refuse(GONE)
@@ -68,8 +83,8 @@ export class LinkService {
     return 'error' in out ? refuse(out.error) : { text: out.text, isError: false }
   }
 
-  async wait(readerId: string, input: { link: string }, signal?: AbortSignal): Promise<LinkResult> {
-    const checked = this.check(readerId, input.link)
+  async wait(readerId: string, input: { link: string }, signal?: AbortSignal, opts: ReadOptions = {}): Promise<LinkResult> {
+    const checked = await this.check(readerId, input.link, opts, signal)
     if ('text' in checked) return checked
     const started = this.deps.now()
     this.deps.activity?.waitStart(readerId, checked.id) // slice 97 (B2.2)

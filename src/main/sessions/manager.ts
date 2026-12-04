@@ -87,7 +87,8 @@ import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { registeredBrowserTools, type BrowserPort } from '../browser/server'
 import type { HelpPort } from '../help/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
-import { ASSISTANT_TITLE } from '../../shared/assistant'
+import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, ASSISTANT_TITLE } from '../../shared/assistant'
+import { resolveTarget, type TargetDeps } from '../assistant/targets'
 import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
@@ -157,7 +158,7 @@ export interface SessionLinksPort {
   /** A handover of the reader: the continuation keeps its access. */
   copyGrants(fromId: string, toId: string): void
   /** A new in-process MCP server for one launch of `readerId`. */
-  serverFor(readerId: string, opts?: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): McpSdkServerConfigWithInstance
+  serverFor(readerId: string, opts?: { nest: boolean; message?: boolean; readAsk?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): McpSdkServerConfigWithInstance
   /** Slice 88b (B4.2): true when the schedule tools are wired, so a launch may offer them. */
   schedule?: boolean
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
@@ -228,6 +229,26 @@ export interface SessionManagerDeps {
   browser?: BrowserPort
   /** Slice 152b (B9): the `claunes-help` server for project sessions. Without it a launch is unchanged. */
   help?: HelpPort
+  /** Slice 152d (D1): the `claunes-assistant` server of an Assistant chat, and the spaces and profiles it may name. Without it the Assistant has no action tools. */
+  assistant?: AssistantPort
+}
+
+/** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
+export interface AssistantPort {
+  /** A new in-process server for one launch of the Assistant chat `sessionId`. */
+  serverFor(sessionId: SessionId): McpSdkServerConfigWithInstance
+  /** The spaces, profiles and accounts `start_session` resolves its target from. */
+  targets(): TargetDeps
+}
+
+/** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
+const START_SESSION_TOOL = 'mcp__claunes-assistant__start_session'
+const READ_SESSION_TOOL = 'mcp__claunes-links__read_session'
+
+/** Slice 152d (D3): how a session the Assistant started is made (`startFromAssistant` only): the title the Assistant gave and who started it. */
+export interface AssistantStart {
+  title: string
+  startedByAssistantId: SessionId
 }
 
 interface LiveSession {
@@ -452,7 +473,7 @@ export class SessionManager {
   }
 
   /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
-  private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart): Promise<SessionSummary> {
+  private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart, assistantStart?: AssistantStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
     let requested = request.projectPath
     try {
@@ -488,8 +509,8 @@ export class SessionManager {
       profileId: profile.id,
       accountId: account.id,
       projectPath: request.projectPath,
-      title: nested ? nested.title : scheduled ? scheduled.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
-      titleSource: nested || scheduled ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's
+      title: nested ? nested.title : scheduled ? scheduled.title : assistantStart ? assistantStart.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
+      titleSource: nested || scheduled || assistantStart ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
       origin: 'claunes',
       status: 'idle',
       waitingKind: null,
@@ -503,13 +524,16 @@ export class SessionManager {
       ...(empty ? { started: false } : {}),
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
       ...(scheduled ? { scheduleId: scheduled.scheduleId, runNews: null, runSummary: null } : {}),
+      ...(assistantStart ? { startedByAssistantId: assistantStart.startedByAssistantId } : {}),
       ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(copilot ? { copilotMode: request.copilotMode ?? profile.defaultCopilotMode ?? 'ask', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(resumeThread ? { codexThreadId: resumeThread } : {}),
       ...(resumeCopilot ? { copilotSessionId: resumeCopilot } : {})
     })
     if (scheduled) live.reportOpen = true // B6.1: report_run counts in this first turn
-    return this.openLive(live, request, false, nested?.from)
+    // Slice 152d (D3.8): the first message of a session the Assistant started is a marked message (a peer's), so the link it carries gives the new session no read of the Assistant.
+    const from: NestedFrom | undefined = nested?.from ?? (assistantStart ? { direction: 'peer', sessionId: assistantStart.startedByAssistantId, title: ASSISTANT_TITLE } : undefined)
+    return this.openLive(live, request, false, from)
   }
 
   /**
@@ -826,6 +850,7 @@ export class SessionManager {
     this.apply(live, 'mark_done') // throws while working or waiting
     this.closeRun(live)
     this.deps.browser?.close(id) // slice 112 (B5.4): the page of a finished session goes with it
+    this.assistantReads.delete(id) // slice 152d (D8): what an Assistant chat was allowed to read holds until the chat is Done
     live.summary.usageLimit = null
     live.summary.endedAt = this.now().toISOString()
     live.summary.unread = false
@@ -1785,9 +1810,11 @@ export class SessionManager {
     const cardInput = { link: sessionLinkOf(receiverId), title: subject.summary.title, message: masked }
     const decisionReason = `Sends this message to "${oneLine(redact(subject.summary.title))}" on ${subject.accountLabel} (${this.providerWord(subject.summary)}), in ${subject.summary.projectPath}. It runs on that subscription, and this session may read that session afterwards.`
     const pairKey = `${senderId}>${receiverId}`
+    // Slice 152d (D9): an Assistant chat always gets the card, whatever the grant or the account switch; nothing is counted and no session grant is offered.
+    const assistantSender = sender.summary.assistant === true
     // B5.4: the card is skipped only inside one account, by the session grant (it wins) or the account switch, and only until the brake says five.
     let by: 'session' | 'account' | null = null
-    if (!crossAccount && this.brake.count(pairKey) < MESSAGE_CARDLESS_MAX) {
+    if (!assistantSender && !crossAccount && this.brake.count(pairKey) < MESSAGE_CARDLESS_MAX) {
       if (this.sendGrants.has(pairKey)) by = 'session'
       else if (this.deps.getAccount(sender.summary.accountId ?? '')?.nestWithoutAsking === true) by = 'account'
     }
@@ -1808,7 +1835,7 @@ export class SessionManager {
       this.publish(sender)
       this.brake.add(pairKey)
     } else {
-      const asking = this.broker.ask(senderId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount })
+      const asking = this.broker.ask(senderId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount && !assistantSender })
       // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer: the broker's result cannot tell Allow once from Allow for this session.
       const requestId = this.broker.pending(senderId).at(-1)?.id
       let answer: Awaited<typeof asking>
@@ -1818,11 +1845,11 @@ export class SessionManager {
         if (requestId) {
           const raw = this.codexAnswers.get(requestId)
           this.codexAnswers.delete(requestId)
-          if (raw?.kind === 'allow_session' && !crossAccount) this.sendGrants.add(pairKey)
+          if (raw?.kind === 'allow_session' && !crossAccount && !assistantSender) this.sendGrants.add(pairKey)
         }
       }
       if (answer.behavior !== 'allow') return refuse('The user did not allow this message.')
-      this.brake.reset(pairKey)
+      if (!assistantSender) this.brake.reset(pairKey)
     }
 
     // B5.9: the receiver may have changed while the card waited.
@@ -2239,7 +2266,8 @@ export class SessionManager {
     const scheduled = Boolean(summary.scheduleId)
     const nest = links !== undefined && !chat && !summary.parentSessionId && !scheduled
     // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats, not scheduled runs.
-    const message = links !== undefined && !chat && !scheduled
+    // Slice 152d (D1): and the Assistant chat, which sends only behind a card of its own.
+    const message = links !== undefined && (!chat || assistant) && !scheduled
     const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
     const scheduleNames = scheduleFlags ? scheduleToolNames(scheduleFlags) : []
     // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
@@ -2258,12 +2286,15 @@ export class SessionManager {
     const help = this.deps.help
     const helpOn = help !== undefined && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
     const helpServer = helpOn ? help.serverFor({ assistant }) : undefined
+    // Slice 152d (D1): the Assistant's own server with its six tools; each action raises its own card. Without the port the Assistant has the guide and the links only.
+    const assistantServer = assistant ? this.deps.assistant?.serverFor(summary.id) : undefined
     const sdkServers: NonNullable<Options['mcpServers']> = {
       ...(helpServer ? { [HELP_SERVER]: helpServer } : {}),
-      ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
+      ...(assistantServer ? { [ASSISTANT_SERVER]: assistantServer } : {}),
+      ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2276,7 +2307,7 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: summary.model ?? undefined,
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(false) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
+      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
       // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
@@ -2285,6 +2316,8 @@ export class SessionManager {
         // Slice 152b (B9): the guide tools are read-only and ask nothing, before every other rule.
         if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
+        if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
         if (assistant) return Promise.resolve(ASSISTANT_TOOLS.includes(toolName as (typeof ASSISTANT_TOOLS)[number]) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The Claunes Assistant has no such tool.' })
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
@@ -2875,6 +2908,102 @@ export class SessionManager {
   private waitingKindOf(live: LiveSession): WaitingKind {
     const oldest = this.broker.pending(live.summary.id)[0]
     return oldest?.toolName === 'AskUserQuestion' ? 'question' : 'permission'
+  }
+
+  // ---- the Claunes Assistant's actions (slice 152d, decisions 1698-1732) ----
+
+  /** In an Assistant chat's memory: the sessions it was allowed to read by a card, by reader id. Dropped when the chat is Done; gone with a quit. */
+  private readonly assistantReads = new Map<SessionId, Set<SessionId>>()
+
+  /** D8: the reader was allowed, by a read card, to read the target. Nothing is stored. */
+  hasSessionRead(readerId: SessionId, targetId: SessionId): boolean {
+    return this.assistantReads.get(readerId)?.has(targetId) ?? false
+  }
+
+  /**
+   * D8: the card of an Assistant chat that reads a session it has no grant for. Allow holds until the chat is Done. A target that is not a Claunes
+   * session asks nothing (the service answers that it is gone). `signal` is the tool call's.
+   */
+  async askReadAccess(readerId: SessionId, targetId: SessionId, signal?: AbortSignal): Promise<boolean> {
+    const subject = this.linkSubject(targetId)
+    if (!subject || subject.summary.origin !== 'claunes') return false
+    const title = subject.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')
+    const answer = await this.askCard(
+      readerId,
+      READ_SESSION_TOOL,
+      { link: sessionLinkOf(targetId), title: subject.summary.title },
+      {
+        signal,
+        decisionReason: `Reads "${redact(title)}" on ${subject.accountLabel} (${this.providerWord(subject.summary)}), in ${subject.summary.projectPath}. What it reads goes to this chat's subscription. Allow lets this chat read that session until the chat is Done.`
+      }
+    )
+    if (answer.behavior !== 'allow') return false
+    const set = this.assistantReads.get(readerId) ?? new Set<SessionId>()
+    set.add(targetId)
+    this.assistantReads.set(readerId, set)
+    return true
+  }
+
+  /** D3.5: the sessions this Assistant chat started that are not Done, in memory first and then in the repository. */
+  private openStartedBy(assistantId: SessionId): SessionSummary[] {
+    const byId = new Map<SessionId, SessionSummary>()
+    for (const s of this.deps.repository.list()) if (s.startedByAssistantId === assistantId) byId.set(s.id, s)
+    for (const live of this.sessions.values()) if (live.summary.startedByAssistantId === assistantId) byId.set(live.summary.id, live.summary)
+    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+  }
+
+  /**
+   * D3: the `start_session` tool of the Assistant chat `assistantId`. Every refusal is a result the model can read, never a throw. The card is
+   * raised here in every permission mode and offers no session grant; `signal` is the tool call's.
+   */
+  async startFromAssistant(assistantId: SessionId, input: { space: string; profile?: string; title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const assistant = this.sessions.get(assistantId) ?? this.rehydrate(assistantId)
+    if (!assistant || assistant.summary.assistant !== true) return refuse('Only the Claunes Assistant can use this tool.')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+    if (prompt === '' || prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const targets = this.deps.assistant?.targets()
+    if (!targets) return refuse('The Assistant cannot start sessions here.')
+    const target = resolveTarget(targets, { space: typeof input.space === 'string' ? input.space : '', ...(typeof input.profile === 'string' && input.profile !== '' ? { profile: input.profile } : {}) })
+    if (!target.ok) return refuse(target.error)
+    const capText = `This Assistant chat already has ${ASSISTANT_MAX_OPEN} open sessions it started. Ask the user to mark one Done first.`
+    if (this.openStartedBy(assistantId).length >= ASSISTANT_MAX_OPEN) return refuse(capText)
+
+    const answer = await this.askCard(
+      assistantId,
+      START_SESSION_TOOL,
+      { title, space: target.space.path, profile: target.profile.name, prompt },
+      {
+        signal,
+        decisionReason: `Starts the session "${title}" on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in default mode. It runs on that subscription, and this chat may read that session afterwards.`
+      }
+    )
+    if (answer.behavior !== 'allow') return refuse('The user did not allow this session.')
+    if (this.openStartedBy(assistantId).length >= ASSISTANT_MAX_OPEN) return refuse(capText) // the card may have waited
+
+    try {
+      const child = await this.startSession(
+        {
+          profileId: target.profile.id,
+          projectPath: target.space.path,
+          permissionMode: 'default',
+          firstMessage: `${nestedHeader({ direction: 'peer', sessionId: assistantId, title: ASSISTANT_TITLE })}\n${prompt}`
+        },
+        undefined,
+        undefined,
+        { title, startedByAssistantId: assistantId }
+      )
+      try {
+        this.deps.sessionLinks?.grantRead(assistantId, child.id) // D3.9: the Assistant reads what it started
+      } catch (error) {
+        log('warn', 'sessions', 'granting the Assistant access to its session failed', { sessionId: assistantId, error: String(error) })
+      }
+      return { text: `Started "${title}": ${sessionLinkOf(child.id)}, in ${target.space.name}. Use wait_for_session to wait for it and read_session to see it.`, isError: false }
+    } catch (error) {
+      return refuse(`Could not start the session: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   // ---- Codex sessions (slice 68, decisions 675-695) ----

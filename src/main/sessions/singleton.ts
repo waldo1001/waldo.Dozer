@@ -23,6 +23,7 @@ import { copyHandoverFiles } from '../handover/copy'
 import { archiveFilesForSession, locateHandoverSource } from '../handover/source'
 import { loadSessionHistory } from './history'
 import { browserPort } from '../browser/instance'
+import { assistantPort } from '../assistant/instance'
 import { helpPort } from '../help/instance'
 import { makeLinkGrants } from '../sessionLinks/grants'
 import { createSessionLinks } from '../sessionLinks/instance'
@@ -166,6 +167,8 @@ export function sessionManager(): SessionManager {
       browser: browserPort(),
       // Slice 152b (B9): the claunes-help server for project sessions; the guide is read on its first launch.
       help: helpPort(),
+      // Slice 152d (D1): the claunes-assistant server of the Assistant chat; built on its first launch.
+      assistant: assistantPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

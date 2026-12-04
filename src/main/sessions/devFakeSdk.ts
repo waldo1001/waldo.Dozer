@@ -54,6 +54,8 @@ import { browserHandlersOf } from '../browser/server'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { helpHandlersOf } from '../help/server'
+import { assistantHandlersOf } from '../assistant/server'
+import { ASSISTANT_ACTION_TOOLS, ASSISTANT_SERVER } from '../../shared/assistant'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL } from '../schedules/tools'
 import type { SdkClient, SdkQueryHandle, SdkStartParams } from './sdkClient'
 
@@ -408,6 +410,44 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    // Slice 152d (D10): the Assistant's tools, one per turn, first match in this order. Before every other word, so `assistant schedule <path>|...|<prompt>` is not read as the link tools' `schedule` or `report`.
+    const assistantCalls: Array<{ pattern: RegExp; tool: number; run: (h: NonNullable<ReturnType<typeof assistantHandlersOf>>, m: RegExpExecArray, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
+      { pattern: /\bassistant spaces\b/i, tool: 0, input: () => ({}), run: (h) => h.listSpaces() },
+      { pattern: /\bassistant profiles\b/i, tool: 1, input: () => ({}), run: (h) => h.listProfiles() },
+      { pattern: /\bassistant schedules\b/i, tool: 4, input: () => ({}), run: (h) => h.listSchedules() },
+      {
+        pattern: /\bassistant start ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i,
+        tool: 2,
+        input: (m) => ({ space: (m[1] as string).trim(), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }),
+        run: (h, m, signal) => h.start({ space: (m[1] as string).trim(), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }, signal)
+      },
+      {
+        pattern: /\bassistant schedule ([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^\n]+)/i,
+        tool: 3,
+        input: (m) => ({ space: (m[1] as string).trim(), name: (m[2] as string).trim(), cron: (m[3] as string).trim(), prompt: (m[4] as string).trim() }),
+        run: (h, m, signal) => h.schedule({ space: (m[1] as string).trim(), name: (m[2] as string).trim(), cron: (m[3] as string).trim(), prompt: (m[4] as string).trim() }, signal)
+      },
+      { pattern: /\bassistant pause (\S+)/i, tool: 5, input: (m) => ({ id: m[1], paused: true }), run: (h, m, signal) => h.update({ id: m[1], paused: true }, signal) },
+      { pattern: /\bassistant resume (\S+)/i, tool: 5, input: (m) => ({ id: m[1], paused: false }), run: (h, m, signal) => h.update({ id: m[1], paused: false }, signal) }
+    ]
+    for (const call of assistantCalls) {
+      const match = call.pattern.exec(text)
+      if (!match) continue
+      const handlers = assistantHandlersOf(options.mcpServers?.[ASSISTANT_SERVER])
+      if (!handlers) {
+        yield* streamed('No assistant tools in this session (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, ASSISTANT_ACTION_TOOLS[call.tool] as string, call.input(match), model)
+      const out = await call.run(handlers, match, signal)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.text, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     // Slice 152b (B10): `help search <text>`, `help read <page>` or `help read <page>|<section>`, `help new` or `help new <X.Y.Z>` call the guide tools of this run.
     const helpCall = /\bhelp (search|read|new)\b[ \t]*([^\n]*)/i.exec(text)
     if (helpCall) {
