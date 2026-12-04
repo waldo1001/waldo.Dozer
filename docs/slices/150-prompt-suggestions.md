@@ -123,8 +123,8 @@ the switch changes, a new IPC method or event, any change to `src/preload`.
     `fieldHeight(scroll, ghost)` in `suggestion.ts` is `Math.min(Math.max(scroll, ghost), FIELD_MAX)` with `FIELD_MAX = 220`.
 19. **Tab.** In the textarea's `onKeyDown`, after the slash-menu block and before the Enter rule: when the ghost shows,
     `event.key === 'Tab'`, no Shift, Alt, Ctrl or Meta, and `!event.nativeEvent.isComposing`: `preventDefault()`,
-    `caretAtEnd.current = true`, `draftStore.setText(draftKey, ghost.text)`. Nothing is sent; `armed` is not changed, so a suggestion
-    that starts with `/` does not open the menu until the user edits it (decision 282). With no ghost, Tab and Shift+Tab move the focus
+    `caretAtEnd.current = true`, `draftStore.setText(draftKey, ghost.text)`. Nothing is sent; `armed` is not changed by Tab: before the
+    user's first edit in this composer a suggestion that starts with `/` does not open the menu (decision 282), and after an earlier edit it may open the menu for that command. With no ghost, Tab and Shift+Tab move the focus
     as before (P1; decision 307 holds everywhere else).
 20. **Esc.** Same place: when the ghost shows and `event.key === 'Escape'` (not composing): `preventDefault()`, `stopPropagation()`,
     `suggestionDismissals.drop(draftKey, ghost.id)`. The normal placeholder returns; a later suggestion has another id and shows (P6).
@@ -298,7 +298,7 @@ made on 2026-12-04:
 - V4 the same as V2 with a draft text `hello` → no `composer-ghost`, no `aria-description`.
 - V5 the same as V2 after `suggestionDismissals.drop(key, 'u1')` → no `composer-ghost`, the normal placeholder.
 - V6 the same as V2 with `waitingKind: 'question'` → no `composer-ghost`, `placeholder="Answer above, or write to skip the question"`.
-- V7 wiring, source text of `Composer.tsx` with comments stripped: contains `event.key === 'Tab' && !event.shiftKey`, `draftStore.setText(draftKey, ghost.text)`, `suggestionDismissals.drop(draftKey, ghost.id)`, `fieldHeight(`; and the index of `ghost.text)` is greater than the index of `pickRow(menuRows[` and smaller than the index of `enterAction(`.
+- V7 wiring, source text of `Composer.tsx` with comments stripped: contains `event.key === 'Tab' && !event.shiftKey`, `draftStore.setText(draftKey, ghost.text)`, `suggestionDismissals.drop(draftKey, ghost.id)`, `fieldHeight(`; and the index of `draftStore.setText(draftKey, ghost.text)` is greater than the index of `pickRow(menuRows[` and smaller than the index of `enterAction(`.
 - V8 wiring, source text of `ChatPane.tsx`: contains `useSuggestionsOn()` and `suggestion={suggestionsOn ? view.suggestion : null}`.
 - V9 `MessageSuggestionsCard` rendered: contains `aria-label="Message suggestions"`, `<h3>Message suggestions</h3>`, the line of rule 25 in full, `Suggest my next message`, a checkbox that is `disabled`; and the source of `SettingsScreen.tsx` has `<MessageSuggestionsCard />` directly after `<KeepAwakeCard />`.
 - V10 CSS: the source of `chat.css` contains `.chat .composer-ghost` and `.chat .cg-key`.
@@ -338,10 +338,10 @@ grep -c promptSuggestions "$CLAUNES_HOME/app-settings.json"                     
 
 ```sh
 G='[document.querySelector(".composer-ghost .cg-text")?.textContent ?? null, document.querySelector(".composer-ghost .cg-key")?.textContent ?? null, document.querySelector("textarea[aria-label=Message]")?.placeholder]'
-E "window.claunes.settings.update({promptSuggestions: true}).then(() => { document.querySelector('.sp-session').click(); return $W })"
+E "window.claunes.settings.update({promptSuggestions: true}).then(() => $W).then(() => { document.querySelector('.sp-session').click(); return $W })"
 E "window.claunes.sessions.send('$S', 'suggest next: Run the tests').then(() => $W).then(() => $G)"
 #   ["Run the tests","Tab",""]
-E "const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); $W.then(() => $G)"
+E "(() => { const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); return $W.then(() => $G) })()"
 #   [null,null,"Reply to Claude, or drop files here"]
 E "window.claunes.sessions.send('$S', 'suggest next: Commit it').then(() => $W).then(() => $G)"
 #   ["Commit it","Tab",""]
@@ -350,7 +350,7 @@ E "window.claunes.sessions.send('$S', 'suggest next: ' + 'x'.repeat(501)).then((
 E "window.claunes.sessions.send('$S', 'suggest next: Ship it').then(() => $W).then(() => $G)"
 #   ["Ship it","Tab",""]
 N=$(E "window.claunes.sessions.events('$S').then(l => l.filter(e => e.type === 'user_message').length)")
-E "const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true})); $W.then(() => [t.value, document.querySelector('.composer-ghost') === null, document.activeElement === t])"
+E "(() => { const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true})); return $W.then(() => [t.value, document.querySelector('.composer-ghost') === null, document.activeElement === t]) })()"
 #   ["Ship it",true,true]   (in the box, not sent)
 E "window.claunes.sessions.events('$S').then(l => l.filter(e => e.type === 'user_message').length === $N)"
 #   true   (nothing was sent)
