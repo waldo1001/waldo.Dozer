@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountId, AccountStatus, Profile, SessionId, SessionSummary, Space } from '../../../shared/contracts'
 import type { RemoteOpenGroup } from '../../../shared/remote'
+import { AssistantAccountDialog } from '../assistant/AssistantAccountDialog'
+import { finishOpen, openAssistantFlow } from '../assistant/model'
+import { draftStore } from '../chat/drafts'
 import { NewChatDialog } from '../chats/NewChatDialog'
 import { loginAccountsOf } from '../accounts/labels'
 import { lastNonBrainRoute, toggleBrainRoute } from '../brain/route'
@@ -59,6 +62,8 @@ export interface OverviewValue {
   chatFolder: string
   /** Slice 45b (B12, B13): opens the New chat dialog; `accountId` is preselected when that account is live. */
   openNewChat(accountId?: AccountId): void
+  /** Slice 152e (E3): selects the open Claunes Assistant chat or starts one (a dialog asks for the account the first time); `firstMessage` is sent, or put in the message box while the chat is busy. Never rejects. */
+  openAssistant(firstMessage?: string): Promise<void>
   /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
   fakeSdk: boolean
   /** Slice 126b: false until the first `sessions.list()` arrived; a session route is judged missing only after that. */
@@ -85,7 +90,7 @@ function upsert(list: SessionSummary[], summary: SessionSummary): SessionSummary
   return next
 }
 
-type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectPath?: string } | { kind: 'chat'; accountId?: AccountId } | null
+type Dialog = { kind: 'switcher' } | { kind: 'new'; profileId?: string; projectPath?: string } | { kind: 'chat'; accountId?: AccountId } | { kind: 'assistant'; firstMessage: string | undefined; storedAccountId: AccountId | null; error?: string } | null
 
 /**
  * Slice 08's state and dialogs inside slice 05's ShellProvider: live session summaries, the Needs me order, the keyboard
@@ -198,6 +203,26 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     [refresh]
   )
 
+  // Slice 152e (E3, P36): the Assistant opens from the icon in the Chats header and from the update banner only.
+  const openAssistant = useCallback(
+    (firstMessage?: string) =>
+      openAssistantFlow(
+        {
+          sessions: api.sessions,
+          accounts: state.accounts,
+          authByAccount: state.authByAccount,
+          drafts: draftStore,
+          select: selectSession,
+          showDialog: (request) => {
+            void refresh()
+            setDialog({ kind: 'assistant', ...request })
+          }
+        },
+        firstMessage
+      ),
+    [state.accounts, state.authByAccount, selectSession, refresh]
+  )
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const action = matchShortcut(event)
@@ -238,8 +263,8 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])
 
   const value = useMemo<OverviewValue>(
-    () => ({ summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, fakeSdk, listLoaded, loadError, reloadOverview }),
-    [summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, fakeSdk, listLoaded, loadError, reloadOverview]
+    () => ({ summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder: chatFolder ?? '', openNewChat, openAssistant, fakeSdk, listLoaded, loadError, reloadOverview }),
+    [summaries, profiles, accounts, authByAccount, needsMe, needsMeRows, remoteGroups, openRemoteSession, loginAccounts, selectedId, selectSession, openNewSession, spaces, spacesLoaded, hideSpace, unhideSpace, removeSpace, trashSpace, setSpaceDefaultProfile, setSpaceFavorite, chatFolder, openNewChat, openAssistant, fakeSdk, listLoaded, loadError, reloadOverview]
   )
   return (
     <OverviewContext.Provider value={value}>
@@ -254,6 +279,24 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
           chatFolder={chatFolder ?? ''}
           requestedAccountId={dialog.accountId}
           onStarted={(summary) => selectSession(summary.id)}
+          onLogin={(accountId) => {
+            select({ kind: 'account', accountId })
+            openLogin(accountId)
+            setDialog(null)
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'assistant' && (
+        <AssistantAccountDialog
+          accounts={accounts}
+          authByAccount={authByAccount}
+          storedAccountId={dialog.storedAccountId}
+          firstMessage={dialog.firstMessage}
+          initialError={dialog.error}
+          onOpened={(result) => {
+            finishOpen({ drafts: draftStore, select: selectSession }, result, dialog.firstMessage)
+          }}
           onLogin={(accountId) => {
             select({ kind: 'account', accountId })
             openLogin(accountId)

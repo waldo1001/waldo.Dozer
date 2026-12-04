@@ -1,3 +1,4 @@
+import { ASSISTANT_TITLE } from '../../../shared/assistant'
 import { isChatPath } from '../../../shared/chat'
 import type { Account, AccountId, AccountStatus, SessionSummary } from '../../../shared/contracts'
 import { CODEX_TAG, COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
@@ -71,8 +72,13 @@ export function chatAccountLabel(summary: Pick<SessionSummary, 'accountId'>, acc
   return accounts.find((a) => a.id === summary.accountId && a.deletedAt === null)?.label ?? 'Unknown account'
 }
 
-/** B15, B19: `<account label> · Chat`, with ` · <extra>` when given (the reason in Needs me). */
-export function chatRowSub(summary: Pick<SessionSummary, 'accountId'>, accounts: readonly Pick<Account, 'id' | 'label' | 'deletedAt'>[], extra?: string): string {
-  const base = `${chatAccountLabel(summary, accounts)} · Chat`
+/** Slice 152e (E5): the Assistant's row reads `Claunes Assistant` whatever its stored title; any other chat its title. */
+export function chatRowTitle(summary: Pick<SessionSummary, 'title' | 'assistant'>): string {
+  return summary.assistant === true ? ASSISTANT_TITLE : summary.title || 'Untitled'
+}
+
+/** B15, B19: `<account label> · Chat` (`· Assistant` for the Claunes Assistant), with ` · <extra>` when given (the reason in Needs me). */
+export function chatRowSub(summary: Pick<SessionSummary, 'accountId' | 'assistant'>, accounts: readonly Pick<Account, 'id' | 'label' | 'deletedAt'>[], extra?: string): string {
+  const base = `${chatAccountLabel(summary, accounts)} · ${summary.assistant === true ? 'Assistant' : 'Chat'}`
   return extra === undefined ? base : `${base} · ${extra}`
 }

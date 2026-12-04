@@ -32,6 +32,8 @@ import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { UsagePanelButton } from '../usage/UsagePanelButton'
 import { UsageSection } from '../usage/UsageSection'
 import { figures } from '../usage/usageModel'
+import { ASSISTANT_PLACEHOLDER, ASSISTANT_READ_ONLY, assistantSub } from '../assistant/model'
+import { useRemote } from '../remote/useRemote'
 import { useOverview } from './OverviewProvider'
 import { projectName, statusBadge } from './sessionTree'
 
@@ -60,6 +62,10 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const id = summary.id
   const events = useSessionEvents(id, inline ? { hostId: inline.hostId } : undefined)
   const offline = inline?.offlineReason ?? null
+  const { status: remote } = useRemote()
+  // Slice 152e (E6): the Assistant of another Mac is read-only here; the chat pane gets the reason through the OfflineContext of ChatPane.
+  const assistant = summary.assistant === true
+  const assistantReadOnly = assistant && remote.showsHost
   const [error, setError] = useState<string | null>(null)
   const [handoverOpen, setHandoverOpen] = useState(false)
   // Slice 24b: the Terminal tab's notice line (a Run that did not go through), and the panel frame.
@@ -202,7 +208,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             {inline ? (
               <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
             ) : isChat ? (
-              <span title="Account">{account?.label ?? 'Unknown account'} · Chat</span>
+              <span title="Account">{assistant ? assistantSub(account?.label ?? 'Unknown account') : `${account?.label ?? 'Unknown account'} · Chat`}</span>
             ) : (
               <>
                 <span className="sv-chip" title="Profile">
@@ -313,9 +319,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             key={id}
             draftKey={id}
             events={events}
-            composerPlaceholder={emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
+            composerPlaceholder={assistant ? ASSISTANT_PLACEHOLDER : emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
             slashMenu={!isChat}
-            offlineReason={offline}
+            offlineReason={offline ?? (assistantReadOnly ? ASSISTANT_READ_ONLY : null)}
             codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
             shortcutsActive={shortcutsActive}

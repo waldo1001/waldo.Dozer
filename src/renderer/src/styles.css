@@ -797,3 +797,39 @@ select:focus-visible,
 .screen-back:hover {
   color: var(--text);
 }
+
+/* Slice 152e (E9): the quiet line above the main area after an update; the colours of an info notice, no new token. */
+.whats-new-banner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+.whats-new-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+.whats-new-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.whats-new-link:hover {
+  text-decoration: underline;
+}
+/* Slice 152e (E5): the icon in front of the Assistant's row. */
+.sp-assistant-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: 4px;
+  color: var(--muted);
+}
