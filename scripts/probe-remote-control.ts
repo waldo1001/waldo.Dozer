@@ -1,7 +1,9 @@
 /**
- * Slice 122a probe A2, extended by slice 151a: what a session does with the Remote Control bridge, through one SDK `query()`, on four routes
+ * Slice 122a probe A2, extended by slice 151a and 151d: what a session does with the Remote Control bridge, through one SDK `query()`, on five routes
  * (`--route`): `setting` (run-file settings `{"remoteControlAtStartup":true}`), `flag` (`extraArgs: { 'remote-control': null }`), `plain` (neither; with
- * the account's `/config` setting on it shows the "something else turns it on" case) and `disabled` (run-file settings `{"disableRemoteControl":true}`).
+ * the account's `/config` setting on it shows the "something else turns it on" case), `disabled` (run-file settings `{"disableRemoteControl":true}`) and `local-false`
+ * (local settings `<scratch>/.claude/settings.local.json` holding `{"remoteControlAtStartup":false}`; information only). Every route starts with the setting sources of a
+ * real session, `['project', 'local']`.
  * Live only (M1, from a normal Terminal, never from a session): a query needs a login. `--fixture` needs none and spawns nothing.
  *
  *   node_modules/.bin/rolldown scripts/probe-remote-control.ts --platform node --format esm \
@@ -24,7 +26,7 @@ import { pathToFileURL } from 'node:url'
 import { query, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { PromptQueue } from '../src/main/sessions/input'
 import { argvExposure } from '../src/main/setups/argv'
-import { countCaffeinate, parseArgs, PROMPT, reduceMessage, removeRouteFiles, ROUTES, routeOptions, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
+import { countCaffeinate, localSettingsFile, parseArgs, PROMPT, reduceMessage, removeRouteFiles, ROUTES, routeOptions, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
 import { checkRemotePath, report } from './probe-remote-common'
 
 /** Everything the run touches outside itself, so a test can stand in for it. */
@@ -87,7 +89,8 @@ function fixture(deps: RunDeps): number {
     for (const route of ROUTES) {
       const options = routeOptions(route, { scratch, configDir: join(scratch, 'config'), base: { HOME: join(scratch, 'home'), PATH: '/usr/bin:/bin' } })
       const settingsKeys = typeof options.settings === 'string' ? Object.keys(JSON.parse(readFileSync(options.settings, 'utf8')) as object) : []
-      deps.write(JSON.stringify({ route, settingsKeys, extraArgKeys: Object.keys(options.extraArgs ?? {}), argv: argvExposure(options).join(' ') }))
+      const localSettingsKeys = route === 'local-false' ? { localSettingsKeys: Object.keys(JSON.parse(readFileSync(localSettingsFile(scratch), 'utf8')) as object) } : {}
+      deps.write(JSON.stringify({ route, settingsKeys, extraArgKeys: Object.keys(options.extraArgs ?? {}), ...localSettingsKeys, argv: argvExposure(options).join(' ') }))
     }
     deps.write('fixture: ok')
     return 0

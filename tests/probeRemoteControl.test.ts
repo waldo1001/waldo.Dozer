@@ -51,11 +51,11 @@ describe('probe-remote-control (slice 151a)', () => {
       expect(options.extraArgs).toBeUndefined()
     })
 
-    it('every route runs in the scratch folder on the given config dir, without setting sources and without a transcript', () => {
+    it('every route runs in the scratch folder on the given config dir, with the setting sources of a session and without a transcript', () => {
       for (const route of ROUTES) {
         const options = routeOptions(route, input())
         expect(options.cwd).toBe(scratch)
-        expect(options.settingSources).toEqual([])
+        expect(options.settingSources).toEqual(['project', 'local'])
         expect(options.persistSession).toBe(false)
         expect(options.env?.['CLAUDE_CONFIG_DIR']).toBe(cfg)
       }
@@ -168,7 +168,7 @@ describe('probe-remote-control (slice 151a)', () => {
       expect(await run(['--fixture'], {}, d as never)).toBe(0)
       const lines = d.lines
       expect(lines.at(-1)).toBe('fixture: ok')
-      expect(lines).toHaveLength(ROUTES.length + 1)
+      expect(lines).toHaveLength(6)
       for (const [i, route] of ROUTES.entries()) {
         const row = JSON.parse(lines[i]!) as Record<string, unknown>
         expect(row['route']).toBe(route)

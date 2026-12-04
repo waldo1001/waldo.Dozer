@@ -1,8 +1,9 @@
 /**
- * Slice 151a: the pure and file-making helpers of `probe-remote-control.ts` (a test imports them). No login, no spawn, no network here.
- * The four routes below answer, one run each, what a headless `claude` (the SDK `query()`, as Claunes runs it) does about the Remote Control bridge.
+ * Slice 151a (extended by 151d): the pure and file-making helpers of `probe-remote-control.ts` (a test imports them). No login, no spawn, no network here.
+ * The five routes below answer, one run each, what a headless `claude` (the SDK `query()`, as Claunes runs it) does about the Remote Control bridge.
  * Nothing here prints or keeps a prompt, an answer, a session address or a token.
  */
+import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { buildSessionEnv } from '../src/main/profiles/env'
@@ -12,8 +13,8 @@ import { createRunFiles } from '../src/main/setups/runFiles'
 /** The bundled `claude` of this machine, by the app's own helpers (the shared `bin` of probe-panel-common names arm64 only). */
 export const claudeBinary = (): string => join(process.cwd(), 'node_modules', bundledBinaryPackage(process.platform, process.arch), bundledBinaryFile(process.platform))
 
-export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled'
-export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled']
+export type RouteName = 'setting' | 'flag' | 'plain' | 'disabled' | 'local-false'
+export const ROUTES: readonly RouteName[] = ['setting', 'flag', 'plain', 'disabled', 'local-false']
 
 /** The run id of the probe's run file: `<scratch>/run/probe-rc/settings.json`. */
 export const RUN_ID = 'probe-rc'
@@ -33,18 +34,23 @@ export interface RouteInput {
 /**
  * The SDK options of one route (decision 80: a setting travels in a 0600 run file made by `createRunFiles`, whose PATH goes in `settings`; the object would
  * become a command-line argument). `sessionSetupOptions` is not used: it also loads a profile's setup, which the probe does not need. Writes the run file for
- * `setting` and `disabled`; `removeRouteFiles` takes it away again.
+ * `setting` and `disabled`. Route `local-false` instead writes `<scratch>/.claude/settings.local.json` (`{"remoteControlAtStartup":false}`, no secret in it; slice 151d,
+ * question D). Every route reads the setting sources of a real session (`['project', 'local']`, `src/main/setups/options.ts`). `removeRouteFiles` takes the files away again.
  */
 export function routeOptions(route: RouteName, input: RouteInput): Options {
   const settings: Record<string, unknown> | undefined =
     route === 'setting' ? { remoteControlAtStartup: true } : route === 'disabled' ? { disableRemoteControl: true } : undefined
+  if (route === 'local-false') {
+    mkdirSync(join(input.scratch, '.claude'), { recursive: true })
+    writeFileSync(localSettingsFile(input.scratch), LOCAL_FALSE_CONTENT)
+  }
   const written = settings ? createRunFiles({ root: runRoot(input.scratch) }).write(RUN_ID, { settings }) : undefined
   const base = input.base ?? process.env
   return {
     cwd: input.scratch,
     pathToClaudeCodeExecutable: claudeBinary(),
     env: buildSessionEnv({ base: { HOME: base['HOME'], PATH: base['PATH'], LANG: 'en_US.UTF-8' }, configDir: input.configDir }),
-    settingSources: [],
+    settingSources: ['project', 'local'],
     ...(written?.settings ? { settings: written.settings } : {}),
     ...(route === 'flag' ? { extraArgs: { 'remote-control': null } } : {}),
     persistSession: false
@@ -53,9 +59,25 @@ export function routeOptions(route: RouteName, input: RouteInput): Options {
 
 const runRoot = (scratch: string): string => join(scratch, 'run')
 
-/** Takes the run file of `routeOptions` away (the folder `<scratch>/run/probe-rc`). Never throws. */
+/** The local settings of route `local-false`: where a session with the source `local` reads it. */
+export const localSettingsFile = (scratch: string): string => join(scratch, '.claude', 'settings.local.json')
+const LOCAL_FALSE_CONTENT = JSON.stringify({ remoteControlAtStartup: false })
+
+/**
+ * Takes the files of `routeOptions` away: the run file (the folder `<scratch>/run/probe-rc`) and the local settings of route `local-false`, only when they still hold what the
+ * probe wrote (a later route in the same scratch folder must not run with `false` in it), then the folder `.claude` when that is empty. Never throws.
+ */
 export function removeRouteFiles(scratch: string): void {
   createRunFiles({ root: runRoot(scratch) }).remove(RUN_ID)
+  try {
+    const file = localSettingsFile(scratch)
+    if (existsSync(file) && readFileSync(file, 'utf8') === LOCAL_FALSE_CONTENT) {
+      rmSync(file, { force: true })
+      rmdirSync(join(scratch, '.claude'))
+    }
+  } catch {
+    // the folder is not empty, or already gone: nothing more to take away
+  }
 }
 
 export type ParsedArgs = { mode: 'live'; scratch?: string; route: RouteName; holdSeconds: number } | { mode: 'fixture' } | { error: string }
