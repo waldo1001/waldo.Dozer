@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.23.0 (2026-12-04)
+
 - New: the Claunes Assistant (the icon in the Chats header) answers questions about Claunes and can start sessions and schedules for you.
 - After an update, a banner offers to show what is new.
 - Sessions can answer questions about Claunes itself from the built-in guide.
