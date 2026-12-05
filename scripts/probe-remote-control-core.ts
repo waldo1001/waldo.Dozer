@@ -161,6 +161,28 @@ export function reduceMessage(message: unknown): Record<string, unknown> {
   return out
 }
 
+/**
+ * A short text that is safe to print about a failure: whitespace collapsed, urls, `sk-` tokens and long opaque strings (32+ characters of token alphabet, so
+ * session ids and keys; a path keeps its slashes and stays readable) replaced, cut at `max` characters. For stderr only, never for the A2 line.
+ */
+export function scrubDiagnostic(text: string, max = 300): string {
+  const clean = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/https?:\/\/\S+/gi, '<url>')
+    .replace(/\b(?:sk|pk)-[A-Za-z0-9_-]{8,}/g, '<token>')
+    .replace(/[A-Za-z0-9_+=-]{32,}/g, '<opaque>')
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean
+}
+
+/** The scrubbed `subtype: text` of an error `result` message (`is_error: true`), `undefined` for every other message: a success result never has its text printed. */
+export function errorResultText(message: unknown): string | undefined {
+  if (!isRecord(message) || message['type'] !== 'result' || message['is_error'] !== true) return undefined
+  const errors = Array.isArray(message['errors']) ? message['errors'].filter((e): e is string => typeof e === 'string').join('; ') : ''
+  const parts = [typeof message['subtype'] === 'string' ? message['subtype'] : '', typeof message['result'] === 'string' ? message['result'] : '', errors].filter(Boolean)
+  return scrubDiagnostic(parts.join(': '))
+}
+
 /** Why a live run is refused in this environment, or `undefined`. A live run uses the real HOME, PATH and keychain, so a Claunes or Claude Code session must not start one. */
 export function sessionRefusal(env: Record<string, string | undefined>): string | undefined {
   const marked = [env['CLAUNES_AGENTS_SESSION'] === '1' ? 'CLAUNES_AGENTS_SESSION' : '', env['CLAUDECODE'] ? 'CLAUDECODE' : ''].filter(Boolean)

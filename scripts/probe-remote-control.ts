@@ -26,7 +26,7 @@ import { pathToFileURL } from 'node:url'
 import { query, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { PromptQueue } from '../src/main/sessions/input'
 import { argvExposure } from '../src/main/setups/argv'
-import { countCaffeinate, localSettingsFile, parseArgs, PROMPT, reduceMessage, removeRouteFiles, ROUTES, routeOptions, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
+import { countCaffeinate, errorResultText, localSettingsFile, parseArgs, PROMPT, reduceMessage, removeRouteFiles, ROUTES, routeOptions, scrubDiagnostic, sessionRefusal, summarise, type RouteName } from './probe-remote-control-core'
 import { checkRemotePath, report } from './probe-remote-common'
 
 /** Everything the run touches outside itself, so a test can stand in for it. */
@@ -108,9 +108,18 @@ async function live(route: RouteName, holdSeconds: number, scratch: string, conf
   let caffeinateAssertions: number | null = null
   let hold: Promise<void> | undefined
   let resultSeen = false
+  let failed = false
+  const stderrTail: string[] = []
+  // The last stderr chunks of the claude process, kept only to say why a run failed (printed on stderr, scrubbed, never in the A2 line).
+  const runOptions: Options = { ...options, stderr: (data) => void (stderrTail.push(data), stderrTail.length > 20 && stderrTail.shift()) }
   try {
-    for await (const message of deps.query({ prompt: queue, options })) {
+    for await (const message of deps.query({ prompt: queue, options: runOptions })) {
       messages.push(reduceMessage(message))
+      const errorText = errorResultText(message)
+      if (errorText !== undefined) {
+        failed = true
+        deps.err(`probe: error result: ${errorText}`)
+      }
       if (!resultSeen && (message as { type?: unknown }).type === 'result') {
         resultSeen = true
         deps.err('probe: check claude.ai/code and the Claude app (Code tab) now: is a session of this Mac listed? Send one message from the phone if it is.')
@@ -123,12 +132,15 @@ async function live(route: RouteName, holdSeconds: number, scratch: string, conf
       }
     }
   } catch (e) {
+    failed = true
     messages.push({ type: 'system', subtype: `threw: ${e instanceof Error ? e.constructor.name : 'error'}` })
+    deps.err(`probe: query threw: ${scrubDiagnostic(e instanceof Error ? e.message : String(e))}`)
   } finally {
     timer.cancel()
     await hold
     queue.close()
     removeRouteFiles(scratch)
+    if (failed && stderrTail.length > 0) deps.err(`probe: claude stderr (last lines): ${scrubDiagnostic(stderrTail.join(' '))}`)
   }
   const summary = summarise(messages)
   const listedByUser = resultSeen ? verdict(await deps.ask()) : 'skip'
