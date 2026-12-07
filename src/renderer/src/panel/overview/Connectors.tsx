@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectorView, SessionId } from '../../../../shared/contracts'
+import { CopyLoginButton } from '../../accounts/CopyLoginButton'
 import { api } from '../../lib/api'
 import { canReconnect, canSignIn, CLAUDE_AI_CONNECTORS_URL, CONNECTOR_ROWS_SHOWN, connectorHint, isClaudeAiLogin, POLL_INTERVAL_MS, POLL_MAX, sortConnectors, STATE_LABEL } from './ConnectorsModel'
 import { errorText, useOverviewRefresh } from './ContextRefresh'
@@ -7,7 +8,7 @@ import './Connectors.css'
 
 interface Props {
   sessionId: SessionId
-  /** The config dir of the session's account, for the commands of a server added to it; `null` when the account is unknown. */
+  /** The config dir of the session's account; `null` when the account is unknown. (Main builds the login commands; this is not used for them any more.) */
   configDir: string | null
   /** The session's account as shown in Environment, named in the claude.ai hint; `null` when unknown. */
   account?: string | null
@@ -17,17 +18,29 @@ interface Props {
   onSignIn?: () => void
 }
 
-function Hint({ row, configDir, account, codex }: { row: ConnectorView; configDir: string | null; account: string | null; codex: boolean }): React.JSX.Element | null {
-  // Without a known account dir there are no commands to show, so even an account server gets the plain text.
-  const hint = connectorHint(row, configDir, account, codex)
+/** The hint under a `needs-auth` row; a server of the account or profile gets the Copy login commands button (slice 154b). Exported for the tests. */
+export function ConnectorHint({
+  sessionId,
+  row,
+  configDir,
+  account,
+  codex,
+  windows
+}: {
+  sessionId: SessionId
+  row: ConnectorView
+  configDir: string | null
+  account: string | null
+  codex: boolean
+  windows?: boolean
+}): React.JSX.Element | null {
+  const hint = connectorHint(row, configDir, account, codex, windows)
   if (hint === null) return null
   if (typeof hint === 'string') return <p className="cn-hint">{hint}</p>
   return (
     <div className="cn-hint">
       <p>{hint.text}</p>
-      <code className="cn-cmd">{hint.addCommand}</code>
-      <code className="cn-cmd">{hint.loginCommand}</code>
-      <p>{hint.jsonNote}</p>
+      <CopyLoginButton className="po-button" run={() => api.panel.copyLoginCommands(sessionId, row.name)} />
     </div>
   )
 }
@@ -144,7 +157,7 @@ export function Connectors({ sessionId, configDir, account = null, codex = false
                 )}
               </div>
               {rowErrors[row.name] && <div className="po-error">{rowErrors[row.name]}</div>}
-              <Hint row={row} configDir={configDir} account={account} codex={codex} />
+              <ConnectorHint sessionId={sessionId} row={row} configDir={configDir} account={account} codex={codex} />
               {expanded && (
                 <div className="cn-detail">
                   {row.source && <div className="cn-source">Source: {row.source}</div>}

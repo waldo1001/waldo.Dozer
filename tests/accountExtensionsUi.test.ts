@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import { parseServerInput, AccountServersError } from '../src/main/mcp/accountServers'
-import { blankMcpForm, clashNote, needsAuthHint, secretArgWarning, serverRows, shellQuote, toServerInput, validateMcpForm, type McpFormValues } from '../src/renderer/src/accounts/extensions'
+import { blankMcpForm, clashNote, secretArgWarning, serverRows, shellQuote, toServerInput, validateMcpForm, type McpFormValues } from '../src/renderer/src/accounts/extensions'
 import { availableRows, configureHint, groupAvailable, pluginRows, PLUGIN_WARNING, sourceProblem, uninstallNote } from '../src/renderer/src/accounts/extensions'
 import { parseMarketplaceSource } from '../src/main/plugins/accountPlugins'
+import { COPY_LOGIN_ACCOUNT_TEXT, COPY_LOGIN_SECRETS } from '../src/renderer/src/accounts/copyLogin'
+import { NeedsLoginHelp } from '../src/renderer/src/accounts/ExtensionsCard'
+import type { ExtensionRow } from '../src/renderer/src/accounts/extensions'
+import { NEEDS_AUTH_FALLBACK } from '../src/renderer/src/panel/overview/ConnectorsModel'
+import { makeAccount } from './authFakes'
+
+// `lib/api` reads `window` when imported; the markup is static, so no call is ever made.
+vi.mock('../src/renderer/src/lib/api', () => ({ api: { extensions: { copyLoginCommands: vi.fn() } } }))
 
 // Slice 19b: the pure logic of the account's "Plugins and MCP servers" card. There are no component tests.
 const form = (over: Partial<McpFormValues> = {}): McpFormValues => ({ ...blankMcpForm(), name: 'my-tool', transport: 'stdio', command: 'npx', ...over })
@@ -105,19 +115,33 @@ describe('serverRows', () => {
   })
 })
 
-describe('needsAuthHint (decision 113, for the card and for slice 17c)', () => {
-  it('gives the exact two commands with the account dir, and says Claunes does not log in', () => {
-    const hint = needsAuthHint('/Users/me/.claunes/accounts/a1/claude', 'github')
-    expect(hint.addCommand).toBe(`CLAUDE_CONFIG_DIR=/Users/me/.claunes/accounts/a1/claude claude mcp add-json github '<json>' --scope user`)
-    expect(hint.loginCommand).toBe('CLAUDE_CONFIG_DIR=/Users/me/.claunes/accounts/a1/claude claude mcp login github')
-    expect(hint.text).toMatch(/Claunes cannot log in to it yet/)
-    // add-json takes the whole config as an argument, so anything secret in it shows in the process list: headers, environment variables and a token in the URL.
-    expect(hint.jsonNote).toMatch(/no headers or environment variables/)
-    expect(hint.jsonNote).toMatch(/no token in the URL/)
+describe('NeedsLoginHelp (slice 154b, B6.6)', () => {
+  const account = makeAccount({ id: 'a1' })
+  const help = (over: { hasSecrets?: boolean; windows?: boolean } = {}): string => {
+    const [r] = serverRows([{ name: 'github', source: 'this account', transport: 'http', hasSecrets: over.hasSecrets ?? false }], [])
+    return renderToStaticMarkup(createElement(NeedsLoginHelp, { account, row: r as ExtensionRow, windows: over.windows ?? false }))
+  }
+
+  it('an expanded row holds COPY_LOGIN_ACCOUNT_TEXT and the button, and no secrets line without hasSecrets', () => {
+    const html = help()
+    expect(html).toContain(COPY_LOGIN_ACCOUNT_TEXT)
+    expect(html).toContain('Copy login commands</button>')
+    expect(html).not.toContain(COPY_LOGIN_SECRETS.replace(/'/g, '&#x27;'))
+    expect(html).not.toContain('add-json')
   })
 
-  it('quotes a config dir with a space or a quote', () => {
-    expect(needsAuthHint('/Users/my name/c', 'x').addCommand).toContain(`CLAUDE_CONFIG_DIR='/Users/my name/c' claude`)
+  it('with hasSecrets it also holds COPY_LOGIN_SECRETS', () => {
+    expect(help({ hasSecrets: true })).toContain(COPY_LOGIN_SECRETS.replace(/'/g, '&#x27;'))
+  })
+
+  it('on Windows it shows NEEDS_AUTH_FALLBACK instead, with no button', () => {
+    const html = help({ windows: true })
+    expect(html).toContain(NEEDS_AUTH_FALLBACK)
+    expect(html).not.toContain('<button')
+  })
+
+  it('shellQuote still quotes a path with a space or a quote', () => {
+    expect(shellQuote('/Users/my name/c')).toBe(`'/Users/my name/c'`)
     expect(shellQuote("/a'b")).toBe(`'/a'\\''b'`)
     expect(shellQuote('/plain/path-1_2.x')).toBe('/plain/path-1_2.x')
   })

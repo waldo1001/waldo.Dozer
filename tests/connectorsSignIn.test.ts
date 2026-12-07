@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { needsAuthHint } from '../src/renderer/src/accounts/extensions'
+import { COPY_LOGIN_PANEL_TEXT } from '../src/renderer/src/accounts/copyLogin'
 import {
   canSignIn,
   connectorHint,
@@ -23,9 +23,11 @@ describe('connectorHint per source (slice 96b, B5)', () => {
     }
     expect(signInHint('businesscentral')).toBe(SIGN_IN_BC)
   })
-  it('a profile row (dynamic) gets the commands of needsAuthHint, or the fallback without a config dir', () => {
-    expect(connectorHint(row({ source: 'dynamic' }), '/cfg')).toEqual(needsAuthHint('/cfg', 'srv'))
-    expect(connectorHint(row({ source: 'dynamic' }), null)).toBe(NEEDS_AUTH_FALLBACK)
+  it('a profile row (dynamic) gets the copy-login hint, with or without a config dir (slice 154b)', () => {
+    const copy = { kind: 'copy-login', text: COPY_LOGIN_PANEL_TEXT }
+    expect(connectorHint(row({ source: 'dynamic' }), '/cfg', null, false, false)).toEqual(copy)
+    expect(connectorHint(row({ source: 'dynamic' }), null, null, false, false)).toEqual(copy)
+    expect(connectorHint(row({ source: 'dynamic' }), null, null, false, true)).toBe(NEEDS_AUTH_FALLBACK)
   })
   it('a plugin row gets the plugin text; a Codex row always the Codex text', () => {
     expect(connectorHint(row({ source: 'plugin' }), '/cfg')).toBe('This server comes from a plugin. Claunes cannot sign in to it yet.')
