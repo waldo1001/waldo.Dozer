@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs'
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -12,6 +12,8 @@ import type { ChatEvent, FileWriteBase, FilePreview, SessionSummary } from '../s
  */
 
 const NOT_PART = 'not part of this session'
+const PROTECTED = "Claunes does not change its own or Claude's settings files from here."
+const LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 let root: string
 let home: string
 let claunesHome: string
@@ -39,10 +41,10 @@ const assistant = (...paths: string[]): ChatEvent => ({
   at: '2026-12-07T00:00:00.000Z'
 })
 
-function svc(opts: { mentions?: string[]; chat?: boolean; fs?: typeof nodeFs; accounts?: Array<{ configDir: string }> } = {}): FilesService {
+function svc(opts: { mentions?: string[]; chat?: boolean; project?: string; fs?: typeof nodeFs; accounts?: Array<{ configDir: string }> } = {}): FilesService {
   const mentions = opts.mentions ?? []
   return createFilesService({
-    manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => (mentions.length ? [assistant(...mentions)] : []) },
+    manager: { list: () => [{ id: 's1', projectPath: opts.project ?? project } as SessionSummary], loadEvents: async () => (mentions.length ? [assistant(...mentions)] : []) },
     accounts: () => opts.accounts ?? [],
     isChat: () => opts.chat === true,
     home,
@@ -111,7 +113,7 @@ describe('files.read: edit', () => {
   it('CRLF and BOM are detected', async () => {
     const crlf = file('x\r\ny\r\n')
     expect((await edit(crlf)).edit).toMatchObject({ editable: true, eol: 'crlf', bom: false })
-    const bom = file('﻿hello\n')
+    const bom = file('\uFEFFhello\n')
     expect((await edit(bom)).edit).toMatchObject({ editable: true, eol: 'lf', bom: true })
   })
   it('a file outside the project that a message mentioned is read-only with the project reason', async () => {
@@ -141,7 +143,7 @@ describe('files.write', () => {
     expect([...readFileSync(path)]).toEqual([...Buffer.from('x\r\ny\r\n')])
   })
   it('keeps the BOM', async () => {
-    const path = file('﻿old\n')
+    const path = file('\uFEFFold\n')
     const p = await edit(path)
     expect(p.edit).toMatchObject({ bom: true })
     await svc().write('s1', path, 'new\n', base(p))
@@ -255,5 +257,71 @@ describe('files.write', () => {
     chmodSync(path, 0o444)
     await expect(svc().write('s1', path, 'x\n', base(p))).rejects.toThrow('You do not have permission to write this file.')
     expect(readFileSync(path, 'utf8')).toBe('locked\n')
+  })
+})
+
+/** Decision 1756: writes (not reads, decision 65) refuse Claude's and Claunes' own settings by name and by identity, and any file with more than one name. */
+describe('files.write: write-only refusals and hard links', () => {
+  const b: FileWriteBase = { version: '1:1', eol: 'lf', bom: false, overwrite: true }
+  function put(path: string, content: string): string {
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, content)
+    return path
+  }
+
+  it.each([
+    ['project = home, home/.claude/settings.json', () => home, () => join(home, '.claude', 'settings.json')],
+    ['project = home/.claude, settings.json', () => join(home, '.claude'), () => join(home, '.claude', 'settings.json')],
+    ['project = home, home/.claude.json itself', () => home, () => join(home, '.claude.json')],
+    ['project = CLAUNES_HOME, a file in it', () => claunesHome, () => join(claunesHome, 'state.json')],
+    ['project = home, a file in ~/.claunes', () => home, () => join(home, '.claunes', 'state.json')]
+  ])('%s: still readable, but not editable and not writable', async (_name, projectOf, pathOf) => {
+    const path = put(pathOf(), 'KEEP\n')
+    const service = svc({ project: projectOf() })
+    const p = await service.read('s1', path)
+    if (p.kind !== 'text') throw new Error('expected text')
+    expect(p.text).toBe('KEEP\n')
+    expect(p.edit).toEqual({ editable: false, reason: PROTECTED })
+    await expect(service.write('s1', path, 'x', b)).rejects.toThrow(PROTECTED)
+    expect(readFileSync(path, 'utf8')).toBe('KEEP\n')
+  })
+  it('an ordinary file of the home folder is still editable when the project is home', async () => {
+    const path = put(join(home, 'notes.txt'), 'notes\n')
+    const service = svc({ project: home })
+    const p = await edit(path, service)
+    expect(p.edit).toMatchObject({ editable: true })
+    expect(await service.write('s1', path, 'more\n', base(p))).toMatchObject({ ok: true })
+  })
+  it('a hard link in the project to ~/.claude.json is refused by identity', async () => {
+    const target = put(join(home, '.claude.json'), 'CLAUDE\n')
+    const link = join(project, `hl${++n}.json`)
+    linkSync(target, link)
+    const p = await svc().read('s1', link)
+    if (p.kind !== 'text') throw new Error('expected text')
+    expect(p.edit).toEqual({ editable: false, reason: PROTECTED })
+    await expect(svc().write('s1', link, 'x', b)).rejects.toThrow(PROTECTED)
+    expect(readFileSync(target, 'utf8')).toBe('CLAUDE\n')
+  })
+  it('a hard link in the project to a file outside it is not editable and not writable', async () => {
+    const target = file('outside content\n', outside)
+    const link = join(project, `hl${++n}.txt`)
+    linkSync(target, link)
+    const p = await svc().read('s1', link)
+    if (p.kind !== 'text') throw new Error('expected text')
+    expect(p.edit).toEqual({ editable: false, reason: LINKED })
+    await expect(svc().write('s1', link, 'x', b)).rejects.toThrow(LINKED)
+    expect(readFileSync(target, 'utf8')).toBe('outside content\n')
+  })
+  it('a hard link between two project files: both names are refused', async () => {
+    const one = file('shared\n')
+    const two = join(project, `hl${++n}.txt`)
+    linkSync(one, two)
+    for (const path of [one, two]) {
+      const p = await svc().read('s1', path)
+      if (p.kind !== 'text') throw new Error('expected text')
+      expect(p.edit).toEqual({ editable: false, reason: LINKED })
+      await expect(svc().write('s1', path, 'x', b)).rejects.toThrow(LINKED)
+    }
+    expect(readFileSync(one, 'utf8')).toBe('shared\n')
   })
 })

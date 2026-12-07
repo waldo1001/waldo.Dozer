@@ -8,9 +8,9 @@ export interface EditFormat {
   bom: boolean
 }
 
-const BOM = '﻿'
+const BOM = '\uFEFF'
 
-/** `﻿` first; CRLF when `\r\n` outnumbers bare `\n`, else LF; `loneCr` when a `\r` is not followed by `\n`. */
+/** `\uFEFF` first; CRLF when `\r\n` outnumbers bare `\n`, else LF; `loneCr` when a `\r` is not followed by `\n`. */
 export function detectFormat(text: string): EditFormat & { loneCr: boolean } {
   let crlf = 0
   let lf = 0
