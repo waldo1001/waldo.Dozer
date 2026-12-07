@@ -128,8 +128,8 @@ A body with `browserEnabled` and nothing else parses to `{}` (the key is dropped
    `page.appearance = 'dark'` on success. A `standard` page sends NOTHING at start (a profile on Standard behaves byte for byte as before). A failure of an appearance call at start does not fail the page: it
    starts as `'standard'` and the next refresh (rule 4) tries again.
 4. `BrowserPages.refreshAppearance(): Promise<void>`: for every open page, in order, `want = appearanceOf(sessionId)`; when it differs from `page.appearance` the `APPEARANCE_CDP[want]` calls are sent in order and
-   `page.appearance = want`; a failure leaves `page.appearance` as it was and does not stop the other pages; the method never rejects. It never reloads, loads, stops or places a page (P4): an open page shows the change
-   from its next load on (the dark preference at once; the darkening as the probe's D2 recorded).
+   `page.appearance = want`; a failure marks `page.appearance` as `'unknown'` (maybe half applied, so the next refresh sends the wanted mode again) and does not stop the other pages; the method never rejects. It never reloads, loads, stops or places a page (P4): an open page shows the change
+   at once, as the probe's D2 recorded (the dark preference and the darkening, both ways).
 5. `src/main/browser/appearance.ts` (no Electron import): `setAppearanceRefresher(fn: (() => Promise<void>) | null): void` and `refreshBrowserAppearance(): Promise<void>` (calls the refresher; none set: resolves; a throw or rejection is
    swallowed). `browserPages()` in `instance.ts` calls `setAppearanceRefresher(() => pages!.refreshAppearance())` when it creates the pages, so a profile saved before any page exists creates nothing.
 6. `src/main/ipc/profiles.ts` exports `afterProfileUpdate(parsed: Partial<NewProfile>, refresh: () => Promise<void> = refreshBrowserAppearance): void`: when `parsed.browserMode !== undefined` it calls `void refresh().catch(() => undefined)`;
@@ -148,7 +148,7 @@ A body with `browserEnabled` and nothing else parses to `{}` (the key is dropped
    </label>
    ```
    `BROWSER_HINT` (exported from `validation.ts`, one string):
-   `Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open turns dark when it loads again. No turns the browser off. A change between No and the others takes effect when a session starts.`
+   `Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open changes at once, without reloading. No turns the browser off. A change between No and the others takes effect when a session starts.`
 2. `validation.ts`: `ProfileFormValues.browserMode: BrowserMode` replaces `browserEnabled`; `blankProfileValues` sets `'standard'`.
 3. `provider.ts`: `HiddenProfileField` has `'browserMode'` instead of `'browserEnabled'` (Codex and Copilot hide it); `profileSaveBody` sends `browserMode: values.browserMode`. `ProfileForm.tsx` line 59: `browserMode: profile.browserMode ?? 'standard'`.
 4. `SessionView.tsx:92`: `browserEnabled: inline === undefined && profile?.browserMode !== 'no'`.
@@ -190,7 +190,7 @@ Decisions already numbered that this spec follows: 1270-1291 (slice 112; P3 of t
 | P1 | The option | The profile field "Built-in browser" becomes **No / Standard / Dark Mode**. A profile that had it on becomes Standard; one that had it off becomes No. A new profile starts on Standard. |
 | P2 | What Dark Mode does | Both together: `prefers-color-scheme: dark` is sent to the page AND Chromium's automatic page darkening is switched on (CDP, per page), so every page is dark. The model's screenshots are dark too (same view). |
 | P3 | A change on a running session | Saving the profile changes the open pages of its sessions at once (B5.4). No / Standard to each other still follows the session start, as the switch did. |
-| P4 | Reloading | Never. An open page keeps what it shows until its next load; nothing typed or half done is lost, and no Leave or Stay dialog (slice 148) is triggered by a save. |
+| P4 | Reloading | Never. An open page is never reloaded, and the change shows on it at once; nothing typed or half done is lost, and no Leave or Stay dialog (slice 148) is triggered by a save. |
 | P5 | Plain chats | Standard, unchanged: always on, never dark. No app-wide setting. |
 | P6 | Storage | A new stored field `browserMode`, converted from `browserEnabled` when the file is read; the next save writes `browserMode` and drops the old key. An older Claunes reading the file treats the browser as on (accepted). |
 
@@ -248,10 +248,10 @@ CLAUNES_HOME="$(mktemp -d)" CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 SMOKE_APP="<that bun
 Read the window with `node scripts/read-window.mjs 9333`, change it with `scripts/eval-window.mjs`.
 
 1. Create the profiles `Test-Std` and `Test-Dark` (account: any `Test-*` account of the scratch home). The form shows `Built-in browser` with `Standard` selected for both; set `Test-Dark` to `Dark Mode` and save; the screen row reads `Dark Mode for sessions of this profile`.
-2. A session on `Test-Std`: `browser call navigate {"url":"http://127.0.0.1:8766/plain.html"}`, then `browser call run_javascript {"code":"matchMedia('(prefers-color-scheme: dark)').matches"}`: `false`. The same on a session of `Test-Dark`: `true`, and the Browser tab shows the page dark.
-3. With the `Test-Dark` session still open: change `Test-Dark` to `Standard`, save, then `browser call navigate {"url":"http://127.0.0.1:8766/plain.html"}` in that session: `matchMedia` answers `false` (the live change, B5.4). Back to Dark Mode, save: `true` again, and `browser call run_javascript {"code":"document.title"}` before any new navigation still answers the title of the page that was open (no reload, P4).
-4. Migration: quit the test copy (its own pid), then with `node -e` edit `<CLAUNES_HOME>/profiles.json`: on `Test-Std` set `browserEnabled: false` and delete `browserMode`; on `Test-Dark` delete `browserMode` and set `browserEnabled: true`. Restart with `SMOKE_RESTART=<pid>`: `Test-Std` shows `Built-in browser: Off` and a new session of it has no Browser tab; `Test-Dark` shows `On for sessions of this profile`. After saving any profile change, `profiles.json` has `browserMode` on every profile and no `browserEnabled` key anywhere.
-5. A plain chat on the scratch account: `browser call run_javascript {"code":"matchMedia('(prefers-color-scheme: dark)').matches"}` after navigating to the fixture: `false`.
+2. A session on `Test-Std`: `browser call navigate {"url":"http://127.0.0.1:8766/plain.html"}`, then the page pixel (600, 400) read over the remote debugging port is light (255,255,255). The same on a session of `Test-Dark`: dark (18,18,18), and the Browser tab shows the page dark. (`matchMedia` is false for Standard only on a light OS: Standard follows macOS, which stays so.)
+3. With the `Test-Dark` session still open: change `Test-Dark` to `Standard`, save, then read the pixel of the open page: light (255) at once, with no navigation (the live change, B5.4). Back to Dark Mode, save: dark (18) again, and `browser call run_javascript {"code":"document.title"}` before any new navigation still answers the title of the page that was open (no reload, P4).
+4. Migration: quit the test copy (its own pid), then with `node -e` edit `<CLAUNES_HOME>/profiles.json`: on `Test-Std` set `browserEnabled: false` and delete `browserMode`; on `Test-Dark` delete `browserMode` and set `browserEnabled: true`. Run plain `scripts/smoke.sh` again on the same home (`SMOKE_RESTART` needs a live pid, and the copy was quit): `Test-Std` shows `Built-in browser: Off` and a new session of it has no Browser tab; `Test-Dark` shows `On for sessions of this profile`. After saving any profile change, `profiles.json` has `browserMode` on every profile and no `browserEnabled` key anywhere.
+5. A plain chat on the scratch account: after navigating to the fixture the page pixel is light (255,255,255), not dark.
 
 ### Manual steps for waldo
 
@@ -259,7 +259,7 @@ Not blocking. After the next deploy: put one real profile on Dark Mode and open 
 
 ## User guide and changelog
 
-- `docs/user/browser.md`: the last paragraph before `## Limits` is replaced by: `In the profile form, **Built-in browser** is a choice of three. **Standard** gives the sessions of that profile the browser. **Dark Mode** gives the same browser and shows pages dark; sites with a dark theme use it and Claunes darkens the others, so Claude's screenshots are dark too. **No** turns the browser off. A profile you had switched on is on Standard, one you had switched off is on No. No and the others take effect when a session starts; between Standard and Dark Mode the change reaches a page that is already open when it loads again. Plain chats always use Standard.`
+- `docs/user/browser.md`: the last paragraph before `## Limits` is replaced by: `In the profile form, **Built-in browser** is a choice of three. **Standard** gives the sessions of that profile the browser. **Dark Mode** gives the same browser and shows pages dark; sites with a dark theme use it and Claunes darkens the others, so Claude's screenshots are dark too. **No** turns the browser off. A profile you had switched on is on Standard, one you had switched off is on No. No and the others take effect when a session starts; between Standard and Dark Mode the change reaches a page that is already open at once, without reloading it. Plain chats always use Standard.`
 - `docs/user/profiles.md`: line 19 keeps `**Built-in browser**` in its list; line 28 becomes `- **Built-in browser** is Standard by default; choose Dark Mode for dark pages or No to turn it off. No takes effect when a session starts. **Claude in Chrome** is off by default and only works in the installed app.`
 - `CHANGELOG.md`, under `## Unreleased`: `- The built-in browser is now a choice per profile: No, Standard or Dark Mode, which shows web pages dark. Profiles that had it on are on Standard, profiles that had it off are on No.`
 

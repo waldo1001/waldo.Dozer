@@ -34,7 +34,7 @@ export function blankProfileValues(accountId: string | null): ProfileFormValues 
 
 /** Slice 155 (B6.1): the hint under the Built-in browser choice. */
 export const BROWSER_HINT =
-  "Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open turns dark when it loads again. No turns the browser off. A change between No and the others takes effect when a session starts."
+  "Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open changes at once, without reloading. No turns the browser off. A change between No and the others takes effect when a session starts."
 
 export const NAME_MAX = 40
 const COLOR = /^#[0-9a-fA-F]{6}$/

@@ -91,6 +91,30 @@ describe('refreshAppearance (T11, T12, T13)', () => {
   })
 })
 
+describe('a half-failed dark start (FIX 2)', () => {
+  it('the second dark call fails; a later Standard save sends the clear calls', async () => {
+    const modes: Record<string, Mode> = { s1: 'dark' }
+    const kit = createBrowserKit({ modeOf: (id) => modes[id] ?? 'standard' })
+    const create = kit.host.create.bind(kit.host)
+    kit.host.create = async (...args) => {
+      const view = (await create(...args)) as FakeView
+      view.answers.set('Emulation.setAutoDarkModeOverride', (params: Record<string, unknown>) => {
+        if (params['enabled'] === true) throw new Error('no')
+        return {}
+      })
+      return view
+    }
+    await kit.pages.ensure('s1')
+    const view = kit.host.views[0]!
+    expect(appearanceSent(view)).toEqual(APPEARANCE_CDP.dark) // the first call went through, the second threw
+    modes['s1'] = 'standard'
+    await kit.pages.refreshAppearance()
+    expect(appearanceSent(view).slice(2)).toEqual(APPEARANCE_CDP.standard)
+    await kit.pages.refreshAppearance()
+    expect(appearanceSent(view)).toHaveLength(4)
+  })
+})
+
 describe('refreshBrowserAppearance (T14)', () => {
   it('resolves with no refresher, calls the refresher once per call, and swallows a rejection', async () => {
     setAppearanceRefresher(null)
