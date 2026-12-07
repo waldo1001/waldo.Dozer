@@ -2,13 +2,37 @@ import { filesService, spaceFolderActions } from '../files/instance'
 import type { SpaceFolderActions } from '../files/spaceFolder'
 import type { FilesService } from '../files/service'
 import { parseId } from '../sessions/validate'
-import type { ClaunesApi } from '../../shared/contracts'
+import type { ClaunesApi, FileWriteBase } from '../../shared/contracts'
 import { registerGroup, registerMethod } from './registry'
 
 /** A path from the renderer: a non-empty string without NUL, resolved and checked by the service. */
 function parsePath(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 4096 || value.includes('\0')) throw new Error('Invalid path')
   return value
+}
+
+/** Slice 153: the text of a file to write, at most 1 MiB of characters. */
+function parseText(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 1_048_576) throw new Error('Invalid text')
+  return value
+}
+
+/** Slice 153: what the editor started from. */
+function parseWriteBase(value: unknown): FileWriteBase {
+  const v = value as Record<string, unknown> | null
+  if (
+    typeof v !== 'object' ||
+    v === null ||
+    typeof v.version !== 'string' ||
+    v.version.length > 64 ||
+    !/^\d+:\d+(\.\d+)?$/.test(v.version) ||
+    (v.eol !== 'lf' && v.eol !== 'crlf') ||
+    typeof v.bom !== 'boolean' ||
+    typeof v.overwrite !== 'boolean'
+  ) {
+    throw new Error('Invalid write')
+  }
+  return { version: v.version, eol: v.eol, bom: v.bom, overwrite: v.overwrite }
 }
 
 /** The renderer is untrusted input: every argument is validated here, the service never sees a raw value. */
@@ -21,7 +45,8 @@ export function filesHandlers(service: () => FilesService, spaceFolder: () => Sp
     openInVsCode: async (sessionId) => service().openInVsCode(parseId(sessionId, 'id')),
     revealSpace: async (path) => spaceFolder().reveal(path),
     openSpaceInVsCode: async (path) => spaceFolder().openInVsCode(path),
-    watch: async (sessionId, path) => service().watch(parseId(sessionId, 'id'), path === null ? null : parsePath(path))
+    watch: async (sessionId, path) => service().watch(parseId(sessionId, 'id'), path === null ? null : parsePath(path)),
+    write: async (sessionId, path, text, base) => service().write(parseId(sessionId, 'id'), parsePath(path), parseText(text), parseWriteBase(base))
   }
 }
 

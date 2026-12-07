@@ -8,6 +8,7 @@ describe('remote classes (122c, B4)', () => {
     expect(classOf('settings:update')).toBe('local')
     expect(classOf('remote:serving')).toBe('local')
     expect(classOf('files:open')).toBe('off')
+    expect(classOf('files:write')).toBe('off')
     expect(classOf('browser:navigate')).toBe('off')
     expect(classOf('accounts:logout')).toBe('off')
     expect(classOf('archive:saveExport')).toBe('variant')
