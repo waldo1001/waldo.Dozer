@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, SHARED_ITEMS, type Account, type McpServerOption, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type Account, type BrowserMode, type McpServerOption, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
 
 /** Mirror of the ProfileStore rules (src/main/profiles/store.ts), for instant feedback. Main still decides. */
 export interface ProfileFormValues {
@@ -13,8 +13,8 @@ export interface ProfileFormValues {
   telemetryEnabled: boolean
   /** Slice 63: sessions of the profile start with --chrome. */
   chromeEnabled: boolean
-  /** Slice 112: sessions of the profile get the built-in browser. On unless switched off. */
-  browserEnabled: boolean
+  /** Slice 155 (P1): the built-in browser of the profile: No, Standard (the default) or Dark Mode. */
+  browserMode: BrowserMode
   defaultModel: string
   defaultPermissionMode: PermissionMode
 }
@@ -29,8 +29,12 @@ export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
 
 /** The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode. */
 export function blankProfileValues(accountId: string | null): ProfileFormValues {
-  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserEnabled: true, defaultModel: '', defaultPermissionMode: 'default' }
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default' }
 }
+
+/** Slice 155 (B6.1): the hint under the Built-in browser choice. */
+export const BROWSER_HINT =
+  "Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open turns dark when it loads again. No turns the browser off. A change between No and the others takes effect when a session starts."
 
 export const NAME_MAX = 40
 const COLOR = /^#[0-9a-fA-F]{6}$/

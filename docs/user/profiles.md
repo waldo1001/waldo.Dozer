@@ -25,7 +25,7 @@ A profile can be the default of a project folder: in the New session dialog tick
 ## Limits
 
 - A profile without an account cannot start sessions.
-- **Built-in browser** is on by default and takes effect when a session starts. **Claude in Chrome** is off by default and only works in the installed app.
+- **Built-in browser** is Standard by default; choose Dark Mode for dark pages or No to turn it off. No takes effect when a session starts. **Claude in Chrome** is off by default and only works in the installed app.
 - A profile on a Codex or GitHub Copilot account hides the settings that do not apply to it.
 - A session reads its setup when it starts. Change a profile, then start a new session (or resume one) to see the change.
 

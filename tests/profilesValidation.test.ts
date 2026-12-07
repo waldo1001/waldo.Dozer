@@ -13,7 +13,7 @@ const values = (overrides: Partial<ProfileFormValues> = {}): ProfileFormValues =
   mcpServerNames: [],
   telemetryEnabled: true,
   chromeEnabled: false,
-  browserEnabled: true,
+  browserMode: 'standard',
   defaultModel: '',
   defaultPermissionMode: 'default',
   ...overrides

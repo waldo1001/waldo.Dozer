@@ -8,7 +8,7 @@ import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { registeredBrowserTools, type BrowserPort } from '../src/main/browser/server'
-import type { PermissionRequest } from '../src/shared/contracts'
+import type { BrowserMode, PermissionRequest } from '../src/shared/contracts'
 import { BROWSER_SERVER, browserToolName } from '../src/shared/browser'
 import { LINK_SERVER } from '../src/main/sessionLinks/server'
 import { rateLimitEvent, resultError, resultSuccess, systemInit } from './fakes/fakeSdk'
@@ -37,10 +37,10 @@ function stubPort() {
   return { port, config }
 }
 
-function setup(opts: { browserEnabled?: boolean; chromeEnabled?: boolean; chromeAllowed?: boolean; withBrowser?: boolean; accountOver?: Parameters<typeof makeAccount>[0]; handover?: HandoverDeps } = {}) {
+function setup(opts: { browserMode?: BrowserMode; chromeEnabled?: boolean; chromeAllowed?: boolean; withBrowser?: boolean; accountOver?: Parameters<typeof makeAccount>[0]; handover?: HandoverDeps } = {}) {
   const accounts = [makeAccount({ id: 'a1', label: 'Dynex', ...(opts.accountOver ?? {}) }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
   const profiles = [
-    makeProfile({ id: 'p1', accountId: 'a1', ...(opts.browserEnabled === undefined ? {} : { browserEnabled: opts.browserEnabled }), chromeEnabled: opts.chromeEnabled ?? false }),
+    makeProfile({ id: 'p1', accountId: 'a1', ...(opts.browserMode === undefined ? {} : { browserMode: opts.browserMode }), chromeEnabled: opts.chromeEnabled ?? false }),
     makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })
   ]
   const holder: { manager?: SessionManager } = {}
@@ -91,8 +91,8 @@ describe('the server at launch (T31)', () => {
     expect(allowed).toContain('mcp__claunes-browser__read_table')
   })
 
-  it('browserEnabled false gives neither the server nor the tools', async () => {
-    const h = setup({ browserEnabled: false })
+  it('T8: browserMode no gives neither the server nor the tools', async () => {
+    const h = setup({ browserMode: 'no' })
     await startSession(h)
     const options = h.runs[0]!.options
     expect(options.mcpServers?.[BROWSER_SERVER]).toBeUndefined()
@@ -100,14 +100,17 @@ describe('the server at launch (T31)', () => {
     for (const name of READ_NAMES) expect(options.allowedTools).not.toContain(name)
   })
 
-  it('browserEnabled true is the same as the field absent', async () => {
-    const h = setup({ browserEnabled: true })
-    await startSession(h)
-    expect(h.runs[0]!.options.mcpServers?.[BROWSER_SERVER]).toBe(h.config)
+  it('T8: standard, dark and the field absent each give the server and the tools', async () => {
+    for (const browserMode of ['standard', 'dark', undefined] as const) {
+      const h = setup(browserMode === undefined ? {} : { browserMode })
+      await startSession(h)
+      expect(h.runs[0]!.options.mcpServers?.[BROWSER_SERVER]).toBe(h.config)
+      for (const name of READ_NAMES) expect(h.runs[0]!.options.allowedTools).toContain(name)
+    }
   })
 
   it('a chat has both whatever any profile says, and is told it is a chat', async () => {
-    const h = setup({ browserEnabled: false })
+    const h = setup({ browserMode: 'no' })
     const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
     const options = h.runs[0]!.options
     expect(options.mcpServers?.[BROWSER_SERVER]).toBe(h.config)
@@ -202,8 +205,8 @@ describe('the Chrome note (T33)', () => {
     expect(h.linkServerFor.mock.calls[0]![0]).toBe(s.id)
   })
 
-  it('with browserEnabled false the note is back: chrome off', async () => {
-    const h = setup({ chromeEnabled: false, browserEnabled: false })
+  it('with browserMode no the note is back: chrome off', async () => {
+    const h = setup({ chromeEnabled: false, browserMode: 'no' })
     await startSession(h)
     expect(h.linkServerFor.mock.calls[0]![1]).toMatchObject({ chrome: 'off' })
   })

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
+import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
@@ -38,6 +38,8 @@ export interface BrowserPagesDeps {
   /** `<session folder>/downloads`; null for a chat (no downloads). */
   downloadDirOf(sessionId: SessionId): string | null
   isViewed(sessionId: SessionId): boolean
+  /** 155 (B5.1): how the pages of a session are shown; absent = standard. */
+  modeOf?(sessionId: SessionId): 'standard' | 'dark'
   /** 112c (B8): the window of a session's page. Absent in tests that need none. `open`'s `onClosed` is called when the user closes the window. */
   window?: BrowserWindowPort
   publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: ClaunesEvents[K]): void
@@ -117,6 +119,8 @@ export class Page {
   userRetry: (() => void) | null = null
   /** 146 (B5): the page is Entra's passkey page and the hint was not dismissed. */
   passkeyHint = false
+  /** 155 (B5.3): what was last sent to the view; a standard page has been sent nothing. */
+  appearance: 'standard' | 'dark' = 'standard'
 
   constructor(
     readonly sessionId: SessionId,
@@ -249,6 +253,8 @@ export class BrowserPages {
       this.closeView(view)
       throw error
     }
+    // 155 (B5.3): a standard page is sent nothing; a failure here leaves it standard and the next refresh tries again.
+    if (this.appearanceOf(sessionId) === 'dark') await this.applyAppearance(page, 'dark')
     page.lastPlaced = this.key('parking', parked(page), 1)
     page.lastPlace = { window: 'parking', bounds: parked(page), zoom: 1 }
     if (this.cancelled.delete(sessionId)) {
@@ -264,6 +270,37 @@ export class BrowserPages {
     this.pages.set(sessionId, page)
     this.changed(page)
     return page
+  }
+
+  /** 155 (B5.1): the appearance a session's pages should have; a throwing dependency means standard. */
+  private appearanceOf(sessionId: SessionId): 'standard' | 'dark' {
+    try {
+      return this.deps.modeOf?.(sessionId) ?? 'standard'
+    } catch {
+      return 'standard'
+    }
+  }
+
+  /** 155 (B5.3, B5.4): sends the calls of `want` in order; `page.appearance` follows only on success. Never throws, never loads or places the page (P4). */
+  private async applyAppearance(page: Page, want: 'standard' | 'dark'): Promise<void> {
+    try {
+      for (const call of APPEARANCE_CDP[want]) await page.view.send(call.method, { ...call.params })
+      page.appearance = want
+    } catch {
+      // the page stays as it was
+    }
+  }
+
+  /** 155 (B5.4, P3, P4): every open page takes the appearance of its profile now, without a reload; never rejects. */
+  async refreshAppearance(): Promise<void> {
+    for (const page of [...this.pages.values()]) {
+      try {
+        const want = this.appearanceOf(page.sessionId)
+        if (want !== page.appearance) await this.applyAppearance(page, want)
+      } catch {
+        // one page does not stop the others
+      }
+    }
   }
 
   /** B2.4, B2.5, B2.6, B2.7, B2.9: what the view reports. */

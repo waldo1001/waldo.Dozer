@@ -2277,7 +2277,7 @@ export class SessionManager {
     live.chromeCheck = chrome === 'on'
     // Slice 112 (B5.1, B5.2): a Claude session of a profile that has the switch on, and every chat, gets the built-in browser; then the slice 64 note is not sent.
     const browser = this.deps.browser
-    const browserOn = browser !== undefined && !assistant && (chat || profile?.browserEnabled !== false) // 152c: the Assistant has no built-in browser
+    const browserOn = browser !== undefined && !assistant && (chat || (profile?.browserMode ?? 'standard') !== 'no') // 152c: the Assistant has no built-in browser
     const note = browserOn ? undefined : chromeNote(chat, chrome) // slice 64 (B3): the link server tells the model when it has no Chrome tools
     if (chrome === 'skipped') {
       log('info', 'sessions', 'chrome skipped: not the installed app', { sessionId: summary.id })

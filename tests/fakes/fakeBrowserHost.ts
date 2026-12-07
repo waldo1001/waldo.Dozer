@@ -300,7 +300,8 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     ...(over.fs ? { fs: over.fs } : {}),
     ...(over.now ? { now: over.now } : {}),
     ...(over.pointerColors ? { pointerColors: over.pointerColors } : {}),
-    ...(over.confirmLeave ? { confirmLeave: over.confirmLeave } : {})
+    ...(over.confirmLeave ? { confirmLeave: over.confirmLeave } : {}),
+    ...(over.modeOf ? { modeOf: over.modeOf } : {})
   })
   const viewOf = async (sessionId: string): Promise<FakeView> => {
     await pages.ensure(sessionId)

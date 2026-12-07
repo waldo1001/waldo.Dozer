@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The built-in browser is now a choice per profile: No, Standard or Dark Mode, which shows web pages dark. Profiles that had it on are on Standard, profiles that had it off are on No.
 - Fixed: signing in to an MCP server with headers (such as Business Central) now works: Copy login commands under the server gives the exact commands to paste in a terminal.
 
 ## 0.23.0 (2026-12-04)

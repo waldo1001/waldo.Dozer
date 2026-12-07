@@ -1,3 +1,5 @@
+import { BROWSER_MODES, type BrowserMode } from './contracts'
+
 /** Slice 112 (decisions 1270-1291): the pure rules of the built-in browser, shared by main and the renderer. */
 
 export const BROWSER_SERVER = 'claunes-browser'
@@ -69,4 +71,30 @@ export function formatBytes(bytes: number | null): string {
   if (bytes === null) return 'size unknown'
   if (bytes < 1_048_576) return `${Math.max(1, Math.ceil(bytes / 1024))} KB`
   return `${(bytes / 1_048_576).toFixed(1)} MB`
+}
+
+/** Slice 155 (P1): the labels of the three modes, as the form shows them. */
+export const BROWSER_MODE_LABELS: Record<BrowserMode, string> = { no: 'No', standard: 'Standard', dark: 'Dark Mode' }
+
+/** Slice 155 (B1, P1): the mode of a stored profile. A `browserMode` that is valid wins; else the legacy `browserEnabled === false` is No; else Standard. */
+export function browserModeOf(stored: { browserMode?: unknown; browserEnabled?: unknown }): BrowserMode {
+  if ((BROWSER_MODES as readonly unknown[]).includes(stored.browserMode)) return stored.browserMode as BrowserMode
+  return stored.browserEnabled === false ? 'no' : 'standard'
+}
+
+/** Slice 155 (B1): how a page is shown; only Dark Mode is dark. */
+export function pageAppearance(mode: BrowserMode | undefined): 'standard' | 'dark' {
+  return mode === 'dark' ? 'dark' : 'standard'
+}
+
+/** Slice 155 (B5.2, probe D1 and D2): the exact CDP calls that make a page dark and put it back; code and tests share them. */
+export const APPEARANCE_CDP: Record<'standard' | 'dark', ReadonlyArray<{ method: string; params: Record<string, unknown> }>> = {
+  dark: [
+    { method: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value: 'dark' }] } },
+    { method: 'Emulation.setAutoDarkModeOverride', params: { enabled: true } }
+  ],
+  standard: [
+    { method: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-color-scheme', value: '' }] } },
+    { method: 'Emulation.setAutoDarkModeOverride', params: {} }
+  ]
 }
