@@ -135,6 +135,7 @@ async function main() {
     await v2.reload()
     const pReload = await v2.pixel()
     const a3 = await v2.send('Emulation.setAutoDarkModeOverride', {})
+    const pClearedLive = await v2.pixel()
     await v2.reload()
     const pCleared = await v2.pixel()
     check(
@@ -142,6 +143,7 @@ async function main() {
       JSON.stringify(a2) === '{}' && JSON.stringify(a3) === '{}' && luminance(pReload) < 80 && luminance(pCleared) > 200 && luminance(p0) > 200,
       `before ${p0}, live ${pLive}, after reload ${pReload}, cleared+reload ${pCleared}; answers ${JSON.stringify(a2)} ${JSON.stringify(a3)}`
     )
+    info(`D2 recorded: right after clearing, with no reload, the pixel is ${luminance(pClearedLive) > 200 ? 'light again (live)' : 'still dark (after a reload only)'} (luminance ${luminance(pClearedLive).toFixed(0)})`)
     info(`D2 recorded: the pixel is ${luminance(pLive) < 80 ? 'already dark live (no reload)' : 'still light live, dark only after a reload'} (live luminance ${luminance(pLive).toFixed(0)})`)
     v2.wc.debugger.detach()
 
