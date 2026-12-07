@@ -44,7 +44,7 @@ export interface FilesServiceDeps {
   /** Slice 47: launches VS Code on a folder; rejects with a text for the user. Optional, like `isChat`, so existing test deps stay valid. */
   openFolderInVsCode?: (folder: string) => Promise<void>
   fs: typeof NodeFs
-  /** Decision 1756: folders of the running app that a write must never change. Default: `appFolders()` (`CLAUNES_AGENTS_APP` and the bundle or folder of `process.execPath`). */
+  /** Decision 1779: folders of the running app that a write must never change. Default: `appFolders()` (`CLAUNES_AGENTS_APP` and the bundle or folder of `process.execPath`). */
   appPaths?: () => string[]
   /** `fs.watch` on a file. */
   watch: (path: string, onEvent: (eventType: string) => void) => WatchHandle
@@ -72,9 +72,9 @@ const IMAGE_LIMIT = 10 * 1024 * 1024
 const SNIFF_BYTES = 8192
 const EDIT_TOO_LARGE = 'This file is larger than 1 MB, so it cannot be edited here.'
 const EDIT_NOT_TEXT = 'This file is not text, so it cannot be edited here.'
-/** Decision 1756 (slice 153): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
+/** Decision 1779 (slice 153): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
 const EDIT_PROTECTED = "Claunes does not change its own or Claude's settings files from here."
-/** Decision 1756 (slice 153): a file with more than one name (a hard link) is neither edited nor written. */
+/** Decision 1779 (slice 153): a file with more than one name (a hard link) is neither edited nor written. */
 const EDIT_LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 /** Lower case, as the spec words it. */
 const NOT_PART = 'not part of this session'
@@ -139,7 +139,7 @@ export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 
 }
 
 /**
- * Decision 1756: the folders of the running app. `CLAUNES_AGENTS_APP` is the `.app` bundle (macOS) or the folder of the exe (Windows), as
+ * Decision 1779: the folders of the running app. `CLAUNES_AGENTS_APP` is the `.app` bundle (macOS) or the folder of the exe (Windows), as
  * `appPaths` of the Trash guard in `spaces/instance.ts` takes it; `process.execPath` is the binary inside, so for a write its enclosing `.app`
  * bundle (an Electron.app under `node_modules` when run with `npm run dev`) or else its folder is the root. Changing a file there breaks the
  * signature or the files of a running copy.
@@ -156,7 +156,7 @@ export function appFolders(env: NodeJS.ProcessEnv = process.env, execPath: strin
 }
 
 /**
- * Decision 1756: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, Claunes' own folders and the
+ * Decision 1779: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, Claunes' own folders and the
  * running app's folders, each also in its link-free form. `protectedDirs` of the Trash guard in `spaces/instance.ts` is inline there; its
  * `.codex`, `.copilot` and `.clauth` are in `refusedRoots` above (reads refuse them too).
  */
@@ -210,7 +210,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
 
   const refusedRootsNow = (): string[] => refusedRoots(deps)
 
-  /** Decision 1756: true when the open file is one of `writeRefusedRoots` or inside one, by name (case-folded) and by identity (`dev:ino`, also of its folders). */
+  /** Decision 1779: true when the open file is one of `writeRefusedRoots` or inside one, by name (case-folded) and by identity (`dev:ino`, also of its folders). */
   function writeProtected(real: string, file: OpenedFile): boolean {
     const roots = writeRefusedRoots(deps)
     const ids = new Set<string>()
@@ -506,7 +506,7 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       try {
         if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
         assertSameFile(real, file)
-        // Decision 1756: before any byte changes, on the open descriptor.
+        // Decision 1779: before any byte changes, on the open descriptor.
         if (writeProtected(real, file)) throw new Error(EDIT_PROTECTED)
         if (file.statNow().nlink > 1) throw new Error(EDIT_LINKED)
         if (!base.overwrite && versionOf(file.statNow()) !== base.version) return { ok: false, reason: 'changed' }

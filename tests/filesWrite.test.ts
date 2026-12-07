@@ -261,7 +261,7 @@ describe('files.write', () => {
   })
 })
 
-/** Decision 1756: writes (not reads, decision 65) refuse Claude's and Claunes' own settings by name and by identity, and any file with more than one name. */
+/** Decision 1779: writes (not reads, decision 65) refuse Claude's and Claunes' own settings by name and by identity, and any file with more than one name. */
 describe('files.write: write-only refusals and hard links', () => {
   const b: FileWriteBase = { version: '1:1', eol: 'lf', bom: false, overwrite: true }
   function put(path: string, content: string): string {
