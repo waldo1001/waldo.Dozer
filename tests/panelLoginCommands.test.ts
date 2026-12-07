@@ -89,7 +89,8 @@ describe('SessionManager.loginCommandBlock (B2.1 to B2.5)', () => {
     ...extra
   })
 
-  it('with a process: the block on the session account\'s config dir, the config as the run file holds it', async () => {
+  // The Mac block is darwin and linux only: on Windows loginCommandBlock refuses until part 154c (decisions P8 and P11 of slice 154).
+  it.skipIf(process.platform === 'win32')('with a process: the block on the session account\'s config dir, the config as the run file holds it', async () => {
     const h = createHarness(undefined, undefined, { runFiles: fakeFiles({ srv: CFG }) })
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hi' })
     const block = h.manager.loginCommandBlock(s.id, 'srv')
@@ -148,7 +149,8 @@ describe('extensions.copyLoginCommands (B3)', () => {
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  it('an account server with headers: the block on the account\'s config dir, secrets from the config', async () => {
+  // The Mac block is darwin and linux only: on Windows loginCommandBlock refuses until part 154c (decisions P8 and P11 of slice 154).
+  it.skipIf(process.platform === 'win32')('an account server with headers: the block on the account\'s config dir, secrets from the config', async () => {
     await api().addMcpServer('acc-1', { name: 'srv', transport: 'http', url: 'https://x/mcp', headers: { TenantId: 't1', 'X-Api-Key': 'k' } })
     expect(await api().copyLoginCommands('acc-1', 'srv')).toEqual({ ok: true, secrets: true })
     const dir = accounts[0]!.configDir
@@ -171,12 +173,31 @@ describe('extensions.copyLoginCommands (B3)', () => {
     expect(written).toEqual([])
   })
 
+  it.skipIf(process.platform === 'win32')('an unexpected error gives the generic text and the log never sees the error text', async () => {
+    await api().addMcpServer('acc-1', { name: 'srv', transport: 'http', url: 'https://x/mcp', headers: { TenantId: 'x-HEADER-VALUE' } })
+    const broken = createExtensionsApi({
+      getAccount: (id) => accounts.find((a) => a.id === id),
+      env: { CLAUNES_HOME: home },
+      plugins: {} as never,
+      writeClipboard: () => undefined
+    })
+    // A config dir that cannot be turned into text makes the block builder throw a plain TypeError.
+    accounts[0] = { ...accounts[0]!, configDir: Symbol('not-a-path') as never }
+    logged.length = 0 // the add above logged its own line
+    expect(await broken.copyLoginCommands('acc-1', 'srv')).toEqual({ ok: false, error: 'Claunes could not build the login commands.' })
+    expect(logged).toHaveLength(1)
+    expect(logged[0]!.slice(0, 3)).toEqual(['warn', 'mcp', 'login commands failed'])
+    expect(logged[0]![3]).toEqual({ accountId: 'acc-1' })
+    expect(JSON.stringify(logged)).not.toContain('x-HEADER-VALUE')
+  })
+
   it('a stdio server has no login', async () => {
     await api().addMcpServer('acc-1', { name: 'tool', transport: 'stdio', command: 'npx', args: ['x'] })
     expect(await api().copyLoginCommands('acc-1', 'tool')).toEqual({ ok: false, error: 'Only an http or sse server has a login.' })
   })
 
-  it('a failing clipboard gives the clipboard error', async () => {
+  // The Mac block is darwin and linux only: on Windows loginCommandBlock refuses until part 154c (decisions P8 and P11 of slice 154).
+  it.skipIf(process.platform === 'win32')('a failing clipboard gives the clipboard error', async () => {
     await api().addMcpServer('acc-1', { name: 'srv', transport: 'http', url: 'https://x/mcp' })
     const failing = createExtensionsApi({
       getAccount: (id) => accounts.find((a) => a.id === id),
@@ -191,7 +212,8 @@ describe('extensions.copyLoginCommands (B3)', () => {
 })
 
 describe('a real RunFiles feeds the manager', () => {
-  it('the session\'s own mcp.json is the source (B4 through B2)', async () => {
+  // The Mac block is darwin and linux only: on Windows loginCommandBlock refuses until part 154c (decisions P8 and P11 of slice 154).
+  it.skipIf(process.platform === 'win32')('the session\'s own mcp.json is the source (B4 through B2)', async () => {
     const runRoot = mkdtempSync(join(tmpdir(), 'claunes-login-run-'))
     try {
       const runFiles = createRunFiles({ root: join(runRoot, 'run') })

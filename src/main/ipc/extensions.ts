@@ -1,6 +1,7 @@
 import type { Account, AccountId, ClaunesApi, LoginCommandsResult } from '../../shared/contracts'
 import { AccountServersCorruptError, addAccountServer, listAccountServers, readAccountServerConfigs, removeAccountServer } from '../mcp/accountServers'
-import { loginCommandBlock, toLoginResult } from '../mcp/loginCommands'
+import { LoginCommandsError, loginCommandBlock, toLoginResult } from '../mcp/loginCommands'
+import { log } from '../platform/log'
 import { createAccountPlugins, type AccountPluginsService } from '../plugins/accountPlugins'
 import { cliRunner } from '../platform/cli'
 import { paths } from '../platform/paths'
@@ -79,6 +80,7 @@ export function createExtensionsApi(deps: ExtensionsApiDeps): ClaunesApi['extens
         block = loginCommandBlock(account.configDir, serverName, servers[serverName], process.platform)
       } catch (error) {
         if (error instanceof ProfileError || error instanceof AccountServersCorruptError) return { ok: false, error: error.message }
+        if (!(error instanceof LoginCommandsError)) log('warn', 'mcp', 'login commands failed', { accountId: typeof accountId === 'string' ? accountId.slice(0, 100) : null }) // never the error text: it could quote a value
         return toLoginResult(error)
       }
       try {
