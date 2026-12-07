@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { detectFormat, toEditorText, toFileText } from '../src/shared/editText'
 
-const BOM = '﻿'
+const BOM = '\uFEFF'
 
 describe('detectFormat (slice 153a)', () => {
   it('an LF file', () => {

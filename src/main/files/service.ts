@@ -70,6 +70,10 @@ const IMAGE_LIMIT = 10 * 1024 * 1024
 const SNIFF_BYTES = 8192
 const EDIT_TOO_LARGE = 'This file is larger than 1 MB, so it cannot be edited here.'
 const EDIT_NOT_TEXT = 'This file is not text, so it cannot be edited here.'
+/** Decision 1756 (slice 153, P16): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
+const EDIT_PROTECTED = "Claunes does not change its own or Claude's settings files from here."
+/** Decision 1756 (slice 153, P17): a file with more than one name (a hard link) is neither edited nor written. */
+const EDIT_LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 /** Lower case, as the spec words it. */
 const NOT_PART = 'not part of this session'
 /** `panel.environment` reads at most this much of a `.git/HEAD` or `.git` file. */
@@ -132,6 +136,17 @@ export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 
   return [...new Set(roots.flatMap((root) => [root, realpathLoose(root)]))]
 }
 
+/**
+ * Decision 1756: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, and Claunes' own folders, each
+ * also in its link-free form. The same set as `protectedDirs` in `spaces/instance.ts` that reads do not already refuse (that list is inline
+ * there; the rest of it, `.codex`, `.copilot`, `.clauth`, is in `refusedRoots` above).
+ */
+export function writeRefusedRoots(deps: Pick<FilesServiceDeps, 'home' | 'claunesHome' | 'fs'>): string[] {
+  const { home, claunesHome } = deps
+  const roots = [claunesHome, join(home, '.claunes'), join(home, '.claude'), join(home, '.claude.json')]
+  return [...new Set(roots.flatMap((root) => [root, realpathLooseWith(deps.fs, root)]))]
+}
+
 export function createFilesService(deps: FilesServiceDeps): FilesService {
   const { fs } = deps
   const watchers = createFileWatchers({
@@ -175,6 +190,22 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
   }
 
   const refusedRootsNow = (): string[] => refusedRoots(deps)
+
+  /** Decision 1756: true when the open file is one of `writeRefusedRoots` or inside one, by name (case-folded) and by identity (`dev:ino`, also of its folders). */
+  function writeProtected(real: string, file: OpenedFile): boolean {
+    const roots = writeRefusedRoots(deps)
+    const ids = new Set<string>()
+    for (const root of roots) {
+      try {
+        const id = idOf(root)
+        if (id !== null) ids.add(id)
+      } catch {
+        // a root that cannot be examined still matches by name
+      }
+    }
+    if (ids.has(file.id)) return true
+    return isRefused(real, { projectReal: '', grants: new Set(), refusedRoots: roots, refusedIds: ids, idOf })
+  }
 
   function sessionOf(sessionId: SessionId): SessionSummary {
     const summary = deps.manager.list().find((s) => s.id === sessionId)
@@ -303,15 +334,18 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       const cut = buffer.lastIndexOf(0x0a)
       if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
     }
-    return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name), edit: editInfo(file, base.outsideProject) }
+    return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name), edit: editInfo(file, real, base.outsideProject, truncated ? undefined : buffer) }
   }
 
   /** Slice 153: whether a text file can be edited here, the first rule that applies decides (spec 153, `Which file can be edited`). */
-  function editInfo(file: OpenedFile, outsideProject: boolean): FileEditInfo {
+  function editInfo(file: OpenedFile, real: string, outsideProject: boolean, whole?: Buffer): FileEditInfo {
     const st = file.stat
     if (outsideProject) return { editable: false, reason: 'Only files of the project can be edited here.' }
+    if (writeProtected(real, file)) return { editable: false, reason: EDIT_PROTECTED }
+    if (st.nlink > 1) return { editable: false, reason: EDIT_LINKED }
     if (st.size > TEXT_LIMIT) return { editable: false, reason: EDIT_TOO_LARGE }
-    const bytes = file.read(st.size)
+    // `readPreview` already holds the whole file when it was not truncated
+    const bytes = whole ?? file.read(st.size)
     if (bytes.includes(0)) return { editable: false, reason: EDIT_NOT_TEXT }
     let text: string
     try {
@@ -453,6 +487,9 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       try {
         if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
         assertSameFile(real, file)
+        // Decision 1756: before any byte changes, on the open descriptor.
+        if (writeProtected(real, file)) throw new Error(EDIT_PROTECTED)
+        if (file.statNow().nlink > 1) throw new Error(EDIT_LINKED)
         if (!base.overwrite && versionOf(file.statNow()) !== base.version) return { ok: false, reason: 'changed' }
         // The write is in place (decision 1750): same inode, owner, mode and links. A failure puts the old bytes back once.
         const current = file.statNow().size
