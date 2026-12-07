@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>frame-inner</title></head>
+<body>inner
+<script>
+document.title = matchMedia('(prefers-color-scheme: dark)').matches ? 'scheme-dark' : 'scheme-light'
+parent.postMessage(document.title, '*')
+</script>
+</body></html>
