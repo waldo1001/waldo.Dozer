@@ -44,6 +44,8 @@ export interface FilesServiceDeps {
   /** Slice 47: launches VS Code on a folder; rejects with a text for the user. Optional, like `isChat`, so existing test deps stay valid. */
   openFolderInVsCode?: (folder: string) => Promise<void>
   fs: typeof NodeFs
+  /** Decision 1756: folders of the running app that a write must never change. Default: `appFolders()` (`CLAUNES_AGENTS_APP` and the bundle or folder of `process.execPath`). */
+  appPaths?: () => string[]
   /** `fs.watch` on a file. */
   watch: (path: string, onEvent: (eventType: string) => void) => WatchHandle
   emit: (sessionId: SessionId, path: string, deleted: boolean) => void
@@ -70,9 +72,9 @@ const IMAGE_LIMIT = 10 * 1024 * 1024
 const SNIFF_BYTES = 8192
 const EDIT_TOO_LARGE = 'This file is larger than 1 MB, so it cannot be edited here.'
 const EDIT_NOT_TEXT = 'This file is not text, so it cannot be edited here.'
-/** Decision 1756 (slice 153, P16): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
+/** Decision 1756 (slice 153): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
 const EDIT_PROTECTED = "Claunes does not change its own or Claude's settings files from here."
-/** Decision 1756 (slice 153, P17): a file with more than one name (a hard link) is neither edited nor written. */
+/** Decision 1756 (slice 153): a file with more than one name (a hard link) is neither edited nor written. */
 const EDIT_LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 /** Lower case, as the spec words it. */
 const NOT_PART = 'not part of this session'
@@ -137,13 +139,30 @@ export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 
 }
 
 /**
- * Decision 1756: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, and Claunes' own folders, each
- * also in its link-free form. The same set as `protectedDirs` in `spaces/instance.ts` that reads do not already refuse (that list is inline
- * there; the rest of it, `.codex`, `.copilot`, `.clauth`, is in `refusedRoots` above).
+ * Decision 1756: the folders of the running app. `CLAUNES_AGENTS_APP` is the `.app` bundle (macOS) or the folder of the exe (Windows), as
+ * `appPaths` of the Trash guard in `spaces/instance.ts` takes it; `process.execPath` is the binary inside, so for a write its enclosing `.app`
+ * bundle (an Electron.app under `node_modules` when run with `npm run dev`) or else its folder is the root. Changing a file there breaks the
+ * signature or the files of a running copy.
  */
-export function writeRefusedRoots(deps: Pick<FilesServiceDeps, 'home' | 'claunesHome' | 'fs'>): string[] {
+export function appFolders(env: NodeJS.ProcessEnv = process.env, execPath: string = process.execPath): string[] {
+  const out: string[] = []
+  const fromEnv = env['CLAUNES_AGENTS_APP']
+  if (typeof fromEnv === 'string' && fromEnv !== '') out.push(fromEnv)
+  if (execPath !== '') {
+    const bundle = /^(.*\.app)(?=[\\/]|$)/i.exec(execPath)
+    out.push(bundle ? bundle[1]! : dirname(execPath))
+  }
+  return out
+}
+
+/**
+ * Decision 1756: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, Claunes' own folders and the
+ * running app's folders, each also in its link-free form. `protectedDirs` of the Trash guard in `spaces/instance.ts` is inline there; its
+ * `.codex`, `.copilot` and `.clauth` are in `refusedRoots` above (reads refuse them too).
+ */
+export function writeRefusedRoots(deps: Pick<FilesServiceDeps, 'home' | 'claunesHome' | 'fs' | 'appPaths'>): string[] {
   const { home, claunesHome } = deps
-  const roots = [claunesHome, join(home, '.claunes'), join(home, '.claude'), join(home, '.claude.json')]
+  const roots = [claunesHome, join(home, '.claunes'), join(home, '.claude'), join(home, '.claude.json'), ...(deps.appPaths ?? appFolders)()]
   return [...new Set(roots.flatMap((root) => [root, realpathLooseWith(deps.fs, root)]))]
 }
 

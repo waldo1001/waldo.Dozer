@@ -58,6 +58,8 @@ first rule that applies decides:
 | # | Condition | `edit` |
 |---|---|---|
 | 1 | `outsideProject` (class `granted`) | `{ editable: false, reason: 'Only files of the project can be edited here.' }` |
+| 1a | the real path is, or lies inside, `~/.claude`, `~/.claude.json`, `CLAUNES_HOME`, `~/.claunes` or a folder of the running app (`CLAUNES_AGENTS_APP`; the `.app` bundle or else the folder of `process.execPath`), or the open file's `dev:ino` is that of one of them (decision 1756) | `{ editable: false, reason: "Claunes does not change its own or Claude's settings files from here." }` |
+| 1b | `st.nlink > 1` (a hard link, decision 1756) | `{ editable: false, reason: 'This file is linked from more than one place, so it cannot be edited here.' }` |
 | 2 | `st.size > 1048576` (the text is truncated) | `{ editable: false, reason: 'This file is larger than 1 MB, so it cannot be edited here.' }` |
 | 3 | the whole file (`file.read(st.size)`, at most 1 MiB) is not valid UTF-8 (`new TextDecoder('utf-8', { fatal: true })` throws) or contains a NUL byte | `{ editable: false, reason: 'This file is not valid UTF-8, so editing it here could damage it.' }` for invalid UTF-8; `{ editable: false, reason: 'This file is not text, so it cannot be edited here.' }` for NUL |
 | 4 | the text holds a lone `\r` (a `\r` not followed by `\n`) | `{ editable: false, reason: 'This file has old Mac line endings (CR only), so it cannot be edited here.' }` |
@@ -82,7 +84,8 @@ by the renderer.
 2. Build the bytes: `toFileText(text, { eol: base.eol, bom: base.bom })` (LF in the editor becomes CRLF when `eol` is `'crlf'`, the BOM is put back),
    then `Buffer.from(content, 'utf8')`. More than 1,048,576 bytes: throw `This file would be larger than 1 MB, so it cannot be saved here.` before the file is touched.
 3. `openRegularForWrite(fs, real)`. `null` (missing, a folder, a link at the last component, a FIFO, a device): resolve `{ ok: false, reason: 'missing' }`.
-4. Under `try … finally { file.close() }`: throw `not part of this session` if `ctx.refusedIds.has(file.id)`; `assertSameFile(real, file)`.
+4. Under `try … finally { file.close() }`: throw `not part of this session` if `ctx.refusedIds.has(file.id)`; `assertSameFile(real, file)`; then, in this order and before any byte changes
+   (decision 1756): throw `Claunes does not change its own or Claude's settings files from here.` when the path or the open descriptor is write-protected (rule 1a of the table above); throw `This file is linked from more than one place, so it cannot be edited here.` when `fstat(fd).nlink > 1` (rule 1b).
 5. Unless `base.overwrite`: if `` `${stat.size}:${stat.mtimeMs}` !== base.version `` (stat from the open descriptor) resolve `{ ok: false, reason: 'changed' }`; nothing is written.
 6. When the file's current size is at most 1 MiB read its bytes as `original`. Then `file.replace(bytes)`: `ftruncate(fd, 0)`, write all bytes at position 0 in a
    loop until done, `fsync`. The write is in place: same inode, owner, mode and hard links; no temp file (P10).
