@@ -119,8 +119,8 @@ export class Page {
   userRetry: (() => void) | null = null
   /** 146 (B5): the page is Entra's passkey page and the hint was not dismissed. */
   passkeyHint = false
-  /** 155 (B5.3): what was last sent to the view; a standard page has been sent nothing. */
-  appearance: 'standard' | 'dark' = 'standard'
+  /** 155 (B5.3): what was last sent to the view; a standard page has been sent nothing. 'unknown' after a failed send (maybe half applied): the next refresh sends the wanted mode again. */
+  appearance: 'standard' | 'dark' | 'unknown' = 'standard'
 
   constructor(
     readonly sessionId: SessionId,
@@ -281,13 +281,13 @@ export class BrowserPages {
     }
   }
 
-  /** 155 (B5.3, B5.4): sends the calls of `want` in order; `page.appearance` follows only on success. Never throws, never loads or places the page (P4). */
+  /** 155 (B5.3, B5.4): sends the calls of `want` in order; `page.appearance` follows on success and is 'unknown' after a failure. Never throws, never loads or places the page (P4). */
   private async applyAppearance(page: Page, want: 'standard' | 'dark'): Promise<void> {
     try {
       for (const call of APPEARANCE_CDP[want]) await page.view.send(call.method, { ...call.params })
       page.appearance = want
     } catch {
-      // the page stays as it was
+      page.appearance = 'unknown' // maybe half applied: the next refresh sends the wanted mode again
     }
   }
 
