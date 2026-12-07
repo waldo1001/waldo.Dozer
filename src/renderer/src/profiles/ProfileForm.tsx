@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type BrowserMode, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
 import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
+import { BROWSER_MODE_LABELS } from '../../../shared/browser'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
 import { COPILOT_MODE_OPTIONS } from '../chat/copilot/copilotModes'
@@ -12,7 +13,7 @@ import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
 import { sortedAccounts } from '../shell/store'
-import { SWATCHES, blankProfileValues, mcpChoices, toggleInList, validateProfileForm, type ProfileFormValues } from './validation'
+import { BROWSER_HINT, SWATCHES, blankProfileValues, mcpChoices, toggleInList, validateProfileForm, type ProfileFormValues } from './validation'
 
 export const MODE_LABELS: Record<PermissionMode, string> = {
   default: 'Ask before edits and commands',
@@ -56,7 +57,7 @@ function initial(profile: Profile | undefined, accountIds: string[], prefill?: P
     mcpServerNames: profile.mcpServerNames ?? [],
     telemetryEnabled: profile.telemetryEnabled,
     chromeEnabled: profile.chromeEnabled ?? false,
-    browserEnabled: profile.browserEnabled ?? true,
+    browserMode: profile.browserMode ?? 'standard',
     defaultModel: profile.defaultModel ?? '',
     defaultPermissionMode: profile.defaultPermissionMode
   }
@@ -323,13 +324,17 @@ export function ProfileForm({
         </label>
       ) : null}
 
-      {!hidden.includes('browserEnabled') ? (
-        <label className="field row">
-          <input type="checkbox" role="switch" checked={values.browserEnabled} onChange={(e) => set('browserEnabled', e.target.checked)} />
-          <span>
-            <span className="label inline">Built-in browser</span>
-            <span className="hint block">Sessions of this profile get a browser of their own inside Claunes, with this profile's website logins. Takes effect when a session starts.</span>
-          </span>
+      {!hidden.includes('browserMode') ? (
+        <label className="field" htmlFor="profile-browser">
+          <span className="label">Built-in browser</span>
+          <select id="profile-browser" value={values.browserMode} onChange={(e) => set('browserMode', e.target.value as BrowserMode)}>
+            {BROWSER_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {BROWSER_MODE_LABELS[mode]}
+              </option>
+            ))}
+          </select>
+          <span className="hint">{BROWSER_HINT}</span>
         </label>
       ) : null}
 

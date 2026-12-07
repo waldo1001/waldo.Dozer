@@ -89,7 +89,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
   // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
-  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserEnabled !== false })
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no' })
   const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
   const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Account, Profile } from '../src/shared/contracts'
 import { makeAccount, makeProfile } from './authFakes'
 
-// Slice 112b, B7.9 (T44): the switch "Built-in browser" of the profile form and its row on the profile screen.
+// Slice 155, B6 (was 112b T44): the choice "Built-in browser" (No, Standard, Dark Mode) of the profile form and its row on the profile screen.
 
 vi.mock('../src/renderer/src/lib/api', () => ({ api: new Proxy({}, { get: () => new Proxy({}, { get: () => () => new Promise(() => undefined) }) }) }))
 
@@ -22,9 +22,9 @@ vi.mock('../src/renderer/src/shell/ShellProvider', () => ({
 import { hiddenProfileFields, profileSaveBody } from '../src/renderer/src/accounts/provider'
 import { ProfileForm } from '../src/renderer/src/profiles/ProfileForm'
 import { ProfileScreen } from '../src/renderer/src/profiles/ProfileScreen'
-import { blankProfileValues } from '../src/renderer/src/profiles/validation'
+import { BROWSER_HINT, blankProfileValues } from '../src/renderer/src/profiles/validation'
 
-const HINT = "Sessions of this profile get a browser of their own inside Claunes, with this profile's website logins. Takes effect when a session starts."
+const OPTIONS = ['No', 'Standard', 'Dark Mode']
 
 function form(profile?: Profile): string {
   return renderToStaticMarkup(createElement(ProfileForm, { profile, onDone: () => undefined, onCancel: () => undefined }))
@@ -33,55 +33,63 @@ function screen(profile: Profile): string {
   shell.profiles = [profile]
   return renderToStaticMarkup(createElement(ProfileScreen, { profileId: profile.id }))
 }
-function switchAfter(html: string, labelText: string): string {
-  const at = html.indexOf(labelText)
-  expect(at).toBeGreaterThan(-1)
-  const start = html.lastIndexOf('<input', at)
-  return html.slice(start, html.indexOf('>', start) + 1)
+/** The `<select id="profile-browser">` element, from its tag to its end. */
+function selectOf(html: string): string {
+  const start = html.indexOf('<select id="profile-browser"')
+  expect(start).toBeGreaterThan(-1)
+  return html.slice(start, html.indexOf('</select>', start) + '</select>'.length)
+}
+const selectedLabel = (select: string): string => {
+  const match = /<option[^>]*selected=""[^>]*>([^<]*)<\/option>/.exec(select)
+  return match ? match[1]! : ''
 }
 
-describe('the Built-in browser switch (T44, B7.9)', () => {
-  it('a Claude profile without the field shows the switch checked, with the hint, after the Claude in Chrome switch', () => {
+describe('the Built-in browser choice (T15, T16)', () => {
+  it('T15: a Claude profile without the field shows three options, Standard selected, the hint, after Claude in Chrome', () => {
     shell.accounts = [makeAccount({ id: 'a1' })]
     const html = form(makeProfile({ accountId: 'a1' }))
     expect(html).toContain('Built-in browser')
-    expect(html).toContain(HINT.replace("'", '&#x27;'))
+    const select = selectOf(html)
+    expect([...select.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1])).toEqual(OPTIONS)
+    expect(selectedLabel(select)).toBe('Standard')
+    expect(html).toContain(BROWSER_HINT.replace("'", '&#x27;'))
     expect(html.indexOf('Built-in browser')).toBeGreaterThan(html.indexOf('Claude in Chrome'))
-    const input = switchAfter(html, 'Built-in browser')
-    expect(input).toContain('role="switch"')
-    expect(input).toContain('checked=""')
+    expect(html.slice(html.indexOf('Built-in browser') - 200, html.indexOf('Built-in browser') + 400)).not.toContain('role="switch"')
   })
 
-  it('a profile with the field off shows it unchecked', () => {
+  it('T16: dark and no are the selected option of such a profile', () => {
     shell.accounts = [makeAccount({ id: 'a1' })]
-    const input = switchAfter(form(makeProfile({ accountId: 'a1', browserEnabled: false })), 'Built-in browser')
-    expect(input).not.toContain('checked')
+    expect(selectedLabel(selectOf(form(makeProfile({ accountId: 'a1', browserMode: 'dark' }))))).toBe('Dark Mode')
+    expect(selectedLabel(selectOf(form(makeProfile({ accountId: 'a1', browserMode: 'no' }))))).toBe('No')
+  })
+})
+
+describe('the values, the hidden fields and the screen row (T17, T18, T19)', () => {
+  it('T17: a new profile starts on standard; the save body carries the mode and no browserEnabled', () => {
+    const values = blankProfileValues('a1')
+    expect(values.browserMode).toBe('standard')
+    expect(profileSaveBody({ ...values, browserMode: 'dark' }).browserMode).toBe('dark')
+    expect('browserEnabled' in profileSaveBody(values)).toBe(false)
   })
 
-  it('a new profile starts with the switch on', () => {
-    expect(blankProfileValues('a1').browserEnabled).toBe(true)
-  })
-
-  it('a Codex profile and a Copilot profile have no such switch', () => {
+  it('T18: a Codex profile and a Copilot profile have no such choice', () => {
     shell.accounts = [makeAccount({ id: 'a2', provider: 'codex' }), makeAccount({ id: 'a3', provider: 'copilot' })]
     expect(form(makeProfile({ accountId: 'a2' }))).not.toContain('Built-in browser')
     expect(form(makeProfile({ accountId: 'a3' }))).not.toContain('Built-in browser')
-    expect(hiddenProfileFields('codex')).toContain('browserEnabled')
-    expect(hiddenProfileFields('copilot')).toContain('browserEnabled')
+    for (const provider of ['codex', 'copilot'] as const) {
+      expect(hiddenProfileFields(provider)).toContain('browserMode')
+      expect(hiddenProfileFields(provider)).not.toContain('browserEnabled')
+    }
     expect(hiddenProfileFields('claude')).toEqual([])
   })
 
-  it('submitting after a click sends browserEnabled false; untouched it sends true', () => {
-    const values = blankProfileValues('a1')
-    expect(profileSaveBody(values).browserEnabled).toBe(true)
-    expect(profileSaveBody({ ...values, browserEnabled: false }).browserEnabled).toBe(false)
-  })
-
-  it('the profile screen has the row, "On for sessions of this profile" unless the switch is off', () => {
+  it('T19: the profile screen row says Off, On for sessions of this profile, or Dark Mode for sessions of this profile', () => {
     shell.accounts = [makeAccount({ id: 'a1' })]
-    expect(screen(makeProfile({ accountId: 'a1' }))).toMatch(/<dt>Built-in browser<\/dt><dd>On for sessions of this profile<\/dd>/)
-    expect(screen(makeProfile({ accountId: 'a1', browserEnabled: true }))).toMatch(/<dt>Built-in browser<\/dt><dd>On for sessions of this profile<\/dd>/)
-    expect(screen(makeProfile({ accountId: 'a1', browserEnabled: false }))).toMatch(/<dt>Built-in browser<\/dt><dd>Off<\/dd>/)
+    const row = (text: string) => new RegExp(`<dt>Built-in browser</dt><dd>${text}</dd>`)
+    expect(screen(makeProfile({ accountId: 'a1', browserMode: 'no' }))).toMatch(row('Off'))
+    expect(screen(makeProfile({ accountId: 'a1', browserMode: 'standard' }))).toMatch(row('On for sessions of this profile'))
+    expect(screen(makeProfile({ accountId: 'a1', browserMode: 'dark' }))).toMatch(row('Dark Mode for sessions of this profile'))
+    expect(screen(makeProfile({ accountId: 'a1' }))).toMatch(row('On for sessions of this profile'))
   })
 
   it('the profile screen of a Codex or Copilot profile has no such row', () => {

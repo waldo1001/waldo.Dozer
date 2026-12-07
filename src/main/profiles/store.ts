@@ -16,6 +16,7 @@ import {
   type ProfileId,
   type SharedItem
 } from '../../shared/contracts'
+import { browserModeOf } from '../../shared/browser'
 import { providerOf } from '../../shared/provider'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
@@ -170,7 +171,7 @@ export class ProfileStore {
       defaultPermissionMode: input.defaultPermissionMode ?? 'default',
       telemetryEnabled: input.telemetryEnabled ?? true,
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
-      browserEnabled: input.browserEnabled ?? true, // slice 112, P3
+      browserMode: input.browserMode ?? 'standard', // slice 155, P1
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -200,7 +201,7 @@ export class ProfileStore {
     if (changes.defaultEffort !== undefined) next.defaultEffort = changes.defaultEffort
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
-    if (changes.browserEnabled !== undefined) next.browserEnabled = changes.browserEnabled
+    if (changes.browserMode !== undefined) next.browserMode = changes.browserMode
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
@@ -254,7 +255,7 @@ export class ProfileStore {
       ...(this.providerOfAccountId(p.accountId) === 'copilot' ? { defaultCopilotMode: p.defaultCopilotMode ?? 'ask', defaultEffort: p.defaultEffort ?? null } : {}), // slice 74b (B11.4)
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
-      browserEnabled: p.browserEnabled ?? true, // slice 112
+      browserMode: browserModeOf(p), // slice 155
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,
@@ -278,7 +279,13 @@ export class ProfileStore {
     }
     const doc = parsed as { version?: unknown; profiles?: unknown; accounts?: unknown } | null
     if (doc && doc.version === 2 && Array.isArray(doc.profiles) && Array.isArray(doc.accounts)) {
-      return { version: 2, accounts: doc.accounts as Account[], profiles: doc.profiles as StoredProfile[] }
+      const profiles = doc.profiles as StoredProfile[]
+      // Slice 155 (P6): the legacy switch becomes a mode in memory; the file is left as it is until the next save, which writes browserMode only.
+      for (const p of profiles) {
+        p.browserMode = browserModeOf(p)
+        delete p.browserEnabled
+      }
+      return { version: 2, accounts: doc.accounts as Account[], profiles }
     }
     if (doc && doc.version === 1 && Array.isArray(doc.profiles)) return this.migrate(doc as V1Document)
     throw new ProfileError(`The profiles file ${this.file} has an unknown format. It was left as it is.`)

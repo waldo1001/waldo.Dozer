@@ -1,4 +1,5 @@
-import { PERMISSION_MODES, SHARED_ITEMS, type NewProfile, type Profile } from '../../shared/contracts'
+import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type NewProfile, type Profile } from '../../shared/contracts'
+import { refreshBrowserAppearance } from '../browser/appearance'
 import { deleteProfile } from '../profiles/delete'
 import { getProfileStore } from '../profiles/instance'
 import { ProfileError } from '../profiles/store'
@@ -62,11 +63,17 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['chromeEnabled'] !== 'boolean') throw new ProfileError('"chromeEnabled" must be true or false.')
     out['chromeEnabled'] = input['chromeEnabled']
   }
-  if (input['browserEnabled'] !== undefined) {
-    if (typeof input['browserEnabled'] !== 'boolean') throw new ProfileError('"browserEnabled" must be true or false.')
-    out['browserEnabled'] = input['browserEnabled']
+  if (input['browserMode'] !== undefined) {
+    if (typeof input['browserMode'] !== 'string' || !(BROWSER_MODES as readonly string[]).includes(input['browserMode'])) throw new ProfileError('"browserMode" must be "no", "standard" or "dark".')
+    out['browserMode'] = input['browserMode']
   }
   return out as Partial<NewProfile>
+}
+
+/** Slice 155 (B5.6, P3): a saved browser mode reaches the open pages at once; a failing refresh never fails the save. */
+export function afterProfileUpdate(parsed: Partial<NewProfile>, refresh: () => Promise<void> = refreshBrowserAppearance): void {
+  if (parsed.browserMode === undefined) return
+  void refresh().catch(() => undefined)
 }
 
 const parseId = (id: unknown): string => {
@@ -87,7 +94,9 @@ export function registerProfiles(): void {
       if (current && parsed.accountId !== undefined && parsed.accountId !== current.accountId && isProfileBusy(current.id)) {
         throw new ProfileError(`"${current.name}" still has running sessions. Stop them before attaching another account.`)
       }
-      return store.update(parseId(id), parsed)
+      const updated = store.update(parseId(id), parsed)
+      afterProfileUpdate(parsed)
+      return updated
     },
     delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash })
   })

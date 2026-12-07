@@ -6,11 +6,14 @@ import { isViewedSession } from '../overview/viewed'
 import { mainWindow } from '../platform/mainWindow'
 import { chatFolder } from '../sessions/chat'
 import { isChatPath } from '../../shared/chat'
+import { pageAppearance } from '../../shared/browser'
+import { getProfileStore } from '../profiles/instance'
 import { appSettings } from '../appSettings/instance'
 import { sweepStaging } from './downloads'
 import { ElectronPageHost } from './electronHost'
 import { confirmLeave } from './leaveDialog'
 import { jarOwnerOf, type JarOwner } from './jar'
+import { setAppearanceRefresher } from './appearance'
 import { BrowserPages } from './pages'
 import { pointerColors } from './pointer'
 import { browserWindowOf, closeBrowserWindow, openBrowserWindow } from './window'
@@ -35,6 +38,7 @@ export function sweepBrowserStaging(): void {
 }
 
 export function browserPages(): BrowserPages {
+  const created = pages === undefined
   pages ??= new BrowserPages({
     host: new ElectronPageHost({ mainWindow, ownWindow: browserWindowOf }),
     ownerOf: (sessionId): JarOwner | null => {
@@ -44,6 +48,16 @@ export function browserPages(): BrowserPages {
     downloadDirOf: (sessionId) => {
       const summary = summaryOf(sessionId)
       return summary && !isChat(summary) ? join(summary.projectPath, 'downloads') : null
+    },
+    // 155 (B5.1, P5): a chat, or a session without a profile, is standard; else the mode of its profile.
+    modeOf: (sessionId) => {
+      try {
+        const summary = summaryOf(sessionId)
+        if (!summary || !summary.profileId || isChat(summary)) return 'standard'
+        return pageAppearance(getProfileStore().get(summary.profileId)?.browserMode)
+      } catch {
+        return 'standard'
+      }
     },
     stagingRoot: stagingRoot(),
     isViewed: isViewedSession,
@@ -57,6 +71,8 @@ export function browserPages(): BrowserPages {
     confirmLeave: (sessionId, window) =>
       confirmLeave(window === 'main' ? mainWindow() : browserWindowOf(sessionId), process.env, (parent, box) => (parent ? dialog.showMessageBox(parent, box) : dialog.showMessageBox(box)))
   })
+  // 155 (B5.5): only a created module can be refreshed; a profile saved before any page exists makes nothing.
+  if (created) setAppearanceRefresher(() => pages!.refreshAppearance())
   return pages
 }
 

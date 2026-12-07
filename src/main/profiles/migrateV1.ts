@@ -1,4 +1,4 @@
-import type { Account, Profile, SharedItem } from '../../shared/contracts'
+import type { Account, BrowserMode, Profile, SharedItem } from '../../shared/contracts'
 import { SHARED_ITEMS } from '../../shared/contracts'
 
 /** What `profiles.json` held before decision 62: a profile was a config dir with its own login. */
@@ -26,7 +26,9 @@ export interface StoredProfile {
   telemetryEnabled: boolean
   /** Slice 63: absent in a file written before it; reads as off. */
   chromeEnabled?: boolean
-  /** Slice 112: absent in a file written before it; reads as on. */
+  /** Slice 155 (P1, P6): the built-in browser. `load()` fills it from `browserEnabled` when it is absent. */
+  browserMode?: BrowserMode
+  /** Slice 112, legacy: only read (by `load()`), never written. */
   browserEnabled?: boolean
   cleanupOfferedAt?: string | null
   createdAt: string

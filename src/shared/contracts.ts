@@ -123,6 +123,10 @@ export type CodexMode = (typeof CODEX_MODES)[number]
 export const COPILOT_MODES = ['ask', 'acceptEdits', 'plan', 'autopilot'] as const
 export type CopilotMode = (typeof COPILOT_MODES)[number]
 
+/** Slice 155 (P1): the built-in browser of a profile: off, the standard page, or the page shown dark. */
+export type BrowserMode = 'no' | 'standard' | 'dark'
+export const BROWSER_MODES: readonly BrowserMode[] = ['no', 'standard', 'dark']
+
 export interface Profile {
   id: ProfileId
   name: string
@@ -163,14 +167,14 @@ export interface Profile {
   mcpServerNames?: string[]
   /** Slice 63 (P1, P2): sessions of this profile start with --chrome (the Claude in Chrome extension's browser tools). Absent = off. */
   chromeEnabled?: boolean
-  /** Slice 112 (P3): sessions of this profile get the built-in browser. Absent = on. */
-  browserEnabled?: boolean
+  /** Slice 155 (P1): the built-in browser of this profile. Hydrated, so always set; a stored file without it is read through browserModeOf (B2.4). */
+  browserMode?: BrowserMode
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserEnabled' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState

@@ -27,7 +27,7 @@ describe('the cards of an account screen (B11)', () => {
 
 describe('the profile form on a Codex account (B13)', () => {
   it('hides only telemetry and Claude in Chrome on Codex (slice 68c, B12.6) and nothing on Claude', () => {
-    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled', 'browserEnabled'])
+    expect(hiddenProfileFields('codex')).toEqual(['telemetryEnabled', 'chromeEnabled', 'browserMode'])
     expect(hiddenProfileFields('claude')).toEqual([])
   })
 

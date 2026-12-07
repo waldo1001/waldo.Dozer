@@ -20,7 +20,7 @@ The page is always 1280 pixels wide, scaled to fit the tab. When Claude clicks, 
 6. A download waits for your answer in a bar with **Save** and **Refuse**. **Save** puts the file in a `downloads` folder inside the session's project folder.
 7. A page can ask to stay when you leave it (Business Central does while a card is open). Claunes shows a `Leave this page?` dialog with **Leave** or **Stay** (**Stay** is the default).
 
-In the profile form, the switch **Built-in browser** turns the browser on or off for sessions of that profile. It is on by default and takes effect when a session starts.
+In the profile form, **Built-in browser** is a choice of three. **Standard** gives the sessions of that profile the browser. **Dark Mode** gives the same browser and shows pages dark; sites with a dark theme use it and Claunes darkens the others, so Claude's screenshots are dark too. **No** turns the browser off. A profile you had switched on is on Standard, one you had switched off is on No. No and the others take effect when a session starts; between Standard and Dark Mode the change reaches a page that is already open when it loads again. Plain chats always use Standard.
 
 ## Limits
 

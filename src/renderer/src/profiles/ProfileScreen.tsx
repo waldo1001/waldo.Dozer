@@ -13,6 +13,9 @@ import { UsageCard } from '../usage/UsageCard'
 import { ITEM_LABELS, MODE_LABELS, ProfileForm } from './ProfileForm'
 import { SHARED_PREFIX, mcpChoices, sharedPrefixApplies } from './validation'
 
+/** Slice 155 (B6.5): the text of the Built-in browser row, by mode. */
+const BROWSER_ROW = { no: 'Off', standard: 'On for sessions of this profile', dark: 'Dark Mode for sessions of this profile' } as const
+
 function AccountSummary({ profile }: { profile: Profile }): React.JSX.Element {
   const { state, select, openLogin } = useShell()
   const account = accountOfProfile(profile, state.accounts)
@@ -56,7 +59,7 @@ function AccountSummary({ profile }: { profile: Profile }): React.JSX.Element {
 function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
   const { state } = useShell()
   // Slice 112b (B7.9): the built-in browser is for Claude profiles; a Codex or Copilot profile has no such row.
-  const showBrowser = !hiddenProfileFields(providerOf(accountOfProfile(profile, state.accounts))).includes('browserEnabled')
+  const showBrowser = !hiddenProfileFields(providerOf(accountOfProfile(profile, state.accounts))).includes('browserMode')
   return (
     <section className="card" aria-label="Setup of this profile">
       <div className="card-head">
@@ -93,7 +96,7 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
         {showBrowser ? (
           <>
             <dt>Built-in browser</dt>
-            <dd>{profile.browserEnabled !== false ? 'On for sessions of this profile' : 'Off'}</dd>
+            <dd>{BROWSER_ROW[profile.browserMode ?? 'standard']}</dd>
           </>
         ) : null}
       </dl>
