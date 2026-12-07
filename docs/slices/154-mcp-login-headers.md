@@ -277,7 +277,7 @@ and `CLAUNES_TEST_COPY=1`; the fake SDK):
    Do not paste it anywhere.
 3. Profile `Test-154p` on that account, new session, send one message. Connectors: `fake-profile` is `Needs login`, source this account; click
    **Copy login commands**: `pbpaste` prints the same block. `fake-signin` keeps **Sign in**; `fake-plugin` keeps its text.
-4. Stop the session (its run file goes), Overview still open: a click gives `Could not copy` and `This session has no process, so its servers are not known. Send a message first.`
+4. Mark the session done (its run file goes; Stop only interrupts the turn), Overview still open: a click gives `Could not copy` and `This session has no process, so its servers are not known. Send a message first.`
 5. 154a alone (before 154b): steps 1 and 3 through the dev tools console, `await window.claunes.panel.copyLoginCommands(<id>, 'fake-profile')`
    gives `{ ok: true, secrets: false }` and the same `pbpaste`.
 
