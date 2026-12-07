@@ -2,10 +2,11 @@ import type * as NodeFs from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { imageMediaType, isPdfBytes, looksLikeText } from '../../shared/attachmentKinds'
 import { mentionedPaths, resolvePathRef as resolvePosixPathRef, type PathRef } from '../../shared/chatPaths'
-import type { ChatEvent, FileEntry, FileListing, FilePreview, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
+import type { ChatEvent, FileEditInfo, FileEntry, FileListing, FilePreview, FileWriteBase, FileWriteResult, SessionEnvironment, SessionId, SessionSummary } from '../../shared/contracts'
+import { detectFormat, toFileText } from '../../shared/editText'
 import { classifyPath, isInside, isOpenable, isRefused, type BoundaryContext } from './boundary'
 import { readBranch } from './git'
-import { openRegular, type OpenedFile } from './regular'
+import { openRegular, openRegularForWrite, type OpenedFile } from './regular'
 import { createFileWatchers, type WatchHandle } from './watcher'
 
 /**
@@ -56,6 +57,8 @@ export interface FilesService {
   /** Slice 47: opens the session's own project folder in VS Code (decisions 358-365). */
   openInVsCode(sessionId: SessionId): Promise<void>
   watch(sessionId: SessionId, path: string | null): Promise<void>
+  /** Slice 153 (decisions 1741-1755): writes the text of a project file in place; project files only. */
+  write(sessionId: SessionId, path: string, text: string, base: FileWriteBase): Promise<FileWriteResult>
   environment(sessionId: SessionId): Promise<SessionEnvironment>
   /** For quit: closes every watcher. */
   closeAll(): void
@@ -65,6 +68,8 @@ const MAX_ENTRIES = 5000
 const TEXT_LIMIT = 1024 * 1024
 const IMAGE_LIMIT = 10 * 1024 * 1024
 const SNIFF_BYTES = 8192
+const EDIT_TOO_LARGE = 'This file is larger than 1 MB, so it cannot be edited here.'
+const EDIT_NOT_TEXT = 'This file is not text, so it cannot be edited here.'
 /** Lower case, as the spec words it. */
 const NOT_PART = 'not part of this session'
 /** `panel.environment` reads at most this much of a `.git/HEAD` or `.git` file. */
@@ -298,7 +303,36 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       const cut = buffer.lastIndexOf(0x0a)
       if (cut >= 0) buffer = buffer.subarray(0, cut + 1)
     }
-    return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name) }
+    return { ...common, kind: 'text', text: buffer.toString('utf8'), truncated, language: languageOf(name), edit: editInfo(file, base.outsideProject) }
+  }
+
+  /** Slice 153: whether a text file can be edited here, the first rule that applies decides (spec 153, `Which file can be edited`). */
+  function editInfo(file: OpenedFile, outsideProject: boolean): FileEditInfo {
+    const st = file.stat
+    if (outsideProject) return { editable: false, reason: 'Only files of the project can be edited here.' }
+    if (st.size > TEXT_LIMIT) return { editable: false, reason: EDIT_TOO_LARGE }
+    const bytes = file.read(st.size)
+    if (bytes.includes(0)) return { editable: false, reason: EDIT_NOT_TEXT }
+    let text: string
+    try {
+      // ignoreBOM: keep a leading U+FEFF in the text, `detectFormat` reads it
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+    } catch {
+      return { editable: false, reason: 'This file is not valid UTF-8, so editing it here could damage it.' }
+    }
+    const format = detectFormat(text)
+    if (format.loneCr) return { editable: false, reason: 'This file has old Mac line endings (CR only), so it cannot be edited here.' }
+    return { editable: true, version: versionOf(st), eol: format.eol, bom: format.bom }
+  }
+
+  const versionOf = (st: { size: number; mtimeMs: number }): string => `${st.size}:${st.mtimeMs}`
+
+  /** The text for the user of a failed write: a permission or disk problem in words, anything else as it is. */
+  function writeFailure(error: unknown): Error {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return new Error('You do not have permission to write this file.')
+    if (code === 'ENOSPC') return new Error('The disk is full.')
+    return new Error(error instanceof Error ? error.message : String(error))
   }
 
   return {
@@ -402,6 +436,43 @@ export function createFilesService(deps: FilesServiceDeps): FilesService {
       const { resolved, real } = await access(sessionId, path, true)
       if (watchGeneration.get(sessionId) !== generation) return
       watchers.watch(sessionId, resolved, real)
+    },
+
+    async write(sessionId, path, text, base) {
+      assertNotChat(sessionId)
+      const { real, ctx } = await access(sessionId, path, false)
+      const bytes = Buffer.from(toFileText(text, { eol: base.eol, bom: base.bom }), 'utf8')
+      if (bytes.length > TEXT_LIMIT) throw new Error('This file would be larger than 1 MB, so it cannot be saved here.')
+      let file: ReturnType<typeof openRegularForWrite>
+      try {
+        file = openRegularForWrite(fs, real)
+      } catch (error) {
+        throw writeFailure(error)
+      }
+      if (!file) return { ok: false, reason: 'missing' }
+      try {
+        if (ctx.refusedIds.has(file.id)) throw new Error(NOT_PART)
+        assertSameFile(real, file)
+        if (!base.overwrite && versionOf(file.statNow()) !== base.version) return { ok: false, reason: 'changed' }
+        // The write is in place (decision 1750): same inode, owner, mode and links. A failure puts the old bytes back once.
+        const current = file.statNow().size
+        const original = current <= TEXT_LIMIT ? file.read(current) : null
+        try {
+          file.replace(bytes)
+        } catch (error) {
+          if (original) {
+            try {
+              file.replace(original)
+            } catch {
+              // the first error is the one the user gets
+            }
+          }
+          throw writeFailure(error)
+        }
+        return { ok: true, version: versionOf(file.statNow()) }
+      } finally {
+        file.close()
+      }
     },
 
     async environment(sessionId) {

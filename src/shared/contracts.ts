@@ -976,6 +976,8 @@ export interface ClaunesApi {
     openSpaceInVsCode(path: string): Promise<void>
     /** Watches that one file for the session (replacing the session's previous watcher); `null` stops it. */
     watch(sessionId: SessionId, path: string | null): Promise<void>
+    /** Slice 153: writes the text of a project file in place; project files only. Rejects with a text for the user; resolves `{ ok: false }` for a changed or missing file. */
+    write(sessionId: SessionId, path: string, text: string, base: FileWriteBase): Promise<FileWriteResult>
   }
   /** Slice 57: read-only git of a space (hardened git, decision 496 and following). The path must be a listed space. */
   git: {
@@ -1198,8 +1200,21 @@ interface PreviewBase {
   openable: boolean
   openRefusedReason: string | null
 }
+/** Slice 153: whether the Files tab can edit a text file, decided by main from the open descriptor and the bytes. */
+export type FileEditInfo =
+  | { editable: true; /** `${size}:${mtimeMs}` of the file as read */ version: string; eol: 'lf' | 'crlf'; bom: boolean }
+  | { editable: false; reason: string }
+export interface FileWriteBase {
+  /** `edit.version` of the read this text started from. */
+  version: string
+  eol: 'lf' | 'crlf'
+  bom: boolean
+  /** True: write even when the file changed since `version` (the Overwrite button). */
+  overwrite: boolean
+}
+export type FileWriteResult = { ok: true; version: string } | { ok: false; reason: 'changed' | 'missing' }
 export type FilePreview =
-  | (PreviewBase & { kind: 'text'; text: string; truncated: boolean; language: string | null })
+  | (PreviewBase & { kind: 'text'; text: string; truncated: boolean; language: string | null; edit?: FileEditInfo })
   | (PreviewBase & { kind: 'image'; dataUrl: string })
   | (PreviewBase & { kind: 'none'; reason: 'binary' | 'too_large' | 'missing' | 'folder' })
 export interface SessionEnvironment {
