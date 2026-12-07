@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.24.0 (2026-12-07)
+
 - The built-in browser is now a choice per profile: No, Standard or Dark Mode, which shows web pages dark. Profiles that had it on are on Standard, profiles that had it off are on No.
 - New: the Files tab can edit a text file of the project: press the pencil next to Open, change the text and press Save (⌘S, Ctrl+S on Windows).
 - Fixed: signing in to an MCP server with headers (such as Business Central) now works: Copy login commands under the server gives the exact commands to paste in a terminal.
