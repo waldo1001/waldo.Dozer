@@ -1,5 +1,6 @@
-import type { Account, AccountId, ClaunesApi } from '../../shared/contracts'
-import { addAccountServer, listAccountServers, removeAccountServer } from '../mcp/accountServers'
+import type { Account, AccountId, ClaunesApi, LoginCommandsResult } from '../../shared/contracts'
+import { AccountServersCorruptError, addAccountServer, listAccountServers, readAccountServerConfigs, removeAccountServer } from '../mcp/accountServers'
+import { loginCommandBlock, toLoginResult } from '../mcp/loginCommands'
 import { createAccountPlugins, type AccountPluginsService } from '../plugins/accountPlugins'
 import { cliRunner } from '../platform/cli'
 import { paths } from '../platform/paths'
@@ -14,6 +15,8 @@ export interface ExtensionsApiDeps {
   env?: NodeJS.ProcessEnv
   /** The plugin commands of slice 19c. Tests give a stand-in; the app builds the real one (the bundled `claude`). */
   plugins: AccountPluginsService
+  /** Slice 154 (B3): writes the login commands to the clipboard. Default: Electron's, loaded inside the call. Tests give a recorder. */
+  writeClipboard?: (text: string) => Promise<void> | void
 }
 
 /** Account ids are ids Claunes made (uuids): a path never comes from the renderer, only an id that names a live account. */
@@ -38,6 +41,11 @@ function text(value: unknown, what: string): string {
   return value
 }
 
+async function electronClipboard(text: string): Promise<void> {
+  const { clipboard } = await import('electron')
+  clipboard.writeText(text)
+}
+
 /** The handlers of `api.extensions` (slices 19b and 19c), free of Electron so tests can drive them. */
 export function createExtensionsApi(deps: ExtensionsApiDeps): ClaunesApi['extensions'] {
   const plugins = deps.plugins
@@ -59,6 +67,26 @@ export function createExtensionsApi(deps: ExtensionsApiDeps): ClaunesApi['extens
       const account = accountOf(deps, accountId)
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new ProfileError('Invalid option values.')
       return plugins.configure(account, text(id, 'plugin id'), values)
+    },
+    // Slice 154 (B3): the block for a server added to the account; main writes the clipboard, the config never reaches the renderer.
+    copyLoginCommands: async (accountId, name): Promise<LoginCommandsResult> => {
+      let block
+      try {
+        const account = accountOf(deps, accountId)
+        const serverName = text(name, 'server name')
+        const servers = readAccountServerConfigs(paths.accountMcpFile(account.id, deps.env))
+        if (!Object.prototype.hasOwnProperty.call(servers, serverName)) return { ok: false, error: 'This server is not on this account.' }
+        block = loginCommandBlock(account.configDir, serverName, servers[serverName], process.platform)
+      } catch (error) {
+        if (error instanceof ProfileError || error instanceof AccountServersCorruptError) return { ok: false, error: error.message }
+        return toLoginResult(error)
+      }
+      try {
+        await (deps.writeClipboard ?? electronClipboard)(block.text)
+      } catch {
+        return { ok: false, error: 'Claunes could not write to the clipboard.' }
+      }
+      return { ok: true, secrets: block.secrets }
     }
   }
 }

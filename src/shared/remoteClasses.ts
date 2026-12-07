@@ -12,7 +12,8 @@ const OFF: readonly string[] = [
   'files:open', 'files:reveal', 'files:openInVsCode', 'files:revealSpace', 'files:openSpaceInVsCode', 'git:openFile',
   'sessions:revealPicture', 'sessions:attachPicture', 'sessions:pickFolder', 'sessions:pickFiles',
   'browser:*',
-  'accounts:login', 'accounts:loginWithCode', 'accounts:submitLoginCode', 'accounts:cancelLogin', 'accounts:logout'
+  'accounts:login', 'accounts:loginWithCode', 'accounts:submitLoginCode', 'accounts:cancelLogin', 'accounts:logout',
+  'panel:copyLoginCommands', 'extensions:copyLoginCommands' // slice 154: writes the clipboard of the machine the app runs on, for a terminal on that machine
 ]
 
 const VARIANT: readonly string[] = ['sessions:savePicture', 'archive:saveExport', 'git:openDiffWindow']

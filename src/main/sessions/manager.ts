@@ -75,6 +75,7 @@ import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import { LoginCommandsError, loginCommandBlock, type LoginBlock } from '../mcp/loginCommands'
 import type { SignInNote } from './mcpSignInNote'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
 import { createCommandCatalog } from './commandCatalog'
@@ -2796,6 +2797,20 @@ export class SessionManager {
     const run = target.run
     if (!run) throw new Error('This session has no process yet, so there is nothing to reconnect.')
     await run.reconnectMcpServer(name)
+  }
+
+  /**
+   * Slice 154 (B2): the login commands of one server of this session, from the config the session's process got (its run file),
+   * so the registration matches it exactly, headers included. Throws a `LoginCommandsError` with the text the user sees.
+   */
+  loginCommandBlock(id: SessionId, name: string): LoginBlock {
+    const live = this.require(id)
+    if (this.isCodexLive(live) || this.isCopilotLive(live)) throw new LoginCommandsError('Copy login commands works for Claude sessions only.')
+    if (!live.run) throw new LoginCommandsError('This session has no process, so its servers are not known. Send a message first.')
+    const servers = this.runFiles.readMcpServers?.(id) ?? null
+    const account = live.summary.accountId ? this.deps.getAccount(live.summary.accountId) : undefined
+    if (!servers || !Object.prototype.hasOwnProperty.call(servers, name) || !account) throw new LoginCommandsError("This server is not in the session's setup.")
+    return loginCommandBlock(account.configDir, name, servers[name], process.platform)
   }
 
   panelTasks(id: SessionId): Promise<TaskView[]> {

@@ -28,7 +28,7 @@ afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 describe('the surface', () => {
   it('has the MCP methods, the plugin methods (19c) and no login: Authenticate is a follow-up (decision 113)', () => {
-    expect(Object.keys(api()).sort()).toEqual(['addMarketplace', 'addMcpServer', 'availablePlugins', 'configurePlugin', 'installPlugin', 'marketplaces', 'mcpServers', 'pluginOptions', 'plugins', 'removeMcpServer', 'uninstallPlugin'])
+    expect(Object.keys(api()).sort()).toEqual(['addMarketplace', 'addMcpServer', 'availablePlugins', 'configurePlugin', 'copyLoginCommands', 'installPlugin', 'marketplaces', 'mcpServers', 'pluginOptions', 'plugins', 'removeMcpServer', 'uninstallPlugin'])
   })
 
   it('the group is reachable over IPC', async () => {
