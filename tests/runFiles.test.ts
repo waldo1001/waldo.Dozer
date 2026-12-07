@@ -63,6 +63,24 @@ describe('RunFiles.write', () => {
   })
 })
 
+describe('RunFiles.readMcpServers (slice 154a, B4)', () => {
+  it('returns the mcpServers of the run file; null for an unknown id, an unsafe id, a missing file and unreadable JSON', () => {
+    const files = createRunFiles({ root })
+    const servers = { a: { type: 'http', url: 'u' } }
+    files.write('s1', { mcpServers: servers })
+    expect(files.readMcpServers?.('s1')).toEqual(servers)
+    expect(files.readMcpServers?.('unknown')).toBeNull()
+    expect(files.readMcpServers?.('../x')).toBeNull()
+    files.write('s2', { settings: { env: { A: '1' } } }) // no mcp.json
+    expect(files.readMcpServers?.('s2')).toBeNull()
+    files.write('s3', { mcpServers: servers })
+    writeFileSync(join(root, 's3', 'mcp.json'), '{not json')
+    expect(files.readMcpServers?.('s3')).toBeNull()
+    writeFileSync(join(root, 's3', 'mcp.json'), '[1]')
+    expect(files.readMcpServers?.('s3')).toBeNull()
+  })
+})
+
 describe('RunFiles.remove', () => {
   it('deletes the folder of one run and leaves the others', () => {
     const files = createRunFiles({ root })

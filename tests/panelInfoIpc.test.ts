@@ -21,7 +21,7 @@ function setup() {
 describe('panel IPC (17c)', () => {
   it('registers every method except environment (17b registers that one; a second handle would throw)', () => {
     registerPanel()
-    expect([...handled].sort()).toEqual(['panel:connectors', 'panel:context', 'panel:reconnect', 'panel:stopTask', 'panel:tasks'])
+    expect([...handled].sort()).toEqual(['panel:connectors', 'panel:context', 'panel:copyLoginCommands', 'panel:reconnect', 'panel:stopTask', 'panel:tasks'])
     expect(handled).not.toContain('panel:environment')
   })
   it.each([

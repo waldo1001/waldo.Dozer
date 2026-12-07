@@ -69,6 +69,9 @@ export interface McpServerOption {
   hasSecrets: boolean
 }
 
+/** Slice 154: the result of copying the login commands of one MCP server. The block itself never leaves main. */
+export type LoginCommandsResult = { ok: true; secrets: boolean } | { ok: false; error: string }
+
 /** Slice 19b (decision 113): an MCP server added to an account. Validated in main (`mcp/accountServers.ts`); values never come back to the renderer. */
 export interface AccountMcpServerInput {
   name: string
@@ -812,6 +815,8 @@ export interface ClaunesApi {
     pluginOptions(accountId: AccountId, id: string): Promise<PluginOptionField[]>
     /** Saves non-sensitive options through stdin; returns the schema again. */
     configurePlugin(accountId: AccountId, id: string, values: Record<string, string>): Promise<PluginOptionField[]>
+    /** Slice 154: as `panel.copyLoginCommands`, for a server added to the account. */
+    copyLoginCommands(accountId: AccountId, name: string): Promise<LoginCommandsResult>
   }
   sessions: {
     list(): Promise<SessionSummary[]>
@@ -992,6 +997,8 @@ export interface ClaunesApi {
     reconnect(id: SessionId, name: string): Promise<void>
     tasks(id: SessionId): Promise<TaskView[]>
     stopTask(id: SessionId, taskId: string): Promise<void>
+    /** Slice 154: main writes the server's login commands to the clipboard; the config never reaches the renderer. */
+    copyLoginCommands(id: SessionId, name: string): Promise<LoginCommandsResult>
   }
   /** Slice 88b: scheduled prompts (decisions 993-1027). Main validates every argument; the renderer is untrusted. */
   schedules: {

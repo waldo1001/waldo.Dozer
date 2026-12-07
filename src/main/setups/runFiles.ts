@@ -35,6 +35,8 @@ export interface RunFilePaths {
 export interface RunFiles {
   /** Writes the files of one run (replacing an earlier run of the same id) and returns their paths. */
   write(id: string, content: RunFileContent): RunFilePaths
+  /** Slice 154 (B4): the `mcpServers` of the run's `mcp.json`; `null` for an unsafe id, a missing or unreadable file, or no object. Optional so fakes compile. Never logs the content. */
+  readMcpServers?(id: string): Record<string, unknown> | null
   /** Deletes the folder of one run. Never throws. */
   remove(id: string): void
   /** Deletes the folders of apps that are gone (and anything unrecognisable). Returns how many were removed. */
@@ -97,6 +99,15 @@ export function createRunFiles(options: RunFilesOptions = {}): RunFiles {
       if (nonEmpty(content.settings)) out.settings = putFile(dir, 'settings.json', JSON.stringify(content.settings))
       if (nonEmpty(content.mcpServers)) out.mcpConfig = putFile(dir, 'mcp.json', JSON.stringify({ mcpServers: content.mcpServers }))
       return out
+    },
+    readMcpServers(id) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(join(folder(id), 'mcp.json'), 'utf8'))
+        const servers = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)['mcpServers'] : undefined
+        return typeof servers === 'object' && servers !== null && !Array.isArray(servers) ? (servers as Record<string, unknown>) : null
+      } catch {
+        return null // an unsafe id, no file, unreadable JSON: the caller says "not in the setup"; nothing is logged (the file holds secrets)
+      }
     },
     remove(id) {
       try {
