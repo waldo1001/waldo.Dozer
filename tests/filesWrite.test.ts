@@ -3,7 +3,7 @@ import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rea
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createFilesService, type FilesService } from '../src/main/files/service'
+import { appFolders, createFilesService, type FilesService } from '../src/main/files/service'
 import type { ChatEvent, FileWriteBase, FilePreview, SessionSummary } from '../src/shared/contracts'
 
 /**
@@ -41,7 +41,7 @@ const assistant = (...paths: string[]): ChatEvent => ({
   at: '2026-12-07T00:00:00.000Z'
 })
 
-function svc(opts: { mentions?: string[]; chat?: boolean; project?: string; fs?: typeof nodeFs; accounts?: Array<{ configDir: string }> } = {}): FilesService {
+function svc(opts: { mentions?: string[]; chat?: boolean; project?: string; appPaths?: string[]; fs?: typeof nodeFs; accounts?: Array<{ configDir: string }> } = {}): FilesService {
   const mentions = opts.mentions ?? []
   return createFilesService({
     manager: { list: () => [{ id: 's1', projectPath: opts.project ?? project } as SessionSummary], loadEvents: async () => (mentions.length ? [assistant(...mentions)] : []) },
@@ -49,6 +49,7 @@ function svc(opts: { mentions?: string[]; chat?: boolean; project?: string; fs?:
     isChat: () => opts.chat === true,
     home,
     claunesHome,
+    ...(opts.appPaths ? { appPaths: () => opts.appPaths as string[] } : {}),
     shell: { openPath: async () => '', showItemInFolder: () => undefined },
     fs: opts.fs ?? nodeFs,
     watch: () => ({ close: () => undefined }),
@@ -323,5 +324,38 @@ describe('files.write: write-only refusals and hard links', () => {
       await expect(svc().write('s1', path, 'x', b)).rejects.toThrow(LINKED)
     }
     expect(readFileSync(one, 'utf8')).toBe('shared\n')
+  })
+  it('the running app\'s folder inside the project is read-only; a sibling folder stays editable', async () => {
+    // a copy built into builds/<stamp>/ of the repo that is the session's project: its Info.plist must not change
+    const app = join(project, `builds${++n}`, 'Claunes Agents.app')
+    const plist = put(join(app, 'Contents', 'Info.plist'), '<plist/>\n')
+    const sibling = put(join(project, `builds${n}`, 'Other.app', 'Contents', 'Info.plist'), '<plist/>\n')
+    const service = svc({ appPaths: [app] })
+    const p = await service.read('s1', plist)
+    if (p.kind !== 'text') throw new Error('expected text')
+    expect(p.edit).toEqual({ editable: false, reason: PROTECTED })
+    await expect(service.write('s1', plist, 'x', b)).rejects.toThrow(PROTECTED)
+    expect(readFileSync(plist, 'utf8')).toBe('<plist/>\n')
+    const q = await edit(sibling, service)
+    expect(q.edit).toMatchObject({ editable: true })
+    expect(await service.write('s1', sibling, 'changed\n', base(q))).toMatchObject({ ok: true })
+  })
+  it('by default the folder named by CLAUNES_AGENTS_APP is protected', async () => {
+    const app = join(project, `builds${++n}`, 'Claunes Agents.app')
+    const plist = put(join(app, 'Contents', 'Info.plist'), '<plist/>\n')
+    const saved = process.env['CLAUNES_AGENTS_APP']
+    process.env['CLAUNES_AGENTS_APP'] = app
+    try {
+      await expect(svc().write('s1', plist, 'x', b)).rejects.toThrow(PROTECTED)
+    } finally {
+      if (saved === undefined) delete process.env['CLAUNES_AGENTS_APP']
+      else process.env['CLAUNES_AGENTS_APP'] = saved
+    }
+    expect(readFileSync(plist, 'utf8')).toBe('<plist/>\n')
+  })
+  it('appFolders: the env value, and the .app bundle (or else the folder) of the executable', () => {
+    expect(appFolders({ CLAUNES_AGENTS_APP: '/x/Claunes Agents.app' }, '/x/Claunes Agents.app/Contents/MacOS/Claunes Agents')).toEqual(['/x/Claunes Agents.app', '/x/Claunes Agents.app'])
+    expect(appFolders({}, '/r/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')).toEqual(['/r/node_modules/electron/dist/Electron.app'])
+    expect(appFolders({ CLAUNES_AGENTS_APP: '' }, '/usr/bin/node')).toEqual(['/usr/bin'])
   })
 })
