@@ -68,7 +68,7 @@ Checks (a pixel is read from `Page.captureScreenshot` of `{ x:0, y:0, width:1280
 
 A check that does not give its expected result: stop, report which one and what came back, and code nothing that depends on it (README rule 4). The most likely failures and what each means for the spec:
 `Emulation.setAutoDarkModeOverride` unknown or rejected in Chrome 156: stop, there is no per-page darkening to build on (the app-wide switch `--enable-features=WebContentsForceDark` is not per page); the spec goes back to waldo.
-D2 dark only after a reload: expected and allowed (P4: no reload); record it. D3 dark-on-dark broken (inverted): stop and report.
+D2 dark only after a reload: expected and allowed (measured: live) (P4: no reload); record it. D3 dark-on-dark broken (inverted): stop and report.
 
 Append the results to `docs/SDK-FACTS.md` under a new heading `## Browser dark mode (slice 155)`: the exact CDP calls and answers, the Chrome version, and D2's "live or after a reload" as one sentence. No existing line is changed.
 
@@ -126,7 +126,7 @@ A body with `browserEnabled` and nothing else parses to `{}` (the key is dropped
    ```
 3. `Page` gets `appearance: 'standard' | 'dark'`, starting `'standard'`. In `start()`, right after `Emulation.setFocusEmulationEnabled`: `const want = this.appearanceOf(sessionId)`; when `want === 'dark'` the `dark` calls are sent in order and
    `page.appearance = 'dark'` on success. A `standard` page sends NOTHING at start (a profile on Standard behaves byte for byte as before). A failure of an appearance call at start does not fail the page: it
-   starts as `'standard'` and the next refresh (rule 4) tries again.
+   starts as `'unknown'` and the next refresh (rule 4) tries again.
 4. `BrowserPages.refreshAppearance(): Promise<void>`: for every open page, in order, `want = appearanceOf(sessionId)`; when it differs from `page.appearance` the `APPEARANCE_CDP[want]` calls are sent in order and
    `page.appearance = want`; a failure marks `page.appearance` as `'unknown'` (maybe half applied, so the next refresh sends the wanted mode again) and does not stop the other pages; the method never rejects. It never reloads, loads, stops or places a page (P4): an open page shows the change
    at once, as the probe's D2 recorded (the dark preference and the darkening, both ways).
