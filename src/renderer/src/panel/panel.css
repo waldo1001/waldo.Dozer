@@ -290,3 +290,51 @@
   justify-content: center;
   padding: 3px 5px;
 }
+
+/* Slice 153b: the text editor of the Files tab. Same font, size, line height and tab size as .fp-code, so the text does not move when it opens. */
+.fp-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.fe-gutter {
+  flex: none;
+  width: 52px;
+  box-sizing: border-box;
+  padding: 8px 12px 24px 0;
+  overflow: hidden;
+  text-align: right;
+  white-space: pre;
+  color: var(--muted);
+  user-select: none;
+}
+.fe-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px 8px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  tab-size: 4;
+  overflow: auto;
+}
+.fp-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fp-bar > span {
+  flex: 1;
+  min-width: 0;
+}
