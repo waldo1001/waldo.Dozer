@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { UiIcon, type UiIconName } from '../src/renderer/src/icons/UiIcon'
 
-const NAMES: UiIconName[] = ['unhide', 'remove', 'trash', 'back', 'open', 'reveal', 'source', 'refresh', 'vscode']
+const NAMES: UiIconName[] = ['unhide', 'remove', 'trash', 'back', 'open', 'reveal', 'source', 'refresh', 'vscode', 'edit']
 
 describe('UiIcon (slice 93a, B1)', () => {
   it.each(NAMES)('renders %s as a 14px line icon, hidden from assistive tech', (name) => {
