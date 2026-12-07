@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: signing in to an MCP server with headers (such as Business Central) now works: Copy login commands under the server gives the exact commands to paste in a terminal.
+
 ## 0.23.0 (2026-12-04)
 
 - New: the Claunes Assistant (the icon in the Chats header) answers questions about Claunes and can start sessions and schedules for you.

@@ -208,8 +208,9 @@ reported by file name and the session starts without those servers, with a notic
 "From this account" read-only.
 
 Claunes does **not** log in to a server that needs it (no Authenticate yet, waldo's manual check M1 first): an http or sse row has "Needs a
-login?" with the two terminal commands, `CLAUDE_CONFIG_DIR=<account dir> claude mcp add-json <name> '<json>' --scope user` and
-`... claude mcp login <name>`, which `claude` runs and writes `.claude.json` for, not Claunes. Try it in a test copy:
+login?" with a **Copy login commands** button (slice 154b; the same button sits under a `needs-auth` row of Connectors), which puts a block on the clipboard that
+registers the server on the account exactly as the session gets it (headers included) and runs `claude mcp login`; `claude` runs it and writes `.claude.json`,
+not Claunes. Try it in a test copy:
 `CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 npm run dev`, add a Test account and profile, open the account, "Add MCP server", start a session
 and look for `"mcpServers":["<name>"]` in the `fake-sdk` "run started" line of `$CLAUNES_HOME/logs`.
 

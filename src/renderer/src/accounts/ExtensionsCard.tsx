@@ -3,8 +3,28 @@ import type { Account, AccountPlugin, McpServerOption } from '../../../shared/co
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { AddMcpServerSheet, InstallPluginSheet, PluginOptionsSheet } from './ExtensionSheets'
-import { needsAuthHint, pluginRows, serverRows, uninstallNote } from './extensions'
+import { isWindowsRenderer } from '../lib/platformKeys'
+import { NEEDS_AUTH_FALLBACK } from '../panel/overview/ConnectorsModel'
+import { CopyLoginButton } from './CopyLoginButton'
+import { COPY_LOGIN_ACCOUNT_TEXT } from './copyLogin'
+import { pluginRows, serverRows, uninstallNote, type ExtensionRow } from './extensions'
 import './extensions.css'
+
+/** Slice 154b (B6.6): what **Needs a login?** shows under a row: the text and Copy login commands, or the plain text on Windows (part 154c). */
+export function NeedsLoginHelp({ account, row, windows = isWindowsRenderer() }: { account: Account; row: ExtensionRow; windows?: boolean }): React.JSX.Element {
+  return (
+    <div className="ext-detail" aria-label={`Login help for ${row.name}`}>
+      {windows ? (
+        <p className="small">{NEEDS_AUTH_FALLBACK}</p>
+      ) : (
+        <>
+          <p className="small">{COPY_LOGIN_ACCOUNT_TEXT}</p>
+          <CopyLoginButton run={() => api.extensions.copyLoginCommands(account.id, row.name)} knownSecrets={row.hasSecrets} />
+        </>
+      )}
+    </div>
+  )
+}
 
 /** Slices 19b and 19c: the account's MCP servers and marketplace plugins. Reads only local files; nothing here runs `claude`, at startup or on a timer, without a click. */
 export function ExtensionsCard({ account }: { account: Account }): React.JSX.Element {
@@ -104,7 +124,6 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
       ) : (
         <ul className="attached-list">
           {rows.map((row) => {
-            const hint = hintFor === row.name ? needsAuthHint(account.configDir, row.name) : null
             return (
               <li key={row.key} className="mcp-row ext-row">
                 <code>{row.name}</code>
@@ -137,14 +156,7 @@ export function ExtensionsCard({ account }: { account: Account }): React.JSX.Ele
                   )}
                 </span>
                 {row.note ? <span className="hint ext-detail">{row.note}</span> : null}
-                {hint ? (
-                  <div className="ext-detail" aria-label={`Login help for ${row.name}`}>
-                    <p className="small">{hint.text}</p>
-                    <code className="ext-command">{hint.addCommand}</code>
-                    <p className="muted small">{hint.jsonNote}</p>
-                    <code className="ext-command">{hint.loginCommand}</code>
-                  </div>
-                ) : null}
+                {hintFor === row.name ? <NeedsLoginHelp account={account} row={row} /> : null}
               </li>
             )
           })}

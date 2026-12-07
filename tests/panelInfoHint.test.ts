@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { needsAuthHint } from '../src/renderer/src/accounts/extensions'
+import { COPY_LOGIN_PANEL_TEXT } from '../src/renderer/src/accounts/copyLogin'
 import { CLAUDE_AI_CONNECTORS_URL, claudeAiHint, connectorHint, isClaudeAiLogin, NEEDS_AUTH_FALLBACK } from '../src/renderer/src/panel/overview/ConnectorsModel'
 import type { ConnectorView } from '../src/shared/contracts'
 
 const row = (over: Partial<ConnectorView>): ConnectorView => ({ name: 'srv', state: 'needs-auth', source: null, tools: [], error: null, ...over })
 
 describe('connectorHint (P24)', () => {
-  it('a needs-auth row of this account shows every field of needsAuthHint, not a copy of the text', () => {
-    expect(connectorHint(row({ source: 'this account' }), '/cfg/dir')).toEqual(needsAuthHint('/cfg/dir', 'srv'))
+  it('a needs-auth row of this account gives the copy-login hint (slice 154b)', () => {
+    expect(connectorHint(row({ source: 'this account' }), '/cfg/dir', null, false, false)).toEqual({ kind: 'copy-login', text: COPY_LOGIN_PANEL_TEXT })
   })
   it('a needs-auth row from anywhere else shows the literal text', () => {
     const literal = 'This server asks for a login. Claunes cannot sign in to it yet.'
@@ -39,9 +39,9 @@ describe('claude.ai connector login', () => {
     expect(claudeAiHint(null)).toContain("this profile's account")
     expect(claudeAiHint('x')).not.toContain('~/.claude')
   })
-  it('the claude.ai hint does not need a config dir; any other source without one gets the fixed text, never commands', () => {
+  it('the claude.ai hint does not need a config dir; this account without one gets copy-login too, any other source the fixed text', () => {
     expect(connectorHint(row({ source: 'claudeai' }), null, null)).toBe(claudeAiHint(null))
-    expect(connectorHint(row({ source: 'this account' }), null)).toBe(NEEDS_AUTH_FALLBACK)
+    expect(connectorHint(row({ source: 'this account' }), null, null, false, false)).toEqual({ kind: 'copy-login', text: COPY_LOGIN_PANEL_TEXT })
     expect(connectorHint(row({ source: 'user' }), null)).toBe(NEEDS_AUTH_FALLBACK)
   })
 })

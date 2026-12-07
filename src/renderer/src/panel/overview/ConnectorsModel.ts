@@ -1,5 +1,6 @@
-import { needsAuthHint, type NeedsAuthHint } from '../../accounts/extensions'
 import type { ConnectorView } from '../../../../shared/contracts'
+import { COPY_LOGIN_PANEL_TEXT } from '../../accounts/copyLogin'
+import { isWindowsRenderer } from '../../lib/platformKeys'
 
 /** Rows shown before "Show more". */
 export const CONNECTOR_ROWS_SHOWN = 5
@@ -40,18 +41,30 @@ export function claudeAiHint(account: string | null): string {
   return `This claude.ai connector asks for a login. Its login lives on claude.ai: click Open claude.ai, connect it there signed in as ${who}, then click Reconnect.`
 }
 
+/** Slice 154b: the hint of a server added to the account or of the profile: the text, and under it the Copy login commands button. */
+export interface CopyLoginHint {
+  kind: 'copy-login'
+  text: string
+}
+
 /**
- * The hint under a `needs-auth` row (slice 96, B5): a claude.ai connector gets `claudeAiHint`; a server of this folder (`project`, `local`) gets
- * `signInHint`; a server added to the account or of the profile (`this account`, `dynamic`) gets the commands of `needsAuthHint` (the text is not
- * copied, 19c reads the same function) when the config dir is known; a plugin gets `NEEDS_AUTH_PLUGIN`; any other source the fixed text.
+ * The hint under a `needs-auth` row (slice 96, B5; slice 154b): a claude.ai connector gets `claudeAiHint`; a server of this folder (`project`, `local`) gets
+ * `signInHint`; a server added to the account or of the profile (`this account`, `dynamic`) gets the Copy login commands hint on Mac, whatever the config
+ * dir is (main builds the block), and `NEEDS_AUTH_FALLBACK` on Windows (part 154c); a plugin gets `NEEDS_AUTH_PLUGIN`; any other source the fixed text.
  * `null` for every other state. There is no Claunes-driven Authenticate (decision 196): the Sign in button only types `claude` in the Terminal tab.
  */
-export function connectorHint(row: ConnectorView, configDir: string | null, account: string | null = null, codex = false): NeedsAuthHint | string | null {
+export function connectorHint(
+  row: ConnectorView,
+  _configDir: string | null,
+  account: string | null = null,
+  codex = false,
+  windows: boolean = isWindowsRenderer()
+): CopyLoginHint | string | null {
   if (row.state !== 'needs-auth') return null
   if (codex) return NEEDS_AUTH_CODEX
   if (row.source === 'claudeai') return claudeAiHint(account)
   if (row.source === 'project' || row.source === 'local') return signInHint(row.name)
-  if (row.source === 'this account' || row.source === 'dynamic') return configDir !== null ? needsAuthHint(configDir, row.name) : NEEDS_AUTH_FALLBACK
+  if (row.source === 'this account' || row.source === 'dynamic') return windows ? NEEDS_AUTH_FALLBACK : { kind: 'copy-login', text: COPY_LOGIN_PANEL_TEXT }
   if (row.source === 'plugin') return NEEDS_AUTH_PLUGIN
   return NEEDS_AUTH_FALLBACK
 }

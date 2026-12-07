@@ -139,29 +139,6 @@ export function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
 }
 
-export interface NeedsAuthHint {
-  text: string
-  addCommand: string
-  loginCommand: string
-  /** What goes where `<json>` stands. */
-  jsonNote: string
-}
-
-/**
- * Decision 113: a server that needs a login. Claunes runs neither command (it writes no `.claude.json`); `claude mcp login` knows only a
- * server registered in the account's `.claude.json` (docs/SDK-FACTS.md, P-3), and its tokens then apply to the same name and URL in sessions.
- * Slice 17c's `needs-auth` row uses the same text.
- */
-export function needsAuthHint(configDir: string, name: string): NeedsAuthHint {
-  const env = `CLAUDE_CONFIG_DIR=${shellQuote(configDir)}`
-  return {
-    text: 'This server asks for a login. Claunes cannot log in to it yet. In a terminal, register it on this account once, then log in:',
-    addCommand: `${env} claude mcp add-json ${name} '<json>' --scope user`,
-    loginCommand: `${env} claude mcp login ${name}`,
-    jsonNote: `<json> is {"type":"http","url":"<the server's URL>"} (no headers or environment variables, and no token in the URL: they would show in the process list). The login stays with that name and URL.`
-  }
-}
-
 // ---- Slice 19c: plugins ----
 
 /** The fixed text of the plugin sheet (spec). */

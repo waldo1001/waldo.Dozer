@@ -25,7 +25,7 @@ Servers and plugins you add to an account reach every profile on that account in
 - Claunes does not run the sign-in of an MCP server itself. A server that needs a login shows **Needs login** in **Connectors**, with a hint for its kind:
   - A claude.ai connector: press **Open claude.ai**, connect it there with the same account, then press **Reconnect**.
   - A server of the project folder: press **Sign in**. The **Terminal** tab starts `claude` on this account in this folder. Type `/mcp`, choose the server, then **Authenticate** and finish in the browser. Type `/exit`, then press **Reconnect**.
-  - A server you added to the account: the row **Needs a login?** shows two terminal commands to run with the account's own configuration folder, `claude mcp add-json <name> '<json>' --scope user` and `claude mcp login <name>`. After that, press **Reconnect**.
+  - A server you added to the account, or one of the profile: press **Copy login commands** (under the row in **Connectors**, or under **Needs a login?** on the account screen), paste them in a terminal and finish the login in the browser. The commands register the server exactly as your sessions get it, headers included, because Claude keeps a login per name, address and headers. Then press **Reconnect**. On Windows this comes later.
   - A server that comes from a plugin cannot be signed in from Claunes yet.
 - A URL with a user name or password inside it is refused. A damaged server file is reported by name and the session starts without those servers, with a notice.
 - **Allow for this session** lasts until Claunes quits. A tool of the built-in browser, and Claunes' own tools to link sessions never offer **Always allow**.
