@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
+import { Markdown } from './Markdown'
 import { useOffline } from './offline'
 import { NO_RECOMMENDED_TITLE, buildAnswerInput, isQuestionAnswerable, parseQuestions, questionOutcome, recommendedSelections } from './answers'
 import type { QuestionDef, QuestionSelection, Selections } from './answers'
@@ -36,7 +37,9 @@ function QuestionBlock({
     <fieldset className="question">
       <legend>
         {question.header && <span className="question-chip">{question.header}</span>}
-        <span>{question.question}</span>
+        <span className="question-md">
+          <Markdown text={question.question} />
+        </span>
       </legend>
       {question.options.map((option) => (
         <label key={option.label} className="question-option">
@@ -48,7 +51,11 @@ function QuestionBlock({
           />
           <span>
             <span className="question-label">{option.label}</span>
-            {option.description && <span className="question-description">{option.description}</span>}
+            {option.description && (
+              <span className="question-description question-md">
+                <Markdown text={option.description} />
+              </span>
+            )}
           </span>
         </label>
       ))}
@@ -96,7 +103,9 @@ export function QuestionCard({ request, answer, active, readOnly, onAnswer }: Pr
         {questions.map((q) => (
           <div key={q.question} className="question-summary">
             <span className="question-chip">{q.header || 'Question'}</span>
-            <span>{q.question}</span>
+            <span className="question-md">
+              <Markdown text={q.question} />
+            </span>
             <strong>{questionOutcome(answer, q.question)}</strong>
           </div>
         ))}

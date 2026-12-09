@@ -111,3 +111,23 @@ describe('QuestionCard All recommended button', () => {
     expect(render(TWO_QUESTIONS, { kind: 'answer', updatedInput: { answers: {} } })).not.toContain('All recommended')
   })
 })
+
+describe('QuestionCard links', () => {
+  it('renders a markdown link in the question and in an option description as a clickable anchor', () => {
+    const out = render({
+      questions: [
+        {
+          question: 'Check [PR 1](https://dev.azure.com/o/p/_git/r/pullrequest/1) first?',
+          header: 'Link',
+          multiSelect: false,
+          options: [
+            { label: 'A', description: 'See [the PR](https://example.com/pr)' },
+            { label: 'B', description: 'plain' }
+          ]
+        }
+      ]
+    })
+    expect(out).toContain('<a href="https://dev.azure.com/o/p/_git/r/pullrequest/1" target="_blank"')
+    expect(out).toContain('<a href="https://example.com/pr" target="_blank"')
+  })
+})

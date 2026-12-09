@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: a link in a question from Claude, or in the description of one of its options, is now clickable and opens in your browser.
+
 ## 0.24.0 (2026-12-07)
 
 - The built-in browser is now a choice per profile: No, Standard or Dark Mode, which shows web pages dark. Profiles that had it on are on Standard, profiles that had it off are on No.

@@ -524,6 +524,12 @@ a.md-inert {
   color: var(--c-muted);
   font-size: 13px;
 }
+.chat .question-md p {
+  margin: 0;
+}
+.chat .question-md p + p {
+  margin-top: 6px;
+}
 .chat .question-other {
   flex: 1;
   max-width: 320px;
