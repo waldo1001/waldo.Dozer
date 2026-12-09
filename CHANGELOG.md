@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.24.1 (2026-12-09)
+
 - Fixed: a link in a question from Claude, or in the description of one of its options, is now clickable and opens in your browser.
 
 ## 0.24.0 (2026-12-07)
