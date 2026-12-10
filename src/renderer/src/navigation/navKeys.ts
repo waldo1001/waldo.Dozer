@@ -3,7 +3,7 @@ import type { KeyLike } from '../overview/shortcuts'
 
 export type NavDirection = 'back' | 'forward'
 
-/** Rule 13. Mac: Cmd+[ and Cmd+] always, Cmd+Left and Cmd+Right outside a text field. Windows: Alt+Left and Alt+Right always, Ctrl+[ and Ctrl+]. */
+/** Rule 13. Mac: Cmd+[ and Cmd+] always, Cmd+Left and Cmd+Right outside a text field. Windows: Alt+Left and Alt+Right always, Ctrl+[ and Ctrl+]. Alt+Left and Alt+Right are skipped in a terminal by `createNavKeyHandler` (slice 161). */
 export function matchNavKey(event: KeyLike, windows: boolean, inText: boolean): NavDirection | null {
   const { key, metaKey, ctrlKey, shiftKey, altKey } = event
   if (shiftKey) return null
@@ -17,6 +17,11 @@ export function matchNavKey(event: KeyLike, windows: boolean, inText: boolean): 
   if (key === ']') return 'forward'
   if (inText) return null
   return key === 'ArrowLeft' ? 'back' : key === 'ArrowRight' ? 'forward' : null
+}
+
+/** Slice 161: the event comes from inside a Terminal tab (`.xterm`), as slice 157a's Ctrl+R check. */
+export function isTerminalTarget(target: EventTarget | null): boolean {
+  return (target as Element | null)?.closest?.('.xterm') != null
 }
 
 const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color', 'image'])
@@ -56,6 +61,7 @@ export function createNavKeyHandler(opts: { windows: boolean; nav: () => NavKeyT
   return (event) => {
     const direction = matchNavKey(event, opts.windows, isTextTarget(event.target))
     if (!direction) return
+    if (opts.windows && event.altKey && isTerminalTarget(event.target)) return
     if (dialogOpen(opts.doc ? opts.doc() : document)) return
     event.preventDefault()
     const nav = opts.nav()
