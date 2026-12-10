@@ -1071,3 +1071,28 @@ Verified 2026-12-07 by `scripts/probe-browser-dark.mjs` (`npx electron scripts/p
 
 - **[designed, not yet observed on Windows]** `installReloadKey` (`src/main/platform/reloadKey.ts`) listens to `before-input-event` on the main window and calls `webContents.setIgnoreMenuShortcuts(true)` for a plain Ctrl+R key-down on win32 (false for every other key), never `preventDefault`, so the page and a terminal still get the key (`electron.d.ts` 17062-17072, 19539, 23190-23222, Electron 45.2.3). Unit-tested with a fake window; the live effect needs a real key press on a Windows test copy (CDP-dispatched keys bypass the native menu, see above).
 - **M2 result: pending.** To be filled in by waldo or Gunter: a real Ctrl+R on a Windows test copy focuses the Spaces filter and does not reload; Ctrl+R in a Terminal tab reaches the shell; Ctrl+Shift+R reloads.
+
+## Navigation input on macOS (slice 158b, probe M1)
+
+Observed 2026-12-10 by waldo with `scripts/probe-nav-input.mjs` (`npx electron scripts/probe-nav-input.mjs --user-data-dir="$(mktemp -d)"`): MacBook trackpad, macOS 26.6.2, arm64, Electron 45.2.3 (Chrome 156.0.8078.80), a Logitech MX Master 3 with Logi Options+ running. The probe's `setting` lines read the current values correctly in both runs. M2 (Windows, Gunter): **pending**, nothing about Windows is recorded yet.
+
+- **[observed] Mouse side buttons: nothing reaches Electron.** With the MX Master 3 and Logi Options+ running, a press of the back or forward side button gives no renderer `mouseup` or `auxclick` with `button` 3 or 4, no `keydown` and no `app-command`. Left, right and middle arrive as `mouseup` `button` 0, 2, 1 (`auxclick` 2 and 1, `contextmenu` for the right one). Decision (waldo): on the Mac the side buttons get no code; the guide tells users to map them in Logi Options+ to the keystroke `⌘[` / `⌘]`, which slice 158a already handles (a new decision number follows on main).
+- **[observed] "Swipe between pages" = "Scroll Left or Right with Two Fingers" (the macOS default; `AppleEnableSwipeNavigateWithScrolls` reads false, `TrackpadThreeFingerHorizSwipeGesture` = 0 in both domains): 0 `swipe` events.** A two-finger horizontal movement and the MX thumb wheel arrive only as renderer `wheel` with `deltaX` (bursts of 6 to 19 events, `sumDeltaX` about ±900 to ±3500, `deltaMode` 0).
+- **[observed] "Swipe between pages" = "Swipe with Two or Three Fingers" (`AppleEnableSwipeNavigateWithScrolls` true, `TrackpadThreeFingerHorizSwipeGesture` = 1): `swipe` fires, but only for a THREE-finger swipe.** Two fingers stay `wheel` with `deltaX`. Fingers moving right give `direction=right`, fingers moving left give `left`, vertical three-finger swipes give `up` / `down`. So rule 18 maps `right` → back, `left` → forward, `up` / `down` → null (as in Safari).
+- **The setting needed for the swipe:** System Settings > Trackpad > More Gestures > "Swipe between pages" = "Swipe with Two or Three Fingers" (or "Swipe with Three Fingers"); with the default "Scroll Left or Right with Two Fingers" Electron's `swipe` never fires (rule 20: the guide says so).
+
+Raw result of run A (setting off, "Scroll Left or Right with Two Fingers"):
+
+```
+renderer events: 11 (mouseup 2, auxclick 0, keydown 0, wheel-burst 9), swipe events: 0, app-command events: 0
+wheel-bursts: count=11 sumDeltaX=2360; count=16 sumDeltaX=-2960; count=11 sumDeltaX=1840; count=6 sumDeltaX=-880; count=7 sumDeltaX=-1080; count=19 sumDeltaX=3520; count=6 sumDeltaX=-1360; count=6 sumDeltaX=-880; count=7 sumDeltaX=-1160 (all sumDeltaY=0, deltaMode=0)
+Earlier runs: the side buttons gave nothing; mouseup button 0, 2, 1 and auxclick 2, 1 arrived.
+```
+
+Raw result of run B (setting "Swipe with Two or Three Fingers"):
+
+```
+renderer events: 4 (mouseup 1, auxclick 0, keydown 0, wheel-burst 3), swipe events: 8, app-command events: 0
+7.24s swipe right (fingers moved right), 7.63s left, 8.09s right, 8.80s left, 14.03s left, 14.64s right, 16.44s up, 17.14s down
+wheel-bursts: count=140 sumDeltaX=53 sumDeltaY=-106; count=157 sumDeltaX=-2816 sumDeltaY=-98 (two-finger, no swipe); count=5 sumDeltaX=-5
+```
