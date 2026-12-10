@@ -2364,6 +2364,7 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1842 | Guide and changelog (slice 158, P12) | The full changelog line of the spec; a Back and forward table on the Keyboard shortcuts page and a paragraph in Spaces. | waldo's choice. | waldo, 2026-12-10 |
 | 1843 | In a dialog (slice 158, P13) | While a dialog is open, the keys, mouse buttons and swipe do nothing. | Same rule as decision 1812. | waldo, 2026-12-10 |
 | 1844 | Forward after Back (slice 158, P14) | A new place after going back drops the forward places. | "Very much like a browser" (waldo's request). | waldo, 2026-12-10 |
+| 1850 | Mouse side buttons on the Mac (slice 158b, after probe M1) | No code on the Mac for the side buttons. The user guide (Keyboard shortcuts, the Back and forward table) says: a mouse whose software takes the side buttons (for example Logi Options+ on a Logitech MX Master) can map them to the keystroke ⌘[ and ⌘], which slice 158a already handles. Rule 17 still decides the Windows route from Gunter's M2. | Probe M1 on waldo's Mac (MX Master 3, Logi Options+) saw no mouseup 3/4, no keydown and no app-command for the side buttons; nothing reaches Electron to code against. | waldo, 2026-12-10 |
 
 ## Handover follow-ups: 28b dropped (waldo, 2026-12-10)
 

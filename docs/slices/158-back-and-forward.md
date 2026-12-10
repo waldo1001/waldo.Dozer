@@ -126,7 +126,7 @@ back and forward inside the built-in browser (its own `go_back` stays its own); 
     fingers), Gunter on Windows (M2: the side buttons). The result goes into `docs/SDK-FACTS.md` (Electron version, macOS/Windows version, which
     events arrived, the swipe `direction` value of the gesture whose fingers move right, and which trackpad setting it needed). Nothing below is
     coded before those lines exist.
-17. Mouse side buttons (`navPointer.ts`): on a platform where the probe saw renderer `mouseup` with `button` 3 and 4, a `window` `mouseup`
+17. (Decision 1850, after M1: on the Mac nothing reaches Electron for the side buttons, so there is no Mac route; the guide sentence of decision 1850 goes into `docs/user/shortcuts.md`.) Mouse side buttons (`navPointer.ts`): on a platform where the probe saw renderer `mouseup` with `button` 3 and 4, a `window` `mouseup`
     listener maps 3 → back, 4 → forward, `preventDefault()`, same dialog rule as 15. On a platform where it did not, and `app-command` showed
     `browser-backward` / `browser-forward`, main sends them instead (rule 18). Exactly one route per platform, so a press never goes two steps.
 18. `src/main/platform/navGestures.ts`: `navDirectionOf(kind: 'swipe' | 'app-command', value: string): 'back' | 'forward' | null` (the swipe
