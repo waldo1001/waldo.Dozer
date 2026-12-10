@@ -2387,3 +2387,12 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1854 | Changelog (slice 162, P1) | No line, no guide change. | Slice 159 is not released yet, so no user had the bug. | waldo, 2026-12-10 |
 | 1855 | Decision 1818 (slice 162, P2) | 1818 stays as it is (an edit to a recalled entry is dropped when stepping on); no slice for it. | Simple and predictable; the parked draft is never lost. | waldo, 2026-12-10 |
 | 1856 | Cut (slice 162, P3) | Its own slice, one part. | Can be released at once. | waldo, 2026-12-10 |
+
+## Message history: the right row at a wrap point (slice 163; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1857 | Wrap point (slice 163, P1) | A caret exactly on a soft-wrap point counts as the start of the next row; after End on the row before, the first Arrow Up moves the caret and the next one recalls. | Matches a click, Home and Arrow Down, the usual ways to get there; a textarea does not expose the caret's side of the wrap. | waldo, 2026-12-10 |
+| 1858 | Scope (slice 163, P2) | Also a caret in the middle of a word that wrapped as a whole; the row mirror gets the full text with a marker around the character at the caret. | One change fixes both cases. | waldo, 2026-12-10 |
+| 1859 | User texts (slice 163, P3) | No changelog line, no guide change. | Slice 159 is not released yet. | waldo, 2026-12-10 |
+| 1860 | Cut (slice 163, P4) | One part, renderer only. | Can start at once. | waldo, 2026-12-10 |

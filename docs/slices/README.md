@@ -168,6 +168,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [158 Back and forward](158-back-and-forward.md) | nothing open; released (decisions 1831-1844) | 158a then 158b: `src/renderer/src/navigation/**` (history, keys, buttons, list), `src/main/platform/navGestures.ts`, `scripts/probe-nav-input.mjs` and their tests; edits `Layout.tsx`, `App.tsx`, `UiIcon.tsx`, `index.ts`, `contracts.ts` (add-only); see the spec's frontmatter |
 | queued | [161 Back and forward leave Alt+arrows to the terminal](161-nav-keys-skip-terminal.md) | 158a; released (decisions 1851-1853) | one part: `tests/navKeysTerminal.test.ts`; edits `navKeys.ts`, `docs/user/shortcuts.md`; renderer only |
 | queued | [162 Message history: measure without the scrollbar](162-history-rows-without-scrollbar.md) | 159; released (decisions 1854-1856) | one part: `tests/chatCaretMirror.test.ts`; edits `caretRow.ts`; renderer only |
+| queued | [163 Message history: the right row at a wrap point](163-history-row-at-wrap-point.md) | 162; released (decisions 1857-1860) | one part: `tests/chatCaretMarker.test.ts`; edits `caretRow.ts`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
