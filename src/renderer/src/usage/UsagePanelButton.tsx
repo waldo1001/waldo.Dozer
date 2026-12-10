@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AccountUsage } from '../../../shared/contracts'
 import { USAGE_TICK_MS, panelDot } from './usageModel'
+import { UiIcon } from '../icons/UiIcon'
 import { shortcutLabel } from '../lib/platformKeys'
 import './usage.css'
 
@@ -24,16 +25,11 @@ export function UsagePanelButton({
     return () => clearInterval(timer)
   }, [])
   const dot = panelDot(usage, panelVisible, now)
+  const label = dot ? `${dot.title}. ${baseTitle()}` : baseTitle()
   return (
-    <button
-      className="ov-button"
-      aria-pressed={pressed}
-      title={dot ? `${dot.title}. ${baseTitle()}` : baseTitle()}
-      aria-label={dot ? `Panel, ${dot.title}` : undefined}
-      onClick={onToggle}
-    >
+    <button className="ov-button ov-icon-button" aria-pressed={pressed} title={label} aria-label={label} onClick={onToggle}>
       {dot && <span className={`usage-dot tone-${dot.tone}`} aria-hidden />}
-      Panel
+      <UiIcon name="panel" />
     </button>
   )
 }

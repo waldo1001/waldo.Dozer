@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The session header's Continue on another account, Done and Panel buttons are now icons; hover for their names.
+- In the Scheduled section, hover a run and click its check mark to mark it Done, or the check mark on the schedule to mark all its finished runs Done.
+
 ## 0.24.1 (2026-12-09)
 
 - Fixed: a link in a question from Claude, or in the description of one of its options, is now clickable and opens in your browser.

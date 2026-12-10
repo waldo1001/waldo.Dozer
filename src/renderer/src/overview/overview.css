@@ -369,3 +369,15 @@
   background: var(--hover);
   color: var(--text);
 }
+.ov-icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+.ov-button[aria-pressed='true'] {
+  background: var(--o-surface-2);
+}

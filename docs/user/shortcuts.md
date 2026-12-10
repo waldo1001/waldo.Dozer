@@ -45,7 +45,7 @@ In the message box:
 
 ## Limits
 
-- On some non-US layouts (for example Belgian or French AZERTY) `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. Use `Ctrl+Tab` for tabs and the **Split** and **Panel** buttons instead.
+- On some non-US layouts (for example Belgian or French AZERTY) `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. Use `Ctrl+Tab` for tabs and the **Split** button and the **Panel** button (the window icon) instead.
 - `⌘`-combinations go to the app, not to the shell, when you are in the **Terminal** tab: `⌘K`, `⌘\`, copy and paste work as everywhere.
 - Shortcuts that change a session act on the session in view. In a split, that is the focused pane.
 - Windows keeps `Ctrl+Tab` as it is; everything else uses `Ctrl` in place of `⌘`.

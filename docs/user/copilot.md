@@ -23,7 +23,7 @@ A Copilot session gets your MCP servers (the profile's ticked ones and the accou
 
 - A server that needs an OAuth login gets a hint: `MCP server <name> needs a login, which Claunes cannot do for Copilot yet; its tools will fail until then.`
 - Claunes never loads a project's own `.mcp.json` or hooks into a Copilot session.
-- A Copilot session has no menu of built-in `/` commands and no **Tasks** block. **Continue on another account…** goes only to another Copilot account.
+- A Copilot session has no menu of built-in `/` commands and no **Tasks** block. **Continue on another account** (the two arrows) goes only to another Copilot account.
 - **Autopilot** and **Accept edits** only work inside the project folder; Copilot asks for anything outside it.
 - The shared CLAUDE.md is cut at 64 KiB, at a line end, with a notice.
 

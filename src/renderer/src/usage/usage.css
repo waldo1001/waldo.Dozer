@@ -50,3 +50,4 @@
   gap: 6px 8px;
   max-width: 280px;
 }
+.ov-icon-button .usage-dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; margin: 0; }
