@@ -16,7 +16,7 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.
 5. Use the two menus in the header: the model (**Default** plus the models of the account) and the permission mode: **Ask**, **Accept edits**, **Plan**, **Auto** and **Don't ask**. Both act on the live session.
 6. Attach files with the paperclip or `⌘⇧A` (`Ctrl+Shift+A` on Windows), by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, text and code files as text, and anything else as its path.
-7. Stop a working session with `⌘.` (`Ctrl+.` on Windows). Press **Done** in the header when you are finished: the session leaves the list but stays in the archive.
+7. Stop a working session with `⌘.` (`Ctrl+.` on Windows). Press **Done** (the check mark in the header) when you are finished: the session leaves the list but stays in the archive.
 
 Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds a session by title, folder or profile.
 

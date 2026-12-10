@@ -20,7 +20,7 @@ The sidebar, **Needs me**, `⌘1` to `⌘9` and `⌘K` (`Ctrl+1` to `Ctrl+9` and
 
 - Two panes need at least 720 px of width in the main area.
 - A session from another Mac is never a tab and never a split pane; it opens in its own view.
-- On some non-US keyboard layouts (Belgian or French AZERTY, for example), `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. `Ctrl+Tab` always works for tabs, and the **Split** and **Panel** buttons work as well.
+- On some non-US keyboard layouts (Belgian or French AZERTY, for example), `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. `Ctrl+Tab` always works for tabs, and the **Split** button and the **Panel** button (the window icon) work as well.
 - Both panes count as viewed for notifications while the window is focused.
 
 ## Tips

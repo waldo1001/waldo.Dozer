@@ -1,14 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { SectionToggle } from '../shell/Sidebar'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
-import type { SessionSummary } from '../../../shared/contracts'
+import type { SessionStatus, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { UiIcon } from '../icons/UiIcon'
 import { openRunCount, scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
-import { canMarkDone, failureNote, finishedRunIds, markAllLabel, markRunsDone } from './doneChecks'
+import { BUSY_LABEL, canMarkDone, createDoneRunner, failureNote, finishedRunIds, markAllLabel } from './doneChecks'
 import { useSchedules } from './useSchedules'
 import './schedules.css'
 
@@ -33,12 +33,14 @@ export interface ScheduledSectionViewProps {
   onMarkAllDone?(scheduleId: string, sessionIds: string[]): void
   /** Slice 156a (P8): a failure note per schedule, shown under its runs. */
   notes?: ReadonlyMap<string, string>
+  /** Slice 160 (P1): the schedules whose Done batch runs; their checks are disabled with the tooltip `Marking done…`. */
+  busy?: ReadonlySet<string>
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** B9.1, B9.2: nothing while no schedule is visible (P29). */
-export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes }: ScheduledSectionViewProps): React.JSX.Element | null {
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy }: ScheduledSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   if (entries.length === 0) return null
   return (
@@ -53,6 +55,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
             const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
             const finished = finishedRunIds(openRuns)
             const note = notes?.get(schedule.id)
+            const isBusy = busy?.has(schedule.id) ?? false
             return (
             <div key={schedule.id} className="sch-block">
               <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
@@ -77,21 +80,21 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
                   </span>
                 )}
                 {finished.length > 0 && (
-                  <button className="sch-done-btn" title={markAllLabel(finished.length)} aria-label={markAllLabel(finished.length)} onClick={() => onMarkAllDone?.(schedule.id, finished)}>
+                  <button className="sch-done-btn" title={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} aria-label={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} disabled={isBusy} onClick={() => onMarkAllDone?.(schedule.id, finished)}>
                     <UiIcon name="done" />
                   </button>
                 )}
               </div>
               {openRuns.map((s) => {
                 const finishedRun = canMarkDone(s.status)
-                const reason = finishedRun ? 'Mark done' : NOT_DONE_REASON
+                const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
                 return (
                   <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
                     <button className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
                       <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
                       <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                     </button>
-                    <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun} onClick={() => onMarkDone?.(schedule.id, s.id)}>
+                    <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
                       <UiIcon name="done" />
                     </button>
                   </div>
@@ -136,16 +139,34 @@ export function ScheduledSection(): React.JSX.Element | null {
     })
   }, [])
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
-  // P8: a failed Done shows a note under the schedule; the next clean click clears it.
-  const markDone = useCallback((scheduleId: string, ids: string[]) => {
-    void markRunsDone(ids, (id) => api.sessions.markDone(id)).then(({ failed, error }) => {
-      setNotes((prev) => {
-        const next = new Map(prev)
-        if (failed > 0) next.set(scheduleId, failureNote(failed, error ?? 'unknown error'))
-        else next.delete(scheduleId)
-        return next
-      })
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  // Slice 160 (P2): the latest status of every run, read when a Done batch runs (a run closed elsewhere is skipped).
+  const statusRef = useRef(new Map<string, SessionStatus>())
+  statusRef.current = new Map(summaries.map((s) => [s.id, s.status]))
+  // P8: a failed Done shows a note under the schedule; the next clean click clears it. Slice 160 (P1): one batch per schedule at a time.
+  const runnerRef = useRef<ReturnType<typeof createDoneRunner> | null>(null)
+  if (runnerRef.current === null) {
+    runnerRef.current = createDoneRunner({
+      markDone: (id) => api.sessions.markDone(id),
+      isDone: (id) => statusRef.current.get(id) === 'done',
+      onBusy: (scheduleId, isBusy) =>
+        setBusy((prev) => {
+          const next = new Set(prev)
+          if (isBusy) next.add(scheduleId)
+          else next.delete(scheduleId)
+          return next
+        }),
+      onResult: (scheduleId, { failed, error }) =>
+        setNotes((prev) => {
+          const next = new Map(prev)
+          if (failed > 0) next.set(scheduleId, failureNote(failed, error ?? 'unknown error'))
+          else next.delete(scheduleId)
+          return next
+        })
     })
+  }
+  const markDone = useCallback((scheduleId: string, ids: string[]) => {
+    void runnerRef.current?.run(scheduleId, ids)
   }, [])
   return (
     <>
@@ -162,6 +183,7 @@ export function ScheduledSection(): React.JSX.Element | null {
         onMarkDone={(scheduleId, sessionId) => markDone(scheduleId, [sessionId])}
         onMarkAllDone={markDone}
         notes={notes}
+        busy={busy}
       />
       {rowMenu.element}
     </>

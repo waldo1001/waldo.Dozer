@@ -12,7 +12,7 @@ A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilo
 
 ## How to use it
 
-1. Open the right panel with `⌘\` (`Ctrl+\` on Windows) or the **Panel** button, and look at **Usage** at the bottom. Click its heading to fold it.
+1. Open the right panel with `⌘\` (`Ctrl+\` on Windows) or the **Panel** button (the window icon at the right of the header), and look at **Usage** at the bottom. Click its heading to fold it.
 2. When the panel is out of sight, a dot on the **Panel** button warns from 70 %.
 3. Open an account or a profile from **Settings** and look at the **Usage** card. **Refresh** asks again. `Updated 14:32` says when the figures came in; `Refresh failed.` keeps the old rows.
 4. To turn the meter off, open **Settings**, find the **Usage meter** card and untick **Show the usage meter**. Off means no usage section and no usage requests.
