@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.26.0 (2026-12-10)
+
 - New: in the Spaces section, hover a session and click its check mark to mark it Done, as in the Scheduled section.
 
 ## 0.25.0 (2026-12-10)
