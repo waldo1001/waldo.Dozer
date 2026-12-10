@@ -28,13 +28,25 @@ const COPIED = [
   'textIndent'
 ] as const
 
+/** Slice 162: the mirror's style, sized to the textarea's text width (`clientWidth`, so a scrollbar is left out). Pure. */
+export function mirrorStyle(source: Readonly<Record<string, string>>, clientWidth: number): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of COPIED) out[name] = source[name] ?? ''
+  out.width = `${clientWidth}px`
+  out.boxSizing = 'border-box'
+  out.borderTopWidth = '0px'
+  out.borderRightWidth = '0px'
+  out.borderBottomWidth = '0px'
+  out.borderLeftWidth = '0px'
+  return out
+}
+
 /** Measures in a hidden copy of the textarea's text style, removed before it returns. */
 export function caretRows(area: HTMLTextAreaElement, pos: number): { onFirstRow: boolean; onLastRow: boolean } {
-  const style = getComputedStyle(area)
   const mirror = document.createElement('div')
   const target = mirror.style as unknown as Record<string, string>
-  const source = style as unknown as Record<string, string>
-  for (const name of COPIED) target[name] = source[name] ?? ''
+  const styles = mirrorStyle(getComputedStyle(area) as unknown as Record<string, string>, area.clientWidth)
+  for (const name of COPIED) target[name] = styles[name] ?? ''
   mirror.style.position = 'absolute'
   mirror.style.visibility = 'hidden'
   mirror.style.top = '0'
