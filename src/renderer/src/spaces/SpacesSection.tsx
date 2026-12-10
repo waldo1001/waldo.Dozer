@@ -28,7 +28,7 @@ import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
-import { sessionDoneNote } from './sessionDone'
+import { doneStatusMap, sessionDoneNote } from './sessionDone'
 import { SpacesQuickPick } from './SpacesQuickPick'
 import { nextPickState, onPickText, quickPickRows, SPACES_FILTER_FOCUS_EVENT, type PickKey, type PickResult, type PickState } from './quickPick'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
@@ -221,7 +221,7 @@ function readFavoritesFolded(): boolean {
 
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
-  const { spaces, spacesLoaded, remoteGroups, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
+  const { spaces, summaries, spacesLoaded, remoteGroups, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
   const { state, collapsedSections, toggleSection } = useShell()
   // Slice 157: `text` is the field, `applied` what the tree filters by (only on Enter, P3); `open` and `active` are the dropdown.
   const [pick, setPick] = useState<PickState>({ text: '', applied: '', open: false, active: null })
@@ -248,7 +248,7 @@ export function SpacesSection(): React.JSX.Element {
   const [doneNotes, setDoneNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const [doneBusy, setDoneBusy] = useState<ReadonlySet<string>>(NO_BUSY)
   const statusRef = useRef(new Map<string, SessionStatus>())
-  statusRef.current = new Map(spaces.flatMap((sp) => sp.active.map((s) => [s.id, s.status] as const)))
+  statusRef.current = doneStatusMap(spaces.flatMap((sp) => sp.active), summaries)
   const doneRunnerRef = useRef<ReturnType<typeof createDoneRunner> | null>(null)
   if (doneRunnerRef.current === null) {
     doneRunnerRef.current = createDoneRunner({
