@@ -2334,7 +2334,7 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1826 | Keys (slice 159, P14) | Plain Up/Down only; no modifiers, no selection, not during IME composition. | waldo's choice in the spec session. | waldo, 2026-12-10 |
 | 1827 | Attachment chips while browsing (slice 159, P15) | Stay and are sent with the recalled text. | waldo's choice in the spec session. | waldo, 2026-12-10 |
 | 1828 | History changes while browsing (slice 159, P16) | Browsing ends, the text stays, the next Up starts at the newest. | waldo's choice in the spec session. | waldo, 2026-12-10 |
-| 1829 | Guide and changelog text (slice 159, P17) | As in the section below. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1829 | Guide and changelog text (slice 159, P17) | The shortcuts.md row, sessions.md sentence and changelog line exactly as in spec 159, section "User guide and changelog". | waldo's choice in the spec session. | waldo, 2026-12-10 |
 | 1830 | Cut (slice 159, P18) | One part. | waldo's choice in the spec session. | waldo, 2026-12-10 |
 
 ## Scheduled Done checks: no false failure note (slice 160; waldo, 2026-12-10)
