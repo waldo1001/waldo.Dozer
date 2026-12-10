@@ -40,7 +40,7 @@ describe('Copy link to a scheduled run (follow-up of slice 88c)', () => {
       onSelectRun: () => undefined,
       onRunMenu
     })
-    const rows = findAll(tree, (p) => typeof p['className'] === 'string' && (p['className'] as string).includes('sch-run'))
+    const rows = findAll(tree, (p) => typeof p['className'] === 'string' && (p['className'] as string).split(' ').includes('sch-run'))
     expect(rows).toHaveLength(1)
     ;(rows[0]!['onContextMenu'] as (e: unknown) => void)(event)
     expect(onRunMenu).toHaveBeenCalledWith(event, expect.objectContaining({ id: 'run1', origin: 'claunes' }))
