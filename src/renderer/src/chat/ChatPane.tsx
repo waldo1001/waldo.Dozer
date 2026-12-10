@@ -9,6 +9,7 @@ import { OfflineContext } from './offline'
 import { OpenPathContext } from './openPath'
 import { RunScriptContext } from './runScript'
 import { ToolJumpContext, type ToolJump } from './toolJump'
+import { historyEntries } from './promptHistory'
 import { useAttachments } from './useAttachments'
 import { useSuggestionsOn } from './useSuggestionsOn'
 import './highlight.css'
@@ -64,6 +65,7 @@ export function ChatPane({
   offlineReason = null
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
+  const history = useMemo(() => historyEntries(view.items), [view.items]) // slice 159
   const suggestionsOn = useSuggestionsOn() // slice 150 (P7): unticking the Settings switch hides it at once
   const attachments = useAttachments(draftKey)
   const [dragging, setDragging] = useState(false)
@@ -108,6 +110,7 @@ export function ChatPane({
                     slashMenu={slashMenu}
                     codex={codex}
                     suggestion={suggestionsOn ? view.suggestion : null}
+                    history={history}
                   />
                 </div>
               </div>

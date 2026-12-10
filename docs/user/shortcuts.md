@@ -48,6 +48,7 @@ In the message box:
 |---|---|
 | `Enter` | Send |
 | `Shift+Enter` | New line |
+| `↑` / `↓` on the first or last line | Step through the messages you sent in this chat; `↓` past the newest brings back what you were typing |
 | `/` at the start | Commands, skills and MCP prompts of this session; arrows move, `Enter` or `Tab` inserts, `Esc` closes |
 | `Tab` | Put the grey suggestion for your next message in the box |
 | `Esc` | Drop the suggestion |
