@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile } from '../accounts/labels'
 import { sessionOption } from '../accounts/provider'
@@ -70,6 +70,19 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
   const profile = live.find((p) => p.id === profileId && startableIds.includes(p.id))
   const canPin = profile !== undefined && isAbsoluteFolder(folder)
   const ready = canPin && !busy
+
+  // Slice 157 (P4): Start gets the focus once per dialog, so Enter starts the session. A disabled button cannot take focus, hence the wait for `ready`.
+  const startRef = useRef<HTMLButtonElement>(null)
+  const startFocused = useRef(false)
+  useEffect(() => {
+    if (startFocused.current) return
+    if (!ready || browsing) return
+    startFocused.current = true
+    const form = startRef.current?.form
+    // The user already moved the focus into the form: leave it there.
+    if (form && document.activeElement !== null && form.contains(document.activeElement)) return
+    startRef.current?.focus()
+  }, [ready, browsing])
 
   async function submit(): Promise<void> {
     if (!ready) return
@@ -171,7 +184,7 @@ export function NewSessionDialog({ profiles, accounts, authByAccount, initialPro
             <button type="button" className="ov-button" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="ov-button primary" disabled={!ready}>
+            <button ref={startRef} type="submit" className="ov-button primary" disabled={!ready}>
               {busy ? 'Starting…' : 'Start'}
             </button>
           </div>

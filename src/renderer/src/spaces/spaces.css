@@ -2,6 +2,58 @@
 .sp-section {
   padding: 0 0 6px;
 }
+.sp-filter-wrap {
+  position: relative;
+}
+.sp-pick {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-top: -4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+.sp-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sp-pick-row.active {
+  background: var(--selected);
+}
+.sp-pick-star {
+  color: var(--accent);
+}
+.sp-pick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-pick-empty {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  opacity: 0.7;
+}
 .sp-filter {
   width: 100%;
   margin: 2px 0 6px;

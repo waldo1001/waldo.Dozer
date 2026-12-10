@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Profile, SessionSummary, Space, SpaceDeleteState } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { shortcutLabel } from '../lib/platformKeys'
@@ -27,6 +27,8 @@ import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
+import { SpacesQuickPick } from './SpacesQuickPick'
+import { nextPickState, onPickText, quickPickRows, SPACES_FILTER_FOCUS_EVENT, type PickKey, type PickResult, type PickState } from './quickPick'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
@@ -206,8 +208,14 @@ function readFavoritesFolded(): boolean {
 /** Layout slot `tree`: Spaces (project folders) with their sessions, the Done group, and Hidden spaces (decisions 77, 78). */
 export function SpacesSection(): React.JSX.Element {
   const { spaces, spacesLoaded, remoteGroups, selectedId, openNewSession, unhideSpace, removeSpace, trashSpace, profiles, accounts } = useOverview()
-  const { state, collapsedSections } = useShell()
-  const [query, setQuery] = useState('')
+  const { state, collapsedSections, toggleSection } = useShell()
+  // Slice 157: `text` is the field, `applied` what the tree filters by (only on Enter, P3); `open` and `active` are the dropdown.
+  const [pick, setPick] = useState<PickState>({ text: '', applied: '', open: false, active: null })
+  const { text, applied, open: pickOpen, active: pickActive } = pick
+  const filterRef = useRef<HTMLInputElement>(null)
+  const pickRef = useRef<HTMLDivElement>(null)
+  const [focusTick, setFocusTick] = useState(0)
+  const focusWanted = useRef(false)
   const [showAll, setShowAll] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   // Slice 145 (P4): the fold of the Favorites group is remembered in renderer localStorage under its own key.
@@ -227,16 +235,16 @@ export function SpacesSection(): React.JSX.Element {
   // Only open spaces and the one being looked at, until Show all (slice 51).
   const keepPath = useMemo(() => selectedSpacePath(spaces, route, activeId), [spaces, route, activeId])
   // Slice 102: favorites stand in their own group; the rest goes through the list rules, so `more` never counts a favorite.
-  const { favorites, others: unsorted } = useMemo(() => splitFavorites(spaces, query), [spaces, query])
+  const { favorites, others: unsorted } = useMemo(() => splitFavorites(spaces, applied), [spaces, applied])
   // Slice 134b (P4, P6, P2): the open chats of another Mac stand in the matching space (only while the window shows This Mac); such a space counts as open and sorts first.
   const remoteStatus = useRemote().status
   const { links } = useSpaceLinks()
   const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost, links), [spaces, remoteGroups, remoteStatus.showsHost, links])
   const alsoOpen = useMemo(() => new Set(bySpace.keys()), [bySpace])
   // Slice 145 (P2, P3): folded, only favorites in view stay; after `alsoOpen`, which it reads.
-  const fold = useMemo(() => foldFavorites(favorites, { folded: favFolded, query, keepPath, alsoOpen }), [favorites, favFolded, query, keepPath, alsoOpen])
+  const fold = useMemo(() => foldFavorites(favorites, { folded: favFolded, query: applied, keepPath, alsoOpen }), [favorites, favFolded, applied, keepPath, alsoOpen])
   const others = useMemo(() => sortWithRemote(unsorted, bySpace), [unsorted, bySpace])
-  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query, showAll, keepPath, alsoOpen }), [others, query, showAll, keepPath, alsoOpen])
+  const { shown, more, collapsible } = useMemo(() => visibleSpaces(others, { query: applied, showAll, keepPath, alsoOpen }), [others, applied, showAll, keepPath, alsoOpen])
   const { hidden } = useMemo(() => splitSpaces(spaces), [spaces])
   const dupes = useMemo(() => duplicateNames(spaces), [spaces])
   const startable = useMemo(() => startableProfiles(profiles, accounts), [profiles, accounts])
@@ -293,7 +301,50 @@ export function SpacesSection(): React.JSX.Element {
     }
   }, [menuFor])
 
-  const toggle = headToggle({ folded: collapsedSections.has('spaces'), query, showAll, more, collapsible })
+  const rows = useMemo(() => (pickOpen ? quickPickRows(spaces, text) : []), [pickOpen, spaces, text])
+  const folded = collapsedSections.has('spaces')
+
+  // Slice 157 (rule 11): Ctrl+R unfolds the section if needed, then focuses the field and selects its text; the dropdown stays closed (P14).
+  useEffect(() => {
+    const onFocusRequest = (): void => {
+      focusWanted.current = true
+      if (folded) toggleSection('spaces')
+      setFocusTick((n) => n + 1)
+    }
+    window.addEventListener(SPACES_FILTER_FOCUS_EVENT, onFocusRequest)
+    return () => window.removeEventListener(SPACES_FILTER_FOCUS_EVENT, onFocusRequest)
+  }, [folded, toggleSection])
+  useEffect(() => {
+    const input = filterRef.current
+    if (!focusWanted.current || input === null) return
+    focusWanted.current = false
+    input.focus()
+    input.select()
+  }, [focusTick, folded])
+
+  // Keep the highlighted row in view.
+  useEffect(() => {
+    if (pickActive !== null) pickRef.current?.querySelector('.sp-pick-row.active')?.scrollIntoView?.({ block: 'nearest' })
+  }, [pickActive])
+
+  const openPicked = useCallback(
+    (space: Space) => {
+      openNewSession(preselectProfileOf(space) ?? undefined, space.path)
+      setPick((p) => ({ text: '', applied: p.applied, open: false, active: null }))
+    },
+    [openNewSession]
+  )
+  const onFilterKey = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter' && e.key !== 'Escape') return
+    e.preventDefault()
+    const allRows = quickPickRows(spaces, text)
+    const result: PickResult = nextPickState(pick, e.key as PickKey, allRows)
+    if (result.kind === 'pick') openNewSession(preselectProfileOf(result.space) ?? undefined, result.space.path)
+    if (result.kind === 'blur') e.currentTarget.blur()
+    setPick(result.state)
+  }
+
+  const toggle = headToggle({ folded: collapsedSections.has('spaces'), query: applied, showAll, more, collapsible })
 
   const renderBlock = (space: Space): React.JSX.Element => (
     <SpaceBlock
@@ -322,9 +373,24 @@ export function SpacesSection(): React.JSX.Element {
           </button>
         </span>
       </div>
-      {collapsedSections.has('spaces') ? null : (
+      {folded ? null : (
         <div id="section-spaces">
-          <input className="sp-filter" type="search" placeholder="Filter spaces" aria-label="Filter spaces by name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div className="sp-filter-wrap" ref={pickRef}>
+            <input
+              ref={filterRef}
+              className="sp-filter"
+              type="search"
+              placeholder="Filter spaces"
+              aria-label="Filter spaces by name"
+              aria-expanded={pickOpen}
+              aria-haspopup="listbox"
+              value={text}
+              onChange={(e) => setPick((p) => onPickText(p, e.target.value))}
+              onKeyDown={onFilterKey}
+              onBlur={() => setPick((p) => ({ ...p, open: false, active: null }))}
+            />
+            {pickOpen && <SpacesQuickPick rows={rows} active={pickActive} onHover={(index) => setPick((p) => ({ ...p, active: index }))} onPick={openPicked} />}
+          </div>
           {favorites.length > 0 && (
             <>
               <FavoritesToggle folded={favFolded} count={fold.folded} onToggle={() => setFavFolded((v) => !v)} />
@@ -334,7 +400,7 @@ export function SpacesSection(): React.JSX.Element {
           )}
           {shown.map(renderBlock)}
           {spacesLoaded && favorites.length === 0 && shown.length === 0 && (
-            <p className="sidebar-note">{query.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
+            <p className="sidebar-note">{applied.trim() !== '' ? 'No space matches.' : spaces.length === 0 ? 'No spaces yet. A space appears when you start a session in a folder.' : more > 0 ? 'No open sessions.' : 'Every space is hidden.'}</p>
           )}
           {hidden.length > 0 && (
             <div className="sp-hidden">

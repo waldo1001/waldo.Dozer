@@ -43,7 +43,8 @@ describe('visibleSpaces (slice 51: open spaces only)', () => {
 
   it('a filter searches every space by name, case-insensitively, without the limit', () => {
     const result = visibleSpaces(many, { query: 'PROJ-3', showAll: false })
-    expect(result.shown.map((s) => s.name)).toEqual(['proj-30', 'proj-31', 'proj-32', 'proj-33', 'proj-34', 'proj-35', 'proj-36', 'proj-37', 'proj-38', 'proj-39'])
+    // Slice 157 (P11): the filter is fuzzy now, so a 3 in the number matches too (proj-03, proj-13, proj-23), in the list order.
+    expect(result.shown.map((s) => s.name)).toEqual(['proj-03', 'proj-13', 'proj-23', 'proj-30', 'proj-31', 'proj-32', 'proj-33', 'proj-34', 'proj-35', 'proj-36', 'proj-37', 'proj-38', 'proj-39'])
     expect(result.more).toBe(0)
   })
 
@@ -64,6 +65,12 @@ describe('filterSpaces and splitSpaces', () => {
     expect(filterSpaces(list, '  jarvis ').map((s) => s.name)).toEqual(['waldo.Jarvis'])
     expect(filterSpaces(list, 'waldo').map((s) => s.name)).toEqual(['waldo.Jarvis'])
     expect(filterSpaces(list, '').map((s) => s.name)).toEqual(['waldo.Jarvis', 'other'])
+  })
+
+  it('slice 157 (P11): a fuzzy match on the name, in the list order', () => {
+    const list = [space('waldo.Jarvis'), space('other')]
+    expect(filterSpaces(list, 'wjv').map((s) => s.name)).toEqual(['waldo.Jarvis'])
+    expect(filterSpaces(list, 'zzz')).toEqual([])
   })
 
   it('separates hidden spaces, keeping the order', () => {

@@ -23,6 +23,7 @@ import { QuickSwitcher } from './QuickSwitcher'
 import { QuitDialog } from './QuitDialog'
 import { TaskbarBadge } from './TaskbarBadge'
 import { matchShortcut } from './shortcuts'
+import { SPACES_FILTER_FOCUS_EVENT } from '../spaces/quickPick'
 import './overview.css'
 
 export interface OverviewValue {
@@ -227,6 +228,13 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     const onKey = (event: KeyboardEvent): void => {
       const action = matchShortcut(event)
       if (!action) return
+      if (action.type === 'spaces-filter') {
+        // Slice 157 (P20, P13): not while a dialog or a sheet is open (no typing behind a backdrop), and a terminal keeps Ctrl+R for the shell's reverse search.
+        if (dialog !== null || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null || (event.target as Element | null)?.closest?.('.xterm')) return
+        event.preventDefault()
+        window.dispatchEvent(new CustomEvent(SPACES_FILTER_FOCUS_EVENT))
+        return
+      }
       event.preventDefault()
       switch (action.type) {
         case 'needs-me': {
@@ -257,7 +265,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [needsMeRows, summaries, selectedId, selectSession, openRemoteSession, openNewSession, openNewChat, state.route, select])
+  }, [needsMeRows, summaries, selectedId, selectSession, openRemoteSession, openNewSession, openNewChat, state.route, select, dialog])
 
   const remembered = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.lastProfileId])), [spaces])
   const pinned = useMemo(() => Object.fromEntries(spaces.map((s) => [s.path, s.defaultProfileId])), [spaces])

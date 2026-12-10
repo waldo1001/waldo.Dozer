@@ -15,9 +15,12 @@ Sessions and navigation:
 | `⌘N` | New session: pick a profile and a folder |
 | `⌘⇧N` | New chat: pick an account |
 | `⌘K` | Quick switcher: find a session by title, folder or profile |
+| Ctrl+R | Find a space and start a session in it (Ctrl+R on Mac too) |
 | `⌘1` to `⌘9` | Open the nth entry of **Needs me** |
 | `⌘.` | Stop the open session |
 | `⌘⇧B` | Open **Agents**; press it again to go back |
+
+In the **New session** dialog, Enter starts the session.
 
 Tabs and panes (in a space):
 

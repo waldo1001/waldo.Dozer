@@ -55,7 +55,7 @@ describe('SpacesSection wiring', () => {
   })
 
   it('splits the favorites off and shows the group', () => {
-    expect(section).toContain('splitFavorites(spaces, query)')
+    expect(section).toContain('splitFavorites(spaces, applied)')
     expect(section).not.toContain('sessionFilter')
     expect(section).toContain('visibleSpaces(others,')
     expect(section).toContain('<FavoritesToggle')
