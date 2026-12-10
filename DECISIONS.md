@@ -2345,3 +2345,22 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1814 | Already done (slice 160, P2) | The renderer skips a run whose latest status is `done` before the call and does not count a failed call whose run is `done` by then. `manager.markDone` is not changed. | Renderer only; closes the race with a run closed elsewhere. | waldo, 2026-12-10 |
 | 1815 | Guide hints (slice 160, P3) | sessions.md:19, usage.md:15 and tabs-and-panes.md:23 get the shape hint; sessions.md:25 and usage.md:16, 19, 34 stay word for word (19 and 34 point to the banner button). | Completes 1791 for the pages slice 156 missed. | waldo, 2026-12-10 |
 | 1816 | Changelog (slice 160, P4) | No line. | No released version had the bug. | waldo, 2026-12-10 |
+
+## Back and forward (slice 158; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1831 | Steps (slice 158, P1) | A step is a change of place: a space (incl. the Chats workspace), a single session, a remote session or a screen (Home, Settings, an account, a profile, Agents, a schedule, Archive, a history view). Tab and pane switches inside one space are not steps; Back to a space opens it with its current tabs and focus. | Every tab switch changes the route; Back should leave the space. | waldo, 2026-12-10 |
+| 1832 | Mac keys (slice 158, P2) | ⌘[ and ⌘] always; ⌘← and ⌘→ only when the focus is not in a text field. | ⌘←/→ move the cursor in the composer; Chrome does the same. | waldo, 2026-12-10 |
+| 1833 | Placement (slice 158, P3) | The two buttons sit at the top-left of the detail column's 38 px strip, right of the sidebar edge. | waldo's choice. | waldo, 2026-12-10 |
+| 1834 | Extras (slice 158, P4) | Also the mouse's side buttons, a history list on long press or right-click, and a trackpad swipe. | Browser-like. | waldo, 2026-12-10 |
+| 1835 | Memory (slice 158, P5) | The history lives in memory only; a restart or a switch to another Mac starts empty. | Nothing stale to check or clean up. | waldo, 2026-12-10 |
+| 1836 | Gone places (slice 158, P6) | A place that no longer exists is skipped silently; a button with nothing to go to is greyed out. | No dead ends. | waldo, 2026-12-10 |
+| 1837 | List size (slice 158, P7) | The history list shows up to 15 places, nearest first; the history keeps 50. | Like Safari. | waldo, 2026-12-10 |
+| 1838 | Windows keys (slice 158, P8) | Alt+Left and Alt+Right always, plus Ctrl+[ and Ctrl+]; Ctrl+Left/Right stay word jumps. | Windows browser standard. | waldo, 2026-12-10 |
+| 1839 | Wording (slice 158, P9) | Tooltips `Back (⌘[)` / `Forward (⌘])` (Windows `Back (Alt+Left)` / `Forward (Alt+Right)`); list rows: space name, `Chats`, a session's title, `Home`, `Settings`, `Agents`, `Archive`, account label, profile name, schedule name. | The names the sidebar already uses. | waldo, 2026-12-10 |
+| 1840 | Hold time (slice 158, P10) | The list opens after holding a button 500 ms; right-click opens it at once. | A click never opens it by accident. | waldo, 2026-12-10 |
+| 1841 | Parts (slice 158, P11) | 158a core (renderer), 158b probe, swipe, Windows app-command and mouse side buttons. | 158a ships before the hardware probe. | waldo, 2026-12-10 |
+| 1842 | Guide and changelog (slice 158, P12) | The full changelog line of the spec; a Back and forward table on the Keyboard shortcuts page and a paragraph in Spaces. | waldo's choice. | waldo, 2026-12-10 |
+| 1843 | In a dialog (slice 158, P13) | While a dialog is open, the keys, mouse buttons and swipe do nothing. | Same rule as decision 1812. | waldo, 2026-12-10 |
+| 1844 | Forward after Back (slice 158, P14) | A new place after going back drops the forward places. | "Very much like a browser" (waldo's request). | waldo, 2026-12-10 |
