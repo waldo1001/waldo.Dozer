@@ -1,14 +1,15 @@
 import type { Account, AccountStatus, Profile, Space, SessionSummary } from '../../../shared/contracts'
 import { isWindowsPath } from '../../../shared/folderName'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
+import { fuzzyScore } from '../overview/fuzzy'
 import type { Route } from '../shell/store'
 
 /** Pure helpers of the Spaces section (decisions 77, 78); the component only wires them to the API. */
 
-/** Spaces whose folder name contains the query, case-insensitively. An empty query keeps everything. */
+/** Slice 157 (P11): spaces whose folder name matches the query like Cmd+K does (a fuzzy subsequence). An empty query keeps everything; the order is kept. */
 export function filterSpaces(spaces: readonly Space[], query: string): Space[] {
-  const needle = query.trim().toLowerCase()
-  return needle === '' ? [...spaces] : spaces.filter((s) => s.name.toLowerCase().includes(needle))
+  const needle = query.trim()
+  return needle === '' ? [...spaces] : spaces.filter((s) => fuzzyScore(needle, s.name) > 0)
 }
 
 export function splitSpaces(spaces: readonly Space[]): { visible: Space[]; hidden: Space[] } {
