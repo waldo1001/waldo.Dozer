@@ -100,6 +100,44 @@ describe('ScheduledSectionView (slice 88c, B9.1 and B9.2)', () => {
       expect(out).not.toContain('sch-done-btn')
     })
 
+    describe('busy schedules (slice 160)', () => {
+      const busyView = (list: ReturnType<typeof schedule>[], runs: ReturnType<typeof summary>[], busy: ReadonlySet<string>): string =>
+        renderToStaticMarkup(
+          createElement(ScheduledSectionView, { entries: scheduledOf(list, runs), activeId: null, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined, busy })
+        )
+      const buttonsOf = (out: string): string[] => out.match(/<button[^>]*class="sch-done-btn"[^>]*>/g) ?? []
+
+      it('a busy schedule disables its mark-all check and every run check with the Marking done label', () => {
+        const out = busyView(
+          [schedule({ id: 'a' })],
+          [
+            summary({ id: 'r1', scheduleId: 'a', status: 'idle', startedAt: '2026-11-18T10:00:00.000Z' }),
+            summary({ id: 'r2', scheduleId: 'a', status: 'error', startedAt: '2026-11-18T10:01:00.000Z' })
+          ],
+          new Set(['a'])
+        )
+        const buttons = buttonsOf(out)
+        expect(buttons).toHaveLength(3)
+        for (const b of buttons) {
+          expect(b).toContain('disabled=""')
+          expect(b).toContain('aria-label="Marking done…"')
+          expect(b).toContain('title="Marking done…"')
+        }
+      })
+
+      it('another schedule that is not busy keeps its enabled check', () => {
+        const out = busyView(
+          [schedule({ id: 'a', name: 'Alpha' }), schedule({ id: 'b', name: 'Beta' })],
+          [summary({ id: 'r1', scheduleId: 'a', status: 'idle' }), summary({ id: 'r2', scheduleId: 'b', status: 'idle' })],
+          new Set(['a'])
+        )
+        const blockB = out.split('class="sch-block"')[2] ?? ''
+        const runCheck = buttonsOf(blockB).find((b) => b.includes('aria-label="Mark done"')) ?? ''
+        expect(runCheck).not.toBe('')
+        expect(runCheck).not.toContain('disabled')
+      })
+    })
+
     it('a note renders as an alert under its schedule', () => {
       const out = renderToStaticMarkup(
         createElement(ScheduledSectionView, {
