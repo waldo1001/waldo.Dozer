@@ -4,7 +4,7 @@ Every shortcut of Claunes in one place, for macOS, with the Windows form.
 
 ## What it is
 
-On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window.
+On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window. Back and forward are Alt+Left and Alt+Right on Windows (and Ctrl+[ and Ctrl+]).
 
 ## How to use it
 
@@ -23,6 +23,13 @@ Sessions and navigation:
 In the **New session** dialog, Enter starts the session.
 
 On Windows, Ctrl+R no longer reloads the window; Ctrl+Shift+R still does.
+
+Back and forward:
+
+| Shortcut | What it does |
+|---|---|
+| `⌘[`, `⌘]` | Back and forward to the previous space or screen |
+| `⌘←`, `⌘→` | The same, when you are not typing in a text field |
 
 Tabs and panes (in a space):
 

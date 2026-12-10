@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: Back and Forward buttons take you to the space or screen you were on before: ⌘[ and ⌘], or ⌘← and ⌘→ outside a text field (Alt+Left and Alt+Right on Windows). Hold or right-click for a list.
 - New: press Ctrl+R (on Mac and Windows) to find a space by a few letters of its name, pick it with the arrow keys and press Enter to start a session there.
 - Enter in the Spaces filter without picking filters the Spaces list.
 - In the New session dialog, Enter now starts the session.
