@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: in the Spaces section, hover a session and click its check mark to mark it Done, as in the Scheduled section.
+
 ## 0.25.0 (2026-12-10)
 
 - New: press ↑ in the message box to bring back a message you sent earlier in this chat, ↓ to go forward again. What you were typing comes back after the newest.

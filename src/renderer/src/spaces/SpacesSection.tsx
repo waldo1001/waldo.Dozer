@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Profile, SessionSummary, Space, SpaceDeleteState } from '../../../shared/contracts'
+import type { Profile, SessionStatus, SessionSummary, Space, SpaceDeleteState } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
@@ -14,6 +14,7 @@ import { menuItemState } from '../remote/startOnHostModel'
 import { useRemote } from '../remote/useRemote'
 import { useSpaceLinks } from '../remote/useSpaceLinks'
 import { useShell } from '../shell/ShellProvider'
+import { createDoneRunner } from '../schedules/doneChecks'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { SectionToggle } from '../shell/Sidebar'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
@@ -27,12 +28,14 @@ import { FolderActionItem } from './FolderActionItem'
 import { headToggle } from './headToggle'
 import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
+import { sessionDoneNote } from './sessionDone'
 import { SpacesQuickPick } from './SpacesQuickPick'
 import { nextPickState, onPickText, quickPickRows, SPACES_FILTER_FOCUS_EVENT, type PickKey, type PickResult, type PickState } from './quickPick'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
 const NO_REMOTE: readonly RemoteRow[] = []
+const NO_BUSY: ReadonlySet<string> = new Set()
 
 function shortDate(iso: string): string {
   const date = new Date(iso)
@@ -52,9 +55,13 @@ interface SpaceBlockProps {
   onOpenMenu(open: boolean): void
   /** Slice 135b: `New session on <Mac>…` of this space's menu. */
   onStartOn(host: { hostId: string; name: string }): void
+  /** Slice 164: the failure note of the last Done check in this space, and the sessions whose Done call runs. */
+  doneNote: string | undefined
+  doneBusy: ReadonlySet<string>
+  onMarkDone(sessionId: string): void
 }
 
-function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu, onStartOn }: SpaceBlockProps): React.JSX.Element {
+function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu, onStartOn, doneNote, doneBusy, onMarkDone }: SpaceBlockProps): React.JSX.Element {
   const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
@@ -174,7 +181,14 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
         remote={remote}
         selectedRemote={selectedRemoteOf(state.route)}
         onSelectRemote={(row) => openRemoteRow({ hostId: row.hostId, sessionId: row.session.id }, remoteStatus, select)}
+        onMarkDone={onMarkDone}
+        busyIds={doneBusy}
       />
+      {doneNote !== undefined && (
+        <p className="sidebar-note sp-done-error" role="alert">
+          {doneNote}
+        </p>
+      )}
       {expanded && space.historyCount > 0 && (
         <>
           <div className="sp-done-label">Done ({space.historyCount})</div>
@@ -229,6 +243,40 @@ export function SpacesSection(): React.JSX.Element {
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [failedFiles, setFailedFiles] = useState(0)
   const [statesError, setStatesError] = useState<string | null>(null)
+
+  // Slice 164 (P5, P6): the Done check of a row. The runner key is the session id; a note stays under its space until the next clean click there.
+  const [doneNotes, setDoneNotes] = useState<ReadonlyMap<string, string>>(new Map())
+  const [doneBusy, setDoneBusy] = useState<ReadonlySet<string>>(NO_BUSY)
+  const statusRef = useRef(new Map<string, SessionStatus>())
+  statusRef.current = new Map(spaces.flatMap((sp) => sp.active.map((s) => [s.id, s.status] as const)))
+  const doneRunnerRef = useRef<ReturnType<typeof createDoneRunner> | null>(null)
+  if (doneRunnerRef.current === null) {
+    doneRunnerRef.current = createDoneRunner({
+      markDone: (id) => api.sessions.markDone(id),
+      isDone: (id) => statusRef.current.get(id) === 'done',
+      onBusy: (id, isBusy) =>
+        setDoneBusy((prev) => {
+          const next = new Set(prev)
+          if (isBusy) next.add(id)
+          else next.delete(id)
+          return next
+        }),
+      onResult: () => undefined
+    })
+  }
+  const markSessionDone = useCallback((spacePath: string, sessionId: string) => {
+    const p = doneRunnerRef.current?.run(sessionId, [sessionId]) ?? null
+    if (p === null) return
+    void p.then((result) =>
+      setDoneNotes((prev) => {
+        const next = new Map(prev)
+        const note = sessionDoneNote(result)
+        if (note !== null) next.set(spacePath, note)
+        else next.delete(spacePath)
+        return next
+      })
+    )
+  }, [])
 
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
@@ -359,6 +407,9 @@ export function SpacesSection(): React.JSX.Element {
       onToggleExpanded={() => setAuto((s) => ({ ...s, expanded: toggleExpanded(s.expanded, space.path) }))}
       onOpenMenu={(open) => setMenuFor(open ? space.path : null)}
       onStartOn={(host) => setStartOn({ space, ...host })}
+      doneNote={doneNotes.get(space.path)}
+      doneBusy={doneBusy}
+      onMarkDone={(sessionId) => markSessionDone(space.path, sessionId)}
     />
   )
 
