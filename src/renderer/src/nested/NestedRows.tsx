@@ -1,7 +1,9 @@
 import type { SessionSummary } from '../../../shared/contracts'
+import { UiIcon } from '../icons/UiIcon'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import type { RemoteRow } from '../remote/spaceMatch'
 import { mixRows } from '../remote/spaceMatch'
+import { BUSY_LABEL, canMarkDone } from '../schedules/doneChecks'
 import { nestRows } from './tree'
 import './nested.css'
 
@@ -15,7 +17,13 @@ export interface NestedRowsProps {
   remote?: readonly RemoteRow[]
   selectedRemote?: { hostId: string | null; sessionId: string } | null
   onSelectRemote?(row: RemoteRow): void
+  /** Slice 164: when given, each local row that is not a Done parent gets a Done check mark. */
+  onMarkDone?(sessionId: string): void
+  /** Slice 164 (P5): sessions whose Done call runs; their check is disabled with `Marking done…`. */
+  busyIds?: ReadonlySet<string>
 }
+
+const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** Slice 134b (P9, P10): a chat of another Mac, labelled with its Mac. No context menu: its session is not on this Mac. */
 function RemoteRowButton({ row, selected, onSelect }: { row: RemoteRow; selected: boolean; onSelect(row: RemoteRow): void }): React.JSX.Element {
@@ -35,7 +43,7 @@ function RemoteRowButton({ row, selected, onSelect }: { row: RemoteRow; selected
  * Slice 62b (B25): the open sessions of one space, children indented under their parent. A Done parent that is still in `active`
  * (it has an open child, B21) is dimmed and opens read-only in history like any Done row. Hook-free, so a test can reach `onClick`.
  */
-export function NestedRows({ active, activeId, onSelectSession, onSelectHistory, onContextMenu, remote = [], selectedRemote = null, onSelectRemote }: NestedRowsProps): React.JSX.Element {
+export function NestedRows({ active, activeId, onSelectSession, onSelectHistory, onContextMenu, remote = [], selectedRemote = null, onSelectRemote, onMarkDone, busyIds }: NestedRowsProps): React.JSX.Element {
   return (
     <>
       {mixRows(nestRows(active), remote).map((m) => {
@@ -47,7 +55,7 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
         const { session: s, depth } = m
         const doneParent = s.status === 'done'
         const className = `sp-session${depth === 1 ? ' child' : ''}${doneParent ? ' done-parent' : ''}${s.id === activeId ? ' selected' : ''}`
-        return (
+        const row = (
           <button
             key={s.id}
             className={className}
@@ -63,6 +71,18 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
             <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
           </button>
+        )
+        if (doneParent || onMarkDone === undefined) return row
+        // Slice 164: a sibling button, not inside the row button, so a click on the check selects nothing.
+        const busy = busyIds?.has(s.id) ?? false
+        const label = busy ? BUSY_LABEL : canMarkDone(s.status) ? 'Mark done' : NOT_DONE_REASON
+        return (
+          <div key={s.id} className={`sp-session-row${s.id === activeId ? ' selected' : ''}`}>
+            {row}
+            <button className="sp-done-btn" title={label} aria-label={label} disabled={!canMarkDone(s.status) || busy} onClick={() => onMarkDone(s.id)}>
+              <UiIcon name="done" />
+            </button>
+          </div>
         )
       })}
     </>

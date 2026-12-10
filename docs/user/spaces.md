@@ -11,7 +11,7 @@ Temporary clones, `.cache` folders, subfolders of a repo, parents of repos and f
 ## How to use it
 
 1. Press the new session icon in the **Spaces** header, or `⌘N` (`Ctrl+N` on Windows), to start a session in any folder. Press **+** next to a space to start one in that space. The profile pinned for the folder is preselected, else the profile you used last there.
-2. Click a space's name to open its workspace: its live sessions as tabs. Click the caret to fold or unfold its **Done (n)** list.
+2. Click a space's name to open its workspace: its live sessions as tabs. Click the caret to fold or unfold its **Done (n)** list. Hover a session to see a check mark at its right: click it to mark that session **Done**. A session that is still working cannot be marked done. It moves to the space's **Done (n)** list.
 3. Click a Done session to read it read-only, then **Resume** it, or press **Open session** for a Done session that Claunes started. The group shows the newest 50; **Show all in Archive** opens the archive for that folder and its worktrees.
 4. Press **…** next to a space (or right-click it) for its menu:
    - **Add to favorites** (or **Remove from favorites**): a favorite sits in a **Favorites** group at the top, always listed.
