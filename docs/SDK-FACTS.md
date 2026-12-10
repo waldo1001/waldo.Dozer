@@ -1078,7 +1078,7 @@ Observed 2026-12-10 by waldo with `scripts/probe-nav-input.mjs` (`npx electron s
 
 - **[observed] Mouse side buttons: nothing reaches Electron.** With the MX Master 3 and Logi Options+ running, a press of the back or forward side button gives no renderer `mouseup` or `auxclick` with `button` 3 or 4, no `keydown` and no `app-command`. Left, right and middle arrive as `mouseup` `button` 0, 2, 1 (`auxclick` 2 and 1, `contextmenu` for the right one). Decision (waldo): on the Mac the side buttons get no code; the guide tells users to map them in Logi Options+ to the keystroke `⌘[` / `⌘]`, which slice 158a already handles (a new decision number follows on main).
 - **[observed] "Swipe between pages" = "Scroll Left or Right with Two Fingers" (the macOS default; `AppleEnableSwipeNavigateWithScrolls` reads false, `TrackpadThreeFingerHorizSwipeGesture` = 0 in both domains): 0 `swipe` events.** A two-finger horizontal movement and the MX thumb wheel arrive only as renderer `wheel` with `deltaX` (bursts of 6 to 19 events, `sumDeltaX` about ±900 to ±3500, `deltaMode` 0).
-- **[observed] "Swipe between pages" = "Swipe with Two or Three Fingers" (`AppleEnableSwipeNavigateWithScrolls` true, `TrackpadThreeFingerHorizSwipeGesture` = 1): `swipe` fires, but only for a THREE-finger swipe.** Two fingers stay `wheel` with `deltaX`. Fingers moving right give `direction=right`, fingers moving left give `left`, vertical three-finger swipes give `up` / `down`. So rule 18 maps `right` → back, `left` → forward, `up` / `down` → null (as in Safari).
+- **[observed] "Swipe between pages" = "Swipe with Two or Three Fingers" (`AppleEnableSwipeNavigateWithScrolls` true, `TrackpadThreeFingerHorizSwipeGesture` = 1): `swipe` fires, but only for a THREE-finger swipe.** Two fingers stay `wheel` with `deltaX`. Three-finger horizontal swipes gave `left` and `right`, vertical ones gave `up` / `down` (so `up` / `down` → null in rule 18). **Which `direction` value belongs to fingers moving right is NOT yet observed** (waldo does not remember which way his fingers moved on the first swipe): open, one more short run by waldo (swipe with three fingers to the right only, a few times, and read the `direction` values) before the back/forward mapping of rule 18 is coded.
 - **The setting needed for the swipe:** System Settings > Trackpad > More Gestures > "Swipe between pages" = "Swipe with Two or Three Fingers" (or "Swipe with Three Fingers"); with the default "Scroll Left or Right with Two Fingers" Electron's `swipe` never fires (rule 20: the guide says so).
 
 Raw result of run A (setting off, "Scroll Left or Right with Two Fingers"):
@@ -1093,6 +1093,6 @@ Raw result of run B (setting "Swipe with Two or Three Fingers"):
 
 ```
 renderer events: 4 (mouseup 1, auxclick 0, keydown 0, wheel-burst 3), swipe events: 8, app-command events: 0
-7.24s swipe right (fingers moved right), 7.63s left, 8.09s right, 8.80s left, 14.03s left, 14.64s right, 16.44s up, 17.14s down
+7.24s swipe right, 7.63s left, 8.09s right, 8.80s left, 14.03s left, 14.64s right, 16.44s up, 17.14s down (the finger direction of the first swipe is not known)
 wheel-bursts: count=140 sumDeltaX=53 sumDeltaY=-106; count=157 sumDeltaX=-2816 sumDeltaY=-98 (two-finger, no swipe); count=5 sumDeltaX=-5
 ```
