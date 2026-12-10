@@ -4,7 +4,7 @@ Every shortcut of Claunes in one place, for macOS, with the Windows form.
 
 ## What it is
 
-On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window. Back and forward are Alt+Left and Alt+Right on Windows (and Ctrl+[ and Ctrl+]).
+On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window. Back and forward are Alt+Left and Alt+Right on Windows (and Ctrl+[ and Ctrl+]). In a Terminal tab, Alt+Left and Alt+Right go to the shell.
 
 ## How to use it
 
