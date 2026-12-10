@@ -756,3 +756,5 @@ Part 152e (the window): an icon (a speech bubble with a question mark) left of N
 - `CHANGELOG.md`: what is new for the user, per version.
 
 On Windows (slice 119) every Cmd shortcut is the same shortcut with Ctrl and labels read `Ctrl+Shift+N`; the taskbar button shows a red badge with the number of sessions waiting for you (1-9, 9+).
+
+Slice 156 (done check marks and header icons; 156a sidebar, 156b header): in the session header, **Continue on another account**, **Done** and **Panel** are icon buttons (swap arrows, check in a circle, window with a right column) whose tooltip is their name; a disabled one shows its reason, the Panel icon shows a pressed background while the panel is open and keeps the usage dot as a corner badge, and the banner's handover button keeps its words. In the Scheduled section a hover check on a run marks it Done and one on the schedule marks all its finished runs Done. Try it on a test copy (fake SDK, scratch `CLAUNES_HOME`, `Test-*` profile): open a scheduled run and hover the three header icons, press the panel icon, then press the check icon and see the run leave the Scheduled list.
