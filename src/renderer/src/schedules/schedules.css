@@ -115,3 +115,43 @@
   gap: 8px;
   padding: 6px 12px;
 }
+
+/* Slice 156a (P6): the check marks of the Scheduled section show on hover, on focus inside the row and on the selected row. */
+.sch-run-row {
+  display: flex;
+  align-items: center;
+}
+.sch-run-row .sch-run {
+  flex: 1;
+  min-width: 0;
+}
+.sch-done-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+.sch-run-row:hover .sch-done-btn,
+.sch-run-row:focus-within .sch-done-btn,
+.sch-run-row.selected .sch-done-btn,
+.sch-row:hover .sch-done-btn,
+.sch-row:focus-within .sch-done-btn,
+.sch-row.selected .sch-done-btn {
+  visibility: visible;
+}
+.sch-done-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+.sch-done-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

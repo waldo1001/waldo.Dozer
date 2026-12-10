@@ -46,4 +46,72 @@ describe('ScheduledSectionView (slice 88c, B9.1 and B9.2)', () => {
     const out = view([schedule({ id: 'a', name: 'Two', deleted: true })], [summary({ id: 'r1', scheduleId: 'a', title: 'Two · x' })])
     expect(out).toContain('Two (deleted)')
   })
+
+  describe('done check marks (slice 156a)', () => {
+    const rowOf = (out: string): string => /<div class="sp-head sch-row[^"]*"[\s\S]*?<\/div>/.exec(out)?.[0] ?? ''
+
+    it('an idle run sits in a sch-run-row with its run button unchanged and an enabled check', () => {
+      const out = view([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', status: 'idle' })])
+      expect(out).toContain('class="sch-run-row"')
+      expect(out).toContain('class="sp-session sch-run"')
+      expect(out).toMatch(/<button[^>]*class="sch-done-btn"[^>]*aria-label="Mark done"/)
+      expect(out).not.toMatch(/<button[^>]*aria-label="Mark done"[^>]*disabled/)
+    })
+
+    it('a working run has a disabled check with the reason', () => {
+      const out = view([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', status: 'working' })])
+      expect(out).toMatch(/<button[^>]*class="sch-done-btn"[^>]*aria-label="Only a session that is not working can be marked done"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="Only a session that is not working can be marked done"/)
+    })
+
+    it('the selected run has the selected class on its wrapper', () => {
+      const out = view([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', status: 'idle' })], 'r1')
+      expect(out).toContain('class="sch-run-row selected"')
+    })
+
+    it('the schedule row has a mark-all check counting the finished runs', () => {
+      const out = view(
+        [schedule({ id: 'a' })],
+        [
+          summary({ id: 'r1', scheduleId: 'a', status: 'idle', startedAt: '2026-11-18T10:00:00.000Z' }),
+          summary({ id: 'r2', scheduleId: 'a', status: 'error', startedAt: '2026-11-18T10:01:00.000Z' }),
+          summary({ id: 'r3', scheduleId: 'a', status: 'working', startedAt: '2026-11-18T10:02:00.000Z' })
+        ]
+      )
+      expect(rowOf(out)).toContain('aria-label="Mark 2 finished runs done"')
+    })
+
+    it('no mark-all check for a schedule with only a working run or with no runs', () => {
+      expect(rowOf(view([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', status: 'working' })]))).not.toContain('Mark ')
+      expect(rowOf(view([schedule({ id: 'a' })]))).not.toContain('Mark ')
+    })
+
+    it('closed runs get no check', () => {
+      const out = renderToStaticMarkup(
+        createElement(ScheduledSectionView, {
+          entries: scheduledOf([schedule({ id: 'a' })], [summary({ id: 'r1', scheduleId: 'a', status: 'done' })]),
+          activeId: null,
+          activeScheduleId: null,
+          onOpenSchedule: () => undefined,
+          onSelectRun: () => undefined,
+          doneOpen: new Set(['a'])
+        })
+      )
+      expect(out).toContain('sch-done-run')
+      expect(out).not.toContain('sch-done-btn')
+    })
+
+    it('a note renders as an alert under its schedule', () => {
+      const out = renderToStaticMarkup(
+        createElement(ScheduledSectionView, {
+          entries: scheduledOf([schedule({ id: 'a' })], []),
+          activeId: null,
+          activeScheduleId: null,
+          onOpenSchedule: () => undefined,
+          onSelectRun: () => undefined,
+          notes: new Map([['a', 'Could not mark 1 run done: busy']])
+        })
+      )
+      expect(out).toMatch(/<p class="sidebar-note sch-done-error" role="alert">Could not mark 1 run done: busy<\/p>/)
+    })
+  })
 })
