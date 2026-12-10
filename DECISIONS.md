@@ -2336,3 +2336,12 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1828 | History changes while browsing (slice 159, P16) | Browsing ends, the text stays, the next Up starts at the newest. | waldo's choice in the spec session. | waldo, 2026-12-10 |
 | 1829 | Guide and changelog text (slice 159, P17) | As in the section below. | waldo's choice in the spec session. | waldo, 2026-12-10 |
 | 1830 | Cut (slice 159, P18) | One part. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+
+## Scheduled Done checks: no false failure note (slice 160; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1813 | Busy schedule (slice 160, P1) | While a Done batch of a schedule runs, that schedule's mark-all check and all its run checks are disabled with the tooltip `Marking done…`; other schedules stay clickable; a click on a busy schedule is ignored. Refines 1788. | A second click raced the first and showed a false failure note. | waldo, 2026-12-10 |
+| 1814 | Already done (slice 160, P2) | The renderer skips a run whose latest status is `done` before the call and does not count a failed call whose run is `done` by then. `manager.markDone` is not changed. | Renderer only; closes the race with a run closed elsewhere. | waldo, 2026-12-10 |
+| 1815 | Guide hints (slice 160, P3) | sessions.md:19, usage.md:15 and tabs-and-panes.md:23 get the shape hint; sessions.md:25 and usage.md:16, 19, 34 stay word for word (19 and 34 point to the banner button). | Completes 1791 for the pages slice 156 missed. | waldo, 2026-12-10 |
+| 1816 | Changelog (slice 160, P4) | No line. | No released version had the bug. | waldo, 2026-12-10 |
