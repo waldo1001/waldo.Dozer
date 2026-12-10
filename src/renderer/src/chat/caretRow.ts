@@ -41,6 +41,15 @@ export function mirrorStyle(source: Readonly<Record<string, string>>, clientWidt
   return out
 }
 
+/** Slice 163: the full text split around the character at `pos` (a zero-width space past the end), for one row measurement. Pure. */
+export function markerParts(value: string, pos: number): { before: string; marked: string; after: string } {
+  if (pos >= value.length) return { before: value, marked: '\u200b', after: '' }
+  const high = value.charCodeAt(pos)
+  const low = pos + 1 < value.length ? value.charCodeAt(pos + 1) : 0
+  const width = high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff ? 2 : 1
+  return { before: value.slice(0, pos), marked: value.slice(pos, pos + width), after: value.slice(pos + width) }
+}
+
 /** Measures in a hidden copy of the textarea's text style, removed before it returns. */
 export function caretRows(area: HTMLTextAreaElement, pos: number): { onFirstRow: boolean; onLastRow: boolean } {
   const mirror = document.createElement('div')
@@ -57,10 +66,11 @@ export function caretRows(area: HTMLTextAreaElement, pos: number): { onFirstRow:
   try {
     const value = area.value
     const topAt = (p: number): number => {
-      mirror.textContent = value.slice(0, p)
+      const { before, marked, after } = markerParts(value, p)
+      mirror.textContent = ''
       const marker = document.createElement('span')
-      marker.textContent = '​'
-      mirror.appendChild(marker)
+      marker.textContent = marked
+      mirror.append(document.createTextNode(before), marker, document.createTextNode(after))
       return marker.offsetTop
     }
     return rowFlags({ start: topAt(0), caret: topAt(pos), end: topAt(value.length) })
