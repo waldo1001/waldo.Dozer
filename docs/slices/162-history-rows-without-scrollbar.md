@@ -89,7 +89,9 @@ fontSize: '13px', lineHeight: '18px', fontFamily: 'system-ui' }`:
 2. Set the value to `'word '.repeat(300)` with the setter (the box reaches 220px and shows the 16px scrollbar); check
    `$T.scrollHeight > $T.clientHeight` and `$T.offsetWidth - $T.clientWidth >= 15` → both `true`.
 3. `t.setSelectionRange(0, 0)`, then one **real** Arrow Down through CDP `Input.dispatchKeyEvent` (as slice 158a's smoke): the caret moves to
-   the second visual row; record `p = t.selectionStart` (`p > 0`), the value is unchanged.
+   the start of the second visual row; record `p = t.selectionStart` (`p > 0`), the value is unchanged. Then `t.setSelectionRange(p + 4, p + 4)`,
+   a position inside the second row. (Corrected after landing: the row start itself measures as row 1 because of the marker, a slice 159
+   defect found in the review of 162 and left for a follow-up; with the caret there Arrow Up recalls at either width, so it cannot show this fix.)
 4. One **real** Arrow Up through CDP: the value is still `'word '.repeat(300)` (no recall of `second`) and `t.selectionStart < p`.
 5. With the caret at 0, a real Arrow Up recalls `second` (unchanged behaviour).
 
