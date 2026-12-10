@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.25.0 (2026-12-10)
+
 - New: press ↑ in the message box to bring back a message you sent earlier in this chat, ↓ to go forward again. What you were typing comes back after the newest.
 - New: Back and Forward buttons take you to the space or screen you were on before: ⌘[ and ⌘], or ⌘← and ⌘→ outside a text field (Alt+Left and Alt+Right on Windows). Hold or right-click for a list.
 - New: press Ctrl+R (on Mac and Windows) to find a space by a few letters of its name, pick it with the arrow keys and press Enter to start a session there.
