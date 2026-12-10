@@ -9,7 +9,7 @@ edits.160: src/renderer/src/schedules/doneChecks.ts, src/renderer/src/schedules/
 
 # Slice 160: Scheduled Done checks: no false failure note
 
-`queued`, released by waldo 2026-12-10 (P1-P4 = decisions 1813-1816). Depends on: 156b (done). Decisions: 1781-1792 (slice 156) stand, 1788 (the failure note) is refined by P1-P3 below. Owns: see the
+`queued`, released by waldo 2026-12-10 (P1-P4 = decisions 1845-1848). Depends on: 156b (done). Decisions: 1781-1792 (slice 156) stand, 1788 (the failure note) is refined by P1-P3 below. Owns: see the
 frontmatter. One part, renderer and guide only.
 
 ## Goal
