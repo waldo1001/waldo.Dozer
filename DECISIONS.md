@@ -2364,3 +2364,9 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1842 | Guide and changelog (slice 158, P12) | The full changelog line of the spec; a Back and forward table on the Keyboard shortcuts page and a paragraph in Spaces. | waldo's choice. | waldo, 2026-12-10 |
 | 1843 | In a dialog (slice 158, P13) | While a dialog is open, the keys, mouse buttons and swipe do nothing. | Same rule as decision 1812. | waldo, 2026-12-10 |
 | 1844 | Forward after Back (slice 158, P14) | A new place after going back drops the forward places. | "Very much like a browser" (waldo's request). | waldo, 2026-12-10 |
+
+## Handover follow-ups: 28b dropped (waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1849 | Failed first fork (slice 28b) | 28b is not built; its row is closed as dropped. Probe P-C and `scripts/probe-failed-fork.ts` are not written. If a continuation that cannot resume its own transcript is ever seen, a new small spec follows. | A failed first turn does not close the process, so a retry reaches the same process with the fork in memory; it only goes wrong when the process dies (crash or app restart) before a successful turn, and the Done source can be handed over again. Checked against `src/main/sessions/manager.ts` (fork at the first launch only, `started` cleared at start, `onTurnResult` keeps the run) on 5f8032b. | waldo, 2026-12-10 |
