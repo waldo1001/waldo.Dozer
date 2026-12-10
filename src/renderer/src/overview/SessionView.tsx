@@ -34,6 +34,7 @@ import { UsageSection } from '../usage/UsageSection'
 import { figures } from '../usage/usageModel'
 import { ASSISTANT_PLACEHOLDER, ASSISTANT_READ_ONLY, assistantSub } from '../assistant/model'
 import { useRemote } from '../remote/useRemote'
+import { DoneIconButton, HandoverIconButton } from './HeaderIconButtons'
 import { useOverview } from './OverviewProvider'
 import { projectName, statusBadge } from './sessionTree'
 
@@ -274,19 +275,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
               ))}
           </div>
         </div>
-        {showHandover && (
-          <button className="ov-button" disabled={!handover.enabled} title={handover.title} onClick={() => setHandoverOpen(true)}>
-            Continue on another account…
-          </button>
-        )}
-        <button
-          className="ov-button"
-          disabled={!canDone || offline !== null}
-          title={offline ?? (canDone ? 'Hide from the list; it stays in the archive' : 'Only a session that is not working can be marked done')}
-          onClick={() => void api.sessions.markDone(id).catch(report)}
-        >
-          Done
-        </button>
+        {showHandover && <HandoverIconButton enabled={handover.enabled} reason={handover.title} onClick={() => setHandoverOpen(true)} />}
+        <DoneIconButton canDone={canDone} offline={offline} onClick={() => void api.sessions.markDone(id).catch(report)} />
         {hasPanel && (
           <UsagePanelButton usage={usage} pressed={panel.state.open} panelVisible={panel.visible} onToggle={panel.toggle} />
         )}

@@ -75,6 +75,13 @@ describe('UsagePanelButton (slice 33 B6)', () => {
     const shown = btn(true)
     expect(shown).not.toContain('usage-dot')
     expect(shown).toContain('title="Show or hide the panel (⌘\\)"')
+    for (const out of [btn(false), shown]) {
+      expect(out).toContain('ov-icon-button')
+      expect(out).toContain('class="ui-icon"')
+      expect(out).not.toContain('Panel</')
+    }
+    expect(shown).toContain('aria-label="Show or hide the panel (⌘\\)"')
+    expect(btn(false)).toMatch(/aria-label="Fable 78%/)
   })
 })
 

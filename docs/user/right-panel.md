@@ -14,7 +14,7 @@ The panel belongs to the session in view. Its tabs are **Overview**, **Files**, 
 
 ## How to use it
 
-1. Press the **Panel** button in the session header, or `⌘\` (`Ctrl+\` on Windows). Drag the left edge to resize it. It starts closed and remembers its state.
+1. Press the **Panel** button in the session header (the window with a right column), or `⌘\` (`Ctrl+\` on Windows). Drag the left edge to resize it. It starts closed and remembers its state.
 2. Pick a tab. In **Files**, click a file to preview it. A path in a tool card or in a reply opens in the same preview.
 3. To change a text file, open it and press the pencil next to Open. Edit the text and press **Save** (⌘S, Ctrl+S on Windows); **Cancel** or Esc drops your changes. If the file changed on disk meanwhile, a bar offers **Reload** or **Overwrite**.
 4. In **Terminal** you can type, and it keeps one shell per session until you mark the session Done or quit. Press **Restart** in the toolbar to restart it; if a command runs, it asks first.

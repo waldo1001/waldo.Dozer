@@ -4,13 +4,13 @@ When an account runs out of usage, you can carry a session on to another logged-
 
 ## What it is
 
-A session runs on one account. When that account hits its limit, the session says so: a banner above the chat reads `Out of usage on <account>: 5-hour limit, resets at 14:05.`, the session moves to **Needs me** with the reason `out of usage · resets at 14:05`, and the header offers **Continue on another account…**.
+A session runs on one account. When that account hits its limit, the session says so: a banner above the chat reads `Out of usage on <account>: 5-hour limit, resets at 14:05.`, the session moves to **Needs me** with the reason `out of usage · resets at 14:05`, and the header offers **Continue on another account** (the two arrows).
 
 Continuing copies the transcript (new files only, the old ones stay) into the config folder of the account you pick and creates a linked session there. The new session forks the conversation on its first message. The old session is marked Done.
 
 ## How to use it
 
-1. Press **Continue on another account…** in the header of the session (or in the banner). It is enabled whenever the session has run and is not working.
+1. Press **Continue on another account** in the header of the session (the two arrows) or in the banner. It is enabled whenever the session has run and is not working.
 2. The dialog lists the profiles on other logged-in accounts. The profile pinned for the space is preselected. It shows the size of the transcript.
 3. Pick a profile and start. The new session says `Continued from “<title>”`, and the old one says `Continued on <account> →`.
 4. For a chat, the dialog lists accounts (a chat has no profile). The new chat opens in the **Chats** section, and the old one says `Continued on <account> as a new chat.`
@@ -26,7 +26,7 @@ Continuing copies the transcript (new files only, the old ones stay) into the co
 
 ### Keep working when the 5-hour limit hits
 
-1. Watch the **Usage** block of the right panel. A session near its limit warns with a dot on the **Panel** button from 70 %.
+1. Watch the **Usage** block of the right panel. A session near its limit warns with a dot on the **Panel** button (the window icon at the right of the header) from 70 %.
 2. When the banner appears, press **Continue on another account…**, pick your other profile and start.
 3. In the new session paste:
 
@@ -36,7 +36,7 @@ Continue the task of the previous session. First summarize in five lines where i
 
 ### Continue a chat
 
-1. In a chat that ran out of usage, press **Continue on another account…** and pick the other account from the list.
+1. In a chat that ran out of usage, press **Continue on another account** (the two arrows) and pick the other account from the list.
 2. The new chat opens in **Chats**. Send:
 
 ```
