@@ -10,7 +10,7 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 
 ## How to use it
 
-1. Press `⌘N`, pick the **Profile** and the **Project folder**, and press **Start**. Type your message. Enter sends, Shift+Enter starts a new line.
+1. Press `⌘N`, pick the **Profile** and the **Project folder**, and press **Start**. Type your message. Enter sends, Shift+Enter starts a new line. ↑ in an empty box (or on its first line) brings back a message you sent earlier in this chat.
 2. When Claude wants to run a tool that needs your approval, a card appears with **Allow once**, **Deny**, and often **Allow for this session**. A plan appears as a card with **Approve** or **Keep planning**; add a note if you like.
 3. When Claude asks a question, answer it on the card, or type a message in the box instead: the card reads Skipped and your message goes into the same turn.
 4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.

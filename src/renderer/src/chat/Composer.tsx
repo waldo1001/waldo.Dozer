@@ -13,6 +13,8 @@ import { KindIcon, PaperclipIcon } from './KindIcon'
 import { pasteWithLinks } from './pasteLinks'
 import { insertAtCaret, linksFromHtml } from './pasteLinksDom'
 import { SlashMenu } from './SlashMenu'
+import { caretRows } from './caretRow'
+import { historyKey, stepHistory, type HistoryBrowse } from './promptHistory'
 import { argHintLine, isMenuOpen, stillDismissed, wrapHighlight } from './slashMenuLogic'
 import { useOffline } from './offline'
 import { StopButton } from './StopButton'
@@ -41,7 +43,11 @@ interface Props {
   codex?: boolean
   /** Slice 150: the suggestion to show in the empty field; null or absent shows none. */
   suggestion?: Suggestion | null
+  /** Slice 159: the messages sent in this chat, newest first (`historyEntries`); Arrow Up and Down step through them. Default none. */
+  history?: readonly string[]
 }
+
+const NO_HISTORY: readonly string[] = []
 
 /** Slice 59 (B6): the placeholder of the message field. A waiting question says that writing skips it. */
 export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder?: string): string {
@@ -55,7 +61,7 @@ export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false, suggestion }: Props): React.JSX.Element {
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false, suggestion, history = NO_HISTORY }: Props): React.JSX.Element {
   const draft = useDraft(draftKey)
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
@@ -76,6 +82,9 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const caretAtEnd = useRef(false)
+  // Slice 159: browsing the messages sent earlier in this chat; the caret goes to the start after an older step.
+  const [browse, setBrowse] = useState<HistoryBrowse>(null)
+  const caretAtStart = useRef(false)
   const menuOpen = slashMenu && isMenuOpen({ armed, dismissed, blocked, focused, text })
   const commands = useCommands(draftKey, menuOpen)
   const groups = useMemo(() => {
@@ -121,6 +130,29 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     draftStore.setSelection(draftKey, text.length, text.length)
   }, [text, draftKey])
 
+  // Slice 159 (rule 7): after an older step the caret goes to the start, with the focus in the field.
+  useLayoutEffect(() => {
+    const el = area.current
+    if (!el || !caretAtStart.current) return
+    caretAtStart.current = false
+    el.focus()
+    el.setSelectionRange(0, 0)
+    draftStore.setSelection(draftKey, 0, 0)
+    setCaret(0)
+  }, [text, draftKey])
+
+  // Slice 159 (rule 8, P11): browsing ends, the text stays, when the chat changes.
+  useEffect(() => {
+    setBrowse(null)
+  }, [draftKey])
+
+  // Slice 159 (rule 8, P16): and when the history grows or changes under it.
+  const newest = history[0]
+  const count = history.length
+  useEffect(() => {
+    setBrowse(null)
+  }, [newest, count])
+
   // B10: Esc closes once; the mark ends when the text stops starting with `/`, also when a send or a restored draft changed it (no onChange fires then).
   useEffect(() => {
     setDismissed((before) => stillDismissed(before, text))
@@ -162,6 +194,14 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
     if (!canSend) return
     void submitDraft(draftStore, draftKey, onSend)
     attachments.clear()
+    // Slice 159 (rule 9, P12): sending a recalled message puts the parked draft back in the box.
+    if (browse !== null) {
+      setBrowse(null)
+      if (browse.parked !== '') {
+        caretAtEnd.current = true
+        draftStore.setText(draftKey, browse.parked)
+      }
+    }
   }
 
   return (
@@ -272,6 +312,40 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
                 suggestionDismissals.drop(draftKey, ghost.id)
                 return
               }
+            }
+            // Slice 159 (rules 2, 5, 7): Arrow Up on the first row and Arrow Down on the last step through the messages sent in this chat.
+            if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+              const el = event.currentTarget
+              const rows = caretRows(el, el.selectionStart)
+              const key = historyKey({
+                key: event.key,
+                shift: event.shiftKey,
+                alt: event.altKey,
+                meta: event.metaKey,
+                ctrl: event.ctrlKey,
+                composing: event.nativeEvent.isComposing,
+                collapsed: el.selectionStart === el.selectionEnd,
+                menuWithRows: menuOpen && menuRows.length > 0,
+                ...rows
+              })
+              const step = key === null ? null : stepHistory(browse, key, history, text)
+              if (step !== null) {
+                event.preventDefault()
+                setArmed(false)
+                setBrowse(step.browse)
+                if (step.text === text) {
+                  // The text does not change, so the layout effects do not run: move the caret here.
+                  const at = step.caret === 'start' ? 0 : text.length
+                  el.setSelectionRange(at, at)
+                  draftStore.setSelection(draftKey, at, at)
+                  setCaret(at)
+                  return
+                }
+                if (step.caret === 'start') caretAtStart.current = true
+                else caretAtEnd.current = true
+                draftStore.setText(draftKey, step.text)
+              }
+              return
             }
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
             if (event.shiftKey) return
