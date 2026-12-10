@@ -78,11 +78,13 @@ describe('dialogOpen (K7)', () => {
   it('an overlay or a sheet backdrop is a dialog; an empty page is not', () => {
     expect(dialogOpen(docWith('.ov-overlay'))).toBe(true)
     expect(dialogOpen(docWith('.sheet-backdrop'))).toBe(true)
+    expect(dialogOpen(docWith('[role="dialog"]'))).toBe(true)
+    expect(dialogOpen(docWith('[role="alertdialog"]'))).toBe(true)
     expect(dialogOpen(docWith())).toBe(false)
   })
-  it('asks for exactly those two classes', () => {
+  it('asks for the two classes and the two dialog roles (decision 1843, as decision 1812 does)', () => {
     let asked = ''
     dialogOpen({ querySelector: (sel: string) => ((asked = sel), null) } as unknown as Document)
-    expect(asked).toBe('.ov-overlay, .sheet-backdrop')
+    expect(asked).toBe('.ov-overlay, .sheet-backdrop, [role="dialog"], [role="alertdialog"]')
   })
 })

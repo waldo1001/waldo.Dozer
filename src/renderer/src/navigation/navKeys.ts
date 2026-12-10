@@ -31,9 +31,12 @@ export function isTextTarget(target: EventTarget | null): boolean {
   return el.isContentEditable === true
 }
 
-/** Rule 15 (P13): while a dialog or a sheet is open, nothing here acts. */
+/**
+ * Rule 15 (P13, decision 1843): while a dialog or a sheet is open, nothing here acts. The roles are the same check as decision 1812's; the classes alone
+ * miss the Codex picture lightbox and the inline Delete theme confirm (the spec's claim that every dialog sits in `.ov-overlay` or `.sheet-backdrop` was false).
+ */
 export function dialogOpen(doc: Pick<Document, 'querySelector'> = document): boolean {
-  return doc.querySelector('.ov-overlay, .sheet-backdrop') !== null
+  return doc.querySelector('.ov-overlay, .sheet-backdrop, [role="dialog"], [role="alertdialog"]') !== null
 }
 
 export interface NavKeyTarget {
