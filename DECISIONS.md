@@ -2396,3 +2396,10 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1858 | Scope (slice 163, P2) | Also a caret in the middle of a word that wrapped as a whole; the row mirror gets the full text with a marker around the character at the caret. | One change fixes both cases. | waldo, 2026-12-10 |
 | 1859 | User texts (slice 163, P3) | No changelog line, no guide change. | Slice 159 is not released yet. | waldo, 2026-12-10 |
 | 1860 | Cut (slice 163, P4) | One part, renderer only. | Can start at once. | waldo, 2026-12-10 |
+| 1861 | Spaces done checks (slice 164, P1) | Session rows under a space get the Done check mark, same behaviour as a Scheduled run; amends 1782 for Spaces only. | waldo liked the Scheduled checks and wants them on Spaces too. | waldo, 2026-12-10 |
+| 1862 | Row scope (slice 164, P2) | Every local open row under a space, child rows included; no check on a Done parent row, on rows of another Mac, or in Chats. | A remote session cannot be marked done here; Chats can follow later. | waldo, 2026-12-10 |
+| 1863 | Look (slice 164, P3) | Same icon, tooltips, disabled rule and hover/focus/selected visibility as the Scheduled run check. | "Same behavior." | waldo, 2026-12-10 |
+| 1864 | No mark-all (slice 164, P4) | No "mark all finished sessions done" check on the space header. | A space holds sessions still in use; a misclick next to + would clear them. | waldo, 2026-12-10 |
+| 1865 | In flight (slice 164, P5) | While a row's Done call runs its check is disabled with `Marking done…`; a session Done by the time a call fails is not a failure. | As slice 160. | waldo, 2026-12-10 |
+| 1866 | Failure note (slice 164, P6) | A failed Done shows `Could not mark 1 session done: <error>` under that space's rows, cleared by the next successful click in that space or a reload. | As slice 156 P8. | waldo, 2026-12-10 |
+| 1867 | User texts (slice 164, P7) | One guide sentence in spaces.md step 2 and one changelog line, as in the spec. | | waldo, 2026-12-10 |

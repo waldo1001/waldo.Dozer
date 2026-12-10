@@ -169,6 +169,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [161 Back and forward leave Alt+arrows to the terminal](161-nav-keys-skip-terminal.md) | 158a; released (decisions 1851-1853) | one part: `tests/navKeysTerminal.test.ts`; edits `navKeys.ts`, `docs/user/shortcuts.md`; renderer only |
 | queued | [162 Message history: measure without the scrollbar](162-history-rows-without-scrollbar.md) | 159; released (decisions 1854-1856) | one part: `tests/chatCaretMirror.test.ts`; edits `caretRow.ts`; renderer only |
 | queued | [163 Message history: the right row at a wrap point](163-history-row-at-wrap-point.md) | 162; released (decisions 1857-1860) | one part: `tests/chatCaretMarker.test.ts`; edits `caretRow.ts`; renderer only |
+| queued | [164 Done check marks on Spaces sessions](164-spaces-done-checks.md) | 160 (done); released (decisions 1861-1867) | one part: `src/renderer/src/spaces/sessionDone.ts`, `tests/spacesSessionDone.test.ts`; edits `nested/{NestedRows.tsx,nested.css}`, `spaces/SpacesSection.tsx`, `docs/user/spaces.md`, `CHANGELOG.md`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
