@@ -1066,3 +1066,8 @@ Verified 2026-12-07 by `scripts/probe-browser-dark.mjs` (`npx electron scripts/p
 - D5: a second view on the same partition with no calls is light: the settings belong to one view, not to the partition.
 - D6: `Page.captureScreenshot` (the path of the browser tool's screenshot) of a darkened page is dark, (18,18,18).
 - **[observed] The baseline is the OS appearance.** With no call at all, on a Mac in dark mode (`nativeTheme.shouldUseDarkColors` true) a page reads `prefers-color-scheme: dark` as true (`plain.html` title `scheme-dark`), though its pixels stay white (no auto darkening). The probe therefore pins `nativeTheme.themeSource = 'light'` before the views; the first run without it failed D1 and D5 for exactly this reason. So "Standard" is "what the OS says": on a dark Mac the preference is already dark and only the automatic darkening differs between Standard and Dark Mode.
+
+## Observed in slice 157b (Ctrl+R on Windows)
+
+- **[designed, not yet observed on Windows]** `installReloadKey` (`src/main/platform/reloadKey.ts`) listens to `before-input-event` on the main window and calls `webContents.setIgnoreMenuShortcuts(true)` for a plain Ctrl+R key-down on win32 (false for every other key), never `preventDefault`, so the page and a terminal still get the key (`electron.d.ts` 17062-17072, 19539, 23190-23222, Electron 45.2.3). Unit-tested with a fake window; the live effect needs a real key press on a Windows test copy (CDP-dispatched keys bypass the native menu, see above).
+- **M2 result: pending.** To be filled in by waldo or Gunter: a real Ctrl+R on a Windows test copy focuses the Spaces filter and does not reload; Ctrl+R in a Terminal tab reaches the shell; Ctrl+Shift+R reloads.

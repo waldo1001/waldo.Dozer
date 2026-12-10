@@ -20,6 +20,7 @@ import { openCopilotClient, type CopilotAccountClient } from './copilot/connecti
 import { bundledCopilotRuntimePath } from './copilot/runtime'
 import { cliRunner } from './platform/cli'
 import { log } from './platform/log'
+import { installReloadKey } from './platform/reloadKey'
 import { guardWebContents, mainWindow, setMainWindow } from './platform/mainWindow'
 import { getProfileStore } from './profiles/instance'
 import { getLoginShellPath, loginShellPathNow } from './profiles/loginShell'
@@ -90,6 +91,8 @@ function createWindow(): BrowserWindow {
   })
   // Slice 57b: links never navigate or open app windows (guards shared with the Changes windows); this is "the" main window.
   guardWebContents(window)
+  // Slice 157b: on Windows Ctrl+R reaches the page (the Spaces filter) instead of the default menu's Reload.
+  installReloadKey(window)
   setMainWindow(window)
   // The preload stays frozen: the page learns the test copy and the theme from its URL.
   const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...themeQuery(settings) }
