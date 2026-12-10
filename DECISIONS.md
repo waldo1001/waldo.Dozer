@@ -2318,3 +2318,21 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1810 | Shortcut (slice 157, P18) | Ctrl+R on macOS and Windows focuses the Spaces filter; Cmd+R stays Reload. | waldo's choice; Ctrl+R is free on macOS. | waldo, 2026-12-10 |
 | 1811 | Windows Reload and cut (slice 157, P19) | On Windows plain Reload gives way to Ctrl+R (setIgnoreMenuShortcuts), Ctrl+Shift+R still reloads. Two parts: 157a renderer, 157b Windows main. | A failing Windows check blocks only 157b. | waldo, 2026-12-10 |
 | 1812 | Ctrl+R in a dialog (slice 157, P20) | Ctrl+R does nothing while a dialog is open. | No typing behind a backdrop. | waldo, 2026-12-10 |
+| 1813 | Source of the history (slice 159, P1) | This chat only: its own sent messages from the chat view, nested-session messages skipped. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1814 | When Up/Down step (slice 159, P2) | Caret on the first line (Up) / last line (Down); elsewhere the arrows move the caret. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1815 | Unsent draft when browsing starts (slice 159, P3) | Parked; Down past the newest puts it back. Memory only. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1816 | Attachments of a recalled message (slice 159, P4) | Text only. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1817 | Caret after a step (slice 159, P5) | Up: at the start; Down: at the end. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1818 | Edit to a recalled entry, then step (slice 159, P6) | The edit is dropped. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1819 | Repeated messages (slice 159, P7) | Consecutive identical messages count once; empty texts are skipped. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1820 | Recalled text starting with `/` (slice 159, P8) | The slash menu stays closed until you type; an open menu keeps the arrows. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1821 | Esc while browsing (slice 159, P9) | No new meaning. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1822 | First/last line (slice 159, P10) | Visual (wrapped) rows, measured in the DOM. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1823 | Switching chats while browsing (slice 159, P11) | Browsing ends; the shown text stays as the draft, the parked draft is gone. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1824 | Sending a recalled message (slice 159, P12) | The parked draft comes back in the box after the send. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1825 | Which chats (slice 159, P13) | Every chat (wired in ChatPane). | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1826 | Keys (slice 159, P14) | Plain Up/Down only; no modifiers, no selection, not during IME composition. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1827 | Attachment chips while browsing (slice 159, P15) | Stay and are sent with the recalled text. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1828 | History changes while browsing (slice 159, P16) | Browsing ends, the text stays, the next Up starts at the newest. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1829 | Guide and changelog text (slice 159, P17) | As in the section below. | waldo's choice in the spec session. | waldo, 2026-12-10 |
+| 1830 | Cut (slice 159, P18) | One part. | waldo's choice in the spec session. | waldo, 2026-12-10 |
