@@ -20,6 +20,8 @@ export interface LayoutProps {
   top?: React.ReactNode
   /** Slice 08: the session tree, below it. */
   tree?: React.ReactNode
+  /** Slice 158a: Back and Forward, in the detail column's strip. */
+  nav?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -27,7 +29,7 @@ export interface LayoutProps {
  * Sidebar (260 px, 200..400, remembered), a draggable edge, and the detail area. `titleBarStyle: 'hiddenInset'` puts the
  * traffic lights over the top-left, so both columns start with a 38 px drag strip.
  */
-export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element {
+export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Element {
   const [width, setWidth] = useState(storedWidth)
   const latest = useRef(width)
   latest.current = width
@@ -69,7 +71,7 @@ export function Layout({ top, tree, children }: LayoutProps): React.JSX.Element 
       </aside>
       <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />
       <section className="detail">
-        <div className="drag-strip" />
+        <div className="drag-strip">{nav}</div>
         <WhatsNewBanner />
         <div className="detail-body">{children}</div>
       </section>

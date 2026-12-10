@@ -5,6 +5,7 @@ import { useDoneTracking } from './brain/doneStore'
 import { ChatFixtureRoute } from './chat/ChatFixtureRoute'
 import { draftStore } from './chat/drafts'
 import { api } from './lib/api'
+import { NavButtons } from './navigation/NavButtons'
 import { OverviewProvider } from './overview/OverviewProvider'
 import { NeedsMeSlot, TreeSlot } from './overview/Slots'
 import { HistoryRoute } from './spaces/HistoryRoute'
@@ -65,7 +66,7 @@ export function App(): React.JSX.Element {
       <OverviewProvider>
         <SessionLinkProvider>
           <WorkspaceProvider>
-            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />}>
+            <Layout top={<NeedsMeSlot />} tree={<TreeSlot />} nav={<NavButtons />}>
               <Detail />
             </Layout>
           </WorkspaceProvider>

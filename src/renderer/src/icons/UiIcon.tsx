@@ -1,6 +1,6 @@
 import './icons.css'
 
-export type UiIconName = 'unhide' | 'remove' | 'trash' | 'back' | 'open' | 'reveal' | 'source' | 'refresh' | 'vscode' | 'edit' | 'done' | 'handover' | 'panel'
+export type UiIconName = 'unhide' | 'remove' | 'trash' | 'back' | 'open' | 'reveal' | 'source' | 'refresh' | 'vscode' | 'edit' | 'done' | 'handover' | 'panel' | 'forward'
 
 const SHAPES: Record<UiIconName, React.JSX.Element> = {
   unhide: (
@@ -12,6 +12,7 @@ const SHAPES: Record<UiIconName, React.JSX.Element> = {
   remove: <path d="M4 4l8 8M12 4l-8 8" />,
   trash: <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5" />,
   back: <path d="M13 8H3M7.5 3.5L3 8l4.5 4.5" />,
+  forward: <path d="M3 8h10M8.5 3.5L13 8l-4.5 4.5" />,
   open: <path d="M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7M10 2.5h3.5V6M13.5 2.5L8 8" />,
   reveal: (
     <>
