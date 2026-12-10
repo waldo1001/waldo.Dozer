@@ -2298,3 +2298,23 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1790 | Cut (slice 156, P10) | 156a icons and sidebar checks, then 156b header icons. | Small reviews; 156b uses the icons of 156a. | waldo, 2026-12-10 |
 | 1791 | Guide wording (slice 156, P11) | The bold button names stay (they are the tooltips); the first mention per page names the shape. | Pages stay findable by name. | waldo, 2026-12-10 |
 | 1792 | Changelog (slice 156, P12) | One line, written by 156b, the last part. | It covers both halves. | waldo, 2026-12-10 |
+| 1793 | Enter on a row (slice 157, P1) | Enter on a highlighted row of the Spaces dropdown opens the New Session dialog for that space (the + button's call), Start focused; a second Enter starts. | Keeps the profile check one key away. | waldo, 2026-12-10 |
+| 1794 | Hidden spaces (slice 157, P2) | The dropdown lists visible spaces only; hidden spaces stay out. | waldo reversed his first answer: hidden is hidden. | waldo, 2026-12-10 |
+| 1795 | Tree filter timing (slice 157, P3) | The tree is filtered only on Enter, not while typing. | The dropdown is the live view. | waldo, 2026-12-10 |
+| 1796 | Start focus (slice 157, P4) | Start gets the focus every time the New Session dialog opens, from any entry point. | Same behaviour everywhere; Enter starts. | waldo, 2026-12-10 |
+| 1797 | Plain Enter (slice 157, P5) | Enter without a highlighted row closes the dropdown and filters the tree by the text. | Today's filter use stays. | waldo, 2026-12-10 |
+| 1798 | Escape open (slice 157, P6) | Escape with the dropdown open closes it and changes nothing else. | Cancel without side effects, like VS Code. | waldo, 2026-12-10 |
+| 1799 | Click a row (slice 157, P7) | A click on a row is the same as Enter on it; hover moves the highlight. | Mouse and keyboard agree. | waldo, 2026-12-10 |
+| 1800 | Typing after arrows (slice 157, P8) | Typing clears the highlight, so a following Enter filters instead of opening. | No surprise sessions. | waldo, 2026-12-10 |
+| 1801 | After a pick (slice 157, P9) | The field is cleared; the tree keeps the filter last applied. | The next Ctrl+R starts fresh. | waldo, 2026-12-10 |
+| 1802 | Rows (slice 157, P10) | The dropdown shows every match and scrolls. | Nothing is cut off. | waldo, 2026-12-10 |
+| 1803 | Matching (slice 157, P11) | Fuzzy like Cmd+K (fuzzyScore on the name), best first in the dropdown; the tree uses the same rule on Enter, in its own order. | What you saw is what the tree shows. | waldo, 2026-12-10 |
+| 1804 | Row content (slice 157, P12) | A row shows the name only, with a star for a favorite. | Compact. | waldo, 2026-12-10 |
+| 1805 | Ctrl+R in a terminal (slice 157, P13) | Ctrl+R inside a terminal stays the shell's reverse search. | Shell users keep their history search. | waldo, 2026-12-10 |
+| 1806 | Dropdown opens (slice 157, P14) | On typing, or on Down in an empty field (all visible spaces); not on focus. | Ctrl+R then Enter does nothing unexpected. | waldo, 2026-12-10 |
+| 1807 | Clearing (slice 157, P15) | Clearing the field unfilters the tree at once and closes the dropdown. | Never an empty field with a filtered tree. | waldo, 2026-12-10 |
+| 1808 | Second Escape (slice 157, P16) | Escape with the dropdown closed clears the field and the tree filter and leaves the field. | Back to where you were. | waldo, 2026-12-10 |
+| 1809 | No match (slice 157, P17) | The dropdown shows "No space matches.". | Same text as the tree. | waldo, 2026-12-10 |
+| 1810 | Shortcut (slice 157, P18) | Ctrl+R on macOS and Windows focuses the Spaces filter; Cmd+R stays Reload. | waldo's choice; Ctrl+R is free on macOS. | waldo, 2026-12-10 |
+| 1811 | Windows Reload and cut (slice 157, P19) | On Windows plain Reload gives way to Ctrl+R (setIgnoreMenuShortcuts), Ctrl+Shift+R still reloads. Two parts: 157a renderer, 157b Windows main. | A failing Windows check blocks only 157b. | waldo, 2026-12-10 |
+| 1812 | Ctrl+R in a dialog (slice 157, P20) | Ctrl+R does nothing while a dialog is open. | No typing behind a backdrop. | waldo, 2026-12-10 |
