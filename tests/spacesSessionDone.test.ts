@@ -4,8 +4,9 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { NestedRows } from '../src/renderer/src/nested/NestedRows'
-import { sessionDoneNote } from '../src/renderer/src/spaces/sessionDone'
-import type { SessionSummary } from '../src/shared/contracts'
+import { createDoneRunner } from '../src/renderer/src/schedules/doneChecks'
+import { doneStatusMap, sessionDoneNote } from '../src/renderer/src/spaces/sessionDone'
+import type { SessionStatus, SessionSummary } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 
 /** Slice 164: the Done check mark on the session rows of a space. */
@@ -109,5 +110,27 @@ describe('slice 164: Done check marks on Spaces session rows', () => {
     expect(css).toContain('.sp-session-row:hover .sp-done-btn')
     expect(css).toContain('.sp-session-row:focus-within .sp-done-btn')
     expect(css).toContain('.sp-session-row.selected .sp-done-btn')
+  })
+
+  it('V10 the live summaries win over the rows of the spaces list', () => {
+    const map = doneStatusMap([{ id: 'A', status: 'idle' }, { id: 'B', status: 'working' }], [{ id: 'A', status: 'done' }, { id: 'X', status: 'idle' }])
+    expect(map.get('A')).toBe('done')
+    expect(map.get('B')).toBe('working')
+    expect(map.get('X')).toBe('idle')
+  })
+
+  it('V11 a second click on a session that is Done by then is no failure (P5)', async () => {
+    const stale: { id: string; status: SessionStatus }[] = [{ id: 'A', status: 'idle' }]
+    let live: { id: string; status: SessionStatus }[] = [{ id: 'A', status: 'idle' }]
+    const markDone = vi.fn(async () => {
+      if (live[0]?.status === 'done') throw new Error('Session cannot handle "mark_done" while done')
+      live = [{ id: 'A', status: 'done' }]
+    })
+    const runner = createDoneRunner({ markDone, isDone: (id) => doneStatusMap(stale, live).get(id) === 'done', onBusy: () => undefined, onResult: () => undefined })
+    const first = await runner.run('A', ['A'])
+    expect(first).toEqual({ failed: 0, error: null })
+    const second = await runner.run('A', ['A'])
+    expect(second).toEqual({ failed: 0, error: null })
+    expect(markDone).toHaveBeenCalledTimes(1)
   })
 })
