@@ -2371,3 +2371,19 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | # | Decision | Choice | Why | By |
 |---|---|---|---|---|
 | 1849 | Failed first fork (slice 28b) | 28b is not built; its row is closed as dropped. Probe P-C and `scripts/probe-failed-fork.ts` are not written. If a continuation that cannot resume its own transcript is ever seen, a new small spec follows. | A failed first turn does not close the process, so a retry reaches the same process with the fork in memory; it only goes wrong when the process dies (crash or app restart) before a successful turn, and the Done source can be handed over again. Checked against `src/main/sessions/manager.ts` (fork at the first launch only, `started` cleared at start, `onTurnResult` keeps the run) on 5f8032b. | waldo, 2026-12-10 |
+
+## Back and forward leave Alt+arrows to the terminal (slice 161; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1851 | Keys skipped in a terminal (slice 161, P1) | Only Alt+Left and Alt+Right on Windows, while the focus is in a Terminal tab (`.xterm`). ⌘[ / ⌘] on the Mac keep working there; Ctrl+[ / Ctrl+] and ⌘← / ⌘→ are already left to the terminal. Amends 1838's "always". | Only Alt+arrows reach both the shell and Back/Forward; a Mac shell never gets ⌘ keys. | waldo, 2026-12-10 |
+| 1852 | User texts (slice 161, P2) | One sentence in `docs/user/shortcuts.md`; no changelog line. | 158a is not released yet; its changelog line is at the 200-character cap. | waldo, 2026-12-10 |
+| 1853 | Cut (slice 161, P3) | Its own slice, one part, renderer only; it does not wait for 158b. | Can start at once. | waldo, 2026-12-10 |
+
+## Message history: measure without the scrollbar (slice 162; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1854 | Changelog (slice 162, P1) | No line, no guide change. | Slice 159 is not released yet, so no user had the bug. | waldo, 2026-12-10 |
+| 1855 | Decision 1818 (slice 162, P2) | 1818 stays as it is (an edit to a recalled entry is dropped when stepping on); no slice for it. | Simple and predictable; the parked draft is never lost. | waldo, 2026-12-10 |
+| 1856 | Cut (slice 162, P3) | Its own slice, one part. | Can be released at once. | waldo, 2026-12-10 |

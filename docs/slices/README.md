@@ -166,6 +166,8 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [159 Message history in the composer](159-message-history.md) | nothing open; released (decisions 1813-1830) | one part: `src/renderer/src/chat/{promptHistory.ts,caretRow.ts}`, `tests/chat{PromptHistory,CaretRow}.test.ts`; edits `Composer.tsx`, `ChatPane.tsx`, `shortcuts.md`, `sessions.md`, `CHANGELOG.md` |
 | done | [160 Scheduled Done checks: no false failure note](160-scheduled-done-no-false-failure.md) | 156b; released (decisions 1845-1848) | one part: `tests/scheduledDoneBusy.test.ts`; edits `doneChecks.ts`, `ScheduledSection.tsx`, `tests/schedulesSection.test.ts`, three guide lines; renderer only |
 | queued | [158 Back and forward](158-back-and-forward.md) | nothing open; released (decisions 1831-1844) | 158a then 158b: `src/renderer/src/navigation/**` (history, keys, buttons, list), `src/main/platform/navGestures.ts`, `scripts/probe-nav-input.mjs` and their tests; edits `Layout.tsx`, `App.tsx`, `UiIcon.tsx`, `index.ts`, `contracts.ts` (add-only); see the spec's frontmatter |
+| queued | [161 Back and forward leave Alt+arrows to the terminal](161-nav-keys-skip-terminal.md) | 158a; released (decisions 1851-1853) | one part: `tests/navKeysTerminal.test.ts`; edits `navKeys.ts`, `docs/user/shortcuts.md`; renderer only |
+| queued | [162 Message history: measure without the scrollbar](162-history-rows-without-scrollbar.md) | 159; released (decisions 1854-1856) | one part: `tests/chatCaretMirror.test.ts`; edits `caretRow.ts`; renderer only |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
