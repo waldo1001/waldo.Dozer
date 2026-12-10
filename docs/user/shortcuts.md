@@ -22,6 +22,8 @@ Sessions and navigation:
 
 In the **New session** dialog, Enter starts the session.
 
+On Windows, Ctrl+R no longer reloads the window; Ctrl+Shift+R still does.
+
 Tabs and panes (in a space):
 
 | Shortcut | What it does |

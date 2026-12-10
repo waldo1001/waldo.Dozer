@@ -5,6 +5,7 @@
 - New: press Ctrl+R (on Mac and Windows) to find a space by a few letters of its name, pick it with the arrow keys and press Enter to start a session there.
 - Enter in the Spaces filter without picking filters the Spaces list.
 - In the New session dialog, Enter now starts the session.
+- On Windows, Ctrl+R no longer reloads the window; Ctrl+Shift+R still does.
 - The session header's Continue on another account, Done and Panel buttons are now icons; hover for their names.
 - In the Scheduled section, hover a run and click its check mark to mark it Done, or the check mark on the schedule to mark all its finished runs Done.
 
