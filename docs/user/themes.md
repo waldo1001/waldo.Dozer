@@ -25,16 +25,19 @@ The **Theme** card in **Settings** comes right after the cards for profiles and 
 
 Around the holidays Claunes decorates itself, on top of any theme. You do not have to do anything:
 
-- A small Claunes mark with a hat appears top right in the sidebar (a Santa hat at Christmas, a party hat at New Year). In the iFacto theme the hat sits on the iFacto logo.
-- Fairy lights run along the right edge of the sidebar, under the rows.
-- Snow falls behind the content (sparkles at New Year), in the same places as a theme's background effect. While a holiday is on, it replaces the theme's own effect.
+- A small Claunes mark with a hat appears top right in the sidebar (a Santa hat at Christmas, a party hat at New Year, a bishop's mitre for Sinterklaas, a painted egg at Easter, a pumpkin at Halloween). In the iFacto theme the hat sits on the iFacto logo.
+- Fairy lights run along the right edge of the sidebar, under the rows. At Halloween a spider hangs from a thread there instead.
+- Snow falls behind the content (sparkles at New Year, pepernoten for Sinterklaas, blossoms at Easter), in the same places as a theme's background effect. While a holiday is on, it replaces the theme's own effect (Halloween has none, so your theme's stays).
 - At Christmas the message box gets a rim of packed snow.
-- While Claude is writing, the dot at the end of the answer becomes a snowflake (a sparkle at New Year).
+- While Claude is writing, the dot at the end of the answer becomes a snowflake (a sparkle at New Year, a staff for Sinterklaas, an egg at Easter, a spider at Halloween).
 - On the holidays themselves, Home greets you with a line above its heading.
-- On a Mac, the Dock icon wears the same hat. It changes on the first day of the holiday and goes back to the normal icon when the holiday ends or when you switch the decorations off.
+- On a Mac, the Dock icon wears the same hat, mitre, egg or pumpkin. It changes on the first day of the holiday and goes back to the normal icon when the holiday ends or when you switch the decorations off.
 
 | Holiday | Dates | Greeting |
 |---|---|---|
+| Easter | Good Friday to Easter Monday | every day: "Happy Easter" |
+| Halloween | 31 Oct | "Happy Halloween" |
+| Sinterklaas | 5 - 6 Dec | both days: "Happy Sinterklaas" |
 | Christmas | 1 Dec - 6 Jan | 24, 25 and 26 Dec: "Merry Christmas" |
 | New Year | 31 Dec - 1 Jan | both days: "Happy New Year" |
 
