@@ -2403,3 +2403,35 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1865 | In flight (slice 164, P5) | While a row's Done call runs its check is disabled with `Marking done…`; a session Done by the time a call fails is not a failure. | As slice 160. | waldo, 2026-12-10 |
 | 1866 | Failure note (slice 164, P6) | A failed Done shows `Could not mark 1 session done: <error>` under that space's rows, cleared by the next successful click in that space or a reload. | As slice 156 P8. | waldo, 2026-12-10 |
 | 1867 | User texts (slice 164, P7) | One guide sentence in spaces.md step 2 and one changelog line, as in the spec. | | waldo, 2026-12-10 |
+
+## Seasonal decorations (slice 165; waldo, 2026-12-11)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1868 | Approach (slice 165, P1) | Approach: a seasonal layer on top of every theme, not a separate theme. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1869 | Streaming symbol (slice 165, P2) | The pack symbol replaces only the streaming dot; tool dots stay plain. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1870 | Packs (slice 165, P3) | Packs: Christmas, New Year, Sinterklaas, Easter, Halloween, all in this slice. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1871 | Backdrop replaces (slice 165, P4) | A pack's backdrop replaces the theme's backdrop while the pack is active; the theme's comes back after. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1872 | Backdrop places (slice 165, P5) | The pack backdrop runs in the same places and strengths as the theme backdrops (decision 580). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1873 | Switching moments (slice 165, P6) | Switching: a timer to the next local midnight plus a recheck on window focus. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1874 | Christmas pack (slice 165, P7) | Christmas runs 1 Dec - 6 Jan with hat and lights, snowfall, packed snow on the message box, snowflake symbol, greeting 24-26 Dec and a | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1875 | Dock icons (slice 165, P8) | Every pack gets a Dock icon (mockup row). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1876 | Mark (slice 165, P9) | A Claunes mark appears in the sidebar strip only while a pack is active; in the iFacto theme the object sits on the iFacto logo. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1877 | Greeting name (slice 165, P10) | The greeting has no name. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1878 | Greeting place (slice 165, P11) | The greeting is a line above the Home heading; the heading stays. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1879 | Greeting days (slice 165, P12) | Greeting days: every day of New Year, Sinterklaas, Easter and Halloween; Christmas 24-26 Dec. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1880 | Mac only Dock (slice 165, P13) | The seasonal Dock icon is Mac only. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1881 | New Year colours (slice 165, P14) | New Year uses champagne white, the accent and blue; no gold near warning yellow. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1882 | Pack off falls through (slice 165, P15) | A switched-off short pack falls through to the next pack that matches (Christmas on 5-6 Dec with Sinterklaas off). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1883 | Switches (slice 165, P16) | One main switch plus one switch per holiday. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1884 | Settings card (slice 165, P17) | The switches are a new "Seasonal decorations" card right after the Theme card. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1885 | Order (slice 165, P18) | The holidays are listed in calendar order: Easter, Halloween, Sinterklaas, Christmas, New Year. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1886 | Default on (slice 165, P19) | Seasonal decorations are on by default and can be switched off (waldo: "enabled by default though"). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1887 | Card wording (slice 165, P20) | Card wording as in B11.2; switched-off main box greys out the holiday boxes, which keep their state. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1888 | Overlap (slice 165, P21) | The shorter, more specific pack wins on overlap (Sinterklaas and New Year over Christmas). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1889 | Cut (slice 165, P22) | Four parts: a engine + Christmas, b New Year, c Dock icons, d Sinterklaas + Easter + Halloween. waldo chose b and c in parallel; the | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1890 | Release plan (slice 165, P23) | Release 0.27.0 with 165a-165c if 165d is not landed by about 20 Dec; 165d then ships in the next version. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1891 | Test date (slice 165, P24) | A test copy takes a fixed date from `CLAUNES_SEASON_DATE` (passed as `seasonDate` on the URL) so smokes can show any pack. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1892 | Guide (slice 165, P25) | Guide: a "Seasonal decorations" section in `docs/user/themes.md` and one line in `docs/user/settings.md`. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1893 | Changelog (slice 165, P26) | Changelog: a short line naming the packs, growing per part so a release never names a pack it does not contain (see User guide and changelog). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1894 | Easter date (slice 165, P27) | Easter follows the Western (Gregorian) date. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
