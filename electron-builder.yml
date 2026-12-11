@@ -28,6 +28,10 @@ extraResources:
       - "*.md"
   - from: CHANGELOG.md
     to: help/CHANGELOG.md
+  - from: resources/seasonal
+    to: seasonal
+    filter:
+      - "*.png"
 mac:
   target: dir
   icon: resources/icon.icns

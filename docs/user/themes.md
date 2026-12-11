@@ -31,6 +31,7 @@ Around the holidays Claunes decorates itself, on top of any theme. You do not ha
 - At Christmas the message box gets a rim of packed snow.
 - While Claude is writing, the dot at the end of the answer becomes a snowflake (a sparkle at New Year).
 - On the holidays themselves, Home greets you with a line above its heading.
+- On a Mac, the Dock icon wears the same hat. It changes on the first day of the holiday and goes back to the normal icon when the holiday ends or when you switch the decorations off.
 
 | Holiday | Dates | Greeting |
 |---|---|---|
