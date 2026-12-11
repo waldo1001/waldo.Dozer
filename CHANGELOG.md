@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas, and touches for New Year, Sinterklaas, Easter and Halloween. On by default; switch them off in Settings > Seasonal decorations.
+- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.
 
 ## 0.26.0 (2026-12-10)
 

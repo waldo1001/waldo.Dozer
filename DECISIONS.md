@@ -2435,3 +2435,13 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1892 | Guide (slice 165, P25) | Guide: a "Seasonal decorations" section in `docs/user/themes.md` and one line in `docs/user/settings.md`. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
 | 1893 | Changelog (slice 165, P26) | Changelog: a short line naming the packs, growing per part so a release never names a pack it does not contain (see User guide and changelog). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
 | 1894 | Easter date (slice 165, P27) | Easter follows the Western (Gregorian) date. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+
+## Seasonal decorations, landing notes (slice 165; waldo, 2026-12-11)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1895 | Dock timer with a fixed test date (slice 165c) | The Dock timer stays armed with a fixed CLAUNES_SEASON_DATE (unref'd, recomputes the same date); amends B3.2 for the Dock only. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1896 | Dock icon footprint (slice 165c) | Seasonal Dock icons keep icon.svg's 824 square with margin, the mockup composition mapped into it; the hat may overflow the square. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1897 | Mitre size (slice 165d) | The mitre is 11 x 16 px at top -9 so it fits the 38 px strip. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1898 | Changelog line (slice 165d, amends P26 = 1893) | The final line: `- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.` | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1899 | Test date in main (slice 165c/165d) | The Dock honours CLAUNES_SEASON_DATE under isTestCopy(), like the window. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
