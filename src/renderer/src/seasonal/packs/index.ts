@@ -2,7 +2,10 @@ import type { SeasonalPackId } from '../../../../shared/seasonal'
 import { SEASONAL_PACK_IDS } from '../../../../shared/seasonal'
 import type { CanvasBackdropSpec } from '../../theme/backdrops/canvasLoop'
 import { christmas } from './christmas'
+import { easter } from './easter'
+import { halloween } from './halloween'
 import { newyear } from './newyear'
+import { sinterklaas } from './sinterklaas'
 
 /** Slice 165a B4: what a pack brings. Colours live here (TSX attributes, canvas code), never in a CSS file. */
 export interface PackArt {
@@ -18,10 +21,13 @@ export interface PackArt {
   snowCap: boolean
 }
 
-/** B3.4: a pack without art does not exist for the app. 165a registers christmas, 165b newyear, 165d the other three. */
+/** B3.4: a pack without art does not exist for the app. 165a registered christmas, 165b newyear, 165d the other three: all five now. */
 export const SEASON_ART: Partial<Record<SeasonalPackId, PackArt>> = {
   christmas,
-  newyear
+  easter,
+  halloween,
+  newyear,
+  sinterklaas
 }
 
 /** The ids that have art, in calendar order. */

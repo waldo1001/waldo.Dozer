@@ -16,8 +16,8 @@ function seeded(seed: number): () => number {
 }
 
 describe('newyear pack (slice 165b)', () => {
-  it('is registered next to christmas, in calendar order', () => {
-    expect(availablePacks()).toEqual(['christmas', 'newyear'])
+  it('is registered in calendar order (165d added the other three)', () => {
+    expect(availablePacks()).toEqual(['easter', 'halloween', 'sinterklaas', 'christmas', 'newyear'])
     expect(SEASON_ART.newyear).toBeDefined()
   })
 
