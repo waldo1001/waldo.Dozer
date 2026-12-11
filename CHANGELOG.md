@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.27.0 (2026-12-11)
+
 - New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.
 
 ## 0.26.0 (2026-12-10)
