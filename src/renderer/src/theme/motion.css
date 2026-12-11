@@ -33,7 +33,7 @@
 /* Whatever else a host holds sits above the backdrop. The sidebar gets a z-index as the spec says. The other hosts do not: the backdrop is
    their first child with z-index auto, so positioned siblings paint above it in tree order, and a z-index here would trap popovers
    and the drop hint of the chat (absolute, no z-index) beneath the message column. */
-.sidebar > :not(.theme-backdrop) {
+.sidebar > :not(.theme-backdrop):not(.season-edge) {
   position: relative;
   z-index: 1;
 }

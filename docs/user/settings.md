@@ -11,6 +11,7 @@ The cards, from the top:
 - **Profiles**: your profiles with icon, name and account, and **+ New profile**. See the page on profiles.
 - **Accounts**: your accounts with their state, and **+ Add account**. See the page on accounts.
 - **Theme**: the look of the window and **Theme animations**. See the page on themes.
+- **Seasonal decorations**: holiday touches, on by default; switch them all off or one holiday at a time. See the page on themes.
 - **Diagnostics**: whether the search database and the Claude Code binary are healthy.
 - **Usage meter**: **Show the usage meter** turns the limits in the right panel and on the account screens on or off. See the page on usage.
 - **Keep Mac awake** (**Keep PC awake** on Windows): **Keep this Mac awake while sessions work**, on by default. It keeps the computer from sleeping while a session or subagent works, and it may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off, and closing the lid can still put it to sleep.

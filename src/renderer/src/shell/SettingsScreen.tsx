@@ -6,6 +6,7 @@ import { isWindowsRenderer } from '../lib/platformKeys'
 import { AssistantCard } from '../assistant/AssistantCard'
 import { RemoteAccessCard } from '../remote/RemoteAccessCard'
 import { RemoteHostsCard } from '../remote/RemoteHostsCard'
+import { SeasonalCard } from '../seasonal/SeasonalCard'
 import { ThemeCard } from '../theme/ThemeCard'
 import { UpdatesCard } from '../updates/UpdatesCard'
 import { AccountsCard, ProfilesCard } from './SettingsAccountsCards'
@@ -162,6 +163,7 @@ export function SettingsScreen(): React.JSX.Element {
       <ProfilesCard />
       <AccountsCard />
       <ThemeCard />
+      <SeasonalCard />
       <section className="card" aria-label="Diagnostics">
         <div className="card-head">
           <h3>Diagnostics</h3>

@@ -123,7 +123,7 @@ describe('motion.css stacking (slice 37c FIX 1)', () => {
   })
 
   it('17. the spec-mandated sidebar rule keeps position: relative and z-index: 1', () => {
-    const rule = blocks.find((b) => b.selector === '.sidebar > :not(.theme-backdrop)')
+    const rule = blocks.find((b) => b.selector === '.sidebar > :not(.theme-backdrop):not(.season-edge)')
     expect(rule?.body).toMatch(/position:\s*relative/)
     expect(rule?.body).toMatch(/z-index:\s*1/)
   })
