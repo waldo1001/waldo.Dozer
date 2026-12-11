@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas. On by default; switch them off in Settings > Seasonal decorations.
+- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas and New Year. On by default; switch them off in Settings > Seasonal decorations.
 
 ## 0.26.0 (2026-12-10)
 
