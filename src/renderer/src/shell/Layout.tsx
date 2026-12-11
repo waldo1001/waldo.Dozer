@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { WhatsNewBanner } from '../assistant/WhatsNewBanner'
 import { HostSwitch } from '../remote/HostSwitch'
+import { SeasonEdge } from '../seasonal/SeasonEdge'
+import { SeasonMark } from '../seasonal/SeasonMark'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { IfactoLogo } from '../theme/ifacto/IfactoLogo'
 import { Sidebar } from './Sidebar'
@@ -58,8 +60,10 @@ export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Ele
     <div className="shell" style={{ ['--sidebar-width' as string]: `${width}px` }}>
       <aside className="sidebar">
         <ThemeBackdrop place="sidebar" />
+        <SeasonEdge />
         <div className="drag-strip">
           <IfactoLogo className="sidebar-logo" alt="" />
+          <SeasonMark />
         </div>
         {testCopyFromSearch(window.location.search) ? (
           <div className="test-copy-banner" role="status">

@@ -21,6 +21,25 @@ The **Theme** card in **Settings** comes right after the cards for profiles and 
 4. The whole window previews each change. **Cancel**, leaving Settings or closing the window drops the draft. **Save** keeps it and makes it the theme of the app.
 5. To change one of your own themes, press the pencil on its tile (it shows on hover or keyboard focus). **Delete** asks inline.
 
+### Seasonal decorations
+
+Around the holidays Claunes decorates itself, on top of any theme. You do not have to do anything:
+
+- A small Claunes mark with a hat appears top right in the sidebar. In the iFacto theme the hat sits on the iFacto logo.
+- Fairy lights run along the right edge of the sidebar, under the rows.
+- Snow falls behind the content, in the same places as a theme's background effect. While a holiday is on, it replaces the theme's own effect.
+- The message box gets a rim of packed snow.
+- While Claude is writing, the dot at the end of the answer becomes a snowflake.
+- On the holidays themselves, Home greets you with a line above its heading.
+
+| Holiday | Dates | Greeting |
+|---|---|---|
+| Christmas | 1 Dec - 6 Jan | 24, 25 and 26 Dec: "Merry Christmas" |
+
+It is on by default. In **Settings** > **Seasonal decorations** you can switch all of it off with **Show seasonal decorations**, or tick off one holiday at a time. When two holidays overlap, the shorter one wins. If you switch it off, the other one that matches takes over.
+
+Moving parts (falling snow, twinkling lights, the turning snowflake) follow **Theme animations**, macOS **Reduce motion**, and stand still while the window is in the background.
+
 ## Limits
 
 - **Save** needs a name that no built-in or custom theme has, and an accent that keeps the text readable: a contrast of at least 4.5 to 1 (7 to 1 on High contrast), on both light and dark palettes for a theme that follows your computer.

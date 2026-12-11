@@ -5,6 +5,7 @@
 
 import type { CustomTheme } from './customThemes'
 import type { NestedFrom } from './nestedSessions'
+import type { SeasonalPackId } from './seasonal'
 import type { ThemeId } from './themes'
 
 export type ProfileId = string
@@ -688,6 +689,10 @@ export interface AppSettings {
   remoteHost: boolean
   /** Slice 150: ask Claude sessions for a likely next message and show it in the composer. Default true. */
   promptSuggestions: boolean
+  /** Slice 165 (P19): holiday decorations. Default true. */
+  seasonalDecorations: boolean
+  /** Slice 165 (P16): the packs switched off. Default []. */
+  seasonalPacksOff: SeasonalPackId[]
 }
 
 /** Slice 152c (add-only): the account the Assistant runs on (null: none set, or it is gone) and the open Assistant chat (null: none). */

@@ -2,12 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { AppSettings } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
+import { isSeasonalPackId, type SeasonalPackId } from '../../shared/seasonal'
 import { DEFAULT_THEME, isThemeId } from '../../shared/themes'
 import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -40,6 +41,12 @@ function loadCustomThemes(raw: unknown): CustomTheme[] {
   return out
 }
 
+/** Slice 165 B2.3: the known ids once each, in stored order; anything else is dropped, never an error. */
+function loadPacksOff(raw: unknown): SeasonalPackId[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((id, i): id is SeasonalPackId => isSeasonalPackId(id) && raw.indexOf(id) === i)
+}
+
 /** Missing, unreadable or wrongly typed content gives the default for that key. Never throws. */
 export function loadAppSettings(file: string): AppSettings {
   const raw = readObject(file)
@@ -56,13 +63,15 @@ export function loadAppSettings(file: string): AppSettings {
     customTheme: typeof selected === 'string' && customThemes.some((t) => t.id === selected) ? selected : null,
     brain3d: typeof raw?.['brain3d'] === 'boolean' ? raw['brain3d'] : DEFAULT_APP_SETTINGS.brain3d,
     remoteHost: typeof raw?.['remoteHost'] === 'boolean' ? raw['remoteHost'] : DEFAULT_APP_SETTINGS.remoteHost,
-    promptSuggestions: typeof raw?.['promptSuggestions'] === 'boolean' ? raw['promptSuggestions'] : DEFAULT_APP_SETTINGS.promptSuggestions
+    promptSuggestions: typeof raw?.['promptSuggestions'] === 'boolean' ? raw['promptSuggestions'] : DEFAULT_APP_SETTINGS.promptSuggestions,
+    seasonalDecorations: typeof raw?.['seasonalDecorations'] === 'boolean' ? raw['seasonalDecorations'] : DEFAULT_APP_SETTINGS.seasonalDecorations,
+    seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff'])
   }
 }
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')

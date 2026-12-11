@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas. On by default; switch them off in Settings > Seasonal decorations.
+
 ## 0.26.0 (2026-12-10)
 
 - New: in the Spaces section, hover a session and click its check mark to mark it Done, as in the Scheduled section.
