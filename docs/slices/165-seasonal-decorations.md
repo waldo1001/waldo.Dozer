@@ -381,9 +381,7 @@ result goes into `docs/SDK-FACTS.md` as one bullet with date, Electron 45.2.3 an
   macOS Reduce motion and a window in the background. 165b and 165d add their rows to the `###` section's table; 165c adds one sentence on the Dock icon (Mac only).
 - `docs/user/settings.md` (165a): after the Theme line: `- **Seasonal decorations**: holiday touches, on by default; switch them all off or
   one holiday at a time. See the page on themes.`
-- `CHANGELOG.md` under `## Unreleased` (P26): 165a adds `- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas. On by
-  default; switch them off in Settings > Seasonal decorations.` 165b turns `for Christmas` into `for Christmas and New Year`; 165d turns it into
-  `for Christmas, and touches for New Year, Sinterklaas, Easter and Halloween`. So the line never names a pack that is not in the release.
+- `CHANGELOG.md` under `## Unreleased` (P26, amended by decision 1898): the final line, written by 165d, is `- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.` It is 192 characters because `tests/changelog.test.ts` allows 200. Until 165d lands, 165a-165c carry shorter lines naming only the packs in their release (so a release never names a pack it does not contain).
 
 ## Files
 
