@@ -35,6 +35,7 @@ import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
+import { startSeasonalDockIcon } from './seasonal/instance'
 import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
 import { startRemoteWatch, stopRemoteWatch } from './remote/watchInstance'
 import { currentWindowTitle, startRemoteClient, stopRemoteClient, windowShowsHost } from './remote/clientInstance'
@@ -235,6 +236,8 @@ function main(): void {
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
     // Slice 46: the hold is wired before the first window, so no session can run before it.
     startKeepAwake()
+    // Slice 165c (B12): the seasonal Dock icon, Mac only; a test copy may fix the date with CLAUNES_SEASON_DATE.
+    startSeasonalDockIcon()
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
     const sessionEnd = createSessionEndCopier({
