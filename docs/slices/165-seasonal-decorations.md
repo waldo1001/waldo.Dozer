@@ -320,7 +320,7 @@ Asked of waldo on 2026-12-11 (P1-P27 = decisions 1868-1894):
 - `tests/seasonalSettings.test.ts`: `parseSettingsChanges({ seasonalDecorations: 'yes' })` throws `seasonalDecorations must be true or false`; `{ seasonalPacksOff: ['easter', 'easter'] }` and `['bogus']` throw `seasonalPacksOff must be a list of seasonal pack ids`; `['easter']` passes.
 - `tests/seasonalSettings.test.ts`: `loadAppSettings` on a temp file without the keys gives `true` and `[]`; with `seasonalPacksOff: ['easter', 'bogus', 'easter']` gives `['easter']`; save then load round-trips both.
 - `tests/seasonalRuntime.test.ts`: fake deps, before `getSettings` resolves `dataset.season` is `none`; after it resolves on 25 Dec it is `christmas` and `--season-symbol` is set.
-- `tests/seasonalRuntime.test.ts`: fake timer: on 31 Dec 23:59:00 the runtime arms 61 000 ms; firing it with `now` = 1 Jan 00:00:01 switches `christmas` to `newyear` (both available) and re-arms.
+- `tests/seasonalRuntime.test.ts`: fake timer: on 30 Dec 23:59:00 the runtime arms 61 000 ms; firing it with `now` = 31 Dec 00:00:01 switches `christmas` to `newyear` (both available) and re-arms (31 Dec is already New Year, so the Christmas to New Year switch happens at midnight of 30 to 31 Dec).
 - `tests/seasonalRuntime.test.ts`: a `settings:changed` with `seasonalDecorations: false` sets `none` and removes `--season-symbol` and `--season-snow`; `fixedDate` set: no timer armed.
 - `tests/seasonalUi.test.ts`: `renderToStaticMarkup(SeasonalCard)` with settings on and `available = ['christmas']` contains the three literal strings of B11.2 and `Christmas` with `1 Dec - 6 Jan`, and no `Easter`.
 - `tests/seasonalUi.test.ts`: the card with `seasonalDecorations: false` renders the Christmas checkbox `disabled` and still `checked`.
@@ -340,6 +340,7 @@ Asked of waldo on 2026-12-11 (P1-P27 = decisions 1868-1894):
 - `tests/seasonalDock.test.ts`: every id in `DOCK_PACKS` plus `default` has a `resources/seasonal/<id>.png` in the repo, 1024 x 1024 (read the PNG header).
 
 165d:
+- 165d note: the streaming symbol of a pack with `symbolMotion: 'season-bob'` (Halloween) uses the 3 px keyframe `season-bob-symbol` in `seasonal.css` (the 10 px `season-bob` is for the spider on the edge); 165a already defines both.
 - `tests/seasonalOtherPacks.test.ts`: `availablePacks()` is `['easter', 'halloween', 'sinterklaas', 'christmas', 'newyear']`; `SEASON_ART.halloween.backdrop` is null and its edge is `thread`; `DOCK_PACKS` holds all five.
 
 Mutation (165a): in `activePack`, pick the longest window instead of the shortest. `tests/seasonalCalendar.test.ts` "5 Dec sinterklaas" and
@@ -374,10 +375,10 @@ result goes into `docs/SDK-FACTS.md` as one bullet with date, Electron 45.2.3 an
 
 ## User guide and changelog
 
-- `docs/user/themes.md` (165a): a new section `## Seasonal decorations` before `## Limits`: what shows (mark with object, edge, backdrop
+- `docs/user/themes.md` (165a): a new section `### Seasonal decorations` at the end of `## How to use it`, before `## Limits` (`tests/userGuide.test.ts` allows exactly the four `##` headings): what shows (mark with object, edge, backdrop
   replacing the theme's, snow on the message box, symbol while Claude writes, greeting on the holidays), the table of packs and dates of the
   packs that exist, that it is on by default and switched off in Settings > Seasonal decorations, that moving parts follow Theme animations,
-  macOS Reduce motion and a window in the background. 165b and 165d add their rows; 165c adds one sentence on the Dock icon (Mac only).
+  macOS Reduce motion and a window in the background. 165b and 165d add their rows to the `###` section's table; 165c adds one sentence on the Dock icon (Mac only).
 - `docs/user/settings.md` (165a): after the Theme line: `- **Seasonal decorations**: holiday touches, on by default; switch them all off or
   one holiday at a time. See the page on themes.`
 - `CHANGELOG.md` under `## Unreleased` (P26): 165a adds `- New: seasonal decorations: snow, fairy lights and a Santa hat for Christmas. On by
