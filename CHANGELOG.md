@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.28.0 (2026-12-13)
+
 - New: hide the sidebar with the button left of Back and Forward, and click it again to bring it back.
 - The sidebar and the right panel can now be dragged much wider, up to the full window minus room for the chat. In a smaller window the right panel narrows instead of disappearing.
 
