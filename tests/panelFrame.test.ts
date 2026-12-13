@@ -14,6 +14,7 @@ function controller(tab: PanelTab): PanelController {
     setTab: noop,
     toggle: noop,
     setWidth: noop,
+    shownWidth: 340,
     visible: true,
     visibleIfOpened: () => true
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampPanelWidth, matchPanelShortcut, mergeBroadcast, PANEL_STORAGE_KEY, panelKeyToggles, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
+import { clampPanelWidth, matchPanelShortcut, panelShownWidth, mergeBroadcast, PANEL_STORAGE_KEY, panelKeyToggles, panelVisible, parsePanelState } from '../src/renderer/src/panel/panelState'
 
 const DEFAULT = { open: false, width: 340, tab: 'overview' }
 
@@ -11,7 +11,7 @@ describe('parsePanelState (T29)', () => {
     expect(parsePanelState('null')).toEqual(DEFAULT)
   })
   it('clamps the width and maps a missing or unknown tab to overview (P17)', () => {
-    expect(parsePanelState('{"open":true,"width":9999,"tab":"files"}')).toEqual({ open: true, width: 640, tab: 'files' })
+    expect(parsePanelState('{"open":true,"width":9999,"tab":"files"}')).toEqual({ open: true, width: 9999, tab: 'files' })
     expect(parsePanelState('{"open":true,"width":10}')).toEqual({ open: true, width: 260, tab: 'overview' })
     expect(parsePanelState('{"tab":"nope"}').tab).toBe('overview')
     expect(parsePanelState('{"tab":7}').tab).toBe('overview')
@@ -45,16 +45,27 @@ describe('mergeBroadcast (P18)', () => {
 describe('clampPanelWidth', () => {
   it('rounds and clamps to 260..640', () => {
     expect(clampPanelWidth(100)).toBe(260)
-    expect(clampPanelWidth(700)).toBe(640)
+    expect(clampPanelWidth(1500)).toBe(1500)
     expect(clampPanelWidth(300.6)).toBe(301)
+    // The chat keeps 320 and the edge 6: a 1500 view leaves at most 1174.
+    expect(clampPanelWidth(1500, 1500)).toBe(1174)
+    expect(clampPanelWidth(100, 400)).toBe(260)
   })
 })
 
 describe('panelVisible', () => {
-  it('needs open and room: W >= 420 + width + 6', () => {
-    expect(panelVisible(true, 340, 765)).toBe(false)
-    expect(panelVisible(true, 340, 766)).toBe(true)
+  it('needs open and room for chat (320), the panel at its minimum (260) and the edge (6)', () => {
+    expect(panelVisible(true, 340, 585)).toBe(false)
+    expect(panelVisible(true, 340, 586)).toBe(true)
+    expect(panelVisible(true, 340, 666)).toBe(true)
+    expect(panelVisible(true, 2000, 900)).toBe(true)
     expect(panelVisible(false, 340, 2000)).toBe(false)
+  })
+
+  it('a wide panel narrows to the room the view has instead of hiding', () => {
+    expect(panelShownWidth(2000, 900)).toBe(574)
+    expect(panelShownWidth(340, 900)).toBe(340)
+    expect(panelShownWidth(340, 500)).toBe(260)
   })
 })
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { clampPanelWidth, loadPanelState, mergeBroadcast, panelKeyToggles, panelVisible, savePanelState } from './panelState'
+import { clampPanelWidth, loadPanelState, mergeBroadcast, panelKeyToggles, panelShownWidth, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
@@ -22,6 +22,8 @@ export interface PanelController {
   setTab: (tab: PanelTab) => void
   toggle: () => void
   setWidth: (width: number, persist: boolean) => void
+  /** The width the panel is drawn at: `state.width` narrowed to the room the session view has. */
+  shownWidth: number
   /** The narrow rule: open and the session view is wide enough. */
   visible: boolean
   /** The same rule as if the panel were open now (what a Run click will see), read at call time. */
@@ -74,7 +76,7 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
   const openFiles = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'files' }), [update])
   const openBrowser = useCallback((): void => update({ ...latest.current.state, open: true, tab: 'browser' }), [update])
   const setTab = useCallback((tab: PanelTab): void => update({ ...latest.current.state, tab }), [update])
-  const setWidth = useCallback((width: number, persist: boolean): void => update({ ...latest.current.state, width: clampPanelWidth(width) }, persist), [update])
+  const setWidth = useCallback((width: number, persist: boolean): void => update({ ...latest.current.state, width: clampPanelWidth(width, latest.current.viewWidth || undefined) }, persist), [update])
   const visibleIfOpened = useCallback((): boolean => panelVisible(true, latest.current.state.width, latest.current.viewWidth), [])
 
   useEffect(() => {
@@ -89,7 +91,8 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled, shortcutsActive, toggle])
 
-  return { state, openTerminal, openFiles, openBrowser, setTab, toggle, setWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
+  const shownWidth = viewWidth > 0 ? panelShownWidth(state.width, viewWidth) : state.width
+  return { state, openTerminal, openFiles, openBrowser, setTab, toggle, setWidth, shownWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
 }
 
 const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal', browser: 'Browser' }
@@ -117,9 +120,9 @@ interface RightPanelProps {
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
 export function RightPanel({ controller, overview, files, terminal, browser, browserDot = false, tasks, usage, tabs = DEFAULT_TABS }: RightPanelProps): React.JSX.Element {
-  const { state, setWidth, setTab } = controller
-  const widthRef = useRef(state.width)
-  widthRef.current = state.width
+  const { state, setWidth, setTab, shownWidth } = controller
+  const widthRef = useRef(shownWidth)
+  widthRef.current = shownWidth
   const shown: PanelTab = tabs.includes(state.tab) ? state.tab : (tabs[0] ?? 'overview')
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -140,7 +143,7 @@ export function RightPanel({ controller, overview, files, terminal, browser, bro
   }
 
   return (
-    <aside className="panel" style={{ width: state.width }} aria-label="Panel">
+    <aside className="panel" style={{ width: shownWidth }} aria-label="Panel">
       <ThemeBackdrop place="panel" />
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
       {tabs.length > 1 && (

@@ -62,6 +62,27 @@ select {
   grid-template-columns: var(--sidebar-width, 260px) 0 minmax(0, 1fr);
   height: 100%;
 }
+.shell.sidebar-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell.sidebar-hidden > .sidebar {
+  display: none;
+}
+/* The detail strip holds the sidebar toggle and Back/Forward; with the sidebar hidden on macOS it starts after the traffic lights. */
+.detail-strip {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+}
+.detail-strip > .sidebar-toggle {
+  -webkit-app-region: no-drag;
+}
+.detail-strip > .nav-buttons {
+  padding-left: 2px;
+}
+.shell.inset-lights .detail-strip {
+  padding-left: 76px;
+}
 .drag-strip {
   height: 38px;
   flex: none;

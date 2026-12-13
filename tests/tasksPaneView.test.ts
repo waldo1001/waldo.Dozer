@@ -101,6 +101,7 @@ describe('placement (60a B1)', () => {
     openTerminal: () => {},
     toggle: () => {},
     setWidth: () => {},
+    shownWidth: 340,
     visible: true,
     visibleIfOpened: () => true
   } as unknown as PanelController

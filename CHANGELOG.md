@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New: hide the sidebar with the button left of Back and Forward, and click it again to bring it back.
+- The sidebar and the right panel can now be dragged much wider, up to the full window minus room for the chat. In a smaller window the right panel narrows instead of disappearing.
+
 ## 0.27.0 (2026-12-11)
 
 - New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.
