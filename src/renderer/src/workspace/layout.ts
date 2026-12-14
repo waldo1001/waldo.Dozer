@@ -33,16 +33,28 @@ export function normalizePath(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path
 }
 
-/** B2: origin 'claunes', status not 'done', projectPath not ''. Slice 88b (B7.2): never a scheduled run. */
-export function isTab(summary: SessionSummary): boolean {
-  return summary.origin === 'claunes' && summary.status !== 'done' && summary.projectPath !== '' && !summary.scheduleId
+/** B2: origin 'claunes', status not 'done', projectPath not ''. Slice 88b (B7.2): never a scheduled run. Slice 167 (B7.4): never a child of a run (`runIds` = the ids of the runs). */
+export function isTab(summary: SessionSummary, runIds: ReadonlySet<string> = new Set()): boolean {
+  return (
+    summary.origin === 'claunes' &&
+    summary.status !== 'done' &&
+    summary.projectPath !== '' &&
+    !summary.scheduleId &&
+    !(summary.parentSessionId && runIds.has(summary.parentSessionId))
+  )
+}
+
+/** Slice 167 (B7.4): the ids of the scheduled runs among `summaries`. */
+function runIdsOf(summaries: readonly SessionSummary[]): Set<string> {
+  return new Set(summaries.filter((s) => s.scheduleId).map((s) => s.id))
 }
 
 /** B2: the tabs of one space, oldest first (a stable order: an activity order would move tabs under the cursor), then by id. */
 export function tabsOf(summaries: readonly SessionSummary[], path: string): SessionSummary[] {
   const wanted = normalizePath(path)
+  const runIds = runIdsOf(summaries)
   return summaries
-    .filter((s) => isTab(s) && normalizePath(s.projectPath) === wanted)
+    .filter((s) => isTab(s, runIds) && normalizePath(s.projectPath) === wanted)
     .sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
@@ -259,7 +271,7 @@ export function routeTarget(route: Route, summaries: readonly SessionSummary[], 
   const id = String(fields['sessionId'])
   const found = summaries.find((s) => s.id === id)
   if (!found) return { kind: 'missing' }
-  if (found.projectPath !== '' && (isTab(found) || visible.includes(id))) {
+  if (found.projectPath !== '' && (isTab(found, runIdsOf(summaries)) || visible.includes(id))) {
     return { kind: 'workspace', path: normalizePath(found.projectPath), focus: id }
   }
   return { kind: 'single', sessionId: id }

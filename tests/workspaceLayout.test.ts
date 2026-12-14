@@ -47,6 +47,28 @@ describe('normalizePath and isTab (T22)', () => {
   })
 })
 
+describe('run children are no tabs (slice 167b, B7.4)', () => {
+  const list = [
+    summary({ id: 'run', projectPath: '/w/a', scheduleId: 'sch1' }),
+    summary({ id: 'kid', projectPath: '/w/a', parentSessionId: 'run' }),
+    summary({ id: 'proj', projectPath: '/w/a' }),
+    summary({ id: 'projkid', projectPath: '/w/a', parentSessionId: 'proj' })
+  ]
+  it('tabsOf leaves out a run and its child but keeps a project session and its child', () => {
+    expect(tabsOf(list, '/w/a').map((s) => s.id)).toEqual(['proj', 'projkid'])
+  })
+  it('isTab takes the run ids as a second parameter', () => {
+    const kid = summary({ id: 'kid', projectPath: '/w/a', parentSessionId: 'run' })
+    expect(isTab(kid)).toBe(true)
+    expect(isTab(kid, new Set(['run']))).toBe(false)
+    expect(isTab(kid, new Set(['other']))).toBe(true)
+  })
+  it('routeTarget opens a run child full width, a project session child in its space', () => {
+    expect(routeTarget({ kind: 'session', sessionId: 'kid' }, list, [])).toEqual({ kind: 'single', sessionId: 'kid' })
+    expect(routeTarget({ kind: 'session', sessionId: 'projkid' }, list, [])).toEqual({ kind: 'workspace', path: '/w/a', focus: 'projkid' })
+  })
+})
+
 describe('tabsOf (T5)', () => {
   it('keeps the live Claunes sessions of one folder, oldest first, then by id', () => {
     const list = [
