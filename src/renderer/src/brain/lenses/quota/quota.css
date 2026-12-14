@@ -1,0 +1,131 @@
+/* Slice 172: the Quota lens. */
+.brain-quota {
+  padding: 16px 18px 24px;
+  color: var(--text);
+}
+.brain-quota-headline {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.brain-quota-empty {
+  margin: 24px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.brain-quota-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.brain-quota-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.brain-quota-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.brain-quota-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.brain-quota-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brain-quota-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.brain-quota-big {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.brain-quota-of {
+  font-size: 12px;
+  color: var(--muted);
+}
+.brain-quota-status {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.brain-quota-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.brain-quota-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.brain-quota-axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.brain-quota-reset {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.brain-quota-hover {
+  cursor: default;
+}
+.brain-quota-sessions-head {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.brain-quota-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.brain-quota-row:hover {
+  background: var(--hover);
+}
+.brain-quota-row-name {
+  flex: none;
+  width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brain-quota-bar-track {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 8px;
+}
+.brain-quota-bar {
+  display: block;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+}
+.brain-quota-row-value {
+  flex: none;
+  width: 36px;
+  text-align: right;
+  color: var(--muted);
+}
