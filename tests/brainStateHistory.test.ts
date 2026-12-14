@@ -96,6 +96,24 @@ describe('list', () => {
     expect(history.list('2026-12-14T09:00:00.000Z').map((c) => c.sessionId)).toEqual(['s1', 's2'])
   })
 
+  it('a since without milliseconds includes a row at the same second plus 500 ms', () => {
+    insert('s1', 'working', '2026-12-14T11:00:00.000Z')
+    insert('s1', 'waiting', '2026-12-14T11:30:00.500Z')
+    const { history } = make()
+    expect(history.list('2026-12-14T11:30:00Z')).toEqual([
+      { sessionId: 's1', state: 'working', at: '2026-12-14T11:00:00.000Z' },
+      { sessionId: 's1', state: 'waiting', at: '2026-12-14T11:30:00.500Z' }
+    ])
+  })
+
+  it('a since with an offset or a date only compares as the instant it names', () => {
+    insert('s1', 'working', '2026-12-14T09:00:00.000Z')
+    insert('s1', 'idle', '2026-12-14T11:30:00.500Z')
+    const { history } = make()
+    expect(history.list('2026-12-14T12:30:00+01:00').map((c) => c.state)).toEqual(['working', 'idle'])
+    expect(history.list('2026-12-14').map((c) => c.state)).toEqual(['working', 'idle'])
+  })
+
   it('rejects a since that is not a date', () => {
     const { history } = make()
     expect(() => history.list('nope')).toThrow('since must be an ISO date')

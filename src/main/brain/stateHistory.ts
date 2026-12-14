@@ -54,7 +54,9 @@ export function createStateHistory(deps: { db: Database.Database; now: () => Dat
       }
     },
     list(since) {
-      if (Number.isNaN(Date.parse(since))) throw new Error('since must be an ISO date')
+      const parsed = Date.parse(since)
+      if (Number.isNaN(parsed)) throw new Error('since must be an ISO date')
+      since = new Date(parsed).toISOString() // rows hold toISOString() text: compare the instant, not the caller's spelling
       const inSpan = db.prepare('SELECT session_id, state, at, rowid AS rid FROM session_states WHERE at >= ?').all(since) as (Row & { rid: number })[]
       // The state each session had at `since`: its newest row before it, for every session that has a row at or after it or before it.
       const before = db
