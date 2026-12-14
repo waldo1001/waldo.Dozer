@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.29.0 (2026-12-14)
+
 - New: the Agents screen has six tabs: Accounts, Spaces, Timeline, Needs me, Quota and Map.
 - New: a scheduled run can start nested sessions, for example one per open pull request. They show under the run in the Scheduled section.
 - Fixed: the app now starts on a Windows PC joined to Microsoft Entra ID.
