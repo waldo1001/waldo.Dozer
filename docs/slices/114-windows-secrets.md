@@ -48,7 +48,7 @@ Codex and Copilot on Windows (row f); an app launch on Windows before 113 has la
 1. `mkdirSync(folder, { recursive: true })`. A throw returns `could not create the folder (<error code, else 'error'>)`, for example
    `could not create the folder (EPERM)`, and nothing else runs.
 2. The user's SID: run `<SystemRoot>\System32\whoami.exe` with `['/user', '/fo', 'csv', '/nh']` (`SystemRoot` from the environment, default `C:\Windows`), no
-   shell, 10 s timeout. The SID is the second quoted CSV field and must match `^S-1-5-21(-\d+)+$`. Anything else returns
+   shell, 10 s timeout. The SID is the second quoted CSV field and must match `^S-1-(5-21|12-1)(-\d+)+$` (S-1-12-1 for Entra ID users added by PR #72, decision 1926). Anything else returns
    `could not read your Windows account (whoami: <exit code or 'timeout'>)`.
 3. Run `<SystemRoot>\System32\icacls.exe` with `[folder, '/inheritance:r', '/grant:r', '*<sid>:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q']`,
    no shell, 10 s timeout. Exit 0 returns `null`. Otherwise it returns `icacls <exit code or 'timeout'>: <stderr, else stdout, trimmed, at most 300 characters>`.
