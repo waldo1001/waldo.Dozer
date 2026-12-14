@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed: the app now starts on a Windows PC joined to Microsoft Entra ID.
+- Schedules in the sidebar are grouped by space. Each space starts folded and remembers its fold; folded, it shows how many runs are open and a ! when a schedule could not run.
 
 ## 0.28.0 (2026-12-13)
 
