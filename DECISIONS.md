@@ -1429,7 +1429,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1011 | Cannot start (slice 88, P19) | record `Failed: <reason>`, warning on the row, one Needs me row per schedule until a run starts or the screen is opened; next slot tries again. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1012 | Cron parser (slice 88, P20) | Own cron parser, no dependency. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1013 | Run modes (slice 88, P21) | default, acceptEdits, auto, dontAsk (no plan). | waldo's answer in the spec session. | waldo, 2026-11-18 |
-| 1014 | Nesting from runs (slice 88, P22) | Runs get no `start_session`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1014 | Nesting from runs (slice 88, P22) | Runs get no `start_session`. (superseded by 1913) | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1015 | Delete (slice 88, P23) | open runs stay under `<name> (deleted)` until closed. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1016 | Three parts (slice 88, P24) | 88a data, cron and scheduler; 88b tools and manager; 88c the window. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1017 | Mode and model are tool input (default (slice 88, P25) | the source session's), shown as text on the card; no pickers on the card. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -2465,3 +2465,16 @@ Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
 | 1910 | Header click (slice 166, P10) | The whole header folds; it does not open the space. | Same as Favorites and Hidden spaces (1612). | waldo, 2026-12-14 |
 | 1911 | Header signals (slice 166, P11) | Folded: open-run pill and a `!` when a schedule has a warning, tooltip `<name>: <warning>` per line. Expanded: neither on the header. | The rows carry them when visible. | waldo, 2026-12-14 |
 | 1912 | Texts (slice 166, P12) | Tooltip = full folder path; `Expand <space>` / `Collapse <space>`; the guide and changelog texts of the spec, literally. | Each says what happens. | waldo, 2026-12-14 |
+| 1913 | Runs and start_session (slice 167, P1) | Scheduled runs get `start_session`; the account switch or a session grant skips the card, otherwise it waits in Needs me. No per-schedule switch. Supersedes 1014. | A daily sweep hands each item to its own session; the existing switch already covers unattended starts. | waldo, 2026-12-14 |
+| 1914 | Cap for a run (slice 167, P2) | A run may have at most 5 nested sessions working or waiting at once; finished ones do not count; no total. Project sessions keep 5 open (583). | Throttles usage without stopping a sweep at the sixth item. | waldo, 2026-12-14 |
+| 1915 | Where a run's children show (slice 167, P3) | Under their run in the Scheduled section, indented with `↳`; never in Spaces or the tab strip. | Runs never mingle (slice 88 B7). | waldo, 2026-12-14 |
+| 1916 | Run end with open children (slice 167, P4) | The run is told to wait with `wait_for_session` before `report_run`; a run with a busy child never closes quietly. | A quiet close would hide work still running. | waldo, 2026-12-14 |
+| 1917 | Messages from runs (slice 167, P5) | Runs still get no `send_to_session` or `list_sessions`; 1387 stands. | Smaller slice; follow-ups come from the user. | waldo, 2026-12-14 |
+| 1918 | Notices to a run (slice 167, P6) | A run never gets a child's notice as a turn; each becomes the info line `Nested session "<title>" <outcome>. Not sent to Claude: this is a scheduled run.` | No extra turns after the run waited and reported. | waldo, 2026-12-14 |
+| 1919 | A run child's finish (slice 167, P7) | The parent-started turn of a run child that finishes is quiet (no unread, Needs me or finished banner); a failed one keeps its error banner; a waiting one notifies. | The run's report sums them up; failures and questions still reach the user. | waldo, 2026-12-14 |
+| 1920 | Late children (slice 167, P8) | A child of a run that is already closed finishes as any session: unread, Needs me, banner. | Nobody else reports it. | waldo, 2026-12-14 |
+| 1921 | Busy check (slice 167, P9) | The slot skip and Run now also count the previous run's busy children. | A new sweep never works on an item the previous one is still on. | waldo, 2026-12-14 |
+| 1922 | Wording (slice 167, P10) | The strings of B1.2, B1.3, B2.2 and B3.1 of the spec as drafted. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1923 | Closing a run (slice 167, P11) | Closing a run (quiet close, Done, the section's checks) marks its idle, failed and stopped children Done; a busy child stays and keeps the closed run listed, dimmed. Each child row has its own Done check. | Nothing piles up across days. | waldo, 2026-12-14 |
+| 1924 | Parts (slice 167, P12) | 167a main, then 167b renderer; 167a depends on 166. | 166 edits the same Scheduled section, guide page and changelog. | waldo, 2026-12-14 |
+| 1925 | Guide and changelog (slice 167, P13) | The guide lines, the Tip and the changelog line of the spec, literally. | Chosen by waldo. | waldo, 2026-12-14 |
