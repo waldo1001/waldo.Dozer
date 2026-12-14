@@ -226,6 +226,8 @@ export interface SessionManagerDeps {
   schedules?: { repointSource(fromId: string, toId: string): void }
   /** Slice 97 (B3.2): a pending request, a resolved one or a new assistant text changed what the brain shows; the caller coalesces. */
   brainChanged?: () => void
+  /** Slice 169a (A1.4): every published summary of a session goes here; the history keeps the state changes. Without it nothing is recorded. */
+  stateHistory?: { observe(summary: SessionSummary): void }
   /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
   browser?: BrowserPort
   /** Slice 152b (B9): the `claunes-help` server for project sessions. Without it a launch is unchanged. */
@@ -3565,6 +3567,7 @@ export class SessionManager {
     }
     const summary = { ...live.summary }
     this.deps.repository.upsert(summary)
+    this.deps.stateHistory?.observe(summary)
     this.safeEmit('session:summary', this.tagged(summary))
     // Slice 62 (B12): the turn the parent started is over, however it ended (turn end, failure, Stop, Done, handover).
     if (live.notifyParent && !isBusy(live.summary.status)) {

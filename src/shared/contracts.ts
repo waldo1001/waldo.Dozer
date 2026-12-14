@@ -685,6 +685,10 @@ export interface AppSettings {
   customTheme: string | null
   /** Slice 97 (P20): Agent Brain in 3D. Default false. */
   brain3d: boolean
+  /** Slice 169: the tab the Agents screen opens on. Default 'accounts'. */
+  brainLens: BrainLens
+  /** Slice 169/170: the Timeline span in hours. Default 8. */
+  timelineSpan: 2 | 8 | 24
   /** Slice 122 (B2.1, decision 1422): this Mac lets other Macs attach through ssh. Off by default; macOS only. */
   remoteHost: boolean
   /** Slice 150: ask Claude sessions for a likely next message and show it in the composer. Default true. */
@@ -731,6 +735,21 @@ export type UpdateStatus =
   | { kind: 'unverified'; current: string; version: string; check: string }
   | { kind: 'failed'; current: string; reason: string; checkedAt: IsoDate }
   | { kind: 'no-gh'; current: string }
+
+/** Slice 169 (P18): a session state as the history records it; `limit` = out of usage (usageLimit set, not Done). */
+export type SessionStateKind = SessionStatus | 'limit'
+export interface SessionStateChange {
+  sessionId: SessionId
+  state: SessionStateKind
+  at: IsoDate
+}
+/** Slice 169 (P4): one set of usage figures as the meter published it. */
+export interface UsageSample {
+  at: IsoDate
+  windows: UsageWindow[]
+}
+/** Slice 169: the tabs of the Agents screen. */
+export type BrainLens = 'accounts' | 'spaces' | 'timeline' | 'needs' | 'quota' | 'map'
 
 /** Decision 104: one plan window of an account, as the band shows it. */
 export interface UsageWindow {
@@ -949,6 +968,8 @@ export interface ClaunesApi {
     get(accountId: AccountId): Promise<AccountUsage | null>
     /** Slice 49: the account's status for the account and profile screens. Never calls the SDK. */
     status(accountId: AccountId): Promise<AccountUsageStatus>
+    /** Slice 169: the figures of the account's current window, oldest first; memory only, since app start. */
+    samples(accountId: AccountId): Promise<UsageSample[]>
     /** Slice 49: `open` skips figures younger than 60 s; `refresh` always asks (60 s limit, trailing call). Resolves at once. */
     fetch(accountId: AccountId, reason: 'open' | 'refresh'): Promise<void>
   }
@@ -1028,6 +1049,8 @@ export interface ClaunesApi {
   brain: {
     /** Slice 97: grants between open sessions, pending requests and last output of live sessions. */
     snapshot(): Promise<BrainSnapshot>
+    /** Slice 169: state changes since `since` plus the state each session had at `since`; at most 24 h kept. */
+    history(since: IsoDate): Promise<SessionStateChange[]>
   }
   /** Slice 112: the built-in browser (decisions 1270-1291). Main validates every argument; the renderer is untrusted. */
   browser: {
@@ -1124,6 +1147,8 @@ export interface ClaunesEvents {
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */
   'brain:changed': Record<string, never>
+  /** Slice 169: a session changed state (never coalesced); the history keeps it for 24 h. */
+  'brain:state': SessionStateChange
   /** Slice 112 (B2.6): the state of a session's page changed; at most one per 100 ms per session. */
   'browser:state': { sessionId: SessionId; state: BrowserState }
   /** Slice 112 (B5.5): a browser tool ran or a download waits; `reveal` asks the panel to open on the Browser tab. */
