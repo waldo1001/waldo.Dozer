@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: a scheduled run can start nested sessions, for example one per open pull request. They show under the run in the Scheduled section.
 - Fixed: the app now starts on a Windows PC joined to Microsoft Entra ID.
 - Schedules in the sidebar are grouped by space. Each space starts folded and remembers its fold; folded, it shows how many runs are open and a ! when a schedule could not run.
 

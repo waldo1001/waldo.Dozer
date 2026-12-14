@@ -23,7 +23,7 @@ A plain chat and a scheduled run do not get these tools.
 
 ## Limits
 
-- A session can have at most 5 open nested sessions.
+- A session can have at most 5 open nested sessions, a scheduled run at most 5 working at once.
 - A message to a session of **another account** always asks. **Allow for this session** is not offered for it.
 - After 5 messages in a row went through to one receiver without a card, the card shows again. The count restarts when you type in either session or allow a card.
 - A working receiver takes the message into its running turn; an idle, stopped or failed one starts a turn; one that waits on a question or permission keeps the message until you answered. A Done session is refused, and a message to a receiver that was stopped or Done meanwhile is dropped, with a line for the sender.

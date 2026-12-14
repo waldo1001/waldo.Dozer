@@ -98,7 +98,7 @@ import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
 import type { ScheduleRecord } from '../schedules/store'
 import { scheduleToolNames, type ScheduleFlags } from '../schedules/tools'
-import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
+import { outcomeOf, renderNotSent, renderNotice, renderRunNotSent, splitNotice } from '../nested/notice'
 import { waitingOn, type LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
 import { codexModeWords, type CodexLinks } from './codex/linkTools'
@@ -858,6 +858,7 @@ export class SessionManager {
     live.summary.needsMeSince = null
     this.publish(live)
     this.settleNotices(live)
+    if (live.summary.scheduleId) this.closeRunChildren(id) // slice 167a (B5.2)
   }
 
   async markRead(id: SessionId): Promise<void> {
@@ -1663,21 +1664,53 @@ export class SessionManager {
     return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
   }
 
+  /** Slice 167a (B2): the nested sessions of `parentId` that are working or waiting; a run's cap counts these only. */
+  private busyChildren(parentId: SessionId): SessionSummary[] {
+    return this.openChildren(parentId).filter((s) => isBusy(s.status))
+  }
+
+  /** Slice 167a: the scheduled run that `summary` is a nested session of, if any. */
+  private runParentOf(summary: SessionSummary): SessionSummary | undefined {
+    const parentId = summary.parentSessionId
+    if (!parentId) return undefined
+    const parent = this.sessions.get(parentId)?.summary ?? this.deps.repository.get(parentId)
+    return parent?.scheduleId ? parent : undefined
+  }
+
+  private isRunChild(summary: SessionSummary): boolean {
+    return this.runParentOf(summary) !== undefined
+  }
+
+  /** Slice 167a (B5.2, P3, P11): a run that closes takes its idle, failed and stopped nested sessions with it; a busy one stays open. */
+  private closeRunChildren(runId: SessionId): void {
+    for (const child of this.openChildren(runId)) {
+      if (child.status !== 'idle' && child.status !== 'error' && child.status !== 'interrupted') continue
+      void this.markDone(child.id).catch((error: unknown) => {
+        log('warn', 'sessions', 'closing a nested session of a run failed', { sessionId: child.id, error: String(error) })
+      })
+    }
+  }
+
   /**
    * B6-B10: the `start_session` tool of `parentId`. Every refusal is a result Claude can read, never a throw. The card (B7) is raised here,
    * in every permission mode (P5); `signal` is the tool call's, so Stop on the parent and the 660 s timeout cancel it.
    */
   async startNested(parentId: SessionId, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
-    const capText = `This session already has ${NESTED_MAX_OPEN} open nested sessions. Ask the user to mark one Done first.`
     const parent = this.sessions.get(parentId) ?? this.rehydrate(parentId)
     if (!parent) return refuse(`Could not start the nested session: Unknown session ${parentId}`)
+    // Slice 167a (B2, P2): a run counts the children working or waiting; every other parent the open ones.
+    const isRun = Boolean(parent.summary.scheduleId)
+    const capText = isRun
+      ? `This run already has ${NESTED_MAX_OPEN} nested sessions working. Wait for one with wait_for_session, then start the next.`
+      : `This session already has ${NESTED_MAX_OPEN} open nested sessions. Ask the user to mark one Done first.`
+    const capReached = (): boolean => (isRun ? this.busyChildren(parentId) : this.openChildren(parentId)).length >= NESTED_MAX_OPEN
     if (this.isChat(parent.summary) || parent.summary.parentSessionId) return refuse('Nested sessions cannot start nested sessions.')
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
-    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+    if (capReached()) return refuse(capText)
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
     const codexParent = this.isCodexLive(parent)
@@ -1727,7 +1760,7 @@ export class SessionManager {
       }
       if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     }
-    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+    if (capReached()) return refuse(capText)
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
@@ -1752,7 +1785,9 @@ export class SessionManager {
         log('warn', 'sessions', 'granting the parent access to its nested session failed', { sessionId: parentId, error: String(error) })
       }
       return {
-        text: `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+        text: isRun
+          ? `Started nested session "${title}": claunes://session/${child.id}. Wait for it with wait_for_session before report_run.`
+          : `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
         isError: false
       }
     } catch (error) {
@@ -2067,6 +2102,11 @@ export class SessionManager {
         return
       }
       const outcome = outcomeOf({ ...child.summary, status: this.statusForNesting(child) }, child.events, this.continuationOf(child.summary.id))
+      // Slice 167a (B3.2, P6): a run never takes a child's notice as a turn, whatever its status; it gets the info line.
+      if (parent.summary.scheduleId) {
+        this.notice(parent, 'info', renderRunNotSent(child.summary.title, outcome))
+        return
+      }
       const text = renderNotice(child.summary, outcome, child.events)
       const status = this.statusForNesting(parent)
       const { started } = parent.summary
@@ -2263,9 +2303,9 @@ export class SessionManager {
     const abort = new AbortController()
     const links = this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
-    // Slice 88b (B4.2): a run (a session with a schedule) gets no start_session (P22); create is for project sessions, nested children included (P18).
+    // Slice 88b (B4.2): create is for project sessions, nested children included (P18). Slice 167a (B1.1, decision 1913): a run gets start_session too (decision 1014 is replaced).
     const scheduled = Boolean(summary.scheduleId)
-    const nest = links !== undefined && !chat && !summary.parentSessionId && !scheduled
+    const nest = links !== undefined && !chat && !summary.parentSessionId
     // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats, not scheduled runs.
     // Slice 152d (D1): and the Assistant chat, which sends only behind a card of its own.
     const message = links !== undefined && (!chat || assistant) && !scheduled
@@ -2519,7 +2559,8 @@ export class SessionManager {
     if (!canTransition(live.summary.status, kind)) return
     this.apply(live, kind)
     live.summary.turns += 1
-    const quiet = event.success && reportWasOpen && live.summary.scheduleId && live.summary.runNews === false
+    // Slice 167a (B5.1, P4): a run with a working nested session never closes quietly.
+    const quiet = event.success && reportWasOpen && live.summary.scheduleId && live.summary.runNews === false && this.busyChildren(live.summary.id).length === 0
     if (quiet) {
       // No unread, no Needs me, no banner: idle and Done in one publish (the status goes working to done).
       live.summary.unread = false
@@ -2528,13 +2569,21 @@ export class SessionManager {
       this.closeRun(live)
       live.summary.endedAt = this.now().toISOString()
     } else if (event.success) {
-      live.summary.unread = true
-      live.summary.needsMeSince = this.now().toISOString()
+      // Slice 167a (B4, P7, P8): the turn a run started in its nested session ends quietly while the run is open; the run's report sums it up.
+      const runParent = live.notifyParent ? this.runParentOf(live.summary) : undefined
+      if (runParent !== undefined && runParent.status !== 'done') {
+        live.summary.unread = false
+        live.summary.needsMeSince = null
+      } else {
+        live.summary.unread = true
+        live.summary.needsMeSince = this.now().toISOString()
+      }
     } else {
       live.summary.needsMeSince = null
     }
     this.publish(live)
     this.settleNotices(live)
+    if (quiet) this.closeRunChildren(live.summary.id)
     if (event.success && live.summary.turns === 1 && live.summary.titleSource === 'first_message') this.notifyFirstTurn(live)
   }
 

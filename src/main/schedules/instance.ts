@@ -189,6 +189,11 @@ let runtime: ScheduleRuntime | undefined
 
 const busy = (s: SessionSummary | undefined): boolean => s?.status === 'working' || s?.status === 'waiting'
 
+/** Slice 167a (B5.3, P9): a run is busy while it works or waits, or while one of its nested sessions does. */
+export function runIsBusy(run: SessionSummary | undefined, sessions: readonly SessionSummary[]): boolean {
+  return busy(run) || (run !== undefined && sessions.some((s) => s.parentSessionId === run.id && busy(s)))
+}
+
 /** Lazy: the first session launch (which asks for the tool handlers) or the first IPC call builds it. */
 export function scheduleRuntime(): ScheduleRuntime {
   if (runtime) return runtime
@@ -205,7 +210,7 @@ export function scheduleRuntime(): ScheduleRuntime {
     clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    isBusy: (sessionId) => busy(summaryOf(sessionId)),
+    isBusy: (sessionId) => runIsBusy(summaryOf(sessionId), sessionsRepo.list()),
     check: createScheduleChecker({
       getProfile: (id) => getProfileStore().get(id) ?? undefined,
       getLastStatus: (accountId) => getAuthService()?.getLastStatus(accountId) ?? null,

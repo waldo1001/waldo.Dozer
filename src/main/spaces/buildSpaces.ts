@@ -71,9 +71,11 @@ export function buildSpaces(
   }
   const liveProfiles = new Set(profiles.filter((p) => p.deletedAt === null).map((p) => p.id))
   const byPath = new Map<string, SessionSummary[]>()
+  const runIds = new Set(sessions.filter((s) => s.scheduleId).map((s) => s.id))
   for (const s of sessions) {
     if (s.projectPath === '') continue
     if (s.scheduleId) continue // slice 88b (B7.1): a scheduled run lives in the Scheduled section, never in a space
+    if (s.parentSessionId && runIds.has(s.parentSessionId)) continue // slice 167a (B6.1): nor does a nested session of a run
     const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
     if (options.isChat?.(key)) continue // slice 45, B9: the chat folder is never a space
     const list = byPath.get(key)

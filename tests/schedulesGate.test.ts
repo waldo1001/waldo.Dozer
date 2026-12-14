@@ -70,7 +70,7 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     expect(h.requests(s.id)).toHaveLength(0)
   })
 
-  it('a run gets update_schedule and report_run, not schedule_prompt and not start_session', async () => {
+  it('a run gets start_session (slice 167a), update_schedule and report_run, not schedule_prompt and no message tools', async () => {
     const h = setup()
     const run = await h.manager.startScheduledRun(
       { id: 'sch1', name: 'Watch', prompt: 'say hi', cron: '0 8 * * *', permissionMode: 'default', model: null, profileId: 'p1', projectPath: '/tmp/project', sourceSessionId: null, paused: false, deletedAt: null, lastSlotAt: null, attention: null, createdAt: '2026-11-18T00:00:00.000Z', updatedAt: '2026-11-18T00:00:00.000Z' },
@@ -79,10 +79,10 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     )
     await settle()
     const options = h.runs.find((r) => r.options.sessionId === run.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
     expect(options.allowedTools).not.toContain(SCHEDULE_TOOL)
-    expect(options.allowedTools).not.toContain(NEST_TOOL)
-    expect(linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.start).toBeUndefined()
+    for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).not.toContain(tool)
+    expect(linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.start).toBeTypeOf('function')
   })
 
   it('a chat holds none of them', async () => {

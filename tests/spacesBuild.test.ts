@@ -468,3 +468,30 @@ describe('buildSpaces: removed spaces (slice 90)', () => {
     expect(spaces.find((s) => s.path === '/w/repo')).toBeUndefined()
   })
 })
+
+describe('buildSpaces: nested sessions of a scheduled run (slice 167a, B6.1)', () => {
+  it('a session whose parent is a run is in no space: not active, not in history, not counted', () => {
+    const spaces = buildSpaces(
+      [
+        summary({ id: 'run', projectPath: '/w/alpha', scheduleId: 'sch1', status: 'idle' }),
+        summary({ id: 'kid', projectPath: '/w/alpha', parentSessionId: 'run', status: 'working' }),
+        summary({ id: 'kid-done', projectPath: '/w/alpha', parentSessionId: 'run', status: 'done', endedAt: '2026-11-05T11:00:00.000Z' })
+      ],
+      [project('/w/alpha')],
+      [live('p1')]
+    )
+    const alpha = spaces.find((s) => s.path === '/w/alpha')!
+    expect(alpha.active).toEqual([])
+    expect(alpha.done).toEqual([])
+    expect(alpha.historyCount).toBe(0)
+  })
+
+  it('a child of a project session still is', () => {
+    const spaces = buildSpaces(
+      [summary({ id: 'main', projectPath: '/w/alpha', status: 'working' }), summary({ id: 'kid', projectPath: '/w/alpha', parentSessionId: 'main', status: 'working' })],
+      [],
+      [live('p1')]
+    )
+    expect(spaces.find((s) => s.path === '/w/alpha')!.active.map((s) => s.id).sort()).toEqual(['kid', 'main'])
+  })
+})
