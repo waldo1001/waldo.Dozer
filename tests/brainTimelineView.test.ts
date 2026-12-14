@@ -9,7 +9,7 @@ vi.mock('../src/renderer/src/lib/api', () => ({
 }))
 vi.mock('../src/renderer/src/brain/lenses/timeline/useHistory', () => ({ useHistory: () => history.changes }))
 
-import { TimelineLens, TimelineView } from '../src/renderer/src/brain/lenses/timeline/TimelineLens'
+import { accountLabel, TimelineLens, TimelineView, tooltipLines } from '../src/renderer/src/brain/lenses/timeline/TimelineLens'
 import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
 import { summary } from './overviewHelpers'
 
@@ -59,5 +59,17 @@ describe('TimelineLens (slice 170)', () => {
   it('legend: the states, done, no history recorded, and the accounts with a row', () => {
     const html = view([sess('s1')], 8, [ch('s1', 'working', 10)])
     for (const word of ['working', 'waiting for you', 'out of usage', 'idle', 'error', 'interrupted', 'done', 'no history recorded', 'Account', 'Test-acc']) expect(html).toContain(word)
+  })
+  it('legend: a row whose account is not in the overview shows "Unknown account", never the id', () => {
+    const html = view([sess('s1', { accountId: 'gone-9f3c-uuid' })], 8, [ch('s1', 'working', 10)])
+    expect(html).toContain('Unknown account')
+    expect(html).not.toContain('gone-9f3c-uuid')
+  })
+  it('tooltip: the third line ends in the account label, "Unknown account" when there is none, nothing without an account', () => {
+    const row = { title: 'Test-s1', accountId: 'gone-9f3c-uuid' } as Parameters<typeof tooltipLines>[0]
+    const seg = { state: 'working', from: T(10), to: T(11) } as Parameters<typeof tooltipLines>[1]
+    expect(tooltipLines(row, seg, accountLabel([ACCOUNT], 'a1'))[2]).toMatch(/ · Test-acc$/)
+    expect(tooltipLines(row, seg, accountLabel([ACCOUNT], 'gone-9f3c-uuid'))[2]).toMatch(/ · Unknown account$/)
+    expect(tooltipLines(row, seg, accountLabel([ACCOUNT], null))[2]).not.toContain(' · ')
   })
 })
