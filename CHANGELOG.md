@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the app now starts on a Windows PC joined to Microsoft Entra ID.
+
 ## 0.28.0 (2026-12-13)
 
 - New: hide the sidebar with the button left of Back and Forward, and click it again to bring it back.

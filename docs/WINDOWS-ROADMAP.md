@@ -25,7 +25,7 @@ on chat history. The decisions of the first slice are P1-P15 in `docs/slices/113
 
 Each slice from (b) on removes the files it fixes from `tests/windows-known-failures.txt`; the list only shrinks (113 P5).
 
-**OPEN RISK (slice 114a):** `parseUserSid` accepts only `S-1-5-21-...` SIDs, so an Entra-ID-joined PC (S-1-12-1-...) gets "Claunes Agents could not start" (exit 78) (`src/main/platform/privateHome.ts:22-49`, `src/main/index.ts:270-279`). waldo decided to note it and decide later.
+**Closed risk (slice 114a, PR #72, decision 1926):** `parseUserSid` accepted only `S-1-5-21-...` SIDs, so an Entra-ID-joined PC (S-1-12-1-...) got "Claunes Agents could not start" (exit 78). It now accepts `^S-1-(5-21|12-1)(-\d+)+$`; service accounts stay refused. Not yet observed: icacls granting an S-1-12-1 SID on a real Entra-joined PC (Soren to confirm after the next release).
 
 ## Known facts (2026-11-26)
 
