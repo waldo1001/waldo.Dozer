@@ -202,10 +202,11 @@ export function ScheduledSection(): React.JSX.Element | null {
   const groups = useMemo(() => scheduledGroups(entries), [entries])
   const activeScheduleId = route.kind === 'schedule' ? String(route['scheduleId']) : null
   // B8 (P9): selecting a run or a schedule screen of a folded group unfolds it; it stays open until the user folds it.
+  // Keyed on the selected group, not on `groups`: the summaries are replaced on every session event, which must not re-open a group the user folded.
+  const selKey = useMemo(() => groupOfSelection(groups, activeId, activeScheduleId), [groups, activeId, activeScheduleId])
   useEffect(() => {
-    const key = groupOfSelection(groups, activeId, activeScheduleId)
-    if (key !== null) changeGroups((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
-  }, [groups, activeId, activeScheduleId, changeGroups])
+    if (selKey !== null) changeGroups((prev) => (prev.has(selKey) ? prev : new Set(prev).add(selKey)))
+  }, [selKey, changeGroups])
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // Slice 160 (P2): the latest status of every run, read when a Done batch runs (a run closed elsewhere is skipped).

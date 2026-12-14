@@ -157,9 +157,6 @@
 }
 
 /* Slice 166: the schedules grouped under their space. */
-.sch-group-head {
-  padding-left: 6px;
-}
 .sch-group-name {
   flex: 1;
   min-width: 0;

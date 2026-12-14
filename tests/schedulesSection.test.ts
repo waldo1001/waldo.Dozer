@@ -172,10 +172,11 @@ describe('ScheduledSectionView groups by space (slice 166)', () => {
 
   it('a folded group shows caret, open count and warning, and no schedule blocks', () => {
     const out = grouped(new Set())
-    expect(out).toContain('aria-label="Expand alpha"')
-    expect(out).toContain('▸')
-    expect(out).toContain('class="section-count" title="2 open" aria-label="2 open"')
-    expect(out).toMatch(/class="sch-warn" title="A one: Folder not found"/)
+    const head = /<button[^>]*sch-group-head[\s\S]*?<\/button>/.exec(out)?.[0] ?? ''
+    expect(head).toContain('aria-label="Expand alpha"')
+    expect(head).toContain('▸')
+    expect(head).toContain('class="section-count" title="2 open" aria-label="2 open"')
+    expect(head).toMatch(/class="sch-warn" title="A one: Folder not found"/)
     expect(out).not.toContain('sch-block')
   })
 
