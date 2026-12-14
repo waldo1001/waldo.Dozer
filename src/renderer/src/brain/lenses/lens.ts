@@ -26,10 +26,13 @@ export function readyLenses(): BrainLens[] {
   return LENSES.filter((l) => READINESS[l.id]).map((l) => l.id)
 }
 
-/** B1.4 (P10): the lens of a key with no modifier down, when that lens is ready. */
-export function lensForKey(event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }, ready: readonly BrainLens[]): BrainLens | null {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null
-  const lens = LENSES.find((l) => l.key === event.key)
+/**
+ * B1.4 (P10, decision 1958): the lens of the top-row digit `Digit1`-`Digit6` (by `code`, so AZERTY works), with Shift allowed and
+ * Cmd, Ctrl and Alt not, when that lens is ready. The numpad (`Numpad1`) is not a lens key.
+ */
+export function lensForKey(event: { code: string; key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }, ready: readonly BrainLens[]): BrainLens | null {
+  if (event.metaKey || event.ctrlKey || event.altKey) return null
+  const lens = LENSES.find((l) => `Digit${l.key}` === event.code)
   return lens && ready.includes(lens.id) ? lens.id : null
 }
 

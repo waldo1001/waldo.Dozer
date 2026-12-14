@@ -9,7 +9,7 @@ With many sessions open you want one place to see who works, who waits for you a
 ## How to use it
 
 1. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B` on Windows). Press it again to go back.
-2. Pick a tab at the top: **Accounts**, **Spaces**, **Timeline**, **Needs me**, **Quota** or **Map**. Press `1` to `6` to switch without the mouse (not while you type in a text field). With a tab in focus, the arrow keys move to the next tab, and `Home` and `End` go to the first and last.
+2. Pick a tab at the top: **Accounts**, **Spaces**, **Timeline**, **Needs me**, **Quota** or **Map**. Press `1` to `6` on the top row of the keyboard to switch without the mouse (not while you type in a text field). Shift is fine, `⌘`, `Ctrl` and `Alt` are not, so the keys also work on an AZERTY keyboard. With a tab in focus, the arrow keys move to the next tab, and `Home` and `End` go to the first and last.
 3. Click a session on any tab to open a panel on the right with that session's chat. You can answer its cards right there, and **Open session** takes you to it.
 
 The app remembers the tab you used last and opens on it the next time. A tab that is not built yet is not shown, and its key does nothing.
