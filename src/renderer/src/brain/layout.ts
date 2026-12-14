@@ -30,6 +30,8 @@ export interface LNode {
   /** Hotfix 105: running tasks, drawn as satellites. */
   tasks: number
   doneAt: number | null
+  /** Slice 169b: the account ring of the Spaces lens. */
+  ring: { dark: string; light: string } | null
   r: number
   parent: SessionId | null
   ph: number
@@ -52,7 +54,7 @@ export interface LAcc {
   id: AccountId
   name: string
   line2: string
-  hue: number
+  hue: number | null
   intensity: number
   arcs: number[]
   hx: number
@@ -143,6 +145,7 @@ function addNode(M: LayoutModel, n: BrainNeuron, i: number): LNode {
     unread: n.unread,
     tasks: n.tasks,
     doneAt: n.doneAt,
+    ring: n.ring ?? null,
     r: n.r,
     parent: n.parentId,
     ph: fr * 6.283,
@@ -359,6 +362,12 @@ export function syncLayout(M: LayoutModel, model: BrainModelInput, now: number):
     node.unread = n.unread
     node.tasks = n.tasks
     node.doneAt = n.doneAt
+    node.ring = n.ring ?? null
+    if (node.acc !== n.accountId && M.acc[n.accountId]) {
+      // Spaces lens: a session whose space changed moves to its new lobe.
+      node.acc = n.accountId
+      changed = true
+    }
     node.r = n.r
     node.parent = n.parentId
     node.removedAt = null

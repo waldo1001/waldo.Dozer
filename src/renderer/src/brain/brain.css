@@ -393,3 +393,63 @@
 .brain-tag-kind.brain-kind-amber {
   color: var(--warn);
 }
+
+/* Slice 169b: the lens tabs, the body of a lens that is not drawn on the canvas, the ring key and the lens tooltip. */
+.brain-lens-tabs {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.brain-lens-tabs button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.brain-lens-tabs button.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.brain-lens-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.brain-lens-area {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.brain-lens-body {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.brain-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  box-sizing: content-box;
+}
+.brain-lens-tip {
+  position: fixed;
+  z-index: 5000;
+  max-width: 300px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  font-size: 12px;
+}
+.brain-lens-tip-head {
+  font-weight: 600;
+}

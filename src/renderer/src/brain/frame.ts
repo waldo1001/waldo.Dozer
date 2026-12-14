@@ -70,6 +70,12 @@ export function satellites(tasks: number, r: number, t: number, ph: number): { d
   return { dots, more: Math.max(0, Math.floor(tasks) - n) }
 }
 
+/** `#RRGGBB` as the `rgba(r,g,b,` prefix `alphaColor` completes. */
+export function hexPrefix(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},`
+}
+
 const RT_DARK = { claude: 'rgba(238,136,98,', codex: 'rgba(52,201,166,', copilot: 'rgba(172,142,255,' }
 const RT_LIGHT = { claude: 'rgba(201,84,44,', codex: 'rgba(10,140,114,', copilot: 'rgba(112,80,214,' }
 const GREY = 'rgba(138,147,166,'
@@ -170,8 +176,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
   // Lobes: one soft region per account, intensity = usage against its limits
   ctx.globalCompositeOperation = add
   for (const a of M.accs) {
-    const al = (0.04 + 0.22 * a.intensity) * (1 - 0.7 * dimK)
-    const pre = 'hsla(' + a.hue + ',' + (light ? '70%,52%,' : '75%,62%,')
+    // Slice 169b: a lobe without a hue (Spaces lens) is a neutral soft region at the same radius and dimming.
+    const neutral = a.hue === null
+    const al = (neutral ? 0.05 : 0.04 + 0.22 * a.intensity) * (1 - 0.7 * dimK)
+    const pre = neutral ? (light ? 'rgba(0,0,0,' : 'rgba(255,255,255,') : 'hsla(' + a.hue + ',' + (light ? '70%,52%,' : '75%,62%,')
     blob(a.p.x, a.p.y, a.R * ks * a.p.s * 1.35, pre, al * a.p.f)
     for (const n of M.nodes) {
       if (n.acc !== a.id || n.grow < 0.05) continue
@@ -190,7 +198,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
     const fa = lp.f * (1 - 0.6 * dimK)
     const a0 = -2.25
     const a1 = -0.89
-    const hueFill = 'hsla(' + a.hue + ',' + (light ? '75%,42%,' : '85%,72%,')
+    const hueFill = a.hue === null ? '' : 'hsla(' + a.hue + ',' + (light ? '75%,42%,' : '85%,72%,')
     const arc = (off: number, frac: number, w: number, alpha: number): void => {
       ctx.lineWidth = w
       ctx.strokeStyle = A(ink, 0.13 * fa)
@@ -202,8 +210,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
       ctx.ellipse(lp.x, lp.y, rx + off, ry + off, 0, a0, a0 + (a1 - a0) * Math.max(0.02, Math.min(1, frac)))
       ctx.stroke()
     }
-    if (a.arcs[0] !== undefined) arc(0, a.arcs[0], 2.5, 0.95)
-    if (a.arcs[1] !== undefined) arc(6, a.arcs[1], 1.5, 0.6)
+    if (a.hue !== null && a.arcs[0] !== undefined) arc(0, a.arcs[0], 2.5, 0.95)
+    if (a.hue !== null && a.arcs[1] !== undefined) arc(6, a.arcs[1], 1.5, 0.6)
     const ty = Math.max(18, lp.y - ry - 30)
     ctx.fillStyle = A(ink, 0.88 * fa)
     ctx.font = `600 12px ${view.fontUi}`
@@ -343,6 +351,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, M: LayoutModel, view: F
       ctx.lineTo(p.x + Math.cos(ang) * r * 1.55, p.y + Math.sin(ang) * r * 1.55)
     }
     ctx.stroke()
+    if (n.ring) {
+      // Slice 169b: the account of the Spaces lens, a circle just outside the core.
+      ctx.lineWidth = 2
+      ctx.strokeStyle = A(hexPrefix(n.ring[light ? 'light' : 'dark']), 0.9 * a)
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, r + 3.5, 0, TAU)
+      ctx.stroke()
+    }
     ctx.beginPath()
     ctx.arc(p.x, p.y, r, 0, TAU)
     if (hollow) {
