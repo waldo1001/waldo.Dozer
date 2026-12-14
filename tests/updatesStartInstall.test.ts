@@ -222,8 +222,8 @@ describe('install at start (B3)', () => {
     expect(r.service.installAtStart(1)).toBe(false)
     expect(JSON.parse(readFileSync(stateFile(r.home), 'utf8'))).toMatchObject({ autoTried: '0.7.3' })
     r.service.onWillQuit(2)
-    const input = spawnWindowsHelper.mock.calls[1]?.[0] as Record<string, unknown> | undefined
-    if (input) expect(input['reopen']).toBe(false)
+    expect(spawnWindowsHelper).toHaveBeenCalledTimes(2)
+    expect((spawnWindowsHelper.mock.calls[1]![0] as Record<string, unknown>)['reopen']).toBe(false)
   })
   it('T15 a state.json that cannot be written stops it', () => {
     const r = rig('win32')

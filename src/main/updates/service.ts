@@ -137,11 +137,11 @@ export class UpdateService {
   }
 
   /** Slice 174 B3 and B4 share this guard: Windows, usable, auto update on, ready, and this version not yet tried at start. */
-  private autoInstallable(): string | undefined {
+  private autoInstallable(logTried = false): string | undefined {
     if (this.deps.platform !== 'win32' || !this.usable || !this.deps.autoUpdate() || this.current.kind !== 'ready') return undefined
     const version = this.current.version
     if (this.readState().autoTried === version) {
-      log('info', 'updates', 'staged update already tried at start', { version })
+      if (logTried) log('info', 'updates', 'staged update already tried at start', { version })
       return undefined
     }
     return version
@@ -149,7 +149,7 @@ export class UpdateService {
 
   /** Slice 174 B3: at app start, one automatic try per version; true when the helper was started (the caller then exits). */
   installAtStart(pid: number): boolean {
-    const version = this.autoInstallable()
+    const version = this.autoInstallable(true)
     if (version === undefined) return false
     if (!this.writeState({ ...this.readState(), autoTried: version })) return false
     this.reopen = true
