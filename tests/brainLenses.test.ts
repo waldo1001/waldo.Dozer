@@ -21,16 +21,21 @@ describe('lenses (slice 169b B1)', () => {
   it('readyLenses() with every stub not ready is accounts and spaces', () => {
     expect(readyLenses()).toEqual(['accounts', 'spaces'])
   })
-  it('lensForKey: key 2 is spaces; a modifier gives null; key 3 with timeline not ready gives null', () => {
+  it('lensForKey (decision 1958): matches event.code Digit1-6 on any layout; Shift is fine; Cmd, Ctrl and Alt are not', () => {
     const ready = readyLenses()
-    expect(lensForKey({ key: '2', ...noMods }, ready)).toBe('spaces')
-    expect(lensForKey({ key: '1', ...noMods }, ready)).toBe('accounts')
-    expect(lensForKey({ key: '2', ...noMods, metaKey: true }, ready)).toBeNull()
-    expect(lensForKey({ key: '2', ...noMods, ctrlKey: true }, ready)).toBeNull()
-    expect(lensForKey({ key: '2', ...noMods, altKey: true }, ready)).toBeNull()
-    expect(lensForKey({ key: '2', ...noMods, shiftKey: true }, ready)).toBeNull()
-    expect(lensForKey({ key: '3', ...noMods }, ready)).toBeNull()
-    expect(lensForKey({ key: 'a', ...noMods }, ready)).toBeNull()
+    const ev = (over: Partial<Parameters<typeof lensForKey>[0]>) => ({ code: 'Digit2', key: '2', ...noMods, ...over })
+    expect(lensForKey(ev({}), ready)).toBe('spaces')
+    expect(lensForKey(ev({ code: 'Digit1', key: '1' }), ready)).toBe('accounts')
+    // AZERTY: the top-row digit types `é` without Shift and `2` with it.
+    expect(lensForKey(ev({ key: 'é', shiftKey: false }), ready)).toBe('spaces')
+    expect(lensForKey(ev({ key: '2', shiftKey: true }), ready)).toBe('spaces')
+    expect(lensForKey(ev({ metaKey: true }), ready)).toBeNull()
+    expect(lensForKey(ev({ ctrlKey: true }), ready)).toBeNull()
+    expect(lensForKey(ev({ altKey: true }), ready)).toBeNull()
+    expect(lensForKey(ev({ code: 'Numpad2', key: '2' }), ready)).toBeNull()
+    expect(lensForKey(ev({ code: 'Digit3', key: '3' }), ready)).toBeNull()
+    expect(lensForKey(ev({ code: 'KeyA', key: 'a' }), ready)).toBeNull()
+    expect(lensForKey(ev({ code: 'Digit3', key: '3' }), ['accounts', 'spaces', 'timeline'])).toBe('timeline')
   })
   it('initialLens: a saved lens that is not ready falls back to accounts', () => {
     expect(initialLens('timeline', ['accounts', 'spaces'])).toBe('accounts')
