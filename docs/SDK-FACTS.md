@@ -1094,3 +1094,8 @@ Run 2026-12-10/11 by Gunter's session on Windows 11 Pro 10.0.26300 x64, bundled 
 ## Dock icon (slice 165c)
 
 - **`app.dock.setIcon(path)` takes a 1024 x 1024 PNG on macOS without throwing, in this order: `christmas.png`, `newyear.png`, `default.png` (observed 2026-12-11, Electron 45.2.3, darwin).** `npx electron scripts/probe-dock-icon.mjs --user-data-dir="$(mktemp -d)"` printed `ok` for all three calls and `nativeImage.createFromPath` read each as 1024x1024. The probe sets the icon of its own hidden Electron process and cannot see the result: whether the Dock shows the hat is a manual check on a test copy.
+
+## Windows update at start (slice 174)
+
+- **Probe 1, the missing `update-helper.log` (2026-12-14, answered by waldo: go ahead).** The real helper test (`tests/updatesWindowsHelper.real.test.ts`) writes `<tmp>/logs/update-helper.log`, but the installed copy on waldo's PC never produced one under `C:\Users\Gunte\.claunes\logs`, although the app logged `update helper started`. The helper's `Say` and `New-Item` swallow write errors, so a failed log write is silent. Out of scope for slice 174 (it does not block it); the swap itself happened on 2026-12-12.
+- **`app.exit(0)` right after the detached, unref'd helper spawn** is the same pattern as `will-quit`; it is observed only on a real copy (manual steps M1-M3), never in a test copy (`unsupported`).
