@@ -150,9 +150,10 @@ describe('drawing (B6)', () => {
     expect(alphaColor('rgba(1,2,3,', 1e-9)).toBe('rgba(1,2,3,0.000)')
     expect(alphaColor('rgba(1,2,3,', Number.NaN)).toBe('rgba(1,2,3,0.000)')
   })
-  function recorder(): { ctx: CanvasRenderingContext2D; styles: string[]; text: string[] } {
+  function recorder(): { ctx: CanvasRenderingContext2D; styles: string[]; text: string[]; calls: string[] } {
     const styles: string[] = []
     const text: string[] = []
+    const calls: string[] = []
     const gradient = { addColorStop: (_o: number, c: string) => void styles.push(c) }
     const state: Record<string, unknown> = {}
     const ctx = new Proxy(state, {
@@ -160,7 +161,7 @@ describe('drawing (B6)', () => {
         if (key === 'createRadialGradient' || key === 'createLinearGradient') return () => gradient
         if (key === 'fillText') return (t: string) => void text.push(t)
         if (key in target) return target[key]
-        return () => undefined
+        return () => void calls.push(key)
       },
       set: (target, key: string, value: unknown) => {
         if (key === 'fillStyle' || key === 'strokeStyle') if (typeof value === 'string') styles.push(value)
@@ -168,7 +169,7 @@ describe('drawing (B6)', () => {
         return true
       }
     }) as unknown as CanvasRenderingContext2D
-    return { ctx, styles, text }
+    return { ctx, styles, text, calls }
   }
   const frameView = (over: Partial<FrameView> = {}): FrameView => ({ width: 1000, height: 600, dpr: 1, light: false, is3d: false, needsOnly: false, hoverId: null, paused: false, base: 0, fontUi: 'Inter, sans-serif', fontMono: 'monospace', waiting: new Set(), reads: [], ...over })
   it('draws every state with no exponent in any color string and returns the screen position of every neuron', () => {
@@ -188,6 +189,29 @@ describe('drawing (B6)', () => {
       expect(text).toContain('Test-a1')
       expect(text).toContain('5h 72%  ·  7d 41%')
     }
+  })
+  it('slice 169b: a lobe with hue null is a neutral soft region with no usage arcs; a ring is drawn at r + 3.5 in the account colour', () => {
+    const base = toBrainModel(input({ summaries: [sess('s1', { status: 'working' }), sess('s2', { status: 'idle' })], usage: { a1: { accountId: 'a1', fetchedAt: 'x', sessionIds: [], windows: [{ key: 'five_hour', label: '5h', percent: 72, resetsAt: null }] } } }))
+    const neutral = { ...base, accounts: base.accounts.map((a) => ({ ...a, hue: null, intensity: 0, arcs: [] })), neurons: base.neurons.map((n, i) => (i === 0 ? { ...n, ring: { dark: '#5283E0', light: '#305EB7' } } : n)) }
+    const dark = recorder()
+    const Md = build(neutral)
+    for (let i = 0; i < 12; i++) drawFrame(dark.ctx, Md, frameView(), 1000 + i * 700)
+    expect(dark.calls).not.toContain('ellipse')
+    expect(dark.styles.some((s) => s.startsWith('rgba(255,255,255,0.05'))).toBe(true)
+    expect(dark.styles.some((s) => s.startsWith('hsla('))).toBe(false)
+    expect(dark.styles.some((s) => /^rgba\(82,131,224,0\.\d{3}\)$/.test(s))).toBe(true)
+    expect(dark.text).toContain('Test-a1')
+    const lightRec = recorder()
+    const Ml = build(neutral)
+    for (let i = 0; i < 12; i++) drawFrame(lightRec.ctx, Ml, frameView({ light: true }), 1000 + i * 700)
+    expect(lightRec.styles.some((s) => s.startsWith('rgba(0,0,0,0.05'))).toBe(true)
+    expect(lightRec.styles.some((s) => /^rgba\(48,94,183,0\.\d{3}\)$/.test(s))).toBe(true)
+    const hued = recorder()
+    const Mh = build(base)
+    for (let i = 0; i < 12; i++) drawFrame(hued.ctx, Mh, frameView(), 1000 + i * 700)
+    expect(hued.calls).toContain('ellipse')
+    expect(Md.by['s1']!.ring).toEqual({ dark: '#5283E0', light: '#305EB7' })
+    expect(Md.by['s2']!.ring).toBeNull()
   })
   it('hotfix 105: one satellite per running task, up to SATELLITE_MAX, evenly round the neuron outside its rays', () => {
     expect(satellites(0, 10, 0, 0)).toEqual({ dots: [], more: 0 })

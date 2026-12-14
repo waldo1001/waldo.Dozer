@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import type { Account } from '../src/shared/contracts'
+import { ACCOUNT_COLOR, accountColor, accountIndex, STATE_COLOR } from '../src/renderer/src/brain/lenses/colors'
+import { clock, duration, shortTokens } from '../src/renderer/src/brain/lenses/format'
+import { foldGroup, groupOf, orderGroups } from '../src/renderer/src/brain/lenses/groups'
+import { CANVAS_LENSES, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses } from '../src/renderer/src/brain/lenses/lens'
+
+const noMods = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
+const acc = (id: string, createdAt: string, over: Partial<Account> = {}): Account => ({ id, label: `Test-${id}`, configDir: `/scratch/${id}`, lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt, deletedAt: null, ...over })
+
+describe('lenses (slice 169b B1)', () => {
+  it('six lenses in order with keys 1-6', () => {
+    expect(LENSES.map((l) => [l.id, l.label, l.key])).toEqual([
+      ['accounts', 'Accounts', '1'], ['spaces', 'Spaces', '2'], ['timeline', 'Timeline', '3'], ['needs', 'Needs me', '4'], ['quota', 'Quota', '5'], ['map', 'Map', '6']
+    ])
+    expect(CANVAS_LENSES).toEqual(['accounts', 'spaces'])
+  })
+  it('readyLenses() with every stub not ready is accounts and spaces', () => {
+    expect(readyLenses()).toEqual(['accounts', 'spaces'])
+  })
+  it('lensForKey: key 2 is spaces; a modifier gives null; key 3 with timeline not ready gives null', () => {
+    const ready = readyLenses()
+    expect(lensForKey({ key: '2', ...noMods }, ready)).toBe('spaces')
+    expect(lensForKey({ key: '1', ...noMods }, ready)).toBe('accounts')
+    expect(lensForKey({ key: '2', ...noMods, metaKey: true }, ready)).toBeNull()
+    expect(lensForKey({ key: '2', ...noMods, ctrlKey: true }, ready)).toBeNull()
+    expect(lensForKey({ key: '2', ...noMods, altKey: true }, ready)).toBeNull()
+    expect(lensForKey({ key: '2', ...noMods, shiftKey: true }, ready)).toBeNull()
+    expect(lensForKey({ key: '3', ...noMods }, ready)).toBeNull()
+    expect(lensForKey({ key: 'a', ...noMods }, ready)).toBeNull()
+  })
+  it('initialLens: a saved lens that is not ready falls back to accounts', () => {
+    expect(initialLens('timeline', ['accounts', 'spaces'])).toBe('accounts')
+    expect(initialLens('spaces', ['accounts', 'spaces'])).toBe('spaces')
+    expect(initialLens(null, ['accounts', 'spaces'])).toBe('accounts')
+  })
+  it('isTypingTarget: textarea true, button false, a span inside [contenteditable] true, null false', () => {
+    const el = (tag: string, editable = false, parent?: object) => ({ tagName: tag.toUpperCase(), closest: (sel: string) => (sel === '[contenteditable]' && (editable || parent) ? {} : null) }) as unknown as Element
+    expect(isTypingTarget(el('textarea'))).toBe(true)
+    expect(isTypingTarget(el('input'))).toBe(true)
+    expect(isTypingTarget(el('select'))).toBe(true)
+    expect(isTypingTarget(el('button'))).toBe(false)
+    expect(isTypingTarget(el('span', false, {}))).toBe(true)
+    expect(isTypingTarget(null)).toBe(false)
+  })
+})
+
+describe('format (B6.2)', () => {
+  it('duration: minutes under an hour, else h and two-digit minutes', () => {
+    expect(duration(0)).toBe('0m')
+    expect(duration(41 * 60e3)).toBe('41m')
+    expect(duration(125 * 60e3)).toBe('2h 05m')
+    expect(duration(60 * 60e3)).toBe('1h 00m')
+    expect(duration(29_999)).toBe('0m')
+    expect(duration(30_000)).toBe('1m')
+  })
+  it('shortTokens: whole thousands, <1k, n/a', () => {
+    expect(shortTokens(412_300)).toBe('412k')
+    expect(shortTokens(800)).toBe('<1k')
+    expect(shortTokens(null)).toBe('n/a')
+  })
+  it('clock: local HH:MM zero-padded', () => {
+    expect(clock(new Date(2026, 11, 14, 9, 5).getTime())).toBe('09:05')
+    expect(clock(new Date(2026, 11, 14, 23, 59).getTime())).toBe('23:59')
+  })
+})
+
+describe('colors (B5)', () => {
+  it('accountIndex: live accounts by createdAt, the deleted one absent; accountColor picks the slot', () => {
+    const list = [acc('a3', '2026-03-01T00:00:00.000Z'), acc('a1', '2026-01-01T00:00:00.000Z'), acc('gone', '2026-01-15T00:00:00.000Z', { deletedAt: '2026-02-01T00:00:00.000Z' }), acc('a2', '2026-02-01T00:00:00.000Z')]
+    const index = accountIndex(list)
+    expect([...index.entries()].sort()).toEqual([['a1', 0], ['a2', 1], ['a3', 2]])
+    expect(index.has('gone')).toBe(false)
+    expect(accountColor('a2', index, true)).toBe(ACCOUNT_COLOR[1]!.light)
+    expect(accountColor('a2', index, false)).toBe(ACCOUNT_COLOR[1]!.dark)
+    expect(accountColor('unknown', index, false)).toBe(ACCOUNT_COLOR[0]!.dark)
+  })
+  it('eight account colours and a colour for every state', () => {
+    expect(ACCOUNT_COLOR).toHaveLength(8)
+    expect(ACCOUNT_COLOR[0]).toEqual({ dark: '#5283E0', light: '#305EB7' })
+    expect(Object.keys(STATE_COLOR).sort()).toEqual(['done', 'error', 'idle', 'interrupted', 'limit', 'unknown', 'waiting', 'working'])
+    expect(STATE_COLOR.limit).toEqual(STATE_COLOR.waiting)
+  })
+  it('the ninth account wraps to slot 0', () => {
+    const list = Array.from({ length: 9 }, (_, i) => acc(`a${i}`, `2026-01-0${i + 1}T00:00:00.000Z`))
+    expect(accountIndex(list).get('a8')).toBe(0)
+  })
+})
+
+describe('groups (B6.1)', () => {
+  it('foldGroup: ids past the cap fold into other; chats and other stay', () => {
+    expect(foldGroup('space:/x', new Set(['space:/y']))).toBe('other')
+    expect(foldGroup('space:/y', new Set(['space:/y']))).toBe('space:/y')
+    expect(foldGroup('chats', new Set())).toBe('chats')
+    expect(foldGroup('other', new Set())).toBe('other')
+  })
+  it('groupOf: chat folder, space path, worktree of a space, else other', () => {
+    const spaces = [{ path: '/r/a', name: 'a', worktreePaths: ['/r/a/.claude/worktrees/w'] }] as never
+    expect(groupOf({ projectPath: '/chat' }, spaces, '/chat')).toBe('chats')
+    expect(groupOf({ projectPath: '/r/a' }, spaces, '/chat')).toBe('space:/r/a')
+    expect(groupOf({ projectPath: '/r/a/.claude/worktrees/w' }, spaces, '/chat')).toBe('space:/r/a')
+    expect(groupOf({ projectPath: '/r/x' }, spaces, '/chat')).toBe('other')
+  })
+  it('orderGroups: other and chats last; a space past the cap of 8 makes other appear', () => {
+    const spaces = Array.from({ length: 9 }, (_, i) => ({ path: `/r/s${i}`, name: `s${i}`, hidden: false })) as never
+    const ids = new Set([...Array.from({ length: 9 }, (_, i) => `space:/r/s${i}`), 'chats'])
+    const out = orderGroups(ids, spaces)
+    expect(out.map((g) => g.id)).toEqual([...Array.from({ length: 8 }, (_, i) => `space:/r/s${i}`), 'other', 'chats'])
+    expect(out[8]!.label).toBe('Other spaces')
+    expect(out[9]!.label).toBe('Chats')
+  })
+})
