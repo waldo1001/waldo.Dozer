@@ -31,7 +31,7 @@ Timing is a 5-field cron line in your local time. For example `0 8 * * *` is eve
 - Schedules run only while Claunes runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
 - A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
 - A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.
-- A scheduled run does not get the tools to message other sessions.
+- A scheduled run can start nested sessions, at most 5 working at once, but cannot message other sessions. Turn on **Start and message sessions without asking** on the account, or each start waits for your card.
 
 ## Tips
 
@@ -54,3 +54,13 @@ Create a schedule called "Dependency drift" every Monday at 9:00. Each run: read
 ```
 
 When you want to change a schedule later, ask the same session, or open the schedule and press **Save** after editing its **Prompt** or **Timing**. **Pause** keeps it but stops the runs until you press **Resume**.
+
+### A daily sweep with one nested session per item
+
+Ask a session in the project to create this schedule:
+
+```
+Create a schedule called "PR sweep" every day at 7:00. Each run: list the open pull requests with gh pr list. Start one nested session per pull request with the task to check whether it is valid and take the actions it can. Wait for each with wait_for_session, then report news with a one-line summary, or no news when there are no open pull requests.
+```
+
+The nested sessions show under the run in the Scheduled section. One that finishes stays quiet; the run's report sums them up. Marking the run Done also closes its finished nested sessions.

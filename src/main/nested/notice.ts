@@ -52,3 +52,8 @@ export function renderNotSent(childTitle: string, outcome: string, parentStatus:
   const word = !started ? 'done' : parentStatus === 'interrupted' ? 'stopped' : parentStatus === 'error' ? 'failed' : 'done'
   return `Nested session "${childTitle}" ${outcome}. Not sent to ${provider}: this session is ${word}.`
 }
+
+/** Slice 167a (B3.1, P6): a run never takes a child's notice as a turn; this is the info line it gets instead. */
+export function renderRunNotSent(childTitle: string, outcome: string): string {
+  return `Nested session "${childTitle}" ${outcome}. Not sent to Claude: this is a scheduled run.`
+}

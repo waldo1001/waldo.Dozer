@@ -23,7 +23,7 @@ const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message n
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
 export function linkInstructions(opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
   // Slice 88b (B4.5): what the schedule tools are for, only where they are offered.
-  const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? ' This is a scheduled run: call report_run before you finish.' : ''}`
+  const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? (opts.nest ? ' This is a scheduled run: wait for your nested sessions with wait_for_session, then call report_run before you finish.' : ' This is a scheduled run: call report_run before you finish.') : ''}`
   // Slice 121 (B3.4): right after the schedule sentence, before the Chrome note.
   const message = opts.message ? ' Use list_sessions to find open sessions and send_to_session to send one a message.' : ''
   const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}${message}` : `${INSTRUCTIONS}${schedule}${message} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
