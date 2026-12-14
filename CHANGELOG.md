@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: on Windows a downloaded update is now installed the next time Claunes starts, and when you open Claunes again after closing its window, instead of waiting for a quit that never came.
+
 ## 0.29.0 (2026-12-14)
 
 - New: the Agents screen has six tabs: Accounts, Spaces, Timeline, Needs me, Quota and Map.

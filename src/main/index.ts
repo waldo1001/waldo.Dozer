@@ -129,6 +129,11 @@ function main(): void {
   recordHelpRun()
   // Slice 50: look for a newer release with the user's gh (only the packaged copy in /Applications, B1).
   startUpdates()
+  // Slice 174: an update is staged: the helper swaps it after this process ends and reopens the app.
+  if (updateService()?.installAtStart(process.pid)) {
+    app.exit(0)
+    return
+  }
   // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
   getDb()
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
@@ -285,7 +290,7 @@ function main(): void {
 
   // Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.
   app.on('window-all-closed', () => undefined)
-  app.on('second-instance', focusOrCreateWindow)
+  app.on('second-instance', () => { if (mainWindow() === undefined && updateService()?.installOnRelaunch()) { app.quit(); return } focusOrCreateWindow() })
 }
 
 if (refusal !== null) {
