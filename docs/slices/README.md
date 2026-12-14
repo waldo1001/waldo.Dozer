@@ -179,6 +179,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [171 Agents lens: Needs me](171-agents-lens-needs.md) | 169; released (decisions 1930-1957); parallel with 170, 172, 173 | `src/renderer/src/brain/lenses/needs/**`, `tests/brainNeeds{,View}.test.ts`; renderer only |
 | queued | [172 Agents lens: Quota](172-agents-lens-quota.md) | 169; released (decisions 1930-1957); parallel with 170, 171, 173 | `src/renderer/src/brain/lenses/quota/**`, `tests/brainQuota{,View}.test.ts`; renderer only |
 | queued | [173 Agents lens: Map](173-agents-lens-map.md) | 169; released (decisions 1930-1957); parallel with 170-172 | `src/renderer/src/brain/lenses/map/**`, `tests/brainMap{,View}.test.ts`; renderer only |
+| queued | [174 Windows update installs at next start](174-windows-update-at-start.md) | 130 (done); released (decisions 1960-1967) | one part: `tests/updatesStartInstall.test.ts`; edits `service.ts`, `index.ts`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

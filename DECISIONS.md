@@ -2512,3 +2512,18 @@ Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
 | 1957 | Quota without a reset time (slice 172, P28) | No reset line; projection 60 minutes ahead, status `at this rate: +NN% per hour`, or `⚠ at this rate: 100% at HH:MM` within the hour; never in the headline. | resetsAt may be null for every provider. | waldo, 2026-12-14 |
 | 1958 | Lens keys on any layout (slice 169b, review) | Keys 1-6 match `event.code` `Digit1`-`Digit6`; Shift is allowed, Cmd, Ctrl and Alt are not; not while typing. Supersedes the no-modifier rule of B1.4. | On AZERTY the top-row digits need Shift. | waldo, 2026-12-14 |
 | 1959 | Remote class of the lens data (slice 169a, P2) | `brain:history` and `usage:samples` are forwarded methods and `brain:state` a forwarded event in `remoteClasses.ts`. | A remote window shows the host's sessions and accounts; matches `brain:snapshot` and `usage:get`. | waldo, 2026-12-14 |
+
+## Windows update installs at next start (slice 174; waldo, 2026-12-14)
+
+Spec `docs/slices/174-windows-update-at-start.md`. P1-P8 are decisions 1960-1967.
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1960 | Cause and scope (slice 174, P1) | A downloaded Windows update stayed uninstalled because the app is never really quit (closing the window keeps it running, decision 22); the fix is a trigger for the swap, not a change of the helper. Windows only; the Mac keeps today's flow. | The log shows updates ready for days and installed only after a real quit. | waldo, 2026-12-14 |
+| 1961 | Install at start (slice 174, P2) | A staged update installs when the app starts, before any window or the database opens. One automatic try per version, recorded as `autoTried` in `state.json`; a version still staged at the next start opens normally and stays `ready`; a newer version is tried again. | No endless restart loop; Restart now still works. | waldo, 2026-12-14 |
+| 1962 | Only with automatic updates on (slice 174, P3) | Nothing is discovered or installed by itself when Check for updates automatically is off. | The switch stays the user's. | waldo, 2026-12-14 |
+| 1963 | Install on relaunch (slice 174, P4) | Launching Claunes again with no window open and an update ready quits through the normal quit path (busy sessions get the usual dialog, Cancel installs nothing), installs and reopens. Same `autoTried` guard. | A closed window never ends the process, so a relaunch is the user's "start". | waldo, 2026-12-14 |
+| 1964 | No new UI (slice 174, P5) | No splash, dialog or string; a log line only. | Less code and nothing to translate. | waldo, 2026-12-14 |
+| 1965 | User texts (slice 174, P6) | `docs/user/updates.md` (two sentences) and one `## Unreleased` changelog line, as in the spec. | | waldo, 2026-12-14 |
+| 1966 | 0.29.0 download failure (slice 174, P7) | Out of scope. | | waldo, 2026-12-14 |
+| 1967 | Relaunch with a window open (slice 174, P8) | Only focuses the window, as today. | | waldo, 2026-12-14 |
