@@ -6,6 +6,10 @@ import { ACCOUNT_COLOR, accountColor, accountIndex, STATE_COLOR } from '../src/r
 import { clock, duration, shortTokens } from '../src/renderer/src/brain/lenses/format'
 import { foldGroup, groupOf, orderGroups } from '../src/renderer/src/brain/lenses/groups'
 import { clampTooltip, LensTooltip } from '../src/renderer/src/brain/lenses/Tooltip'
+import { READY as MAP_READY } from '../src/renderer/src/brain/lenses/map/ready'
+import { READY as NEEDS_READY } from '../src/renderer/src/brain/lenses/needs/ready'
+import { READY as QUOTA_READY } from '../src/renderer/src/brain/lenses/quota/ready'
+import { READY as TIMELINE_READY } from '../src/renderer/src/brain/lenses/timeline/ready'
 import { CANVAS_LENSES, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses } from '../src/renderer/src/brain/lenses/lens'
 
 const noMods = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
@@ -18,8 +22,9 @@ describe('lenses (slice 169b B1)', () => {
     ])
     expect(CANVAS_LENSES).toEqual(['accounts', 'spaces'])
   })
-  it('readyLenses() with every stub not ready is accounts and spaces', () => {
-    expect(readyLenses()).toEqual(['accounts', 'spaces'])
+  it('readyLenses() is accounts and spaces, then every lens whose ready.ts says true, in tab order', () => {
+    const flags = { timeline: TIMELINE_READY, needs: NEEDS_READY, quota: QUOTA_READY, map: MAP_READY }
+    expect(readyLenses()).toEqual(['accounts', 'spaces', ...(['timeline', 'needs', 'quota', 'map'] as const).filter((id) => flags[id])])
   })
   it('lensForKey (decision 1958): matches event.code Digit1-6 on any layout; Shift is fine; Cmd, Ctrl and Alt are not', () => {
     const ready = ['accounts', 'spaces'] as const
