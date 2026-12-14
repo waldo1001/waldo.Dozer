@@ -44,6 +44,18 @@ interface Tip {
   lines: string[]
 }
 
+/** The label of an account id: 'Unknown account' when the overview has none (a new or deleted account); null without an id. */
+export function accountLabel(accounts: readonly { id: string; label: string }[], id: string | null): string | null {
+  return id ? (accounts.find((a) => a.id === id)?.label ?? 'Unknown account') : null
+}
+
+/** The tooltip lines of one segment; the account part of the third line carries the label (decision 1950). */
+export function tooltipLines(row: TimelineRow, seg: TimelineSegment, label: string | null): string[] {
+  const title = row.title.replace(/^↳ /, '')
+  if (seg.state === 'unknown') return [title, 'No history recorded']
+  return [title, `${STATE_WORDS[seg.state]} · ${duration(seg.to - seg.from)}`, `${clock(seg.from)} - ${clock(seg.to)}${label ? ` · ${label}` : ''}`]
+}
+
 /** The Timeline tab: remembers the span, reads the history, and hands both to the view. */
 export function TimelineLens(props: LensProps): React.JSX.Element {
   const [span, setSpan] = useState<Span>(8)
@@ -110,7 +122,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
   const [hostRef, width] = useWidth()
   const [tip, setTip] = useState<Tip | null>(null)
   const index = useMemo(() => accountIndex(accounts), [accounts])
-  const labelOf = (id: string | null): string | null => (id ? (accounts.find((a) => a.id === id)?.label ?? null) : null)
+  const labelOf = (id: string | null): string | null => accountLabel(accounts, id)
   const shade = (state: SessionStateKind | 'unknown'): string => STATE_COLOR[state][light ? 'light' : 'dark']
 
   const picker = (
@@ -157,12 +169,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
   const ticks = ticksOf(since, now, TICK_MINUTES[span])
 
   const showTip = (event: React.MouseEvent, row: TimelineRow, seg: TimelineSegment): void => {
-    const title = row.title.replace(/^↳ /, '')
-    const label = labelOf(row.accountId)
-    const lines =
-      seg.state === 'unknown'
-        ? [title, 'No history recorded']
-        : [title, `${STATE_WORDS[seg.state]} · ${duration(seg.to - seg.from)}`, `${clock(seg.from)} - ${clock(seg.to)}${label ? ` · ${label}` : ''}`]
+    const lines = tooltipLines(row, seg, labelOf(row.accountId))
     setTip({ x: event.clientX + 12, y: event.clientY + 12, lines })
   }
 
@@ -261,7 +268,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
         {rowAccounts.map((id) => (
           <span key={id} className="brain-timeline-key">
             <i className="dot" style={{ background: accountColor(id, index, light) }} />
-            {labelOf(id) ?? id}
+            {labelOf(id)}
           </span>
         ))}
       </div>
