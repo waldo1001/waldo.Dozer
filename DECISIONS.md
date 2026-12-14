@@ -2479,3 +2479,6 @@ Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
 | 1924 | Parts (slice 167, P12) | 167a main, then 167b renderer; 167a depends on 166. | 166 edits the same Scheduled section, guide page and changelog. | waldo, 2026-12-14 |
 | 1925 | Guide and changelog (slice 167, P13) | The guide lines, the Tip and the changelog line of the spec, literally. | Chosen by waldo. | waldo, 2026-12-14 |
 | 1926 | Entra ID accounts (PR #72) | The private-home check also accepts Microsoft Entra ID user SIDs (S-1-12-1-...) besides S-1-5-21-...; service accounts stay refused. | The app did not start on an Entra-joined PC (exit 78); confirmed by Soren's whoami. | waldo, 2026-12-14 |
+| 1927 | Scope (slice 168, P1) | Only the unfold fix for run children; the O(runs x summaries) scan in `scheduledOf` stays for a later slice. | Small, low-risk follow-up of the 167b review. | waldo, 2026-12-14 |
+| 1928 | Done run children (slice 168, P2) | Selecting a run child unfolds its space group only when the child is listed (not Done); a Done child has no row and does not unfold. | Unfold to show the selected row, as decision 1909. | waldo, 2026-12-14 |
+| 1929 | Changelog (slice 168, P3) | No changelog line and no guide change. | Slices 166 and 167 are unreleased; the bug never reached users. | waldo, 2026-12-14 |
