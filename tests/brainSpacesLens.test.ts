@@ -10,6 +10,7 @@ import { BrainScreenView, type BrainScreenHandlers } from '../src/renderer/src/b
 import { ACCOUNT_COLOR } from '../src/renderer/src/brain/lenses/colors'
 import { toSpacesModel } from '../src/renderer/src/brain/lenses/spaces'
 import { LOBE_HUES, toBrainModel } from '../src/renderer/src/brain/model'
+import { build, syncLayout } from '../src/renderer/src/brain/layout'
 import { initialBrainUi } from '../src/renderer/src/brain/uiState'
 import { summary } from './overviewHelpers'
 
@@ -114,5 +115,21 @@ describe('the Spaces legend (B4.6)', () => {
   it('the empty text of the Spaces lens', () => {
     const empty = renderToStaticMarkup(createElement(BrainScreenView, { model: spacesOf([], []).out, ui: initialBrainUi, handlers, sizes: {}, waiting: new Set<string>(), zoomPercent: '100%', level: 0, lens: 'spaces', onChooseLens: noop }))
     expect(empty).toContain('No open sessions. Start one with Cmd+N.')
+    expect(empty).not.toContain('>Ring<')
+  })
+})
+
+describe('the Spaces layout when a folder becomes a space (FIX 1)', () => {
+  it('a lobe that lost its last neuron to a new space is dropped, and every lobe has a neuron', () => {
+    const summaries = [sess('s1', '/r/a'), sess('s2', '/r/x')]
+    const before = spacesOf(summaries, [space('/r/a')])
+    expect(idsOf(before.out)).toEqual(['space:/r/a', 'other'])
+    const M = build(before.out)
+    const after = spacesOf(summaries, [space('/r/a'), space('/r/x')])
+    syncLayout(M, after.out, M.anim.el)
+    syncLayout(M, after.out, M.anim.el)
+    expect(M.accs.map((a) => a.id).sort()).toEqual(['space:/r/a', 'space:/r/x'])
+    expect(Object.keys(M.acc).sort()).toEqual(['space:/r/a', 'space:/r/x'])
+    for (const a of M.accs) expect(M.nodes.some((n) => n.acc === a.id)).toBe(true)
   })
 })

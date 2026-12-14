@@ -77,9 +77,10 @@ function BrainIcon(): React.JSX.Element {
 }
 
 /** Slice 169b B4.6: one key per account that has a shown neuron on the Spaces lens, a ring swatch in its colour and its label. */
-function RingLegend({ model, light }: { model: BrainModelInput; light: boolean }): React.JSX.Element {
+function RingLegend({ model, light }: { model: BrainModelInput; light: boolean }): React.JSX.Element | null {
   const seen = new Map<string, { label: string; color: string }>()
   for (const n of model.neurons) if (n.ringAccountId !== undefined && n.ring && !seen.has(n.ringAccountId)) seen.set(n.ringAccountId, { label: n.accountLabel, color: n.ring[light ? 'light' : 'dark'] })
+  if (seen.size === 0) return null
   return (
     <div className="brain-legend">
       <span className="brain-muted">Ring</span>
