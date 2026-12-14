@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { scheduledOf } from '../src/renderer/src/schedules/model'
 import { SCHEDULED_OPEN_KEY, groupLabelText, groupOfSelection, parseOpenGroups, scheduledGroups, serializeOpenGroups, spaceKeyOf } from '../src/renderer/src/schedules/groups'
 import { ScheduledSection } from '../src/renderer/src/schedules/ScheduledSection'
@@ -136,6 +136,7 @@ describe('scheduled groups (slice 166)', () => {
 
 describe('ScheduledSection container: fold and unfold on selection (slice 166, B7 and B8)', () => {
   const store = new Map<string, string>()
+  afterEach(() => vi.unstubAllGlobals())
   beforeEach(() => {
     store.clear()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
