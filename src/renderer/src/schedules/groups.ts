@@ -77,12 +77,13 @@ export function serializeOpenGroups(open: ReadonlySet<string>): string {
   return JSON.stringify([...open].sort())
 }
 
-/** B8 (P9): the group that holds the open schedule screen, or the run (open or closed) that is selected; else null. */
+/** B8 (P9), slice 168: the group that holds the open schedule screen, the run (open or closed) or the listed run child that is selected; else null. */
 export function groupOfSelection(groups: readonly ScheduledGroup[], activeId: string | null, activeScheduleId: string | null): string | null {
   for (const group of groups) {
-    for (const { schedule, openRuns, doneRuns } of group.entries) {
+    for (const { schedule, openRuns, doneRuns, children } of group.entries) {
       if (activeScheduleId !== null && schedule.id === activeScheduleId) return group.key
       if (activeId !== null && (openRuns.some((s) => s.id === activeId) || doneRuns.some((s) => s.id === activeId))) return group.key
+      if (activeId !== null && [...children.values()].some((kids) => kids.some((s) => s.id === activeId))) return group.key
     }
   }
   return null
