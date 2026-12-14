@@ -18,9 +18,7 @@ The badges on sessions everywhere: green is working (also an idle session whose 
 2. Press `⌘1` to `⌘9` (`Ctrl+1` to `Ctrl+9` on Windows) to open the nth entry without the mouse. The numbers follow the order of the list.
 3. Press `⌘K` (`Ctrl+K`) for the quick switcher: it finds any session by title, folder or profile.
 4. Answer the card in the session (permission, question or plan) and the entry leaves the list.
-5. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B`), for a picture of every open session. An amber pill on the **Agents** row counts the sessions that need you.
-
-The Agents screen has tabs that show the sessions per account, per space and more; see [Agents](agents.md).
+5. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B`), for a picture of every open session, with an amber pill on its row that counts the sessions that need you. Its tabs are described on the [Agents](agents.md) page.
 
 ## Limits
 
@@ -41,8 +39,6 @@ Go on with the plan. If you need to choose between two options, take the simpler
 
 3. Press `⌘1` again for the next one. The oldest always sits first.
 
-### Know who needs you without looking
-
-Keep the **Agents** screen on a second monitor, or watch the amber count on its sidebar row (see [Agents](agents.md)).
+### Choose which banners you get
 
 If you do not want a banner for a kind of event, edit the notification switches in `notifications.json` in the Claunes folder: `{"enabled":true,"waiting":true,"finished":true,"error":true}`. Set one of them to `false`.

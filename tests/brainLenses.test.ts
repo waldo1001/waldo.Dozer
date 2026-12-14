@@ -1,8 +1,11 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Account } from '../src/shared/contracts'
 import { ACCOUNT_COLOR, accountColor, accountIndex, STATE_COLOR } from '../src/renderer/src/brain/lenses/colors'
 import { clock, duration, shortTokens } from '../src/renderer/src/brain/lenses/format'
 import { foldGroup, groupOf, orderGroups } from '../src/renderer/src/brain/lenses/groups'
+import { clampTooltip, LensTooltip } from '../src/renderer/src/brain/lenses/Tooltip'
 import { CANVAS_LENSES, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses } from '../src/renderer/src/brain/lenses/lens'
 
 const noMods = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
@@ -108,5 +111,25 @@ describe('groups (B6.1)', () => {
     expect(out.map((g) => g.id)).toEqual([...Array.from({ length: 8 }, (_, i) => `space:/r/s${i}`), 'other', 'chats'])
     expect(out[8]!.label).toBe('Other spaces')
     expect(out[9]!.label).toBe('Chats')
+  })
+})
+
+describe('LensTooltip (B6.3, FIX 2)', () => {
+  const bounds = { left: 100, top: 50, right: 700, bottom: 450 }
+  it('clampTooltip keeps the box inside the bounds on every side', () => {
+    const size = { width: 300, height: 80 }
+    expect(clampTooltip(200, 100, size, bounds)).toEqual({ left: 200, top: 100 })
+    expect(clampTooltip(650, 100, size, bounds)).toEqual({ left: 400, top: 100 })
+    expect(clampTooltip(20, 100, size, bounds)).toEqual({ left: 100, top: 100 })
+    expect(clampTooltip(200, 440, size, bounds)).toEqual({ left: 200, top: 370 })
+    expect(clampTooltip(200, 0, size, bounds)).toEqual({ left: 200, top: 50 })
+    expect(clampTooltip(0, 0, { width: 900, height: 900 }, bounds)).toEqual({ left: 100, top: 50 })
+  })
+  it('renders at the clamped position with the first line bold', () => {
+    const out = renderToStaticMarkup(createElement(LensTooltip, { x: 690, y: 445, lines: ['Title', 'More'], bounds, size: { width: 300, height: 80 } }))
+    expect(out).toContain('left:400px')
+    expect(out).toContain('top:370px')
+    expect(out).toMatch(/brain-lens-tip-head[^>]*>Title</)
+    expect(out).toContain('>More<')
   })
 })

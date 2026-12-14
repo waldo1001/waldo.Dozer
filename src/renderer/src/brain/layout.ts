@@ -374,6 +374,14 @@ export function syncLayout(M: LayoutModel, model: BrainModelInput, now: number):
   }
   for (const node of M.nodes) if (!wanted.has(node.id) && node.removedAt === null) node.removedAt = now
   setLinks(M, model)
+  // A lobe the model no longer lists and no neuron holds any more (Spaces lens: its last session moved to another group) goes, as `reap` does.
+  const listed = new Set(model.accounts.map((a) => a.id))
+  const stale = M.accs.filter((a) => !listed.has(a.id) && !M.nodes.some((n) => n.acc === a.id))
+  if (stale.length) {
+    M.accs = M.accs.filter((a) => !stale.includes(a))
+    for (const a of stale) delete M.acc[a.id]
+    changed = true
+  }
   if (changed) {
     relax(M, 140)
     lobes(M, false)
