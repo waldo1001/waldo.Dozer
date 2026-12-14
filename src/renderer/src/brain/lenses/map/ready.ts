@@ -1,2 +1,2 @@
-/** Slice 169 (P12): false until the slice that builds this lens sets it, so no tab shows an empty lens. */
-export const READY = false
+/** Slice 169 (P12): set by slice 173; the Map lens is built, so its tab shows. */
+export const READY = true
