@@ -49,11 +49,36 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
   if (entries.length === 0) return null
   // Some tests call the view as a plain function (no hooks here): the grouping is cheap.
   const groups = scheduledGroups(entries)
-  const renderEntry = ({ schedule, label, openRuns, doneRuns, doneCount }: ScheduledEntry): React.JSX.Element => {
+  const renderEntry = ({ schedule, label, openRuns, children, doneRuns, doneCount }: ScheduledEntry): React.JSX.Element => {
     const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
+    // Slice 167 (B7.3): a dimmed closed run is not finished.
     const finished = finishedRunIds(openRuns)
     const note = notes?.get(schedule.id)
     const isBusy = busy?.has(schedule.id) ?? false
+    // One row of a run or of a run's child (slice 167, B7.2, B7.3): the button and, for a session that can still be marked done, its check.
+    const runRow = (s: SessionSummary, isChild: boolean, closed: boolean): React.JSX.Element => {
+      const finishedRun = canMarkDone(s.status)
+      const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
+      const classes = `sp-session sch-run${isChild ? ' child' : ''}${closed ? ' done-parent' : ''}${s.id === activeId ? ' selected' : ''}`
+      return (
+        <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
+          <button className={classes} onClick={() => (closed ? onSelectDone?.(s.id) : onSelectRun(s.id))} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
+            {isChild && (
+              <span className="sp-child-mark" aria-hidden>
+                ↳
+              </span>
+            )}
+            <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
+            <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+          </button>
+          {!closed && (
+            <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
+              <UiIcon name="done" />
+            </button>
+          )}
+        </div>
+      )
+    }
     return (
       <div key={schedule.id} className="sch-block">
         <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
@@ -84,19 +109,12 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
           )}
         </div>
         {openRuns.map((s) => {
-          const finishedRun = canMarkDone(s.status)
-          const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
-          return (
-            <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
-              <button className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
-                <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
-                <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-              </button>
-              <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
-                <UiIcon name="done" />
-              </button>
-            </div>
-          )
+          const closed = s.status === 'done'
+          return [
+            runRow(s, false, closed),
+            // Slice 167 (B7.2): the run's open children follow it.
+            ...(children.get(s.id) ?? []).map((c) => runRow(c, true, false))
+          ]
         })}
         {open &&
           doneRuns.map((s) => (
