@@ -26,6 +26,8 @@ export interface UsageMeterDeps {
   isLoggedIn?(accountId: AccountId): boolean
   /** Slice 49: asks the usage of an account that has no live run (a short process with no prompt, `usageRun.ts`). */
   askWithoutRun?(accountId: AccountId): Promise<UsageCallOutcome>
+  /** Slice 169a (A2.2): every new set of figures, for the sample ring. An exception is caught and logged. */
+  onFigures?(accountId: AccountId, windows: UsageWindow[], at: string): void
   now?: () => number
   minIntervalMs?: number
   callTimeoutMs?: number
@@ -300,6 +302,11 @@ export class UsageMeter implements UsageHooks {
     state.lastFailed = false
     if (!previous || !sameWindows(previous.windows, usage.windows)) this.deps.emit({ accountId, usage })
     this.scheduleReset(accountId, state, usage)
+    try {
+      this.deps.onFigures?.(accountId, windows, usage.fetchedAt)
+    } catch (error) {
+      log('warn', 'usage', 'onFigures failed', { accountId, error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   /** Slice 49, P9: a failed, timed-out or unreadable answer keeps the older figures and flags the failure; nothing is emitted on `usage:changed`. */

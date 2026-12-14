@@ -1,5 +1,5 @@
 import { sessionManager } from '../sessions/singleton'
-import { getUsageMeter } from '../usage/instance'
+import { getUsageMeter, getUsageSamples } from '../usage/instance'
 import { registerGroup } from './registry'
 
 const checkAccountId = (accountId: unknown): string => {
@@ -11,6 +11,8 @@ export function registerUsage(): void {
   registerGroup('usage', {
     get: async (accountId) => getUsageMeter().get(checkAccountId(accountId)),
     // Slice 49: what the account and profile screens show; never calls the SDK.
+    // Slice 169a: the figures of the current window, oldest first; memory only.
+    samples: async (accountId) => getUsageSamples().list(checkAccountId(accountId)),
     status: async (accountId) => getUsageMeter().status(checkAccountId(accountId)),
     // Slice 49: resolves at once; the answer arrives as `usage:status`.
     fetch: async (accountId, reason) => {
