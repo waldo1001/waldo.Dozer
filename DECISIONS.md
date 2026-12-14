@@ -2446,3 +2446,22 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1898 | Changelog line (slice 165d, amends P26 = 1893) | The final line: `- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.` | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
 | 1899 | Test date in main (slice 165c/165d) | The Dock honours CLAUNES_SEASON_DATE under isTestCopy(), like the window. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
 | 1900 | Panel widths and a hideable sidebar (amends 100's 640 maximum and the narrow rule) | The sidebar and the right panel have no fixed maximum: the sidebar may take the window minus 320 px for the detail column (minimum 200, default 260), the right panel the session view minus 320 px for the chat and the 6 px edge (minimum 260, default 340). The stored width is kept; a narrower window only draws it narrower. The narrow rule becomes `W >= 320 + shown width + 6`: the panel narrows to fit and hides only below its minimum (a session view under 586 px). The sidebar can be hidden with a button left of Back and Forward (mirrored Panel icon), remembered in `localStorage` key `claunes.sidebarHidden`; on macOS the detail strip then starts after the traffic lights. No keyboard shortcut. | waldo: "Make it possible for me to go as wide as possible for both" and a hide button like the right panel's; 320 px for the chat and shrink-instead-of-hide were Claude's choices, accepted by waldo. | waldo, 2026-12-13 |
+
+## Scheduled grouped by space (slice 166; waldo, 2026-12-14)
+
+Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1901 | Group key (slice 166, P1) | Schedules group by their folder; a Claude worktree (`<repo>/.claude/worktrees/<name>`) counts as its repo. Label = folder name, `parent/name` when two groups share a name. | Same roll-up as Spaces (112) and Remote (1547). | waldo, 2026-12-14 |
+| 1902 | Header (slice 166, P2) | Each space group has a foldable header with a caret. | The list must fold away per space. | waldo, 2026-12-14 |
+| 1903 | Group order (slice 166, P3) | Groups by space name A-Z; schedules inside stay by name. | Stable; a group never jumps when a run starts. | waldo, 2026-12-14 |
+| 1904 | One group (slice 166, P4) | Headers always, also with a single space. | One rule. | waldo, 2026-12-14 |
+| 1905 | Fold memory (slice 166, P5) | Remembered across restarts in renderer localStorage `claunes.sidebar.scheduledOpen`. | Like the Favorites and section folds. | waldo, 2026-12-14 |
+| 1906 | Default (slice 166, P6) | A group is collapsed unless opened. | waldo chose compact over the recommended expanded. | waldo, 2026-12-14 |
+| 1907 | Folded group (slice 166, P7) | Folded shows only the header with the amber open-run pill (1252). | Nothing waiting hides silently. | waldo, 2026-12-14 |
+| 1908 | Indent (slice 166, P8) | Schedules sit one step (14 px) deeper than their header. | Reads as a tree, like Remote folders. | waldo, 2026-12-14 |
+| 1909 | Unfold on selection (slice 166, P9) | Selecting a run or a schedule screen of a folded group unfolds it and stores that; it stays open. | You always see where you are. | waldo, 2026-12-14 |
+| 1910 | Header click (slice 166, P10) | The whole header folds; it does not open the space. | Same as Favorites and Hidden spaces (1612). | waldo, 2026-12-14 |
+| 1911 | Header signals (slice 166, P11) | Folded: open-run pill and a `!` when a schedule has a warning, tooltip `<name>: <warning>` per line. Expanded: neither on the header. | The rows carry them when visible. | waldo, 2026-12-14 |
+| 1912 | Texts (slice 166, P12) | Tooltip = full folder path; `Expand <space>` / `Collapse <space>`; the guide and changelog texts of the spec, literally. | Each says what happens. | waldo, 2026-12-14 |
