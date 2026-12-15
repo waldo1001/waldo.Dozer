@@ -22,8 +22,9 @@ const TAU = Math.PI * 2
 const MIN_HIT = 36
 const DEFAULT_W = 1280
 const DEFAULT_H = 700
-/** The card of a held session is 190 wide with 10 px of padding each side: this is left for its command. */
-const CARD_TEXT_W = 170
+/** The card of a held session is 190 wide (border-box) with 2 px of border and 10 px of padding each side (`planets.css`): this is left for its command. */
+export const CARD_W = 190
+export const CARD_TEXT_W = CARD_W - 2 * 10 - 2 * 2
 
 let measureCtx: CanvasRenderingContext2D | null | undefined
 /** The width of `text` in `font`: a canvas in the app, 7.2 px a character where there is none (static markup). */
@@ -407,8 +408,6 @@ export function PlanetsLens(props: LensProps & { width?: number; height?: number
           <span className="brain-unread" />
           unread
         </span>
-        <div className="brain-grow" />
-        <span className="brain-muted">{is3d ? 'Drag to turn · pinch or scroll to zoom · click to chat' : 'Pinch or scroll to zoom · drag to move · click to chat'}</span>
       </footer>
       {tip && tipNeuron ? <LensTooltip x={tip.x} y={tip.y} lines={[tipNeuron.title, metaLine(tipNeuron), tipNeuron.text]} /> : null}
       {held.dialog}

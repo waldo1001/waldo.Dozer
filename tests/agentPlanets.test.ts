@@ -5,7 +5,7 @@ import { initialZoom } from '../src/renderer/src/brain/lenses/planets/zoom'
 import { layoutSystems, orbitOf, placeNames, placePlanets, planetGroups, planetRadius, starOf, type PlanetSystem } from '../src/renderer/src/brain/lenses/planets/planets'
 import { paintPlanets } from '../src/renderer/src/brain/lenses/planets/paint'
 import { buildScene } from '../src/renderer/src/brain/lenses/planets/scene'
-import { tagLines } from '../src/renderer/src/brain/lenses/planets/tags'
+import { tagLines, wrapText } from '../src/renderer/src/brain/lenses/planets/tags'
 import { PALETTES } from '../src/shared/themes'
 import type { AgentState } from '../src/renderer/src/brain/lenses/agentState'
 
@@ -263,8 +263,47 @@ describe('tagLines (slice 105a B3, moved here)', () => {
   })
 })
 
+describe('wrapText and long names at 400% zoom', () => {
+  const m = (s: string): number => s.length * 7
+  it('wraps at the width, cuts at the line limit with an ellipsis, and cuts a word that is wider than a line', () => {
+    expect(wrapText('one two three four', 69, 4, m)).toEqual(['one two', 'three', 'four'])
+    const long = wrapText('aaa bbb '.repeat(40), 120, 4, m)
+    expect(long).toHaveLength(4)
+    expect(long[3]!.endsWith('…')).toBe(true)
+    for (const l of long) expect(m(l)).toBeLessThanOrEqual(120)
+    expect(wrapText('x'.repeat(100), 70, 2, m).every((l) => m(l) <= 70)).toBe(true)
+    expect(wrapText('', 70, 4, m)).toEqual([])
+  })
+  it('a planet with a long last output still gets its name at level 3 (a line that was wider than the picture left it without one)', () => {
+    const lone = [neuron('w', { look: 'idle', text: 'word '.repeat(200) })]
+    const scene = buildScene({
+      systems: oneGroup(lone, 940, 600),
+      neurons: lone,
+      links: [],
+      grouping: 'account',
+      palette: PALETTES.dark,
+      accountSlot: new Map([['a1', 0]]),
+      stars: new Map([['a1', { pct: null, hot: false, out: false, sub: 'x', name: 'Test-a1', count: 1 }]]),
+      view: { is3d: false, angle: 0, orbitT: 0, zoom: initialZoom, width: 940, height: 600 },
+      level: 3,
+      needsOnly: false,
+      hoveredId: null,
+      waiting: new Set(),
+      reads: [],
+      ages: new Map(),
+      measure: (s) => s.length * 7,
+      now: 0
+    })
+    const name = scene.names.get('w')!
+    expect(name).toBeDefined()
+    expect(name.lines.length).toBeLessThanOrEqual(1 + 2 + 1 + 4)
+    for (const l of name.lines.slice(1)) expect(l.length * 7).toBeLessThanOrEqual(240)
+  })
+})
+
 describe('paintPlanets (B4, B5)', () => {
-  function recorder(): { ctx: CanvasRenderingContext2D; styles: string[]; text: string[]; calls: string[] } {
+  function recorder(): { ctx: CanvasRenderingContext2D; styles: string[]; text: string[]; calls: string[]; arcs: number[][] } {
+    const arcs: number[][] = []
     const styles: string[] = []
     const text: string[] = []
     const calls: string[] = []
@@ -274,6 +313,7 @@ describe('paintPlanets (B4, B5)', () => {
       get: (target, key: string) => {
         if (key === 'createRadialGradient' || key === 'createLinearGradient') return () => gradient
         if (key === 'fillText' || key === 'strokeText') return (t: string) => void text.push(t)
+        if (key === 'arc') return (x: number, y: number, r: number) => void arcs.push([x, y, r])
         if (key === 'measureText') return (t: string) => ({ width: t.length * 7 })
         if (key in target) return target[key]
         return () => void calls.push(key)
@@ -284,7 +324,7 @@ describe('paintPlanets (B4, B5)', () => {
         return true
       }
     }) as unknown as CanvasRenderingContext2D
-    return { ctx, styles, text, calls }
+    return { ctx, styles, text, calls, arcs }
   }
   const all = [
     neuron('w', { look: 'working', tasks: 3, unread: true }),
@@ -352,5 +392,34 @@ describe('paintPlanets (B4, B5)', () => {
     paintPlanets(bySpace.ctx, buildScene({ ...base, grouping: 'space' }), 0, false)
     expect(bySpace.text).toContain('1')
     expect(bySpace.text).not.toContain('?')
+  })
+  it('the moons turn with orbitT: the same orbitT at another time leaves them where they were, another orbitT moves them', () => {
+    const worker = [neuron('w', { look: 'working', tasks: 3 })]
+    const moons = (orbitT: number, t: number): number[][] => {
+      const scene = buildScene({
+        systems: oneGroup(worker),
+        neurons: worker,
+        links: [],
+        grouping: 'account',
+        palette: PALETTES.dark,
+        accountSlot: new Map([['a1', 0]]),
+        stars: new Map([['a1', { pct: null, hot: false, out: false, sub: 'x', name: 'Test-a1', count: 1 }]]),
+        view: { is3d: false, angle: 0, orbitT, zoom: initialZoom, width: 1280, height: 700 },
+        level: 0,
+        needsOnly: false,
+        hoveredId: 'w',
+        waiting: new Set(),
+        reads: [],
+        ages: new Map(),
+        measure: (s) => s.length * 7,
+        now: 0
+      })
+      const r = recorder()
+      paintPlanets(r.ctx, scene, t, true)
+      return r.arcs.filter((a) => a[2] === 3)
+    }
+    expect(moons(4, 10)).toHaveLength(3)
+    expect(moons(4, 10)).toEqual(moons(4, 99.5))
+    expect(moons(4, 10)).not.toEqual(moons(5, 10))
   })
 })

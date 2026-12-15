@@ -3,7 +3,7 @@ import type { Palette } from '../../../../../shared/themes'
 import { sparkKey, type BrainNeuron } from '../../model'
 import { agentState, type AgentState } from '../agentState'
 import { headRoom, makeProjector, nameOf, nameRank, placeNames, placePlanets, type Grouping, type NameBox, type NameItem, type Placed, type PlaceView, type PlanetSystem, type Projector, type Star } from './planets'
-import { tagLines, type DetailLevel } from './tags'
+import { TAG_MAX_LINES, TAG_MAX_W, tagLines, wrapText, type DetailLevel } from './tags'
 
 /** The star of a system with its name and the number of its sessions. */
 export interface StarView extends Star {
@@ -103,6 +103,8 @@ export interface PlanetScene {
   waiting: ReadonlySet<string>
   reads: readonly { readerId: SessionId; targetId: SessionId; at: number }[]
   accountSlot: ReadonlyMap<AccountId, number>
+  /** The seconds the planets have been moving; the moons turn with it, so they stand still when the rest does. */
+  orbitT: number
   now: number
 }
 
@@ -180,7 +182,9 @@ export function buildScene(input: SceneInput): PlanetScene {
     const state = states.get(n.id)!
     const quietMin = n.quietSince === null ? 0 : Math.max(0, Math.floor((input.now - n.quietSince) / 60_000))
     const waitMin = Math.max(0, Math.floor((input.ages.get(n.id) ?? 0) / 60_000))
-    const text = tagLines(n, Math.max(1, level) as DetailLevel, nameOf(n, state, quietMin, waitMin))
+    const raw = tagLines(n, Math.max(1, level) as DetailLevel, nameOf(n, state, quietMin, waitMin))
+    // The title stays on one line; the meta, the kind and the text wrap at 240 px (at most 4 lines for the text), so a name always fits somewhere.
+    const text = [raw[0]!, ...(raw[1] === undefined ? [] : wrapText(raw[1], TAG_MAX_W, 2, input.measure)), ...(raw[2] === undefined ? [] : [raw[2]!]), ...(raw[3] === undefined ? [] : wrapText(raw[3], TAG_MAX_W, TAG_MAX_LINES, input.measure))]
     lines.set(n.id, text)
     const extra = state === 'working' && n.tasks > 0 ? 8 : state === 'quiet' ? 4 : 0
     items.push({ id: n.id, x: p.x, y: p.y, r: p.r + extra, width: Math.max(...text.map((l) => input.measure(l))), lines: text.length, rank: nameRank(state), hovered: hoveredId === n.id })
@@ -225,6 +229,7 @@ export function buildScene(input: SceneInput): PlanetScene {
     waiting: input.waiting,
     reads: input.reads,
     accountSlot: input.accountSlot,
+    orbitT: view.orbitT,
     now: input.now
   }
 }
