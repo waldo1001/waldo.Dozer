@@ -147,7 +147,7 @@ describe('a run sends to a session that has not started (T9)', () => {
 })
 
 describe('a run that tells another session, end to end through the dev fake SDK (the smoke of slice 175a)', () => {
-  it('a run whose prompt holds `tell claunes://session/<id>|ping` delivers the message and the receiver starts a turn', async () => {
+  it('a run whose prompt holds `tell claunes://session/<id>|ping` delivers the message into the receiver', async () => {
     const h = setup({ nestWithoutAsking: true }, true)
     const target = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/other', firstMessage: 'Existing session' })
     await vi.waitFor(() => expect(get(h, target.id).status).toBe('idle'), { timeout: 20_000 })
