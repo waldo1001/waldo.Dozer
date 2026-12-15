@@ -6,8 +6,9 @@ vi.mock('../src/renderer/src/lib/api', () => ({ api: { on: () => () => undefined
 
 import type { Account, BrainSnapshot, SessionSummary } from '../src/shared/contracts'
 import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
-import { PlanetsLens } from '../src/renderer/src/brain/lenses/planets/PlanetsLens'
+import { CARD_TEXT_W, PlanetsLens } from '../src/renderer/src/brain/lenses/planets/PlanetsLens'
 import { toBrainModel } from '../src/renderer/src/brain/model'
+import { fitsLine } from '../src/renderer/src/brain/lenses/held/held'
 import { PALETTES } from '../src/shared/themes'
 import { summary } from './overviewHelpers'
 
@@ -69,6 +70,14 @@ describe('PlanetsLens (slice 178 B6, B7)', () => {
     expect(long).not.toContain('>Allow<')
     const multi = render(props({ whole: 'echo a\necho b' }))
     expect(multi).toMatch(/<button[^>]*>Review</)
+  })
+  it('the command line of a card is 190 - 2 x 10 padding - 2 x 2 border = 166 px; a command of 168 px does not fit it', () => {
+    expect(CARD_TEXT_W).toBe(166)
+    expect(fitsLine('x', CARD_TEXT_W, () => 168)).toBe(false)
+    expect(fitsLine('x', CARD_TEXT_W, () => 166)).toBe(true)
+    // 24 characters of the 7.2 px static measure are 172.8 px: Review.
+    expect(render(props({ whole: 'a'.repeat(24) }))).toMatch(/<button[^>]*>Review</)
+    expect(render(props({ whole: 'a'.repeat(23) }))).toMatch(/<button[^>]*>Allow</)
   })
   it('a held session whose cell is too narrow gets a line, no buttons', () => {
     const two = [sess('s1', { status: 'waiting', waitingKind: 'permission' }), sess('s4', { status: 'waiting', waitingKind: 'permission' })]

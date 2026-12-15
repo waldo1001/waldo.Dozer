@@ -517,7 +517,7 @@ function paintPlanet(
   }
   const moons = state === 'working' ? Math.min(8, n.tasks) : 0
   for (let j = 0; j < moons; j++) {
-    const a = ph * TAU + (moving ? (t * TAU) / MOON_LAP_S : 0) + (j * TAU) / moons
+    const a = ph * TAU + (scene.orbitT * TAU) / MOON_LAP_S + (j * TAU) / moons
     c.beginPath()
     c.arc(x + Math.cos(a) * (r + 10), y + Math.sin(a) * (r + 10) * 0.8, 3, 0, TAU)
     c.fillStyle = rgba(k.text)
