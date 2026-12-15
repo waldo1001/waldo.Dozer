@@ -6,7 +6,7 @@ import { openDatabase, type ClaunesDb } from '../src/main/db/database'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf, linkInstructions } from '../src/main/sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf, linkInstructions } from '../src/main/sessionLinks/server'
 import { REPORT_RUN_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHandlers } from '../src/main/schedules/tools'
 import type { ScheduleRecord } from '../src/main/schedules/store'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
@@ -85,17 +85,17 @@ describe('linkInstructions for a run (B1.2)', () => {
 })
 
 describe('the launch of a run and of its child (B1.1, B1.5)', () => {
-  it('a run gets start_session and its handler, still no message tools', async () => {
+  it('a run gets start_session and its handler, and the message tools (slice 175)', async () => {
     const h = setup()
     const run = await h.manager.startScheduledRun(SCHEDULE, null, new Date(2026, 11, 14, 8, 0))
     await settle()
     const options = h.runs.find((r) => r.options.sessionId === run.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
-    for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).not.toContain(tool)
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
+    for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).toContain(tool) // slice 175 (B6.1, decision 1971)
     expect(linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.start).toBeTypeOf('function')
   })
 
-  it('a child of a run has no start_session and does have the message tools', async () => {
+  it('a child of a run has the message tools, and start_session for a space (slice 175)', async () => {
     const h = setup()
     const run = await h.manager.startScheduledRun(SCHEDULE, null, new Date(2026, 11, 14, 8, 0))
     await settle()
@@ -105,7 +105,7 @@ describe('the launch of a run and of its child (B1.1, B1.5)', () => {
     await settle()
     const child = h.manager.list().find((s) => s.parentSessionId === run.id)!
     const options = h.runs.find((r) => r.options.sessionId === child.id)!.options
-    expect(options.allowedTools).not.toContain(NEST_TOOL)
+    expect(options.allowedTools).toContain(NEST_TOOL)
     for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).toContain(tool)
   })
 })

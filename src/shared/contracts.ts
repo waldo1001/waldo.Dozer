@@ -268,6 +268,8 @@ export interface SessionSummary {
   assistant?: boolean
   /** Slice 152c (add-only): present only for a session a Claunes Assistant chat started (set by slice 152d). Stored. */
   startedByAssistantId?: SessionId
+  /** Slice 175 (add-only): present only for a linked session: the session that started it in another space. Stored. */
+  linkedFromSessionId?: SessionId
 }
 
 // ---- Agent Brain (slice 97) ----------------------------------------------------------------------------------------

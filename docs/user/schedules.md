@@ -31,7 +31,7 @@ Timing is a 5-field cron line in your local time. For example `0 8 * * *` is eve
 - Schedules run only while Claunes runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
 - A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
 - A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.
-- A scheduled run can start nested sessions, at most 5 working at once, but cannot message other sessions. Turn on **Start and message sessions without asking** on the account, or each start waits for your card.
+- A scheduled run can start nested sessions, at most 5 working at once, start linked sessions in other spaces, and message other sessions. Turn on **Start and message sessions without asking** on the account, or each start and message waits for your card.
 
 ## Tips
 

@@ -16,7 +16,8 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 64, B1-B3: a real session whose profile has Chrome off (or whose copy skipped it) is told so in the instructions of the link server.
 
 /** `server.ts:15` as of 0.7.15, copied here on purpose: the note is added to it, never replaces it. */
-const TODAY = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
+const TODAY =
+  "A link like claunes://session/<id> in the user's message names another Claunes session; use these claunes-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
 
 const OFF_LITERAL =
   'Claude in Chrome is off for the profile of this session, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user that the switch Claude in Chrome in the profile form turns it on for sessions started after that, nested sessions included. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Claunes. Do it only when the user asks for it.'
@@ -137,6 +138,6 @@ describe('the launch passes the note (B3)', () => {
     await h.manager.answer(parent.id, card.id, { kind: 'allow_once' })
     expect((await promise).isError).toBe(false)
     const child = h.manager.list().find((x: SessionSummary) => x.parentSessionId === parent.id)!
-    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: false, message: true, chrome: 'off', signIn: SIGN_IN })
+    expect(h.serverFor).toHaveBeenCalledWith(child.id, { nest: true, message: true, chrome: 'off', signIn: SIGN_IN })
   })
 })

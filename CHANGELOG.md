@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A session can now start a fresh linked session in any of your spaces, and scheduled runs can message other sessions.
 - Fixed: on Windows a downloaded update is now installed the next time Claunes starts, and when you open Claunes again after closing its window, instead of waiting for a quit that never came.
 
 ## 0.29.0 (2026-12-14)
