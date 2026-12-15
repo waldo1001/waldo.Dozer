@@ -1,2 +1,2 @@
-/** Slice 176 (P11): false until slice 179 builds the Lines picture, so no tab shows an empty body. */
-export const READY = false
+/** Slice 179: true, the Lines picture is built (it was false from slice 176 until now, so no tab showed an empty body). */
+export const READY = true
