@@ -21,6 +21,8 @@ import './lines.css'
 const EMPTY = 'No open sessions. Start one with Cmd+N.'
 const HOVER_MS = 300
 const DONE_FADE_MS = 600_000
+/** The width a held train takes from its inner line: 10 px padding and a 1.5 px border on each side (`.lines-train.waiting` in lines.css). */
+const HELD_INSET = 2 * 10 + 2 * 1.5
 
 /** The width of a line of mono text; the canvas knows the font, a server render guesses. */
 let measureCanvas: CanvasRenderingContext2D | null | undefined
@@ -187,7 +189,7 @@ export function LinesLens(props: LensProps & { width?: number; height?: number }
     const item = itemOf(n.id)
     const whole = n.whole
     const line = whole ?? n.text
-    const fits = whole !== null && fitsLine(whole, q.w - 20, measurer(mono))
+    const fits = whole !== null && fitsLine(whole, q.w - HELD_INSET, measurer(mono))
     const buttons = item ? heldButtons(item, whole, fits) : []
     const failure = held.errors[n.id]
     return (
