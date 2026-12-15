@@ -30,16 +30,16 @@ describe('loadAppSettings', () => {
   it('30. defaults for a missing, broken or wrongly typed file', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
-    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
+    expect(DEFAULT_APP_SETTINGS).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     writeFileSync(file, 'not json')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     writeFileSync(file, '{"usageMeter":"no"}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     writeFileSync(file, '[]')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     writeFileSync(file, '{"usageMeter":false}')
-    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
   })
 
   it('the file lives in CLAUNES_HOME', () => {
@@ -52,16 +52,16 @@ describe('saveAppSettings', () => {
     const dir = scratch()
     const file = join(dir, 'app-settings.json')
     writeFileSync(file, '{"other":1}')
-    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified",\n  "customThemes": [],\n  "customTheme": null,\n  "brain3d": false,\n  "brainLens": "accounts",\n  "timelineSpan": 8,\n  "remoteHost": false,\n  "promptSuggestions": true,\n  "seasonalDecorations": true,\n  "seasonalPacksOff": [],\n  "agentsTab": null,\n  "planetsGroup": null\n}\n')
+    saveAppSettings(file, { usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
+    expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "usageMeter": false,\n  "theme": "system",\n  "themeAnimations": true,\n  "keepAwake": true,\n  "autoUpdate": true,\n  "diffLayout": "unified",\n  "customThemes": [],\n  "customTheme": null,\n  "brain3d": false,\n  "brainLens": "accounts",\n  "timelineSpan": 8,\n  "remoteHost": false,\n  "promptSuggestions": true,\n  "seasonalDecorations": true,\n  "seasonalPacksOff": []\n}\n')
     expect(readdirSync(dir)).toEqual(['app-settings.json'])
     expect(existsSync(`${file}.tmp`)).toBe(false)
   })
 
   it('creates the folder', () => {
     const file = join(scratch(), 'nested', 'app-settings.json')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
-    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
+    expect(loadAppSettings(file)).toEqual({ usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
   })
 })
 
@@ -92,9 +92,9 @@ describe('theme setting (slice 37a B3)', () => {
   it('34. saveAppSettings keeps an unknown key and writes theme', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":{"a":1}}')
-    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    saveAppSettings(file, { usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    expect(saved).toEqual({ future: { a: 1 }, usageMeter: true, theme: 'claude', themeAnimations: false, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
   })
 
   it('35. parseSettingsChanges accepts a known theme and throws Unknown theme: <value> otherwise', () => {
@@ -161,7 +161,7 @@ describe('keepAwake setting (slice 46)', () => {
   it('T21: saveAppSettings writes keepAwake and keeps an unknown key', () => {
     const file = join(scratch(), 'app-settings.json')
     writeFileSync(file, '{"future":1}')
-    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null })
+    saveAppSettings(file, { usageMeter: true, theme: 'system', themeAnimations: true, keepAwake: false, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
     const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     expect(saved['keepAwake']).toBe(false)
     expect(saved['future']).toBe(1)
@@ -297,35 +297,5 @@ describe('brainLens and timelineSpan (slice 169a, A3)', () => {
     expect(loaded).toMatchObject({ brainLens: 'quota', timelineSpan: 2 })
     saveAppSettings(file, { ...loaded, brainLens: 'needs', timelineSpan: 24 })
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ brainLens: 'needs', timelineSpan: 24 })
-  })
-})
-
-describe('agentsTab and planetsGroup (slice 176 B5)', () => {
-  it('default to null, so a choice can be told from a default', () => {
-    expect(DEFAULT_APP_SETTINGS).toMatchObject({ agentsTab: null, planetsGroup: null })
-  })
-  it('accept the eight tabs and both groupings, and null', () => {
-    for (const tab of ['lines', 'planets', 'accounts', 'spaces', 'timeline', 'needs', 'quota', 'map'] as const) expect(parseSettingsChanges({ agentsTab: tab })).toEqual({ agentsTab: tab })
-    expect(parseSettingsChanges({ agentsTab: null })).toEqual({ agentsTab: null })
-    expect(parseSettingsChanges({ planetsGroup: 'account' })).toEqual({ planetsGroup: 'account' })
-    expect(parseSettingsChanges({ planetsGroup: 'space' })).toEqual({ planetsGroup: 'space' })
-    expect(parseSettingsChanges({ planetsGroup: null })).toEqual({ planetsGroup: null })
-  })
-  it('reject anything else with the error texts', () => {
-    expect(() => parseSettingsChanges({ agentsTab: 'x' })).toThrow('agentsTab must be one of lines, planets, accounts, spaces, timeline, needs, quota, map')
-    expect(() => parseSettingsChanges({ agentsTab: 3 })).toThrow('agentsTab must be one of lines, planets, accounts, spaces, timeline, needs, quota, map')
-    expect(() => parseSettingsChanges({ planetsGroup: 'x' })).toThrow('planetsGroup must be account or space')
-    expect(() => parseSettingsChanges({ planetsGroup: 1 })).toThrow('planetsGroup must be account or space')
-  })
-  it('round trip; an invalid stored value loads as null', () => {
-    const file = join(scratch(), 'app-settings.json')
-    writeFileSync(file, '{"agentsTab":"zzz","planetsGroup":"nope"}')
-    expect(loadAppSettings(file)).toMatchObject({ agentsTab: null, planetsGroup: null })
-    writeFileSync(file, '{"agentsTab":"planets","planetsGroup":"space"}')
-    const loaded = loadAppSettings(file)
-    expect(loaded).toMatchObject({ agentsTab: 'planets', planetsGroup: 'space' })
-    saveAppSettings(file, { ...loaded, agentsTab: 'lines', planetsGroup: 'account' })
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ agentsTab: 'lines', planetsGroup: 'account' })
-    expect(loadAppSettings(file)).toMatchObject({ agentsTab: 'lines', planetsGroup: 'account' })
   })
 })

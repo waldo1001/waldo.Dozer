@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, AccountId, AccountUsage, BrainLens, BrainSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
 
-const EMPTY: BrainSnapshot = { links: [], pending: {}, lastOutput: {}, quiet: {} }
-
-/** Slice 176 (B3): tool events do not fire `brain:changed`, so a session that went quiet shows after at most this long. */
-export const SNAPSHOT_REFRESH_MS = 60_000
+const EMPTY: BrainSnapshot = { links: [], pending: {}, lastOutput: {} }
 
 export interface BrainData {
   snapshot: BrainSnapshot
@@ -14,9 +11,6 @@ export interface BrainData {
   brain3d: boolean | null
   /** Slice 169: the remembered tab and the Timeline span; null until settings answered. */
   brainLens: BrainLens | null
-  /** Slice 176 (B5): the tab and the Planets grouping the user chose; null until settings answered, and null while none was chosen. */
-  agentsTab: BrainLens | null
-  planetsGroup: 'account' | 'space' | null
   timelineSpan: 2 | 8 | 24 | null
 }
 
@@ -29,8 +23,6 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
   const [usage, setUsage] = useState<Record<AccountId, AccountUsage | null>>({})
   const [brain3d, setBrain3d] = useState<boolean | null>(null)
   const [brainLens, setBrainLens] = useState<BrainLens | null>(null)
-  const [agentsTab, setAgentsTab] = useState<BrainLens | null>(null)
-  const [planetsGroup, setPlanetsGroup] = useState<'account' | 'space' | null>(null)
   const [timelineSpan, setTimelineSpan] = useState<2 | 8 | 24 | null>(null)
 
   useEffect(() => {
@@ -45,11 +37,9 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
     }
     refresh()
     const off = api.on('brain:changed', refresh)
-    const timer = window.setInterval(refresh, SNAPSHOT_REFRESH_MS)
     return () => {
       live = false
       off()
-      window.clearInterval(timer)
     }
   }, [])
 
@@ -60,8 +50,6 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
         if (!live) return
         setBrain3d(s.brain3d === true)
         setBrainLens(s.brainLens)
-        setAgentsTab(s.agentsTab)
-        setPlanetsGroup(s.planetsGroup)
         setTimelineSpan(s.timelineSpan)
       },
       () => undefined
@@ -69,8 +57,6 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
     const off = api.on('settings:changed', (s) => {
       setBrain3d(s.brain3d === true)
       setBrainLens(s.brainLens)
-      setAgentsTab(s.agentsTab)
-      setPlanetsGroup(s.planetsGroup)
       setTimelineSpan(s.timelineSpan)
     })
     return () => {
@@ -102,5 +88,5 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
     }
   }, [ids])
 
-  return { snapshot, usage, brain3d, brainLens, agentsTab, planetsGroup, timelineSpan }
+  return { snapshot, usage, brain3d, brainLens, timelineSpan }
 }

@@ -296,8 +296,6 @@ interface LiveSession {
   tasksDirty: boolean
   /** Slice 17c: the last context usage a process answered (P7: memory only). */
   lastContext: ContextUsageView | null
-  /** Slice 176 (B3): when a real event last came in (memory only; not a status, notice or prompt suggestion). */
-  lastActivityAt?: number
   /** Slice 62 (B11, B12): the turn the parent started is still to be reported to the parent. */
   notifyParent: boolean
   /**
@@ -3628,7 +3626,6 @@ export class SessionManager {
     // Slice 150 (rule 9, decision 1658): the log never holds two, and the next turn's message drops the old one (the smoke expects 0 after a discarded suggestion).
     if (event.type === 'prompt_suggestion' || event.type === 'user_message') live.events = live.events.filter((e) => e.type !== 'prompt_suggestion')
     live.events.push(event)
-    if (event.type !== 'status' && event.type !== 'notice' && event.type !== 'prompt_suggestion') live.lastActivityAt = this.now().getTime()
     this.safeEmit('session:event', { sessionId: live.summary.id, event })
     // Slice 97 (B3.2): what the brain shows changed: a request came or went, or a session said something new.
     if (event.type === 'permission_request' || event.type === 'permission_resolved' || (event.type === 'assistant_message' && !event.parentToolUseId && event.blocks.some((b) => b.type === 'text'))) this.brainChanged()
@@ -3685,11 +3682,6 @@ export class SessionManager {
   /** B3.1: the requests a live session waits on, oldest first; none for a session that is not in memory. */
   brainPending(id: SessionId): PermissionRequest[] {
     return this.sessions.has(id) ? this.broker.pending(id) : []
-  }
-
-  /** Slice 176 (B3, P2): the time (ms) of the last real event of a live session; undefined when it is not in memory or none came in yet. */
-  brainLastActivity(id: SessionId): number | undefined {
-    return this.sessions.get(id)?.lastActivityAt
   }
 
   /** B3.1: the event log of a live session, undefined when it is not in memory. Nothing is loaded. */

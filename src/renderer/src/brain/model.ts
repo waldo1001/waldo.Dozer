@@ -12,9 +12,18 @@ export type CardKind = 'Pending permission' | 'Question' | 'Out of usage' | 'Las
 export const DONE_FADE_MS = 600_000
 /** Prototype: the done core alpha at the start of the fade. */
 export const DONE_CORE_START = 0.62
+/** P16: lobe hues, by the account's index in all live accounts sorted by `createdAt`. */
+export const LOBE_HUES = [222, 332, 84, 192, 30, 270, 150, 0] as const
 /** More shown neurons than this use the prototype's dense sizes (its 30-agent set). */
 export const BIG_FROM = 12
 export const RUNTIME_NAME: Record<Runtime, string> = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }
+/** B6.2 (prototype values): dark first, light second. */
+export const RUNTIME_COLOR: Record<Runtime, { dark: string; light: string }> = {
+  claude: { dark: '#EE8862', light: '#C9542C' },
+  codex: { dark: '#34C9A6', light: '#0A8C72' },
+  copilot: { dark: '#AC8EFF', light: '#7050D6' }
+}
+
 export interface BrainNeuron {
   id: SessionId
   title: string
@@ -38,12 +47,11 @@ export interface BrainNeuron {
   text: string
   /** Set while the session waits on a permission main still holds (Allow and Deny). */
   requestId: string | null
-  /** Slice 176 (B4): the whole command of a plain shell request, when main says it is safe to show whole. */
-  whole: string | null
-  /** Slice 176 (B3): when a working session did its last thing, once it has been quiet for 10 minutes (from the snapshot); else null. */
-  quietSince: number | null
   stateWords: string
   aria: string
+  /** Slice 169b (Spaces lens): the account's colour as a ring round the neuron; `accountId` is then the group id and `ringAccountId` the account. */
+  ring?: { dark: string; light: string }
+  ringAccountId?: AccountId
 }
 
 export interface BrainAccount {
@@ -51,7 +59,7 @@ export interface BrainAccount {
   label: string
   line1: string
   line2: string
-  /** Slice 178: the slot (0-7) of the account's colour in the theme, by the account's place among all live accounts by `createdAt`. */
+  /** Null (Spaces lens): a neutral lobe without usage arcs. */
   hue: number | null
   /** 0..1 */
   intensity: number
@@ -171,7 +179,7 @@ function lobeOf(account: Account | undefined, accountId: AccountId, index: numbe
     label,
     line1: plan ? `${label} · ${plan}` : label,
     line2: first ? [first, second].filter((w): w is NonNullable<typeof w> => !!w).map((w) => `${w.label} ${percentText(w.percent)}`).join('  ·  ') : 'usage unknown',
-    hue: index % 8,
+    hue: LOBE_HUES[index % LOBE_HUES.length]!,
     intensity: arcs.length ? Math.max(...arcs) : 0,
     arcs
   }
@@ -212,7 +220,6 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
     let kind: CardKind = 'Last output'
     let text = last ?? 'No output yet'
     let requestId: string | null = null
-    let whole: string | null = null
     if (limit) {
       kind = 'Out of usage'
       text = limitLabel(limit)
@@ -220,12 +227,10 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
       kind = pending.kind === 'question' ? 'Question' : 'Pending permission'
       text = pending.text
       requestId = pending.kind === 'permission' ? pending.requestId : null
-      whole = pending.kind === 'permission' && typeof pending.whole === 'string' ? pending.whole : null
     } else if (s.status === 'waiting') {
       kind = s.waitingKind === 'question' ? 'Question' : 'Pending permission'
     }
     const words = stateWordsOf(s)
-    const quietAt = snapshot.quiet?.[s.id] === undefined ? NaN : Date.parse(snapshot.quiet[s.id]!)
     return {
       id: s.id,
       title: s.title,
@@ -243,8 +248,6 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
       kind,
       text,
       requestId,
-      whole,
-      quietSince: Number.isFinite(quietAt) ? quietAt : null,
       stateWords: words,
       aria: `${s.title}, ${RUNTIME_NAME[runtime]}, ${words}, ${accountLabel}`
     }
