@@ -1,0 +1,434 @@
+/* Slice 179: the Lines tab. Colours come from the theme tokens of slice 176 (--st-*, --platform, --acct-*). */
+.brain-lines {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+.lines-stage {
+  position: relative;
+  min-width: 100%;
+}
+.lines-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  pointer-events: none;
+}
+.lines-head {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  height: 66px;
+  margin-bottom: -66px;
+  background: var(--bg);
+}
+.lines-cap {
+  position: absolute;
+  top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lines-cap i {
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 34%, transparent);
+}
+.lines-plat {
+  position: absolute;
+  background: var(--platform);
+  border: 1px solid var(--platform-line);
+  pointer-events: none;
+}
+.lines-plat-head {
+  top: 28px;
+  height: 38px;
+  border-bottom: 0;
+  border-radius: var(--agent-r) var(--agent-r) 0 0;
+}
+.lines-plat-body {
+  z-index: 0;
+  border-top: 0;
+  border-radius: 0 0 var(--agent-r) var(--agent-r);
+}
+.lines-sign {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lines-sign-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lines-sign.small {
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: normal;
+  text-align: center;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.lines-sign.small .lines-sign-name {
+  word-break: break-word;
+  max-height: 28px;
+}
+.lines-sign-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--st-needs);
+}
+.lines-diamond {
+  width: 9px;
+  height: 9px;
+  background: var(--st-needs-fill);
+  border: 1.5px solid var(--st-needs);
+  transform: rotate(45deg);
+}
+.lines-hour {
+  position: absolute;
+  top: 38px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lines-account {
+  position: absolute;
+  left: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 74px;
+  pointer-events: none;
+}
+.lines-pct {
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 600;
+}
+.lines-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  min-width: 0;
+}
+.lines-name i {
+  flex: none;
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+}
+.lines-name b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lines-runtime {
+  font-size: 12px;
+  color: var(--muted);
+}
+.lines-ahead {
+  position: absolute;
+  z-index: 1;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lines-ahead.strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.lines-ahead.above:not(.strong) {
+  color: var(--text);
+}
+.lines-empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* The trains: real buttons over the rails. */
+.lines-train {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  background: var(--surface);
+  border: 1.5px solid color-mix(in srgb, var(--text) 34%, transparent);
+  border-radius: min(var(--agent-r), 9px);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    opacity 0.2s;
+}
+[data-motion='off'] .lines-train {
+  transition: none;
+}
+button.lines-train:hover {
+  background: var(--selected, var(--hov));
+}
+.lines-train:focus-visible,
+.lines-act:focus-visible,
+.lines-tt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lines-train.dim {
+  opacity: 0.22;
+}
+.lines-train.working {
+  border-color: var(--st-working);
+}
+.lines-train.quiet {
+  border: 2px dashed var(--st-working);
+}
+.lines-train.idle,
+.lines-train.stopped,
+.lines-train.done {
+  color: var(--muted);
+}
+.lines-train.done {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--st-done) calc(var(--fade, 1) * 100%), transparent);
+}
+.lines-train.tight {
+  padding-left: 8px;
+  padding-right: 8px;
+  gap: 6px;
+}
+.lines-train.dotonly {
+  padding: 0;
+  justify-content: center;
+}
+.lines-train.unread::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+}
+.lines-cut {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lines-note {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lines-train.working .lines-note {
+  color: var(--text);
+}
+.lines-wag {
+  flex: none;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, var(--st-working) 0 5px, transparent 5px 7px);
+}
+
+/* The glyph of a state: a shape, never a colour alone. */
+.lines-g {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.lines-g.working {
+  background: var(--st-working);
+}
+.lines-g.quiet {
+  border: 2px dashed var(--st-working);
+}
+.lines-g.idle {
+  width: 6px;
+  height: 6px;
+  margin: 2px;
+  background: var(--muted);
+}
+.lines-g.stopped {
+  width: 6px;
+  height: 6px;
+  margin: 2px;
+  border-radius: 0;
+  background: var(--muted);
+}
+.lines-g.done {
+  border: 2px solid var(--muted);
+  opacity: var(--fade, 1);
+}
+.lines-g.waiting {
+  width: 9px;
+  height: 9px;
+  margin: 1px;
+  border-radius: 0;
+  background: var(--st-needs-ink);
+  transform: rotate(45deg);
+}
+.lines-g.error {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  background: var(--st-error);
+}
+.lines-g.error::before {
+  content: '×';
+  position: absolute;
+  inset: -4px 0 0;
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.lines-g.limit {
+  background: repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px);
+  border: 1.5px solid var(--muted);
+}
+
+/* Held trains: tall, with buttons. */
+.lines-train.waiting,
+.lines-train.error,
+.lines-train.limit {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  cursor: default;
+}
+.lines-train.waiting {
+  background: var(--st-needs-fill);
+  color: var(--st-needs-ink);
+  border-color: var(--st-needs);
+}
+.lines-train.error {
+  border: 3px solid var(--st-error);
+  transform: rotate(-1.6deg);
+}
+:root[data-theme='high-contrast'] .lines-train.error {
+  transform: none;
+}
+.lines-train.limit {
+  background:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted) 24%, transparent) 0 4px, transparent 4px 10px),
+    var(--surface);
+  border-color: var(--muted);
+}
+.lines-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lines-row b {
+  flex: none;
+  font-weight: 600;
+}
+.lines-tt {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.lines-ask {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.lines-ask.failed {
+  color: var(--st-error);
+}
+.lines-train.waiting .lines-ask.failed {
+  color: inherit;
+  font-weight: 600;
+}
+.lines-btns {
+  gap: 6px;
+}
+.lines-act {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: min(var(--agent-r), 16px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lines-act:hover:not(:disabled) {
+  background: var(--selected, var(--hov));
+}
+.lines-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lines-train.waiting .lines-act {
+  background: transparent;
+  color: inherit;
+  border: 1.5px solid currentColor;
+}
+.lines-train.waiting .lines-act:first-child {
+  background: var(--st-needs-ink);
+  color: var(--st-needs-fill);
+  border-color: transparent;
+}
+.lines-train.tight .lines-act {
+  flex: 1;
+  padding: 0 3px;
+  font-size: 11px;
+}
