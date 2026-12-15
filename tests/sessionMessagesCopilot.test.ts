@@ -84,11 +84,11 @@ describe('a Copilot session and the message tools (B11)', () => {
     expect(h.requests(s.id)).toHaveLength(0) // listing raises no card
   })
 
-  it('list-tools names the five tools of a folder session', async () => {
+  it('list-tools names the seven tools of a folder session', async () => {
     const h = setup()
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'list-tools' })
     await until(() => h.said(s.id).includes('(tool:'), 'the reply with the tool names')
-    expect(h.said(s.id)).toContain('read_session, wait_for_session, start_session, send_to_session, list_sessions')
+    expect(h.said(s.id)).toContain('read_session, wait_for_session, start_session, list_spaces, list_profiles, send_to_session, list_sessions')
   })
 
   it('a chat on Copilot has no message tools', async () => {
@@ -98,7 +98,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     expect(h.said(s.id)).toContain('(tool: read_session, wait_for_session)')
   })
 
-  it('a scheduled run on Copilot gets read and wait only (121b review: the scheduleId check of codexLinks)', async () => {
+  it('a scheduled run on Copilot gets the start and message tools too (slice 175b: the scheduleId check of codexLinks is gone)', async () => {
     const h = setup()
     const run = await h.manager.startScheduledRun(
       { id: 'sch1', name: 'Watch', prompt: 'say hi', cron: '0 8 * * *', permissionMode: 'default', model: null, profileId: 'pk', projectPath: '/tmp/project', sourceSessionId: null, paused: false, deletedAt: null, lastSlotAt: null, attention: null, createdAt: '2026-11-18T00:00:00.000Z', updatedAt: '2026-11-18T00:00:00.000Z' },
@@ -109,7 +109,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     await until(() => h.current(run.id).status === 'idle', 'idle')
     await h.manager.send(run.id, 'list-tools')
     await until(() => h.said(run.id).includes('(tool:'), 'the reply with the tool names')
-    expect(h.said(run.id)).toContain('(tool: read_session, wait_for_session)')
+    expect(h.said(run.id)).toContain('(tool: read_session, wait_for_session, start_session, list_spaces, list_profiles, send_to_session, list_sessions)')
   })
 })
 
