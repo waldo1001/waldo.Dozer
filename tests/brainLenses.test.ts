@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { Account } from '../src/shared/contracts'
+import type { Account, BrainLens } from '../src/shared/contracts'
 import { ACCOUNT_COLOR, accountColor, accountIndex, stateColors } from '../src/renderer/src/brain/lenses/colors'
 import { PALETTES } from '../src/shared/themes'
 import { clock, duration, shortTokens } from '../src/renderer/src/brain/lenses/format'
@@ -13,7 +13,7 @@ import { READY as MAP_READY } from '../src/renderer/src/brain/lenses/map/ready'
 import { READY as NEEDS_READY } from '../src/renderer/src/brain/lenses/needs/ready'
 import { READY as QUOTA_READY } from '../src/renderer/src/brain/lenses/quota/ready'
 import { READY as TIMELINE_READY } from '../src/renderer/src/brain/lenses/timeline/ready'
-import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses } from '../src/renderer/src/brain/lenses/lens'
+import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses, tabChange } from '../src/renderer/src/brain/lenses/lens'
 
 const noMods = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
 const acc = (id: string, createdAt: string, over: Partial<Account> = {}): Account => ({ id, label: `Test-${id}`, configDir: `/scratch/${id}`, lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt, deletedAt: null, ...over })
@@ -72,6 +72,17 @@ describe('lenses (slice 169b B1, slice 176 B5)', () => {
     expect(initialLens({ agentsTab: 'quota', brainLens: 'accounts' }, none)).toBe('accounts')
     expect(initialLens({ agentsTab: null, brainLens: 'timeline' }, ['accounts', 'spaces'])).toBe('accounts')
     expect(initialLens({ agentsTab: null, brainLens: 'spaces' }, ['accounts', 'spaces'])).toBe('spaces')
+  })
+  it('tabChange: brainLens while neither Lines nor Planets is ready, agentsTab as soon as one is', () => {
+    expect(tabChange('timeline', ['accounts', 'spaces', 'timeline'])).toEqual({ brainLens: 'timeline' })
+    expect(tabChange('timeline', ['lines', 'accounts', 'spaces', 'timeline'])).toEqual({ agentsTab: 'timeline' })
+    expect(tabChange('timeline', ['planets', 'timeline'])).toEqual({ agentsTab: 'timeline' })
+  })
+  it('Planets ready, Lines not: choose Planets, then Timeline: the next opening is Timeline, not a stale Planets (P8)', () => {
+    const ready = ['planets', 'timeline', 'needs'] as const
+    let saved = { agentsTab: null as BrainLens | null, brainLens: 'accounts' as BrainLens }
+    for (const tab of ['planets', 'timeline'] as const) saved = { ...saved, ...tabChange(tab, ready) }
+    expect(initialLens(saved, ready)).toBe('timeline')
   })
   it('initialGroup: the remembered grouping, else space when the saved tab was Spaces, else account', () => {
     expect(initialGroup({ planetsGroup: 'space', agentsTab: null, brainLens: 'accounts' })).toBe('space')

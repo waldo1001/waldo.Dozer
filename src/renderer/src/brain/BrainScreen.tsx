@@ -13,7 +13,7 @@ import { drawFrame, type FrameView, type ScreenPoint } from './frame'
 import { build, syncLayout, type LayoutModel } from './layout'
 import { LensBody } from './lenses/LensBody'
 import { LensTabs } from './lenses/LensTabs'
-import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, lensForKey, readyLenses, type LensProps } from './lenses/lens'
+import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, lensForKey, readyLenses, tabChange, type LensProps } from './lenses/lens'
 import { toSpacesModel } from './lenses/spaces'
 import { RUNTIME_COLOR, sparkKey, toBrainModel, type BrainModelInput, type BrainNeuron } from './model'
 import { brainUiReducer, cardPosition, initialBrainUi, type BrainUi } from './uiState'
@@ -424,13 +424,11 @@ export function BrainScreen(): React.JSX.Element {
     return () => st.removeEventListener('wheel', onWheel)
   }, [canvasLens])
 
-  // Slice 169b B3.2, slice 176 B5: choose a lens at once, remember it; a rejection is ignored (the tab stays). `agentsTab` holds the choice once
-  // Lines exists (and always for Lines and Planets, which `brainLens` never held); before that `brainLens` keeps working as it did.
+  // Slice 169b B3.2, slice 176 B5: choose a lens at once, remember it (`tabChange` says where); a rejection is ignored (the tab stays).
   const chooseLens = useCallback((next: BrainLens): void => {
     lensTouched.current = true
     setLens(next)
-    const change = readyLenses().includes('lines') || next === 'lines' || next === 'planets' ? { agentsTab: next } : { brainLens: next }
-    void api.settings.update(change).catch(() => undefined)
+    void api.settings.update(tabChange(next, readyLenses())).catch(() => undefined)
   }, [])
   // B3.3 (P10, P5): the digit keys switch to the n-th visible tab unless something handled the key or the focus is in a text field.
   useEffect(() => {
