@@ -9,7 +9,7 @@ type Rgb = [number, number, number]
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb
 
 /** color-mix(in srgb, a p%, b): a straight mix of the sRGB channels. */
-const mix = (a: string, p: number, b: string): string => {
+export const mix = (a: string, p: number, b: string): string => {
   const [x, y] = [rgb(a), rgb(b)]
   return '#' + x.map((c, i) => Math.round(c * p + (y[i] as number) * (1 - p)).toString(16).padStart(2, '0')).join('')
 }

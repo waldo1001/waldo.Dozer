@@ -7,6 +7,27 @@
   color: var(--text);
   font-size: 13px;
   line-height: 1.4;
+  /* Slice 176 B1: the tokens the Lines and Planets pictures share; the colours come from the theme (`--st-needs`, `--acct-1`.. `--rt-claude`..). */
+  --st-working: var(--ok);
+  --st-error: var(--failed);
+  --st-limit: var(--muted);
+  --st-idle: var(--muted);
+  --st-done: var(--muted);
+  --platform: color-mix(in srgb, var(--text) 7%, transparent);
+  --platform-line: color-mix(in srgb, var(--text) 14%, transparent);
+  --rail-sleeper: color-mix(in srgb, var(--muted) 80%, transparent);
+  --agent-r: 9px;
+}
+:root[data-fx-corners='sharp'] .brain {
+  --agent-r: 0px;
+}
+.brain-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brain-tools:empty {
+  display: none;
 }
 .brain-top {
   display: flex;
@@ -43,18 +64,18 @@
   cursor: pointer;
 }
 .brain-needs.on {
-  background: var(--warn);
-  color: var(--bg);
-  border-color: var(--warn);
+  background: var(--st-needs-fill);
+  color: var(--st-needs-ink);
+  border-color: var(--st-needs-fill);
 }
 .brain-needs-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--warn);
+  background: var(--st-needs-fill);
 }
 .brain-needs.on .brain-needs-dot {
-  background: var(--bg);
+  background: var(--st-needs-ink);
 }
 .brain-needs-count {
   font-weight: 600;

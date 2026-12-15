@@ -13,7 +13,7 @@ import { drawFrame, type FrameView, type ScreenPoint } from './frame'
 import { build, syncLayout, type LayoutModel } from './layout'
 import { LensBody } from './lenses/LensBody'
 import { LensTabs } from './lenses/LensTabs'
-import { CANVAS_LENSES, initialLens, isTypingTarget, lensForKey, readyLenses, type LensProps } from './lenses/lens'
+import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, lensForKey, readyLenses, type LensProps } from './lenses/lens'
 import { toSpacesModel } from './lenses/spaces'
 import { RUNTIME_COLOR, sparkKey, toBrainModel, type BrainModelInput, type BrainNeuron } from './model'
 import { brainUiReducer, cardPosition, initialBrainUi, type BrainUi } from './uiState'
@@ -61,7 +61,12 @@ export interface BrainScreenViewProps {
   lensProps?: LensProps
   /** The summary's account count when `model` is not the Accounts model. */
   accountCount?: number
+  /** Slice 176 B5: receives the header's slot for a tab's own controls (`LensProps.toolsEl`). */
+  toolsRef?: React.Ref<HTMLDivElement>
 }
+
+/** Slice 176 B5: the tabs that show the "Needs me only" button; the others have a list of their own. */
+const NEEDS_ONLY_LENSES: readonly BrainLens[] = ['lines', 'planets', 'accounts', 'spaces']
 
 const MIN_HIT = 36
 
@@ -134,7 +139,7 @@ export function escapeCloses(event: { defaultPrevented: boolean }, active: Eleme
 }
 
 /** B5, B7: the screen without state or effects; `BrainScreen` feeds it. */
-export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef, zoomPercent, level, renderChat, lens = 'accounts', onChooseLens, ready, lensProps, accountCount }: BrainScreenViewProps): React.JSX.Element {
+export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = false, stageRef, canvasRef, zoomPercent, level, renderChat, lens = 'accounts', onChooseLens, ready, lensProps, accountCount, toolsRef }: BrainScreenViewProps): React.JSX.Element {
   const canvasLens = CANVAS_LENSES.includes(lens)
   const hover = ui.openId === null && ui.hoverId !== null ? model.neurons.find((n) => n.id === ui.hoverId) : undefined
   const open = ui.openId !== null ? model.neurons.find((n) => n.id === ui.openId) : undefined
@@ -147,13 +152,16 @@ export function BrainScreenView({ model, ui, handlers, sizes, waiting, light = f
         <span className="brain-muted">{`${model.neurons.length} agents · ${accountCount ?? model.accounts.length} accounts`}</span>
         <LensTabs lenses={ready ?? readyLenses()} lens={lens} onChoose={onChooseLens ?? (() => undefined)} />
         <div className="brain-grow" />
+        <div className="brain-tools" ref={toolsRef} />
+        {NEEDS_ONLY_LENSES.includes(lens) ? (
+          <button type="button" className={`brain-needs${ui.needsOnly ? ' on' : ''}`} aria-pressed={ui.needsOnly} onClick={handlers.onToggleNeeds}>
+            <span className="brain-needs-dot" />
+            <span>Needs me only</span>
+            <span className="brain-needs-count">{model.needsCount}</span>
+          </button>
+        ) : null}
         {canvasLens ? (
           <>
-            <button type="button" className={`brain-needs${ui.needsOnly ? ' on' : ''}`} aria-pressed={ui.needsOnly} onClick={handlers.onToggleNeeds}>
-              <span className="brain-needs-dot" />
-              <span>Needs me only</span>
-              <span className="brain-needs-count">{model.needsCount}</span>
-            </button>
             <div className="brain-zoom" role="group" aria-label="Zoom">
               <button type="button" aria-label="Zoom out" disabled={percent <= 100} onClick={handlers.onZoomOut}>
                 −
@@ -234,6 +242,10 @@ export function BrainScreen(): React.JSX.Element {
   // Slice 169b B3: the chosen lens; the remembered one arrives once, a click or key before that wins.
   const [lens, setLens] = useState<BrainLens>('accounts')
   const lensTouched = useRef(false)
+  // Slice 176 B5: the header's slot for a tab's own controls, and how the Planets group (remembered, once).
+  const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null)
+  const [planetsGroup, setPlanetsGroup] = useState<'account' | 'space'>('account')
+  const groupSet = useRef(false)
   // Slice 105a B2.1: the zoom lives in a ref for the frame loop; the label and the detail level in state, set only when they change.
   const zoom = useRef<BrainZoom>(initialZoom)
   const [zoomPercent, setZoomPercent] = useState(zoomLabel(1))
@@ -252,8 +264,13 @@ export function BrainScreen(): React.JSX.Element {
   }, [data.brain3d])
 
   useEffect(() => {
-    if (data.brainLens !== null && !lensTouched.current) setLens(initialLens(data.brainLens, readyLenses()))
-  }, [data.brainLens])
+    if (data.brainLens !== null && !lensTouched.current) setLens(initialLens({ agentsTab: data.agentsTab, brainLens: data.brainLens }, readyLenses()))
+  }, [data.brainLens, data.agentsTab])
+  useEffect(() => {
+    if (data.brainLens === null || groupSet.current) return
+    groupSet.current = true
+    setPlanetsGroup(initialGroup({ planetsGroup: data.planetsGroup, agentsTab: data.agentsTab, brainLens: data.brainLens }))
+  }, [data.brainLens, data.agentsTab, data.planetsGroup])
 
   const model = useMemo(
     () => toBrainModel({ summaries, accounts, profiles, authByAccount, usage: data.usage, snapshot: data.snapshot, doneSeenAt: doneTracker.seen(), now }),
@@ -407,13 +424,15 @@ export function BrainScreen(): React.JSX.Element {
     return () => st.removeEventListener('wheel', onWheel)
   }, [canvasLens])
 
-  // Slice 169b B3.2: choose a lens at once, remember it; a rejection is ignored (the tab stays).
+  // Slice 169b B3.2, slice 176 B5: choose a lens at once, remember it; a rejection is ignored (the tab stays). `agentsTab` holds the choice once
+  // Lines exists (and always for Lines and Planets, which `brainLens` never held); before that `brainLens` keeps working as it did.
   const chooseLens = useCallback((next: BrainLens): void => {
     lensTouched.current = true
     setLens(next)
-    void api.settings.update({ brainLens: next }).catch(() => undefined)
+    const change = readyLenses().includes('lines') || next === 'lines' || next === 'planets' ? { agentsTab: next } : { brainLens: next }
+    void api.settings.update(change).catch(() => undefined)
   }, [])
-  // B3.3 (P10): keys 1-6 switch tabs unless something handled the key or the focus is in a text field.
+  // B3.3 (P10, P5): the digit keys switch to the n-th visible tab unless something handled the key or the focus is in a text field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || isTypingTarget(document.activeElement)) return
@@ -505,8 +524,12 @@ export function BrainScreen(): React.JSX.Element {
   )
 
   const lensProps = useMemo<LensProps>(
-    () => ({ model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, light, now, onOpen: (id) => dispatch({ type: 'open', id }), onOpenSession: (id) => selectSession(id) }),
-    [model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, light, now, selectSession]
+    () => ({
+      model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, light, palette, needsOnly: ui.needsOnly, toolsEl, planetsGroup, is3d, onChooseView: handlers.onChooseView, waiting, now,
+      onOpen: (id) => dispatch({ type: 'open', id }),
+      onOpenSession: (id) => selectSession(id)
+    }),
+    [model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, light, palette, ui.needsOnly, toolsEl, planetsGroup, is3d, handlers.onChooseView, waiting, now, selectSession]
   )
 
   return (
@@ -526,6 +549,7 @@ export function BrainScreen(): React.JSX.Element {
       onChooseLens={chooseLens}
       lensProps={lensProps}
       accountCount={model.accounts.length}
+      toolsRef={setToolsEl}
     />
   )
 }

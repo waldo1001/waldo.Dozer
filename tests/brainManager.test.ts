@@ -7,7 +7,7 @@ import { parseSettingsChanges } from '../src/main/appSettings/validate'
 import { createFakeCodex } from './fakes/fakeCodex'
 import { scriptThreads, type ThreadsHandle } from './fakes/fakeCodexThreads'
 import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
-import { assistantText, resultSuccess } from './fakes/fakeSdk'
+import { assistantText, resultSuccess, toolResult } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 import type { SessionSummary } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
@@ -99,6 +99,40 @@ describe('Claude tokens', () => {
     expect(h.manager.brainPending(s.id)).toEqual([])
     expect(h.manager.brainEvents(s.id)?.some((e) => e.type === 'assistant_message')).toBe(true)
     expect(h.manager.brainEvents('unknown')).toBeUndefined()
+  })
+})
+
+describe('brainLastActivity (slice 176 B3)', () => {
+  type Live = { summary: SessionSummary }
+  const appendOf = (h: ReturnType<typeof setup>, id: string, event: Record<string, unknown>): void => {
+    const m = h.manager as unknown as { sessions: Map<string, Live>; append(live: Live, event: unknown): void }
+    m.append(m.sessions.get(id)!, event)
+  }
+  it('is unknown for a session that is not open', () => {
+    const h = setup()
+    expect(h.manager.brainLastActivity('unknown')).toBeUndefined()
+  })
+  it('a tool result moves it', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
+    const before = h.manager.brainLastActivity(s.id)
+    expect(typeof before).toBe('number')
+    h.runs[h.runs.length - 1]!.emit(toolResult(s.id, 'toolu_1', 'ok'))
+    await flush()
+    expect(h.manager.brainEvents(s.id)?.some((e) => e.type === 'tool_result')).toBe(true)
+    expect(h.manager.brainLastActivity(s.id)!).toBeGreaterThan(before!)
+  })
+  it('a notice, a status and a prompt suggestion do not move it', async () => {
+    const h = setup()
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'hi' })
+    await flush()
+    const before = h.manager.brainLastActivity(s.id)
+    appendOf(h, s.id, { type: 'notice', level: 'info', text: 'hello', at: '2026-12-15T10:00:00.000Z' })
+    appendOf(h, s.id, { type: 'status', status: 'working', waitingKind: null, at: '2026-12-15T10:00:01.000Z' })
+    appendOf(h, s.id, { type: 'prompt_suggestion', id: 'p1', text: 'next', at: '2026-12-15T10:00:02.000Z' })
+    expect(h.manager.brainLastActivity(s.id)).toBe(before)
+    appendOf(h, s.id, { type: 'tool_output_delta', toolUseId: 'x', text: 'out', at: '2026-12-15T10:00:03.000Z' })
+    expect(h.manager.brainLastActivity(s.id)!).toBeGreaterThan(before!)
   })
 })
 

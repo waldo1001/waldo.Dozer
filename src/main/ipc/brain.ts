@@ -14,7 +14,9 @@ export function registerBrain(): void {
         grants: makeLinkGrants(getDb()),
         summaries: () => manager.list(),
         pending: (id) => manager.brainPending(id),
-        events: (id) => manager.brainEvents(id)
+        events: (id) => manager.brainEvents(id),
+        lastActivity: (id) => manager.brainLastActivity(id),
+        now: () => Date.now()
       })
     },
     // Slice 169a: state changes since `since` plus the state each session had then (24 h kept).

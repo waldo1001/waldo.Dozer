@@ -47,6 +47,10 @@ export interface BrainNeuron {
   text: string
   /** Set while the session waits on a permission main still holds (Allow and Deny). */
   requestId: string | null
+  /** Slice 176 (B4): the whole command of a plain shell request, when main says it is safe to show whole. */
+  whole: string | null
+  /** Slice 176 (B3): when a working session did its last thing, once it has been quiet for 10 minutes (from the snapshot); else null. */
+  quietSince: number | null
   stateWords: string
   aria: string
   /** Slice 169b (Spaces lens): the account's colour as a ring round the neuron; `accountId` is then the group id and `ringAccountId` the account. */
@@ -220,6 +224,7 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
     let kind: CardKind = 'Last output'
     let text = last ?? 'No output yet'
     let requestId: string | null = null
+    let whole: string | null = null
     if (limit) {
       kind = 'Out of usage'
       text = limitLabel(limit)
@@ -227,10 +232,12 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
       kind = pending.kind === 'question' ? 'Question' : 'Pending permission'
       text = pending.text
       requestId = pending.kind === 'permission' ? pending.requestId : null
+      whole = pending.kind === 'permission' && typeof pending.whole === 'string' ? pending.whole : null
     } else if (s.status === 'waiting') {
       kind = s.waitingKind === 'question' ? 'Question' : 'Pending permission'
     }
     const words = stateWordsOf(s)
+    const quietAt = snapshot.quiet?.[s.id] === undefined ? NaN : Date.parse(snapshot.quiet[s.id]!)
     return {
       id: s.id,
       title: s.title,
@@ -248,6 +255,8 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
       kind,
       text,
       requestId,
+      whole,
+      quietSince: Number.isFinite(quietAt) ? quietAt : null,
       stateWords: words,
       aria: `${s.title}, ${RUNTIME_NAME[runtime]}, ${words}, ${accountLabel}`
     }

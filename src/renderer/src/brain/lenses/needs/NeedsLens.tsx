@@ -5,7 +5,7 @@ import { isCopilotAccount } from '../../../../../shared/provider'
 import { accountOfSummary } from '../../../accounts/labels'
 import { HandoverDialog } from '../../../handover/HandoverDialog'
 import { api } from '../../../lib/api'
-import { accountColor, accountIndex, STATE_COLOR } from '../colors'
+import { accountColor, accountIndex, stateColors } from '../colors'
 import { duration } from '../format'
 import { groupOf, orderGroups } from '../groups'
 import type { LensProps } from '../lens'
@@ -34,7 +34,7 @@ export function headline(items: readonly NeedsItem[]): string {
 
 /** Slice 171: the Needs me lens, a radar of the waits (distance = how long, sector = account) beside a queue with the action of each kind. */
 export function NeedsLens(props: LensProps): React.JSX.Element {
-  const { model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, light, now, onOpen, onOpenSession } = props
+  const { model, summaries, accounts, profiles, authByAccount, spaces, chatFolder, palette, now, onOpen, onOpenSession } = props
   const changes = useNeedsHistory(now)
   const items = useMemo(() => toNeeds({ model, summaries, changes, now }), [model, summaries, changes, now])
   const [handover, setHandover] = useState<SessionSummary | null>(null)
@@ -51,8 +51,8 @@ export function NeedsLens(props: LensProps): React.JSX.Element {
   }
 
   const colors = accountIndex(accounts)
-  const mode = light ? 'light' : 'dark'
-  const dotColor = (item: NeedsItem): string => STATE_COLOR[item.kind === 'Error' ? 'error' : 'waiting'][mode]
+  const states = stateColors(palette)
+  const dotColor = (item: NeedsItem): string => states[item.kind === 'Error' ? 'error' : 'waiting']
   const accountLabel = (item: NeedsItem): string => model.accounts.find((a) => a.id === item.accountId)?.label ?? 'Unknown account'
   const summaryOf = (id: SessionId): SessionSummary | undefined => summaries.find((s) => s.id === id)
   const groupLabel = (id: SessionId): string => {
@@ -93,7 +93,7 @@ export function NeedsLens(props: LensProps): React.JSX.Element {
         <div className="brain-needs-radar">
           <svg viewBox="0 0 620 560" role="img" aria-label="Radar of the sessions that need you" onMouseLeave={() => setTip(null)}>
             {sectorAccounts.map((a, ai) => {
-              const color = accountColor(a.id, colors, light)
+              const color = accountColor(a.id, colors, palette)
               const start = -90 + ai * width
               const from = polar(start, OUTER)
               const to = polar(start + width, OUTER)
@@ -106,7 +106,7 @@ export function NeedsLens(props: LensProps): React.JSX.Element {
                     <path d={`M ${CX} ${CY} L ${from.x} ${from.y} A ${OUTER} ${OUTER} 0 ${width > 180 ? 1 : 0} 1 ${to.x} ${to.y} Z`} fill={color} fillOpacity={0.06} />
                   )}
                   <line x1={CX} y1={CY} x2={from.x} y2={from.y} stroke={color} strokeOpacity={0.25} />
-                  <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle" className="brain-needs-account" fill={color}>
+                  <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="middle" className="brain-needs-account" fill="var(--text)">
                     {a.label}
                   </text>
                 </g>
@@ -147,10 +147,10 @@ export function NeedsLens(props: LensProps): React.JSX.Element {
           </svg>
           <div className="brain-needs-legend">
             <span>
-              <i className="brain-needs-swatch" style={{ background: STATE_COLOR.waiting[mode] }} /> waiting / out of usage
+              <i className="brain-needs-swatch" style={{ background: states.waiting }} /> waiting / out of usage
             </span>
             <span>
-              <i className="brain-needs-swatch" style={{ background: STATE_COLOR.error[mode] }} /> error
+              <i className="brain-needs-swatch" style={{ background: states.error }} /> error
             </span>
             <span>
               <i className="brain-needs-swatch dashed" /> rings: minutes waiting (√ scale)
@@ -173,7 +173,7 @@ export function NeedsLens(props: LensProps): React.JSX.Element {
                   <span className="brain-needs-age">{duration(item.ageMs)}</span>
                 </div>
                 <div className="brain-needs-meta">
-                  <span className="brain-needs-adot" style={{ background: accountColor(item.accountId, colors, light) }} />
+                  <span className="brain-needs-adot" style={{ background: accountColor(item.accountId, colors, palette) }} />
                   {`${accountLabel(item)} · ${groupLabel(item.id)}`}
                 </div>
                 <div className="brain-needs-text">{item.text}</div>

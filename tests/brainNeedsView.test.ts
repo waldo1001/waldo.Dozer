@@ -11,6 +11,7 @@ import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
 import { NeedsLens } from '../src/renderer/src/brain/lenses/needs/NeedsLens'
 import { toBrainModel } from '../src/renderer/src/brain/model'
 import { summary } from './overviewHelpers'
+import { PALETTES } from '../src/shared/themes'
 
 const NOW = Date.now()
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
@@ -23,7 +24,7 @@ const usageLimit = { at: ago(20), resetsAt: null, rateLimitType: null, overageDi
 type Pending = Record<string, { requestId: string; kind: 'permission' | 'question'; text: string }>
 const render = (summaries: SessionSummary[], pending: Pending = {}): string => {
   const model = toBrainModel({ summaries, accounts: ACCOUNTS, authByAccount: {}, usage: {}, snapshot: { links: [], pending, lastOutput: {} }, doneSeenAt: {}, now: NOW })
-  const props: LensProps = { model, summaries, accounts: ACCOUNTS, profiles: [], authByAccount: {}, spaces: [], chatFolder: '/scratch/chat', light: false, now: NOW, onOpen: () => undefined, onOpenSession: () => undefined }
+  const props: LensProps = { model, summaries, accounts: ACCOUNTS, profiles: [], authByAccount: {}, spaces: [], chatFolder: '/scratch/chat', light: false, palette: PALETTES.dark, needsOnly: false, toolsEl: null, planetsGroup: 'account', is3d: false, onChooseView: () => undefined, waiting: new Set(), now: NOW, onOpen: () => undefined, onOpenSession: () => undefined }
   return renderToStaticMarkup(createElement(NeedsLens, props))
 }
 const card = (html: string, title: string): string => {
@@ -54,6 +55,15 @@ describe('NeedsLens (slice 171)', () => {
     expect(buttonsOf(card(html, 'Test-e'))).toEqual(['Open chat', 'Open session'])
     expect(html).toContain('role="img"')
     expect(html).toContain('aria-label="Radar of the sessions that need you"')
+  })
+  it('colours follow the theme (slice 176 B2): account labels are text colour, the waiting dot the needs fill, the error dot the failed colour', () => {
+    const { summaries, pending } = four()
+    const html = render(summaries, pending)
+    expect(html).toMatch(/class="brain-needs-account"[^>]*fill="var\(--text\)"|fill="var\(--text\)"[^>]*class="brain-needs-account"/)
+    expect(html).not.toMatch(/class="brain-needs-account"[^>]*fill="#/)
+    expect(html).toContain(`fill="${PALETTES.dark.agents.needsFill}"`)
+    expect(html).toContain(`fill="${PALETTES.dark.failed}"`)
+    expect(html).toContain(`background:${PALETTES.dark.agents.accounts[0]}`)
   })
   it('one item: the singular headline', () => {
     const html = render([sess('q', 'Test-q', { status: 'waiting', waitingKind: 'question', needsMeSince: ago(30) })])

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { RUNTIME_NAME, type BrainNeuron } from '../../model'
-import { accountColor, accountIndex, STATE_COLOR } from '../colors'
+import { accountColor, accountIndex, stateColors } from '../colors'
 import { shortTokens } from '../format'
 import type { LensProps } from '../lens'
 import { LensTooltip } from '../Tooltip'
@@ -64,7 +64,7 @@ const safeId = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, '_')
  * `width` and `height` override the ResizeObserver (tests only).
  */
 export function MapLens(props: LensProps & { width?: number; height?: number }): React.JSX.Element {
-  const { model, summaries, accounts, spaces, chatFolder, light, onOpen } = props
+  const { model, summaries, accounts, spaces, chatFolder, palette, onOpen } = props
   const stage = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null)
   const [tip, setTip] = useState<{ tile: Tile; x: number; y: number } | null>(null)
@@ -89,7 +89,8 @@ export function MapLens(props: LensProps & { width?: number; height?: number }):
   if (tree.length === 0) return <div className="brain-map brain-map-empty">No open sessions. Start one with Cmd+N.</div>
 
   const size = fixed ? { width: props.width!, height: Math.max(MIN_HEIGHT, props.height!) } : measured
-  const shade = (look: keyof typeof STATE_COLOR): string => STATE_COLOR[look][light ? 'light' : 'dark']
+  const states = stateColors(palette)
+  const shade = (look: keyof typeof states): string => states[look]
   const index = accountIndex(accounts)
   const blocks = size ? layout(tree, size.width, size.height) : []
 
@@ -99,7 +100,7 @@ export function MapLens(props: LensProps & { width?: number; height?: number }):
         {size ? (
           <svg width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`} role="group" aria-label="Map of the open sessions: area is tokens, colour is state">
             {blocks.map(({ rect, account, groups, tiles }) => {
-              const colour = accountColor(account.id, index, light)
+              const colour = accountColor(account.id, index, palette)
               return (
                 <g key={account.id}>
                   <rect className="map-frame" x={rect.x + 2} y={rect.y + 2} width={Math.max(0, rect.w - 4)} height={Math.max(0, rect.h - 4)} rx={6} fill="none" stroke={colour} strokeWidth={1.5} />
@@ -188,7 +189,7 @@ export function MapLens(props: LensProps & { width?: number; height?: number }):
         ))}
         {tree.map((a) => (
           <span key={a.id} className="brain-key">
-            <span className="map-swatch map-swatch-frame" style={{ borderColor: accountColor(a.id, index, light) }} />
+            <span className="map-swatch map-swatch-frame" style={{ borderColor: accountColor(a.id, index, palette) }} />
             {model.accounts.find((m) => m.id === a.id)?.label ?? a.title}
           </span>
         ))}
