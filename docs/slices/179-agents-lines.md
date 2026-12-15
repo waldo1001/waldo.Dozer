@@ -8,7 +8,7 @@ owns.179: src/renderer/src/brain/lenses/lines/**, tests/agentLines.test.ts, test
 
 # Slice 179: Agents redesign: the Lines tab
 
-`queued`. Depends on: 176. Decisions: 1129, 1131, 1135, 1137, 1138, 1141, 1937, 1938, 1942-1944, 1957 and P1-P13 (1986-1998) of `176-agents-redesign-base.md`. May run in
+`queued`. Depends on: 176. Decisions: 1129, 1131, 1135, 1137, 1138, 1141, 1937, 1938, 1942-1944, 1957 and P1-P14 (1986-1999) of `176-agents-redesign-base.md`. May run in
 parallel with 178.
 
 ## Goal
@@ -112,7 +112,7 @@ Minutes in `UsageAhead` count from now. `width` and `height` are for tests, as `
 
 ## Decisions
 
-As 176: P1-P13. No new ones.
+As 176: P1-P14. No new ones.
 
 ## Tests (Red first)
 
@@ -142,7 +142,19 @@ on **Lines**. Check: names of spaces on top and accounts left; the waiting train
 the gaps run only beside working trains and stop when the window loses focus. Repeat in Light, Dark, Claude, The Matrix and High contrast, at 1440 and 1000 px wide.
 Restart with `SMOKE_RESTART=<pid>`: still Lines. Stop only its own pid.
 
-Manual step for waldo: with 10 or more real sessions, the app stays under 5% of one core on this tab (decision 534).
+Steps that need waldo's real sessions: see "Before release: waldo's check".
+
+## Before release: waldo's check
+
+Decision 1999 (P14 of 176). Landing on main does not wait for this; a version with the Lines tab does. The coder lists these steps in its report under "Manual steps for
+waldo" and never ticks them. waldo does them in a copy built with `scripts/build-app-copy.sh`, on his own sessions, after quitting the running app and opening the copy.
+
+1. Lines next to `176-agents-redesign/mockup.dc.html`, in waldo's own theme. The look is approved or the differences are listed.
+2. A permission with a short command: the whole command shows, `Allow` lets the session go on. A long command: `Review`, and it opens the chat.
+3. A session that works but did nothing for 10 minutes shows as quiet. If none occurs during the check, this step is skipped: the tests of 176 cover the rule.
+4. With 10 or more real sessions the app stays under 5% of one core on this tab (decision 534).
+
+Approved: the `STATUS.md` note `Waits for waldo's check before a release` becomes `Checked by waldo <YYYY-MM-DD>`. Not approved: no release with this tab; each point becomes a fix first.
 
 ## User guide and changelog
 
@@ -158,7 +170,7 @@ Owned: the frontmatter. Shared, own lines only: `docs/user/agents.md`, `docs/use
 
 ## Done when
 
-README rules, the `STATUS.md` row, the review by `claunes-reviewer`, then land.
+README rules, the `STATUS.md` row (its note keeps `Waits for waldo's check before a release`), the review by `claunes-reviewer`, then land.
 
 ## Sonnet-codeable checklist
 

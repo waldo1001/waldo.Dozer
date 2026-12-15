@@ -2555,7 +2555,7 @@ Spec `docs/slices/175-linked-sessions.md`. P1-P18 are decisions 1968-1985. P4 re
 
 ## Agents screen: Lines and Planets (slices 176, 178, 179; waldo, 2026-12-15)
 
-Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-agents-lines.md`. P1-P13 of 176 are decisions 1986-1998. 1990 (P5) extends
+Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-agents-lines.md`. P1-P14 of 176 are decisions 1986-1999. 1990 (P5) extends
 1958; 1992 (P7) replaces the colour values of 1950; 1998 (P13) replaces the tab list of 1930 and 1945.
 
 | # | Topic | Decision | Why | Who, when |
@@ -2573,3 +2573,4 @@ Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-a
 | 1996 | Three slices (slice 176, P11) | Three slices: this one, then Lines and Planets in parallel; a tab shows when it is finished. |  | waldo, 2026-12-15 |
 | 1997 | Changelog (slice 176, P12) | One changelog line per slice. |  | waldo, 2026-12-15 |
 | 1998 | Tabs and looks (slice 176, P13) | The design round: Lines, with Planets reworked beside it, six tabs `Lines, Planets, Timeline, Needs me, Quota, Map` (replaces 1930 and 1945), as on the two design files. |  | waldo, 2026-12-15 |
+| 1999 | Check before a release (slice 176, P14) | No version is released with the Lines or the Planets tab before waldo approved it in a built copy; the steps are in specs 178 and 179. Landing on main does not wait. |  | waldo, 2026-12-15 |

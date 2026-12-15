@@ -9,7 +9,7 @@ edits.178: src/renderer/src/brain/BrainScreen.tsx, src/renderer/src/brain/BrainP
 
 # Slice 178: Agents redesign: the Planets tab
 
-`queued`. Depends on: 176. Decisions: 1128, 1129, 1131-1133, 1135, 1137, 1138, 1141, 1146, 1147, 1150, 1938, 1942-1944 and P1-P13 (1986-1998) of `176-agents-redesign-base.md`. May run
+`queued`. Depends on: 176. Decisions: 1128, 1129, 1131-1133, 1135, 1137, 1138, 1141, 1146, 1147, 1150, 1938, 1942-1944 and P1-P14 (1986-1999) of `176-agents-redesign-base.md`. May run
 in parallel with 179.
 
 ## Goal
@@ -101,7 +101,7 @@ export function PlanetsLens(props: LensProps & { width?: number; height?: number
 
 ## Decisions
 
-As 176: P1-P13. No new ones. Decision 1129 (sparks) and the zoom details of slice 105a stay.
+As 176: P1-P14. No new ones. Decision 1129 (sparks) and the zoom details of slice 105a stay.
 
 ## Tests (Red first)
 
@@ -132,7 +132,19 @@ In the test copy (yellow banner), two `Test-*` profiles, two scratch spaces, a p
 and its button works. Switch to Spaces, 3D, zoom to 400%, drag, then restart with `SMOKE_RESTART=<pid>`: still Planets, Spaces and 3D. Blur the window: all movement stops. Click a planet after a drag: no chat opens by the drag
 itself. Check Light, Dark, Claude, The Matrix and High contrast. Stop only its own pid.
 
-Manual step for waldo: with 10 or more real sessions, the app stays under 5% of one core on this tab in 2D and in 3D (decision 534).
+Steps that need waldo's real sessions: see "Before release: waldo's check".
+
+## Before release: waldo's check
+
+Decision 1999 (P14 of 176). Landing on main does not wait for this; a version with the Planets tab does. The coder lists these steps in its report under "Manual steps for
+waldo" and never ticks them. waldo does them in a copy built with `scripts/build-app-copy.sh`, on his own sessions, after quitting the running app and opening the copy.
+
+1. Planets next to `176-agents-redesign/mockup.dc.html`, in waldo's own theme: grouped by Accounts and by Spaces, in 2D and 3D. The look is approved or the differences are listed.
+2. A permission with a short command: the whole command shows, `Allow` lets the session go on. A long command: `Review`, and it opens the chat.
+3. A session that works but did nothing for 10 minutes shows as quiet. If none occurs during the check, this step is skipped: the tests of 176 cover the rule.
+4. With 10 or more real sessions the app stays under 5% of one core on this tab, in 2D and in 3D (decision 534).
+
+Approved: the `STATUS.md` note `Waits for waldo's check before a release` becomes `Checked by waldo <YYYY-MM-DD>`. Not approved: no release with this tab; each point becomes a fix first.
 
 ## User guide and changelog
 
@@ -148,7 +160,7 @@ Owned and edited: the frontmatter. Shared, own lines only: `docs/user/agents.md`
 
 ## Done when
 
-README rules, the `STATUS.md` row, the review by `claunes-reviewer`, then land.
+README rules, the `STATUS.md` row (its note keeps `Waits for waldo's check before a release`), the review by `claunes-reviewer`, then land.
 
 ## Sonnet-codeable checklist
 

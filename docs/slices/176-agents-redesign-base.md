@@ -9,7 +9,7 @@ edits.176: src/shared/themes.ts, src/shared/themeContrast.ts, src/shared/contrac
 
 # Slice 176: Agents redesign: theme colours, Quiet and the tab frame
 
-`queued`. Depends on: 169-173 (done). Decisions: 534, 1129, 1132, 1138, 1141, 1931, 1936, 1939, 1941, 1950, 1958, and P1-P13 below (1986-1998). First of three:
+`queued`. Depends on: 169-173 (done). Decisions: 534, 1129, 1132, 1138, 1141, 1931, 1936, 1939, 1941, 1950, 1958, and P1-P14 below (1986-1999). First of three:
 179 (Lines) and 178 (Planets) depend on this one and may then run in parallel.
 
 ## Goal
@@ -160,6 +160,7 @@ Answers of waldo, 2026-12-15, for 176, 178 and 179.
 - P12 (1997): One changelog line per slice.
 - P13 (1998): The design round: Lines, with Planets reworked beside it, six tabs `Lines, Planets, Timeline, Needs me, Quota, Map` (replaces 1930
   and 1945), as on the two design files.
+- P14 (1999): No version is released with the Lines or the Planets tab before waldo approved it in a built copy; the steps are in 178 and 179. Landing does not wait.
 
 ## Tests (Red first)
 
