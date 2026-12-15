@@ -253,6 +253,10 @@ describe('the cap (B4, T4, T5)', () => {
     const linked = linkedOf(h, run.id)
     expect(linked).toHaveLength(5)
     for (const l of linked) expect(l.status).toBe('working')
+    // P14 (decision 1981): a run's linked sessions are not capped at all, a sixth still starts
+    expect((await handlersOf(h, run.id).start!({ title: 'Linked 6', prompt: 'p', space: spaceB })).isError).toBe(false)
+    await settle()
+    expect(linkedOf(h, run.id)).toHaveLength(6)
     const nested = await handlersOf(h, run.id).start!({ title: 'Nested one', prompt: 'p' })
     expect(nested.isError, nested.text).toBe(false)
     await settle()

@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type ClaunesDb } from '../src/main/db/database'
 import type { ScheduleRecord } from '../src/main/schedules/store'
+import { createDevFakeSdk } from '../src/main/sessions/devFakeSdk'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
@@ -45,14 +46,14 @@ const schedule = (): ScheduleRecord => ({
   updatedAt: '2026-12-15T00:00:00.000Z'
 })
 
-function setup(account: Partial<Account> = { nestWithoutAsking: true }) {
+function setup(account: Partial<Account> = { nestWithoutAsking: true }, devFake = false) {
   const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha', ...account })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' })]
   const holder: { manager?: SessionManager } = {}
   const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
   const chat = join(dir, 'chat-cwd')
   mkdirSync(chat, { recursive: true })
-  const h = createHarness(profiles, accounts, { sessionLinks: links, chatFolder: () => chat })
+  const h = createHarness(profiles, accounts, { sessionLinks: links, chatFolder: () => chat, ...(devFake ? { sdk: createDevFakeSdk({ stepMs: 1 }) } : {}) })
   holder.manager = h.manager
   return h
 }
@@ -142,5 +143,19 @@ describe('a run sends to a session that has not started (T9)', () => {
     expect(userMessages(h, empty.id).at(-1)!.text).toContain('first words')
     expect(get(h, empty.id).status).toBe('working')
     expect(runOf(h, empty.id)).toBeDefined()
+  })
+})
+
+describe('a run that tells another session, end to end through the dev fake SDK (the smoke of slice 175a)', () => {
+  it('a run whose prompt holds `tell claunes://session/<id>|ping` delivers the message and the receiver starts a turn', async () => {
+    const h = setup({ nestWithoutAsking: true }, true)
+    const target = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/other', firstMessage: 'Existing session' })
+    await vi.waitFor(() => expect(get(h, target.id).status).toBe('idle'), { timeout: 20_000 })
+    const run = await h.manager.startScheduledRun({ ...schedule(), prompt: `tell ${sessionLinkOf(target.id)}|ping from the run` }, null, SLOT)
+    await vi.waitFor(() => expect(userMessages(h, target.id).some((m) => m.text.includes('ping from the run'))).toBe(true), { timeout: 20_000 })
+    const received = userMessages(h, target.id).at(-1)!
+    expect(received.from).toMatchObject({ direction: 'peer', sessionId: run.id })
+    expect(h.requests(run.id).at(-1)).toMatchObject({ toolName: 'mcp__claunes-links__send_to_session', autoAllowed: 'account' })
+    await vi.waitFor(() => expect(get(h, run.id).status).not.toBe('working'), { timeout: 20_000 })
   })
 })
