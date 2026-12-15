@@ -167,7 +167,7 @@ export interface SessionLinksPort {
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -3360,8 +3360,8 @@ export class SessionManager {
     const service = this.deps.sessionLinks?.service
     if (!service) return undefined
     const readerId = live.summary.id
-    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId && !live.summary.scheduleId // slice 88b P22: a run starts no sessions (121b review: the Codex and Copilot route followed Claude's rule only for messages)
-    const message = !this.isChat(live.summary) && !live.summary.scheduleId // slice 121b (B2): as the Claude launch decides it
+    const nest = !this.isChat(live.summary) // slice 175b (B8, P1): every session in a folder, a nested one and a run included, as the Claude launch decides it
+    const message = !this.isChat(live.summary) // slice 175b (B8, P4): a run too (slice 121b B2 had excluded it)
     return {
       nest,
       message,
@@ -3373,7 +3373,12 @@ export class SessionManager {
           case 'wait_for_session':
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':
-            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']) }, signal)
+            // Slice 175b (B8): a `space` (and `profile`) makes it a linked session; the service routes it (slice 175a).
+            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']), ...(typeof a['space'] === 'string' ? { space: a['space'] } : {}), ...(typeof a['profile'] === 'string' ? { profile: a['profile'] } : {}) }, signal)
+          case 'list_spaces':
+            return service.listSpaces(readerId)
+          case 'list_profiles':
+            return service.listProfiles(readerId)
           case 'send_to_session':
             return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
           case 'list_sessions':

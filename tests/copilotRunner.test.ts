@@ -473,7 +473,7 @@ describe('slice 83a, B2: the link tools of the session', () => {
     await r.runner.send('hi', [])
     await until(() => r.results.length === 1, 'the turn')
     const config = r.fake.sessions[0]!.config
-    expect(toolNames(config)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(toolNames(config)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles'])
     expect(config['systemMessage']).toEqual({ mode: 'append', content: linkInstruction({ nest: true }) })
     expect(config['enableConfigDiscovery']).toBe(false)
     expect(config).not.toHaveProperty('trustWorkingDirectory')
@@ -489,7 +489,7 @@ describe('slice 83a, B2: the link tools of the session', () => {
     await until(() => r.results.length === 2, 'the resumed turn')
     expect(r.fake.clientCalls).toContain('resumeSession')
     const resumed = r.fake.sessions[1]!.config
-    expect(toolNames(resumed)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(toolNames(resumed)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles'])
     expect(resumed['enableConfigDiscovery']).toBe(false)
   })
 

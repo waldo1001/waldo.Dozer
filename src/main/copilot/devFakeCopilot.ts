@@ -120,7 +120,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(claunesHome(env), 'fake-copilot', `${account.id}.json`)
@@ -242,11 +242,15 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     if (prompt.includes('list-tools') && !aborted) tool = toolNames(config).join(', ') || 'none'
     const readAt = prompt.indexOf('call-read ')
     if (readAt >= 0 && !aborted) tool = await callLinkTool('read_session', { link: prompt.slice(readAt + 'call-read '.length).trim().split(/\s+/)[0] ?? '' }, id)
-    if (prompt.includes('call-start') && !aborted) tool = await callLinkTool('start_session', { title: 'Fake nested', prompt: 'Say hello' }, id)
+    // Slice 175b (B8): `call-start-linked <space>` calls `start_session` with that space (a linked session), `call-list-spaces` calls `list_spaces`.
+    const linkedAt = /call-start-linked (\S+)/.exec(prompt)
+    if (linkedAt && !aborted) tool = await callLinkTool('start_session', { title: 'Fake linked', prompt: 'Fake linked task', space: linkedAt[1] ?? '' }, id)
+    else if (prompt.includes('call-start') && !aborted) tool = await callLinkTool('start_session', { title: 'Fake nested', prompt: 'Say hello' }, id)
+    if (prompt.includes('call-list-spaces') && !aborted) tool = await callLinkTool('list_spaces', {}, id)
     // Slice 121b (B11.5): `call-send <link> <text to the end of the line>` calls `send_to_session`, `call-list` calls `list_sessions`.
     const sendAt = /call-send (\S+) ?([^\n]*)/.exec(prompt)
     if (sendAt && !aborted) tool = await callLinkTool('send_to_session', { link: sendAt[1] ?? '', message: sendAt[2] ?? '' }, id)
-    if (prompt.includes('call-list') && !aborted) tool = await callLinkTool('list_sessions', {}, id)
+    if (/call-list(?!-)/.test(prompt) && !aborted) tool = await callLinkTool('list_sessions', {}, id)
     if (aborted) return
     const reply = `${refused === null ? text : `${text} (refused: ${refused})`}${tool !== null ? ` (tool: ${tool.slice(0, 200)})` : ''}`
     emit('assistant.message_delta', { messageId: id, deltaContent: reply })

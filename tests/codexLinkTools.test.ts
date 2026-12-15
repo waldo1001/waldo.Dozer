@@ -20,8 +20,8 @@ const call = (tool: string, args: unknown) => ({ threadId: 't', turnId: 'u', cal
 describe('linkToolSpecs and linkInstruction', () => {
   it('nest: true has the three tools with object schemas; nest: false has two', () => {
     const three = linkToolSpecs({ nest: true })
-    expect(three.map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session'])
-    expect(LINK_TOOL_NAMES).toEqual(['read_session', 'wait_for_session', 'start_session', 'send_to_session', 'list_sessions'])
+    expect(three.map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles']) // slice 175b: the space tools join the start
+    expect(LINK_TOOL_NAMES).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'])
     for (const spec of three) {
       expect(spec).toMatchObject({ type: 'function', inputSchema: { type: 'object' } })
       expect(spec.description.length).toBeGreaterThan(20)
