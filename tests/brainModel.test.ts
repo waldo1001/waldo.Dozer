@@ -113,15 +113,15 @@ describe('links (B6.6)', () => {
 })
 
 describe('lobes (B6.7)', () => {
-  it('three accounts created in order get hues 222, 332, 84, whatever the list order', () => {
+  it('three accounts created in order get the colour slots 0, 1, 2, whatever the list order', () => {
     const accounts = [account('c', '2026-03-01T00:00:00.000Z'), account('a', '2026-01-01T00:00:00.000Z'), account('b', '2026-02-01T00:00:00.000Z')]
     const m = toBrainModel(input({ accounts, summaries: [sess('s1', { accountId: 'a' }), sess('s2', { accountId: 'b' }), sess('s3', { accountId: 'c' })] }))
-    expect(m.accounts.map((a) => [a.id, a.hue])).toEqual([['a', 222], ['b', 332], ['c', 84]])
+    expect(m.accounts.map((a) => [a.id, a.hue])).toEqual([['a', 0], ['b', 1], ['c', 2]])
   })
-  it('the hue wraps after eight accounts', () => {
+  it('the colour slot wraps after eight accounts', () => {
     const accounts = Array.from({ length: 9 }, (_, i) => account(`x${i}`, `2026-01-0${i + 1}T00:00:00.000Z`))
     const m = toBrainModel(input({ accounts, summaries: [sess('s1', { accountId: 'x8' })] }))
-    expect(m.accounts[0]!.hue).toBe(222)
+    expect(m.accounts[0]!.hue).toBe(0)
   })
   it('an account without usage figures has intensity 0, no arcs and line 2 usage unknown; no neuron, no lobe', () => {
     const accounts = [A1, account('a2', '2026-01-02T00:00:00.000Z')]

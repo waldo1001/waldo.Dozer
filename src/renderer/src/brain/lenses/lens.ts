@@ -20,9 +20,6 @@ export const LENSES: readonly { id: BrainLens; label: string }[] = [
   { id: 'map', label: 'Map' }
 ]
 
-/** The lenses drawn on the old brain canvas; slice 178 removes it. */
-export const CANVAS_LENSES: readonly BrainLens[] = ['accounts', 'spaces']
-
 /** P11, B5: a tab shows when its own `ready.ts` says so; Accounts and Spaces show only until Planets is ready (they become its two groupings). */
 const READINESS: Record<BrainLens, boolean> = {
   lines: LINES_READY,
@@ -101,9 +98,13 @@ export interface LensProps {
   toolsEl: HTMLElement | null
   /** Slice 176 B5 (P10): how the Planets group their sessions. */
   planetsGroup: 'account' | 'space'
+  /** Slice 178 B7 (P10): the Planets' own grouping switch writes the choice through this; absent (static tests) = the buttons do nothing. */
+  onChooseGroup?(group: 'account' | 'space'): void
   /** Slice 176 B5: 3D or 2D, and the choice of it. */
   is3d: boolean
   onChooseView(is3d: boolean): void
+  /** Slice 178 B3: the chat panel of a session is open; the Planets stop turning in 3D while it is. */
+  chatOpen?: boolean
   /** Slice 176: `sparkKey`s whose wait is active. */
   waiting: ReadonlySet<string>
   /** Ticks every 15 s (BrainScreen's existing timer). */

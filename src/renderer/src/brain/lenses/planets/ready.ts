@@ -1,2 +1,2 @@
-/** Slice 176 (P11): false until slice 178 builds the Planets picture; while false, Accounts and Spaces show instead. */
-export const READY = false
+/** Slice 178 (P11): the Planets picture is built; with it Accounts and Spaces are gone as tabs (they became its two groupings). */
+export const READY = true

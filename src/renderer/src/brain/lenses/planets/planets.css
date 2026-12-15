@@ -1,0 +1,180 @@
+/* Slice 178: the Planets tab. The picture is one canvas; the planets are real buttons over it, the held sessions have cards. */
+.brain-planets {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.brain-planets-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.brain-planets-stage canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.brain-planet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.brain-planet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.brain-pcard,
+.brain-planet-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 190px;
+  height: 90px;
+  padding: 8px 10px;
+  border-radius: min(var(--agent-r), 9px);
+  background: var(--surface);
+  border: 2px solid var(--muted);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.brain-planet-line {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 150px;
+  height: 28px;
+  padding: 3px 8px;
+  border-width: 1.5px;
+  cursor: pointer;
+}
+.brain-pcard.waiting,
+.brain-planet-line.waiting {
+  background: var(--st-needs-fill);
+  color: var(--st-needs-ink);
+  border-color: var(--st-needs);
+}
+.brain-pcard.error,
+.brain-planet-line.error {
+  border-color: var(--st-error);
+}
+.brain-pcard.limit,
+.brain-planet-line.limit {
+  border-style: dashed;
+}
+.brain-pcard-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.brain-pcard-title {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.brain-pcard-title:focus-visible,
+.brain-pcard-act:focus-visible,
+.brain-planet-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+span.brain-pcard-title {
+  display: block;
+  font-weight: 600;
+}
+.brain-pcard-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.brain-pcard-error {
+  color: var(--st-error);
+  white-space: normal;
+  font-size: 11px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.brain-pcard.waiting .brain-pcard-error {
+  color: inherit;
+}
+.brain-pcard-buttons {
+  gap: 6px;
+}
+.brain-pcard-act {
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1.5px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.brain-pcard.waiting .brain-pcard-act:first-child {
+  background: var(--st-needs-ink);
+  color: var(--st-needs-fill);
+  border-color: transparent;
+}
+.brain-pcard-act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.brain-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.brain-planets-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.brain-unread {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}

@@ -60,12 +60,12 @@ const input = (): BrainInput => ({
   now: NOW
 })
 const noop = (): void => undefined
-const handlers: BrainScreenHandlers = { onHover: noop, onLeave: noop, onOpen: noop, onClose: noop, onToggleNeeds: noop, onChooseView: noop, onOpenSession: noop, onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onZoomIn: noop, onZoomOut: noop, onZoomReset: noop }
+const handlers: BrainScreenHandlers = { onClose: noop, onToggleNeeds: noop, onChooseView: noop, onOpenSession: noop }
 
 describe('the side panel (slice 105b B4)', () => {
   const model = toBrainModel(input())
   const panel = (): string =>
-    renderToStaticMarkup(createElement(BrainPanel, { neuron: model.neurons.find((n) => n.id === 's1')!, model, waiting: new Set<string>(), light: false, chat: createElement('span', null, 'CHAT'), handlers: { onClose: noop, onOpenSession: noop } }))
+    renderToStaticMarkup(createElement(BrainPanel, { neuron: model.neurons.find((n) => n.id === 's1')!, model, waiting: new Set<string>(), chat: createElement('span', null, 'CHAT'), handlers: { onClose: noop, onOpenSession: noop } }))
   it('shows the chat slot, Close agent and Open session, and no Allow, Deny or Could not answer', () => {
     const out = panel()
     expect(out).toContain('CHAT')
@@ -82,7 +82,7 @@ describe('the side panel (slice 105b B4)', () => {
   })
   it('BrainScreenView renders renderChat for the open neuron', () => {
     const out = renderToStaticMarkup(
-      createElement(BrainScreenView, { model, ui: { ...initialBrainUi, openId: 's2' }, handlers, sizes: {}, waiting: new Set<string>(), zoomPercent: '100%', level: 0, renderChat: (n) => 'chat:' + n.id })
+      createElement(BrainScreenView, { model, ui: { ...initialBrainUi, openId: 's2' }, handlers, waiting: new Set<string>(), renderChat: (n) => 'chat:' + n.id })
     )
     expect(out).toContain('chat:s2')
     expect(out).not.toContain('chat:s1')

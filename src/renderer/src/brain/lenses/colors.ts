@@ -2,18 +2,6 @@ import type { Account, AccountId, SessionStateKind } from '../../../../shared/co
 import { mix } from '../../../../shared/themeContrast'
 import type { Palette } from '../../../../shared/themes'
 
-/** Slice 169 B5 (P21): one colour per lobe hue slot (`LOBE_HUES` order), kept for the old Spaces canvas only (slice 178 deletes it); validated with the dataviz palette check; slots 7 and 8 clash for deutan readers, so every mark carries its label. */
-export const ACCOUNT_COLOR: readonly { dark: string; light: string }[] = [
-  { dark: '#5283E0', light: '#305EB7' },
-  { dark: '#C65B93', light: '#9E366F' },
-  { dark: '#729513', light: '#536F02' },
-  { dark: '#0892C4', light: '#076C92' },
-  { dark: '#C9690C', light: '#964D09' },
-  { dark: '#956ED2', light: '#724AAB' },
-  { dark: '#019F68', light: '#0B764D' },
-  { dark: '#D15B5C', light: '#A8353A' }
-]
-
 /**
  * Slice 176 B2 (P7): the state colours of the lenses, from the theme, as `#rrggbb` (the Map computes its text ink from them). Waiting is the
  * needs fill, so amber is for what waits on you; out of usage is `muted` (the Timeline stripes it); the quiet greys are mixes on `bg`.
@@ -32,11 +20,11 @@ export function stateColors(palette: Palette): Record<SessionStateKind | 'unknow
   }
 }
 
-/** Live accounts by `createdAt` then id, the order `toBrainModel` gives `LOBE_HUES`; the index wraps at 8. */
+/** Live accounts by `createdAt` then id, the order `toBrainModel` gives the colour slots; the index wraps at 8 (the account colours of a theme). */
 export function accountIndex(accounts: readonly Account[]): Map<AccountId, number> {
   const live = accounts.filter((a) => a.deletedAt === null)
   const sorted = [...live].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1))
-  return new Map(sorted.map((a, i) => [a.id, i % ACCOUNT_COLOR.length]))
+  return new Map(sorted.map((a, i) => [a.id, i % 8]))
 }
 
 /** Slice 176 B2: the slot of the account in the theme's account colours. */

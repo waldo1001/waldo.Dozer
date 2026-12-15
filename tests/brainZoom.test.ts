@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyZoom, centred, clampZoom, detailLevel, initialZoom, panBy, wheelFactor, zoomAt, zoomLabel } from '../src/renderer/src/brain/zoom'
+import { applyZoom, centred, clampZoom, detailLevel, initialZoom, panBy, wheelFactor, zoomAt, zoomLabel } from '../src/renderer/src/brain/lenses/planets/zoom'
 
 describe('brain zoom (slice 105a B2, B3.1)', () => {
   it('clampZoom keeps z in 1..6 and the offset inside the zoomed brain', () => {

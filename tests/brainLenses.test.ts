@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Account, BrainLens } from '../src/shared/contracts'
-import { ACCOUNT_COLOR, accountColor, accountIndex, stateColors } from '../src/renderer/src/brain/lenses/colors'
+import { accountColor, accountIndex, stateColors } from '../src/renderer/src/brain/lenses/colors'
 import { PALETTES } from '../src/shared/themes'
 import { clock, duration, shortTokens } from '../src/renderer/src/brain/lenses/format'
 import { foldGroup, groupOf, orderGroups } from '../src/renderer/src/brain/lenses/groups'
@@ -13,7 +13,7 @@ import { READY as MAP_READY } from '../src/renderer/src/brain/lenses/map/ready'
 import { READY as NEEDS_READY } from '../src/renderer/src/brain/lenses/needs/ready'
 import { READY as QUOTA_READY } from '../src/renderer/src/brain/lenses/quota/ready'
 import { READY as TIMELINE_READY } from '../src/renderer/src/brain/lenses/timeline/ready'
-import { CANVAS_LENSES, initialGroup, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses, tabChange } from '../src/renderer/src/brain/lenses/lens'
+import { initialGroup, initialLens, isTypingTarget, LENSES, lensForKey, readyLenses, tabChange } from '../src/renderer/src/brain/lenses/lens'
 
 const noMods = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
 const acc = (id: string, createdAt: string, over: Partial<Account> = {}): Account => ({ id, label: `Test-${id}`, configDir: `/scratch/${id}`, lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt, deletedAt: null, ...over })
@@ -23,11 +23,16 @@ describe('lenses (slice 169b B1, slice 176 B5)', () => {
     expect(LENSES.map((l) => [l.id, l.label])).toEqual([
       ['lines', 'Lines'], ['planets', 'Planets'], ['accounts', 'Accounts'], ['spaces', 'Spaces'], ['timeline', 'Timeline'], ['needs', 'Needs me'], ['quota', 'Quota'], ['map', 'Map']
     ])
-    expect(CANVAS_LENSES).toEqual(['accounts', 'spaces'])
   })
   it('readyLenses() is computed from the six ready.ts flags: Accounts and Spaces only while Planets is not ready, in tab order', () => {
     const flags = { lines: LINES_READY, planets: PLANETS_READY, accounts: !PLANETS_READY, spaces: !PLANETS_READY, timeline: TIMELINE_READY, needs: NEEDS_READY, quota: QUOTA_READY, map: MAP_READY }
     expect(readyLenses()).toEqual(LENSES.map((l) => l.id).filter((id) => flags[id]))
+  })
+  it('slice 178: Planets is ready, so readyLenses() has no accounts and no spaces', () => {
+    expect(PLANETS_READY).toBe(true)
+    expect(readyLenses()).toContain('planets')
+    expect(readyLenses()).not.toContain('accounts')
+    expect(readyLenses()).not.toContain('spaces')
   })
   it('lensForKey (decision 1958, P5): Digit<n> is the n-th ready tab on any layout; Shift is fine; Cmd, Ctrl and Alt are not', () => {
     const ready = ['accounts', 'spaces'] as const
@@ -133,9 +138,7 @@ describe('colors (B5, slice 176 B2)', () => {
     expect(accountColor('a2', index, PALETTES.dark)).toBe(PALETTES.dark.agents.accounts[1])
     expect(accountColor('unknown', index, PALETTES.dark)).toBe(PALETTES.dark.agents.accounts[0])
   })
-  it('eight account slots, the old pairs stay for the Spaces canvas, and a colour for every state', () => {
-    expect(ACCOUNT_COLOR).toHaveLength(8)
-    expect(ACCOUNT_COLOR[0]).toEqual({ dark: '#5283E0', light: '#305EB7' })
+  it('a colour for every state', () => {
     expect(Object.keys(stateColors(PALETTES.dark)).sort()).toEqual(['done', 'error', 'idle', 'interrupted', 'limit', 'unknown', 'waiting', 'working'])
   })
   it('the ninth account wraps to slot 0', () => {
