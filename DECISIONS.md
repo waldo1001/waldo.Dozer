@@ -2469,7 +2469,7 @@ Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
 | 1914 | Cap for a run (slice 167, P2) | A run may have at most 5 nested sessions working or waiting at once; finished ones do not count; no total. Project sessions keep 5 open (583). | Throttles usage without stopping a sweep at the sixth item. | waldo, 2026-12-14 |
 | 1915 | Where a run's children show (slice 167, P3) | Under their run in the Scheduled section, indented with `↳`; never in Spaces or the tab strip. | Runs never mingle (slice 88 B7). | waldo, 2026-12-14 |
 | 1916 | Run end with open children (slice 167, P4) | The run is told to wait with `wait_for_session` before `report_run`; a run with a busy child never closes quietly. | A quiet close would hide work still running. | waldo, 2026-12-14 |
-| 1917 | Messages from runs (slice 167, P5) | Runs still get no `send_to_session` or `list_sessions`; 1387 stands. | Smaller slice; follow-ups come from the user. | waldo, 2026-12-14 |
+| 1917 | Messages from runs (slice 167, P5) | Runs still get no `send_to_session` or `list_sessions`; 1387 stands. (replaced by 1971) | Smaller slice; follow-ups come from the user. | waldo, 2026-12-14 |
 | 1918 | Notices to a run (slice 167, P6) | A run never gets a child's notice as a turn; each becomes the info line `Nested session "<title>" <outcome>. Not sent to Claude: this is a scheduled run.` | No extra turns after the run waited and reported. | waldo, 2026-12-14 |
 | 1919 | A run child's finish (slice 167, P7) | The parent-started turn of a run child that finishes is quiet (no unread, Needs me or finished banner); a failed one keeps its error banner; a waiting one notifies. | The run's report sums them up; failures and questions still reach the user. | waldo, 2026-12-14 |
 | 1920 | Late children (slice 167, P8) | A child of a run that is already closed finishes as any session: unread, Needs me, banner. | Nobody else reports it. | waldo, 2026-12-14 |
@@ -2527,3 +2527,28 @@ Spec `docs/slices/174-windows-update-at-start.md`. P1-P8 are decisions 1960-1967
 | 1965 | User texts (slice 174, P6) | `docs/user/updates.md` (two sentences) and one `## Unreleased` changelog line, as in the spec. | | waldo, 2026-12-14 |
 | 1966 | 0.29.0 download failure (slice 174, P7) | Out of scope. | | waldo, 2026-12-14 |
 | 1967 | Relaunch with a window open (slice 174, P8) | Only focuses the window, as today. | | waldo, 2026-12-14 |
+
+## Linked sessions in any space, and messages from runs (slice 175; waldo, 2026-12-15)
+
+Spec `docs/slices/175-linked-sessions.md`. P1-P18 are decisions 1968-1985. P4 replaces 1917 and amends 1387 (runs get the message tools).
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1968 | Who can start a linked session (slice 175, P1) | Every project session, nested ones and scheduled runs included. |  | waldo, 2026-12-15 |
+| 1969 | Where (slice 175, P2) | Any known space; when unsure, the model asks the user with AskUserQuestion first. |  | waldo, 2026-12-15 |
+| 1970 | Tool shape (slice 175, P3) | An optional `space` on the existing `start_session`; plus `list_spaces` (and `list_profiles`, P5). |  | waldo, 2026-12-15 |
+| 1971 | Runs and messages (slice 175, P4) | Runs get `send_to_session` and `list_sessions`; replaces 1917. | The PowerPilot run could not continue in a linked session. | waldo, 2026-12-15 |
+| 1972 | Profile (slice 175, P5) | The Assistant's rules (152 P10): space default, else last used, or a profile the model names. |  | waldo, 2026-12-15 |
+| 1973 | Unsure space (slice 175, P6) | Instructions only; the card shows the space and can be denied. |  | waldo, 2026-12-15 |
+| 1974 | Hints (slice 175, P7) | Instructions name the claunes-links tools and forbid `SendMessage`/`ListAgents`; search hints for every link tool. |  | waldo, 2026-12-15 |
+| 1975 | Card (slice 175, P8) | As nested within one account (switch or session grant skips it); across accounts always a card. |  | waldo, 2026-12-15 |
+| 1976 | Mode and model (slice 175, P9) | Default mode, the profile's model. |  | waldo, 2026-12-15 |
+| 1977 | Run closes (slice 175, P10) | Linked sessions stay open; only nested ones close with the run. |  | waldo, 2026-12-15 |
+| 1978 | UI (slice 175, P11) | No new UI: top-level in its space, the existing `From session` block on its first message. |  | waldo, 2026-12-15 |
+| 1979 | Storage (slice 175, P12) | New column `linked_from_session_id` (migration 020). |  | waldo, 2026-12-15 |
+| 1980 | End notice (slice 175, P13) | None. Fire and forget: link and read access only; wait or read only with a reason. (Replaces the earlier "like nested" answer.) | Fire and forget is the main use (waldo). | waldo, 2026-12-15 |
+| 1981 | Runs (slice 175, P14) | A run never waits for or counts its linked sessions: no cap, no effect on the quiet close. | Fire and forget is the main use (waldo). | waldo, 2026-12-15 |
+| 1982 | Interactive cap (slice 175, P15) | Shared cap of 5 open nested plus linked sessions per starter. |  | waldo, 2026-12-15 |
+| 1983 | Providers (slice 175, P16) | Claude in 175a; Codex and Copilot starters in 175b. |  | waldo, 2026-12-15 |
+| 1984 | Nested session without space (slice 175, P17) | Refused with the hint to give a space (B2.3). |  | waldo, 2026-12-15 |
+| 1985 | Docs (slice 175, P18) | `linking-sessions.md` section and `schedules.md` limit line; the changelog line below. |  | waldo, 2026-12-15 |
