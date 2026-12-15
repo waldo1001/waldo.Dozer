@@ -2552,3 +2552,24 @@ Spec `docs/slices/175-linked-sessions.md`. P1-P18 are decisions 1968-1985. P4 re
 | 1983 | Providers (slice 175, P16) | Claude in 175a; Codex and Copilot starters in 175b. |  | waldo, 2026-12-15 |
 | 1984 | Nested session without space (slice 175, P17) | Refused with the hint to give a space (B2.3). |  | waldo, 2026-12-15 |
 | 1985 | Docs (slice 175, P18) | `linking-sessions.md` section and `schedules.md` limit line; the changelog line below. |  | waldo, 2026-12-15 |
+
+## Agents screen: Lines and Planets (slices 176-178; waldo, 2026-12-15)
+
+Specs `docs/slices/176-agents-redesign-base.md`, `177-agents-lines.md`, `178-agents-planets.md`. P1-P13 of 176 are decisions 1986-1998. 1990 (P5) extends
+1958; 1992 (P7) replaces the colour values of 1950; 1998 (P13) replaces the tab list of 1930 and 1945.
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1986 | Allow only when the whole command shows (slice 176, P1) | Allow on a train or card only when the whole command shows there; otherwise `Review` opens the chat panel. Deny always. |  | waldo, 2026-12-15 |
+| 1987 | Quiet (slice 176, P2) | Quiet: working, no running task, nothing done for 10 minutes. Memory only. |  | waldo, 2026-12-15 |
+| 1988 | Stopped (slice 176, P3) | A stopped (interrupted) session looks like idle with a small square and the word `stopped`; it does not need you. |  | waldo, 2026-12-15 |
+| 1989 | Button of an error (slice 176, P4) | The button of an error is `Open chat`. |  | waldo, 2026-12-15 |
+| 1990 | Number keys (slice 176, P5) | Number keys follow the visible tabs: 1 to 7 until Planets is in, then 1 to 6. Extends decision 1958. |  | waldo, 2026-12-15 |
+| 1991 | Out of usage (slice 176, P6) | Out of usage is grey with stripes everywhere, also on the Timeline. |  | waldo, 2026-12-15 |
+| 1992 | The four other tabs (slice 176, P7) | The four other tabs take the theme's account and state colours; their layout stays. Replaces the values of decision 1950. |  | waldo, 2026-12-15 |
+| 1993 | First opening after the update (slice 176, P8) | First opening after the update: a saved Accounts opens Lines, a saved Spaces opens Planets by space, the others stay; then the last used tab. |  | waldo, 2026-12-15 |
+| 1994 | Tail of a planet (slice 176, P9) | The tail of a working planet has one length and only says that it works. |  | waldo, 2026-12-15 |
+| 1995 | Planets grouping (slice 176, P10) | The Planets grouping is remembered. |  | waldo, 2026-12-15 |
+| 1996 | Three slices (slice 176, P11) | Three slices: this one, then Lines and Planets in parallel; a tab shows when it is finished. |  | waldo, 2026-12-15 |
+| 1997 | Changelog (slice 176, P12) | One changelog line per slice. |  | waldo, 2026-12-15 |
+| 1998 | Tabs and looks (slice 176, P13) | The design round: Lines, with Planets reworked beside it, six tabs `Lines, Planets, Timeline, Needs me, Quota, Map` (replaces 1930 and 1945), as on the two design files. |  | waldo, 2026-12-15 |
