@@ -184,6 +184,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [176 Agents redesign: theme colours, Quiet and the tab frame](176-agents-redesign-base.md) | 169-173 (done); released (decisions 1986-1999) | `src/shared/themes.ts` (agent colours), `src/main/brain/**`, `src/renderer/src/brain/lenses/{agentState,frames,HeaderTools,held}`; mockup and spec sheet in `176-agents-redesign/`; see the spec's frontmatter for edits |
 | queued | [178 Agents redesign: the Planets tab](178-agents-planets.md) | 176; may run beside 179 | `src/renderer/src/brain/lenses/planets/**`; removes the old canvas |
 | queued | [179 Agents redesign: the Lines tab](179-agents-lines.md) | 176; may run beside 178 | `src/renderer/src/brain/lenses/lines/**` |
+| queued | [180 Lines: more data per train and the whole width](180-lines-more-data.md) | nothing open; released (decisions 2000-2010) after 179 | `src/main/brain/lastStep.ts`, `lines/notes.ts` and their tests; edits `snapshot.ts`, `contracts.ts`, `model.ts`, `useBrainData.ts`, `lenses/lines/**` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

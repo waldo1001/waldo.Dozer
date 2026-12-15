@@ -2574,3 +2574,14 @@ Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-a
 | 1997 | Changelog (slice 176, P12) | One changelog line per slice. |  | waldo, 2026-12-15 |
 | 1998 | Tabs and looks (slice 176, P13) | The design round: Lines, with Planets reworked beside it, six tabs `Lines, Planets, Timeline, Needs me, Quota, Map` (replaces 1930 and 1945), as on the two design files. |  | waldo, 2026-12-15 |
 | 1999 | Check before a release (slice 176, P14) | No version is released with the Lines or the Planets tab before waldo approved it in a built copy; the steps are in specs 178 and 179. Landing on main does not wait. |  | waldo, 2026-12-15 |
+| 2000 | Lines width (slice 180, P1) | Lines folds a platform only when the platforms do not fit at 160 px each and at least one is not calm; when every platform is calm nothing folds and they share the width. |  | waldo, 2026-12-15 |
+| 2001 | Idle time (slice 180, P2) | An idle train shows its title and how long it has been idle; without a known time, after an app restart, the plain word. |  | waldo, 2026-12-15 |
+| 2002 | Busy second line (slice 180, P3) | Working and quiet trains get a second line; idle, stopped and done trains stay one line. |  | waldo, 2026-12-15 |
+| 2003 | Latest step (slice 180, P4) | The second line is the newest top-level step, a tool phrase or the last assistant text, built and redacted in main. |  | waldo, 2026-12-15 |
+| 2004 | Fast refresh (slice 180, P5) | The Agents snapshot is re-read every 5 s while a session works and the window is visible, else every 60 s. |  | waldo, 2026-12-15 |
+| 2005 | Step file names (slice 180, P6) | File paths in a step show as the file name, e.g. `Edit: lines.ts`. |  | waldo, 2026-12-15 |
+| 2006 | Time format (slice 180, P7) | Calm times read `<n>m`, `<n>h`, `<n>d`, rounded down, the word alone under a minute; done counts from when it turned done, idle and stopped from the last activity. |  | waldo, 2026-12-15 |
+| 2007 | Space names (slice 180, P8) | Space names on Lines stay on one line with `...` and the whole name as tooltip. |  | waldo, 2026-12-15 |
+| 2008 | Known usage (slice 180, P9) | Usage ahead shows `<n>% used` when there is a percent but no projection. |  | waldo, 2026-12-15 |
+| 2009 | One part (slice 180, P10) | Slice 180 is one part. |  | waldo, 2026-12-15 |
+| 2010 | Planets later (slice 180, P11) | Planets is not in slice 180; waldo looks at it first and a separate spec follows. |  | waldo, 2026-12-15 |
