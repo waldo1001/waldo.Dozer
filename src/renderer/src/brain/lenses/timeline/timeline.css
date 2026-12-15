@@ -109,7 +109,7 @@
   border-radius: 3px;
 }
 .brain-timeline-key .sw.hatch {
-  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--bg) 55%, transparent) 0 3px, transparent 3px 6px);
+  background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.35) 0 3px, transparent 3px 6px);
 }
 .brain-timeline-key .sw.done {
   width: 2px;

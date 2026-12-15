@@ -1,6 +1,5 @@
 import type { BrainPending, BrainSnapshot, ChatEvent, PermissionRequest, SessionSummary } from '../../shared/contracts'
 import { waitingOn } from '../sessionLinks/view'
-import { wholeRequest } from './wholeRequest'
 
 /**
  * Slice 97a (B3.1): what the brain screen needs from main besides the summaries it already has: the grants between open sessions, the
@@ -12,13 +11,7 @@ export interface BrainSnapshotDeps {
   pending(id: string): PermissionRequest[]
   /** Live sessions only: undefined for one that is not in memory. */
   events(id: string): readonly ChatEvent[] | undefined
-  /** Slice 176 (B3): the time (ms) of the last real activity of a live session; undefined when unknown. */
-  lastActivity(id: string): number | undefined
-  now(): number
 }
-
-/** Slice 176 (B3, P2): a working session with no running task and nothing done for this long is quiet. */
-export const QUIET_MS = 600_000
 
 /** P18: the first 160 characters, whitespace collapsed. */
 export const LAST_OUTPUT_MAX = 160
@@ -26,11 +19,10 @@ const QUESTION_PREFIX = 'Question: '
 
 const open = (s: SessionSummary | undefined): s is SessionSummary => s !== undefined && s.origin === 'claunes' && s.status !== 'done'
 
-function pendingOf(request: PermissionRequest, projectPath: string): BrainPending {
+function pendingOf(request: PermissionRequest): BrainPending {
   const question = request.toolName === 'AskUserQuestion'
   const text = waitingOn(request)
-  const whole = wholeRequest(request, projectPath)
-  return { requestId: request.id, kind: question ? 'question' : 'permission', text: question && text.startsWith(QUESTION_PREFIX) ? text.slice(QUESTION_PREFIX.length) : text, ...(whole === null ? {} : { whole }) }
+  return { requestId: request.id, kind: question ? 'question' : 'permission', text: question && text.startsWith(QUESTION_PREFIX) ? text.slice(QUESTION_PREFIX.length) : text }
 }
 
 function lastOutputOf(events: readonly ChatEvent[]): string | undefined {
@@ -53,17 +45,13 @@ export function buildBrainSnapshot(deps: BrainSnapshotDeps): BrainSnapshot {
     .map((g) => ({ readerId: g.readerId, targetId: g.targetId }))
   const pending: BrainSnapshot['pending'] = {}
   const lastOutput: BrainSnapshot['lastOutput'] = {}
-  const quiet: Record<string, string> = {}
-  const now = deps.now()
   for (const summary of byId.values()) {
     if (!open(summary)) continue
     const oldest = deps.pending(summary.id)[0]
-    if (oldest) pending[summary.id] = pendingOf(oldest, summary.projectPath)
+    if (oldest) pending[summary.id] = pendingOf(oldest)
     const events = deps.events(summary.id)
     const text = events ? lastOutputOf(events) : undefined
     if (text !== undefined && text !== '') lastOutput[summary.id] = text
-    const last = summary.status === 'working' && !(summary.runningTasks && summary.runningTasks > 0) ? deps.lastActivity(summary.id) : undefined
-    if (last !== undefined && now - last >= QUIET_MS) quiet[summary.id] = new Date(last).toISOString()
   }
-  return { links, pending, lastOutput, quiet }
+  return { links, pending, lastOutput }
 }

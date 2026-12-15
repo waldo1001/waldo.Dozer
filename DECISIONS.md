@@ -2585,3 +2585,4 @@ Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-a
 | 2008 | Known usage (slice 180, P9) | Usage ahead shows `<n>% used` when there is a percent but no projection. |  | waldo, 2026-12-15 |
 | 2009 | One part (slice 180, P10) | Slice 180 is one part. |  | waldo, 2026-12-15 |
 | 2010 | Planets later (slice 180, P11) | Planets is not in slice 180; waldo looks at it first and a separate spec follows. |  | waldo, 2026-12-15 |
+| 2011 | Agents redesign dropped | waldo drops the Agents redesign after his look at a built copy: slices 176, 178 and 179 are reverted to fc03ffd (the old Accounts and Spaces canvas, fixed colours) and 180 is not built. Supersedes 1986-2010; the specs and design files stay as history. |  | waldo, 2026-12-15 |

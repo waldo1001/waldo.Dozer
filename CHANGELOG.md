@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-- The Agents screen uses the colours of your theme.
-- New: the Lines tab shows every session by account and space, with the usage that is left.
-- New: the Planets tab replaces Accounts and Spaces. Only sessions that work move, and what waits for you comes to the front.
-
 ## 0.30.0 (2026-12-15)
 
 - A session can now start a fresh linked session in any of your spaces, and scheduled runs can message other sessions.

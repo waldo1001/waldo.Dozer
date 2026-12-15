@@ -80,7 +80,6 @@ import type { Account, UsageSample } from '../src/shared/contracts'
 import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
 import { QuotaLens } from '../src/renderer/src/brain/lenses/quota/QuotaLens'
 import type { BrainModelInput, BrainNeuron } from '../src/renderer/src/brain/model'
-import { PALETTES } from '../src/shared/themes'
 
 const at = (hh: number, mm = 0): number => new Date(2026, 11, 14, hh, mm).getTime()
 const acc: Account = { id: 'a1', label: 'Test-a1', configDir: '/scratch/a1', lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt: '2026-01-01T00:00:00.000Z', deletedAt: null }
@@ -101,7 +100,7 @@ const sample = (when: number, percent: number, second = 22): UsageSample => ({
 })
 const opened: string[] = []
 const props = (accounts: Account[] = [acc]): LensProps =>
-  ({ model, summaries: [], accounts, profiles: [], authByAccount: {}, spaces: [], chatFolder: '/scratch/chat', light: false, palette: PALETTES.dark, needsOnly: false, toolsEl: null, planetsGroup: 'account', is3d: false, onChooseView: () => undefined, waiting: new Set(), now: at(14), onOpen: (id: string) => opened.push(id), onOpenSession: () => undefined }) as LensProps
+  ({ model, summaries: [], accounts, profiles: [], authByAccount: {}, spaces: [], chatFolder: '/scratch/chat', light: false, now: at(14), onOpen: (id: string) => opened.push(id), onOpenSession: () => undefined }) as LensProps
 
 /** Renders QuotaLens through the tiny runtime until its effects and their answers settled, then to markup. */
 async function mount(p: LensProps): Promise<string> {
@@ -140,9 +139,6 @@ describe('QuotaLens (slice 172)', () => {
     expect(html).toContain('reset 15:30')
     expect(html).toContain('Test-a1 hits 100% around 15:15, 15m before its reset.')
     expect(html).toContain('Sessions by tokens (bright = working)')
-    // Slice 176 B2: the warning text uses the theme's needs colour, the line the account slot.
-    expect(html).toContain(`color:${PALETTES.dark.agents.needs}`)
-    expect(html).toContain(`stroke="${PALETTES.dark.agents.accounts[0]}"`)
     expect(html).toContain('Test-session')
     expect(html).toContain('412k')
   })

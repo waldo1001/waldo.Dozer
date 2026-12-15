@@ -12,7 +12,6 @@ vi.mock('../src/renderer/src/brain/lenses/timeline/useHistory', () => ({ useHist
 import { accountLabel, TimelineLens, TimelineView, tooltipLines } from '../src/renderer/src/brain/lenses/timeline/TimelineLens'
 import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
 import { summary } from './overviewHelpers'
-import { PALETTES } from '../src/shared/themes'
 
 const T = (h: number, m = 0): number => new Date(2026, 11, 14, h, m).getTime()
 const iso = (h: number, m = 0): string => new Date(T(h, m)).toISOString()
@@ -27,7 +26,7 @@ const props = (summaries: SessionSummary[]): LensProps => ({
   authByAccount: {},
   spaces: [],
   chatFolder: '/scratch/chat-cwd',
-  light: false, palette: PALETTES.dark, needsOnly: false, toolsEl: null, planetsGroup: 'account', is3d: false, onChooseView: () => undefined, waiting: new Set(),
+  light: false,
   now: T(18),
   onOpen: () => undefined,
   onOpenSession: () => undefined
@@ -56,14 +55,6 @@ describe('TimelineLens (slice 170)', () => {
   })
   it('no waits: the quiet headline', () => {
     expect(view([sess('s1')], 8, [ch('s1', 'working', 10)])).toContain('No agent waited on you since 10:00.')
-  })
-  it('colours follow the theme: working is ok, an out-of-usage bar is muted with stripes (P6), the account dot is its slot', () => {
-    const html = view([sess('s1')], 8, [ch('s1', 'working', 10), ch('s1', 'limit', 12)])
-    expect(html).toContain(`fill="${PALETTES.dark.ok}"`)
-    expect(html).toContain(`fill="${PALETTES.dark.muted}"`)
-    expect(html).toContain('url(#brain-timeline-hatch)')
-    expect(html).toContain(`fill="${PALETTES.dark.agents.accounts[0]}"`)
-    expect(html).not.toMatch(/fill="#C28418"/i)
   })
   it('legend: the states, done, no history recorded, and the accounts with a row', () => {
     const html = view([sess('s1')], 8, [ch('s1', 'working', 10)])
