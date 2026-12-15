@@ -10,12 +10,12 @@ edits.178: src/renderer/src/brain/BrainScreen.tsx, src/renderer/src/brain/BrainP
 # Slice 178: Agents redesign: the Planets tab
 
 `queued`. Depends on: 176. Decisions: 1128, 1129, 1131-1133, 1135, 1137, 1138, 1141, 1146, 1147, 1150, 1938, 1942-1944 and P1-P13 (1986-1998) of `176-agents-redesign-base.md`. May run
-in parallel with 177.
+in parallel with 179.
 
 ## Goal
 
 One **Planets** tab replaces Accounts and Spaces: an account (or a space) is a star, a session a planet, and its place says what it does. Only sessions that work move; what waits
-for you leaves its orbit and stops in front of the star with a card. 2D, 3D and zoom stay. Out of scope: Lines (177), main, the four other tabs.
+for you leaves its orbit and stops in front of the star with a card. 2D, 3D and zoom stay. Out of scope: Lines (179), main, the four other tabs.
 
 Design reference: `176-agents-redesign/mockup.dc.html`, functions `groupsOf`, `systems`, `planetVals`, `ball`, `paintPlanets` and the CSS `.planet .pcard`;
 `176-agents-redesign/spec-sheet.dc.html`, part Planets. Where they differ from this text, this text wins.
@@ -67,7 +67,7 @@ number of sessions and a thin ring. Text: name 20 bold, below it `<runtime>, ful
 by space `1 session` / `<n> sessions`. Top left of the system in 2D, centred above the orbits in 3D (17 bold).
 Links: 1.5 px dots at 26%, 2.5 px at 90% when an end is hovered. With motion on: one 4 px spark per read, 1.15 s from reader to target, again and again while a wait runs.
 
-**B6 Cards and names.** Held: a card of 190 by 90, 14 beside the planet: title, wait time, command or text, buttons, with the rules of `177-agents-lines.md` B4 (`heldButtons`, `fitsLine`, `useHeld`). When
+**B6 Cards and names.** Held: a card of 190 by 90, 14 beside the planet: title, wait time, command or text, buttons, with the rules of `179-agents-lines.md` B4 (`heldButtons`, `fitsLine`, `useHeld`). When
 `floor(cellWidth / 272)` is smaller than the number held: lines of 150 by 28 with title and time; a click opens the chat. In 3D a held planet floats on a stem, and a card that covers another hides.
 Every session has a name, 12 semibold, below, above, right or left of its planet, the first free place; none free: on hover only. Order of placing: hovered, held, quiet, working, done, idle and stopped. From 250% zoom a second
 line `metaLine · tokens`, from 400% also kind and text (`tagLines`, moved here).
@@ -140,7 +140,7 @@ Manual step for waldo: with 10 or more real sessions, the app stays under 5% of 
 - `docs/user/shortcuts.md`: `1` to `6`.
 - `CHANGELOG.md`: `- New: the Planets tab replaces Accounts and Spaces. Only sessions that work move, and what waits for you comes to the front.`
 
-177 edits the same guide pages: whoever lands second rebases and corrects the list of tabs and the key range.
+179 edits the same guide pages: whoever lands second rebases and corrects the list of tabs and the key range.
 
 ## Files
 

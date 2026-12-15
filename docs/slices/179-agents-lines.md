@@ -1,12 +1,12 @@
 ---
-slice: 177
+slice: 179
 title: Agents redesign: the Lines tab
-parts: 177
+parts: 179
 depends: 176
-owns.177: src/renderer/src/brain/lenses/lines/**, tests/agentLines.test.ts, tests/agentLinesUsage.test.ts, tests/agentLinesView.test.ts
+owns.179: src/renderer/src/brain/lenses/lines/**, tests/agentLines.test.ts, tests/agentLinesUsage.test.ts, tests/agentLinesView.test.ts
 ---
 
-# Slice 177: Agents redesign: the Lines tab
+# Slice 179: Agents redesign: the Lines tab
 
 `queued`. Depends on: 176. Decisions: 1129, 1131, 1135, 1137, 1138, 1141, 1937, 1938, 1942-1944, 1957 and P1-P13 (1986-1998) of `176-agents-redesign-base.md`. May run in
 parallel with 178.

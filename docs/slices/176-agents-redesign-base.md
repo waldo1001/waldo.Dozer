@@ -10,13 +10,13 @@ edits.176: src/shared/themes.ts, src/shared/themeContrast.ts, src/shared/contrac
 # Slice 176: Agents redesign: theme colours, Quiet and the tab frame
 
 `queued`. Depends on: 169-173 (done). Decisions: 534, 1129, 1132, 1138, 1141, 1931, 1936, 1939, 1941, 1950, 1958, and P1-P13 below (1986-1998). First of three:
-177 (Lines) and 178 (Planets) depend on this one and may then run in parallel.
+179 (Lines) and 178 (Planets) depend on this one and may then run in parallel.
 
 ## Goal
 
 Account and state colours on the Timeline, Needs me, Quota and Map tabs come from the theme, and everything Lines and Planets share is ready: the
 tokens, the states with Quiet, the whole command of a request, the held-session buttons, the 15 fps loop and two hidden tabs. Out of scope: the
-Lines picture (177), the Planets picture and the removal of the old Accounts and Spaces canvas (178; that canvas keeps its own colours until
+Lines picture (179), the Planets picture and the removal of the old Accounts and Spaces canvas (178; that canvas keeps its own colours until
 then), the layout of the four other tabs, the chat's permission card, the Allow button of the Needs me tab.
 
 Design reference (look, not code to copy): `176-agents-redesign/mockup.dc.html` and `176-agents-redesign/spec-sheet.dc.html`.
@@ -144,7 +144,7 @@ interface LensProps { palette: Palette; needsOnly: boolean; toolsEl: HTMLElement
 
 ## Decisions
 
-Answers of waldo, 2026-12-15, for 176-178.
+Answers of waldo, 2026-12-15, for 176, 178 and 179.
 
 - P1 (1986): Allow on a train or card only when the whole command shows there; otherwise `Review` opens the chat panel. Deny always.
 - P2 (1987): Quiet: working, no running task, nothing done for 10 minutes. Memory only.
@@ -176,7 +176,7 @@ Answers of waldo, 2026-12-15, for 176-178.
 - `tests/brainLenses.test.ts`: order and labels; `lensForKey` `Digit3` with Lines ready and Planets not is `spaces`; with both it is `timeline`.
 - `tests/brainLenses.test.ts`: `initialLens`: no `agentsTab` and `accounts` gives `lines`; `agentsTab: 'accounts'` stays Accounts until Planets is ready, then `planets`; with neither ready `accounts`.
 - `tests/appSettings.test.ts`: the two new keys: defaults, round trip, invalid loads as null, the error texts.
-- `tests/brainLenses.test.ts`, `readyLenses()`: the expected list is computed from the six `ready.ts` flags (as lines 25-27 do now), so 177 and 178 can flip theirs
+- `tests/brainLenses.test.ts`, `readyLenses()`: the expected list is computed from the six `ready.ts` flags (as lines 25-27 do now), so 179 and 178 can flip theirs
   without editing this test; no other test may depend on `READY` of Lines or Planets.
 - The existing `brain*View` tests get `palette: PALETTES.dark` (or `light`) and the other new props.
 

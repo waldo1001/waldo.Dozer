@@ -2553,9 +2553,9 @@ Spec `docs/slices/175-linked-sessions.md`. P1-P18 are decisions 1968-1985. P4 re
 | 1984 | Nested session without space (slice 175, P17) | Refused with the hint to give a space (B2.3). |  | waldo, 2026-12-15 |
 | 1985 | Docs (slice 175, P18) | `linking-sessions.md` section and `schedules.md` limit line; the changelog line below. |  | waldo, 2026-12-15 |
 
-## Agents screen: Lines and Planets (slices 176-178; waldo, 2026-12-15)
+## Agents screen: Lines and Planets (slices 176, 178, 179; waldo, 2026-12-15)
 
-Specs `docs/slices/176-agents-redesign-base.md`, `177-agents-lines.md`, `178-agents-planets.md`. P1-P13 of 176 are decisions 1986-1998. 1990 (P5) extends
+Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-agents-lines.md`. P1-P13 of 176 are decisions 1986-1998. 1990 (P5) extends
 1958; 1992 (P7) replaces the colour values of 1950; 1998 (P13) replaces the tab list of 1930 and 1945.
 
 | # | Topic | Decision | Why | Who, when |
