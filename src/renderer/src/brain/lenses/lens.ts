@@ -69,6 +69,14 @@ export function initialLens(saved: Pick<AppSettings, 'agentsTab' | 'brainLens'>,
   return ready[0] ?? 'accounts'
 }
 
+/**
+ * B5: the setting a tab choice is saved in. Once Lines or Planets exists the choice goes to `agentsTab` (always, so a later choice never leaves
+ * a stale one behind); before that it goes to `brainLens` as it always did and `agentsTab` stays null.
+ */
+export function tabChange(next: BrainLens, ready: readonly BrainLens[]): Pick<AppSettings, 'agentsTab'> | Pick<AppSettings, 'brainLens'> {
+  return ready.includes('lines') || ready.includes('planets') ? { agentsTab: next } : { brainLens: next as AppSettings['brainLens'] }
+}
+
 /** B5 (P10): how the Planets group their sessions on opening: the remembered grouping, else by space when the saved tab was Spaces. */
 export function initialGroup(saved: Pick<AppSettings, 'planetsGroup' | 'agentsTab' | 'brainLens'>): 'account' | 'space' {
   return saved.planetsGroup ?? ((saved.agentsTab ?? saved.brainLens) === 'spaces' ? 'space' : 'account')
