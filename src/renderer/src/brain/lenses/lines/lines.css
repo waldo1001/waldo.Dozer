@@ -201,7 +201,7 @@
   transition: none;
 }
 button.lines-train:hover {
-  background: var(--selected, var(--hov));
+  background: var(--selected);
 }
 .lines-train:focus-visible,
 .lines-act:focus-visible,
@@ -411,7 +411,7 @@ button.lines-train:hover {
   cursor: pointer;
 }
 .lines-act:hover:not(:disabled) {
-  background: var(--selected, var(--hov));
+  background: var(--selected);
 }
 .lines-act:disabled {
   opacity: 0.5;

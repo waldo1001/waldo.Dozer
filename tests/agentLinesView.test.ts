@@ -24,16 +24,17 @@ const CHAT = '/scratch/chat-cwd'
 const acc = (id: string, createdAt: string): Account => ({ id, label: `Test-${id}`, configDir: `/scratch/${id}`, lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt, deletedAt: null })
 const ACCOUNTS = [acc('a1', '2026-01-01T00:00:00.000Z'), acc('a2', '2026-01-02T00:00:00.000Z')]
 const space = (path: string): Space => ({ path, name: path.split('/').pop()!, lastActivityAt: '', lastProfileId: null, defaultProfileId: null, active: [], done: [], historyCount: 0, hidden: false })
-const SPACES = [space('/r/alpha'), space('/r/beta')]
+const SPACES = [space('/r/alpha'), space('/r/beta'), space('/r/gamma')]
 const sess = (id: string, over: Partial<SessionSummary> = {}): SessionSummary =>
   summary({ id, title: `Test-${id}`, accountId: 'a1', projectPath: '/r/alpha', status: 'idle', startedAt: '2026-12-14T10:00:00.000Z', ...over })
 const usageLimit = { at: ago(20), resetsAt: null, rateLimitType: null, overageDisabledReason: null }
 
-const props = (summaries: SessionSummary[], pending: Record<string, BrainPending> = {}): LensProps => {
-  const model = toBrainModel({ summaries, accounts: ACCOUNTS, authByAccount: {}, usage: {}, snapshot: { links: [], pending, lastOutput: {} }, doneSeenAt: {}, now: NOW })
+const props = (summaries: SessionSummary[], pending: Record<string, BrainPending> = {}, doneSeenAt: Record<string, number> = {}): LensProps => {
+  const model = toBrainModel({ summaries, accounts: ACCOUNTS, authByAccount: {}, usage: {}, snapshot: { links: [], pending, lastOutput: {} }, doneSeenAt, now: NOW })
   return { model, summaries, accounts: ACCOUNTS, profiles: [], authByAccount: {}, spaces: SPACES, chatFolder: CHAT, light: false, palette: PALETTES.dark, needsOnly: false, toolsEl: null, planetsGroup: 'account', is3d: false, onChooseView: () => undefined, waiting: new Set(), now: NOW, onOpen: () => undefined, onOpenSession: () => undefined }
 }
-const render = (summaries: SessionSummary[], pending: Record<string, BrainPending> = {}): string => renderToStaticMarkup(createElement(LinesLens, { ...props(summaries, pending), width: 1280, height: 700 }))
+const render = (summaries: SessionSummary[], pending: Record<string, BrainPending> = {}, doneSeenAt: Record<string, number> = {}, width = 1280): string =>
+  renderToStaticMarkup(createElement(LinesLens, { ...props(summaries, pending, doneSeenAt), width, height: 700 }))
 const buttonsOf = (html: string): string[] => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]!)
 /** The markup of the train that holds `title`, from its container to the next train. */
 const trainOf = (html: string, title: string): string => html.split('class="lines-train').slice(1).find((t) => t.includes(`>${title}<`)) ?? ''
@@ -48,6 +49,22 @@ describe('LinesLens held trains (slice 179 B4)', () => {
     expect(buttonsOf(trainOf(long, 'Test-perm'))).toEqual(['Test-perm', 'Review', 'Deny'])
     const none = render([waiting], { perm: { requestId: 'r1', kind: 'permission', text: 'Bash: {"command":"npm test"}' } })
     expect(buttonsOf(trainOf(none, 'Test-perm'))).toEqual(['Test-perm', 'Review', 'Deny'])
+  })
+
+  it('Allow shows only when the command fits the line the train really has (the train less padding and border)', () => {
+    // 3 spaces at 1196 px: a platform is 252 wide, a train 200, its line 200 - 23 = 177 px; the server measure is 7.2 px a character.
+    const at = (command: string): string =>
+      render(
+        [sess('perm', { status: 'waiting', waitingKind: 'permission', needsMeSince: ago(1) }), sess('b', { projectPath: '/r/beta' }), sess('c', { projectPath: '/r/gamma' })],
+        { perm: { requestId: 'r1', kind: 'permission', text: 'Bash: {"command":"x"}', whole: command } },
+        {},
+        1196
+      )
+    expect(trainOf(at('a'.repeat(24)), 'Test-perm')).toContain('left:')
+    expect(trainOf(at('a'.repeat(24)), 'Test-perm')).toContain('width:200px')
+    expect(buttonsOf(trainOf(at('a'.repeat(24)), 'Test-perm'))).toEqual(['Test-perm', 'Allow', 'Deny'])
+    // 25 characters measure 180 px: 3 px too wide for the line, though not for the 200 - 20 the train once assumed.
+    expect(buttonsOf(trainOf(at('a'.repeat(25)), 'Test-perm'))).toEqual(['Test-perm', 'Review', 'Deny'])
   })
 
   it('an error offers Open chat, out of usage Hand over…, a question Answer', () => {
@@ -69,11 +86,12 @@ describe('LinesLens held trains (slice 179 B4)', () => {
 })
 
 describe('LinesLens picture (slice 179 B2, B4)', () => {
-  it('a stopped session says stopped, an idle one idle, a done one done', () => {
-    const out = render([sess('st', { status: 'interrupted' }), sess('id'), sess('wk', { status: 'working', tokens: 412_000 })])
-    expect(trainOf(out, 'Test-st')).toContain('stopped')
-    expect(trainOf(out, 'Test-id')).toContain('idle')
-    expect(trainOf(out, 'Test-wk')).toContain('412k')
+  it('a stopped session says stopped, an idle one idle, a done one done, a working one its tokens', () => {
+    const out = render([sess('st', { status: 'interrupted' }), sess('id'), sess('dn', { status: 'done' }), sess('wk', { status: 'working', tokens: 412_000 })], {}, { dn: NOW - 1000 })
+    expect(trainOf(out, 'Test-st')).toContain('>stopped<')
+    expect(trainOf(out, 'Test-id')).toContain('>idle<')
+    expect(trainOf(out, 'Test-dn')).toContain('>done<')
+    expect(trainOf(out, 'Test-wk')).toContain('>412k<')
   })
 
   it('the captions, the platforms and the accounts', () => {
