@@ -13,7 +13,7 @@ const PROTO: Array<[string, string, Runtime, string, Look, number, string | null
 ]
 const account = (id: string, hue: number): BrainAccount => ({ id, label: `Test-${id}`, line1: `Test-${id}`, line2: 'usage unknown', hue, intensity: 0, arcs: [] })
 const neuron = (id: string, title: string, runtime: Runtime, accountId: string, look: Look, tokens: number, parentId: string | null, max: number, big = false): BrainNeuron => ({
-  id, title, runtime, accountId, look, needsMe: look === 'waiting', unread: false, tasks: 0, tokens, parentId, doneAt: null, kind: 'Last output', text: 'x', requestId: null, stateWords: look, accountLabel: `Test-${accountId}`, aria: title, r: radiusFor(tokens, max, big)
+  id, title, runtime, accountId, look, needsMe: look === 'waiting', unread: false, tasks: 0, tokens, parentId, doneAt: null, kind: 'Last output', text: 'x', requestId: null, whole: null, quietSince: null, stateWords: look, accountLabel: `Test-${accountId}`, aria: title, r: radiusFor(tokens, max, big)
 })
 const proto = (): BrainModelInput => ({
   big: false,

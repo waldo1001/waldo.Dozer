@@ -8,10 +8,15 @@ import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
 
 const BRAIN_LENSES: readonly string[] = ['accounts', 'spaces', 'timeline', 'needs', 'quota', 'map']
+/** The tabs `brainLens` ever held; Lines and Planets are saved in `agentsTab` only. */
 export const isBrainLens = (v: unknown): v is BrainLens => typeof v === 'string' && BRAIN_LENSES.includes(v)
+const AGENTS_TABS: readonly string[] = ['lines', 'planets', ...BRAIN_LENSES]
+/** Slice 176 (B5): every tab of the Agents screen. */
+export const isAgentsTab = (v: unknown): v is BrainLens => typeof v === 'string' && AGENTS_TABS.includes(v)
+export const isPlanetsGroup = (v: unknown): v is 'account' | 'space' => v === 'account' || v === 'space'
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], agentsTab: null, planetsGroup: null }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -70,13 +75,15 @@ export function loadAppSettings(file: string): AppSettings {
     remoteHost: typeof raw?.['remoteHost'] === 'boolean' ? raw['remoteHost'] : DEFAULT_APP_SETTINGS.remoteHost,
     promptSuggestions: typeof raw?.['promptSuggestions'] === 'boolean' ? raw['promptSuggestions'] : DEFAULT_APP_SETTINGS.promptSuggestions,
     seasonalDecorations: typeof raw?.['seasonalDecorations'] === 'boolean' ? raw['seasonalDecorations'] : DEFAULT_APP_SETTINGS.seasonalDecorations,
-    seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff'])
+    seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff']),
+    agentsTab: isAgentsTab(raw?.['agentsTab']) ? raw['agentsTab'] : null,
+    planetsGroup: isPlanetsGroup(raw?.['planetsGroup']) ? raw['planetsGroup'] : null
   }
 }
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff, agentsTab: settings.agentsTab, planetsGroup: settings.planetsGroup }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')

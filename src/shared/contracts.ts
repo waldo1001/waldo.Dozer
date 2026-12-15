@@ -284,12 +284,16 @@ export interface BrainPending {
   requestId: string
   kind: 'permission' | 'question'
   text: string
+  /** Slice 176 (add-only, B4): the whole command of a plain shell request, when it is safe to show whole; absent otherwise or from an older host. */
+  whole?: string
 }
 /** Slice 97 (B3): what the brain screen asks of main besides the summaries. */
 export interface BrainSnapshot {
   links: BrainLink[]
   pending: Record<SessionId, BrainPending>
   lastOutput: Record<SessionId, string>
+  /** Slice 176 (add-only, B3): sessions that are working but quiet; the time of their last activity. Absent from an older host. */
+  quiet?: Record<SessionId, IsoDate>
 }
 /** Slice 97 (B2): one `read_session` (read) or the two ends of a `wait_for_session`. Memory only. */
 export interface BrainSpark {
@@ -689,6 +693,10 @@ export interface AppSettings {
   brain3d: boolean
   /** Slice 169: the tab the Agents screen opens on. Default 'accounts'. */
   brainLens: BrainLens
+  /** Slice 176 (B5): the tab the Agents screen opens on once Lines exists; null until the user chose one. */
+  agentsTab: BrainLens | null
+  /** Slice 176 (P10): how the Planets group their sessions; null until the user chose. */
+  planetsGroup: 'account' | 'space' | null
   /** Slice 169/170: the Timeline span in hours. Default 8. */
   timelineSpan: 2 | 8 | 24
   /** Slice 122 (B2.1, decision 1422): this Mac lets other Macs attach through ssh. Off by default; macOS only. */
@@ -751,7 +759,7 @@ export interface UsageSample {
   windows: UsageWindow[]
 }
 /** Slice 169: the tabs of the Agents screen. */
-export type BrainLens = 'accounts' | 'spaces' | 'timeline' | 'needs' | 'quota' | 'map'
+export type BrainLens = 'lines' | 'planets' | 'accounts' | 'spaces' | 'timeline' | 'needs' | 'quota' | 'map'
 
 /** Decision 104: one plan window of an account, as the band shows it. */
 export interface UsageWindow {

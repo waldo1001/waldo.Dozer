@@ -6,6 +6,7 @@ import { MapLens } from '../src/renderer/src/brain/lenses/map/MapLens'
 import type { LensProps } from '../src/renderer/src/brain/lenses/lens'
 import { toBrainModel } from '../src/renderer/src/brain/model'
 import { summary } from './overviewHelpers'
+import { PALETTES } from '../src/shared/themes'
 
 const NOW = Date.parse('2026-11-24T12:00:00.000Z')
 const CHAT = '/scratch/chat-cwd'
@@ -17,7 +18,7 @@ const space = (path: string): Space => ({ path, name: path.split('/').pop()!, la
 const noop = (): void => undefined
 const render = (summaries: SessionSummary[], spaces: Space[] = [space('/r/a')]): string => {
   const model = toBrainModel({ summaries, accounts: ACCOUNTS, authByAccount: {}, usage: {}, snapshot: { links: [], pending: {}, lastOutput: {} }, doneSeenAt: {}, now: NOW })
-  const props: LensProps = { model, summaries, accounts: ACCOUNTS, profiles: [], authByAccount: {}, spaces, chatFolder: CHAT, light: false, now: NOW, onOpen: noop, onOpenSession: noop }
+  const props: LensProps = { model, summaries, accounts: ACCOUNTS, profiles: [], authByAccount: {}, spaces, chatFolder: CHAT, light: false, palette: PALETTES.dark, needsOnly: false, toolsEl: null, planetsGroup: 'account', is3d: false, onChooseView: () => undefined, waiting: new Set(), now: NOW, onOpen: noop, onOpenSession: noop }
   return renderToStaticMarkup(createElement(MapLens, { ...props, width: 1000, height: 600 }))
 }
 
@@ -38,6 +39,13 @@ describe('MapLens (slice 173)', () => {
   it('a needs-you tile pulses; a quiet one does not', () => {
     const out = render([sess('s1', '/r/a', { status: 'waiting', waitingKind: 'question' }), sess('s2', '/r/a')])
     expect(out.match(/map-pulse/g)).toHaveLength(1)
+  })
+  it('colours follow the theme (slice 176 B2): a working tile is ok, a waiting one the needs fill, a frame its account slot', () => {
+    const out = render([sess('s1', '/r/a', { status: 'working', tokens: 400_000 }), sess('s2', '/r/a', { status: 'waiting', waitingKind: 'question', tokens: 300_000 })])
+    expect(out).toContain(`fill="${PALETTES.dark.ok}"`)
+    expect(out).toContain(`fill="${PALETTES.dark.agents.needsFill}"`)
+    expect(out).toContain(`stroke="${PALETTES.dark.agents.accounts[0]}"`)
+    expect(out).not.toMatch(/#C28418|#35A37B/i)
   })
   it('no sessions: only the empty text', () => {
     const out = render([])

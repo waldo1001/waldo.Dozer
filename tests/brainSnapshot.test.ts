@@ -16,9 +16,13 @@ const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const request = (sessionId: string, toolName: string, input: Record<string, unknown>, id = `r-${sessionId}`): PermissionRequest => ({ id, sessionId, toolName, input, hasSuggestions: false, blockedPath: null, decisionReason: null, createdAt: '2026-11-24T10:00:00.000Z' })
 const message = (text: string, extra: Partial<Extract<ChatEvent, { type: 'assistant_message' }>> = {}): ChatEvent => ({ type: 'assistant_message', messageId: 'm', blocks: [{ type: 'text', text }], model: 'x', at: '2026-11-24T10:00:00.000Z', ...extra })
 
+const NOW = Date.parse('2026-12-15T12:00:00.000Z')
+
 function deps(over: Partial<Omit<BrainSnapshotDeps, 'grants'>> & { all?: SessionSummary[]; grants?: Array<[string, string]> } = {}): BrainSnapshotDeps {
   const all = over.all ?? []
   return {
+    lastActivity: over.lastActivity ?? (() => undefined),
+    now: over.now ?? (() => NOW),
     grants: { list: () => (over.grants ?? []).map(([readerId, targetId], i) => ({ readerId, targetId, createdAt: `2026-11-24T10:00:0${i}.000Z` })) },
     summaries: () => all,
     pending: over.pending ?? (() => []),
@@ -42,9 +46,19 @@ describe('pending', () => {
       [B]: [request(B, 'AskUserQuestion', { questions: [{ question: 'Which branch?' }] }, 'rb1')]
     }
     const snap = buildBrainSnapshot(deps({ all, pending: (id) => requests[id] ?? [] }))
-    expect(snap.pending[A]).toEqual({ requestId: 'ra1', kind: 'permission', text: expect.stringContaining('Bash: ') })
+    expect(snap.pending[A]).toEqual({ requestId: 'ra1', kind: 'permission', text: expect.stringContaining('Bash: '), whole: 'ls -la' })
     expect(snap.pending[A]!.text).toContain('ls -la')
     expect(snap.pending[B]).toEqual({ requestId: 'rb1', kind: 'question', text: 'Which branch?' })
+  })
+
+  it('carries the whole command of a plain shell request (slice 176 B4), none for a long one or another tool', () => {
+    const all = [summary({ id: A, status: 'waiting', waitingKind: 'permission', projectPath: '/work/alpha' }), summary({ id: B, status: 'waiting', waitingKind: 'permission' })]
+    const long = 'echo ' + 'x'.repeat(400)
+    const requests: Record<string, PermissionRequest[]> = { [A]: [request(A, 'Bash', { command: long })], [B]: [request(B, 'Read', { file_path: '/x' })] }
+    const snap = buildBrainSnapshot(deps({ all, pending: (id) => requests[id] ?? [] }))
+    expect(snap.pending[A]!.whole).toBe(long)
+    expect(snap.pending[A]!.text.length).toBeLessThan(long.length)
+    expect(snap.pending[B]).not.toHaveProperty('whole')
   })
 
   it('has no entry for a session without a pending request', () => {
@@ -80,6 +94,29 @@ describe('lastOutput', () => {
   it('leaves a session without assistant text, and a session that is not live, out', () => {
     const snap = buildBrainSnapshot(deps({ all: [summary({ id: A }), summary({ id: B })], events: (id) => (id === A ? [{ type: 'notice', level: 'info', text: 'hi', at: 'a' }] : undefined) }))
     expect(snap.lastOutput).toEqual({})
+  })
+})
+
+describe('quiet (slice 176 B3)', () => {
+  const quietOf = (status: SessionSummary['status'], ago: number | undefined, over: Partial<SessionSummary> = {}) =>
+    buildBrainSnapshot(deps({ all: [summary({ id: A, status, ...over })], lastActivity: () => (ago === undefined ? undefined : NOW - ago) })).quiet
+  it('a working session quiet for exactly 600,000 ms is quiet, with the ISO time of its last activity', () => {
+    expect(quietOf('working', 600_000)).toEqual({ [A]: new Date(NOW - 600_000).toISOString() })
+  })
+  it('not at 599,999 ms', () => {
+    expect(quietOf('working', 599_999)).toEqual({})
+  })
+  it('not with a running task', () => {
+    expect(quietOf('working', 700_000, { runningTasks: 1 })).toEqual({})
+    expect(quietOf('working', 700_000, { runningTasks: 0 })).toEqual({ [A]: new Date(NOW - 700_000).toISOString() })
+  })
+  it('not while waiting, idle or without a known last activity', () => {
+    expect(quietOf('waiting', 700_000, { waitingKind: 'permission' })).toEqual({})
+    expect(quietOf('idle', 700_000)).toEqual({})
+    expect(quietOf('working', undefined)).toEqual({})
+  })
+  it('not for a session that is not open', () => {
+    expect(quietOf('working', 700_000, { origin: 'import' })).toEqual({})
   })
 })
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionStateChange, SessionStateKind } from '../../../../../shared/contracts'
 import { api } from '../../../lib/api'
-import { accountColor, accountIndex, STATE_COLOR } from '../colors'
+import { accountColor, accountIndex, stateColors } from '../colors'
 import { clock, duration } from '../format'
 import type { LensProps } from '../lens'
 import { LensTooltip } from '../Tooltip'
@@ -116,14 +116,15 @@ interface TimelineViewProps extends LensProps {
 }
 
 /** The Timeline for a given span and history: the headline, the picker, the chart and the legend. */
-export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder, light, now, onOpen, span, changes, onSpan }: TimelineViewProps): React.JSX.Element {
+export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder, palette, now, onOpen, span, changes, onSpan }: TimelineViewProps): React.JSX.Element {
   const since = now - span * 3_600_000
   const model = useMemo(() => toTimeline({ changes, summaries, accounts, profiles, spaces, chatFolder, since, now }), [changes, summaries, accounts, profiles, spaces, chatFolder, since, now])
   const [hostRef, width] = useWidth()
   const [tip, setTip] = useState<Tip | null>(null)
   const index = useMemo(() => accountIndex(accounts), [accounts])
   const labelOf = (id: string | null): string | null => accountLabel(accounts, id)
-  const shade = (state: SessionStateKind | 'unknown'): string => STATE_COLOR[state][light ? 'light' : 'dark']
+  const states = stateColors(palette)
+  const shade = (state: SessionStateKind | 'unknown'): string => states[state]
 
   const picker = (
     <div
@@ -188,7 +189,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
       body.push(
         <g key={row.id} className="brain-timeline-row" role="button" tabIndex={0} aria-label={row.title} onClick={() => onOpen(row.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen(row.id)}>
           <rect className="brain-timeline-hit" x={0} y={top} width={LABEL_W + plotW + RIGHT_PAD} height={ROW_H} />
-          <circle cx={14} cy={mid} r={4} fill={row.accountId ? accountColor(row.accountId, index, light) : 'var(--muted)'} />
+          <circle cx={14} cy={mid} r={4} fill={row.accountId ? accountColor(row.accountId, index, palette) : 'var(--muted)'} />
           <text className="brain-timeline-title" x={26} y={mid + 4}>
             {cut(row.title)}
             <title>{row.title}</title>
@@ -231,7 +232,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
         <svg width={width} height={height} role="group" aria-label={`Timeline of the last ${SPAN_TEXT[span]}`}>
           <defs>
             <pattern id="brain-timeline-hatch" width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width={3} height={6} fill="#000" fillOpacity={0.35} />
+              <rect width={3} height={6} fill={palette.bg} fillOpacity={0.55} />
             </pattern>
           </defs>
           {ticks.map((t) => (
@@ -252,7 +253,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
       <div className="brain-timeline-legend">
         {(['working', 'waiting', 'limit', 'idle', 'error', 'interrupted'] as const).map((state) => (
           <span key={state} className="brain-timeline-key">
-            <i className={state === 'limit' ? 'sw hatch' : 'sw'} style={{ background: shade(state) }} />
+            <i className={state === 'limit' ? 'sw hatch' : 'sw'} style={{ backgroundColor: shade(state) }} />
             {STATE_WORDS[state]}
           </span>
         ))}
@@ -267,7 +268,7 @@ export function TimelineView({ summaries, accounts, profiles, spaces, chatFolder
         <span className="brain-timeline-key brain-timeline-keyhead">Account</span>
         {rowAccounts.map((id) => (
           <span key={id} className="brain-timeline-key">
-            <i className="dot" style={{ background: accountColor(id, index, light) }} />
+            <i className="dot" style={{ background: accountColor(id, index, palette) }} />
             {labelOf(id)}
           </span>
         ))}

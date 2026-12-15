@@ -2,7 +2,7 @@ import type { AppSettings } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
 import { isSeasonalPackId } from '../../shared/seasonal'
 import { THEMES, isThemeId } from '../../shared/themes'
-import { isBrainLens } from './store'
+import { isAgentsTab, isBrainLens, isPlanetsGroup } from './store'
 
 /** B12: at most 20 valid entries with unique ids and names; a name may not be a built-in theme's. */
 function parseCustomThemes(value: unknown): CustomTheme[] {
@@ -51,6 +51,12 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'brainLens') {
       if (!isBrainLens(value)) throw new Error('brainLens must be one of accounts, spaces, timeline, needs, quota, map')
       changes.brainLens = value
+    } else if (key === 'agentsTab') {
+      if (value !== null && !isAgentsTab(value)) throw new Error('agentsTab must be one of lines, planets, accounts, spaces, timeline, needs, quota, map')
+      changes.agentsTab = value
+    } else if (key === 'planetsGroup') {
+      if (value !== null && !isPlanetsGroup(value)) throw new Error('planetsGroup must be account or space')
+      changes.planetsGroup = value
     } else if (key === 'timelineSpan') {
       if (value !== 2 && value !== 8 && value !== 24) throw new Error('timelineSpan must be 2, 8 or 24')
       changes.timelineSpan = value

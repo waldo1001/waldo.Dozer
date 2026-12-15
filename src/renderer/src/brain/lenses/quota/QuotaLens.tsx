@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AccountId } from '../../../../../shared/contracts'
-import { accountColor, accountIndex, STATE_COLOR } from '../colors'
+import { accountColor, accountIndex } from '../colors'
 import { clock, shortTokens } from '../format'
 import type { LensProps } from '../lens'
 import { LensTooltip } from '../Tooltip'
@@ -21,12 +21,11 @@ interface Tip {
 const round = (n: number): number => Math.round(n)
 
 /** The SVG chart of one card: the samples as a solid line, the projection dashed, the reset dotted. */
-function Chart({ card, color, light, now, onTip }: { card: QuotaCard; color: string; light: boolean; now: number; onTip(tip: Tip | null): void }): React.JSX.Element {
+function Chart({ card, color, warn, now, onTip }: { card: QuotaCard; color: string; warn: string; now: number; onTip(tip: Tip | null): void }): React.JSX.Element {
   const span = Math.max(1, card.end - card.start)
   const x = (t: number): number => PAD.left + Math.max(0, Math.min(1, (t - card.start) / span)) * (W - PAD.left - PAD.right)
   const y = (p: number): number => H - PAD.bottom - (Math.max(0, Math.min(100, p)) / 100) * (H - PAD.top - PAD.bottom)
   const line = card.points.map((p) => `${x(p.at).toFixed(1)},${y(p.percent).toFixed(1)}`).join(' ')
-  const warn = STATE_COLOR.waiting[light ? 'light' : 'dark']
   const hover = (p: QuotaPoint) => (e: React.MouseEvent): void => onTip({ x: e.clientX + 12, y: e.clientY + 12, lines: [clock(p.at), `${round(p.percent)}% of ${card.windowLabel}`] })
   return (
     <svg className="brain-quota-chart" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${card.title}: ${round(card.percent)}% of ${card.windowLabel}`}>
@@ -61,7 +60,7 @@ function Chart({ card, color, light, now, onTip }: { card: QuotaCard; color: str
   )
 }
 
-function Card({ card, color, light, now, onOpen, onTip }: { card: QuotaCard; color: string; light: boolean; now: number; onOpen(id: string): void; onTip(tip: Tip | null): void }): React.JSX.Element {
+function Card({ card, color, warn, now, onOpen, onTip }: { card: QuotaCard; color: string; warn: string; now: number; onOpen(id: string): void; onTip(tip: Tip | null): void }): React.JSX.Element {
   const biggest = Math.max(0, ...card.sessions.map((s) => s.tokens ?? 0))
   return (
     <section className="brain-quota-card" data-account={card.accountId}>
@@ -73,10 +72,10 @@ function Card({ card, color, light, now, onOpen, onTip }: { card: QuotaCard; col
         <span className="brain-quota-big">{`${round(card.percent)}%`}</span>
         <span className="brain-quota-of">{`of ${card.windowLabel}${card.second ? ` · ${card.second.label} ${round(card.second.percent)}%` : ''}`}</span>
       </div>
-      <div className={card.warn ? 'brain-quota-status brain-quota-warn' : 'brain-quota-status'} style={card.warn ? { color: STATE_COLOR.waiting[light ? 'light' : 'dark'] } : undefined}>
+      <div className={card.warn ? 'brain-quota-status brain-quota-warn' : 'brain-quota-status'} style={card.warn ? { color: warn } : undefined}>
         {card.status}
       </div>
-      <Chart card={card} color={color} light={light} now={now} onTip={onTip} />
+      <Chart card={card} color={color} warn={warn} now={now} onTip={onTip} />
       <div className="brain-quota-sessions-head">Sessions by tokens (bright = working)</div>
       {card.sessions.map((s) => (
         <button key={s.id} type="button" className="brain-quota-row" onClick={() => onOpen(s.id)}>
@@ -93,7 +92,7 @@ function Card({ card, color, light, now, onOpen, onTip }: { card: QuotaCard; col
 
 /** Slice 172: the Quota lens, one card per account with the fill of its first usage window, its projection and its heaviest sessions. */
 export function QuotaLens(props: LensProps): React.JSX.Element {
-  const { accounts, model, now, light, onOpen } = props
+  const { accounts, model, now, palette, onOpen } = props
   const ids: AccountId[] = accounts.filter((a) => a.deletedAt === null).map((a) => a.id)
   const samples = useSamples(ids)
   const [tip, setTip] = useState<Tip | null>(null)
@@ -117,7 +116,7 @@ export function QuotaLens(props: LensProps): React.JSX.Element {
       </div>
       <div className="brain-quota-grid-cards">
         {cards.map((card) => (
-          <Card key={card.accountId} card={card} color={accountColor(card.accountId, index, light)} light={light} now={now} onOpen={onOpen} onTip={setTip} />
+          <Card key={card.accountId} card={card} color={accountColor(card.accountId, index, palette)} warn={palette.agents.needs} now={now} onOpen={onOpen} onTip={setTip} />
         ))}
       </div>
       {tip ? <LensTooltip x={tip.x} y={tip.y} lines={tip.lines} /> : null}
