@@ -99,10 +99,18 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
 4. Wait for the check of the workflow named `CI` (the Mac mini; `CI x64` and `CI Windows` are not waited for, and never select by the job name
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
    No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
-5. `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved, a conflict): back to 1, at most 3 rounds, then report and stop.
+5. Check your role: `gh repo view --json viewerPermission --jq .viewerPermission`.
+   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved,
+     a conflict): back to 1, at most 3 rounds, then report and stop.
+   - Anything else (a collaborator; main needs waldo's approval, decisions 2030 and 2031): `gh pr merge <n> --auto --rebase --delete-branch`,
+     never a plain merge and never `--admin`. Then read `gh pr view <n> --json state --jq .state`:
+     `MERGED` (nothing was required yet, so GitHub merged at once) goes on to 6 as `landed`; `OPEN` reports `awaiting approval` with
+     the PR URL and stops: GitHub merges it once waldo approves and `CI` passes. When the `--auto` call itself fails (auto-merge is
+     not enabled on the repo), report `landing failed: gh pr merge --auto was refused on PR <url>` with its message and stop.
+     When GitHub later reports a conflict on the PR, a new "land" message sends you back to 1.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
    After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands; the worktree stays for waldo.
-6. Report `landed`, the PR URL and the merged sha.
+6. Report `landed`, the PR URL and the merged sha (or `awaiting approval` and the PR URL, see 5).
 
 ## 8. Final message
 

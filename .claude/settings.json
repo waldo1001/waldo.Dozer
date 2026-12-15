@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/github-watch.mjs *)",
+      "Bash(node scripts/slice-queue.mjs validate)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list)",
+      "Bash(gh issue list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh run view *)",
+      "Bash(gh run list)",
+      "Bash(gh run list *)",
+      "Bash(gh release list)",
+      "Bash(gh release list *)",
+      "Bash(gh release view *)",
+      "Bash(gh label list)",
+      "Bash(gh label list *)",
+      "Bash(gh search *)",
+      "Edit(/.claunes-watch/items/**)",
+      "Edit(/.claunes-watch/report.md)",
+      "Edit(/.claunes-watch/wt/*/src/**)",
+      "Edit(/.claunes-watch/wt/*/tests/**)"
+    ]
+  }
+}

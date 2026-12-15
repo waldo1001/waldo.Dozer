@@ -75,13 +75,14 @@ React to agent reports one at a time:
 | reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>" (see Parking). |
 | reviewer `BLOCK` | Park with the reviewer's reason (see Parking). |
 | coder `landed` | Verify: `git fetch`, the PR is merged (`gh pr view <n> --json state,mergeCommit`), the part's commit is on `origin/main` and its STATUS row there is `done`. Do NOT wait for the `CI` run on main (decision 1541): watch it in the background, together with `CI x64` (the Intel Mac) and `CI Windows`, and note their run ids per part. `CI` on main red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. State `done`, start the landing of the next `land-queued` part (landings stay one at a time), then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. |
+| coder `awaiting approval <url>` (a collaborator's loop: main needs waldo's approval, decisions 2030-2032) | State `awaiting-approval`. It does not hold the landing slot: start the landing of the next `land-queued` part. On every refill, and once more before the End report, check `gh pr view <n> --json state,mergeCommit`: `MERGED` goes on as coder `landed`; `CLOSED` parks it with "PR closed without merge"; a conflict GitHub reports on the PR sends the coder "land" again (claunes-slice step 7 from 1). |
 | coder fails to land (`landing failed: CI on PR <url>`, not mergeable after 3 rounds, a rebase conflict it cannot resolve) | Park with its report (see Parking). The PR stays open for waldo. |
 
 ## Refill
 
 Keep a `parked` set in the session. A parked part's row on `origin/main` is `blocked (...)` and never expires, so `next` does not offer it, but
 the set keeps its files and `notWith` reserved. After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
-`node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued|parked> --json`
+`node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued|awaiting-approval|parked> --json`
 (parked ids included, so their files and `notWith` stay reserved), and start what it returns. Never start a parked id, even when `next` lists it.
 A parked part's dependants stay waiting by construction (its row is not `done`). A part another session claimed is `in progress` on main and `next` skips it.
 
@@ -97,7 +98,9 @@ Without answers (waldo says stop): end. A part parked before its coder started h
 
 ## End
 
-Report: parts landed (id, sha, `CI`), the `CI x64` and `CI Windows` results of every landed part (green, red with the first red sha, or still running, each with its run link), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
+Parts in `awaiting-approval` do not keep the loop alive: when nothing else is coding, reviewing, landing or queued and `next` offers nothing, check each of them one last time (see Events) and end.
+
+Report: parts landed (id, sha, `CI`), parts awaiting waldo's approval (id, PR link), the `CI x64` and `CI Windows` results of every landed part (green, red with the first red sha, or still running, each with its run link), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
 and the manual steps the coders listed for waldo. Remove the `loop-base` worktree. Leave every part worktree in place and list them with one
 `git worktree remove <path>` command each for waldo; the loop never removes a part worktree.
 
