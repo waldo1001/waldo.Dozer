@@ -12,18 +12,9 @@ export type CardKind = 'Pending permission' | 'Question' | 'Out of usage' | 'Las
 export const DONE_FADE_MS = 600_000
 /** Prototype: the done core alpha at the start of the fade. */
 export const DONE_CORE_START = 0.62
-/** P16: lobe hues, by the account's index in all live accounts sorted by `createdAt`. */
-export const LOBE_HUES = [222, 332, 84, 192, 30, 270, 150, 0] as const
 /** More shown neurons than this use the prototype's dense sizes (its 30-agent set). */
 export const BIG_FROM = 12
 export const RUNTIME_NAME: Record<Runtime, string> = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }
-/** B6.2 (prototype values): dark first, light second. */
-export const RUNTIME_COLOR: Record<Runtime, { dark: string; light: string }> = {
-  claude: { dark: '#EE8862', light: '#C9542C' },
-  codex: { dark: '#34C9A6', light: '#0A8C72' },
-  copilot: { dark: '#AC8EFF', light: '#7050D6' }
-}
-
 export interface BrainNeuron {
   id: SessionId
   title: string
@@ -53,9 +44,6 @@ export interface BrainNeuron {
   quietSince: number | null
   stateWords: string
   aria: string
-  /** Slice 169b (Spaces lens): the account's colour as a ring round the neuron; `accountId` is then the group id and `ringAccountId` the account. */
-  ring?: { dark: string; light: string }
-  ringAccountId?: AccountId
 }
 
 export interface BrainAccount {
@@ -63,7 +51,7 @@ export interface BrainAccount {
   label: string
   line1: string
   line2: string
-  /** Null (Spaces lens): a neutral lobe without usage arcs. */
+  /** Slice 178: the slot (0-7) of the account's colour in the theme, by the account's place among all live accounts by `createdAt`. */
   hue: number | null
   /** 0..1 */
   intensity: number
@@ -183,7 +171,7 @@ function lobeOf(account: Account | undefined, accountId: AccountId, index: numbe
     label,
     line1: plan ? `${label} · ${plan}` : label,
     line2: first ? [first, second].filter((w): w is NonNullable<typeof w> => !!w).map((w) => `${w.label} ${percentText(w.percent)}`).join('  ·  ') : 'usage unknown',
-    hue: LOBE_HUES[index % LOBE_HUES.length]!,
+    hue: index % 8,
     intensity: arcs.length ? Math.max(...arcs) : 0,
     arcs
   }
