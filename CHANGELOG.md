@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The Agents screen uses the colours of your theme.
+- New: the Lines tab shows every session by account and space, with the usage that is left.
 
 ## 0.30.0 (2026-12-15)
 

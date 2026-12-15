@@ -19,7 +19,7 @@ Sessions and navigation:
 | `⌘1` to `⌘9` | Open the nth entry of **Needs me** |
 | `⌘.` | Stop the open session |
 | `⌘⇧B` | Open **Agents**; press it again to go back |
-| `1` to `6` | Switch tab on the Agents screen (not while typing) |
+| `1` to `7` | Switch tab on the Agents screen (not while typing) |
 
 In the **New session** dialog, Enter starts the session.
 
