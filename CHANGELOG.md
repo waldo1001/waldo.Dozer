@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Agents screen uses the colours of your theme.
+
 ## 0.30.0 (2026-12-15)
 
 - A session can now start a fresh linked session in any of your spaces, and scheduled runs can message other sessions.
