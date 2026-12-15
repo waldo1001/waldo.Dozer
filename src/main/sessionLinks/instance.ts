@@ -14,7 +14,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'startLinked' | 'listSpaces' | 'listProfiles' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead'>
   now?(): number
   sleep?(ms: number): Promise<void>
   /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
@@ -50,6 +50,9 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       return status === 'working' || status === 'waiting'
     },
     startNested: (parentId, input, signal) => deps.manager().startNested(parentId, input, signal),
+    startLinked: (starterId, input, signal) => deps.manager().startLinked(starterId, input, signal), // slice 175
+    listSpaces: async () => deps.manager().listSpaces(),
+    listProfiles: async () => deps.manager().listProfiles(),
     sendMessage: (senderId, input, signal) => deps.manager().sendToSession(senderId, input, signal), // slice 121 (B3.6)
     listSessions: (readerId) => deps.manager().listSessions(readerId),
     askRead: (readerId, targetId, signal) => deps.manager().askReadAccess(readerId, targetId, signal), // slice 152d (D8)

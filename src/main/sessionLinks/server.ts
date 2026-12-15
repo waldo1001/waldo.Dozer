@@ -11,6 +11,8 @@ export const LINK_SERVER = 'claunes-links'
 export const LINK_TOOLS = ['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'] as const
 /** Slice 62 (B2): the third tool, only on the server of a session that may start nested sessions. */
 export const NEST_TOOL = 'mcp__claunes-links__start_session'
+/** Slice 175 (B1.2): the two tools that go with `start_session`, offered wherever it is: the spaces and profiles a linked session can use. */
+export const SPACE_TOOLS = ['mcp__claunes-links__list_spaces', 'mcp__claunes-links__list_profiles'] as const
 /** Slice 121 (B3.1): the two message tools, on the server of a session that has the `message` flag. */
 export const MESSAGE_TOOLS = ['mcp__claunes-links__send_to_session', 'mcp__claunes-links__list_sessions'] as const
 export const SEND_TOOL = MESSAGE_TOOLS[0]
@@ -18,7 +20,8 @@ export const SEND_TOOL = MESSAGE_TOOLS[0]
 /** Holds a 10 minute wait (WAIT_MAX_MS) with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
 const SERVER_TIMEOUT_MS = 660_000
 
-const INSTRUCTIONS = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
+const INSTRUCTIONS =
+  "A link like claunes://session/<id> in the user's message names another Claunes session; use these claunes-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
 export function linkInstructions(opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
@@ -36,7 +39,9 @@ const READ_DESCRIPTION =
 const WAIT_DESCRIPTION =
   'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 const START_DESCRIPTION =
-  'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user may have to approve it first. Returns its link at once; you get a message when that task ends.'
+  'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
+const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
 
 const SEND_DESCRIPTION =
   'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
@@ -50,6 +55,9 @@ export interface LinkHandlers {
   /** Slice 121: only on a server built with `message: true`. */
   send?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   list?(): Promise<LinkResult>
+  /** Slice 175: only on a server built with `nest: true`, beside `start`. */
+  listSpaces?(): Promise<LinkResult>
+  listProfiles?(): Promise<LinkResult>
   /** Slice 88b: only on a server built with the matching schedule flag and handlers. */
   schedule?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   update?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -76,14 +84,16 @@ export function linkServer(
   const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> =>
     opts.readAsk === true ? service.wait(readerId, { link: (input as { link: string }).link }, signal, { readAsk: true }) : service.wait(readerId, { link: (input as { link: string }).link }, signal)
   const start = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
-    const { title, prompt } = input as { title: string; prompt: string }
-    return service.start(readerId, { title, prompt }, signal)
+    const { title, prompt, space, profile } = input as { title: string; prompt: string; space?: string; profile?: string }
+    return service.start(readerId, { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}) }, signal)
   }
   const send = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
     const { link, message } = input as { link: string; message: string }
     return service.send(readerId, { link, message }, signal)
   }
   const list = (): Promise<LinkResult> => service.list(readerId)
+  const listSpaces = (): Promise<LinkResult> => service.listSpaces(readerId)
+  const listProfiles = (): Promise<LinkResult> => service.listProfiles(readerId)
   // Slice 88b (B4.3): the schedule tools only where the flag is set and the handlers exist; the reader id is fixed here too.
   const scheduleHandlers = opts.schedule && opts.scheduleHandlers ? opts.scheduleHandlers : undefined
   const flags: ScheduleFlags | undefined = opts.schedule && scheduleHandlers ? opts.schedule : undefined
@@ -102,19 +112,27 @@ export function linkServer(
       }),
       ...(opts.nest
         ? [
-            tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
-              searchHint: 'claunes nested session start child session'
+            tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string(), space: z.string().optional(), profile: z.string().optional() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
+              searchHint: 'claunes nested linked session start space'
+            }),
+            tool('list_spaces', SPACES_DESCRIPTION, {}, async () => asContent(await listSpaces()), {
+              annotations: { readOnlyHint: true },
+              searchHint: 'claunes list spaces folders linked session'
+            }),
+            tool('list_profiles', PROFILES_DESCRIPTION, {}, async () => asContent(await listProfiles()), {
+              annotations: { readOnlyHint: true },
+              searchHint: 'claunes list profiles linked session'
             })
           ]
         : []),
       ...(opts.message
         ? [
             tool('send_to_session', SEND_DESCRIPTION, { link: z.string(), message: z.string() }, async (args, extra) => asContent(await send(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
-              searchHint: 'claunes send message to another session'
+              searchHint: 'claunes message link session send claunes://'
             }),
             tool('list_sessions', LIST_DESCRIPTION, {}, async () => asContent(await list()), {
               annotations: { readOnlyHint: true },
-              searchHint: 'claunes list find open sessions'
+              searchHint: 'claunes list find open sessions link'
             })
           ]
         : []),
@@ -124,7 +142,7 @@ export function linkServer(
   handlersByConfig.set(config, {
     read,
     wait,
-    ...(opts.nest ? { start } : {}),
+    ...(opts.nest ? { start, listSpaces, listProfiles } : {}),
     ...(opts.message ? { send, list } : {}),
     ...(flags?.create && scheduleHandlers ? { schedule: (input: unknown, signal?: AbortSignal) => scheduleHandlers.schedule(readerId, input, signal) } : {}),
     ...(flags?.update && scheduleHandlers ? { update: (input: unknown, signal?: AbortSignal) => scheduleHandlers.update(readerId, input, signal) } : {}),

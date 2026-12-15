@@ -32,7 +32,7 @@ afterEach(() => {
 
 const SLOT = new Date(2026, 11, 14, 8, 0)
 const RUN_CAP_TEXT = 'This run already has 5 nested sessions working. Wait for one with wait_for_session, then start the next.'
-const PROJECT_CAP_TEXT = 'This session already has 5 open nested sessions. Ask the user to mark one Done first.'
+const PROJECT_CAP_TEXT = 'This session already has 5 open nested or linked sessions. Ask the user to mark one Done first.'
 
 const schedule = (over: Partial<ScheduleRecord> = {}): ScheduleRecord => ({
   id: 'sch1',
