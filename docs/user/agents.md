@@ -28,7 +28,7 @@ The same picture with one lobe per space. The colour ring round each neuron tell
 
 ### Timeline
 
-Rows per session over the last 2, 8 or 24 hours. Amber is waiting on you, and hatched is out of usage. The history behind it is kept for 24 hours.
+Rows per session over the last 2, 8 or 24 hours. Amber is waiting on you, and striped grey is out of usage. The history behind it is kept for 24 hours.
 
 ### Needs me
 
