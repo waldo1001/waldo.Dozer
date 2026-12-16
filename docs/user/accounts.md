@@ -4,7 +4,7 @@ An account is one login. Claunes keeps every account apart, so two logins never 
 
 ## What it is
 
-Claunes supports three kinds of account: **Claude**, **Codex (ChatGPT)** and **GitHub Copilot**. This page is about Claude accounts; the pages on Codex and GitHub Copilot cover the others. Each account has its own folder for the login and for Claude's own files, so your transcripts and login stay separate per account.
+Claunes supports four kinds of account: **Claude**, **Codex (ChatGPT)**, **GitHub Copilot** and **Local model**. This page is about Claude accounts; the pages on Codex, GitHub Copilot and local models cover the others. Each account has its own folder for the login and for Claude's own files, so your transcripts and login stay separate per account.
 
 Your own `~/.claude` folder is only a read-only source of skills, agents, commands, settings and your CLAUDE.md. Claunes never logs in on it and never changes it.
 

@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, SHARED_ITEMS, type Account, type BrowserMode, type McpServerOption, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
+import { PERMISSION_MODES, SHARED_ITEMS, type Account, type AccountProvider, type BrowserMode, type McpServerOption, type PermissionMode, type Profile, type ProfileId, type SharedItem } from '../../../shared/contracts'
 
 /** Mirror of the ProfileStore rules (src/main/profiles/store.ts), for instant feedback. Main still decides. */
 export interface ProfileFormValues {
@@ -17,6 +17,8 @@ export interface ProfileFormValues {
   browserMode: BrowserMode
   defaultModel: string
   defaultPermissionMode: PermissionMode
+  /** Slice 186c (B11.1, P8): the Claunes guide and the session link tools. Absent = on. */
+  claunesTools?: boolean
 }
 
 export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'accountId' | 'defaultPermissionMode', string>>
@@ -27,9 +29,13 @@ export const SWATCHES = ['#d97757', '#c96442', '#b08a3e', '#5b8c5a', '#3f8f8b', 
 /** Decision 9: a new profile shares everything from `~/.claude`; items are switched off one by one. */
 export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
 
-/** The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode. */
-export function blankProfileValues(accountId: string | null): ProfileFormValues {
-  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default' }
+/**
+ * The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode.
+ * Slice 186c (B11.2, P3, P8, P9): on a local model account it starts lean: nothing shared, no MCP servers, the browser off, Claunes tools off.
+ */
+export function blankProfileValues(accountId: string | null, provider: AccountProvider = 'claude'): ProfileFormValues {
+  if (provider === 'local') return { ...blankProfileValues(accountId), sharedItems: [], browserMode: 'no', claunesTools: false }
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default', claunesTools: true }
 }
 
 /** Slice 155 (B6.1): the hint under the Built-in browser choice. */

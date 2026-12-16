@@ -1,5 +1,5 @@
 import type { Account, AccountId, AccountStatus, Profile, SessionSummary } from '../../../shared/contracts'
-import { CODEX_TAG, COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
+import { CODEX_TAG, COPILOT_TAG, LOCAL_TAG, isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { busyForAccount } from '../../../main/profiles/busy'
 import { subscriptionLabel } from './summary'
 import { authStateOf } from '../shell/store'
@@ -18,7 +18,7 @@ export function accountOfProfile(profile: Pick<Profile, 'accountId'>, accounts: 
 /** The row text of the new-session dialog and Cmd+K (decision 62): "Profile · account label · plan"; a Codex account adds `Codex` after the label (decision 645), a Copilot account `Copilot` (slice 70b). */
 export function profileRowLabel(profile: Pick<Profile, 'name'>, account: Pick<Account, 'label' | 'provider'> | undefined, status: AccountStatus | null | undefined): string {
   if (!account) return `${profile.name} · no account`
-  return [profile.name, account.label, isCodexAccount(account) ? CODEX_TAG : isCopilotAccount(account) ? COPILOT_TAG : null, planOf(status)].filter((part): part is string => part !== null).join(' · ')
+  return [profile.name, account.label, isCodexAccount(account) ? CODEX_TAG : isCopilotAccount(account) ? COPILOT_TAG : isLocalAccount(account) ? LOCAL_TAG : null, planOf(status)].filter((part): part is string => part !== null).join(' · ')
 }
 
 /** Second line of an account in the sidebar: the email (live, else the stored one) and the plan, when reported. */
