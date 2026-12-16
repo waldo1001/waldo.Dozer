@@ -1,4 +1,6 @@
 import path from 'node:path'
+import type { LocalEndpoint } from '../../shared/contracts'
+import { LOCAL_ENV_NAMES, localEndpointEnv } from '../local/env'
 
 /**
  * Builds the environment of one Claude Code child process. The SDK's `env` option REPLACES the
@@ -56,6 +58,8 @@ export interface SessionEnvInput {
   appBundlePath?: string
   /** Defaults to process.platform. On win32 the system variables of WINDOWS_KEPT_ENV_NAMES are kept as well (slice 117a, P4). */
   platform?: NodeJS.Platform
+  /** Slice 186a (B4): the server of a local model account. Without it the result is what it always was. */
+  local?: LocalEndpoint
 }
 
 export const KEPT_ENV_NAMES: readonly string[] = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TERM', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME']
@@ -68,7 +72,7 @@ export const WINDOWS_KEPT_ENV_NAMES: readonly string[] = [
   'COMPUTERNAME', 'PSModulePath'
 ]
 
-export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath, platform = process.platform }: SessionEnvInput): Record<string, string> {
+export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdditionalDirectories, appBundlePath, platform = process.platform, local }: SessionEnvInput): Record<string, string> {
   const env: Record<string, string> = {}
   for (const key of KEPT_ENV_NAMES) {
     const value = base[key]
@@ -86,13 +90,19 @@ export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdd
   if (memoryFromAdditionalDirectories) env[ADDITIONAL_DIRECTORIES_MEMORY_ENV] = '1'
   env[SESSION_MARKER_ENV] = '1'
   env[SESSION_MARKER_APP] = appBundlePath ?? appBundleOf(process.execPath, platform)
-  return assertScrubbed(env)
+  if (local) Object.assign(env, localEndpointEnv(local))
+  return assertScrubbed(env, local ? { local: true } : undefined)
 }
 
-/** Throws when a credential or nested-session marker slipped in. Called on every env before a spawn. */
-export function assertScrubbed(env: Record<string, string>): Record<string, string> {
+/**
+ * Throws when a credential or nested-session marker slipped in. Called on every env before a spawn.
+ * Slice 186a (B4): `{ local: true }` lets exactly the names of `LOCAL_ENV_NAMES` through (a local model account's endpoint); an API key,
+ * an OAuth token and every other `CLAUDE_CODE_` name still throw.
+ */
+export function assertScrubbed(env: Record<string, string>, options: { local?: boolean } = {}): Record<string, string> {
   for (const key of Object.keys(env)) {
     if (key === 'CLAUDE_CONFIG_DIR' || key === ADDITIONAL_DIRECTORIES_MEMORY_ENV) continue
+    if (options.local && LOCAL_ENV_NAMES.includes(key)) continue
     if ((SCRUBBED_ENV_NAMES as readonly string[]).includes(key) || SCRUBBED_ENV_PREFIXES.some((p) => key.startsWith(p))) {
       throw new Error(`Refusing to start Claude Code with ${key} in its environment`)
     }

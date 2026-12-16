@@ -10,6 +10,7 @@ import {
   SHARED_ITEMS,
   type Account,
   type AccountId,
+  type LocalEndpoint,
   type NewAccount,
   type NewProfile,
   type Profile,
@@ -18,12 +19,22 @@ import {
 } from '../../shared/contracts'
 import { browserModeOf } from '../../shared/browser'
 import { providerOf } from '../../shared/provider'
+import { normalizeBaseUrl, validateLocalEndpoint } from '../local/endpoint'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
 import { isGrantableTool } from '../sessions/toolGrants'
 import { applyLinks, inspectPath, planLinks } from './links'
 import { migrateV1, type StoredProfile, type V1Document, type V2Document } from './migrateV1'
+
+/** Normalizes an address; anything that is not text or not an address is left for `validateLocalEndpoint` to refuse with the address text. */
+function tryNormalize(baseUrl: string): string {
+  try {
+    return normalizeBaseUrl(baseUrl)
+  } catch {
+    return baseUrl
+  }
+}
 
 /** A problem the user can fix; the message is shown as is. */
 export class ProfileError extends Error {
@@ -34,7 +45,12 @@ export class ProfileError extends Error {
 }
 
 /** What `updateAccount` accepts: the label plus the auth fields the auth monitor writes back. */
-export type AccountChanges = Partial<Pick<NewAccount, 'label'>> & Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>> & Partial<Pick<Account, 'nestWithoutAsking'>>
+export type AccountChanges = Partial<Pick<NewAccount, 'label'>> &
+  Partial<Pick<Account, 'lastAccountEmail' | 'lastAuthState' | 'lastAuthCheckedAt' | 'pendingAccountChange'>> &
+  Partial<Pick<Account, 'nestWithoutAsking' | 'lastLocalCheck'>> & {
+    /** Slice 186a (B2.1): a local account's address, token and context window. A key `model` is refused: the model is fixed. */
+    local?: Partial<LocalEndpoint>
+  }
 
 /** What `update` accepts: the editable fields. Auth state lives on the account now (decision 62). */
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
@@ -88,32 +104,50 @@ export class ProfileStore {
   }
 
   createAccount(input: NewAccount): Account {
-    const id = randomUUID()
-    const provider = input.provider ?? 'claude'
-    const account: Account = {
-      id,
-      label: input.label.trim(),
-      // Slice 66: a Codex account's folder is its CODEX_HOME; a Claude account's is its CLAUDE_CONFIG_DIR.
-      configDir:
-        provider === 'codex'
-          ? paths.accountCodexHome(id, this.options.env)
-          : provider === 'copilot'
-            ? paths.accountCopilotHome(id, this.options.env)
-            : paths.accountConfigDir(id, this.options.env),
-      provider,
-      lastAccountEmail: null,
-      lastAuthState: 'unknown',
-      lastAuthCheckedAt: null,
-      pendingAccountChange: null,
-      createdAt: new Date().toISOString(),
-      deletedAt: null
+    return this.createAccounts([input])[0]!
+  }
+
+  /** Slice 186a (B3.5): all accounts are validated, then stored with one `persist`; when one is invalid or the save fails, none is stored. */
+  createAccounts(inputs: NewAccount[]): Account[] {
+    const made: Account[] = []
+    const undo = (): void => {
+      this.data.accounts.splice(this.data.accounts.length - made.length, made.length)
     }
-    this.validateAccount(account)
-    this.data.accounts.push(account)
-    this.persist(() => this.data.accounts.pop())
+    for (const input of inputs) {
+      const id = randomUUID()
+      const provider = input.provider ?? 'claude'
+      const account: Account = {
+        id,
+        label: input.label.trim(),
+        // Slice 66: a Codex account's folder is its CODEX_HOME; a Claude account's is its CLAUDE_CONFIG_DIR. A local model account (slice 186) has the Claude layout.
+        configDir:
+          provider === 'codex'
+            ? paths.accountCodexHome(id, this.options.env)
+            : provider === 'copilot'
+              ? paths.accountCopilotHome(id, this.options.env)
+              : paths.accountConfigDir(id, this.options.env),
+        provider,
+        ...(input.local ? { local: { ...input.local, baseUrl: tryNormalize(input.local.baseUrl) } } : {}),
+        lastAccountEmail: null,
+        lastAuthState: 'unknown',
+        lastAuthCheckedAt: null,
+        pendingAccountChange: null,
+        createdAt: new Date().toISOString(),
+        deletedAt: null
+      }
+      try {
+        this.validateAccount(account)
+      } catch (error) {
+        undo()
+        throw error
+      }
+      this.data.accounts.push(account)
+      made.push(account)
+    }
+    this.persist(undo)
     // Empty and bare: `claude` (or `codex`) writes the login and the history here; Claunes writes nothing else (decisions 62, 63).
-    mkdirSync(account.configDir, { recursive: true })
-    return this.getAccount(id)!
+    for (const account of made) mkdirSync(account.configDir, { recursive: true })
+    return made.map((a) => this.getAccount(a.id)!)
   }
 
   updateAccount(id: AccountId, changes: AccountChanges): Account {
@@ -127,6 +161,18 @@ export class ProfileStore {
     if (changes.lastAuthCheckedAt !== undefined) next.lastAuthCheckedAt = changes.lastAuthCheckedAt
     if (changes.pendingAccountChange !== undefined) next.pendingAccountChange = changes.pendingAccountChange
     if (changes.nestWithoutAsking !== undefined) next.nestWithoutAsking = changes.nestWithoutAsking
+    if (changes.lastLocalCheck !== undefined) next.lastLocalCheck = changes.lastLocalCheck
+    if (changes.local !== undefined) {
+      if (providerOf(previous) !== 'local' || !previous.local) throw new ProfileError('Only a local model account has an address and a token.')
+      if ('model' in changes.local) throw new ProfileError('The model of a local account cannot change; add a new account.')
+      const { baseUrl, token, contextWindow } = changes.local
+      next.local = {
+        ...previous.local,
+        ...(baseUrl !== undefined ? { baseUrl: tryNormalize(baseUrl) } : {}),
+        ...(token !== undefined ? { token } : {}),
+        ...(contextWindow !== undefined ? { contextWindow } : {})
+      }
+    }
     this.validateAccount(next)
     this.data.accounts[index] = next
     this.persist(() => (this.data.accounts[index] = previous))
@@ -223,7 +269,8 @@ export class ProfileStore {
   save(): void {
     mkdirSync(dirname(this.file), { recursive: true })
     const temp = `${this.file}.tmp`
-    const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data))
+    // Slice 186a (P-A2): 0600, since profiles.json now holds the token of a local model account in plain text (the spec's "0600 as today" was not true: it was 0644).
+    const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data, { mode: 0o600 }))
     write(temp, JSON.stringify(this.data, null, 2) + '\n')
     renameWithRetry(temp, this.file)
   }
@@ -412,6 +459,12 @@ export class ProfileStore {
 
   private validateAccount(account: Account): void {
     if (account.provider !== undefined && !(ACCOUNT_PROVIDERS as readonly string[]).includes(account.provider)) throw new ProfileError('Unknown account type.')
+    if (account.provider === 'local') {
+      if (!account.local) throw new ProfileError('A local model account needs an address and a model.')
+      validateLocalEndpoint(account.local)
+    } else if (account.local !== undefined) {
+      throw new ProfileError('Only a local model account has an address and a token.')
+    }
     const label = account.label
     if (label.length < 1 || label.length > NAME_MAX) throw new ProfileError(`An account label needs 1 to ${NAME_MAX} characters.`)
     const tools = account.alwaysAllowedTools ?? []
