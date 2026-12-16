@@ -27,7 +27,7 @@ INTAKE (collaborator | bump | other) -> V1 -> V2 -> VERDICT (LAND | FIX | BLOCK)
 All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives `WRONG` (BLOCK):
 
 1. CI on the PR's last commit: `gh pr checks <n> --json workflow,bucket,link`. `CI` and `CI x64` must be `pass`. `CI Windows` is
-   compared with main (`gh run list --workflow "CI Windows" --branch main --limit 1 --json conclusion,databaseId`, then
+   compared with main (`gh run list --workflow ci-windows.yml --branch main --limit 1 --json conclusion,databaseId`, then
    `gh run view <id> --log-failed` for both): only a test that fails on the PR and not on main counts.
 2. The tests cover the change, by reading the diff: a test asserts the fixed or new behaviour and would fail without the change
    to the source. No such test: `PARTIAL`.
