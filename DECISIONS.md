@@ -2695,4 +2695,4 @@ Spec `docs/slices/184-claude-sdk-0349.md`. P<n> is decision 2071 + n.
 | 2076 | dontAsk schedules (slice 184, P5) | one line in the guide's schedules Limits; no UI change. | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2077 | Changelog (slice 184, P6) | both lines of rule 11. | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2078 | Proof of the allow-rule behaviour (slice 184, P7) | a local model mock on 127.0.0.1 with a fake API key in a probe; if the CLI will not run against it, 184a stops as blocked. | waldo's answer in the spec session. | waldo, 2026-12-16 |
-| 2079 | Parts (slice 184, P8) | 184a read and probe; then 184b (bump, env, docs) and 184c (watch commands) side by side. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2079 | Parts (slice 184, P8) | 184a read and probe; then 184b (bump, env, docs) and the GitHub watch commands side by side; the watch commands are slice 185 (depends on 184a), because the parts of one slice run in order. | waldo's answer in the spec session. | waldo, 2026-12-16 |

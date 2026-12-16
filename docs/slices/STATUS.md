@@ -298,4 +298,4 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 183b Claude SDK bump: the bump | done (see git log: Slice 183b) | `183-claude-sdk-bump.md`, after 183a: bump, setPermissionMode type, settingsDelivery argv, mcpServersDelivery initialize, argv model, tripwire, probe, changelog line; closes PR #73. |
 | 184a Claude SDK 0.3.349: read and probe | todo | Spec `184-claude-sdk-0349.md`: re-read 0.3.347-0.3.349, local model mock, probe the permission change and allow rules, cross-session check; stops blocked on anything uncovered. |
 | 184b Claude SDK 0.3.349: the bump | todo | `184-claude-sdk-0349.md`, after 184a: bump, prompt-suggestion env, tripwire, guide lines, changelog; closes PR #104. |
-| 184c Claude SDK 0.3.349: GitHub watch commands | todo | `184-claude-sdk-0349.md`, after 184a, beside 184b: watch skill commands that never need a card, test. |
+| 185 GitHub watch commands for SDK 0.3.347+ | todo | Spec `185-github-watch-sdk-commands.md` (split from 184c): the watch skill commands never need a card; after 184a, beside 184b. |

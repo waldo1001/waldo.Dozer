@@ -1,14 +1,12 @@
 ---
 slice: 184
 title: Claude Agent SDK 0.3.349
-parts: 184a, 184b, 184c
+parts: 184a, 184b
 depends: 183
 owns.184a: scripts/probe-bash-permissions.ts, scripts/probe-model-mock.ts
 edits.184a: docs/SDK-FACTS.md
 owns.184b: tests/sessionsSdk0349.test.ts
 edits.184b: package.json, package-lock.json, src/main/sessions/manager.ts, tests/argvSecrets.test.ts, docs/SDK-FACTS.md, docs/user/sessions.md, docs/user/schedules.md, CHANGELOG.md
-owns.184c: .claude/skills/github-watch/SKILL.md, .claude/skills/github-watch/issue-flow.md, .claude/skills/github-watch/pr-flow.md, .claude/skills/github-watch/posting.md, tests/githubWatchSkillCommands.test.ts
-edits.184c: .claude/settings.json
 ---
 
 # Slice 184: Claude Agent SDK 0.3.349
@@ -33,8 +31,8 @@ scope: any Claunes-side auto-allow of commands (P2), UI warnings for dontAsk sch
 | 0.3.349: fewer prompt suggestions after 8 turns in a row with no user action; `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` keeps one after each turn | SDK CHANGELOG.md 0.3.349 | Claunes turns suggestions on at `src/main/sessions/manager.ts:2497` (`promptSuggestions: true` for non-scheduled sessions); 184b adds the env var there (P4) |
 | 0.3.347: the SDK ignores a last CLI output line without newline when `spawnClaudeCodeProcess` is custom | SDK CHANGELOG.md 0.3.347 | `spawnClaudeCodeProcess` appears in `src/main` only in the argv classification (`src/main/setups/argv.ts`); the probes set one: 184a checks they end lines with a newline |
 | The tripwire pins the version that was read | `tests/argvSecrets.test.ts` (`expect(pkg.version).toBe('0.3.346')`), decision 980 | 184b updates it after 184a's re-read |
-| The GitHub watch runs unattended in `default` mode; its skill tells sessions to "use `--json` with `--jq` to select" | `.claude/skills/github-watch/SKILL.md:32`; schedule mode `default` (SKILL.md "Setting the schedule up") | A `--jq '.[0]'` or a quoted argument with spaces can now wait for a card: 184c rewrites the instruction (P3) |
-| The first watch run (16 Dec, 15:02) already stalled on `gh run list --workflow "CI Windows"` with a quoted argument, on 0.3.327 | watch run claunes://session/e9f4dda7-7167-48c9-af9f-3f1b6e81718e, last report | 184c forbids quoted arguments with spaces (workflow file names instead) |
+| The GitHub watch runs unattended in `default` mode; its skill tells sessions to "use `--json` with `--jq` to select" | `.claude/skills/github-watch/SKILL.md:32`; schedule mode `default` (SKILL.md "Setting the schedule up") | A `--jq '.[0]'` or a quoted argument with spaces can now wait for a card: slice 185 rewrites the instruction (P3) |
+| The first watch run (16 Dec, 15:02) already stalled on `gh run list --workflow "CI Windows"` with a quoted argument, on 0.3.327 | watch run claunes://session/e9f4dda7-7167-48c9-af9f-3f1b6e81718e, last report | slice 185 forbids quoted arguments with spaces (workflow file names instead) |
 | Claunes' probes never log in and have no model mock | `grep -rln "ANTHROPIC_BASE_URL" scripts tests` → nothing | 184a builds a local model mock (P7) |
 | Schedules accept the modes `default`, `acceptEdits`, `auto`, `dontAsk` | `src/main/schedules/validate.ts:11` | dontAsk schedules get the guide line of P5 |
 
@@ -83,17 +81,7 @@ scope: any Claunes-side auto-allow of commands (P2), UI warnings for dontAsk sch
     (The CLI number is the one 184a recorded; if it is not 2.1.349, use the recorded one.)
 12. After landing, close PR #104: `gh pr close 104 --comment "Superseded by slice 184 (SDK 0.3.349, re-read in 184a)."`
 
-**184c: the GitHub watch commands** (after 184a, beside 184b)
-
-13. In the four github-watch skill files, every instruction that lets a session write a command 0.3.347 sends to the permission check
-    is replaced:
-    - `--jq` only with a plain field path (`--jq .state`, `--jq .updatedAt`); anything else: `--json <fields>` alone, and the session
-      reads the JSON. SKILL.md's hard rule reads exactly: `One gh command per Bash call: no pipes, no $, no brackets, no quotes around
-      arguments with spaces, no comments, one line. Use --json with --jq only for a plain field path such as --jq .state; otherwise read
-      the --json output yourself. Name workflows by file (--workflow ci-windows.yml), never by a quoted name.`
-    - searching files: the Read and Grep tools, never shell `grep` or `cat`.
-14. `.claude/settings.json` gains allow rules only if 184a's probe C showed an allow rule lets such a command run without a card AND a
-    watch step cannot avoid the shape; otherwise unchanged. Every added rule is named in the PR with the step that needs it.
+**The GitHub watch commands** (rules 13-14) are slice 185 (`185-github-watch-sdk-commands.md`), which depends on 184a and runs beside 184b (P8: the queue runs the parts of one slice in order, so a separate slice is what lets them run side by side).
 
 ## Interfaces
 
@@ -116,12 +104,12 @@ Asked of waldo on 2026-12-16; P<n> is decision 2071 + n (2072-2079):
 - P5 dontAsk schedules: one line in the guide's schedules Limits; no UI change.
 - P6 Changelog: both lines of rule 11.
 - P7 Proof of the allow-rule behaviour: a local model mock on 127.0.0.1 with a fake API key in a probe; if the CLI will not run against it, 184a stops as blocked.
-- P8 Parts: 184a read and probe; then 184b (bump, env, docs) and 184c (watch commands) side by side.
+- P8 Parts: 184a read and probe; then 184b (bump, env, docs) and the watch commands side by side (the watch commands are slice 185, depending on 184a, because the parts of one slice run in order).
 
 ## Tests (Red first)
 
 184a: the probe is the test (Red on 0.3.346: run B shows no card there, against the changelog's B-card expectation on 0.3.349; Green
-on 0.3.349: A no card, B card, C no card, D card, or the recorded truth if C differs: then 184c's rule 14 adapts). Mutation: run C
+on 0.3.349: A no card, B card, C no card, D card, or the recorded truth if C differs: then slice 185's rule 14 adapts). Mutation: run C
 without its allow rule must show a card.
 
 184b, `tests/sessionsSdk0349.test.ts`:
@@ -131,20 +119,14 @@ without its allow rule must show a card.
 - Suggestions off in settings: neither.
 - `tests/argvSecrets.test.ts` passes on 0.3.349 with the re-read strings.
 
-184c, `tests/githubWatchSkillCommands.test.ts`: in the four skill files, no backticked `gh` or shell command contains `|`, `$`,
-`[`, `]`, `#` after a space, a newline, or a quoted argument with a space; every `--jq` is followed by a plain path matching
-`^\.[A-Za-z_][A-Za-z0-9_.]*$`; SKILL.md contains the rule 13 hard-rule sentence literally.
-
-**Mutation (184b):** drop the env line of rule 7; the first test fails. **Mutation (184c):** put `--jq '.[0]'` back into posting.md;
-the commands test fails.
+**Mutation (184b):** drop the env line of rule 7; the first test fails.
 
 ## Smoke
 
 184a: the probe in scratch folders only, the mock on 127.0.0.1, no login, the stub `security`. 184b: `npm test`, typecheck, build, the
 stubbed `probe-argv-secrets.ts` and `probe-sdk-delivery.ts` on 0.3.349 (all PASS), and a test copy (`scripts/build-app-copy.sh
---adhoc`, `scripts/smoke.sh`, scratch home, fake SDK): a session shows a suggestion after a turn. 184c: none beyond the tests.
-
-Manual steps for waldo (after 184b and 184c land): one real session on a `Test-*` profile in a test copy runs
+--adhoc`, `scripts/smoke.sh`, scratch home, fake SDK): a session shows a suggestion after a turn. 
+Manual steps for waldo (after 184b and slice 185 land): one real session on a `Test-*` profile in a test copy runs
 `grep "[a-z]" README.md` and shows a card, and the next GitHub watch run finishes without a stuck card.
 
 ## User guide and changelog
@@ -156,12 +138,11 @@ Manual steps for waldo (after 184b and 184c land): one real session on a `Test-*
 184a owns `scripts/probe-bash-permissions.ts`, `scripts/probe-model-mock.ts`; edits a new `docs/SDK-FACTS.md` section.
 184b owns `tests/sessionsSdk0349.test.ts`; edits `package.json`, `package-lock.json` (SDK only), one place in
 `src/main/sessions/manager.ts`, `tests/argvSecrets.test.ts`, its lines of `docs/SDK-FACTS.md`, the two guide pages, `CHANGELOG.md`.
-184c owns the four github-watch skill files and `tests/githubWatchSkillCommands.test.ts`; edits `.claude/settings.json` only per rule 14.
-184b and 184c share no file and may run in parallel after 184a.
+Slice 185 owns the github-watch files and runs beside 184b (no shared file).
 
 ## Done when
 
-184a: SDK-FACTS section and both probe files landed (or blocked with the change named). 184b and 184c: tests green, `npm test`,
+184a: SDK-FACTS section and both probe files landed (or blocked with the change named). 184b: tests green, `npm test`,
 typecheck, build green, mutation shown, smoke run, review LAND, landed through a PR; then #104 closed.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
