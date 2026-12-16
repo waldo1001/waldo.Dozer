@@ -25,8 +25,8 @@ behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a lo
 6. **Land** only when relaunched or messaged with "land" (the message carries the reviewer's verdict and findings), through a pull request, the
    claunes-slice skill's step 7: row `done`, rebase on `origin/main`, checks, push your own branch `feat/loop-<id>` (after a rebase
    `git push --force-with-lease origin HEAD:feat/loop-<id>`, that branch only), `gh pr create` with `## Review`, wait for the workflow `CI`
-   check (`gh pr checks <n> --json workflow,bucket`, `bucket` `pass`), then `gh pr merge <n> --rebase --delete-branch` when
-   `gh repo view --json viewerPermission --jq .viewerPermission` is `ADMIN`; otherwise `gh pr merge <n> --auto --rebase --delete-branch`
+   check (`gh pr checks <n> --json workflow,bucket`, `bucket` `pass`), then `gh pr merge <n> --rebase --delete-branch --admin` when
+   `gh repo view --json viewerPermission --jq .viewerPermission` is `ADMIN` (decision 2038; the `CI` wait before it is the only CI gate); otherwise `gh pr merge <n> --auto --rebase --delete-branch`
    and then `landed` when `gh pr view <n> --json state --jq .state` is already `MERGED`, else `awaiting approval` with the PR URL
    (main needs waldo's approval, decisions 2030 and 2031; the claunes-slice skill, step 7.5, has the details). Never push to the default branch.
    `bucket` `pending` or no `CI` entry yet: wait and poll again; only `fail` or `cancel` is a failure. After the merge, a `gh` hint to remove the
