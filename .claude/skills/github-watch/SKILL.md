@@ -39,25 +39,43 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
 1. **Scan.** `node scripts/github-watch.mjs scan`. Keep `doneAt`. `items` are the work; `followUps` are issues whose fix may have
    landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. No items and no follow-up
    whose fix merged: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end.
-2. **Per item**, at most 2 items at a time (each item uses 2 nested sessions; the cap is 5 working), oldest first:
-   1. The dossier folder is `.claunes-watch/items/<name>/`; the Write tool creates it with the first file.
-   2. Start the **analyst**: `start_session` with title `<name> analyst` and the analyst prompt of the item's flow
-      ([issue-flow.md](issue-flow.md#analyst) or [pr-flow.md](pr-flow.md#analyst)), filled in with the scan row.
-   3. `wait_for_session` until it ends (call again after 10 minutes, at most 4 times). It leaves `evidence.md` (artefacts, no
-      conclusions) and `analysis.md` (its verdicts and the drafts).
-   4. Start the **verifier**: title `<name> verifier`, the verifier prompt of the same flow. It gets the scan row and `evidence.md`,
-      **never `analysis.md`**. It leaves `verification.md`.
-   5. Compare `analysis.md` with `verification.md`: same V1 and V2 verdicts gives the verdict; a difference is `DISPUTED` with both
-      sides, and its drafts are not offered for posting.
-   6. `node scripts/github-watch.mjs ledger set <name> --verdict "<verdict>" --seen <the scan row's updatedAt>`.
-   7. For an issue with a checkout: `node scripts/github-watch.mjs wt rm <name>`.
-   A session that waits for the user (a card) or is still busy after the 4 waits: the item's verdict is `STUCK`, with what it
-   waits for; do **not** set `--seen` for it (the next run tries again), leave its sessions open for waldo, and go on.
+2. **Per item: one nested session, which does the whole flow** (decision 2021), at most 3 items at a time, oldest first:
+   1. `start_session` with title `<name>` (for example `pr-30`) and the prompt of "The item session" below, filled in with the scan
+      row. Start no other session for the item: the analyst work, the independent verifier and the comparison all happen inside it.
+   2. `wait_for_session` until it ends (call again after 10 minutes, at most 6 times). It leaves in `.claunes-watch/items/<name>/`:
+      `evidence.md`, `analysis.md` with the drafts, `verification.md`, and `verdict.md` (one line).
+   3. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>`.
+   A session that waits for the user (a card) or is still busy after the 6 waits: the item's verdict is `STUCK`, with what it
+   waits for; do **not** set `--seen` for it (the next run tries again), leave its session open for waldo, and go on.
 3. **Follow-ups** (close the loop, [issue-flow.md](issue-flow.md#close-the-loop)), one after the other.
 4. **Report.** Write `.claunes-watch/report.md` (the numbered drafts, see below), then
    `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=true, "<one line: counts and the most important item>")`.
    A run that broke off before step 4 does not move the watermark: the next run picks the same items up again, and the ledger's
    `seenUpdatedAt` keeps finished ones from being done twice.
+
+### The item session
+
+The prompt for `start_session` (fill in the `<...>`; `<flow>` is `issue-flow.md` for an issue, `pr-flow.md` for a pull request):
+
+```
+You handle <issue|PR> #<n> "<title>" (<url>) by <author> for a GitHub watch run of waldo.Claunes.Agents, from start to end, in
+this one session. Start no other session (no start_session).
+Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/<flow> first; they bind you.
+Reason: <new|updated>; last verdict: <lastVerdict or none>; bump: <true|false>.
+
+1. ANALYST: do the steps of the Analyst block in <flow> yourself. You leave evidence.md (artefacts only) and analysis.md with your
+   V1, V2, verdict and the drafts, in .claunes-watch/items/<name>/.
+2. VERIFIER: start exactly one subagent with the Agent tool (subagent_type "general-purpose", model "opus") whose prompt is the
+   Verifier block of <flow>, filled in. Do not put your verdicts, analysis.md or the drafts into that prompt: it reads the item and
+   evidence.md itself and writes verification.md. Wait for it.
+3. Compare analysis.md with verification.md: same V1, V2 and verdict gives the final verdict; any difference is DISPUTED.
+4. Write .claunes-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2, verdict> | verifier: <V1, V2, verdict>`.
+5. An issue with a checkout: node scripts/github-watch.mjs wt rm issue-<n>.
+6. Post nothing on GitHub. Your last line is the line of verdict.md.
+```
+
+The verifier runs as a subagent with a fresh context: it never sees the analyst's reasoning, only the evidence file, so the check
+stays independent without a second session in the sidebar. A `DISPUTED` item's drafts are not offered for posting.
 
 ### The report (last message of turn 1)
 
@@ -68,7 +86,7 @@ One section per item, in this shape, numbered across the run so waldo can say "p
 Kind: <bug|feature|question|collaborator PR|bump PR|other PR>  Reason: <new|updated>  Author: <login>
 V1 real problem: <verdict>  evidence: <one line>
 V2 right solution: <verdict>  evidence: <one line>
-Analyst vs verifier: agree | DISPUTED (<what differs>)
+Analyst vs verifier: agree | DISPUTED (<what differs>, from verdict.md)
 Drafts:
   [1] comment on <link>          -> .claunes-watch/items/<name>/draft-1.md
   [2] labels: bug                -> gh issue edit <n> --add-label bug
@@ -87,7 +105,7 @@ comment from bringing the item back in the next run (decision 2019).
 ## Setting the schedule up (once, from a Claude project session in this repo, on waldo's Mac)
 
 Preconditions, checked by waldo: this skill is on main; the account switch **Start and message sessions without asking** is on
-(otherwise every analyst and verifier start waits for a card). The ruleset of decision 2030 is not a precondition: until it is
+(otherwise every item session start waits for a card). The ruleset of decision 2030 is not a precondition: until it is
 live (decision 2036) collaborators can still merge themselves, and the watch then finds their PR gone from the open list.
 
 Create it with `schedule_prompt`: name `GitHub watch`, cron `0 8-20 * * *`, mode `default`, model `sonnet`, prompt:
