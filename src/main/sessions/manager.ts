@@ -400,6 +400,13 @@ const localModelList = (account: Account): ModelList => {
   return { models: model ? [{ value: model, displayName: model, description: 'Local model' }] : [], source: 'sdk', note: null }
 }
 
+/**
+ * Slice 186b (B6.3, P8): true when a session has no Claunes guide and no session link tools: a profile with `claunesTools: false`, a chat on a
+ * local account, a resume whose profile is gone on a local account. The Assistant keeps both. `launch` and `recordLinks` ask the same rule.
+ */
+const claunesToolsOff = ({ chat, assistant, profile, account }: { chat: boolean; assistant: boolean; profile: Profile | undefined; account: Account | undefined }): boolean =>
+  !assistant && (chat ? isLocalAccount(account) : profile ? profile.claunesTools === false : isLocalAccount(account))
+
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
 /** The text blocks of an assistant message's content joined by a newline (decision 2069: the text an `invalid_request` is judged by). */
@@ -2466,7 +2473,7 @@ export class SessionManager {
     const abort = new AbortController()
     // Slice 186b (B6.3, P8): a profile with `claunesTools: false`, and a chat on a local account, gets neither the Claunes guide nor the session link tools.
     // The Assistant keeps both (it needs them). A resume whose profile is gone on a local account counts as off.
-    const claunesOff = !assistant && (chat ? isLocalAccount(account) : profile ? profile.claunesTools === false : isLocalAccount(account))
+    const claunesOff = claunesToolsOff({ chat, assistant, profile, account })
     const links = claunesOff ? undefined : this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
     // Slice 88b (B4.2): create is for project sessions, nested children included (P18). Slice 167a (B1.1, decision 1913): a run gets start_session too (decision 1014 is replaced).
@@ -2828,6 +2835,19 @@ export class SessionManager {
     this.publish(live)
   }
 
+  private hasNoClaunesTools(summary: SessionSummary): boolean {
+    const chat = this.isChat(summary)
+    let profile: Profile | undefined
+    if (!chat) {
+      try {
+        profile = this.deps.getProfile(summary.profileId)
+      } catch {
+        profile = undefined // a deleted profile: the account alone decides
+      }
+    }
+    return claunesToolsOff({ chat, assistant: chat && summary.assistant === true, profile, account: summary.accountId ? this.deps.getAccount(summary.accountId) : undefined })
+  }
+
   /**
    * Slice 48 (B2-B4): the links in the text the user typed give this session access to those sessions. Only typed text reaches here
    * (never a tool result, a file or anything of the model). A failure never breaks the turn.
@@ -2835,6 +2855,8 @@ export class SessionManager {
   private recordLinks(live: LiveSession, text: string): void {
     const links = this.deps.sessionLinks
     if (!links) return
+    // Slice 186b (B6.3): a session with no link server has no read tool either: no grant, no "can now read" notice.
+    if (this.hasNoClaunesTools(live.summary)) return
     try {
       for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
         if (!isNew || target.accountId === live.summary.accountId) continue
