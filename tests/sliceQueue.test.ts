@@ -66,7 +66,7 @@ function rows(...defs: string[]): StatusRow[] {
 }
 
 function repo(specs: SliceSpec[], status: StatusRow[], extra: Partial<Repo> = {}): Repo {
-  return { specs, status, noFrontmatter: [], errors: [], ...extra }
+  return { specs, status, claims: [], noFrontmatter: [], errors: [], ...extra }
 }
 
 describe('parseFrontmatter', () => {
@@ -530,12 +530,12 @@ describe('duplicate ids (decision 118)', () => {
   })
 
   it('validate reports a part id claimed by two specs', () => {
-    const repo: Repo = { specs: [spec('40', { file: '40-a.md' }), spec('41', { parts: ['40'], file: '41-b.md' })], status: rows('40=todo', '41=todo'), noFrontmatter: [], errors: [] }
+    const repo: Repo = { specs: [spec('40', { file: '40-a.md' }), spec('41', { parts: ['40'], file: '41-b.md' })], status: rows('40=todo', '41=todo'), claims: [], noFrontmatter: [], errors: [] }
     expect(validate(repo)).toContain('41-b.md: part 40 is also in 40-a.md')
   })
 
   it('validate reports a STATUS id with two rows', () => {
-    const repo: Repo = { specs: [], status: rows('40=todo', '40=done'), noFrontmatter: [], errors: [] }
+    const repo: Repo = { specs: [], status: rows('40=todo', '40=done'), claims: [], noFrontmatter: [], errors: [] }
     expect(validate(repo)).toContain('STATUS.md: id 40 has 2 rows')
   })
 })

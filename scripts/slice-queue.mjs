@@ -1,23 +1,39 @@
 #!/usr/bin/env node
 // Slice queue CLI (slice 26a). Reads docs/slices/*.md frontmatter and STATUS.md; only `reserve` writes, and only into its registry.
-//   node scripts/slice-queue.mjs validate [--dir <slicesDir>]
-//   node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--json] [--today YYYY-MM-DD]
+//   node scripts/slice-queue.mjs validate [--dir <slicesDir>] [--claims <file>]
+//   node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
 //   node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
 //   node scripts/slice-queue.mjs claim <id> --branch <branch> [--who <who>] [--today YYYY-MM-DD] [--repo <dir>]
 //   node scripts/slice-queue.mjs release <id> [--blocked "<why>"] [--force] [--who <who>] [--repo <dir>]
-// claim and release (slice 132a) write one STATUS line on origin/main through a temp worktree; the push is the lock.
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs'
-import { hostname, tmpdir } from 'node:os'
+//   node scripts/slice-queue.mjs unblock <id> [--who <who>] [--repo <dir>]
+//   node scripts/slice-queue.mjs claims-init [--repo <dir>]
+// claim, release, unblock and claims-init (slice 181) write claims.md on the branch slice-claims of origin, never main; the push is the lock.
+import { spawnSync, execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { claimStatus, loadRepo, nextParts, parseFrontmatter, releaseStatus, reserveNumber, resolveRowId, validate } from './lib/sliceQueue.mjs'
+import {
+  claimInClaims,
+  claimsFromStatus,
+  loadRepo,
+  nextParts,
+  parseFrontmatter,
+  releaseInClaims,
+  renderClaims,
+  reserveNumber,
+  resolveRowId,
+  unblockInClaims,
+  validate
+} from './lib/sliceQueue.mjs'
 
-const USAGE = `usage: node scripts/slice-queue.mjs validate [--dir <slicesDir>]
-       node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--json] [--today YYYY-MM-DD]
+const USAGE = `usage: node scripts/slice-queue.mjs validate [--dir <slicesDir>] [--claims <file>]
+       node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
        node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
        node scripts/slice-queue.mjs claim <id> --branch <branch> [--who <who>] [--today YYYY-MM-DD] [--repo <dir>]
        node scripts/slice-queue.mjs release <id> [--blocked "<why>"] [--force] [--who <who>] [--repo <dir>]
+       node scripts/slice-queue.mjs unblock <id> [--who <who>] [--repo <dir>]
+       node scripts/slice-queue.mjs claims-init [--repo <dir>]
 `
 
 function usage(message) {
@@ -26,21 +42,23 @@ function usage(message) {
   process.exit(64)
 }
 
-const COMMANDS = ['validate', 'next', 'reserve', 'claim', 'release']
+const COMMANDS = ['validate', 'next', 'reserve', 'claim', 'release', 'unblock', 'claims-init']
 const [command, ...args] = process.argv.slice(2)
 if (!COMMANDS.includes(command ?? '')) usage(command ? `unknown command: ${command}` : undefined)
 
-// reserve takes a title, claim and release a part id: the first argument when it is not an option.
-const positional = command === 'reserve' || command === 'claim' || command === 'release'
+// reserve takes a title, claim, release and unblock a part id: the first argument when it is not an option.
+const positional = command === 'reserve' || command === 'claim' || command === 'release' || command === 'unblock'
 const firstArg = positional && args[0] && !args[0].startsWith('--') ? args[0].trim() : ''
 if (positional && !firstArg) usage(command === 'reserve' ? 'reserve needs a title' : `${command} needs a part id`)
 const title = command === 'reserve' ? firstArg : ''
-const partId = command === 'claim' || command === 'release' ? firstArg : ''
+const partId = command === 'claim' || command === 'release' || command === 'unblock' ? firstArg : ''
 const rest = positional ? args.slice(1) : args
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const defaultDir = join(repoRoot, 'docs/slices')
 let dir = defaultDir
+let dirGiven = false
+let claimsFile = ''
 let registry = ''
 let parallel = 1
 let running = []
@@ -52,11 +70,13 @@ let blocked
 let force = false
 let repoDir = repoRoot
 const ALLOWED = {
-  validate: ['--dir'],
-  next: ['--dir', '--parallel', '--running', '--json', '--today'],
+  validate: ['--dir', '--claims'],
+  next: ['--dir', '--claims', '--parallel', '--running', '--json', '--today'],
   reserve: ['--dir', '--registry'],
   claim: ['--branch', '--who', '--today', '--repo'],
-  release: ['--blocked', '--force', '--who', '--repo']
+  release: ['--blocked', '--force', '--who', '--repo'],
+  unblock: ['--who', '--repo'],
+  'claims-init': ['--repo']
 }
 const allowed = ALLOWED[command]
 for (let i = 0; i < rest.length; i++) {
@@ -72,7 +92,10 @@ for (let i = 0; i < rest.length; i++) {
   }
   const value = rest[++i]
   if (value === undefined || (value.startsWith('--') && opt !== '--blocked')) usage(`missing value for ${opt}`)
-  if (opt === '--dir') dir = resolve(value)
+  if (opt === '--dir') {
+    dir = resolve(value)
+    dirGiven = true
+  } else if (opt === '--claims') claimsFile = resolve(value)
   else if (opt === '--registry') registry = resolve(value)
   else if (opt === '--running') running = value.split(',').map((s) => s.trim()).filter(Boolean)
   else if (opt === '--branch') branch = value
@@ -118,73 +141,83 @@ if (command === 'reserve') {
   }
 }
 
-/** Run git in `cwd`; returns { ok, out, err } and never throws. */
-function gitIn(cwd, ...gitArgs) {
-  const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' })
+/** Run git in `cwd`; returns { ok, out, err } and never throws. `input` goes to stdin. */
+function gitIn(cwd, input, ...gitArgs) {
+  const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8', input })
   return { ok: r.status === 0, out: r.stdout ?? '', err: (r.stderr ?? '').trim() }
 }
 
 /** <git user.name>@<short host>; null when git has no user.name. */
 function defaultWho(cwd) {
-  const name = gitIn(cwd, 'config', 'user.name').out.trim()
+  const name = gitIn(cwd, undefined, 'config', 'user.name').out.trim()
   return name ? `${name}@${hostname().split('.')[0]}` : null
 }
 
 const STATUS_PATH = 'docs/slices/STATUS.md'
+const CLAIMS_PATH = 'claims.md'
+const CLAIMS_REF = 'refs/heads/slice-claims'
+const NO_BRANCH_WRITE = 'claims: origin/slice-claims not found; run node scripts/slice-queue.mjs claims-init'
+const NO_BRANCH_READ = 'claims: origin/slice-claims not found; run git fetch origin, or pass --claims <file>'
 
 /**
- * Change the STATUS file on origin/main with one commit: fetch, decide on the fetched text, commit in a temp detached worktree,
- * plain push; a rejected push starts again (3 tries). `decide(markdown)` returns { stop } to end, or { markdown, message, stdout }.
+ * One commit with claims.md as its only file, made without a worktree: the text becomes a blob, the blob a tree, the tree a commit.
+ * `parent` null makes a root commit. Returns the commit sha, or { error }.
  */
-function changeStatus(decide) {
+function commitClaims(cwd, markdown, parent, message) {
+  const blob = gitIn(cwd, markdown, 'hash-object', '-w', '--stdin')
+  if (!blob.ok) return { error: `git hash-object failed: ${blob.err}` }
+  const tree = gitIn(cwd, `100644 blob ${blob.out.trim()}\t${CLAIMS_PATH}\n`, 'mktree')
+  if (!tree.ok) return { error: `git mktree failed: ${tree.err}` }
+  const commit = gitIn(cwd, undefined, 'commit-tree', tree.out.trim(), ...(parent ? ['-p', parent] : []), '-m', message)
+  if (!commit.ok) return { error: `git commit failed: ${commit.err}` }
+  return { sha: commit.out.trim() }
+}
+
+/**
+ * Change claims.md on origin/slice-claims with one commit: fetch, decide on the fetched texts, commit without a worktree, plain push;
+ * a rejected push starts again (3 tries). `decide(claims, status, specs)` returns { stop } to end, or { markdown, message, stdout }.
+ */
+function changeClaims(decide) {
   let lastError = ''
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const fetched = gitIn(repoDir, 'fetch', 'origin')
+    const fetched = gitIn(repoDir, undefined, 'fetch', 'origin')
     if (!fetched.ok) return fail(`git fetch origin failed: ${fetched.err}`)
-    const sha = gitIn(repoDir, 'rev-parse', 'origin/main')
-    if (!sha.ok) return fail(`origin/main not found: ${sha.err}`)
-    const base = sha.out.trim()
-    const shown = gitIn(repoDir, 'show', `${base}:${STATUS_PATH}`)
-    if (!shown.ok) return fail(`${STATUS_PATH} not found on origin/main: ${shown.err}`)
-    const decision = decide(shown.out, specsOn(base))
+    const main = gitIn(repoDir, undefined, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')
+    if (!main.ok) return fail('origin/main not found')
+    const branchSha = gitIn(repoDir, undefined, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/slice-claims')
+    if (!branchSha.ok) return fail(NO_BRANCH_WRITE)
+    const base = main.out.trim()
+    const parent = branchSha.out.trim()
+    const status = gitIn(repoDir, undefined, 'show', `${base}:${STATUS_PATH}`)
+    if (!status.ok) return fail(`${STATUS_PATH} not found on origin/main: ${status.err}`)
+    const claims = gitIn(repoDir, undefined, 'show', `${parent}:${CLAIMS_PATH}`)
+    if (!claims.ok) return fail(`${CLAIMS_PATH} not found on origin/slice-claims: ${claims.err}`)
+    let decision
+    try {
+      decision = decide(claims.out, status.out, specsOn(base))
+    } catch (e) {
+      // renderClaims throws on a hand-made claims.md with a duplicate part id: a clean exit 1, no push.
+      return fail(e instanceof Error ? e.message : String(e))
+    }
     if (decision.stop) return decision.stop
     // Same claim again on the same day: nothing to commit, the claim already holds.
-    if (decision.markdown === shown.out) return { code: 0, stdout: decision.stdout }
-    const tmp = mkdtempSync(join(tmpdir(), 'claunes-claim-'))
-    try {
-      const added = gitIn(repoDir, 'worktree', 'add', '--detach', tmp, base)
-      if (!added.ok) return fail(`git worktree add failed: ${added.err}`)
-      writeFileSync(join(tmp, STATUS_PATH), decision.markdown)
-      const staged = gitIn(tmp, 'add', STATUS_PATH)
-      const committed = staged.ok ? gitIn(tmp, 'commit', '-q', '-m', decision.message) : staged
-      if (!committed.ok) return fail(`git commit failed: ${committed.err}`)
-      const pushed = gitIn(tmp, 'push', '--no-follow-tags', 'origin', 'HEAD:main')
-      if (pushed.ok) return { code: 0, stdout: decision.stdout }
-      lastError = pushed.err
-    } finally {
-      gitIn(repoDir, 'worktree', 'remove', '--force', tmp)
-      // Our own mkdtemp folder: gone already after a clean remove; left behind (empty) when `worktree add` failed.
-      // Never a recursive delete: remove it only when empty, else leave it and say so.
-      if (existsSync(tmp)) {
-        try {
-          rmdirSync(tmp)
-        } catch {
-          process.stderr.write(`temp folder left: ${tmp}\n`)
-        }
-      }
-      gitIn(repoDir, 'worktree', 'prune')
-    }
+    if (decision.markdown === claims.out) return { code: 0, stdout: decision.stdout }
+    const made = commitClaims(repoDir, decision.markdown, parent, decision.message)
+    if (made.error) return fail(made.error)
+    const pushed = gitIn(repoDir, undefined, 'push', '--no-follow-tags', 'origin', `${made.sha}:${CLAIMS_REF}`)
+    if (pushed.ok) return { code: 0, stdout: decision.stdout }
+    lastError = pushed.err
   }
   return fail(`push rejected 3 times${lastError ? `: ${lastError}` : ''}`)
 }
 
 /** The specs (frontmatter) of docs/slices on a commit of this repo, read with git show; files without valid frontmatter are skipped. */
 function specsOn(ref) {
-  const names = gitIn(repoDir, 'ls-tree', '--name-only', ref, 'docs/slices/').out.split('\n').map((p) => basename(p))
+  const names = gitIn(repoDir, undefined, 'ls-tree', '--name-only', ref, 'docs/slices/').out.split('\n').map((p) => basename(p))
   const specs = []
   for (const name of names) {
     if (!/^\d{2,3}-.*\.md$/.test(name) || name.startsWith('99-')) continue
-    const text = gitIn(repoDir, 'show', `${ref}:docs/slices/${name}`)
+    const text = gitIn(repoDir, undefined, 'show', `${ref}:docs/slices/${name}`)
     const { spec } = text.ok ? parseFrontmatter(text.out, name) : { spec: null }
     if (spec) specs.push(spec)
   }
@@ -195,26 +228,52 @@ function fail(message) {
   return { code: 1, stderr: `${message}\n` }
 }
 
-if (command === 'claim' || command === 'release') {
-  const owner = who || defaultWho(repoDir)
+/** claims-init (rule 11): the branch slice-claims from the in progress and blocked rows of main, once; it never changes main. */
+function claimsInit() {
+  const fetched = gitIn(repoDir, undefined, 'fetch', 'origin')
+  if (!fetched.ok) return fail(`git fetch origin failed: ${fetched.err}`)
+  if (gitIn(repoDir, undefined, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/slice-claims').ok) return fail('claims: origin/slice-claims exists')
+  const main = gitIn(repoDir, undefined, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')
+  if (!main.ok) return fail('origin/main not found')
+  const status = gitIn(repoDir, undefined, 'show', `${main.out.trim()}:${STATUS_PATH}`)
+  if (!status.ok) return fail(`${STATUS_PATH} not found on origin/main: ${status.err}`)
+  const rows = claimsFromStatus(status.out)
+  const made = commitClaims(repoDir, renderClaims(rows), null, 'Claims: init from main')
+  if (made.error) return fail(made.error)
+  // The empty lease: the push only goes through while the branch does not exist.
+  const pushed = gitIn(repoDir, undefined, 'push', '--force-with-lease=refs/heads/slice-claims:', 'origin', `${made.sha}:${CLAIMS_REF}`)
+  if (!pushed.ok) return fail(`claims: push rejected: ${pushed.err}`)
+  return { code: 0, stdout: `claims-init: ${rows.length} lines (${rows.length > 0 ? rows.map((r) => r.id).join(', ') : 'none'})\n` }
+}
+
+if (command === 'claims-init' || command === 'claim' || command === 'release' || command === 'unblock') {
+  const owner = command === 'claims-init' ? '' : who || defaultWho(repoDir)
   if (owner && badWho(owner)) usage(`invalid --who: ${owner}`)
   let result
-  if (!owner) result = fail('git user.name is not set')
+  if (command === 'claims-init') result = claimsInit()
+  else if (!owner) result = fail('git user.name is not set')
   else if (command === 'claim') {
     const day = today || new Date().toISOString().slice(0, 10)
-    result = changeStatus((markdown, specs) => {
-      const r = claimStatus(markdown, resolveRowId(markdown, specs, partId), { who: owner, branch, today: day })
+    result = changeClaims((claims, status, specs) => {
+      const r = claimInClaims(claims, status, specs, partId, { who: owner, branch, today: day })
       if (r.ok) return { markdown: r.markdown, message: `Claim ${partId}: ${owner}`, stdout: `claimed ${partId}: ${r.line}\n` }
       if (r.reason === 'unknown') return { stop: fail(`unknown part ${partId}`) }
       return { stop: { code: 3, stdout: `taken ${partId}: ${r.cell}\n` } }
     })
-  } else {
-    result = changeStatus((markdown, specs) => {
-      const r = releaseStatus(markdown, resolveRowId(markdown, specs, partId), { who: owner, blocked, force })
+  } else if (command === 'release') {
+    result = changeClaims((claims, status, specs) => {
+      const r = releaseInClaims(claims, status, specs, partId, { who: owner, blocked, force })
       if (r.ok) return { markdown: r.markdown, message: `Release ${partId}: ${r.cell}`, stdout: `released ${partId}: ${r.cell}\n` }
       if (r.reason === 'unknown') return { stop: fail(`unknown part ${partId}`) }
       if (r.reason === 'not-owner') return { stop: { code: 3, stdout: `claimed by ${r.who}\n` } }
       return { stop: { code: 3, stdout: `not claimed ${partId}: ${r.cell}\n` } }
+    })
+  } else {
+    result = changeClaims((claims, status, specs) => {
+      const r = unblockInClaims(claims, status, specs, partId)
+      if (r.ok) return { markdown: r.markdown, message: `Unblock ${partId}: ${owner}`, stdout: `unblocked ${partId}\n` }
+      if (r.reason === 'unknown') return { stop: fail(`unknown part ${partId}`) }
+      return { stop: { code: 3, stdout: `not blocked ${partId}: ${r.cell}\n` } }
     })
   }
   if (result.stdout) process.stdout.write(result.stdout)
@@ -222,7 +281,29 @@ if (command === 'claim' || command === 'release') {
   process.exit(result.code)
 }
 
-const repo = loadRepo(dir)
+/** The claims text for next and validate (rule 5): --claims <file>, else <dir>/claims.md when --dir is given, else origin/slice-claims. */
+function readClaims() {
+  if (claimsFile) {
+    try {
+      return readFileSync(claimsFile, 'utf8')
+    } catch {
+      return exitWith(`claims: cannot read ${claimsFile}`)
+    }
+  }
+  if (dirGiven) {
+    const file = join(dir, 'claims.md')
+    return existsSync(file) ? readFileSync(file, 'utf8') : null
+  }
+  const shown = gitIn(repoRoot, undefined, 'show', `origin/slice-claims:${CLAIMS_PATH}`)
+  return shown.ok ? shown.out : exitWith(NO_BRANCH_READ)
+}
+
+function exitWith(message) {
+  process.stderr.write(`${message}\n`)
+  process.exit(1)
+}
+
+const repo = loadRepo(dir, readClaims())
 const errors = validate(repo)
 if (errors.length > 0) {
   process.stdout.write(`${errors.join('\n')}\n`)

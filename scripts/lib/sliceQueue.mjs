@@ -6,7 +6,7 @@ import { join } from 'node:path'
 /** @typedef {{ slice: string, title: string, parts: string[], depends: string[], notWith: string[],
  *              owns: Record<string,string[]>, edits: Record<string,string[]>, file: string }} SliceSpec */
 /** @typedef {{ id: string, state: 'todo'|'ready'|'in_progress'|'review'|'done'|'blocked'|'other', raw: string }} StatusRow */
-/** @typedef {{ specs: SliceSpec[], status: StatusRow[], noFrontmatter: string[], errors: string[] }} Repo */
+/** @typedef {{ specs: SliceSpec[], status: StatusRow[], claims: StatusRow[], noFrontmatter: string[], errors: string[] }} Repo */
 
 /** Files every slice may touch under the README one-line rules: exempt from the parallel-overlap check. */
 export const SHARED_FILES = Object.freeze([
@@ -157,11 +157,13 @@ const rowsOfSlice = (status, slice) => status.filter((r) => sliceOf(r.id) === sl
 
 /**
  * @param {string} slicesDir
+ * @param {string|null} [claimsMarkdown] the text of claims.md (slice 181); null or undefined means no claims
  * @returns {Repo}
  */
-export function loadRepo(slicesDir) {
+export function loadRepo(slicesDir, claimsMarkdown = null) {
   /** @type {Repo} */
-  const repo = { specs: [], status: [], noFrontmatter: [], errors: [] }
+  const repo = { specs: [], status: [], claims: [], noFrontmatter: [], errors: [] }
+  if (claimsMarkdown) repo.claims = parseStatus(claimsMarkdown)
   const statusFile = join(slicesDir, 'STATUS.md')
   if (existsSync(statusFile)) repo.status = parseStatus(readFileSync(statusFile, 'utf8'))
   else repo.errors.push(`STATUS.md: not found in ${slicesDir}`)
@@ -199,20 +201,37 @@ function rowOfPart(repo, partId) {
   return null
 }
 
+/** The row that decides a main row's state (slice 181, P2): a claims line when the main row is todo or ready, else the main row. */
+function overlay(repo, row) {
+  if (!row || !RUNNABLE.has(row.state)) return row
+  return repo.claims.find((c) => c.id === row.id) ?? row
+}
+
+/**
+ * The effective row of a part: its main row, or the claims line that lays over it when that row is todo or ready.
+ * A done (or review, blocked, other) main row always wins. Null when the part has no main row.
+ * @param {Repo} repo
+ * @param {string} partId
+ * @returns {StatusRow|null}
+ */
+export function effectiveRow(repo, partId) {
+  return overlay(repo, rowOfPart(repo, partId)) ?? null
+}
+
 /** @returns {{ done: boolean, state: string }|null} null when the id is unknown */
 function stateOfId(repo, id) {
   if (/^\d{2,3}$/.test(id)) {
-    const rows = rowsOfSlice(repo.status, id)
+    const rows = rowsOfSlice(repo.status, id).map((r) => overlay(repo, r))
     const open = rows.find((r) => r.state !== 'done')
     if (open) return { done: false, state: open.state }
     // A part of a spec of this slice without a row of its own is not done either.
     for (const s of repo.specs.filter((x) => x.slice === id)) {
-      const missing = s.parts.find((p) => !rowOfPart(repo, p))
+      const missing = s.parts.find((p) => !effectiveRow(repo, p))
       if (missing) return { done: false, state: 'missing' }
     }
     return rows.length > 0 ? { done: true, state: 'done' } : null
   }
-  const row = rowOfPart(repo, id)
+  const row = effectiveRow(repo, id)
   return row ? { done: row.state === 'done', state: row.state } : null
 }
 
@@ -289,6 +308,9 @@ export function validate(repo) {
   for (const id of new Set(repo.status.map((r) => r.id))) {
     const count = repo.status.filter((r) => r.id === id).length
     if (count > 1) errors.push(`STATUS.md: id ${id} has ${count} rows`)
+  }
+  for (const c of repo.claims) {
+    if (!repo.status.some((r) => r.id === c.id)) errors.push(`claims.md: part ${c.id} has no STATUS row`)
   }
   for (const s of repo.specs) {
     for (const p of s.parts) if (!rowOfPart(repo, p)) errors.push(`${s.file}: part ${p} has no STATUS row`)
@@ -374,7 +396,7 @@ export function nextParts(repo, { running = [], limit = 1, today = utcToday() } 
   const candidates = [...index.values()]
     .filter((c) => {
       if (running.includes(c.id)) return false
-      const row = rowOfPart(repo, c.id)
+      const row = effectiveRow(repo, c.id)
       return row !== null && (RUNNABLE.has(row.state) || isStaleClaim(row, today))
     })
     .sort((a, b) => Number(a.spec.slice) - Number(b.spec.slice) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -393,8 +415,9 @@ export function nextParts(repo, { running = [], limit = 1, today = utcToday() } 
       start.push(c.id)
       chosen.push(c)
     }
-    const claim = parseClaim(rowOfPart(repo, c.id)?.raw ?? '')
-    if (claim && isStaleClaim(rowOfPart(repo, c.id), today)) stale.push({ id: c.id, who: claim.who, since: claim.since })
+    const eff = effectiveRow(repo, c.id)
+    const claim = parseClaim(eff?.raw ?? '')
+    if (claim && eff && isStaleClaim(eff, today)) stale.push({ id: c.id, who: claim.who, since: claim.since })
   }
   return { start, waiting, stale }
 
@@ -425,7 +448,7 @@ export function nextParts(repo, { running = [], limit = 1, today = utcToday() } 
   }
 }
 
-// ---- Claims (slice 132a, decisions 1532-1544): one dated STATUS line per part, pushed to origin/main before any code.
+// ---- Claims (slice 132a, decisions 1532-1544; slice 181: the lines live in claims.md on slice-claims): one dated line per part.
 
 const CLAIM_RE = /^in progress \(since (\d{4}-\d{2}-\d{2}), ([^,]+), branch ([^)]+)\)/
 
@@ -453,66 +476,142 @@ export function isStaleClaim(row, today) {
   return dayNumber(today) - dayNumber(claim.since) >= STALE_DAYS
 }
 
-/** The line index and cells of the STATUS row whose first cell starts with exactly this id. */
-function findRow(lines, id) {
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? ''
-    if (!line.trimStart().startsWith('|')) continue
-    const cells = line.replace(/\r$/, '').trim().replace(/^\|/, '').split('|')
-    if (/^\s*(\d{2,3}[a-z]?)\b/.exec(cells[0] ?? '')?.[1] === id) return i
-  }
-  return -1
-}
+// ---- The claims file (slice 181): claims.md on the branch slice-claims, one line per claimed or blocked part.
 
-/** Replace the state cell (second cell) of line `i`; every other character of the file stays. */
-function withCell(lines, i, cell) {
-  const line = lines[i] ?? ''
-  const cr = line.endsWith('\r') ? '\r' : ''
-  const body = cr ? line.slice(0, -1) : line
-  const lead = /^\s*/.exec(body)?.[0] ?? ''
-  const cells = body.slice(lead.length).replace(/^\|/, '').split('|')
-  cells[1] = ` ${cell} `
-  const out = [...lines]
-  out[i] = `${lead}|${cells.join('|')}${cr}`
-  return out.join('\n')
+const CLAIMS_HEADER = [
+  '# Slice claims',
+  '',
+  "Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-init (slice 181). A part's state is its row in docs/slices/STATUS.md on main, unless that row is todo or ready and a line here names the part.",
+  '',
+  '| Part | State |',
+  '|---|---|',
+  ''
+].join('\n')
+
+/**
+ * Part ids by the number, then by the letter: 99 < 151 < 151a < 151b < 154c < 180a.
+ * @param {string} a
+ * @param {string} b
+ */
+export function comparePartIds(a, b) {
+  const split = (id) => {
+    const m = /^(\d+)([a-z]*)$/.exec(id)
+    return m ? [Number(m[1]), m[2] ?? ''] : [Number.MAX_SAFE_INTEGER, id]
+  }
+  const [na, la] = split(a)
+  const [nb, lb] = split(b)
+  return na - nb || (la < lb ? -1 : la > lb ? 1 : 0)
 }
 
 /**
- * @param {string} markdown STATUS.md
+ * @param {string} markdown claims.md
+ * @returns {StatusRow[]}
+ */
+export function parseClaims(markdown) {
+  return parseStatus(markdown)
+}
+
+/**
+ * The exact text of claims.md for these lines, sorted by part id.
+ * @param {{ id: string, raw: string }[]} rows
+ */
+export function renderClaims(rows) {
+  const seen = new Set()
+  for (const r of rows) {
+    if (seen.has(r.id)) throw new Error(`duplicate part ${r.id}`)
+    seen.add(r.id)
+  }
+  const sorted = [...rows].sort((x, y) => comparePartIds(x.id, y.id))
+  return CLAIMS_HEADER + sorted.map((r) => `| ${r.id} | ${r.raw} |\n`).join('')
+}
+
+/**
+ * The lines claims-init writes: every in progress or blocked row of STATUS.md, raw as is, sorted by part id.
+ * @param {string} statusMarkdown
+ * @returns {{ id: string, raw: string }[]}
+ */
+export function claimsFromStatus(statusMarkdown) {
+  return parseStatus(statusMarkdown)
+    .filter((r) => r.state === 'in_progress' || r.state === 'blocked')
+    .map((r) => ({ id: r.id, raw: r.raw }))
+    .sort((x, y) => comparePartIds(x.id, y.id))
+}
+
+/**
+ * The common ground of claim, release and unblock: the main row, the claims line, the effective row.
+ * @returns {null | { rowId: string, main: StatusRow, line: StatusRow|undefined, effective: StatusRow, lines: StatusRow[], mainRows: StatusRow[] }}
+ */
+function situation(claimsMarkdown, statusMarkdown, specs, id) {
+  const rowId = resolveRowId(statusMarkdown, specs, id)
+  const mainRows = parseStatus(statusMarkdown)
+  const main = mainRows.find((r) => r.id === rowId)
+  if (!main) return null
+  const lines = parseClaims(claimsMarkdown)
+  const line = lines.find((r) => r.id === rowId)
+  const effective = RUNNABLE.has(main.state) && line ? line : main
+  return { rowId, main, line, effective, lines, mainRows }
+}
+
+/** The new claims.md: `rowId` set to `raw` (or removed when null), and the lines of parts that are done on main dropped (P10). */
+function writeLines(sit, raw) {
+  const done = new Set(sit.mainRows.filter((r) => r.state === 'done').map((r) => r.id))
+  const kept = sit.lines.filter((r) => r.id !== sit.rowId && !done.has(r.id)).map((r) => ({ id: r.id, raw: r.raw }))
+  if (raw !== null) kept.push({ id: sit.rowId, raw })
+  return renderClaims(kept)
+}
+
+/**
+ * @param {string} claims claims.md
+ * @param {string} status STATUS.md on main
+ * @param {SliceSpec[]} specs
  * @param {string} id part id
  * @param {{ who: string, branch: string, today: string }} opts
  */
-export function claimStatus(markdown, id, { who, branch, today }) {
-  const lines = markdown.split('\n')
-  const i = findRow(lines, id)
-  if (i < 0) return { ok: false, reason: 'unknown', cell: '' }
-  const row = parseStatus(`${lines[i]}\n`)[0]
-  const cell = row?.raw ?? ''
-  const mine = parseClaim(cell)
-  const free =
-    row !== undefined &&
-    (RUNNABLE.has(row.state) || isStaleClaim(row, today) || (mine !== null && mine.who === who && mine.branch === branch))
-  if (!free) return { ok: false, reason: 'taken', cell }
-  const line = `in progress (since ${today}, ${who}, branch ${branch})`
-  return { ok: true, markdown: withCell(lines, i, line), line }
+export function claimInClaims(claims, status, specs, id, { who, branch, today }) {
+  const sit = situation(claims, status, specs, id)
+  if (!sit) return { ok: false, reason: 'unknown', cell: '' }
+  const taken = { ok: false, reason: 'taken', cell: sit.effective.raw }
+  if (!RUNNABLE.has(sit.main.state)) return taken
+  const line = sit.line
+  if (line) {
+    if (line.state !== 'in_progress') return taken
+    const mine = parseClaim(line.raw)
+    const free = isStaleClaim(line, today) || (mine !== null && mine.who === who && mine.branch === branch)
+    if (!free) return taken
+  }
+  const cell = `in progress (since ${today}, ${who}, branch ${branch})`
+  return { ok: true, markdown: writeLines(sit, cell), line: cell }
 }
 
 /**
- * @param {string} markdown STATUS.md
+ * @param {string} claims claims.md
+ * @param {string} status STATUS.md on main
+ * @param {SliceSpec[]} specs
  * @param {string} id part id
  * @param {{ who: string, blocked?: string, force?: boolean }} opts
  */
-export function releaseStatus(markdown, id, { who, blocked, force = false }) {
-  const lines = markdown.split('\n')
-  const i = findRow(lines, id)
-  if (i < 0) return { ok: false, reason: 'unknown', cell: '' }
-  const row = parseStatus(`${lines[i]}\n`)[0]
-  const cell = row?.raw ?? ''
-  const claim = row?.state === 'in_progress' ? parseClaim(cell) : null
-  if (!claim) return { ok: false, reason: 'not-claimed', cell }
-  if (claim.who !== who && !force) return { ok: false, reason: 'not-owner', cell, who: claim.who }
-  const next = blocked !== undefined && blocked !== '' ? `blocked (${blocked})` : 'todo'
-  return { ok: true, markdown: withCell(lines, i, next), cell: next }
+export function releaseInClaims(claims, status, specs, id, { who, blocked, force = false }) {
+  const sit = situation(claims, status, specs, id)
+  if (!sit) return { ok: false, reason: 'unknown', cell: '' }
+  const claim = sit.effective === sit.line && sit.effective.state === 'in_progress' ? parseClaim(sit.effective.raw) : null
+  if (!claim) return { ok: false, reason: 'not-claimed', cell: sit.effective.raw }
+  if (claim.who !== who && !force) return { ok: false, reason: 'not-owner', cell: sit.effective.raw, who: claim.who }
+  const cell = blocked !== undefined && blocked !== '' ? `blocked (${blocked})` : null
+  return { ok: true, markdown: writeLines(sit, cell), cell: cell ?? 'todo' }
+}
+
+/**
+ * Free a blocked part: its claims line goes. Anyone may; an in progress claim is not touched.
+ * @param {string} claims claims.md
+ * @param {string} status STATUS.md on main
+ * @param {SliceSpec[]} specs
+ * @param {string} id part id
+ */
+export function unblockInClaims(claims, status, specs, id) {
+  const sit = situation(claims, status, specs, id)
+  if (!sit) return { ok: false, reason: 'unknown', cell: '' }
+  if (sit.effective !== sit.line || sit.effective.state !== 'blocked') return { ok: false, reason: 'not-blocked', cell: sit.effective.raw }
+  return { ok: true, markdown: writeLines(sit, null), cell: 'todo' }
 }
 
 /**
@@ -520,7 +619,7 @@ export function releaseStatus(markdown, id, { who, blocked, force = false }) {
  * @param {string} markdown STATUS.md
  * @param {SliceSpec[]} specs
  * @param {string} id part id
- * @returns {string} the id to hand to claimStatus and releaseStatus (the input when nothing matches)
+ * @returns {string} the id of the STATUS row the part stands for (the input when nothing matches)
  */
 export function resolveRowId(markdown, specs, id) {
   const rows = parseStatus(markdown)
