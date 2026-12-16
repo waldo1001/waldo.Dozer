@@ -50,6 +50,7 @@ import { createBrainChangeNotifier, type BrainChangeNotifier } from '../brain/ch
 import { TokenCounter } from '../brain/tokens'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { SDK_DELIVERY } from '../setups/argv'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, inspectPath, type BuiltMessage } from './attachments'
@@ -107,7 +108,7 @@ import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo
 import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
 import type { SdkClient, SdkQueryHandle } from './sdkClient'
-import { isAuthErrorCode, isAuthFailureText } from './authError'
+import { isAuthFailureMessage, isAuthFailureText } from './authError'
 import { createTranslateContext, permissionModeOf, translate, type TranslateContext } from './translate'
 
 /** Handed to `onTurnFinished` after a session's first successful turn (slice 08 generates the title from it). */
@@ -391,6 +392,15 @@ const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
+
+/** The text blocks of an assistant message's content joined by a newline (decision 2069: the text an `invalid_request` is judged by). */
+function assistantTextOf(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((block) => (block as { type?: unknown; text?: unknown })?.type === 'text' && typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : '')
+    .filter((text) => text.length > 0)
+    .join('\n')
+}
 
 /**
  * Slice 98 (B2.3): a frame that starts the SDK's own follow-up turn: top-level assistant output. A `system`, `user`, `result` frame or any
@@ -1211,6 +1221,7 @@ export class SessionManager {
           cwd: summary.projectPath,
           ...this.setupOptions(id, profile, account, loginShellPath, accountServers),
           pathToClaudeCodeExecutable: this.deps.claudePath,
+          ...SDK_DELIVERY,
           permissionMode: 'default',
           persistSession: false,
           abortController: abort,
@@ -2479,6 +2490,7 @@ export class SessionManager {
       ...setup,
       ...(chrome === 'on' ? { extraArgs: withChrome(setup.extraArgs) } : {}),
       pathToClaudeCodeExecutable: this.deps.claudePath,
+      ...SDK_DELIVERY,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
       // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
@@ -2615,7 +2627,8 @@ export class SessionManager {
       live.summary.permissionMode = mode
       this.publish(live)
     }
-    if ((message as unknown as { type?: unknown; error?: unknown }).type === 'assistant' && isAuthErrorCode((message as unknown as { error?: unknown }).error)) {
+    const assistantMsg = message as unknown as { type?: unknown; error?: unknown; message?: { content?: unknown } }
+    if (assistantMsg.type === 'assistant' && isAuthFailureMessage(assistantMsg.error, assistantTextOf(assistantMsg.message?.content))) {
       this.reportAuthFailure(live)
     }
     const raw = message as unknown as { type?: unknown; rate_limit_info?: Record<string, unknown> }
