@@ -30,7 +30,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  # Decision 2071: the job has a name of its own, so the main ruleset can require this check alone (CI x64 also has a job `build`).
+  ci-mac:
     runs-on: [self-hosted, claunes]
     timeout-minutes: 30
     steps:
