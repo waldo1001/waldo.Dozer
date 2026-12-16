@@ -41,19 +41,21 @@ function ghReads(text: string): string[] {
 }
 
 describe('the GitHub watch skill commands', () => {
-  it('SKILL.md carries the rule 13 sentence and the rule 14 step 0 text literally', () => {
+  it('SKILL.md carries the rule 13 sentence and the rule 14 precondition literally, and has no step 0 that calls trust-check', () => {
     const text = skill('SKILL.md')
     expect(text).toContain(
       'One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity.'
     )
     expect(text).toContain('use `--json` with `--jq` to select')
-    expect(text).toContain('0. **Trust check.** `node scripts/github-watch.mjs trust-check`, before the scan and before any gh command.')
-    expect(text).toContain(
-      '`report_run(news=true, "GitHub watch cannot run: this project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`'
-    )
-    // Step 0 comes first in "Turn 1: the run", before the scan.
-    expect(text.indexOf('0. **Trust check.**')).toBeGreaterThan(text.indexOf('## Turn 1: the run'))
-    expect(text.indexOf('0. **Trust check.**')).toBeLessThan(text.indexOf('1. **Scan.**'))
+    const precondition =
+      "The project folder must be trusted for the schedule's account (decision 2082): run claude once in this folder with that account and accept the trust question. Without it Claude Code ignores this project's allow rules and every gh command waits for a card. To check: node scripts/github-watch.mjs trust-check (run it in a session of that account)."
+    expect(text).toContain(precondition)
+    expect(text.indexOf(precondition)).toBeGreaterThan(text.indexOf('## Setting the schedule up'))
+    // In an untrusted folder the helper's own allow rule is ignored too, so a run never starts with the check (decision 2084).
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    expect(turn1).not.toContain('trust-check')
+    expect(turn1).not.toMatch(/^0\. /m)
+    expect(turn1).toMatch(/^1\. \*\*Scan\.\*\*/m)
   })
 
   it('no backticked command starts with cd or chains with && before a gh, and no text holds a backslash and a space', () => {

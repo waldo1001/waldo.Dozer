@@ -36,10 +36,6 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
 
 ## Turn 1: the run
 
-0. **Trust check.** `node scripts/github-watch.mjs trust-check`, before the scan and before any gh command. Exit 1 (the folder is not
-   trusted for this account, so the project's allow rules are ignored and every gh command would wait on a card nobody answers):
-   `report_run(news=true, "GitHub watch cannot run: this project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
-   and end, with no gh command at all.
 1. **Scan.** `node scripts/github-watch.mjs scan`. Keep `doneAt`. `items` are the work; `followUps` are issues whose fix may have
    landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. No items and no follow-up
    whose fix merged: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end.
@@ -116,6 +112,8 @@ comment from bringing the item back in the next run (decision 2019).
 Preconditions, checked by waldo: this skill is on main; the account switch **Start and message sessions without asking** is on
 (otherwise every item session start waits for a card). The ruleset of decision 2030 is not a precondition: until it is
 live (decision 2036) collaborators can still merge themselves, and the watch then finds their PR gone from the open list.
+
+The project folder must be trusted for the schedule's account (decision 2082): run claude once in this folder with that account and accept the trust question. Without it Claude Code ignores this project's allow rules and every gh command waits for a card. To check: node scripts/github-watch.mjs trust-check (run it in a session of that account).
 
 Create it with `schedule_prompt`: name `GitHub watch`, cron `0 8-20 * * *`, mode `default`, model `sonnet`, prompt:
 

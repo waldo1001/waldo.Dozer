@@ -368,7 +368,7 @@ describe('github-watch CLI', () => {
     expect(r.err).toMatch(/refusing to run from a watch worktree/)
   })
 
-  describe('trust-check (decision 2083)', () => {
+  describe('trust-check (decisions 2083, 2084)', () => {
     /** A fixture with an empty scratch CLAUDE_CONFIG_DIR; `claudeJson` (when given) is written as its .claude.json. */
     function trustFx(claudeJson?: (root: string) => unknown) {
       const fx = fixture()
@@ -377,19 +377,26 @@ describe('github-watch CLI', () => {
       if (claudeJson) writeFileSync(join(config, '.claude.json'), JSON.stringify(claudeJson(fx.root)))
       return { fx, config }
     }
+    const bytesOf = (config: string): Buffer | null => (existsSync(join(config, '.claude.json')) ? readFileSync(join(config, '.claude.json')) : null)
+    /** Runs trust-check and shows that the file is byte-identical afterwards (or still missing): it is never written. */
+    function check(fx: Fx, config: string, env: Record<string, string> = { CLAUDE_CONFIG_DIR: config }) {
+      const before = bytesOf(config)
+      const r = cli(fx, ['trust-check'], env)
+      const after = bytesOf(config)
+      expect(after === null ? before === null : before !== null && after.equals(before), 'the file is byte-identical afterwards').toBe(true)
+      return r
+    }
 
-    it('exits 0 and prints trusted when the repo root is trusted, under the root or its real path, and never writes the file', () => {
+    it('exits 0 and prints trusted when the repo root is trusted, under the root or its real path', () => {
       for (const useRealPath of [false, true]) {
         const { fx, config } = trustFx()
         const link = join(fx.top, 'link')
         symlinkSync(fx.root, link)
         const key = useRealPath ? fx.root : link
         writeFileSync(join(config, '.claude.json'), JSON.stringify({ projects: { [key]: { hasTrustDialogAccepted: true } } }))
-        const before = readFileSync(join(config, '.claude.json'))
-        const r = cli({ ...fx, root: link }, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        const r = check({ ...fx, root: link }, config)
         expect(r.code, r.err).toBe(0)
         expect(r.out).toBe('trusted\n')
-        expect(readFileSync(join(config, '.claude.json')).equals(before)).toBe(true)
       }
     })
 
@@ -402,29 +409,30 @@ describe('github-watch CLI', () => {
       ]
       for (const [label, json] of cases) {
         const { fx, config } = trustFx(json)
-        const before = existsSync(join(config, '.claude.json')) ? readFileSync(join(config, '.claude.json')) : null
-        const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        const r = check(fx, config)
         expect(r.code, label).toBe(1)
         expect(r.out, label).toBe(`not trusted: ${fx.root} for ${config}\n`)
-        expect(existsSync(join(config, '.claude.json')), label).toBe(before !== null)
       }
     })
 
     it('exits 1 on an unreadable file and when CLAUDE_CONFIG_DIR is unset', () => {
       const { fx, config } = trustFx()
       writeFileSync(join(config, '.claude.json'), '{ not json "oauthToken": "FAKE"')
-      const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+      const r = check(fx, config)
       expect(r.code).toBe(1)
       expect(r.out).toBe(`not trusted: ${fx.root} for ${config}\n`)
       expect(r.out + r.err).not.toContain('FAKE')
+      // Unset: the variable is removed from the child's environment (the helper must not look anywhere else).
       const env: Record<string, string | undefined> = { ...process.env }
       delete env.CLAUDE_CONFIG_DIR
+      const before = bytesOf(config)
       const u = spawnSync(process.execPath, [SCRIPT, 'trust-check'], {
         encoding: 'utf8',
         env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), FAKE: fx.fake }
       })
       expect(u.status).toBe(1)
       expect(u.stdout).toBe('not trusted: CLAUDE_CONFIG_DIR is not set\n')
+      expect(bytesOf(config)?.equals(before as Buffer)).toBe(true)
     })
 
     it('never prints anything else of the file, not even a secret-looking key', () => {
@@ -434,7 +442,7 @@ describe('github-watch CLI', () => {
           mcpServers: { x: { headers: { Authorization: 'FAKE' } } },
           projects: { [root]: { hasTrustDialogAccepted: trusted, token: 'FAKE' } }
         }))
-        const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        const r = check(fx, config)
         expect(r.code).toBe(trusted ? 0 : 1)
         expect(r.out + r.err).not.toContain('FAKE')
       }

@@ -6,7 +6,7 @@
 // (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
 // step of the helper that changes or removes files there afterwards.
 //   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, as JSON
-//   node scripts/github-watch.mjs trust-check         step 0 of a run: is this folder trusted by the account ($CLAUDE_CONFIG_DIR)? exit 0 `trusted`, else exit 1
+//   node scripts/github-watch.mjs trust-check         diagnosis (decision 2084, not a step of a run): is this folder trusted by the account ($CLAUDE_CONFIG_DIR)? exit 0 `trusted`, else exit 1
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
 //   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
@@ -176,7 +176,7 @@ function scan() {
 }
 
 /**
- * Decision 2083, step 0 of every run: reads (never writes) `$CLAUDE_CONFIG_DIR/.claude.json` and looks only at
+ * Decisions 2083 and 2084, a diagnosis (not a step of a run: in an untrusted folder its own allow rule is ignored): reads (never writes) `$CLAUDE_CONFIG_DIR/.claude.json` and looks only at
  * `projects[<repo root>].hasTrustDialogAccepted`, also under the real path. Prints `trusted` (exit 0) or the not-trusted text (exit 1).
  * Nothing else of the file is printed: it is parsed in memory and only that one flag leaves the function.
  */
