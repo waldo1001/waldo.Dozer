@@ -2668,3 +2668,13 @@ Spec `docs/slices/183-claude-sdk-bump.md`. P<n> is decision 2059 + n.
 | 2063 | `mcpServersDelivery (slice 183, P4) | 'initialize'` explicitly (the new default), and `argvExposure`, the tripwire and the probe follow it. | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2064 | Two parts (slice 183, P5) | 183a read and probe, 183b the bump, with waldo's look in between. | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2065 | One changelog line, no user guide page (slice 183, P6) | One changelog line, no user guide page. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Slice 181 cut-over and slice 183 target (dev-loop of 2026-12-16; waldo)
+
+The 181a and 183a reviews of the dev-loop run of 2026-12-16 found a gap in the 181 spec's order and three SDK changes outside the 183 spec.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2066 | When claims-init runs (amends 2051) | The session running the dev-loop runs `node scripts/slice-queue.mjs claims-init` on the real repo right after 181a merges, before claiming 181b; 181b's coder still runs it at landing and takes `exists` as done. | After 181a, a bare `next`/`validate` and `claim` exit 1 until origin/slice-claims exists, so the loop could neither plan nor claim 181b (review of 181a). | waldo, 2026-12-16 |
+| 2067 | Rows reset by 181b (amends rule 12) | 181b's PR sets to `todo` every main row that claims-init copied and that is still `blocked (...)` or `in progress (...)` on main, not only the four blocked rows. | With main's row not todo, the overlay ignores the copied line, so such a part could not be released, unblocked or taken over with the tool (review of 181a). | waldo, 2026-12-16 |
+| 2068 | SDK target of slice 183 (amends 2060) | 0.3.346, the last version before 0.3.347. 0.3.347 and later (read-only Bash with `$`, brackets, comments, assignments, newlines or non-ASCII goes to the permission check: more cards, a waiting unattended GitHub watch, denials in dontAsk schedules) come as a later slice that first adapts allowlists. 0.3.340 (`mv` not covered by Accept edits) and 0.3.337 (an unchecked auto-mode action ends the turn with an error) come along. | 183a's re-read found these changes outside the spec; the review of 183a blocked on its stop rule. | waldo, 2026-12-16 |

@@ -124,9 +124,11 @@ flow, the reviewer agent, how `done` reaches main (still the coder's PR, claunes
 
 **181b: the switch-over and the texts**
 
-12. Landing 181b, before its PR: the coder runs `node scripts/slice-queue.mjs claims-init`; exit 0, or exit 1 with
-    `origin/slice-claims exists`, both count as done (P13). Then the PR sets the four main rows 151b, 151c, 154c, 158b to `todo` (their
-    blocked notes now live in `claims.md`; the Notes cell stays), so `next` shows them blocked through the overlay.
+12. `claims-init` runs on the real repo right after 181a merges, by the session running the loop (decision 2066, amends P13); 181b's
+    coder still runs it first when landing and takes exit 1 `origin/slice-claims exists` as done. 181b's PR sets to `todo` every main
+    row that `claims-init` copied and that is still `blocked (...)` or `in progress (...)` on main at that moment (the four rows 151b,
+    151c, 154c, 158b, and any other such row; decision 2067), keeping the Notes cell, so `next` shows them through the overlay and
+    `release`/`unblock` work on their copied lines.
 13. `docs/slices/STATUS.md` header line 3 becomes exactly: `Rows here change only through pull requests. Claims and blocked notes
     live in claims.md on the branch slice-claims, written with node scripts/slice-queue.mjs claim, release and unblock. States:
     todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.`
@@ -249,7 +251,8 @@ only where `Repo` gains `claims`.
 
 181b, `tests/claimsBranchDocs.test.ts`: dev-loop, claunes-slice and claunes-coder contain `slice-claims` and none of them contains
 `origin/main` together with `claim` in one sentence; dev-loop contains `slice-queue.mjs unblock`; claunes-spec step 6 contains
-`--claims`; the `STATUS.md` header line equals the rule 13 text; rows 151b, 151c, 154c and 158b in `STATUS.md` start with `todo`.
+`--claims`; the `STATUS.md` header line equals the rule 13 text; rows 151b, 151c, 154c and 158b in `STATUS.md` start with `todo`, and no
+row of `STATUS.md` starts with `blocked` or `in progress` (rule 12, decision 2067).
 
 **Mutation (181a):** in `effectiveRow`, drop the `todo`/`ready` check so a claims line always wins. The test "main `done` + claims
 line → main `done`" fails, and so does "a part after a `done` part with an old claims line starts".

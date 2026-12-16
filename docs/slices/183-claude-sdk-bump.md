@@ -14,7 +14,7 @@ edits.183b: package.json, package-lock.json, src/main/sessions/manager.ts, src/m
 
 ## Goal
 
-Claunes runs on the newest stable Claude Agent SDK at the time the slice starts (0.3.348 on 2026-12-16) instead of 0.3.327: the type
+Claunes runs on Claude Agent SDK 0.3.346 (decision 2068, amends P1: the last version before 0.3.347's Bash permission change) instead of 0.3.327: the type
 change of `setPermissionMode` compiles, the two delivery options the SDK now wants are set explicitly, and the command-line model
 (`argvExposure`), the tripwire test and the argv-secrets probe describe what the new SDK really does. Out of scope: using the new
 `setPermissionMode` answer, any new SDK feature, the Codex and Copilot runtimes, the bump workflow (slice 182 fixes its script).
@@ -41,7 +41,7 @@ change of `setPermissionMode` compiles, the two delivery options the SDK now wan
 
 **183a: read and record (no app code)**
 
-1. Install the target version (the newest stable, `npm view @anthropic-ai/claude-agent-sdk dist-tags.latest`) in a scratch folder
+1. Install the target version `0.3.346` (decision 2068) in a scratch folder
    (`npm init -y && npm install --save-exact @anthropic-ai/claude-agent-sdk@<v>`), never in the repo.
 2. Read its `sdk.d.ts` and `sdk.mjs` against 0.3.327 and the changelog entries from 0.3.328 to `<v>` (`npm view
    @anthropic-ai/claude-agent-sdk@<v>` and the package's CHANGELOG if shipped). Write a section `## Re-read for SDK <v> (bundled CLI
