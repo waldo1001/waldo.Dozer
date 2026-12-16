@@ -587,11 +587,14 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
       { cwd: wt, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' }
     )
     children.push(flipper)
-    for (let i = 0; i < 12; i++) cli(fx, ['wt', 'reset', 'issue-7'], { HOME: home })
+    // Four rounds are a smoke check of the race; the guarantee itself is the sandboxed restore, proven deterministically
+    // by "runs the helper's own restore step inside the sandbox too". Each round starts a sandbox and sweeps twice, which
+    // took the old 12 rounds past 30 s on the slower Intel runner (CI x64, runs 49839997489 and 49841968268).
+    for (let i = 0; i < 4; i++) cli(fx, ['wt', 'reset', 'issue-7'], { HOME: home })
     flipper.kill('SIGKILL')
     expect(readFileSync(join(raceTarget, 'kept.ts'), 'utf8')).toBe('not yours\n')
     expect(readFileSync(join(wt, 'scripts/github-watch.mjs'), 'utf8')).toBe(HELPER_STUB)
-  })
+  }, 60_000)
 
   it('refuses a scratch folder that became a link, and writes nothing through it', async () => {
     const { fx, home, wt, scratch } = await containedFixture()
