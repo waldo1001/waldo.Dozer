@@ -122,6 +122,13 @@ describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
   it('leaves the Mac build job on the self-hosted runner', () => {
     expect(ciYml).toContain('runs-on: [self-hosted, claunes]')
   })
+
+  it('names the Mac job ci-mac, a check name no other workflow uses (the main ruleset requires it, decision 2071)', () => {
+    expect(ciYml).toMatch(/^jobs:\n(?:  #.*\n)*  ci-mac:\n/m)
+    for (const file of ['ci-x64.yml', 'ci-windows.yml', 'release.yml', 'agents-bump.yml']) {
+      expect(readFileSync(resolve(root, `.github/workflows/${file}`), 'utf8'), file).not.toMatch(/^  ci-mac:$/m)
+    }
+  })
 })
 
 describe('workflow and script hygiene', () => {
