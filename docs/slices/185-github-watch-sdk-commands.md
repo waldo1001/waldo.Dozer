@@ -29,17 +29,13 @@ Revised after 184a's probe (decision 2081): the watch's allow rules in `.claude/
 in front (N) and a backslash escape (L6).
 
 13. SKILL.md's hard rule about commands reads exactly: `One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity.` The sentence "use `--json` with `--jq` to select" stays. No other command rewrite.
-14. **Fail fast on an untrusted folder** (decision 2083): `scripts/github-watch.mjs` gains the command `trust-check`. It reads
-    `$CLAUDE_CONFIG_DIR/.claude.json` (read-only, never written: decisions 62, 63, 69) and looks only at
-    `projects[<repo root>].hasTrustDialogAccepted` (also under the repo root's real path). True: exit 0, stdout `trusted`. False, missing
-    or unreadable: exit 1, stdout `not trusted: <repo root> for <CLAUDE_CONFIG_DIR>`. `CLAUDE_CONFIG_DIR` unset: exit 1,
-    `not trusted: CLAUDE_CONFIG_DIR is not set`. It prints nothing else from that file.
-    Step 0 of "Turn 1: the run" in SKILL.md, before the scan and before any gh command: `node scripts/github-watch.mjs trust-check`.
-    Exit 1: `report_run(news=true, "GitHub watch cannot run: this project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
-    and end, with no gh command at all.
-    **First step of the slice (a stop rule):** check on a scratch account that Claude Code's `.claude.json` holds no token or secret
-    (the login is in the keychain, decision 114's facts): create one with a scratch `CLAUDE_CONFIG_DIR` and a fake run, list its keys.
-    If it holds anything secret, stop as blocked; the helper must then not read it.
+14. **Trust check as a diagnosis, not a step** (decision 2084, amends 2083): `scripts/github-watch.mjs` keeps the command
+    `trust-check` as specified before (reads only `projects[<repo root>].hasTrustDialogAccepted` from `$CLAUDE_CONFIG_DIR/.claude.json`,
+    read-only; exit 0 `trusted`, else exit 1 `not trusted: <repo root> for <CLAUDE_CONFIG_DIR>` or
+    `not trusted: CLAUDE_CONFIG_DIR is not set`; nothing else from the file). SKILL.md has **no** step 0: in an untrusted folder the
+    helper's own allow rule is ignored too, so step 0 would wait on a card itself (review of 185, probe M5). Instead, SKILL.md's section
+    "Setting the schedule up" gets this precondition, literally: `The project folder must be trusted for the schedule's account (decision 2082): run claude once in this folder with that account and accept the trust question. Without it Claude Code ignores this project's allow rules and every gh command waits for a card. To check: node scripts/github-watch.mjs trust-check (run it in a session of that account).`
+    The stop-rule check on `.claude.json` (no secret in it) was done by the first round of 185 and stays recorded in the PR.
 15. `.claude/settings.json` is unchanged unless a watch command the skill prescribes is not covered by an existing rule; then one rule is
     added and named in the PR.
 
@@ -49,11 +45,11 @@ None new.
 
 ## Decisions
 
-Slice 184's P3 (decision 2074), P7 (2078), P8 (2079), and decisions 2081 (this revision), 2082 (the folder is trusted by waldo by hand) and 2083 (the trust-check).
+Slice 184's P3 (decision 2074), P7 (2078), P8 (2079), and decisions 2081 (this revision), 2082 (the folder is trusted by waldo by hand), 2083 (the trust-check) and 2084 (no step 0).
 
 ## Tests (Red first)
 
-`tests/githubWatchSkillCommands.test.ts`: SKILL.md contains the rule 13 sentence and the rule 14 step 0 text literally; in the four
+`tests/githubWatchSkillCommands.test.ts`: SKILL.md contains the rule 13 sentence and the rule 14 precondition text literally, and has no step 0 that calls trust-check; in the four
 skill files no backticked command starts with `cd ` or contains `&&` before a `gh`, and none contains a backslash followed by a space;
 every backticked `gh <group> <verb>` command of the skill files matches at least one `Bash(...)` rule of `.claude/settings.json` (prefix
 match as Claude Code does it: the rule's text before ` *`).
@@ -61,7 +57,7 @@ match as Claude Code does it: the rule's text before ` *`).
 `tests/githubWatch.test.ts` (CLI on a scratch repo, a scratch `CLAUDE_CONFIG_DIR`): `trust-check` exits 0 and prints `trusted` when
 `.claude.json` has the repo root trusted; exits 1 with the literal text when the entry is false, missing, the file is missing, or
 `CLAUDE_CONFIG_DIR` is unset; the file is byte-identical afterwards; a `.claude.json` holding a fake `"oauthToken": "FAKE"` key never
-makes `FAKE` appear in the output.
+makes `FAKE` appear in the output; in every case the file is byte-identical afterwards (compare the bytes before and after).
 
 **Mutation:** put `cd /tmp && gh pr view <n> --comments` into pr-flow.md; the commands test fails. Second mutation: make `trust-check`
 return 0 when the entry is missing; the missing-entry test fails.
