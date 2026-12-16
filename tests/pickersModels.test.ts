@@ -120,3 +120,17 @@ describe('a current full id that an alias row covers (the SDK row is value "opus
     expect(selectedModelValue(null, 'claude-opus-5-5')).toBe('claude-opus-5-5')
   })
 })
+
+// Slice 186c (note 3 of the 186b review): setModel(null) throws on a local session, so the menu of a local account has no Default entry.
+describe('modelOptions of a local account (slice 186c)', () => {
+  const list = modelListFromSdk([{ value: 'test-tools:1b', displayName: 'test-tools:1b', description: 'Local model' }])
+
+  it('has no Default entry with hideDefault, and keeps it otherwise', () => {
+    expect(modelOptions(list, 'test-tools:1b', undefined, true).map((o) => [o.value, o.label])).toEqual([['test-tools:1b', 'test-tools:1b']])
+    expect(modelOptions(list, 'test-tools:1b').map((o) => o.value)).toEqual([null, 'test-tools:1b'])
+  })
+
+  it('still keeps a current value that no row covers', () => {
+    expect(modelOptions(list, 'other', undefined, true).map((o) => o.value)).toEqual(['test-tools:1b', 'other'])
+  })
+})

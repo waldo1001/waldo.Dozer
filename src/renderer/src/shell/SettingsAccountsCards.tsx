@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { AccountId } from '../../../shared/contracts'
 import { ProviderTag } from '../accounts/ProviderTag'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
+import { localBadge } from '../accounts/provider'
+import { isLocalAccount } from '../../../shared/provider'
 import { AuthBadge, ProfileIcon } from './Sidebar'
 import { useShell } from './ShellProvider'
 import { authStateOf, sortedAccounts, sortedProfiles } from './store'
@@ -38,7 +40,7 @@ export function ProfilesCard(): React.JSX.Element {
                   </span>
                   <span className="row-sub">{account ? account.label : 'no account'}</span>
                 </span>
-                {account ? <AuthBadge state={authStateOf(account, state.authByAccount)} /> : <span className="badge-pill warn">no account</span>}
+                {account ? <AuthBadge state={authStateOf(account, state.authByAccount)} local={localBadge(account, state.authByAccount[account.id])} /> : <span className="badge-pill warn">no account</span>}
               </button>
             </li>
           )
@@ -59,7 +61,8 @@ export function AccountsCard(): React.JSX.Element {
   const accounts = sortedAccounts(state.accounts)
   const ids = accounts.map((a) => a.id)
   const statuses = useUsageStatuses(ids)
-  const rows = accounts.map((a) => ({ accountId: a.id, authState: authStateOf(a, state.authByAccount), status: statuses[a.id] ?? null }))
+  // Slice 186c: a local model account has no usage (B7.5): it is never asked and shows no rings.
+  const rows = accounts.map((a) => ({ accountId: a.id, authState: isLocalAccount(a) ? ('unknown' as const) : authStateOf(a, state.authByAccount), status: statuses[a.id] ?? null }))
   const wantedIds = rows.filter((r) => shouldFetch(r.authState, r.status)).map((r) => r.accountId)
   const fetchKey = wantedIds.join(',')
   const asked = useRef<Set<AccountId>>(new Set())
@@ -111,13 +114,13 @@ export function AccountsCard(): React.JSX.Element {
                   </span>
                   {meta ? <span className="row-sub">{meta}</span> : null}
                 </span>
-                {authStateOf(account, state.authByAccount) === 'logged_in' ? <AccountRowUsage status={statuses[account.id] ?? null} nowMs={now} /> : null}
+                {authStateOf(account, state.authByAccount) === 'logged_in' && !isLocalAccount(account) ? <AccountRowUsage status={statuses[account.id] ?? null} nowMs={now} /> : null}
                 {account.pendingAccountChange ? (
                   <span className="badge-pill warn" title="The login behind this account changed">
                     changed
                   </span>
                 ) : null}
-                <AuthBadge state={authStateOf(account, state.authByAccount)} />
+                <AuthBadge state={authStateOf(account, state.authByAccount)} local={localBadge(account, state.authByAccount[account.id])} />
               </button>
             </li>
           )

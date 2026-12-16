@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New account type Local model: run sessions on your own Anthropic-compatible server, such as Ollama on a Mac on your network, one account per model.
 - Claude sessions run on Agent SDK 0.3.349 (bundled Claude Code 2.1.349).
 - Read-only shell commands that contain $, brackets, comments or several lines now ask for permission first (a Claude Code safety change).
 

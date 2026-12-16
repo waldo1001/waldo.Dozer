@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AccountPlugin, McpServerOption, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
-import { hiddenProfileFields } from '../accounts/provider'
-import { providerOf } from '../../../shared/provider'
+import { hiddenProfileFields, localBadge } from '../accounts/provider'
+import { isLocalAccount, providerOf } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
@@ -48,7 +48,7 @@ function AccountSummary({ profile }: { profile: Profile }): React.JSX.Element {
       </div>
       <div className="account-inline">
         <strong>{account.label}</strong>
-        <AuthBadge state={authState} />
+        <AuthBadge state={authState} local={localBadge(account, state.authByAccount[account.id])} />
         {meta ? <span className="muted">{meta}</span> : null}
       </div>
       {authState === 'needs_login' ? <p className="muted small">Running sessions are not affected; log in to start new ones.</p> : null}
@@ -269,7 +269,8 @@ export function ProfileScreen({ profileId }: { profileId: string }): React.JSX.E
         </button>
       </header>
       <AccountSummary profile={profile} />
-      {account ? <UsageCard account={account} /> : null}
+      {/* Slice 186c: a local model account has no usage. */}
+      {account && !isLocalAccount(account) ? <UsageCard account={account} /> : null}
       <SetupFacts profile={profile} />
       <McpFacts profile={profile} />
       <DeleteSection profile={profile} />

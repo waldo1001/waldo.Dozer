@@ -7,11 +7,12 @@ import { makeAccount, makeProfile } from './authFakes'
 const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', provider: 'copilot', configDir: '/tmp/claunes-test/k1/copilot' })
 
 describe('the Add account choices and the cards (B9, B11)', () => {
-  it('the Type choices are Claude, Codex (ChatGPT), GitHub Copilot, with the hint of B9.2', () => {
+  it('the Type choices are Claude, Codex (ChatGPT), GitHub Copilot, Local model, with the hint of B9.2', () => {
     expect(PROVIDER_CHOICES).toEqual([
       { value: 'claude', text: 'Claude' },
       { value: 'codex', text: 'Codex (ChatGPT)' },
-      { value: 'copilot', text: 'GitHub Copilot' }
+      { value: 'copilot', text: 'GitHub Copilot' },
+      { value: 'local', text: 'Local model' }
     ])
     expect(COPILOT_TYPE_HINT).toBe('A GitHub login for Copilot. It gets its own folder; your own Copilot CLI and gh login are not touched.')
   })

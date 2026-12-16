@@ -1,5 +1,6 @@
 import type { ClaunesEvents, SessionId, SessionSummary } from '../../../shared/contracts'
 import type { RemoteOpenGroup, RemoteStatus } from '../../../shared/remote'
+import { LOCAL_TAG } from '../../../shared/provider'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { shownHostId, type OpenTarget } from './remoteSectionModel'
 
@@ -182,4 +183,9 @@ export function inlineProvider(summary: Pick<SessionSummary, 'provider' | 'codex
   if (summary.copilotMode || summary.copilotSessionId) return 'copilot'
   if (summary.codexMode || summary.codexThreadId) return 'codex'
   return 'claude'
+}
+
+/** Slice 186c (B10.8, P23): the muted tag of the row of a session of another Mac whose account there is a local model account; null for every other. */
+export function inlineProviderTag(summary: Pick<SessionSummary, 'provider'>): string | null {
+  return summary.provider === 'local' ? LOCAL_TAG : null
 }
