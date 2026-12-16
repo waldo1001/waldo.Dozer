@@ -255,18 +255,18 @@ describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')
     const pkg = JSON.parse(readFileSync(join(sdkDir, 'package.json'), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.3.346')
+    expect(pkg.version).toBe('0.3.349')
     const code = readFileSync(join(sdkDir, 'sdk.mjs'), 'utf8')
-    // Re-read for 0.3.346 (slice 183a, decision 2068): same mapping, new minified names (ab -> mC, le -> se, I7 -> cne); mcpServers is on argv only without mcpServersViaInitialize.
+    // Re-read for 0.3.349 (slice 184a, 184b): the same mapping again, the minified names moved (mC -> HC, se -> ie, I7/cne -> Soe, Ei -> _u); mcpServers is on argv only without mcpServersViaInitialize.
     // mcpServers -> --mcp-config <json> (only with mcpServersDelivery 'argv'); settings object -> JSON; pluginDelivery 'initialize' -> --await-initialize; extraArgs/settings -> --name value
-    expect(code).toContain('!this.options.mcpServersViaInitialize)B.push(...mC("--mcp-config",se({mcpServers:A})))')
-    expect(code).toContain('PM=Ei==="initialize"&&Object.keys(Ug).length>0&&!kd,xd=typeof a==="object"?se(a):a')
-    expect(code).toContain('settings:Fg?void 0:xd')
-    expect(code).toContain('B.push("--await-initialize");if(!P&&F&&F.length>0)for(let oe of F)')
-    expect(code).toContain('function cne(e,t,n){e.push(...mC(`--${t}`,n))}')
-    expect(code).toContain('else if(this.options.managedSettings)B.push(...mC("--managed-settings"')
+    expect(code).toContain('!this.options.mcpServersViaInitialize)z.push(...HC("--mcp-config",ie({mcpServers:A})))')
+    expect(code).toContain('TU=_u==="initialize"&&Object.keys(lh).length>0&&!Bd,zd=typeof l==="object"?ie(l):l')
+    expect(code).toContain('settings:uh?void 0:zd')
+    expect(code).toContain('z.push("--await-initialize");if(!L&&W&&W.length>0)for(let oe of W)')
+    expect(code).toContain('function Soe(e,t,n){e.push(...HC(`--${t}`,n))}')
+    expect(code).toContain('else if(this.options.managedSettings)z.push(...HC("--managed-settings"')
     // Per-option "initialize" delivery: mcpServersDelivery defaults to initialize (0.3.333), settingsDelivery has no default (deprecated when unset, 0.3.345), the others default to argv.
     // Claunes sets SDK_DELIVERY on every builder (argvExposure throws on an unclassified option).
-    expect(code).toContain('pluginDelivery:au="argv",managedSettingsDelivery:$a="argv",settingsDelivery:Ba,disallowedToolsDelivery:Os="argv",additionalDirectoriesDelivery:za="argv",mcpServersDelivery:Ei="initialize",')
+    expect(code).toContain('pluginDelivery:Ya="argv",managedSettingsDelivery:Md="argv",settingsDelivery:fo,disallowedToolsDelivery:qa="argv",additionalDirectoriesDelivery:Ti="argv",mcpServersDelivery:_u="initialize",')
   })
 })

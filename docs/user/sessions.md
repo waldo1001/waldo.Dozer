@@ -29,6 +29,7 @@ Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds a session by 
 - A session keeps your prompt pinned at the top while you read its reply; click the pinned copy to jump back to the full message.
 - Your message box keeps what you typed and attached while the app runs, also when you switch to another session. It is gone after you quit.
 - A long-running task started by Claude (a subagent or a background shell) keeps the badge green even when the turn ended.
+- Read-only shell commands that contain $, unquoted brackets, comments or several lines ask for permission first (a Claude Code safety rule since Agent SDK 0.3.347). An allow rule in the project's .claude/settings.json stops the card for that command, once Claude Code trusts the project folder for that account.
 
 ## Tips
 
