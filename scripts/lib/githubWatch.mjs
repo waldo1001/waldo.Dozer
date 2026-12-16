@@ -22,19 +22,19 @@ export const FOLLOW_UP_END = ['drafted', 'did-not-hold', 'closed']
 /** The watermark stays this far behind the scan's start: GitHub's search index can trail an update by a moment. */
 export const SCAN_OVERLAP_MS = 5 * 60_000
 
-const NAME_RE = /^(pr|issue|stub|base)-([1-9][0-9]{0,6})$/
+const NAME_RE = /^(pr|issue|stub)-([1-9][0-9]{0,6})$/
 
-/** `pr-12`, `issue-20`, `stub-20`, `base-12` (main, to compare PR 12 against). Throws on anything else. */
+/** `pr-12` (a ledger name only: PR code is never checked out), `issue-20`, `stub-20`. Throws on anything else. */
 export function itemName(kind, number) {
   const name = `${kind}-${number}`
   parseItemName(name)
   return name
 }
 
-/** Validates a worktree item name; returns { kind, number }. The only way a path under .claunes-watch/wt is formed. */
+/** Validates an item name; returns { kind, number }. The only way a path under .claunes-watch is formed. */
 export function parseItemName(name) {
   const m = NAME_RE.exec(String(name))
-  if (!m) throw new Error(`not an item name: ${JSON.stringify(name)} (expected pr-<n>, issue-<n>, stub-<n> or base-<n>)`)
+  if (!m) throw new Error(`not an item name: ${JSON.stringify(name)} (expected pr-<n>, issue-<n> or stub-<n>)`)
   return { kind: m[1], number: Number(m[2]) }
 }
 
@@ -103,17 +103,16 @@ function login(author) {
 
 /**
  * Decides which open issues and PRs a run handles.
- * input: { issues, prs, state, self, trusted } where issues/prs are `gh ... list --json` rows
+ * input: { issues, prs, state, self } where issues/prs are `gh ... list --json` rows
  * (number, title, url, author, updatedAt; PRs also isDraft).
- * Returns { items, skipped }: items carry kind, name, reason (new|updated), lastVerdict and mayRunCode.
+ * Returns { items, skipped }: items carry kind, name, reason (new|updated), lastVerdict and bump.
  * Our own posts are not guessed from comment text (anyone can write the marker): posting records the item's
  * `seenUpdatedAt` in the ledger, and only activity after that brings the item back.
  */
-export function selectItems({ issues, prs, state, self, trusted }) {
+export function selectItems({ issues, prs, state, self }) {
   const items = []
   const skipped = []
   const since = state.watermark ? Date.parse(state.watermark) : -Infinity
-  const trustedSet = new Set([...(trusted ?? []), BUMP_BOT])
   const consider = (kind, row) => {
     const name = itemName(kind, row.number)
     const entry = state.items[name]
@@ -135,8 +134,7 @@ export function selectItems({ issues, prs, state, self, trusted }) {
       updatedAt: row.updatedAt,
       reason: entry ? 'updated' : 'new',
       lastVerdict: entry?.verdict ?? null,
-      bump: kind === 'pr' && author === BUMP_BOT,
-      mayRunCode: kind === 'issue' || trustedSet.has(author)
+      bump: kind === 'pr' && author === BUMP_BOT
     })
   }
   for (const r of issues ?? []) consider('issue', r)
@@ -154,39 +152,6 @@ export function followUps(state) {
   return Object.entries(state.items)
     .filter(([name, e]) => name.startsWith('issue-') && (e.fixPr || e.slice) && !FOLLOW_UP_END.includes(e.loop))
     .map(([name, e]) => ({ name, fixPr: e.fixPr ?? null, slice: e.slice ?? null, verdict: e.verdict ?? null }))
-}
-
-/** A path counts as a test when it lives under tests/. */
-export function isTestPath(path) {
-  return String(path).replace(/\\/g, '/').startsWith('tests/')
-}
-
-/**
- * From `git diff --name-status -z <base> HEAD` output (NUL separated, so no path is quoted), the steps that put the
- * base's non-test code back while keeping the branch's tests: { restore: paths to check out from base, remove: paths
- * the branch added }.
- */
-export function baseSourcePlan(nameStatusZ) {
-  const restore = []
-  const remove = []
-  const parts = String(nameStatusZ).split('\0')
-  for (let i = 0; i < parts.length; ) {
-    const status = parts[i++]
-    if (!status) continue
-    const code = status[0]
-    if (code === 'R' || code === 'C') {
-      const from = parts[i++]
-      const to = parts[i++]
-      if (!isTestPath(to)) remove.push(to)
-      if (code === 'R' && !isTestPath(from)) restore.push(from)
-    } else {
-      const path = parts[i++]
-      if (isTestPath(path)) continue
-      if (code === 'A') remove.push(path)
-      else restore.push(path)
-    }
-  }
-  return { restore, remove }
 }
 
 /**
@@ -230,7 +195,7 @@ export const MACH_ALLOWED_INSTALL = [
   'com.apple.trustd.agent'
 ]
 
-/** What the helper keeps out of reach inside a watch checkout: its own copy there must never be what a session runs. */
+/** The helper's own path. A checkout holds a stub there, and its code can make no file of that name anywhere. */
 export const HELPER_PATH = 'scripts/github-watch.mjs'
 
 /** The text the helper puts at HELPER_PATH in every watch checkout. */
@@ -247,34 +212,45 @@ function sb(path) {
 
 // The repo's tests make short-path scratch folders straight under /tmp (unix sockets), all named claunes-* or cl-*.
 const TESTS_TMP = '(regex #"^/private/tmp/(claunes|cl)-")'
+// Not the folders of a smoke run: a test copy of the app may be living there.
+const SMOKE_TMP = '(regex #"^/private/tmp/claunes-smoke")'
+
+// The helper's file name in any letter case (the volume ignores case), as a profile regex.
+const HELPER_NAME_RE = HELPER_PATH.split('/')
+  .pop()
+  .replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)
+  .replace(/\./g, '[.]')
 
 /**
  * The macOS sandbox-exec profile of a contained run (decision 2023). Later rules win.
  * - writes: only inside the checkout and its scratch folder (and the download cache during an install); never the
- *   folders themselves (no rename or swap for a link), never the checkout's `.git`, never the helper's path in it;
+ *   folders themselves (no rename or swap for a link), never the checkout's `.git`, never a file with the helper's
+ *   name anywhere; the checkout's git folder only for the helper's own restore step (`gitWrite`);
  * - reads: nothing under the real home, the user's temp and cache folders, /tmp, other volumes, except the checkout,
- *   its own git folder (a minimal clone, not the repo's), its scratch, the cache and the Node install;
+ *   its own git folder (a one-commit clone, not the repo's), its scratch, the cache and the Node install;
  * - no system service beyond a short list: no keychain, no LaunchServices, no Apple events, no clipboard;
- * - signals only to its own processes;
+ * - signals only to its own processes; no terminal;
  * - unix sockets only its own; network: everything for an install (`network: true`), else 127.0.0.1 only and no name lookup.
  */
-export function sandboxProfile({ worktree, gitDir, scratch, cache, home, readDirs = [], network }) {
+export function sandboxProfile({ worktree, gitDir, scratch, cache, home, readDirs = [], network, gitWrite = false }) {
   const own = `(subpath ${sb(worktree)}) (subpath ${sb(scratch)}) ${TESTS_TMP}`
   const lines = [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
-    `(allow file-write* ${own}${network ? ` (subpath ${sb(cache)})` : ''}`,
-    '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper")',
+    `(allow file-write* ${own}${network ? ` (subpath ${sb(cache)})` : ''}${gitWrite ? ` (subpath ${sb(gitDir)})` : ''}`,
+    // No /dev/tty: the terminal the helper was started from is not theirs. Pseudo-terminals are, for the terminal tests.
+    '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (literal "/dev/ptmx")',
     // zsh keeps here-documents in /tmp/zsh*.
     '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/[0-9]+$") (regex #"^/private/tmp/zsh[A-Za-z0-9]+$"))',
-    `(deny file-write* (literal ${sb(worktree)}) (literal ${sb(scratch)}) (literal ${sb(cache)})`,
+    `(deny file-write* (literal ${sb(worktree)}) (literal ${sb(scratch)}) (literal ${sb(cache)}) (literal ${sb(gitDir)})`,
     `  (literal ${sb(`${worktree}/.git`)}) (subpath ${sb(`${worktree}/.git`)})`,
-    `  (literal ${sb(`${worktree}/scripts`)}) (literal ${sb(`${worktree}/${HELPER_PATH}`)}))`,
+    `  (literal ${sb(`${worktree}/scripts`)}) (regex #"/${HELPER_NAME_RE}$") ${SMOKE_TMP})`,
     `(deny file-read* (subpath ${sb(home)}) (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes") (subpath "/Users/Shared"))`,
     `(allow file-read-metadata (subpath ${sb(home)}) (subpath "/private/var/folders") (subpath "/private/tmp"))`,
     `(allow file-read* ${[worktree, gitDir, scratch, cache, ...readDirs].map((d) => `(subpath ${sb(d)})`).join(' ')} ${TESTS_TMP}`,
     '  (regex #"^/private/tmp/zsh[A-Za-z0-9]+$"))',
+    `(deny file-read* ${SMOKE_TMP})`,
     '(deny mach-lookup)',
     `(allow mach-lookup ${[...MACH_ALLOWED, ...(network ? MACH_ALLOWED_INSTALL : [])].map((n) => `(global-name "${n}")`).join(' ')})`,
     '(deny appleevent-send)',
@@ -286,13 +262,14 @@ export function sandboxProfile({ worktree, gitDir, scratch, cache, home, readDir
   ]
   if (network) {
     // Everything over IP, but of the unix sockets only its own and the name resolver: not the ssh agent, not another app.
-    lines.push('(deny network* (regex #"^/"))', `(allow network* ${own} (literal "/private/var/run/mDNSResponder"))`)
+    lines.push('(deny network* (regex #"^/"))', `(allow network* ${own} (literal "/private/var/run/mDNSResponder"))`, `(deny network* ${SMOKE_TMP})`)
   } else {
     lines.push(
       '(deny network*)',
       `(allow network-bind (local ip "localhost:*") ${own})`,
       `(allow network-inbound (local ip "localhost:*") ${own})`,
-      `(allow network-outbound (remote ip "localhost:*") ${own})`
+      `(allow network-outbound (remote ip "localhost:*") ${own})`,
+      `(deny network* ${SMOKE_TMP})`
     )
   }
   return lines.join('\n') + '\n'
