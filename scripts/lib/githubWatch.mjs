@@ -22,6 +22,22 @@ export const FOLLOW_UP_END = ['drafted', 'did-not-hold', 'closed']
 /** The watermark stays this far behind the scan's start: GitHub's search index can trail an update by a moment. */
 export const SCAN_OVERLAP_MS = 5 * 60_000
 
+/**
+ * Decision 2083: is the repo folder trusted by the account? Reads only `projects[<root>].hasTrustDialogAccepted` of the text of an account's
+ * `.claude.json`, for each of the given paths (the repo root and its real path); true only for a literal `true`. Text that does not parse,
+ * or has another shape, is not trusted. Nothing else of the file is returned.
+ */
+export function isFolderTrusted(claudeJsonText, paths) {
+  let projects
+  try {
+    projects = JSON.parse(claudeJsonText)?.projects
+  } catch {
+    return false
+  }
+  if (!projects || typeof projects !== 'object') return false
+  return paths.some((p) => Object.prototype.hasOwnProperty.call(projects, p) && projects[p]?.hasTrustDialogAccepted === true)
+}
+
 const NAME_RE = /^(pr|issue|stub)-([1-9][0-9]{0,6})$/
 
 /** `pr-12` (a ledger name only: PR code is never checked out), `issue-20`, `stub-20`. Throws on anything else. */

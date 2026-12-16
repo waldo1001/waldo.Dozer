@@ -368,6 +368,79 @@ describe('github-watch CLI', () => {
     expect(r.err).toMatch(/refusing to run from a watch worktree/)
   })
 
+  describe('trust-check (decision 2083)', () => {
+    /** A fixture with an empty scratch CLAUDE_CONFIG_DIR; `claudeJson` (when given) is written as its .claude.json. */
+    function trustFx(claudeJson?: (root: string) => unknown) {
+      const fx = fixture()
+      const config = join(fx.top, 'account')
+      mkdirSync(config)
+      if (claudeJson) writeFileSync(join(config, '.claude.json'), JSON.stringify(claudeJson(fx.root)))
+      return { fx, config }
+    }
+
+    it('exits 0 and prints trusted when the repo root is trusted, under the root or its real path, and never writes the file', () => {
+      for (const useRealPath of [false, true]) {
+        const { fx, config } = trustFx()
+        const link = join(fx.top, 'link')
+        symlinkSync(fx.root, link)
+        const key = useRealPath ? fx.root : link
+        writeFileSync(join(config, '.claude.json'), JSON.stringify({ projects: { [key]: { hasTrustDialogAccepted: true } } }))
+        const before = readFileSync(join(config, '.claude.json'))
+        const r = cli({ ...fx, root: link }, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        expect(r.code, r.err).toBe(0)
+        expect(r.out).toBe('trusted\n')
+        expect(readFileSync(join(config, '.claude.json')).equals(before)).toBe(true)
+      }
+    })
+
+    it('exits 1 with the literal text when the entry is false, missing, or the file is missing', () => {
+      const cases: Array<[string, ((root: string) => unknown) | undefined]> = [
+        ['false', (root) => ({ projects: { [root]: { hasTrustDialogAccepted: false } } })],
+        ['entry missing', () => ({ projects: { '/elsewhere': { hasTrustDialogAccepted: true } } })],
+        ['no projects key', () => ({ userID: 'u' })],
+        ['file missing', undefined]
+      ]
+      for (const [label, json] of cases) {
+        const { fx, config } = trustFx(json)
+        const before = existsSync(join(config, '.claude.json')) ? readFileSync(join(config, '.claude.json')) : null
+        const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        expect(r.code, label).toBe(1)
+        expect(r.out, label).toBe(`not trusted: ${fx.root} for ${config}\n`)
+        expect(existsSync(join(config, '.claude.json')), label).toBe(before !== null)
+      }
+    })
+
+    it('exits 1 on an unreadable file and when CLAUDE_CONFIG_DIR is unset', () => {
+      const { fx, config } = trustFx()
+      writeFileSync(join(config, '.claude.json'), '{ not json "oauthToken": "FAKE"')
+      const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+      expect(r.code).toBe(1)
+      expect(r.out).toBe(`not trusted: ${fx.root} for ${config}\n`)
+      expect(r.out + r.err).not.toContain('FAKE')
+      const env: Record<string, string | undefined> = { ...process.env }
+      delete env.CLAUDE_CONFIG_DIR
+      const u = spawnSync(process.execPath, [SCRIPT, 'trust-check'], {
+        encoding: 'utf8',
+        env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), FAKE: fx.fake }
+      })
+      expect(u.status).toBe(1)
+      expect(u.stdout).toBe('not trusted: CLAUDE_CONFIG_DIR is not set\n')
+    })
+
+    it('never prints anything else of the file, not even a secret-looking key', () => {
+      for (const trusted of [false, true]) {
+        const { fx, config } = trustFx((root) => ({
+          oauthToken: 'FAKE',
+          mcpServers: { x: { headers: { Authorization: 'FAKE' } } },
+          projects: { [root]: { hasTrustDialogAccepted: trusted, token: 'FAKE' } }
+        }))
+        const r = cli(fx, ['trust-check'], { CLAUDE_CONFIG_DIR: config })
+        expect(r.code).toBe(trusted ? 0 : 1)
+        expect(r.out + r.err).not.toContain('FAKE')
+      }
+    })
+  })
+
   it.skipIf(process.platform === 'darwin')('runs no checkout code where there is no sandbox', () => {
     const fx = fixture()
     expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)

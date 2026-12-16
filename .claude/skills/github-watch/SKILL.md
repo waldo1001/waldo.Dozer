@@ -29,13 +29,17 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
   `.ts`/`.tsx` files under `src/` (a throwaway patch) and a **new** test file named `tests/watch-<name>-<what>.test.ts`.
   `wt reset` keeps new files and puts every tracked file back.
 - **No `gh api`.** Read GitHub with `gh issue view|list`, `gh pr view|list|diff|checks`, `gh run view|list`, `gh release list|view`,
-  `gh label list`, `gh search`. One `gh` command per Bash call, no pipes; use `--json` with `--jq` to select.
+  `gh label list`, `gh search`. One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity. No pipes; use `--json` with `--jq` to select.
 - **Long commands:** give `wt add`, `wt test` and `wt typecheck` a Bash timeout of 600000 ms; the default 2 minutes is too short.
 - Every verdict carries its evidence (test name plus the command and its exit code, or `file:line`). "Looks fine" is not a verdict.
 - A command that would raise a card in the first turn is not run: note what was needed in the dossier and go on without it.
 
 ## Turn 1: the run
 
+0. **Trust check.** `node scripts/github-watch.mjs trust-check`, before the scan and before any gh command. Exit 1 (the folder is not
+   trusted for this account, so the project's allow rules are ignored and every gh command would wait on a card nobody answers):
+   `report_run(news=true, "GitHub watch cannot run: this project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
+   and end, with no gh command at all.
 1. **Scan.** `node scripts/github-watch.mjs scan`. Keep `doneAt`. `items` are the work; `followUps` are issues whose fix may have
    landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. No items and no follow-up
    whose fix merged: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end.
