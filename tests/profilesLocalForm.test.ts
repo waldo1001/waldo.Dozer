@@ -5,11 +5,13 @@ import {
   CLAUNES_TOOLS_HINT,
   hiddenProfileFields,
   profileSaveBody,
+  profileModelRow,
   providerMoveNote,
   resetForProviderChange,
   showsClaunesTools
 } from '../src/renderer/src/accounts/provider'
 import { blankProfileValues } from '../src/renderer/src/profiles/validation'
+import { makeAccount, makeProfile } from './authFakes'
 
 // Slice 186c (B11): the profile form on a local model account, as pure functions.
 describe('a new profile on a local account (B11.2, P3, P8, P9)', () => {
@@ -42,6 +44,28 @@ describe('a new profile on a local account (B11.2, P3, P8, P9)', () => {
     const next = resetForProviderChange('claude', 'local', values, BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, false).values
     expect(next).toMatchObject({ defaultModel: '', mcpServerNames: ['srv'], browserMode: 'dark' })
     expect(next.sharedItems).toHaveLength(6)
+  })
+})
+
+describe('moving a saved profile (FIX 1, item 5: the form matches the store)', () => {
+  it('to a local account sets Claunes tools off, away from it sets them on, and a move between other providers leaves them', () => {
+    const on = { ...blankProfileValues('a1'), claunesTools: true }
+    expect(resetForProviderChange('claude', 'local', on, BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, false).values.claunesTools).toBe(false)
+    const off = { ...blankProfileValues('l1', 'local'), claunesTools: false }
+    expect(resetForProviderChange('local', 'claude', off, BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, false).values.claunesTools).toBe(true)
+    expect(resetForProviderChange('claude', 'codex', { ...on, claunesTools: false }, BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, false).values.claunesTools).toBe(false)
+  })
+})
+
+describe('the model row of the profile screen (FIX 1, item 4)', () => {
+  const local = makeAccount({ id: 'l1', provider: 'local', local: { baseUrl: 'http://h:1', model: 'qwen:27b', token: 'ollama', contextWindow: 65536 } })
+  it('shows the account model with a note for a local profile, whatever the stored default model', () => {
+    expect(profileModelRow(makeProfile({ defaultModel: 'opus' }), local)).toEqual({ text: 'qwen:27b', note: "the account's model" })
+  })
+  it('shows the saved model, or Claude Code own default, for the others', () => {
+    expect(profileModelRow(makeProfile({ defaultModel: 'opus' }), makeAccount())).toEqual({ text: 'opus', note: null })
+    expect(profileModelRow(makeProfile({ defaultModel: null }), makeAccount())).toEqual({ text: null, note: null })
+    expect(profileModelRow(makeProfile({ defaultModel: null }), undefined)).toEqual({ text: null, note: null })
   })
 })
 

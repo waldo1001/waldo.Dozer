@@ -6,6 +6,7 @@ import type { LocalModelsResult } from '../src/shared/contracts'
 // Slice 186c (B9): the Local model part of the Add account sheet, rendered (the API is mocked; the view takes its state as props).
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { accounts: {}, on: () => () => undefined } }))
 
+import { enterBlocked } from '../src/renderer/src/accounts/localAdd'
 import { LocalAddFormView, type LocalAddViewProps } from '../src/renderer/src/accounts/LocalAddForm'
 
 const noop = (): void => undefined
@@ -86,5 +87,25 @@ describe('asking the server (B9.3)', () => {
   it('the Add button is disabled with none checked', () => {
     const out = html({ result: { ok: true, host: 'h', models: [{ name: 'm', tools: true }] } })
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Add accounts<\/button>/)
+  })
+})
+
+// FIX 1, item 2: the fields sit inside the profile form, so Enter in the Token or the Context window must not submit it.
+describe('Enter inside the profile form', () => {
+  it('enterBlocked cancels Enter in a field and leaves a button and every other key alone', () => {
+    expect(enterBlocked('Enter', 'INPUT')).toBe(true)
+    expect(enterBlocked('Enter', 'BUTTON')).toBe(false)
+    expect(enterBlocked('a', 'INPUT')).toBe(false)
+  })
+
+  it('the root of the form cancels the Enter of a field that is not the address', () => {
+    const root = LocalAddFormView(props()) as unknown as { props: { onKeyDown(event: unknown): void; className: string } }
+    expect(root.props.className).toBe('local-add')
+    let prevented = false
+    root.props.onKeyDown({ key: 'Enter', target: { tagName: 'INPUT' }, preventDefault: () => (prevented = true) })
+    expect(prevented).toBe(true)
+    prevented = false
+    root.props.onKeyDown({ key: 'Enter', target: { tagName: 'BUTTON' }, preventDefault: () => (prevented = true) })
+    expect(prevented).toBe(false)
   })
 })

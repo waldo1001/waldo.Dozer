@@ -58,6 +58,11 @@ export function parseContextWindow(text: string): number | null {
   return Number.isSafeInteger(value) && value >= CONTEXT_WINDOW_MIN && value <= CONTEXT_WINDOW_MAX ? value : null
 }
 
+/** The Local fields sit inside the profile form in the inline add: Enter in a field must not submit that form. A button keeps its own Enter. */
+export function enterBlocked(key: string, tagName: string): boolean {
+  return key === 'Enter' && tagName !== 'BUTTON'
+}
+
 /** Get models needs an address and a token; main checks the address itself. */
 export function canAskServer(address: string, token: string): boolean {
   return address.trim() !== '' && token !== ''

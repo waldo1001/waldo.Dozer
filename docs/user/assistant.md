@@ -26,9 +26,9 @@ After an update, a quiet banner at the top of the window reads "Claunes was upda
 
 ## Limits
 
-- The Assistant runs on a Claude account only, not on a Codex or GitHub Copilot account.
+- The Assistant runs on a Claude account or a Local model account, not on a Codex or GitHub Copilot account.
 - It has no web search, no web fetch, no connectors and no built-in browser. It cannot read your files or run commands.
-- It starts sessions only in your own spaces (not hidden ones), in default mode, on a profile that has a Claude account. A space without a profile needs one named.
+- It starts sessions only in your own spaces (not hidden ones), in default mode, on a profile that has a Claude or Local model account. A space without a profile needs one named.
 - At most 5 sessions it started can be open at once. Mark one **Done** to free a place. A schedule is limited like any schedule: at most 20, and at most every 30 minutes.
 - It cannot delete a schedule, and cannot change a schedule's mode or model. It cannot change a setting of the app.
 - Starting a session, creating a schedule, changing a schedule and sending a message each ask first, every time. There is no **Allow for this session** and no **Always allow** for these.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, LocalModelsResult } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
-import { CONTEXT_WINDOW_ERROR, CONTEXT_WINDOW_HINT, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_TOKEN, addButton, canAskServer, modelRows, parseContextWindow, toggleChecked } from './localAdd'
+import { CONTEXT_WINDOW_ERROR, CONTEXT_WINDOW_HINT, DEFAULT_CONTEXT_WINDOW, DEFAULT_LOCAL_TOKEN, addButton, canAskServer, enterBlocked, modelRows, parseContextWindow, toggleChecked } from './localAdd'
 import { TokenField } from './TokenField'
 import './provider.css'
 
@@ -33,7 +33,12 @@ export function LocalAddFormView(props: LocalAddViewProps): React.JSX.Element {
   const rows = result?.ok ? modelRows(result.models, checked) : []
   const button = addButton(rows.filter((r) => r.checked).length)
   return (
-    <div className="local-add">
+    <div
+      className="local-add"
+      onKeyDown={(e) => {
+        if (enterBlocked(e.key, (e.target as HTMLElement).tagName)) e.preventDefault() // inside the profile form (B9.5), Enter would submit it
+      }}
+    >
       <label className="field">
         <span className="label">Address</span>
         <input

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AccountPlugin, McpServerOption, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
-import { hiddenProfileFields, localBadge } from '../accounts/provider'
+import { hiddenProfileFields, localBadge, profileModelRow } from '../accounts/provider'
 import { isLocalAccount, providerOf } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
@@ -59,7 +59,9 @@ function AccountSummary({ profile }: { profile: Profile }): React.JSX.Element {
 function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
   const { state } = useShell()
   // Slice 112b (B7.9): the built-in browser is for Claude profiles; a Codex or Copilot profile has no such row.
-  const showBrowser = !hiddenProfileFields(providerOf(accountOfProfile(profile, state.accounts))).includes('browserMode')
+  const account = accountOfProfile(profile, state.accounts)
+  const showBrowser = !hiddenProfileFields(providerOf(account)).includes('browserMode')
+  const modelRow = profileModelRow(profile, account)
   return (
     <section className="card" aria-label="Setup of this profile">
       <div className="card-head">
@@ -86,7 +88,10 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
           ) : null}
         </dd>
         <dt>Default model</dt>
-        <dd>{profile.defaultModel ?? <span className="muted">Claude Code's own default</span>}</dd>
+        <dd>
+          {modelRow.text ?? <span className="muted">Claude Code's own default</span>}
+          {modelRow.note ? <span className="muted small"> ({modelRow.note})</span> : null}
+        </dd>
         <dt>Permissions</dt>
         <dd>{MODE_LABELS[profile.defaultPermissionMode]}</dd>
         <dt>Telemetry</dt>
