@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { renameWithRetry } from '../platform/renameRetry'
+import { LOCAL_ENV_NAMES } from '../local/env'
 import { SCRUBBED_ENV_NAMES, SCRUBBED_ENV_PREFIXES } from '../profiles/env'
 
 /**
@@ -81,6 +82,12 @@ const BASH_COPILOT_ENFORCE = [
   ...bashCopilotClaude,
   '  fi'
 ]
+/**
+ * Slice 186b (B7.6, P16): the terminal of a local model session carries the endpoint as CLAUNES_LOCAL_<NAME> (the unset above would remove the
+ * names themselves); after the unset lines each one is exported back under its real name. A Claude terminal has none of them and runs none of it.
+ * The init holds the names only, never a value.
+ */
+const LOCAL_ENFORCE = LOCAL_ENV_NAMES.map((name) => `  [[ -n "$CLAUNES_LOCAL_${name}" ]] && export ${name}="$CLAUNES_LOCAL_${name}"`)
 const MARKER_PRINTF = `printf '\\033]6973;claunes-prompt\\007'`
 /** Slice 94 (B2): the exit status of the last command, printed just before the prompt marker. `_claunes_status` runs first of all the hooks. */
 const STATUS_PRINTF = `printf '\\033]6973;claunes-status;%s\\007' "\${_claunes_rc:-0}"`
@@ -98,6 +105,7 @@ const zshEnforce = [
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${ZSH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...LOCAL_ENFORCE,
   ...ZSH_CODEX_ENFORCE,
   ...ZSH_COPILOT_ENFORCE,
   '}',
@@ -111,6 +119,7 @@ const bashEnforce = [
   `  unset ${UNSET_NAMES}`,
   '  local _claunes_v',
   `  for _claunes_v in ${BASH_PREFIX_NAMES}; do unset "$_claunes_v"; done`,
+  ...LOCAL_ENFORCE,
   ...BASH_CODEX_ENFORCE,
   ...BASH_COPILOT_ENFORCE,
   '}',
@@ -139,6 +148,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     '[[ -n "$CLAUNES_COPILOT_HOME" ]] && typeset -rx CLAUNES_COPILOT_HOME', // a Copilot terminal only (slice 74b)
     '[[ -n "$CLAUNES_COPILOT_BIN" ]] && typeset -rx CLAUNES_COPILOT_BIN',
     '[[ -n "$CLAUNES_COPILOT_NO_CLAUDE_DIR" ]] && typeset -rx CLAUNES_COPILOT_NO_CLAUDE_DIR',
+    ...LOCAL_ENV_NAMES.map((name) => `[[ -n "$CLAUNES_LOCAL_${name}" ]] && typeset -rx CLAUNES_LOCAL_${name}`), // a local model terminal only (slice 186b)
     '_claunes_init="$ZDOTDIR"',
     'ZDOTDIR="$HOME"',
     '[[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"',
@@ -186,6 +196,7 @@ export function shellInitFiles(options: ShellInitOptions = {}): Record<string, s
     '[ -n "$CLAUNES_COPILOT_HOME" ] && readonly CLAUNES_COPILOT_HOME', // a Copilot terminal only (slice 74b)
     '[ -n "$CLAUNES_COPILOT_BIN" ] && readonly CLAUNES_COPILOT_BIN',
     '[ -n "$CLAUNES_COPILOT_NO_CLAUDE_DIR" ] && readonly CLAUNES_COPILOT_NO_CLAUDE_DIR',
+    ...LOCAL_ENV_NAMES.map((name) => `[ -n "$CLAUNES_LOCAL_${name}" ] && readonly CLAUNES_LOCAL_${name}`), // a local model terminal only (slice 186b)
     bashEnforce,
     // Claunes last: a user hook (direnv's _direnv_hook) runs first, so its exports are undone before the prompt.
     'PROMPT_COMMAND="_claunes_status;${PROMPT_COMMAND:+$PROMPT_COMMAND;}_claunes_enforce;_claunes_prompt"',

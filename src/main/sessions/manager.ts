@@ -33,7 +33,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { isCodexAccount, isCopilotAccount, withProvider } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
@@ -391,6 +391,15 @@ const COPILOT_NO_HANDOVER_SESSION = 'This Copilot conversation has no Copilot se
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
+/** Slice 186b (B7.1): the one model of a local model account; undefined for every other account. */
+const localModelOf = (account: Account | undefined): string | undefined => (account && isLocalAccount(account) ? account.local?.model : undefined)
+
+/** Slice 186b (B7.2): what the model picker of a local model account offers: its one model. Source `sdk`, so the picker shows no fallback note. */
+const localModelList = (account: Account): ModelList => {
+  const model = account.local?.model
+  return { models: model ? [{ value: model, displayName: model, description: 'Local model' }] : [], source: 'sdk', note: null }
+}
+
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
 /** The text blocks of an assistant message's content joined by a newline (decision 2069: the text an `invalid_request` is judged by). */
@@ -538,7 +547,7 @@ export class SessionManager {
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: nested ? nested.model : (request.model ?? profile.defaultModel ?? null),
+      model: localModelOf(account) ?? (nested ? nested.model : (request.model ?? profile.defaultModel ?? null)), // slice 186b (B7.1): a local account runs its one model
       permissionMode,
       startedAt: this.now().toISOString(),
       endedAt: null,
@@ -642,7 +651,7 @@ export class SessionManager {
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: isCodexAccount(account) || isCopilotAccount(account) ? (request.model ?? null) : null, // P13: no model passed, so the account's default; the picker can change it
+      model: localModelOf(account) ?? (isCodexAccount(account) || isCopilotAccount(account) ? (request.model ?? null) : null), // slice 186b (B7.1); P13: no model passed, so the account's default; the picker can change it
       permissionMode: 'default',
       startedAt: this.now().toISOString(),
       endedAt: null,
@@ -917,6 +926,9 @@ export class SessionManager {
 
   async setModel(id: SessionId, model: string | null): Promise<void> {
     const live = this.require(id)
+    // Slice 186b (B7.1, P11): a local model account runs one model; the picker offers no other, and a call that names another one is refused.
+    const fixed = localModelOf(live.summary.accountId ? this.deps.getAccount(live.summary.accountId) : undefined)
+    if (fixed !== undefined && model !== fixed) throw new Error(`A local model account runs only ${fixed}.`)
     await live.run?.setModel(model ?? undefined)
     live.summary.model = model
     if (this.isCodexLive(live) || this.isCopilotLive(live)) live.summary.effort = null // slice 68 (B6.4), slice 74a (B6.4): the new model's default effort; the next turn carries both
@@ -1100,6 +1112,7 @@ export class SessionManager {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
     if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1): a short `listModels` start, cached per account
+    if (account && isLocalAccount(account)) return localModelList(account) // slice 186b (B7.2): the account's one model, no SDK list
     return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
@@ -1118,6 +1131,7 @@ export class SessionManager {
       const account = accountId ? this.deps.getAccount(accountId) : undefined
       if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2)
       if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1)
+      if (account && isLocalAccount(account)) return localModelList(account) // slice 186b (B7.2)
       const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
@@ -1264,6 +1278,7 @@ export class SessionManager {
 
   private async refreshModels(accountId: AccountId, run: SdkQueryHandle | null): Promise<void> {
     if (!run) return
+    if (isLocalAccount(this.deps.getAccount(accountId))) return // slice 186b (B7.2): a local account offers its one model; the SDK's list is never cached for it
     try {
       const list = modelListFromSdk(await run.supportedModels())
       if (list.source === 'sdk') this.modelCache.set(accountId, list)
@@ -2449,7 +2464,10 @@ export class SessionManager {
     if (profileGone) this.notice(live, 'info', PROFILE_DELETED_NOTICE)
     const queue = new PromptQueue()
     const abort = new AbortController()
-    const links = this.deps.sessionLinks
+    // Slice 186b (B6.3, P8): a profile with `claunesTools: false`, and a chat on a local account, gets neither the Claunes guide nor the session link tools.
+    // The Assistant keeps both (it needs them). A resume whose profile is gone on a local account counts as off.
+    const claunesOff = !assistant && (chat ? isLocalAccount(account) : profile ? profile.claunesTools === false : isLocalAccount(account))
+    const links = claunesOff ? undefined : this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
     // Slice 88b (B4.2): create is for project sessions, nested children included (P18). Slice 167a (B1.1, decision 1913): a run gets start_session too (decision 1014 is replaced).
     const scheduled = Boolean(summary.scheduleId)
@@ -2474,7 +2492,7 @@ export class SessionManager {
     }
     // Slice 152b (B9): the guide tools for every Claude project session, nested ones included; not plain chats, not scheduled runs. No server when the guide has nothing.
     const help = this.deps.help
-    const helpOn = help !== undefined && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
+    const helpOn = help !== undefined && !claunesOff && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
     const helpServer = helpOn ? help.serverFor({ assistant }) : undefined
     // Slice 152d (D1): the Assistant's own server with its six tools; each action raises its own card. Without the port the Assistant has the guide and the links only.
     const assistantServer = assistant ? this.deps.assistant?.serverFor(summary.id) : undefined
@@ -2495,9 +2513,9 @@ export class SessionManager {
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
       // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
       // Slice 184b (P4): SDK 0.3.349 sends fewer suggestions after 8 turns with no user action; the env var keeps one after each turn. It joins the env of `setup`, never replaces it.
-      ...(this.deps.promptSuggestions?.() === true && !scheduled ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
+      ...(this.deps.promptSuggestions?.() === true && !scheduled && !isLocalAccount(account) ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
-      model: summary.model ?? undefined,
+      model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
@@ -2852,7 +2870,7 @@ export class SessionManager {
     }
   }
 
-  /** Slice 83a (B1.3): the word for the agent of a session in notices and reads: Copilot first, then Codex, else Claude. */
+  /** Slice 83a (B1.3): the word for the agent of a session in notices and reads: Copilot first, then Codex, else Claude. Slice 186b (B7.7): a local model session runs Claude Code and is `Claude` here. */
   private providerWord(summary: SessionSummary): 'Claude' | 'Codex' | 'Copilot' {
     return this.isCopilotSummary(summary) ? 'Copilot' : this.isCodexSummary(summary) ? 'Codex' : 'Claude'
   }

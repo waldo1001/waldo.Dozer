@@ -15,8 +15,8 @@ export interface CopyDecision {
 export interface ArchiveRoot {
   profileId: string
   configDir: string
-  /** Slice 77a: `codex` is a Codex home (rollouts and pictures only, `codexLayout.ts`); slice 80a: `copilot` is a Copilot home (session folders only, `copilotLayout.ts`); absent is a Claude config dir. */
-  layout?: 'claude' | 'codex' | 'copilot'
+  /** Slice 77a: `codex` is a Codex home (rollouts and pictures only, `codexLayout.ts`); slice 80a: `copilot` is a Copilot home (session folders only, `copilotLayout.ts`); absent is a Claude config dir; slice 186b: `local` (a local model account) is the same as `claude`. */
+  layout?: 'claude' | 'codex' | 'copilot' | 'local'
 }
 
 /** Open flags that refuse a symlink at the last path segment: the archive never follows a link, for every root. */

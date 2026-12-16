@@ -204,6 +204,8 @@ export class ProfileStore {
 
   create(input: NewProfile): Profile {
     const id = randomUUID()
+    // Slice 186b (B6.1, B6.2, P3, P8, P9): a profile on a local model account starts lean: no shared items, no servers, no browser, no Claunes tools.
+    const onLocal = this.providerOfAccountId(input.accountId ?? null) === 'local'
     const profile: StoredProfile = {
       id,
       name: input.name.trim(),
@@ -211,13 +213,14 @@ export class ProfileStore {
       icon: input.icon,
       accountId: input.accountId ?? null,
       // Decision 9: everything is shared from ~/.claude by default; items are turned off per profile.
-      sharedItems: [...(input.sharedItems ?? SHARED_ITEMS)],
+      sharedItems: [...(input.sharedItems ?? (onLocal ? [] : SHARED_ITEMS))],
       mcpServerNames: normalizeServerNames(input.mcpServerNames ?? []),
       defaultModel: input.defaultModel ?? null,
       defaultPermissionMode: input.defaultPermissionMode ?? 'default',
       telemetryEnabled: input.telemetryEnabled ?? true,
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
-      browserMode: input.browserMode ?? 'standard', // slice 155, P1
+      browserMode: input.browserMode ?? (onLocal ? 'no' : 'standard'), // slice 155, P1; slice 186b (P3)
+      ...(onLocal ? { claunesTools: input.claunesTools ?? false } : input.claunesTools === false ? { claunesTools: false } : {}), // slice 186b (B6.1, P8): absent = on
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -248,6 +251,7 @@ export class ProfileStore {
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.browserMode !== undefined) next.browserMode = changes.browserMode
+    if (changes.claunesTools !== undefined) next.claunesTools = changes.claunesTools // slice 186b (B6.1)
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
@@ -305,6 +309,7 @@ export class ProfileStore {
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
       browserMode: browserModeOf(p), // slice 155
+      ...(p.claunesTools !== undefined ? { claunesTools: p.claunesTools } : {}), // slice 186b (B6.1)
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,
@@ -398,6 +403,8 @@ export class ProfileStore {
   private applyProviderMove(previous: StoredProfile, next: StoredProfile, changes: ProfileChanges): void {
     const was = this.providerOfAccountId(previous.accountId)
     const now = this.providerOfAccountId(next.accountId)
+    // Slice 186b (B6.1): leaving a local account deletes the switch (absent = on).
+    if (was === 'local' && now !== 'local') delete next.claunesTools
     // Decision 646, slice 74b (B11.4, P14): a profile that MOVES to a Copilot account starts again (no model, no effort, mode `ask`); one that
     // stays keeps what it has and what the update names. A Codex mode means nothing there.
     if (now === 'copilot') {
@@ -426,6 +433,11 @@ export class ProfileStore {
     if (was === 'codex' || was === 'copilot') {
       next.defaultModel = changes.defaultModel ?? null
       next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
+    }
+    // Slice 186b (B6.1, B6.2, decision 646): a profile that MOVES to a local account loses its model (the account runs one) and gets Claunes tools off; shared items, servers and the browser stay as they are.
+    if (now === 'local' && was !== 'local') {
+      next.defaultModel = null
+      next.claunesTools = false
     }
   }
 

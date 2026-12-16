@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { Account, AccountId, ClaunesEvents, ProfileId, SessionId, SessionSummary, TerminalRunResult, TerminalSnapshot } from '../../shared/contracts'
-import { providerOf } from '../../shared/provider'
+import { isLocalAccount, providerOf } from '../../shared/provider'
 import { isTestCopy } from '../../shared/testCopy'
 import { log } from '../platform/log'
 import { runBytes } from './input'
@@ -220,7 +220,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     const loginShellPath = await deps.loginShellPath()
     if (quitting) throw new Error('The app is quitting.')
     const shell = pickShell(deps.base['SHELL'], undefined, platform, deps.base)
-    const env = buildShellEnv({ base: deps.base, configDir: account.configDir, loginShellPath, initDir: deps.initDir, shellName: shell.name, provider: providerOf(account) })
+    const env = buildShellEnv({ base: deps.base, configDir: account.configDir, loginShellPath, initDir: deps.initDir, shellName: shell.name, provider: providerOf(account), ...(isLocalAccount(account) && account.local ? { local: account.local } : {}) })
     const size = sizes.get(id) ?? DEFAULT_SIZE
     const generation = (generations.get(id) ?? 0) + 1
     generations.set(id, generation)
