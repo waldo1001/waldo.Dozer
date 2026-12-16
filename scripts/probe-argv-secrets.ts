@@ -4,7 +4,8 @@
  * Runs the REAL SDK (0.3.318) and the bundled `claude` on fixtures only: a fixture "~/.claude" (the setup source, with a
  * settings.json whose `env` holds a FAKE secret), a fixture account dir, a fixture HOME, and a fixture stdio MCP server
  * (a small node script, FAKE secret in its `env`). The prompt iterable never yields, so no model is called and no login
- * is needed. Two phases, same fixtures:
+ * is needed. A STUB `security` is first on the child's PATH (decision 114): the real keychain is never called, and the probe fails when the stub was
+ * never called. It refuses to start without the stub in place. Two phases, same fixtures:
  *
  *   BEFORE  the inline options (`sessionSetupContent`): what the SDK would receive without decision 80.
  *   AFTER   `sessionSetupOptions` with run files: what the app passes now.
@@ -21,10 +22,11 @@
  * Exits 1 when a check fails. Prints "secret present: yes|no" per phase and a PASS/FAIL line per check, never a secret.
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
+import { buildSessionEnv } from '../src/main/profiles/env'
 import { ensureSetupDir } from '../src/main/setups/build'
 import { argvExposure, SDK_DELIVERY } from '../src/main/setups/argv'
 import { sessionSetupContent, sessionSetupOptions } from '../src/main/setups/options'
@@ -53,6 +55,24 @@ const write = (path: string, text: string): void => {
   writeFileSync(path, text)
 }
 for (const d of [home, cwd, claunesHome, account]) mkdirSync(d, { recursive: true })
+
+// A STUB `security` first on the child's PATH (decision 114, like `makeFixture` in probe-panel-common.ts). The CLI runs `security` through PATH for its
+// secure storage; the stub exits 44 (item not found) and logs the sub-command only (`$1`), so the real keychain is never called. The child PATH is
+// passed in `base` below (`buildSessionEnv` keeps it), and BOTH runs get an explicit `env`, so nothing is inherited from the shell that started the probe.
+const stubs = join(root, 'stubs')
+const stubLog = join(stubs, 'security-calls.log')
+if (/['":\n\r]/.test(root)) throw new Error(`refusing ${root}: a colon, a quote or a line break in the path (it is spliced into PATH and the stub script)`)
+mkdirSync(stubs, { recursive: true })
+writeFileSync(join(stubs, 'security'), `#!/bin/sh\necho "$1" >> '${stubLog}'\nexit 44\n`)
+chmodSync(join(stubs, 'security'), 0o755)
+const childBase = { HOME: home, PATH: `${stubs}:/usr/bin:/bin` }
+const childEnv = buildSessionEnv({ base: childBase, configDir: account })
+if (!existsSync(join(stubs, 'security')) || (childEnv['PATH'] ?? '').split(':')[0] !== stubs) {
+  // Always fatal; stated for a Claunes session (CLAUNES_AGENTS_SESSION=1) as well: there the real keychain belongs to the running app.
+  console.error(`refusing: the stub security is not in place and first on the child PATH${process.env['CLAUNES_AGENTS_SESSION'] === '1' ? ' (this runs inside a Claunes session)' : ''}`)
+  process.exit(1)
+}
+const stubCalls = (): number => (existsSync(stubLog) ? readFileSync(stubLog, 'utf8').split('\n').filter(Boolean).length : 0)
 
 // source ("~/.claude")
 write(join(source, 'skills/shared-skill/SKILL.md'), '---\nname: shared-skill\ndescription: probe fixture\n---\nfixture\n')
@@ -98,7 +118,7 @@ const content = {
   account: { id: 'probe-account', configDir: account },
   sourceDir: source,
   setupDir,
-  base: { HOME: home, PATH: '/usr/bin:/bin' },
+  base: childBase,
   readJson: (path: string): unknown => {
     try {
       return JSON.parse(readFileSync(path, 'utf8'))
@@ -111,7 +131,7 @@ const content = {
 }
 
 // Slice 183b: BEFORE passes mcpServersDelivery 'argv' (the SDK's old default), so the inline --mcp-config is still on the command line and the probe can see a leak; AFTER passes SDK_DELIVERY as the app does.
-const before: Options = { cwd, pathToClaudeCodeExecutable: bin, mcpServersDelivery: 'argv', ...sessionSetupContent(content) }
+const before: Options = { cwd, pathToClaudeCodeExecutable: bin, mcpServersDelivery: 'argv', ...sessionSetupContent(content), env: childEnv }
 const runFiles = createRunFiles({ root: runRoot })
 const afterSession = 'probe-session'
 const after: Options = { cwd, pathToClaudeCodeExecutable: bin, ...SDK_DELIVERY, ...sessionSetupOptions({ ...content, sessionId: afterSession, runFiles }) }
@@ -188,7 +208,8 @@ const checks: [string, boolean][] = [
   ['AFTER: plugins_applied is not false', seenAfter.init.pluginsApplied !== false],
   ['BEFORE and AFTER agree on what loads (commands, output style, MCP servers)', JSON.stringify([seenBefore.init.commands, seenBefore.init.outputStyle, seenBefore.mcp]) === JSON.stringify([seenAfter.init.commands, seenAfter.init.outputStyle, seenAfter.mcp])],
   ['run folder is 0700, its files 0600, the run root 0700', modeFacts.runRoot === 0o700 && modeFacts.folder === 0o700 && modeFacts.settings === 0o600 && modeFacts.mcp === 0o600],
-  ['removing the run folder deletes the files', removed]
+  ['removing the run folder deletes the files', removed],
+  ['the stub security was called at least once (the CLI still reaches `security` through PATH, so the real keychain was never used)', stubCalls() > 0]
 ]
 console.log(
   JSON.stringify(
@@ -208,6 +229,7 @@ for (const [name, ok] of checks) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`)
   if (!ok) failed += 1
 }
+console.log(`stub security calls: ${stubCalls()} (the stub never forwards to the real one)`)
 console.log(`secret present BEFORE: ${seenBefore.secretInArgv ? 'yes' : 'no'}`)
 console.log(`secret present AFTER: ${seenAfter.secretInArgv ? 'yes' : 'no'}`)
 process.exit(failed === 0 ? 0 : 1)
