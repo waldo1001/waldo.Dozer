@@ -10,7 +10,7 @@ export const HELPER_PATH: string
 export const HELPER_STUB: string
 export const FOLLOW_UP_END: string[]
 
-export type ItemKind = 'pr' | 'issue' | 'stub' | 'base'
+export type ItemKind = 'pr' | 'issue' | 'stub'
 export interface LedgerEntry { verdict?: string; seenUpdatedAt?: string; fixPr?: number; slice?: string; loop?: string; note?: string }
 export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry> }
 export interface GhRow {
@@ -32,7 +32,6 @@ export interface WatchItem {
   reason: 'new' | 'updated'
   lastVerdict: string | null
   bump: boolean
-  mayRunCode: boolean
 }
 
 export function itemName(kind: ItemKind, number: number): string
@@ -49,11 +48,8 @@ export function selectItems(input: {
   prs: GhRow[]
   state: WatchState
   self: string
-  trusted: string[]
 }): { items: WatchItem[]; skipped: { name: string; why: string }[] }
 export function followUps(state: WatchState): { name: string; fixPr: number | null; slice: string | null; verdict: string | null }[]
-export function isTestPath(path: string): boolean
-export function baseSourcePlan(nameStatusZ: string): { restore: string[]; remove: string[] }
 export function containedEnv(input: { pathDirs: string[]; scratch: string; cache: string; lang?: string }): Record<string, string>
 export function sandboxProfile(input: {
   worktree: string
@@ -63,4 +59,5 @@ export function sandboxProfile(input: {
   home: string
   readDirs?: string[]
   network: boolean
+  gitWrite?: boolean
 }): string

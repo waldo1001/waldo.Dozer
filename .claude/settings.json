@@ -19,10 +19,12 @@
       "Bash(gh label list)",
       "Bash(gh label list *)",
       "Bash(gh search *)",
-      "Edit(/.claunes-watch/items/**)",
+      "Edit(/.claunes-watch/items/*/*.md)",
+      "Edit(/.claunes-watch/items/*/*.ts)",
       "Edit(/.claunes-watch/report.md)",
-      "Edit(/.claunes-watch/wt/*/src/**)",
-      "Edit(/.claunes-watch/wt/*/tests/**)"
+      "Edit(/.claunes-watch/wt/issue-*/src/**/*.ts)",
+      "Edit(/.claunes-watch/wt/issue-*/src/**/*.tsx)",
+      "Edit(/.claunes-watch/wt/issue-*/tests/watch-*.test.ts)"
     ]
   }
 }

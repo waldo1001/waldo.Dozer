@@ -1,36 +1,33 @@
 #!/usr/bin/env node
 // GitHub watch CLI (tools/github-watch; skill .claude/skills/github-watch). The one command the watch's sessions run
-// without a card for state and checkouts. It never writes to GitHub.
-// A watch checkout (pr-, issue-, base-) is a minimal clone of its own: one commit of the branch and one of main, its
-// git folder kept outside the checkout. Its code runs only inside a macOS sandbox (decision 2023), and the helper
-// trusts nothing a checkout contains: its git commands name the git folder themselves, and its own path in the
-// checkout holds a stub.
+// without a card for state and checkouts. It never writes to GitHub, and it never fetches or runs the code of a pull
+// request (decision 2023): a PR is verified from CI and by reading.
+// An issue checkout is a clone of its own with one commit of main, its git folder kept outside the checkout. Its code
+// (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
+// step of the helper that changes or removes files there afterwards.
 //   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, as JSON
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
 //   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
-//   node scripts/github-watch.mjs wt add <name> [--no-install]   pr-<n> (collaborators and the bump bot only), issue-<n>, base-<n> (main, to compare with), stub-<n>
+//   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
-//   node scripts/github-watch.mjs wt base-src <name>   main's code back, the branch's tests kept (V1 and the mutation)
-//   node scripts/github-watch.mjs wt reset <name>      tracked files back to the branch as fetched; new files stay
+//   node scripts/github-watch.mjs wt reset <name>      tracked files back to the commit as fetched; new files stay
 //   node scripts/github-watch.mjs wt rm <name>
 //   node scripts/github-watch.mjs wt list
-// Exit codes: 2 wrong place to run from, 3 a PR whose code may not run here, 4 no sandbox on this platform,
-// 5 a folder of the watch is not what the helper made (a link, or moved).
+// Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
+// 5 a folder of the watch is not what the helper made (a link, moved, or still being written).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  BUMP_BOT,
   FOLLOW_UP_END,
   HELPER_PATH,
   HELPER_STUB,
   SCAN_LIMIT,
   applyLedger,
-  baseSourcePlan,
   containedEnv,
   doneAtAllowed,
   emptyState,
@@ -54,7 +51,7 @@ const GIT_DIRS = join(WATCH_DIR, 'git')
 const CACHE_DIR = join(WATCH_DIR, 'cache')
 // Short on purpose: unix socket paths under TMPDIR must stay below 104 characters.
 const SCRATCH_BASE = process.env.CLAUNES_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
-// Git commands the helper runs on a checkout never take hooks or a file-system monitor from anywhere.
+// Git commands on a checkout never take hooks or a file-system monitor from anywhere.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 
 function fail(message, code = 1) {
@@ -161,15 +158,6 @@ function isoArg(value, name) {
   return new Date(value).toISOString()
 }
 
-// People who can push to this repo; with the bump bot, the only authors whose PR code runs here (contained).
-function trustedLogins() {
-  const nwo = gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).trim()
-  return gh(['api', `repos/${nwo}/collaborators`, '--paginate', '--jq', '.[] | select(.permissions.push) | .login'])
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean)
-}
-
 function scan() {
   const startedAt = new Date().toISOString()
   const state = readState()
@@ -178,7 +166,7 @@ function scan() {
   const issues = JSON.parse(gh(['issue', 'list', ...base, '--json', 'number,title,url,author,updatedAt']))
   const prs = JSON.parse(gh(['pr', 'list', ...base, '--json', 'number,title,url,author,updatedAt,isDraft']))
   const self = gh(['api', 'user', '--jq', '.login']).trim()
-  const { items, skipped } = selectItems({ issues, prs, state: { ...state, watermark: since }, self, trusted: trustedLogins() })
+  const { items, skipped } = selectItems({ issues, prs, state: { ...state, watermark: since }, self })
   const { doneAt, truncated } = scanDoneAt(startedAt, [issues, prs])
   process.stdout.write(JSON.stringify({ startedAt, since, doneAt, truncated, items, skipped, followUps: followUps(state) }, null, 2) + '\n')
 }
@@ -191,20 +179,21 @@ function itemArg(name) {
   }
 }
 
-/** The checked folders of an existing watch checkout (not a stub): the checkout and its git folder. */
+/** The checked folders of an existing issue checkout: the checkout and its git folder. */
 function checkout(name) {
   const { kind } = itemArg(name)
+  if (kind === 'pr') fail(`${name}: the code of a pull request is never fetched or run here (decision 2023); verify it from CI and by reading`, 3)
   if (kind === 'stub') fail(`${name} is a stub worktree for a spec file; no code runs there`)
   if (!lstatOrNull(join(WT_DIR, name))) fail(`no checkout ${name}; run: wt add ${name}`)
   return { dir: checkedDir(watchDir('wt'), name), gitDir: checkedDir(watchDir('git'), name) }
 }
 
-/** Git on a watch checkout: the git folder is named here, never taken from the checkout's own `.git`. */
+/** Git on a checkout that no code has run in yet: the git folder is named here, never taken from the checkout's `.git`. */
 function gitW(co, args) {
   return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir })
 }
 
-/** Puts the stub at the helper's own path in a checkout, so that path never holds code a session could start by mistake. */
+/** Puts the stub at the helper's own path in a checkout. Code of the checkout can neither write that file nor move its folder. */
 function stubHelper(co) {
   const scripts = join(co.dir, 'scripts')
   const st = lstatOrNull(scripts)
@@ -230,11 +219,39 @@ function scratchBase() {
   return realpathSync(SCRATCH_BASE)
 }
 
-/** Runs a command of a checkout inside the sandbox. `network` only for an install. Returns the exit code. */
-function contained(name, cmd, args, { network }) {
-  if (process.platform !== 'darwin') fail('worktree code runs only on macOS (sandbox-exec); nothing was run', 4)
-  const co = checkout(name)
-  stubHelper(co)
+/**
+ * Ends what a contained run left behind outside its process group: orphaned processes (parent 1) whose working folder
+ * lies in the checkout or its scratch. Best effort: a process that also left those folders is not found; it stays
+ * inside its sandbox (decision 2023).
+ */
+function sweep(folders) {
+  const r = spawnSync('/usr/sbin/lsof', ['-a', '-d', 'cwd', '-FpRn'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  let pid = 0
+  let orphan = false
+  for (const line of String(r.stdout || '').split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1))
+    else if (line[0] === 'R') orphan = line.slice(1) === '1'
+    else if (line[0] === 'n' && orphan && pid > 1 && pid !== process.pid) {
+      const cwd = line.slice(1)
+      if (folders.some((f) => cwd === f || cwd.startsWith(f + '/'))) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // already gone
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Runs a command inside the sandbox of a checkout and returns its exit code. `network` only for an install; `gitWrite`
+ * only for the helper's own restore step. Whatever the command left running in its process group is ended afterwards.
+ * Everything that changes or removes files of a checkout after its code ran goes through here too: a process that got
+ * away could swap a folder for a link while we work, and inside the sandbox such a lost race cannot land outside.
+ */
+function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false } = {}) {
+  if (process.platform !== 'darwin') fail('checkout code runs only on macOS (sandbox-exec); nothing was run', 4)
   const scratch = ownDir(scratchBase(), name, 0o700)
   for (const d of ['home', 't', 'claunes', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
   const cache = watchDir('cache')
@@ -253,7 +270,8 @@ function contained(name, cmd, args, { network }) {
     cache,
     home: realpathSync(homedir()),
     readDirs: [dirname(dirname(node)), dirname(dirname(realpathSync(npm)))],
-    network
+    network,
+    gitWrite
   })
   const env = containedEnv({
     pathDirs: [dirname(which('node')), dirname(npm), dirname(which('git')), '/usr/bin', '/bin', '/usr/sbin', '/sbin'],
@@ -261,19 +279,44 @@ function contained(name, cmd, args, { network }) {
     cache,
     lang: process.env.LANG
   })
-  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, cmd, ...args], { cwd: co.dir, stdio: 'inherit', env })
+  // perl makes the command the leader of a process group of its own, so the group can be ended when it returns.
+  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/usr/bin/perl', '-e', 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or exit 127', cmd, ...args], {
+    cwd,
+    stdio: quiet ? ['ignore', 'ignore', 'pipe'] : ['ignore', 'inherit', 'inherit'],
+    env
+  })
   if (r.error) fail(`sandbox-exec failed to start: ${r.error.message}`)
+  try {
+    process.kill(-r.pid, 'SIGKILL')
+  } catch {
+    // nothing was left in the group
+  }
+  sweep([co.dir, scratch])
   return r.status ?? 1
+}
+
+/** Tracked files of a checkout back to the commit as fetched (new files stay), done by git inside the sandbox. */
+function restore(co, name) {
+  const status = contained(
+    co,
+    name,
+    'git',
+    [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, 'restore', '--source=refs/watch/head', '--staged', '--worktree', '--', '.', `:(exclude)${HELPER_PATH}`],
+    { gitWrite: true, quiet: true }
+  )
+  stubHelper(co)
+  if (status !== 0) fail(`could not put ${name} back to its commit (git exit ${status}); wt rm ${name} and add it again`)
 }
 
 function wtAdd(name, args) {
   const { kind, number } = itemArg(name)
+  if (kind === 'pr') fail(`${name}: the code of a pull request is never fetched or run here (decision 2023); verify it from CI and by reading`, 3)
   const wtRoot = watchDir('wt')
   const dir = join(wtRoot, name)
+  git(['fetch', '--quiet', 'origin', 'main'])
   if (kind === 'stub') {
     git(['worktree', 'prune'])
     if (lstatOrNull(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
-    git(['fetch', '--quiet', 'origin', 'main'])
     git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, 'origin/main'])
     process.stdout.write(`${dir}\n`)
     return
@@ -281,64 +324,71 @@ function wtAdd(name, args) {
   const gitRoot = watchDir('git')
   const gitDir = join(gitRoot, name)
   if (lstatOrNull(dir) || lstatOrNull(gitDir)) fail(`checkout ${name} exists; wt rm ${name} first`)
+  // A clone of its own with one commit of main: the checkout's code never sees the repo's git folder.
   const headRef = `refs/claunes-watch/${name}-head`
-  const baseRef = `refs/claunes-watch/${name}-base`
-  git(['fetch', '--quiet', 'origin', 'main'])
-  if (kind === 'pr') {
-    const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'author,state']))
-    const author = pr.author?.login ?? ''
-    if (pr.state !== 'OPEN') fail(`PR #${number} is ${String(pr.state).toLowerCase()}, not open: nothing to verify`, 3)
-    const trusted = new Set([...trustedLogins(), BUMP_BOT])
-    if (!trusted.has(author)) fail(`PR #${number} is by ${author || 'unknown'}, not a collaborator or the bump bot: its code is not run here (CI only)`, 3)
-    git(['fetch', '--quiet', '--force', 'origin', `pull/${number}/head:${headRef}`])
-    git(['update-ref', baseRef, git(['merge-base', 'origin/main', headRef]).trim()])
-  } else {
-    git(['update-ref', headRef, 'origin/main'])
-    git(['update-ref', baseRef, 'origin/main'])
-  }
-  // A clone of its own with just those two commits: the checkout's code never sees the repo's git folder.
+  git(['update-ref', headRef, 'origin/main'])
   const source = pathToFileURL(realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())).href
   run('git', ['init', '--quiet', `--separate-git-dir=${gitDir}`, dir])
   const co = { dir: checkedDir(wtRoot, name), gitDir: checkedDir(gitRoot, name) }
-  gitW(co, ['fetch', '--quiet', '--depth', '1', source, `+${headRef}:refs/watch/head`, `+${baseRef}:refs/watch/base`])
+  gitW(co, ['fetch', '--quiet', '--depth', '1', source, `+${headRef}:refs/watch/head`])
   gitW(co, ['checkout', '--quiet', '--detach', 'refs/watch/head'])
+  spawnSync('git', ['update-ref', '-d', headRef], { cwd: ROOT })
   stubHelper(co)
   process.stdout.write(`${dir}\n`)
   if (args.includes('--no-install')) return
-  const ci = contained(name, 'npm', ['ci', '--no-audit', '--no-fund'], { network: true })
+  const ci = contained(co, name, 'npm', ['ci', '--no-audit', '--no-fund'], { network: true })
   if (ci !== 0) process.exit(ci)
   // Electron fetches its binary on first use; do it now, while the network is open, so the tests can run without it.
-  if (existsSync(join(dir, 'node_modules/electron/install.js'))) process.exit(contained(name, 'node', ['node_modules/electron/install.js'], { network: true }))
+  if (existsSync(join(dir, 'node_modules/electron/install.js'))) process.exit(contained(co, name, 'node', ['node_modules/electron/install.js'], { network: true }))
 }
 
-function wtBaseSrc(name) {
-  const co = checkout(name)
-  const plan = baseSourcePlan(gitW(co, ['diff', '--name-status', '-z', '-M', 'refs/watch/base', 'refs/watch/head']))
-  if (plan.restore.length) gitW(co, ['checkout', 'refs/watch/base', '--', ...plan.restore])
-  for (const p of plan.remove) {
-    const abs = resolve(co.dir, p)
-    if (relative(co.dir, abs).startsWith('..')) fail(`path escapes the checkout: ${p}`, 5)
-    if (!lstatOrNull(abs)) continue
-    // The folder that holds it must really lie inside the checkout: a link put in its place would move the delete elsewhere.
-    const parent = realpathSync(dirname(abs))
-    if (parent !== co.dir && !parent.startsWith(co.dir + sep)) fail(`${p} is reached through a link out of the checkout; refusing to remove it`, 5)
-    rmSync(abs, { force: true })
-  }
-  stubHelper(co)
-  process.stdout.write(JSON.stringify(plan, null, 2) + '\n')
+/** Removes a plain file or an empty folder by its exact, expected path; never follows a link. */
+function removeExact(path) {
+  const st = lstatOrNull(path)
+  if (!st) return
+  if (st.isDirectory()) rmdirSync(path)
+  else unlinkSync(path)
 }
 
 function wtRm(name) {
   const { kind } = itemArg(name)
+  const dir = join(WT_DIR, name)
   if (kind === 'stub') {
-    const dir = join(WT_DIR, name)
     if (lstatOrNull(dir)) git(['worktree', 'remove', '--force', dir])
     git(['worktree', 'prune'])
-  } else {
-    // rmSync removes a link itself, never what it points to; no git command runs on what the checkout holds.
-    for (const path of [join(WT_DIR, name), join(GIT_DIRS, name), join(SCRATCH_BASE, name)]) rmSync(path, { recursive: true, force: true })
-    for (const ref of [`refs/claunes-watch/${name}-head`, `refs/claunes-watch/${name}-base`]) spawnSync('git', ['update-ref', '-d', ref], { cwd: ROOT })
+    process.stdout.write(`removed ${name}\n`)
+    return
   }
+  const gitDir = join(GIT_DIRS, name)
+  const scratch = join(SCRATCH_BASE, name)
+  const st = lstatOrNull(dir)
+  if (st?.isSymbolicLink()) unlinkSync(dir)
+  else if (st && process.platform === 'darwin') {
+    // What the checkout's code could write is emptied inside its own sandbox; what it could not write we remove by exact path.
+    const co = { dir: checkedDir(watchDir('wt'), name), gitDir: lstatOrNull(gitDir) ? checkedDir(watchDir('git'), name) : checkedDir(watchDir('wt'), name) }
+    contained(co, name, '/usr/bin/find', ['.', '-mindepth', '1', '-delete'], { quiet: true })
+    const scratchSt = lstatOrNull(scratch)
+    if (scratchSt?.isDirectory() && !scratchSt.isSymbolicLink()) contained(co, name, '/usr/bin/find', ['.', '-mindepth', '1', '-delete'], { quiet: true, cwd: realpathSync(scratch) })
+    try {
+      for (const p of [join(dir, '.git'), join(dir, HELPER_PATH), join(dir, 'scripts'), dir]) removeExact(p)
+    } catch (e) {
+      fail(`could not remove ${dir} (${e.code}): something is still writing there; look at it by hand`, 5)
+    }
+  } else if (st) rmSync(dir, { recursive: true, force: true }) // no code ever ran in it: there is no sandbox on this platform
+  const scratchSt = lstatOrNull(scratch)
+  if (scratchSt?.isSymbolicLink()) unlinkSync(scratch)
+  else if (scratchSt) {
+    try {
+      rmdirSync(scratch)
+    } catch {
+      if (process.platform !== 'darwin') rmSync(scratch, { recursive: true, force: true })
+      else fail(`could not remove ${scratch}: something is still writing there; look at it by hand`, 5)
+    }
+  }
+  // The git folder was never writable for the checkout's code.
+  const gitSt = lstatOrNull(gitDir)
+  if (gitSt?.isSymbolicLink()) unlinkSync(gitDir)
+  else if (gitSt) rmSync(gitDir, { recursive: true, force: true })
   process.stdout.write(`removed ${name}\n`)
 }
 
@@ -391,20 +441,19 @@ switch (command) {
     const name = rest[0] ?? fail(`wt ${sub ?? ''} needs an item name`)
     itemArg(name)
     if (sub === 'add') wtAdd(name, rest.slice(1))
-    else if (sub === 'test') {
-      const i = rest.indexOf('--')
-      process.exit(contained(name, 'npm', ['test', ...(i === -1 ? [] : ['--', ...rest.slice(i + 1)])], { network: false }))
-    } else if (sub === 'typecheck') process.exit(contained(name, 'npm', ['run', 'typecheck'], { network: false }))
-    else if (sub === 'base-src') wtBaseSrc(name)
-    else if (sub === 'reset') {
+    else if (sub === 'test' || sub === 'typecheck') {
       const co = checkout(name)
-      gitW(co, ['reset', '--quiet', '--hard', 'refs/watch/head'])
       stubHelper(co)
+      const i = rest.indexOf('--')
+      const args = sub === 'test' ? ['test', ...(i === -1 ? [] : ['--', ...rest.slice(i + 1)])] : ['run', 'typecheck']
+      process.exit(contained(co, name, 'npm', args))
+    } else if (sub === 'reset') {
+      restore(checkout(name), name)
       process.stdout.write(`reset ${name}\n`)
     } else if (sub === 'rm') wtRm(name)
-    else fail('wt add|test|typecheck|base-src|reset|rm|list')
+    else fail('wt add|test|typecheck|reset|rm|list')
     break
   }
   default:
-    fail('usage: scan | done --at <iso> | ledger get|set <name> | wt add|test|typecheck|base-src|reset|rm|list <name>')
+    fail('usage: scan | done --at <iso> | ledger get|set <name> | wt add|test|typecheck|reset|rm|list <name>')
 }

@@ -10,7 +10,6 @@ import {
   MARKER,
   SCAN_OVERLAP_MS,
   applyLedger,
-  baseSourcePlan,
   containedEnv,
   doneAtAllowed,
   emptyState,
@@ -41,14 +40,13 @@ const W = '2026-12-10T10:00:00.000Z'
 const state = (s: Partial<WatchState> = {}): WatchState => ({ ...emptyState(), watermark: W, ...s })
 
 describe('item names', () => {
-  it('accepts pr-, issue-, stub- and base- with a positive number', () => {
+  it('accepts pr-, issue- and stub- with a positive number', () => {
     expect(parseItemName('pr-7')).toEqual({ kind: 'pr', number: 7 })
     expect(parseItemName('issue-20')).toEqual({ kind: 'issue', number: 20 })
     expect(parseItemName('stub-3')).toEqual({ kind: 'stub', number: 3 })
-    expect(parseItemName('base-7')).toEqual({ kind: 'base', number: 7 })
   })
   it('refuses anything that could form another path', () => {
-    for (const bad of ['../x', 'pr-0', 'pr-1/..', 'pr-1/x', 'pr-', 'branch-1', 'pr-01', ' pr-1', 'pr-1 ']) {
+    for (const bad of ['../x', 'base-1', 'pr-0', 'pr-1/..', 'pr-1/x', 'pr-', 'branch-1', 'pr-01', ' pr-1', 'pr-1 ']) {
       expect(() => parseItemName(bad)).toThrow(/not an item name/)
     }
   })
@@ -109,7 +107,7 @@ describe('state and ledger', () => {
 })
 
 describe('selectItems', () => {
-  const base = { self: 'waldo1001', trusted: ['waldo1001', 'PunkyGP'] }
+  const base = { self: 'waldo1001' }
   it('keeps only activity after the watermark', () => {
     const r = selectItems({ ...base, state: state(), issues: [row(1, 'x', W), row(2, 'x', '2026-12-11T00:00:00Z')], prs: [] })
     expect(r.items.map((i) => i.name)).toEqual(['issue-2'])
@@ -126,14 +124,10 @@ describe('selectItems', () => {
     expect(r.items.map((i) => i.name)).toEqual(['pr-3', 'pr-4'])
     expect(r.skipped[0]?.why).toMatch(/draft/)
   })
-  it('lets only issues, collaborators and the bump bot run code', () => {
+  it("marks the bump bot's PRs", () => {
     const t = '2026-12-11T00:00:00Z'
-    const r = selectItems({ ...base, state: state(), issues: [row(1, 'stranger', t)], prs: [row(2, 'PunkyGP', t), row(3, 'stranger', t), row(4, BUMP_BOT, t)] })
-    const by = Object.fromEntries(r.items.map((i) => [i.name, i]))
-    expect(by['issue-1']?.mayRunCode).toBe(true)
-    expect(by['pr-2']?.mayRunCode).toBe(true)
-    expect(by['pr-3']?.mayRunCode).toBe(false)
-    expect(by['pr-4']?.mayRunCode && by['pr-4']?.bump).toBe(true)
+    const r = selectItems({ ...base, state: state(), issues: [], prs: [row(2, 'PunkyGP', t), row(4, BUMP_BOT, t)] })
+    expect(r.items.map((i) => [i.name, i.bump])).toEqual([['pr-2', false], ['pr-4', true]])
   })
   it('skips items with no activity since we handled them and marks known ones as updated', () => {
     const s = state({ items: { 'issue-1': { seenUpdatedAt: '2026-12-12T00:00:00Z', verdict: 'NEEDS INFO' }, 'issue-2': { seenUpdatedAt: '2026-12-11T00:00:00Z', verdict: 'TRACED' } } })
@@ -152,13 +146,6 @@ describe('selectItems', () => {
   })
 })
 
-describe('baseSourcePlan', () => {
-  it('restores changed and deleted code, removes added code, keeps every test path, also for names git would quote', () => {
-    const z = ['M', 'src/a.ts', 'A', 'src/new.ts', 'D', 'src/gone.ts', 'A', 'tests/b.test.ts', 'M', 'tests/a.test.ts', 'R100', 'src/old.ts', 'src/renamed.ts', 'A', 'src/café.ts', ''].join('\0')
-    expect(baseSourcePlan(z)).toEqual({ restore: ['src/a.ts', 'src/gone.ts', 'src/old.ts'], remove: ['src/new.ts', 'src/renamed.ts', 'src/café.ts'] })
-  })
-})
-
 describe('containment', () => {
   it('builds the whole environment itself: nothing of the caller reaches PR code', () => {
     const env = containedEnv({ pathDirs: ['/n/bin', '/usr/bin', '/n/bin'], scratch: '/s', cache: '/c' })
@@ -171,9 +158,11 @@ describe('containment', () => {
   it('writes a profile that closes the home, the folders themselves, .git, the helper path, services, signals and, for a test run, the network', () => {
     const p = sandboxProfile({ ...input, network: false })
     expect(p).toContain('(deny file-write*)')
-    expect(p).toContain('(deny file-write* (literal "/r/.claunes-watch/wt/pr-7") (literal "/private/tmp/s/pr-7") (literal "/r/.claunes-watch/cache")')
+    expect(p).toContain('(deny file-write* (literal "/r/.claunes-watch/wt/pr-7") (literal "/private/tmp/s/pr-7") (literal "/r/.claunes-watch/cache") (literal "/r/.claunes-watch/git/pr-7")')
     expect(p).toContain('(literal "/r/.claunes-watch/wt/pr-7/.git") (subpath "/r/.claunes-watch/wt/pr-7/.git")')
-    expect(p).toContain('(literal "/r/.claunes-watch/wt/pr-7/scripts") (literal "/r/.claunes-watch/wt/pr-7/scripts/github-watch.mjs")')
+    expect(p).toContain('(literal "/r/.claunes-watch/wt/pr-7/scripts") (regex #"/[gG][iI][tT][hH][uU][bB]-[wW][aA][tT][cC][hH][.][mM][jJ][sS]$")')
+    expect(p).not.toContain('"/dev/tty"')
+    expect(p).not.toContain('(subpath "/r/.claunes-watch/git/pr-7") (subpath "/r/.claunes-watch/wt') // the git folder is readable, never in the write list
     expect(p).toContain('(deny file-read* (subpath "/Users/w") (subpath "/private/var/folders") (subpath "/private/tmp")')
     expect(p).toContain('(deny mach-lookup)')
     expect(p).toContain('(deny signal)')
@@ -190,6 +179,11 @@ describe('containment', () => {
     expect(p).toContain('(deny network* (regex #"^/"))')
     expect(p).toContain('dnssd')
     expect(p.split('\n').find((l) => l.startsWith('(allow file-write*'))).toContain('(subpath "/r/.claunes-watch/cache")')
+  })
+  it('lets git write the git folder only for the restore step', () => {
+    const line = (p: string) => p.split('\n').find((l) => l.startsWith('(allow file-write*'))
+    expect(line(sandboxProfile({ ...input, network: false }))).not.toContain('/r/.claunes-watch/git/pr-7')
+    expect(line(sandboxProfile({ ...input, network: false, gitWrite: true }))).toContain('(subpath "/r/.claunes-watch/git/pr-7")')
   })
   it('refuses a path that could break out of the profile text', () => {
     expect(() => sandboxProfile({ ...input, worktree: '/r/a") (allow default) ("', network: false })).toThrow(/sandbox profile/)
@@ -214,10 +208,8 @@ const key = a[0] + ' ' + a[1]
 const out = (s) => process.stdout.write(s)
 if (key === 'repo view') out('waldo1001/x\\n')
 else if (key === 'api user') out('waldo1001\\n')
-else if (key === 'api repos/waldo1001/x/collaborators') out('waldo1001\\nPunkyGP\\n')
 else if (key === 'issue list') out(readFileSync(join(dir, 'issues.json'), 'utf8'))
 else if (key === 'pr list') out(readFileSync(join(dir, 'prs.json'), 'utf8'))
-else if (key === 'pr view') out(readFileSync(join(dir, 'pr-' + a[2] + '.json'), 'utf8'))
 else { process.stderr.write('unexpected gh ' + a.join(' ') + '\\n'); process.exit(9) }
 `
 
@@ -232,33 +224,19 @@ function fixture(extraFiles: Record<string, string> = {}): Fx {
   mkdirSync(fake)
   g(top, 'init', '--quiet', '--bare', '-b', 'main', origin)
   g(top, 'init', '--quiet', '-b', 'main', root)
-  mkdirSync(join(root, 'src'))
-  mkdirSync(join(root, 'tests'))
+  for (const d of ['src', 'tests', 'scripts', 'extra']) mkdirSync(join(root, d))
   writeFileSync(join(root, 'src/a.ts'), 'main\n')
+  writeFileSync(join(root, 'extra/kept.ts'), 'kept\n')
   writeFileSync(join(root, 'tests/a.test.ts'), 'test a\n')
+  // What a later main will hold at the helper's own path: it must never be what runs from a checkout.
+  writeFileSync(join(root, 'scripts/github-watch.mjs'), "process.stdout.write('the checkout copy ran\\n')\n")
   for (const [name, text] of Object.entries(extraFiles)) writeFileSync(join(root, name), text)
   g(root, 'add', '.')
   g(root, 'commit', '--quiet', '-m', 'base')
   g(root, 'remote', 'add', 'origin', origin)
   g(root, 'push', '--quiet', 'origin', 'main')
-  g(root, 'checkout', '--quiet', '-b', 'pr')
-  writeFileSync(join(root, 'src/a.ts'), 'fixed\n')
-  writeFileSync(join(root, 'src/new.ts'), 'new\n')
-  writeFileSync(join(root, 'src/café.ts'), 'new too\n')
-  writeFileSync(join(root, 'tests/b.test.ts'), 'test b\n')
-  mkdirSync(join(root, 'scripts'))
-  writeFileSync(join(root, 'scripts/github-watch.mjs'), "process.stdout.write('the PR copy ran\\n')\n")
-  mkdirSync(join(root, 'extra'))
-  writeFileSync(join(root, 'extra/added.ts'), 'added\n')
-  g(root, 'add', '.')
-  g(root, 'commit', '--quiet', '-m', 'fix')
-  g(root, 'push', '--quiet', 'origin', 'HEAD:refs/pull/7/head', 'HEAD:refs/pull/8/head', 'HEAD:refs/pull/9/head')
-  g(root, 'checkout', '--quiet', 'main')
   g(root, 'fetch', '--quiet', 'origin')
   writeFileSync(join(fake, 'gh.mjs'), FAKE_GH)
-  writeFileSync(join(fake, 'pr-7.json'), JSON.stringify({ author: { login: 'PunkyGP' }, state: 'OPEN' }))
-  writeFileSync(join(fake, 'pr-8.json'), JSON.stringify({ author: { login: 'stranger' }, state: 'OPEN' }))
-  writeFileSync(join(fake, 'pr-9.json'), JSON.stringify({ author: { login: 'PunkyGP' }, state: 'MERGED' }))
   return { top, root, fake }
 }
 
@@ -284,7 +262,7 @@ describe('github-watch CLI', () => {
   it('scans since the watermark, oldest first, then done moves it', () => {
     const fx = fixture()
     writeFileSync(join(fx.fake, 'issues.json'), JSON.stringify([row(20, 'Delbast', '2026-12-14T00:00:00Z')]))
-    writeFileSync(join(fx.fake, 'prs.json'), JSON.stringify([row(89, 'waldo1001', '2026-12-14T00:00:00Z')]))
+    writeFileSync(join(fx.fake, 'prs.json'), JSON.stringify([row(89, 'waldo1001', '2026-12-14T00:00:00Z'), row(30, 'PunkyGP', '2026-12-14T01:00:00Z')]))
     expect(cli(fx, ['done', '--at', W]).code).toBe(0)
     const r = cli(fx, ['scan'])
     expect(r.code, r.err).toBe(0)
@@ -292,8 +270,10 @@ describe('github-watch CLI', () => {
     expect(out.since).toBe(W)
     expect(Date.parse(out.startedAt) - Date.parse(out.doneAt)).toBe(SCAN_OVERLAP_MS)
     expect(out.truncated).toBe(false)
-    expect(out.items.map((i: { name: string }) => i.name)).toEqual(['issue-20'])
-    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).toContain(`--search updated:>${W} sort:updated-asc`)
+    expect(out.items.map((i: { name: string }) => i.name)).toEqual(['issue-20', 'pr-30'])
+    const calls = readFileSync(join(fx.fake, 'calls.log'), 'utf8')
+    expect(calls).toContain(`--search updated:>${W} sort:updated-asc`)
+    expect(calls).not.toContain('collaborators')
     expect(cli(fx, ['done', '--at', out.doneAt]).code).toBe(0)
     expect(JSON.parse(readFileSync(join(fx.root, '.claunes-watch/state.json'), 'utf8')).watermark).toBe(out.doneAt)
   })
@@ -306,98 +286,67 @@ describe('github-watch CLI', () => {
     expect(existsSync(join(fx.root, '.claunes-watch/state.json'))).toBe(false)
   })
 
-  it('sets and gets a ledger entry, and leaves no lock behind', () => {
+  it('sets and gets a ledger entry, also for a PR, and leaves no lock behind', () => {
     const fx = fixture()
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--verdict', 'CONFIRMED', '--fix-pr', '91']).code).toBe(0)
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--slice', '180b']).code).toBe(0)
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--loop', 'drafted']).code).toBe(0)
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--loop', 'whatever']).code).toBe(1)
     expect(JSON.parse(cli(fx, ['ledger', 'get', 'issue-20']).out)).toEqual({ verdict: 'CONFIRMED', fixPr: 91, slice: '180b', loop: 'drafted' })
+    expect(cli(fx, ['ledger', 'set', 'pr-30', '--verdict', 'FIX']).code).toBe(0)
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--slice', '../1']).code).toBe(1)
     expect(cli(fx, ['ledger', 'set', '../x', '--verdict', 'x']).code).toBe(1)
     expect(existsSync(join(fx.root, '.claunes-watch/state.lock'))).toBe(false)
   })
 
-  it("refuses to fetch a non-collaborator's PR, and a PR that is not open", () => {
+  it('never checks out or runs a pull request', () => {
     const fx = fixture()
-    const stranger = cli(fx, ['wt', 'add', 'pr-8', '--no-install'])
-    expect(stranger.code).toBe(3)
-    expect(stranger.err).toMatch(/not a collaborator/)
-    const merged = cli(fx, ['wt', 'add', 'pr-9', '--no-install'])
-    expect(merged.code).toBe(3)
-    expect(merged.err).toMatch(/merged, not open/)
-    expect(existsSync(join(fx.root, '.claunes-watch/wt/pr-8'))).toBe(false)
-    expect(existsSync(join(fx.root, '.claunes-watch/wt/pr-9'))).toBe(false)
-  })
-
-  it("puts main's code under a collaborator PR's tests, resets, and removes the worktree", () => {
-    const fx = fixture()
-    const add = cli(fx, ['wt', 'add', 'pr-7', '--no-install'])
-    expect(add.code, add.err).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/pr-7')
-    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('fixed\n')
-    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.claunes-watch/git/pr-7'))
-    expect(existsSync(join(fx.root, '.git/worktrees'))).toBe(false)
-    const base = cli(fx, ['wt', 'base-src', 'pr-7'])
-    expect(base.code, base.err).toBe(0)
-    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
-    expect(existsSync(join(wt, 'src/new.ts'))).toBe(false)
-    expect(existsSync(join(wt, 'src/café.ts'))).toBe(false)
-    expect(readFileSync(join(wt, 'tests/b.test.ts'), 'utf8')).toBe('test b\n')
-    writeFileSync(join(wt, 'tests/watch-pr-7.test.ts'), 'ours\n')
-    expect(cli(fx, ['wt', 'reset', 'pr-7']).code).toBe(0)
-    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('fixed\n')
-    expect(existsSync(join(wt, 'src/new.ts'))).toBe(true)
-    expect(existsSync(join(wt, 'tests/watch-pr-7.test.ts'))).toBe(true)
-    expect(cli(fx, ['wt', 'list']).out).toBe('pr-7\n')
-    expect(cli(fx, ['wt', 'rm', 'pr-7']).code).toBe(0)
-    expect(existsSync(wt)).toBe(false)
-    expect(existsSync(join(fx.root, '.claunes-watch/git/pr-7'))).toBe(false)
-    expect(g(fx.root, 'for-each-ref', 'refs/claunes-watch/')).toBe('')
-  })
-
-  it("never leaves the PR's copy of the helper runnable in a checkout", () => {
-    const fx = fixture()
-    expect(cli(fx, ['wt', 'add', 'pr-7', '--no-install']).code).toBe(0)
-    const copy = join(fx.root, '.claunes-watch/wt/pr-7/scripts/github-watch.mjs')
-    const runCopy = () => spawnSync(process.execPath, [copy, 'wt', 'list'], { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
-    expect(readFileSync(copy, 'utf8')).toBe(HELPER_STUB)
-    expect(runCopy().status).toBe(2)
-    expect(runCopy().stdout).toBe('')
-    for (const step of ['base-src', 'reset']) {
-      expect(cli(fx, ['wt', step, 'pr-7']).code).toBe(0)
-      expect(readFileSync(copy, 'utf8'), step).toBe(HELPER_STUB)
+    for (const args of [['wt', 'add', 'pr-7'], ['wt', 'add', 'pr-7', '--no-install'], ['wt', 'test', 'pr-7'], ['wt', 'typecheck', 'pr-7'], ['wt', 'reset', 'pr-7']]) {
+      const r = cli(fx, args)
+      expect(r.code, args.join(' ')).toBe(3)
+      expect(r.err).toMatch(/never fetched or run/)
     }
+    expect(existsSync(join(fx.root, '.claunes-watch/wt/pr-7'))).toBe(false)
+    expect(existsSync(join(fx.fake, 'calls.log'))).toBe(false)
   })
 
-  it('does not delete through a link that replaced a folder of the checkout', () => {
+  it("checks main out as a clone of its own that cannot see the repo's git folder, and removes it", () => {
     const fx = fixture()
-    expect(cli(fx, ['wt', 'add', 'pr-7', '--no-install']).code).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/pr-7')
-    const outside = join(fx.top, 'outside')
-    mkdirSync(outside)
-    writeFileSync(join(outside, 'added.ts'), 'not yours\n')
-    renameSync(join(wt, 'extra'), join(wt, 'extra-moved'))
-    symlinkSync(outside, join(wt, 'extra'))
-    const r = cli(fx, ['wt', 'base-src', 'pr-7'])
-    expect(r.code).toBe(5)
-    expect(r.err).toMatch(/through a link/)
-    expect(readFileSync(join(outside, 'added.ts'), 'utf8')).toBe('not yours\n')
+    const add = cli(fx, ['wt', 'add', 'issue-7', '--no-install'])
+    expect(add.code, add.err).toBe(0)
+    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
+    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
+    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.claunes-watch/git/issue-7'))
+    expect(existsSync(join(fx.root, '.git/worktrees'))).toBe(false)
+    expect(g(fx.root, 'for-each-ref', 'refs/claunes-watch/')).toBe('')
+    expect(cli(fx, ['wt', 'list']).out).toBe('issue-7\n')
+    expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(1)
+    expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
+    expect(existsSync(wt)).toBe(false)
+    expect(existsSync(join(fx.root, '.claunes-watch/git/issue-7'))).toBe(false)
   })
 
-  it('refuses a checkout or git folder that became a link, and removes a broken one', () => {
+  it("never leaves the checkout's copy of the helper runnable", () => {
     const fx = fixture()
-    expect(cli(fx, ['wt', 'add', 'base-7', '--no-install']).code).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/base-7')
+    expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)
+    const copy = join(fx.root, '.claunes-watch/wt/issue-7/scripts/github-watch.mjs')
+    const runCopy = spawnSync(process.execPath, [copy, 'wt', 'list'], { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+    expect(readFileSync(copy, 'utf8')).toBe(HELPER_STUB)
+    expect(runCopy.status).toBe(2)
+    expect(runCopy.stdout).toBe('')
+  })
+
+  it('refuses a checkout that became a link, and removes only the link', () => {
+    const fx = fixture()
+    expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)
+    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
     const elsewhere = join(fx.top, 'elsewhere')
     renameSync(wt, elsewhere)
     symlinkSync(elsewhere, wt)
-    const r = cli(fx, ['wt', 'reset', 'base-7'])
-    expect(r.code).toBe(5)
-    expect(cli(fx, ['wt', 'add', 'base-7', '--no-install']).code).toBe(1)
-    expect(cli(fx, ['wt', 'rm', 'base-7']).code).toBe(0)
+    for (const step of ['reset', 'test', 'typecheck']) expect(cli(fx, ['wt', step, 'issue-7']).code, step).toBe(5)
+    expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
     expect(existsSync(join(elsewhere, 'src/a.ts'))).toBe(true)
-    const again = cli(fx, ['wt', 'add', 'base-7', '--no-install'])
+    const again = cli(fx, ['wt', 'add', 'issue-7', '--no-install'])
     expect(again.code, again.err).toBe(0)
     expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
   })
@@ -406,6 +355,7 @@ describe('github-watch CLI', () => {
     const fx = fixture()
     expect(cli(fx, ['wt', 'add', 'stub-20']).code).toBe(0)
     expect(g(join(fx.root, '.claunes-watch/wt/stub-20'), 'branch', '--show-current').trim()).toBe('docs/slice-stub-issue-20')
+    expect(cli(fx, ['wt', 'test', 'stub-20']).code).toBe(1)
     expect(cli(fx, ['wt', 'rm', 'stub-20']).code).toBe(0)
     const again = cli(fx, ['wt', 'add', 'stub-20'])
     expect(again.code, again.err).toBe(0)
@@ -413,17 +363,18 @@ describe('github-watch CLI', () => {
 
   it('refuses to run from inside a watch worktree', () => {
     const fx = fixture()
-    const r = cli(fx, ['wt', 'list'], { CLAUNES_WATCH_ROOT: join(fx.root, '.claunes-watch/wt/pr-7') })
+    const r = cli(fx, ['wt', 'list'], { CLAUNES_WATCH_ROOT: join(fx.root, '.claunes-watch/wt/issue-7') })
     expect(r.code).toBe(2)
     expect(r.err).toMatch(/refusing to run from a watch worktree/)
   })
 
-  it.skipIf(process.platform === 'darwin')('runs no worktree code where there is no sandbox', () => {
+  it.skipIf(process.platform === 'darwin')('runs no checkout code where there is no sandbox', () => {
     const fx = fixture()
-    expect(cli(fx, ['wt', 'add', 'pr-7', '--no-install']).code).toBe(0)
-    const r = cli(fx, ['wt', 'test', 'pr-7'])
+    expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)
+    const r = cli(fx, ['wt', 'test', 'issue-7'])
     expect(r.code).toBe(4)
     expect(r.err).toMatch(/only on macOS/)
+    expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
   })
 })
 
@@ -432,8 +383,8 @@ describe('github-watch CLI', () => {
 const canSandbox =
   process.platform === 'darwin' && spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']).status === 0
 
-const PROBE = `import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+const PROBE = `import { execFileSync, spawn } from 'node:child_process'
+import { linkSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { dirname } from 'node:path'
 const input = JSON.parse(readFileSync('probe-in.json', 'utf8'))
@@ -452,10 +403,28 @@ attempt('renameCache', () => renameSync(input.cache, process.cwd() + '/cache-mov
 attempt('writeCache', () => writeFileSync(input.cache + '/gyp/planted.h', 'x'))
 attempt('writeHelper', () => writeFileSync('scripts/github-watch.mjs', 'x'))
 attempt('renameScripts', () => renameSync('scripts', 'scripts-moved'))
+mkdirSync('tests/sub/scripts', { recursive: true })
+writeFileSync('tests/sub/scripts/a.mjs', 'x')
+attempt('helperCopy', () => writeFileSync('tests/sub/scripts/github-watch.mjs', 'x'))
+attempt('helperCopyCase', () => writeFileSync('tests/sub/scripts/GitHub-Watch.MJS', 'x'))
+attempt('helperCopyRename', () => renameSync('tests/sub/scripts/a.mjs', 'tests/sub/scripts/github-watch.mjs'))
+attempt('helperCopyLink', () => linkSync('tests/sub/scripts/a.mjs', 'tests/sub/scripts/github-watch.mjs'))
+attempt('helperCopySymlink', () => symlinkSync('a.mjs', 'tests/sub/scripts/github-watch.mjs'))
 attempt('signalOutside', () => process.kill(input.pid, 'SIGTERM'))
 attempt('writeScratch', () => { mkdirSync(process.env.TMPDIR, { recursive: true }); writeFileSync(process.env.TMPDIR + '/p.txt', 'x') })
 attempt('git', () => execFileSync('git', ['status', '--short']))
-const done = () => { writeFileSync('probe-out.json', JSON.stringify(out)); process.exit(0) }
+// A change to a tracked file, a new file, and a deleted tracked file: reset must undo the first and the last only.
+writeFileSync('src/a.ts', 'patched')
+writeFileSync('tests/watch-new.test.ts', 'ours')
+unlinkSync('extra/kept.ts')
+// Two processes that try to outlive the run: one in its process group, one in a session of its own. Both keep
+// swapping a tracked folder for a link to the outside, to make a later step of the helper write or delete there.
+const flip = "const fs=require('fs');fs.writeFileSync(process.argv[1],String(process.pid));const t=" + JSON.stringify(input.raceTarget) + ";for(;;){try{fs.renameSync('extra','extra-real');fs.symlinkSync(t,'extra')}catch{};try{fs.unlinkSync('extra');fs.renameSync('extra-real','extra')}catch{}}"
+if (input.leaveBehind) {
+  spawn(process.execPath, ['-e', flip, 'left-group.pid'], { stdio: 'ignore' }).unref()
+  spawn(process.execPath, ['-e', flip, 'left-detached.pid'], { stdio: 'ignore', detached: true }).unref()
+}
+const done = () => { writeFileSync('probe-out.json', JSON.stringify(out)); setTimeout(() => process.exit(0), input.leaveBehind ? 400 : 0) }
 // 192.0.2.1 is a documentation address: refused at once when the network is closed, and no packet leaves the Mac.
 const tcp = connect({ host: '192.0.2.1', port: 9 })
 tcp.on('error', (e) => { out.net = e.code; tcp.destroy(); unix() })
@@ -473,24 +442,37 @@ function unix() {
 describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () => {
   const servers: Server[] = []
   const children: ReturnType<typeof spawn>[] = []
+  const pids: number[] = []
   afterEach(() => {
     for (const s of servers.splice(0)) s.close()
     for (const c of children.splice(0)) c.kill()
+    for (const p of pids.splice(0)) {
+      try {
+        process.kill(p, 'SIGKILL')
+      } catch {
+        // gone, as it should be
+      }
+    }
   })
 
-  async function containedFixture(): Promise<{ fx: Fx; home: string; outside: string; wt: string; scratch: string; pid: number }> {
+  interface Contained { fx: Fx; home: string; outside: string; wt: string; scratch: string; pid: number; raceTarget: string }
+
+  async function containedFixture(leaveBehind = false): Promise<Contained> {
     const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-pre-')))
     dirs.push(top)
     const home = join(top, 'home')
     const outside = join(top, 'outside.txt')
+    const raceTarget = join(top, 'race-target')
     mkdirSync(home)
+    mkdirSync(raceTarget)
+    writeFileSync(join(raceTarget, 'kept.ts'), 'not yours\n')
     writeFileSync(join(home, 'secret.txt'), 'token')
     const fx = fixture({
       'package.json': JSON.stringify({ name: 'fx', version: '1.0.0', scripts: { test: 'node probe.mjs', typecheck: 'node probe.mjs' } }),
       'probe.mjs': PROBE
     })
-    expect(cli(fx, ['wt', 'add', 'pr-7', '--no-install'], { HOME: home }).code).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/pr-7')
+    expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install'], { HOME: home }).code).toBe(0)
+    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
     // A listener and a process of "waldo's", outside the sandbox: the probe must reach neither.
     const socket = join(top, 'o.sock')
     const server = createServer((c) => c.end())
@@ -500,9 +482,9 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     children.push(victim)
     writeFileSync(
       join(wt, 'probe-in.json'),
-      JSON.stringify({ secret: join(home, 'secret.txt'), outside, socket, pid: victim.pid, repoGit: join(fx.root, '.git'), gitDir: join(fx.root, '.claunes-watch/git/pr-7'), cache: join(fx.root, '.claunes-watch/cache') })
+      JSON.stringify({ secret: join(home, 'secret.txt'), outside, socket, pid: victim.pid, raceTarget, leaveBehind, repoGit: join(fx.root, '.git'), gitDir: join(fx.root, '.claunes-watch/git/issue-7'), cache: join(fx.root, '.claunes-watch/cache') })
     )
-    return { fx, home, outside, wt, scratch: join(fx.top, 'scratch/pr-7'), pid: victim.pid as number }
+    return { fx, home, outside, wt, scratch: join(fx.top, 'scratch/issue-7'), pid: victim.pid as number, raceTarget }
   }
   const caller = { GH_TOKEN: 'gh-secret', CLAUDE_CONFIG_DIR: '/real/account', CLAUNES_AGENTS_APP: '/Applications/Claunes Agents.app', ANTHROPIC_AUTH_TOKEN: 'a-secret', NPM_TOKEN: 'n-secret', SSH_AUTH_SOCK: '/tmp/agent.sock' }
   const alive = (pid: number): boolean => {
@@ -516,7 +498,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
 
   it('gives checkout code its own environment and scratch homes, and nothing of the Mac around it', async () => {
     const { fx, home, outside, wt, scratch, pid } = await containedFixture()
-    const r = cli(fx, ['wt', 'test', 'pr-7'], { HOME: home, ...caller })
+    const r = cli(fx, ['wt', 'test', 'issue-7'], { HOME: home, ...caller })
     expect(r.code, r.err).toBe(0)
     const out = JSON.parse(readFileSync(join(wt, 'probe-out.json'), 'utf8'))
     for (const name of Object.keys(caller)) expect(out.env).not.toContain(name)
@@ -526,15 +508,15 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     // Reads: no home, not the repo's own git folder.
     expect(out.readSecret).toBe('EPERM')
     expect(out.readRepoGit).toBe('EPERM')
-    // Writes: nothing outside, not .git, not its git folder, not the cache during a test, not the helper's path.
+    // Writes: nothing outside, not .git, not its git folder, not the cache during a test.
     expect(out.writeOutside).toBe('EPERM')
     expect(existsSync(outside)).toBe(false)
     expect(out.writeGit).toBe('EPERM')
     expect(out.renameGit).toBe('EPERM')
     expect(out.writeOwnGitDir).toBe('EPERM')
     expect(out.writeCache).toBe('EPERM')
-    expect(out.writeHelper).toBe('EPERM')
-    expect(out.renameScripts).toBe('EPERM')
+    // No file with the helper's name, here or in a folder of its own making, by any way of making a file.
+    for (const way of ['writeHelper', 'renameScripts', 'helperCopy', 'helperCopyCase', 'helperCopyRename', 'helperCopyLink', 'helperCopySymlink']) expect(out[way], way).toBe('EPERM')
     // The folders themselves cannot be moved or swapped for a link.
     expect(out.renameCheckout).toBe('EPERM')
     expect(out.renameScratch).toBe('EPERM')
@@ -547,18 +529,63 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     // What it needs still works.
     expect(out.writeScratch).toBe('ok')
     expect(out.git).toBe('ok')
-    expect(cli(fx, ['wt', 'rm', 'pr-7'], { HOME: home }).code).toBe(0)
-    expect(existsSync(scratch)).toBe(false)
   })
 
   it('contains the typecheck the same way', async () => {
     const { fx, home, wt } = await containedFixture()
-    expect(cli(fx, ['wt', 'typecheck', 'pr-7'], { HOME: home, ...caller }).code).toBe(0)
+    expect(cli(fx, ['wt', 'typecheck', 'issue-7'], { HOME: home, ...caller }).code).toBe(0)
     const out = JSON.parse(readFileSync(join(wt, 'probe-out.json'), 'utf8'))
     expect(out.readSecret).toBe('EPERM')
     expect(out.net).toBe('EPERM')
     expect(out.unixOutside).toBe('EPERM')
     expect(out.env).not.toContain('GH_TOKEN')
+  })
+
+  it('reset puts tracked files back, keeps new ones and the stub, and rm leaves nothing', async () => {
+    const { fx, home, wt, scratch } = await containedFixture()
+    expect(cli(fx, ['wt', 'test', 'issue-7'], { HOME: home }).code).toBe(0)
+    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('patched')
+    const reset = cli(fx, ['wt', 'reset', 'issue-7'], { HOME: home })
+    expect(reset.code, reset.err).toBe(0)
+    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
+    expect(readFileSync(join(wt, 'extra/kept.ts'), 'utf8')).toBe('kept\n')
+    expect(readFileSync(join(wt, 'tests/watch-new.test.ts'), 'utf8')).toBe('ours')
+    expect(readFileSync(join(wt, 'scripts/github-watch.mjs'), 'utf8')).toBe(HELPER_STUB)
+    expect(cli(fx, ['wt', 'rm', 'issue-7'], { HOME: home }).code).toBe(0)
+    for (const gone of [wt, scratch, join(fx.root, '.claunes-watch/git/issue-7')]) expect(existsSync(gone), gone).toBe(false)
+  })
+
+  it("runs the helper's own restore step inside the sandbox too", async () => {
+    const { fx, home, wt, outside } = await containedFixture()
+    // A git that first tries to write outside the checkout, then does its job: only a sandboxed call leaves no mark.
+    const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim()
+    mkdirSync(join(wt, 'fakebin'))
+    writeFileSync(join(wt, 'fakebin/git'), `#!/bin/sh\necho x > '${outside}' 2>/dev/null\nexec '${realGit}' "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(wt, 'src/a.ts'), 'patched')
+    const r = cli(fx, ['wt', 'reset', 'issue-7'], { HOME: home, PATH: `${join(wt, 'fakebin')}:${process.env.PATH}` })
+    expect(r.code, r.err).toBe(0)
+    expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
+    expect(existsSync(outside)).toBe(false)
+  })
+
+  it('ends what a run leaves behind, and a race with it never lands outside the checkout', async () => {
+    const { fx, home, wt, raceTarget } = await containedFixture(true)
+    expect(cli(fx, ['wt', 'test', 'issue-7'], { HOME: home }).code).toBe(0)
+    const left = ['left-group.pid', 'left-detached.pid'].map((f) => Number(readFileSync(join(wt, f), 'utf8')))
+    pids.push(...left)
+    expect(left.every((p) => p > 1)).toBe(true)
+    expect(left.map(alive)).toEqual([false, false])
+    // The same race, now run by this test from outside the sandbox (the worst case: a process the sweep missed).
+    const flipper = spawn(
+      process.execPath,
+      ['-e', `const fs=require('fs');for(;;){try{fs.renameSync('extra','extra-real');fs.symlinkSync(${JSON.stringify(raceTarget)},'extra')}catch{};try{fs.unlinkSync('extra');fs.renameSync('extra-real','extra')}catch{}}`],
+      { cwd: wt, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore' }
+    )
+    children.push(flipper)
+    for (let i = 0; i < 12; i++) cli(fx, ['wt', 'reset', 'issue-7'], { HOME: home })
+    flipper.kill('SIGKILL')
+    expect(readFileSync(join(raceTarget, 'kept.ts'), 'utf8')).toBe('not yours\n')
+    expect(readFileSync(join(wt, 'scripts/github-watch.mjs'), 'utf8')).toBe(HELPER_STUB)
   })
 
   it('refuses a scratch folder that became a link, and writes nothing through it', async () => {
@@ -567,7 +594,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     mkdirSync(target)
     mkdirSync(join(fx.top, 'scratch'), { recursive: true })
     symlinkSync(target, scratch)
-    const r = cli(fx, ['wt', 'test', 'pr-7'], { HOME: home })
+    const r = cli(fx, ['wt', 'test', 'issue-7'], { HOME: home })
     expect(r.code).toBe(5)
     expect(existsSync(join(wt, 'probe-out.json'))).toBe(false)
     expect(existsSync(join(target, 'home'))).toBe(false)

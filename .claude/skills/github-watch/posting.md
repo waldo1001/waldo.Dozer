@@ -32,7 +32,6 @@ step under "After posting".
 | Labels | `gh issue edit <n> --add-label <label>` (only labels that exist: `gh label list`) |
 | PR approve (LAND) | `gh pr review <n> --approve --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` |
 | PR request changes (FIX, BLOCK) | `gh pr review <n> --request-changes --body-file ...` |
-| Proposed test (FIX) | Inside the review body as a fenced code block from `proposed-test.ts`; never pushed to the author's branch. |
 | Close after a held fix | First `gh issue comment <n> --body-file <the fixed draft>`, then `gh issue close <n>` (two cards). |
 
 ## Slice stub (approved stub drafts)
