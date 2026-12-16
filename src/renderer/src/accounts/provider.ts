@@ -117,6 +117,9 @@ export function resetForProviderChange(
 ): { values: ProfileFormValues; codex: CodexDefaults; copilot: CopilotDefaults } {
   if (from === to) return { values, codex, copilot }
   let next: ProfileFormValues = { ...values, defaultModel: '', defaultPermissionMode: 'default' }
+  // Item 5 of the review: the store sets the switch off on a move to a local account and deletes it on a move away; the form shows the same.
+  if (!creating && to === 'local') next = { ...next, claunesTools: false }
+  else if (!creating && from === 'local') next = { ...next, claunesTools: true }
   if (creating && to === 'local') next = { ...next, sharedItems: [], mcpServerNames: [], browserMode: 'no', claunesTools: false }
   else if (creating && from === 'local') {
     const ordinary = blankProfileValues(values.accountId)
@@ -157,6 +160,12 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
   if (provider === 'copilot') return { ...body, defaultPermissionMode: 'default', defaultEffort: copilot.defaultEffort, defaultCopilotMode: copilot.defaultCopilotMode }
   // Slice 68c: only a profile on a Codex account sends the Codex defaults; main clears them when a profile moves back to Claude.
   return codex === undefined ? body : { ...body, defaultEffort: codex.defaultEffort, defaultCodexMode: codex.defaultCodexMode }
+}
+
+/** Review of 186c: the Default model row of the profile screen; a profile on a local account runs the account's one model, whatever default model is stored. */
+export function profileModelRow(profile: Pick<Profile, 'defaultModel'>, account: Pick<Account, 'provider' | 'local'> | undefined): { text: string | null; note: string | null } {
+  if (account && isLocalAccount(account) && account.local) return { text: account.local.model, note: "the account's model" }
+  return { text: profile.defaultModel ?? null, note: null }
 }
 
 /** Slice 186c (B10.4): the pill of a local account whose last check failed: from the live status, else the stored check, else `unreachable`. Null for any other account. */
