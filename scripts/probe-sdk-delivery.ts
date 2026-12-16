@@ -10,11 +10,17 @@
  * Claunes passes it to sessions) carries another. Runs, each a fresh `claude` child started through `spawnClaudeCodeProcess` (a plain
  * `child_process.spawn`, so the pid is known; the command line is read with `ps -ww -o args= -p <that pid>`, only searched, never printed):
  *
+ * (A to C put an external stdio server in `options.mcpServers` on purpose, to exercise the option: Claunes' own builders never do, `options.mcpServers`
+ * holds only in-process `sdk` servers there and the external ones travel as a file, run F. So both delivery options are no-ops for Claunes today and
+ * guard future code.)
+ *
  *   A  no delivery options (what an app gets that sets none).
  *   B  `settingsDelivery: 'argv'`, `mcpServersDelivery: 'initialize'` (what slice 183b sets).
  *   C  `mcpServersDelivery: 'argv'` (control: the probe can see a leak).
- *   E  inline `settings` object (the shape of a chat), `settingsDelivery: 'argv'`: no deprecation warning.
+ *   E  inline `settings` object, `settingsDelivery: 'argv'`: no deprecation warning.
  *   D  inline `settings` object, `settingsDelivery` unset: one DeprecationWarning per process (E runs first, the SDK warns only once).
+ *      E and D are not shapes Claunes has today (every builder goes through `sessionSetupOptions`, which writes the settings to a file); they show the
+ *      deprecation of an unset `settingsDelivery`, which only INLINE settings trigger, for any future code that passes an object.
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account` and the scratch
  * folder is strictly inside the temp dir (`checkFixtureRoot`). macOS and Linux only (`ps`).
@@ -35,7 +41,7 @@ import { userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { check, checkFixtureRoot, defaultWhere, exitCode, makeFixture, neverPrompt, printStub, realResolve, scrub, type Where } from './probe-panel-common'
+import { check, checkFixtureRoot, defaultWhere, checkStubUsed, exitCode, makeFixture, neverPrompt, realResolve, scrub, type Where } from './probe-panel-common'
 
 if (process.platform === 'win32') throw new Error('probe-sdk-delivery reads the command line with `ps`: not run on Windows')
 const rootArg = process.argv[2]
@@ -55,7 +61,7 @@ const fx = makeFixture(rootArg, where)
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
 const sdkVersion = (JSON.parse(readFileSync(join(dirname(sdkEntry), 'package.json'), 'utf8')) as { version: string }).version
 const bin = fileURLToPath(import.meta.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`))
-const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: fx.home } }).trim()
+const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: fx.options.env as NodeJS.ProcessEnv }).trim()
 console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}`)
 
 const SECRET_MCP = 'FAKE-SECRET-MCP-ENV-123'
@@ -183,7 +189,7 @@ function summary(s: Seen): Record<string, unknown> {
 check('B (SDK_DELIVERY): the child command line has no FAKE-SECRET-MCP (nor any FAKE secret)', !seenB.secretInArgv)
 check('B: the child command line has no --mcp-config', !seenB.mcpConfigFlag)
 check('B: the child command line has --settings <path>', seenB.settingsFlagWithPath && !seenB.settingsFlagInline)
-check('B: no deprecation line for settingsDelivery (host warnings and child stderr)', !seenB.hostWarnings.includes(DEPRECATION) && !seenB.childStderrDeprecation && !seenB.hostWarnings.some((c) => /SETTINGS/.test(c)))
+check('B: no deprecation line for settingsDelivery (host warnings and child stderr; meaningful for inline settings only, which E and D cover)', !seenB.hostWarnings.includes(DEPRECATION) && !seenB.childStderrDeprecation && !seenB.hostWarnings.some((c) => /SETTINGS/.test(c)))
 check('B: the servers went over initialize (--await-initialize, mcp_servers_applied true)', seenB.awaitInitialize && seenB.mcpServersApplied === true)
 check('B: the stdio MCP server connects, with its env', connected(seenB) && seenB.marker?.['hasMcpEnv'] === true)
 check('B: the settings file loads (output style Explanatory)', seenB.outputStyle === 'Explanatory')
@@ -200,6 +206,6 @@ check('C (control, mcpServersDelivery argv): the probe sees the secret and an in
 // E and D: the deprecation of an unset settingsDelivery.
 check('E (inline settings, settingsDelivery argv): no deprecation warning', !seenE.hostWarnings.includes(DEPRECATION))
 check('D (inline settings, settingsDelivery unset): the DeprecationWarning is emitted (the probe can see it)', seenD.hostWarnings.includes(DEPRECATION))
-printStub(fx, 'all runs')
+checkStubUsed(fx)
 console.log(scrub(`fixture ${fx.root}`, fx.root))
 process.exit(exitCode())
