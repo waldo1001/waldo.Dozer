@@ -2620,3 +2620,24 @@ No slice and no app code: a Claunes schedule runs the repo skill `.claude/skills
 | 2036 | Before the ruleset goes live | Two things first: (1) a slice moves `slice-queue.mjs` claim and release off main to an unprotected lock branch (for example `slice-claims`) that `next` reads; (2) waldo's own landing command is tried against the ruleset on a scratch repo (done, decision 2038). Until then collaborators can still merge themselves and the watch reviews the PRs it still finds open. | A PR-only main rejects the one-line claim pushes that are the lock of the collaborators' dev-loops; the admin path was never tried (review of 2026-12-16). | waldo, 2026-12-15; point 2 by Claude, 2026-12-16 |
 | 2037 | Sandbox limits for a reproduction | A few of main's tests fail inside the sandbox (they need `ps` or another process of the Mac; measured on 2026-12-16: 8 of 7706), and so do the tests of the watch's own helper (its path holds a stub). An issue that can only be shown by such a test, or needs the outside network, gets `TRACED`, not `CONFIRMED`. | Opening the sandbox for them would give checkout code setuid tools and the user's processes. | Claude, 2026-12-16 |
 | 2038 | waldo's own landing | waldo's coders land with `gh pr merge <n> --rebase --delete-branch --admin`. Tried on 2026-12-16 on a throwaway private repo with the ruleset of 2030 (admin role as bypass actor): a plain merge of his own PR was refused (`BLOCKED`, review required, since he cannot approve his own PR); `--admin` merged it; `--admin` also merged with no ruleset active; and `--admin` merged a PR whose `CI` was red, so the `CI` wait before the merge (claunes-slice step 7.4) is the only CI gate for his landings. A direct push of a one-line claim to `main` by waldo passed as a bypass. | Point 2 of 2036. | Claude, test asked by waldo, 2026-12-16 |
+
+## Claims off main (slice 181; waldo, 2026-12-16)
+
+Spec `docs/slices/181-claims-off-main.md`. P<n> is decision 2038 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2039 | Where a claim lives (slice 181, P1) | one branch `slice-claims` with one file `claims.md`; claim, release and unblock push there with the push as | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2040 | How `next` combines (slice 181, P2) | the claims overlay main; a part's state is main's row unless that row is `todo`/`ready` and `claims.md` has a | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2041 | Blocked (slice 181, P3) | in progress and blocked both live in `claims.md`; the 4 blocked rows on main move there once, and main's rows become | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2042 | Protecting `slice-claims` (slice 181, P4) | a second ruleset with only `deletion` and `non_fast_forward`, set up by waldo with the main ruleset. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2043 | Reading the claims (slice 181, P5) | `next` and `validate` read `origin/slice-claims:claims.md` with git, or `--claims <file>`; with neither (and | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2044 | Creating the branch (slice 181, P6) | a one-off `claims-init` builds it from main's `in progress` and `blocked` rows; claim, release and unblock | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2045 | Freeing a blocked part (slice 181, P7) | a new command `unblock <id>`, which anyone may run. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2046 | Parts (slice 181, P8) | 181a code and tests, 181b skills, STATUS, README, decisions, after 181a. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2047 | `unblock` on an `in progress` claim (slice 181, P9) | refuses, exit 3, `not blocked <id>: <cell>`. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2048 | Cleanup (slice 181, P10) | every claim, release and unblock also drops the lines of parts that are `done` on main. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2049 | Order in `claims.md` (slice 181, P11) | by part id, number then letter. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2050 | `--dir` without `--claims` (slice 181, P12) | read `<dir>/claims.md` when present, else no claims. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2051 | `claims-init` is run by 181b's coder as the first step of landing, before its PR; `exists` counts as done. (slice 181, P13) |  | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2052 | User guide and changelog (slice 181, P14) | neither; the app does not change. | waldo's answer in the spec session. | waldo, 2026-12-16 |
