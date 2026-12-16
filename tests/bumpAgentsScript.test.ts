@@ -34,7 +34,9 @@ const PINS = {
 }
 const OPTIONAL_PINS = {
   '@openai/codex-darwin-arm64': 'npm:@openai/codex@0.169.0-darwin-arm64',
-  '@github/copilot-sdk-darwin-arm64': '1.0.34'
+  '@openai/codex-darwin-x64': 'npm:@openai/codex@0.169.0-darwin-x64',
+  '@github/copilot-sdk-darwin-arm64': '1.0.34',
+  '@github/copilot-sdk-darwin-x64': '1.0.34'
 }
 
 type Data = Record<string, { 'dist-tags': Record<string, string>; versions: Record<string, Record<string, string>> }>
@@ -48,12 +50,20 @@ function defaultData(): Data {
         '0.3.327': { version: '0.3.327', claudeCodeVersion: '2.1.327' }
       }
     },
-    '@openai/codex': { 'dist-tags': { 'darwin-arm64': '0.170.0-darwin-arm64' }, versions: {} },
+    // Slice 182: the published x64 twin of the arm64 tag's version is `npm view @openai/codex@<v>-darwin-x64 version`.
+    '@openai/codex': {
+      'dist-tags': { 'darwin-arm64': '0.170.0-darwin-arm64', 'darwin-x64': '0.170.0-darwin-x64' },
+      versions: { '0.170.0-darwin-x64': { version: '0.170.0-darwin-x64' } }
+    },
     '@github/copilot-sdk': {
       'dist-tags': { latest: '1.0.35' },
       versions: { '1.0.35': { version: '1.0.35', copilotCliVersion: '1.0.113' } }
     },
     '@github/copilot-sdk-darwin-arm64': {
+      'dist-tags': { latest: '1.0.35' },
+      versions: { '1.0.35': { version: '1.0.35' } }
+    },
+    '@github/copilot-sdk-darwin-x64': {
       'dist-tags': { latest: '1.0.35' },
       versions: { '1.0.35': { version: '1.0.35' } }
     }
@@ -188,7 +198,31 @@ describe('bump-agents check (86a, B1.5)', () => {
   it('refuses copilot pins that differ', () => {
     const r = run(scratch({ pins: { '@github/copilot-sdk-darwin-arm64': '1.0.33' } }), ['check'])
     expect(r.code).toBe(1)
-    expect(r.err).toContain('copilot pins differ: @github/copilot-sdk 1.0.34, @github/copilot-sdk-darwin-arm64 1.0.33')
+    expect(r.err).toContain('refusing: copilot pins differ: @github/copilot-sdk 1.0.34, @github/copilot-sdk-darwin-arm64 1.0.33, @github/copilot-sdk-darwin-x64 1.0.34')
+  })
+
+  it('slice 182: refuses a copilot x64 twin that differs, with the three-name text', () => {
+    const r = run(scratch({ pins: { '@github/copilot-sdk-darwin-x64': '1.0.33' } }), ['check'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('refusing: copilot pins differ: @github/copilot-sdk 1.0.34, @github/copilot-sdk-darwin-arm64 1.0.34, @github/copilot-sdk-darwin-x64 1.0.33')
+    expect(r.out).toBe('')
+  })
+
+  it('slice 182: refuses codex arches on different versions, in check and before any install in bump', () => {
+    const s = scratch({ pins: { '@openai/codex-darwin-x64': 'npm:@openai/codex@0.168.0-darwin-x64' } })
+    const c = run(s, ['check'])
+    expect(c.code).toBe(1)
+    expect(c.err).toContain('refusing: codex pins differ: arm64 0.169.0, x64 0.168.0')
+    const b = run(s, ['bump', 'codex'])
+    expect(b.code).toBe(1)
+    expect(b.err).toContain('refusing: codex pins differ: arm64 0.169.0, x64 0.168.0')
+    expect(installs(s)).toEqual([])
+  })
+
+  it('slice 182: refuses a codex x64 pin that does not parse', () => {
+    const r = run(scratch({ pins: { '@openai/codex-darwin-x64': '0.169.0' } }), ['check'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("refusing: cannot read the pinned Codex version from package.json ('0.169.0')")
   })
 
   it('compares versions numerically: 0.3.99 is behind 0.3.100', () => {
@@ -255,37 +289,50 @@ describe('bump-agents bump (86a, B1.6)', () => {
     expect(r.out).toContain('bundled CLI 2.1.318 -> 2.1.327')
   })
 
-  it('codex: installs the alias spec and rewrites only the constant', () => {
+  it('codex bump: installs(s) equals the two calls, arm64 first and x64 second', () => {
     const s = scratch()
     const before = read(s, 'src/main/codex/binary.ts')
     const r = run(s, ['bump', 'codex', '--json'])
     expect(r.code).toBe(0)
-    expect(installs(s)).toEqual([['install', '--save-exact', '--save-optional', '@openai/codex-darwin-arm64@npm:@openai/codex@0.170.0-darwin-arm64']])
+    expect(installs(s)).toEqual([
+      ['install', '--save-exact', '--save-optional', '@openai/codex-darwin-arm64@npm:@openai/codex@0.170.0-darwin-arm64'],
+      ['install', '--save-exact', '--save-optional', '@openai/codex-darwin-x64@npm:@openai/codex@0.170.0-darwin-x64']
+    ])
     const pkg = JSON.parse(read(s, 'package.json')) as { dependencies: Record<string, string>; optionalDependencies: Record<string, string> }
     expect(pkg.optionalDependencies['@openai/codex-darwin-arm64']).toBe('npm:@openai/codex@0.170.0-darwin-arm64')
+    expect(pkg.optionalDependencies['@openai/codex-darwin-x64']).toBe('npm:@openai/codex@0.170.0-darwin-x64')
     expect(pkg.dependencies['@openai/codex-darwin-arm64']).toBeUndefined()
+    expect(pkg.dependencies['@openai/codex-darwin-x64']).toBeUndefined()
     expect(read(s, 'src/main/codex/binary.ts')).toBe(before.replace("PINNED_CODEX_VERSION = '0.169.0'", "PINNED_CODEX_VERSION = '0.170.0'"))
     expect(read(s, 'src/main/codex/binary.ts')).toContain("PINNED_CODEX_VERSION = '0.170.0'")
     const out = JSON.parse(r.out)
-    expect(out.packages).toEqual([{ name: '@openai/codex', from: '0.169.0', to: '0.170.0' }])
+    expect(out.packages).toEqual([
+      { name: '@openai/codex-darwin-arm64', from: '0.169.0', to: '0.170.0' },
+      { name: '@openai/codex-darwin-x64', from: '0.169.0', to: '0.170.0' }
+    ])
     expect(out.extra).toBeUndefined()
     expect(out.branch).toBe('agents/codex-0.170.0')
   })
 
-  it('copilot: two installs in order, the platform package optional, and both constants rewritten', () => {
+  it('copilot bump: three installs in order, both platform packages optional, and both constants rewritten', () => {
     const s = scratch()
     const before = read(s, 'src/main/copilot/runtime.ts')
     const r = run(s, ['bump', 'copilot', '--json'])
     expect(r.code).toBe(0)
     expect(installs(s)).toEqual([
       ['install', '--save-exact', '@github/copilot-sdk@1.0.35'],
-      ['install', '--save-exact', '--save-optional', '@github/copilot-sdk-darwin-arm64@1.0.35']
+      ['install', '--save-exact', '--save-optional', '@github/copilot-sdk-darwin-arm64@1.0.35'],
+      ['install', '--save-exact', '--save-optional', '@github/copilot-sdk-darwin-x64@1.0.35']
     ])
     expect(read(s, 'src/main/copilot/runtime.ts')).toBe(
       before.replace("PINNED_COPILOT_SDK_VERSION = '1.0.34'", "PINNED_COPILOT_SDK_VERSION = '1.0.35'").replace("PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'", "PINNED_COPILOT_RUNTIME_VERSION = '1.0.113'")
     )
     const out = JSON.parse(r.out)
-    expect(out.packages).toHaveLength(2)
+    expect(out.packages).toEqual([
+      { name: '@github/copilot-sdk', from: '1.0.34', to: '1.0.35' },
+      { name: '@github/copilot-sdk-darwin-arm64', from: '1.0.34', to: '1.0.35' },
+      { name: '@github/copilot-sdk-darwin-x64', from: '1.0.34', to: '1.0.35' }
+    ])
     expect(out.extra).toEqual({ label: 'runtime', from: '1.0.112', to: '1.0.113' })
   })
 
@@ -315,6 +362,51 @@ describe('bump-agents bump (86a, B1.6)', () => {
     expect(installs(s)).toEqual([])
     expect(read(s, 'package.json')).toContain('"@github/copilot-sdk": "1.0.34"')
     expect(read(s, 'src/main/copilot/runtime.ts')).toContain("PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'")
+  })
+
+  it('slice 182 copilot: the x64 platform package not published refuses before any install', () => {
+    const data = defaultData()
+    delete data['@github/copilot-sdk-darwin-x64']!.versions['1.0.35']
+    const s = scratch({ data })
+    const before = read(s, 'src/main/copilot/runtime.ts')
+    const r = run(s, ['bump', 'copilot'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('refusing: @github/copilot-sdk-darwin-x64@1.0.35 is not published')
+    expect(installs(s)).toEqual([])
+    expect(read(s, 'src/main/copilot/runtime.ts')).toBe(before)
+  })
+
+  it('slice 182 codex: the x64 twin not published refuses before any install', () => {
+    const data = defaultData()
+    data['@openai/codex']!.versions = {}
+    const s = scratch({ data })
+    const before = read(s, 'src/main/codex/binary.ts')
+    const r = run(s, ['bump', 'codex'])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('refusing: @openai/codex@0.170.0-darwin-x64 is not published')
+    expect(installs(s)).toEqual([])
+    expect(read(s, 'src/main/codex/binary.ts')).toBe(before)
+    expect(read(s, 'package.json')).toContain('npm:@openai/codex@0.169.0-darwin-arm64')
+  })
+
+  it('slice 182 codex: a failed x64 install stops there and leaves binary.ts alone', () => {
+    const s = scratch()
+    const before = read(s, 'src/main/codex/binary.ts')
+    const r = run(s, ['bump', 'codex'], { FAKE_NPM_INSTALL_FAIL_AT: '2' })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('npm install failed (exit 1)')
+    expect(installs(s)).toHaveLength(2)
+    expect(read(s, 'src/main/codex/binary.ts')).toBe(before)
+  })
+
+  it('slice 182 copilot: a failed x64 install (the third call) leaves runtime.ts alone', () => {
+    const s = scratch()
+    const before = read(s, 'src/main/copilot/runtime.ts')
+    const r = run(s, ['bump', 'copilot'], { FAKE_NPM_INSTALL_FAIL_AT: '3' })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('npm install failed (exit 1)')
+    expect(installs(s)).toHaveLength(3)
+    expect(read(s, 'src/main/copilot/runtime.ts')).toBe(before)
   })
 
   it('copilot: a runtime version that is not stable refuses', () => {

@@ -488,3 +488,18 @@ Probe C1 of slice 122a (`scripts/probe-codex-cloud.ts`, no login, scratch HOME a
 - `codex cloud --help`: subcommands `exec` ("Submit a new Codex Cloud task without launching the TUI"), `status`, `list`, `apply` ("Apply the diff for a Codex Cloud task locally") and `diff`.
 - `codex app-server --help`: `--listen <URL>` (stdio is `--listen stdio://`), `--cloud-skills-snapshot <PATH>` ("Load frozen cloud skills from a JSON snapshot instead of a live skill service") and an option that connects to a remote code-mode host instead of starting a local one.
 - No `--live` mode exists for C1; nothing here says what a cloud task needs to run (login, repository). That is for the cloud follow-up spec.
+
+## Observed in slice 182
+
+Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.1, npm 11.19.1, 2026-12-16): `npm init -y`, then
+`npm install --save-exact --save-optional '@openai/codex-darwin-x64@npm:@openai/codex@0.177.4-darwin-x64'`.
+
+- Exit code 0, with no extra flag. npm printed `up to date, audited 1 package`.
+- `package.json` got `optionalDependencies["@openai/codex-darwin-x64"] = "npm:@openai/codex@0.177.4-darwin-x64"`.
+- `package-lock.json` got the entry `node_modules/@openai/codex-darwin-x64` with `name: "@openai/codex"`, `version: "0.177.4-darwin-x64"`, `resolved`
+  `https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-darwin-x64.tgz`, an `integrity` (sha512), `cpu: ["x64"]`, `os: ["darwin"]`, `optional: true`.
+- No `node_modules` folder appeared: npm skips an optional package whose cpu does not match, but still records it in the lock. So the plain
+  install works on the arm64 runner and `--cpu=x64 --os=darwin` is not needed (decision 2057, P5, does not apply): the bump installs the x64 twin with the
+  same flags as the arm64 one.
+- Note (scratch project only): npm also listed the package under the lock root's `dependencies` next to `optionalDependencies`. The repo's own lock root lists the arm64 alias
+  in `optionalDependencies` only; the smoke of slice 182 checks what the repo's lock gets.
