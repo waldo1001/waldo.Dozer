@@ -4,7 +4,7 @@ title: Claude Agent SDK bump past 0.3.327
 parts: 183a, 183b
 owns.183a: scripts/probe-sdk-delivery.ts
 edits.183a: docs/SDK-FACTS.md
-owns.183b: src/main/sessions/sdkClient.ts, src/main/setups/argv.ts, tests/sdkDelivery.test.ts
+owns.183b: src/main/sessions/sdkClient.ts, src/main/setups/argv.ts, src/main/sessions/authError.ts, tests/sdkDelivery.test.ts, tests/sessionsKeychainAuthError.test.ts
 edits.183b: package.json, package-lock.json, src/main/sessions/manager.ts, src/main/usage/usageRun.ts, src/main/overview/titles.ts, tests/argvSecrets.test.ts, scripts/probe-argv-secrets.ts, docs/SDK-FACTS.md, CHANGELOG.md
 ---
 
@@ -67,6 +67,12 @@ change of `setPermissionMode` compiles, the two delivery options the SDK now wan
 7. `argv.ts`: export `const SDK_DELIVERY = { settingsDelivery: 'argv', mcpServersDelivery: 'initialize' } as const`; put both keys in
    `NON_ARGV_KEYS` (they are never arguments themselves); `argvExposure` adds the `--mcp-config` line for `options.mcpServers` only when
    `options.mcpServersDelivery === 'argv'` (P3, P4). `extraArgs['mcp-config']` stays exactly as today.
+7b. **Keychain-save failure (decision 2069).** Since 0.3.329 an assistant message for a refreshed login the macOS keychain cannot save carries
+    `error: 'invalid_request'` (with `api_error_status: null`) instead of `authentication_failed`. `authError.ts` gains
+    `export function isAuthFailureMessage(error: unknown, text: string): boolean`: true when `error === 'authentication_failed'`, or when
+    `error === 'invalid_request'` and `isAuthFailureText(text)`. `manager.ts` `handleMessage` calls it for an assistant message, with the
+    message's text blocks joined by `\n`, instead of `isAuthErrorCode` alone; a plain `invalid_request` (an ordinary bad request) never
+    flags the account. `isAuthErrorCode` stays as it is for other callers. 183a records the 0.3.329 change in its SDK-FACTS section.
 8. The four `Options` builders (verification table) spread `...SDK_DELIVERY` next to `pathToClaudeCodeExecutable`.
 9. `tests/argvSecrets.test.ts`: the version line becomes `<v>`; the expectations that options.mcpServers appear as `--mcp-config` are
    changed to: with `SDK_DELIVERY` they do not appear; with `mcpServersDelivery: 'argv'` they do (the model still knows the old path).
@@ -103,6 +109,11 @@ Asked of waldo on 2026-12-16; P<n> is decision 2059 + n (2060-2065):
 - P6 One changelog line, no user guide page.
 
 ## Tests (Red first)
+
+183b, `tests/sessionsKeychainAuthError.test.ts` (decision 2069):
+
+- `isAuthFailureMessage('authentication_failed', '')` is true; `isAuthFailureMessage('invalid_request', 'OAuth token could not be refreshed')` is true; `isAuthFailureMessage('invalid_request', 'Bad request: max_tokens too large')` is false; `isAuthFailureMessage(undefined, 'please run /login')` is false.
+- The session manager on the fake SDK: an assistant message `{ type: 'assistant', error: 'invalid_request', message: { content: [{ type: 'text', text: 'Your login could not be refreshed. Please run /login.' }] } }` calls `reportAuthFailure` once (spy on the auth service's `markNeedsLogin`, as `tests/overviewAuthFailure.test.ts` does); the same with text `Bad request` does not.
 
 183b, `tests/sdkDelivery.test.ts`:
 
