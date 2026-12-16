@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   ACCOUNT_PROVIDERS,
@@ -272,6 +272,8 @@ export class ProfileStore {
     // Slice 186a (P-A2): 0600, since profiles.json now holds the token of a local model account in plain text (the spec's "0600 as today" was not true: it was 0644).
     const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data, { mode: 0o600 }))
     write(temp, JSON.stringify(this.data, null, 2) + '\n')
+    // A stale temp file keeps its old mode (the `mode` of writeFileSync only applies to a new file): make it 0600 before it replaces profiles.json.
+    if (process.platform !== 'win32' && existsSync(temp)) chmodSync(temp, 0o600)
     renameWithRetry(temp, this.file)
   }
 

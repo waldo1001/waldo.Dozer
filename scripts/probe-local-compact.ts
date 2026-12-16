@@ -28,6 +28,9 @@
  *   S=$(mktemp -d /tmp/claunes-local-compact.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/local-compact.mjs "$S"      (from the repo root)
  *
+ * `--matrix [--growth 2000 --turns 80] [--points 100000:60,150000:-]` (FIX round 1, waldo's decision on P-A1) instead runs one child per (window, pct)
+ * point and prints the first compaction and the threshold range `(lo, hi]` it implies; the result is the formula in docs/SDK-FACTS.md.
+ *
  * The verdict line `LOCAL_COMPACT_ENV = <name or null>` follows the rule of B12.3.
  */
 import { execFileSync } from 'node:child_process'
@@ -219,7 +222,25 @@ interface Run {
   what: string
   extra: Record<string, string>
 }
-const runs: Run[] = [
+// `--matrix` (slice 186a, FIX round 1, decision on P-A1): pins how CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_AUTOCOMPACT_PCT_OVERRIDE combine.
+// Each point is (window, pct); null leaves that variable out. Use with `--growth 2000 --turns 80` for a precision of 2000 tokens.
+const matrix = process.argv.includes('--matrix')
+// `--points 100000:1,100000:101` replaces the list (window:pct, `-` for none), to probe the edges of the accepted range.
+const pointsArg = process.argv.indexOf('--points')
+const parsePoint = (text: string): [number | null, number | null] => {
+  const [w, p] = text.split(':')
+  return [w === '-' || w === undefined ? null : Number(w), p === '-' || p === undefined ? null : Number(p)]
+}
+const MATRIX: [number | null, number | null][] = pointsArg >= 0 ? (process.argv[pointsArg + 1] ?? '').split(',').map(parsePoint) : [
+  [100000, null], [65536, null], [20000, null], [65536, 60], [100000, 30], [100000, 45], [100000, 60], [100000, 75], [100000, 90],
+  [150000, null], [150000, 40], [150000, 60], [200000, null], [200000, 50], [null, 30]
+]
+const matrixRuns: Run[] = MATRIX.map(([w, p], i) => ({
+  label: `m${i}`,
+  what: `WINDOW=${w ?? '-'} PCT=${p ?? '-'}`,
+  extra: { ...(w !== null ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(w) } : {}), ...(p !== null ? { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(p) } : {}) }
+}))
+const runs: Run[] = matrix ? matrixRuns : [
   { label: 'a', what: `CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CONTEXT_WINDOW}`, extra: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(CONTEXT_WINDOW) } },
   { label: 'b', what: `CLAUDE_CODE_MAX_CONTEXT_TOKENS=${CONTEXT_WINDOW}`, extra: { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(CONTEXT_WINDOW) } },
   { label: 'c', what: 'neither', extra: {} },
@@ -307,6 +328,16 @@ for (const run of runs) {
     printStub(fx, 'at the end')
     process.exit(1)
   }
+}
+
+if (matrix) {
+  console.log('point                          first compaction request at main turn   threshold T (the CLI compacted once usage reached T): (lo, hi] tokens')
+  for (const run of matrixRuns) {
+    const n = seen[run.label]!.compactedAt
+    console.log(`${run.what.padEnd(30)} ${n === null ? 'none in ' + seen[run.label]!.mainTurns + ' turns' : String(n).padEnd(8) + '(' + (n - 2) * GROWTH + ', ' + (n - 1) * GROWTH + ']'}`)
+  }
+  printStub(fx, 'all runs')
+  process.exit(0)
 }
 
 const early = (label: string): boolean => {

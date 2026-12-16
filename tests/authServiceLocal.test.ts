@@ -71,4 +71,19 @@ describe('createAuthService with a local account', () => {
     expect(cli.runs.filter((r) => /login|logout/.test(JSON.stringify(r)))).toHaveLength(0)
     service.stop()
   })
+
+  it('markNeedsLogin leaves a local account alone: a 401 in a local session is only a recheck, never needs_login or Needs me (P10)', async () => {
+    const { service, persist, emitStatus } = await setup()
+    await vi.waitFor(() => expect(persist).toHaveBeenCalled())
+    const before = persist.mock.calls.length
+    const emitted = emitStatus.mock.calls.length
+    service.markNeedsLogin('l1')
+    expect(persist.mock.calls.length).toBe(before)
+    expect(emitStatus.mock.calls.length).toBe(emitted)
+    expect(service.getLastStatus('l1')?.state).toBe('logged_in')
+    // a later check is not forced to needs_login either
+    expect(await service.status('l1')).toMatchObject({ state: 'logged_in', local: 'reachable' })
+    expect(persist.mock.calls.every((c) => (c[1] as { lastAuthState: string }).lastAuthState !== 'needs_login')).toBe(true)
+    service.stop()
+  })
 })

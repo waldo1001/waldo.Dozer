@@ -3,7 +3,8 @@ import { normalizeBaseUrl } from './endpoint'
 
 /**
  * Slice 186a (B3, P1, P20): the two calls Claunes makes of an Ollama server, and only to the address the user typed or stored:
- * `GET <baseUrl>/api/tags` and `POST <baseUrl>/api/show`. 5 seconds each. The token goes in the `Authorization` header and nowhere else:
+ * `GET <baseUrl>/api/tags` and `POST <baseUrl>/api/show`. 5 seconds each. A redirect is never followed (`redirect: 'error'`): the token must
+ * not reach any other address, so a 3xx counts as no answer. The token goes in the `Authorization` header and nowhere else:
  * no message here, and no log line anywhere in `src/main/local`, holds it.
  */
 export interface OllamaDeps {
@@ -29,7 +30,7 @@ export async function fetchTags(baseUrl: string, token: string, deps: OllamaDeps
   const doFetch = deps.fetch ?? fetch
   let response: Response
   try {
-    response = await doFetch(`${base}/api/tags`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS) })
+    response = await doFetch(`${base}/api/tags`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS), redirect: 'error' })
   } catch {
     return failure('unreachable', `No answer from ${base} within 5 seconds.`)
   }
@@ -56,7 +57,8 @@ export async function showModel(baseUrl: string, token: string, name: string, de
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ model: name }),
-      signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      redirect: 'error'
     })
     if (!response.ok) return null
     const body = (await response.json()) as { capabilities?: unknown }
