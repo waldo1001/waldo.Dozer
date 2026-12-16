@@ -26,7 +26,8 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
 2. Mutation: main's code under the PR's tests (`wt base-src`) fails them. This is the same experiment as V1 for a hand-fix; for a
    slice PR it shows the tests cover the change. Then `wt reset`.
 3. The whole suite and the typecheck: `wt test pr-<n>`, `wt typecheck pr-<n>`. **The sandbox makes a few tests fail on main too**
-   (those that need `ps`, `mktemp` outside TMPDIR or `xcrun`). A failing test counts against the PR only when it passes on main in
+   (those that need `ps` or another process of the Mac, and the tests of the watch's own helper, whose path holds a stub in every
+   checkout). A failing test counts against the PR only when it passes on main in
    the same sandbox (decision 2037): `wt add base-<n>`, then `wt test base-<n> -- <the failing test files>`. Failing in both: not
    the PR's. CI stays the reference for those tests.
 4. Cause, not symptom; scope (a slice PR touches only the files its spec owns, `docs/slices/README.md` rules for shared files);

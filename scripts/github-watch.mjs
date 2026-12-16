@@ -1,27 +1,33 @@
 #!/usr/bin/env node
 // GitHub watch CLI (tools/github-watch; skill .claude/skills/github-watch). The one command the watch's sessions run
-// without a card for state and worktrees. It never writes to GitHub. Code from a worktree (a PR, or main plus what a
-// session wrote there) runs only inside a macOS sandbox (decision 2023): its own environment, scratch HOME and
-// CLAUNES_HOME, no read of the real home, no keychain, writes only in the worktree and its scratch folder.
+// without a card for state and checkouts. It never writes to GitHub.
+// A watch checkout (pr-, issue-, base-) is a minimal clone of its own: one commit of the branch and one of main, its
+// git folder kept outside the checkout. Its code runs only inside a macOS sandbox (decision 2023), and the helper
+// trusts nothing a checkout contains: its git commands name the git folder themselves, and its own path in the
+// checkout holds a stub.
 //   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, as JSON
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
-//   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--seen <iso>] [--note <text>]
-//   node scripts/github-watch.mjs wt add <name> [--no-install]   pr-<n> (collaborators and the bump bot only), issue-<n>, stub-<n>, base-<n> (main, to compare with)
-//   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, network of this Mac only
+//   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
+//   node scripts/github-watch.mjs wt add <name> [--no-install]   pr-<n> (collaborators and the bump bot only), issue-<n>, base-<n> (main, to compare with), stub-<n>
+//   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
 //   node scripts/github-watch.mjs wt base-src <name>   main's code back, the branch's tests kept (V1 and the mutation)
 //   node scripts/github-watch.mjs wt reset <name>      tracked files back to the branch as fetched; new files stay
 //   node scripts/github-watch.mjs wt rm <name>
 //   node scripts/github-watch.mjs wt list
-// Exit codes: 2 wrong place to run from, 3 a PR whose code may not run here, 4 no sandbox on this platform.
+// Exit codes: 2 wrong place to run from, 3 a PR whose code may not run here, 4 no sandbox on this platform,
+// 5 a folder of the watch is not what the helper made (a link, or moved).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   BUMP_BOT,
+  FOLLOW_UP_END,
+  HELPER_PATH,
+  HELPER_STUB,
   SCAN_LIMIT,
   applyLedger,
   baseSourcePlan,
@@ -44,10 +50,11 @@ const WATCH_DIR = join(ROOT, '.claunes-watch')
 const STATE_FILE = join(WATCH_DIR, 'state.json')
 const LOCK_DIR = join(WATCH_DIR, 'state.lock')
 const WT_DIR = join(WATCH_DIR, 'wt')
+const GIT_DIRS = join(WATCH_DIR, 'git')
 const CACHE_DIR = join(WATCH_DIR, 'cache')
 // Short on purpose: unix socket paths under TMPDIR must stay below 104 characters.
 const SCRATCH_BASE = process.env.CLAUNES_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
-// Git commands the helper itself runs in a worktree never take hooks or a file-system monitor from anywhere.
+// Git commands the helper runs on a checkout never take hooks or a file-system monitor from anywhere.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 
 function fail(message, code = 1) {
@@ -63,7 +70,7 @@ function run(file, args, opts = {}) {
     return execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts })
   } catch (e) {
     const detail = String(e.stderr || e.message || '').trim().split('\n').slice(-3).join(' | ')
-    fail(`${file} ${args.slice(0, 3).join(' ')} failed: ${detail}`)
+    return fail(`${file} ${args.slice(0, 3).join(' ')} failed: ${detail}`)
   }
 }
 
@@ -72,16 +79,45 @@ function gh(args) {
   return GH.endsWith('.mjs') ? run(process.execPath, [GH, ...args]) : run(GH, args)
 }
 
+/** Git on the repo itself. */
 function git(args) {
   return run('git', args)
 }
 
-function gitIn(dir, args) {
-  return run('git', [...SAFE_GIT, '-C', dir, ...args])
-}
-
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+function lstatOrNull(path) {
+  try {
+    return lstatSync(path)
+  } catch {
+    return null
+  }
+}
+
+/** Makes `<parent>/<name>` when missing and returns its real path; refuses a link or anything that resolves elsewhere. */
+function ownDir(parent, name, mode) {
+  const path = join(parent, name)
+  if (!lstatOrNull(path)) mkdirSync(path, mode ? { mode } : undefined)
+  return checkedDir(parent, name)
+}
+
+/** The real path of `<parent>/<name>`, which must be a folder (not a link) directly inside the real parent. Exit 5 otherwise. */
+function checkedDir(parent, name) {
+  const path = join(parent, name)
+  const st = lstatOrNull(path)
+  if (!st || !st.isDirectory() || st.isSymbolicLink()) fail(`${path} is not a folder the watch made (a link, a file, or gone); remove it by hand after a look`, 5)
+  const real = realpathSync(path)
+  if (real !== join(realpathSync(parent), name)) fail(`${path} resolves to ${real}; refusing to use it`, 5)
+  return real
+}
+
+function watchDir(...names) {
+  mkdirSync(WATCH_DIR, { recursive: true })
+  let dir = realpathSync(WATCH_DIR)
+  for (const n of names) dir = ownDir(dir, n)
+  return dir
 }
 
 function readState() {
@@ -147,18 +183,37 @@ function scan() {
   process.stdout.write(JSON.stringify({ startedAt, since, doneAt, truncated, items, skipped, followUps: followUps(state) }, null, 2) + '\n')
 }
 
-function wtPath(name) {
-  parseItemName(name)
-  const dir = join(WT_DIR, name)
-  const rel = relative(WT_DIR, dir)
-  if (rel.startsWith('..') || rel.includes(sep)) fail(`bad worktree path for ${name}`)
-  return dir
+function itemArg(name) {
+  try {
+    return parseItemName(name)
+  } catch (e) {
+    return fail(e.message)
+  }
 }
 
-function needWorktree(name) {
-  const dir = wtPath(name)
-  if (!existsSync(dir)) fail(`no worktree ${name}; run: wt add ${name}`)
-  return dir
+/** The checked folders of an existing watch checkout (not a stub): the checkout and its git folder. */
+function checkout(name) {
+  const { kind } = itemArg(name)
+  if (kind === 'stub') fail(`${name} is a stub worktree for a spec file; no code runs there`)
+  if (!lstatOrNull(join(WT_DIR, name))) fail(`no checkout ${name}; run: wt add ${name}`)
+  return { dir: checkedDir(watchDir('wt'), name), gitDir: checkedDir(watchDir('git'), name) }
+}
+
+/** Git on a watch checkout: the git folder is named here, never taken from the checkout's own `.git`. */
+function gitW(co, args) {
+  return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir })
+}
+
+/** Puts the stub at the helper's own path in a checkout, so that path never holds code a session could start by mistake. */
+function stubHelper(co) {
+  const scripts = join(co.dir, 'scripts')
+  const st = lstatOrNull(scripts)
+  if (!st) return
+  if (!st.isDirectory() || st.isSymbolicLink() || realpathSync(scripts) !== scripts) fail(`${scripts} is not a plain folder; refusing to go on`, 5)
+  const file = join(co.dir, HELPER_PATH)
+  const fst = lstatOrNull(file)
+  if (fst && !fst.isFile()) fail(`${file} is not a plain file; refusing to go on`, 5)
+  writeFileSync(file, HELPER_STUB)
 }
 
 function which(name) {
@@ -168,61 +223,88 @@ function which(name) {
   return fail(`${name} is not on PATH`)
 }
 
-/** Runs a command of a worktree inside the sandbox. `network` only for an install. Returns the exit code. */
+function scratchBase() {
+  if (!lstatOrNull(SCRATCH_BASE)) mkdirSync(SCRATCH_BASE, { recursive: true, mode: 0o700 })
+  const st = lstatSync(SCRATCH_BASE)
+  if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== userInfo().uid) fail(`${SCRATCH_BASE} is not a folder of this user; refusing to use it`, 5)
+  return realpathSync(SCRATCH_BASE)
+}
+
+/** Runs a command of a checkout inside the sandbox. `network` only for an install. Returns the exit code. */
 function contained(name, cmd, args, { network }) {
   if (process.platform !== 'darwin') fail('worktree code runs only on macOS (sandbox-exec); nothing was run', 4)
-  const worktree = realpathSync(needWorktree(name))
-  const scratch = join(SCRATCH_BASE, name)
-  for (const d of ['home', 't', 'claunes', 'gh']) mkdirSync(join(scratch, d), { recursive: true, mode: 0o700 })
-  for (const d of ['npm', 'gyp', 'electron']) mkdirSync(join(CACHE_DIR, d), { recursive: true })
+  const co = checkout(name)
+  stubHelper(co)
+  const scratch = ownDir(scratchBase(), name, 0o700)
+  for (const d of ['home', 't', 'claunes', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
+  const cache = watchDir('cache')
+  for (const d of ['npm', 'gyp', 'electron']) ownDir(cache, d)
   const gitconfig = join(scratch, 'home', '.gitconfig')
-  if (!existsSync(gitconfig)) writeFileSync(gitconfig, '[user]\n\tname = claunes-watch\n\temail = claunes-watch@localhost\n[init]\n\tdefaultBranch = main\n')
-  const scratchReal = realpathSync(scratch)
-  const cacheReal = realpathSync(CACHE_DIR)
+  const gst = lstatOrNull(gitconfig)
+  if (gst && !gst.isFile()) fail(`${gitconfig} is not a plain file; refusing to go on`, 5)
+  // 'wx' never writes through a link.
+  if (!gst) writeFileSync(gitconfig, '[user]\n\tname = claunes-watch\n\temail = claunes-watch@localhost\n[init]\n\tdefaultBranch = main\n', { flag: 'wx' })
   const node = realpathSync(which('node'))
   const npm = which('npm')
-  const gitCommon = realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())
   const profile = sandboxProfile({
-    worktree,
-    scratch: scratchReal,
-    cache: cacheReal,
-    gitCommon,
+    worktree: co.dir,
+    gitDir: co.gitDir,
+    scratch,
+    cache,
     home: realpathSync(homedir()),
     readDirs: [dirname(dirname(node)), dirname(dirname(realpathSync(npm)))],
     network
   })
   const env = containedEnv({
     pathDirs: [dirname(which('node')), dirname(npm), dirname(which('git')), '/usr/bin', '/bin', '/usr/sbin', '/sbin'],
-    scratch: scratchReal,
-    cache: cacheReal,
+    scratch,
+    cache,
     lang: process.env.LANG
   })
-  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, cmd, ...args], { cwd: worktree, stdio: 'inherit', env })
+  const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, cmd, ...args], { cwd: co.dir, stdio: 'inherit', env })
   if (r.error) fail(`sandbox-exec failed to start: ${r.error.message}`)
   return r.status ?? 1
 }
 
 function wtAdd(name, args) {
-  const { kind, number } = parseItemName(name)
-  const dir = wtPath(name)
-  git(['worktree', 'prune'])
-  if (existsSync(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
-  mkdirSync(WT_DIR, { recursive: true })
+  const { kind, number } = itemArg(name)
+  const wtRoot = watchDir('wt')
+  const dir = join(wtRoot, name)
+  if (kind === 'stub') {
+    git(['worktree', 'prune'])
+    if (lstatOrNull(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
+    git(['fetch', '--quiet', 'origin', 'main'])
+    git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, 'origin/main'])
+    process.stdout.write(`${dir}\n`)
+    return
+  }
+  const gitRoot = watchDir('git')
+  const gitDir = join(gitRoot, name)
+  if (lstatOrNull(dir) || lstatOrNull(gitDir)) fail(`checkout ${name} exists; wt rm ${name} first`)
+  const headRef = `refs/claunes-watch/${name}-head`
+  const baseRef = `refs/claunes-watch/${name}-base`
+  git(['fetch', '--quiet', 'origin', 'main'])
   if (kind === 'pr') {
     const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'author,state']))
     const author = pr.author?.login ?? ''
     if (pr.state !== 'OPEN') fail(`PR #${number} is ${String(pr.state).toLowerCase()}, not open: nothing to verify`, 3)
     const trusted = new Set([...trustedLogins(), BUMP_BOT])
     if (!trusted.has(author)) fail(`PR #${number} is by ${author || 'unknown'}, not a collaborator or the bump bot: its code is not run here (CI only)`, 3)
-    git(['fetch', '--quiet', '--force', 'origin', `pull/${number}/head:refs/claunes-watch/pr-${number}`])
-    git(['worktree', 'add', '--quiet', '--detach', dir, `refs/claunes-watch/pr-${number}`])
+    git(['fetch', '--quiet', '--force', 'origin', `pull/${number}/head:${headRef}`])
+    git(['update-ref', baseRef, git(['merge-base', 'origin/main', headRef]).trim()])
   } else {
-    git(['fetch', '--quiet', 'origin', 'main'])
-    if (kind !== 'stub') git(['worktree', 'add', '--quiet', '--detach', dir, 'origin/main'])
-    else git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, 'origin/main'])
+    git(['update-ref', headRef, 'origin/main'])
+    git(['update-ref', baseRef, 'origin/main'])
   }
+  // A clone of its own with just those two commits: the checkout's code never sees the repo's git folder.
+  const source = pathToFileURL(realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())).href
+  run('git', ['init', '--quiet', `--separate-git-dir=${gitDir}`, dir])
+  const co = { dir: checkedDir(wtRoot, name), gitDir: checkedDir(gitRoot, name) }
+  gitW(co, ['fetch', '--quiet', '--depth', '1', source, `+${headRef}:refs/watch/head`, `+${baseRef}:refs/watch/base`])
+  gitW(co, ['checkout', '--quiet', '--detach', 'refs/watch/head'])
+  stubHelper(co)
   process.stdout.write(`${dir}\n`)
-  if (kind === 'stub' || args.includes('--no-install')) return
+  if (args.includes('--no-install')) return
   const ci = contained(name, 'npm', ['ci', '--no-audit', '--no-fund'], { network: true })
   if (ci !== 0) process.exit(ci)
   // Electron fetches its binary on first use; do it now, while the network is open, so the tests can run without it.
@@ -230,25 +312,33 @@ function wtAdd(name, args) {
 }
 
 function wtBaseSrc(name) {
-  const dir = needWorktree(name)
-  const base = gitIn(dir, ['merge-base', 'origin/main', 'HEAD']).trim()
-  const plan = baseSourcePlan(gitIn(dir, ['diff', '--name-status', '-z', '-M', base, 'HEAD']))
-  if (plan.restore.length) gitIn(dir, ['checkout', base, '--', ...plan.restore])
+  const co = checkout(name)
+  const plan = baseSourcePlan(gitW(co, ['diff', '--name-status', '-z', '-M', 'refs/watch/base', 'refs/watch/head']))
+  if (plan.restore.length) gitW(co, ['checkout', 'refs/watch/base', '--', ...plan.restore])
   for (const p of plan.remove) {
-    const abs = resolve(dir, p)
-    if (relative(dir, abs).startsWith('..')) fail(`path escapes the worktree: ${p}`)
+    const abs = resolve(co.dir, p)
+    if (relative(co.dir, abs).startsWith('..')) fail(`path escapes the checkout: ${p}`, 5)
+    if (!lstatOrNull(abs)) continue
+    // The folder that holds it must really lie inside the checkout: a link put in its place would move the delete elsewhere.
+    const parent = realpathSync(dirname(abs))
+    if (parent !== co.dir && !parent.startsWith(co.dir + sep)) fail(`${p} is reached through a link out of the checkout; refusing to remove it`, 5)
     rmSync(abs, { force: true })
   }
-  process.stdout.write(JSON.stringify({ base, ...plan }, null, 2) + '\n')
+  stubHelper(co)
+  process.stdout.write(JSON.stringify(plan, null, 2) + '\n')
 }
 
 function wtRm(name) {
-  const { kind, number } = parseItemName(name)
-  const dir = wtPath(name)
-  if (existsSync(dir)) git(['worktree', 'remove', '--force', dir])
-  git(['worktree', 'prune'])
-  rmSync(join(SCRATCH_BASE, name), { recursive: true, force: true })
-  if (kind === 'pr') spawnSync('git', ['update-ref', '-d', `refs/claunes-watch/pr-${number}`], { cwd: ROOT })
+  const { kind } = itemArg(name)
+  if (kind === 'stub') {
+    const dir = join(WT_DIR, name)
+    if (lstatOrNull(dir)) git(['worktree', 'remove', '--force', dir])
+    git(['worktree', 'prune'])
+  } else {
+    // rmSync removes a link itself, never what it points to; no git command runs on what the checkout holds.
+    for (const path of [join(WT_DIR, name), join(GIT_DIRS, name), join(SCRATCH_BASE, name)]) rmSync(path, { recursive: true, force: true })
+    for (const ref of [`refs/claunes-watch/${name}-head`, `refs/claunes-watch/${name}-base`]) spawnSync('git', ['update-ref', '-d', ref], { cwd: ROOT })
+  }
   process.stdout.write(`removed ${name}\n`)
 }
 
@@ -268,11 +358,7 @@ switch (command) {
   }
   case 'ledger': {
     const name = rest[0] ?? fail('ledger needs an item name')
-    try {
-      parseItemName(name)
-    } catch (e) {
-      fail(e.message)
-    }
+    itemArg(name)
     if (sub === 'get') {
       process.stdout.write(JSON.stringify(readState().items[name] ?? null) + '\n')
     } else if (sub === 'set') {
@@ -282,8 +368,11 @@ switch (command) {
       const seen = isoArg(option(rest, '--seen'), '--seen')
       const note = option(rest, '--note')
       const slice = option(rest, '--slice')
+      const loop = option(rest, '--loop')
       if (slice !== undefined && !/^[1-9][0-9]{0,3}[a-z]?$/.test(slice)) fail(`--slice is not a slice number: ${slice}`)
+      if (loop !== undefined && !FOLLOW_UP_END.includes(loop)) fail(`--loop is one of ${FOLLOW_UP_END.join(', ')}`)
       if (slice !== undefined) patch.slice = slice
+      if (loop !== undefined) patch.loop = loop
       if (verdict !== undefined) patch.verdict = verdict
       if (fixPr !== undefined) patch.fixPr = Number(fixPr) > 0 ? Number(fixPr) : fail(`--fix-pr is not a PR number: ${fixPr}`)
       if (seen !== undefined) patch.seenUpdatedAt = seen
@@ -300,11 +389,7 @@ switch (command) {
       break
     }
     const name = rest[0] ?? fail(`wt ${sub ?? ''} needs an item name`)
-    try {
-      parseItemName(name)
-    } catch (e) {
-      fail(e.message)
-    }
+    itemArg(name)
     if (sub === 'add') wtAdd(name, rest.slice(1))
     else if (sub === 'test') {
       const i = rest.indexOf('--')
@@ -312,7 +397,9 @@ switch (command) {
     } else if (sub === 'typecheck') process.exit(contained(name, 'npm', ['run', 'typecheck'], { network: false }))
     else if (sub === 'base-src') wtBaseSrc(name)
     else if (sub === 'reset') {
-      gitIn(needWorktree(name), ['reset', '--quiet', '--hard', 'HEAD'])
+      const co = checkout(name)
+      gitW(co, ['reset', '--quiet', '--hard', 'refs/watch/head'])
+      stubHelper(co)
       process.stdout.write(`reset ${name}\n`)
     } else if (sub === 'rm') wtRm(name)
     else fail('wt add|test|typecheck|base-src|reset|rm|list')
