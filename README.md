@@ -346,6 +346,11 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - Try it: start sessions in two folders with different profiles, mark one Done, open it from "Done (1)", pin a default profile
   in one of them from **...** > **Default profile**, then press **+** on that space. Needs me and Cmd+1..9 work as before.
 
+### Local model accounts, main side (slice 186a)
+
+- A new account type `local` (Claude Code against your own Anthropic-compatible server, today Ollama): stored with an address, a token (plain text in `profiles.json`, mode 0600), one model and a context window; the main process can list a server's models (`GET /api/tags`, `POST /api/show`, 5 seconds, no redirects), create one account per model, check an account every 15 minutes (reachable, model missing, unreachable; never a login or a Needs me entry) and build the session env that points `claude` at the server. No window and no session wiring yet (186b and 186c). Probe `scripts/probe-local-compact.ts` pinned how `claude` compacts on a custom endpoint (docs/SDK-FACTS.md).
+- Try it: start `node scripts/fake-ollama.mjs --port 11500 --model test-tools:1b:tools` and, in a test copy's DevTools, call `window.claunes.accounts.localModels({ baseUrl: 'http://127.0.0.1:11500', token: 'ollama' })` and `createLocal`.
+
 ### Tabs and panes (slice 21b, decisions 99, 107)
 
 - Click a space's **name** in the sidebar (the caret still folds its Done list): the detail area shows that folder's live sessions
