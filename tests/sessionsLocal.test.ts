@@ -223,6 +223,49 @@ describe('Claunes tools (B6.3, P8)', () => {
   })
 })
 
+describe('typed links without Claunes tools (B6.3)', () => {
+  /** A link port that counts `recordLinks` calls and says every link is a new read of a session on another account. */
+  function counting() {
+    const calls: string[] = []
+    const target = summary({ id: 'other', title: 'Other session', accountId: 'elsewhere' })
+    const port: SessionLinksPort = { ...linksPort(), recordLinks: (_reader, text) => (calls.push(text), [{ target, isNew: true }]) }
+    return { calls, port }
+  }
+  const readNotices = (events: ReturnType<ReturnType<typeof setup>['events']>): string[] =>
+    events.flatMap((e) => (e.type === 'notice' && e.text.includes('can now read') ? [e.text] : []))
+
+  it('a profile with claunesTools false records no link and shows no "can now read" notice', async () => {
+    const { calls, port } = counting()
+    const h = setup({ sessionLinks: port })
+    const s = await h.manager.start({ profileId: 'pl-off', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    expect(calls).toEqual([])
+    expect(readNotices(h.events(s.id))).toEqual([])
+  })
+
+  it('a chat on a local account records no link either', async () => {
+    const { calls, port } = counting()
+    const h = setup({ sessionLinks: port })
+    const s = await h.manager.startChat({ accountId: 'l1', firstMessage: 'look at claunes://session/other' })
+    expect(calls).toEqual([])
+    expect(readNotices(h.events(s.id))).toEqual([])
+  })
+
+  it('a session with the tools (a Claude profile) still records the link and says so (unchanged)', async () => {
+    const { calls, port } = counting()
+    const h = setup({ sessionLinks: port })
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    expect(calls).toHaveLength(1)
+    expect(readNotices(h.events(s.id))).toHaveLength(1)
+  })
+
+  it('a local profile with the switch on records it too', async () => {
+    const { calls, port } = counting()
+    const h = setup({ sessionLinks: port })
+    await h.manager.start({ profileId: 'pl-on', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('usage (B7.5)', () => {
   it('askUsageOnce on a local account fails at once and starts no process', async () => {
     const { client, runs } = createFakeSdk()
