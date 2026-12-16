@@ -3,7 +3,7 @@ slice: 185
 title: GitHub watch commands for SDK 0.3.347+
 parts: 185
 depends: 184a
-owns.185: .claude/skills/github-watch/SKILL.md, .claude/skills/github-watch/issue-flow.md, .claude/skills/github-watch/pr-flow.md, .claude/skills/github-watch/posting.md, tests/githubWatchSkillCommands.test.ts
+owns.185: scripts/github-watch.mjs, scripts/lib/githubWatch.mjs, tests/githubWatch.test.ts, .claude/skills/github-watch/SKILL.md, .claude/skills/github-watch/issue-flow.md, .claude/skills/github-watch/pr-flow.md, .claude/skills/github-watch/posting.md, tests/githubWatchSkillCommands.test.ts
 edits.185: .claude/settings.json
 ---
 
@@ -29,11 +29,17 @@ Revised after 184a's probe (decision 2081): the watch's allow rules in `.claude/
 in front (N) and a backslash escape (L6).
 
 13. SKILL.md's hard rule about commands reads exactly: `One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity.` The sentence "use `--json` with `--jq` to select" stays. No other command rewrite.
-14. **Fail fast on an untrusted folder:** step 0 of "Turn 1: the run" in SKILL.md, before the scan: run `gh label list --limit 1`. If it
-    raises a permission card, the run does not wait: it ends with `report_run(news=true, "GitHub watch cannot run: the project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
-    Because a card in an unattended run waits, the run's prompt (SKILL.md "Setting the schedule up") is changed to tell it that step 0
-    is the only command it may run before checking, and the schedule's mode stays `default`. (A run that is already stuck on that card
-    is what waldo sees in Needs me; the message tells him why.)
+14. **Fail fast on an untrusted folder** (decision 2083): `scripts/github-watch.mjs` gains the command `trust-check`. It reads
+    `$CLAUDE_CONFIG_DIR/.claude.json` (read-only, never written: decisions 62, 63, 69) and looks only at
+    `projects[<repo root>].hasTrustDialogAccepted` (also under the repo root's real path). True: exit 0, stdout `trusted`. False, missing
+    or unreadable: exit 1, stdout `not trusted: <repo root> for <CLAUDE_CONFIG_DIR>`. `CLAUDE_CONFIG_DIR` unset: exit 1,
+    `not trusted: CLAUDE_CONFIG_DIR is not set`. It prints nothing else from that file.
+    Step 0 of "Turn 1: the run" in SKILL.md, before the scan and before any gh command: `node scripts/github-watch.mjs trust-check`.
+    Exit 1: `report_run(news=true, "GitHub watch cannot run: this project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
+    and end, with no gh command at all.
+    **First step of the slice (a stop rule):** check on a scratch account that Claude Code's `.claude.json` holds no token or secret
+    (the login is in the keychain, decision 114's facts): create one with a scratch `CLAUDE_CONFIG_DIR` and a fake run, list its keys.
+    If it holds anything secret, stop as blocked; the helper must then not read it.
 15. `.claude/settings.json` is unchanged unless a watch command the skill prescribes is not covered by an existing rule; then one rule is
     added and named in the PR.
 
@@ -43,7 +49,7 @@ None new.
 
 ## Decisions
 
-Slice 184's P3 (decision 2074), P7 (2078), P8 (2079), and decisions 2081 (this revision) and 2082 (the folder is trusted by waldo by hand).
+Slice 184's P3 (decision 2074), P7 (2078), P8 (2079), and decisions 2081 (this revision), 2082 (the folder is trusted by waldo by hand) and 2083 (the trust-check).
 
 ## Tests (Red first)
 
@@ -52,7 +58,13 @@ skill files no backticked command starts with `cd ` or contains `&&` before a `g
 every backticked `gh <group> <verb>` command of the skill files matches at least one `Bash(...)` rule of `.claude/settings.json` (prefix
 match as Claude Code does it: the rule's text before ` *`).
 
-**Mutation:** put `cd /tmp && gh pr view <n> --comments` into pr-flow.md; the commands test fails.
+`tests/githubWatch.test.ts` (CLI on a scratch repo, a scratch `CLAUDE_CONFIG_DIR`): `trust-check` exits 0 and prints `trusted` when
+`.claude.json` has the repo root trusted; exits 1 with the literal text when the entry is false, missing, the file is missing, or
+`CLAUDE_CONFIG_DIR` is unset; the file is byte-identical afterwards; a `.claude.json` holding a fake `"oauthToken": "FAKE"` key never
+makes `FAKE` appear in the output.
+
+**Mutation:** put `cd /tmp && gh pr view <n> --comments` into pr-flow.md; the commands test fails. Second mutation: make `trust-check`
+return 0 when the entry is missing; the missing-entry test fails.
 
 ## Smoke
 
