@@ -52,7 +52,9 @@ const CACHE_DIR = join(WATCH_DIR, 'cache')
 // Short on purpose: unix socket paths under TMPDIR must stay below 104 characters.
 const SCRATCH_BASE = process.env.CLAUNES_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
 // Git commands on a checkout never take hooks or a file-system monitor from anywhere.
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null']
+// And no configuration but the clone's own, which only the helper writes: a .gitconfig in the scratch home could name a filter.
+const OWN_CONFIG_ONLY = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
 
 function fail(message, code = 1) {
   process.stderr.write(`github-watch: ${message}\n`)
@@ -190,7 +192,7 @@ function checkout(name) {
 
 /** Git on a checkout that no code has run in yet: the git folder is named here, never taken from the checkout's `.git`. */
 function gitW(co, args) {
-  return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir })
+  return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir, env: { ...process.env, ...OWN_CONFIG_ONLY } })
 }
 
 /** Puts the stub at the helper's own path in a checkout. Code of the checkout can neither write that file nor move its folder. */
@@ -221,8 +223,8 @@ function scratchBase() {
 
 /**
  * Ends what a contained run left behind outside its process group: orphaned processes (parent 1) whose working folder
- * lies in the checkout or its scratch. Best effort: a process that also left those folders is not found; it stays
- * inside its sandbox (decision 2023).
+ * lies in the checkout or its scratch. Best effort: a process that also left those folders, or that is not an orphan
+ * yet when we look, is not found; it stays inside its sandbox (decision 2023).
  */
 function sweep(folders) {
   const r = spawnSync('/usr/sbin/lsof', ['-a', '-d', 'cwd', '-FpRn'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -250,7 +252,7 @@ function sweep(folders) {
  * Everything that changes or removes files of a checkout after its code ran goes through here too: a process that got
  * away could swap a folder for a link while we work, and inside the sandbox such a lost race cannot land outside.
  */
-function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false } = {}) {
+function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false, extraEnv = {} } = {}) {
   if (process.platform !== 'darwin') fail('checkout code runs only on macOS (sandbox-exec); nothing was run', 4)
   const scratch = ownDir(scratchBase(), name, 0o700)
   for (const d of ['home', 't', 'claunes', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
@@ -283,7 +285,7 @@ function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd
   const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/usr/bin/perl', '-e', 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or exit 127', cmd, ...args], {
     cwd,
     stdio: quiet ? ['ignore', 'ignore', 'pipe'] : ['ignore', 'inherit', 'inherit'],
-    env
+    env: { ...env, ...extraEnv }
   })
   if (r.error) fail(`sandbox-exec failed to start: ${r.error.message}`)
   try {
@@ -291,6 +293,9 @@ function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd
   } catch {
     // nothing was left in the group
   }
+  // Twice: a process that left the group is an orphan only once its parent is gone, a moment after the kill.
+  sweep([co.dir, scratch])
+  sleep(250)
   sweep([co.dir, scratch])
   return r.status ?? 1
 }
@@ -302,7 +307,7 @@ function restore(co, name) {
     name,
     'git',
     [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, 'restore', '--source=refs/watch/head', '--staged', '--worktree', '--', '.', `:(exclude)${HELPER_PATH}`],
-    { gitWrite: true, quiet: true }
+    { gitWrite: true, quiet: true, extraEnv: OWN_CONFIG_ONLY }
   )
   stubHelper(co)
   if (status !== 0) fail(`could not put ${name} back to its commit (git exit ${status}); wt rm ${name} and add it again`)
