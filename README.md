@@ -351,6 +351,11 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - A new account type `local` (Claude Code against your own Anthropic-compatible server, today Ollama): stored with an address, a token (plain text in `profiles.json`, mode 0600), one model and a context window; the main process can list a server's models (`GET /api/tags`, `POST /api/show`, 5 seconds, no redirects), create one account per model, check an account every 15 minutes (reachable, model missing, unreachable; never a login or a Needs me entry) and build the session env that points `claude` at the server. No window and no session wiring yet (186b and 186c). Probe `scripts/probe-local-compact.ts` pinned how `claude` compacts on a custom endpoint (docs/SDK-FACTS.md).
 - Try it: start `node scripts/fake-ollama.mjs --port 11500 --model test-tools:1b:tools` and, in a test copy's DevTools, call `window.claunes.accounts.localModels({ baseUrl: 'http://127.0.0.1:11500', token: 'ollama' })` and `createLocal`.
 
+### Local model accounts, sessions (slice 186b)
+
+- Sessions, chats, scheduled runs and nested sessions on a `local` account run `claude` against the account's server and its one model (request and profile models are ignored; `setModel` to another value is refused), with no generated titles, no prompt suggestions and no usage ask. The model list of such an account is its one model. A Terminal tab of a local session gets the endpoint (`CLAUNES_LOCAL_*`, put back by the zsh and bash init). A new profile on a local account starts lean (no shared items, no servers, browser off) with the new per-profile switch `claunesTools` (the Claunes guide and the session link tools; off for a local profile, absent = on elsewhere). No window yet (186c).
+- Try it: with the fake Ollama above, in a test copy's DevTools call `accounts.createLocal`, then `profiles.create({ ..., accountId })` and `sessions.start({ ..., firstMessage: 'show endpoint' })` (the fake SDK answers with the address and the model).
+
 ### Tabs and panes (slice 21b, decisions 99, 107)
 
 - Click a space's **name** in the sidebar (the caret still folds its Done list): the detail area shows that folder's live sessions
