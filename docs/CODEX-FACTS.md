@@ -501,5 +501,6 @@ Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.
 - No `node_modules` folder appeared: npm skips an optional package whose cpu does not match, but still records it in the lock. So the plain
   install works on the arm64 runner and `--cpu=x64 --os=darwin` is not needed (decision 2057, P5, does not apply): the bump installs the x64 twin with the
   same flags as the arm64 one.
-- Note (scratch project only): npm also listed the package under the lock root's `dependencies` next to `optionalDependencies`. The repo's own lock root lists the arm64 alias
-  in `optionalDependencies` only; the smoke of slice 182 checks what the repo's lock gets.
+- Note: npm also lists the package under the lock root's `dependencies` next to `optionalDependencies`. The smoke of slice 182 showed the same in the repo's own lock, for whichever
+  platform-skipped install runs last (before slice 182 the arm64 alias sat there the same way); package.json is not affected. `npm ci --dry-run --ignore-scripts` passes on such a lock
+  for arm64, `--cpu=x64 --os=darwin` and `--cpu=x64 --os=win32`.
