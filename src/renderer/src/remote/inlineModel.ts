@@ -178,7 +178,7 @@ export function shouldRetakeLog(previous: InlineState | null, next: InlineState,
  * Copilot summary carries, else Claude.
  */
 export function inlineProvider(summary: Pick<SessionSummary, 'provider' | 'codexMode' | 'codexThreadId' | 'copilotMode' | 'copilotSessionId'>): 'claude' | 'codex' | 'copilot' {
-  if (summary.provider !== undefined) return summary.provider
+  if (summary.provider !== undefined) return summary.provider === 'local' ? 'claude' : summary.provider // slice 186 (P23): a local session reads as a Claude one
   if (summary.copilotMode || summary.copilotSessionId) return 'copilot'
   if (summary.codexMode || summary.codexThreadId) return 'codex'
   return 'claude'

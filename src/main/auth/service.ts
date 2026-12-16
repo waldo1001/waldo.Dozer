@@ -1,6 +1,7 @@
-import type { Account, AccountId, AccountStatus, ProfileId } from '../../shared/contracts'
+import type { Account, AccountId, AccountStatus, LocalCheck, ProfileId } from '../../shared/contracts'
 import { log as defaultLog } from '../platform/log'
-import { isCodexAccount, isCopilotAccount, providerOf } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf } from '../../shared/provider'
+import { checkLocalAccount } from '../local/check'
 import type { CodexAuth } from '../codex/auth'
 import type { CopilotAuth, CopilotLoginMethod } from '../copilot/auth'
 import { cliRunner, type CliRunner } from '../platform/cli'
@@ -90,20 +91,40 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
 
   /** Accounts forced to needs_login by markNeedsLogin; cleared by a successful login. */
   const forced = new Set<AccountId>()
+  /** Slice 186a: the `local` result of the check that is being recorded, so `persist` can store it as `lastLocalCheck` (the monitor knows only the auth fields). */
+  const localChecks = new Map<AccountId, LocalCheck>()
+  const NO_LOCAL_LOGIN = 'A local model account has no login.'
 
   const monitor: AuthMonitor = startAuthMonitor({
     accounts: options.accounts,
     // Slice 66, P1 and slice 70, P1: only a Claude account is checked on the timer; every other check of a Codex or Copilot account still goes through here.
-    timed: (account) => providerOf(account) === 'claude',
+    // Slice 186a (B5.3): a local model account is timed too (it is one cheap request to the user's own server).
+    timed: (account) => providerOf(account) === 'claude' || providerOf(account) === 'local',
     check: (account) => {
       const provider = providerOf(account)
       log('debug', 'auth', provider === 'claude' ? 'claude auth status' : `${provider} auth check`, { accountId: account.id })
-      const pending = provider === 'codex' ? codexOf().check(account) : provider === 'copilot' ? copilotOf().check(account) : checkAccount(account, deps(account))
+      const pending =
+        provider === 'codex'
+          ? codexOf().check(account)
+          : provider === 'copilot'
+            ? copilotOf().check(account)
+            : provider === 'local'
+              ? checkLocalAccount(account).then((status) => {
+                  if (status.local) localChecks.set(account.id, status.local)
+                  return status
+                })
+              : checkAccount(account, deps(account))
       // Unforced accounts get the promise untouched (no extra tick); forced ones never flip back to logged_in by a check.
       return forced.has(account.id) ? pending.then((status) => (status.state === 'logged_in' ? { ...status, state: 'needs_login' as const } : status)) : pending
     },
     onStatus: options.emitStatus,
-    persist: options.persist,
+    persist: (accountId, fields) => {
+      const lastLocalCheck = localChecks.get(accountId)
+      if (lastLocalCheck === undefined) return options.persist(accountId, fields)
+      localChecks.delete(accountId)
+      const withLocal: typeof fields & { lastLocalCheck: LocalCheck } = { ...fields, lastLocalCheck }
+      return options.persist(accountId, withLocal)
+    },
     interval: options.interval,
     onError: (accountId, error) => log('warn', 'auth', 'status check failed', { accountId, error: error instanceof Error ? error.message : String(error) })
   })
@@ -125,6 +146,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
       } catch (error) {
         return Promise.reject(error)
       }
+      if (isLocalAccount(account)) return Promise.reject(new Error(NO_LOCAL_LOGIN))
       const copilot = isCopilotAccount(account)
       if (loginOptions?.method === 'device-code' && !copilot) return Promise.reject(new Error('Only a Copilot login takes a device code.'))
       const method: CopilotLoginMethod = copilot ? (loginOptions?.method ?? 'web') : 'web'
@@ -173,6 +195,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     },
     async submitLoginCode(accountId, code) {
       const account = find(accountId)
+      if (isLocalAccount(account)) throw new Error(NO_LOCAL_LOGIN)
       const clean = validateLoginCode(code)
       const running = logins.get(account.id)
       if (!running) throw new Error('No login is running for this account.')
@@ -181,6 +204,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     },
     async logout(accountId) {
       const account = find(accountId)
+      if (isLocalAccount(account)) throw new Error(NO_LOCAL_LOGIN)
       log('info', 'auth', 'logout', { accountId })
       if (isCodexAccount(account)) await codexOf().logout(account)
       else if (isCopilotAccount(account)) await copilotOf().logout(account)
