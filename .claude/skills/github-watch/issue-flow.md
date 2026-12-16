@@ -36,7 +36,7 @@ history beyond the one commit of the checkout) cannot be a V1 test: use `TRACED`
 
 ## Analyst
 
-Prompt for `start_session` (fill in the `<...>`):
+The item session does these steps itself (SKILL.md, "The item session", step 1):
 
 ```
 You are the ANALYST for issue #<n> "<title>" (<url>) of waldo.Claunes.Agents in a GitHub watch run.
@@ -63,6 +63,9 @@ Reason for this run: <new|updated>; last verdict: <lastVerdict or none>.
 
 ## Verifier
 
+The prompt of the one verifier subagent the item session starts (SKILL.md, "The item session", step 2). It runs on Opus,
+so it makes the final judgement itself:
+
 ```
 You are the VERIFIER for issue #<n> "<title>" (<url>) of waldo.Claunes.Agents in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/issue-flow.md first; they bind you.
@@ -76,9 +79,7 @@ You must NOT read .claunes-watch/items/issue-<n>/analysis.md or any draft-*.md o
    - is it not already fixed or decided otherwise? The worktree is origin/main as fetched by wt add; search DECISIONS.md, and
      merged work with gh pr list --state merged --search "<keywords>".
    - for the cause: apply the patch from evidence.md under the worktree's src/ yourself; green, then red again after wt reset?
-3. Give your own V1 and V2 verdicts per issue-flow.md. Use an Opus subagent (Agent tool, model "opus") for the final judgement of
-   cause versus symptom and the decisions and safety rules involved: hand it the issue text, evidence.md and your experiment
-   results, never analysis.md.
+3. Give your own V1 and V2 verdicts per issue-flow.md, including cause versus symptom and the decisions and safety rules involved.
 4. Write .claunes-watch/items/issue-<n>/verification.md: verdicts, the experiments you ran (commands, exit codes), and every point
    where the evidence did not hold. End with wt reset. Last line: your V1 and V2 verdicts.
 ```

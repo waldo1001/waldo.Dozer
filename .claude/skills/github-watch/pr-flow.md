@@ -32,7 +32,7 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
 2. The tests cover the change, by reading the diff: a test asserts the fixed or new behaviour and would fail without the change
    to the source. No such test: `PARTIAL`.
 3. Cause, not symptom; scope (a slice PR touches only the files its spec owns, `docs/slices/README.md` rules for shared files);
-   `DECISIONS.md`; the safety rules of `CLAUDE.md` (secrets, config dirs, no hard deletes, argv, network). Judged by an Opus subagent.
+   `DECISIONS.md`; the safety rules of `CLAUDE.md` (secrets, config dirs, no hard deletes, argv, network). Judged by the verifier, on Opus.
 4. Bump only: `gh pr diff <n>` on `package.json`/`package-lock.json` (only the expected package and version, pinned exactly), the
    PR body's notes, and every `docs/SDK-FACTS.md` (or CODEX-FACTS) claim those notes touch. The new `sdk.d.ts` is not compared
    here (that would mean fetching the package): the verdict is `MERGE-SAFE per CI and notes` or `BREAKS <fact>`, and waldo's live
@@ -42,6 +42,8 @@ Verdict: `LAND` (V1 PROVEN, or TRACED with a covering test, and V2 VERIFIED) dra
 **request changes** with the list of what is missing; `BLOCK` drafts **request changes** with why it cannot land in this form.
 
 ## Analyst
+
+The item session does these steps itself (SKILL.md, "The item session", step 1):
 
 ```
 You are the ANALYST for PR #<n> "<title>" (<url>) by <author> of waldo.Claunes.Agents in a GitHub watch run.
@@ -62,6 +64,9 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
 
 ## Verifier
 
+The prompt of the one verifier subagent the item session starts (SKILL.md, "The item session", step 2). It runs on Opus,
+so it makes the final judgement itself:
+
 ```
 You are the VERIFIER for PR #<n> "<title>" (<url>) by <author> of waldo.Claunes.Agents in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
@@ -71,8 +76,7 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
 1. Read the PR yourself (gh pr view <n> --comments, gh pr diff <n>, gh pr checks <n> --json workflow,bucket,link, one per Bash
    call) and .claunes-watch/items/pr-<n>/evidence.md. Check each artefact against what you read: does the cited line say that,
    is the CI state of the last commit, does the named test assert what is claimed?
-2. Use an Opus subagent (Agent tool, model "opus") for point 3 of V2 (cause versus symptom, scope, DECISIONS, safety rules) and,
-   for a bump, point 4: hand it the diff, evidence.md and your notes, never analysis.md.
+2. Judge point 3 of V2 (cause versus symptom, scope, DECISIONS, safety rules) and, for a bump, point 4 yourself.
 3. Write .claunes-watch/items/pr-<n>/verification.md: V1, V2, LAND/FIX/BLOCK and every point where the evidence did not hold.
    Last line: V1, V2, verdict.
 ```
