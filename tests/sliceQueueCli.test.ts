@@ -50,8 +50,11 @@ describe('slice-queue validate', () => {
     const repoSlices = resolve(__dirname, '../docs/slices')
     const away = mkdtempSync(join(tmpdir(), 'claunes-queue-cwd-'))
     dirs.push(away)
-    const fromAway = run(['validate'], away)
-    const explicit = run(['validate', '--dir', repoSlices], away)
+    // Slice 181: without --dir the claims come from origin/slice-claims; an empty claims file keeps this test off the network and the branch.
+    const claims = join(away, 'claims.md')
+    writeFileSync(claims, '')
+    const fromAway = run(['validate', '--claims', claims], away)
+    const explicit = run(['validate', '--dir', repoSlices, '--claims', claims], away)
     expect(fromAway.err).toBe('')
     // The default dir comes from the script's own location: same answer as the explicit repo path
     expect(fromAway.code).toBe(explicit.code)

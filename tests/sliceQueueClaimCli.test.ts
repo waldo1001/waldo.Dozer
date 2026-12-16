@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { rmGitTree } from './fakes/rmGitTree'
 
 // Every command here runs against a scratch bare origin and scratch clones (--repo), never the real origin.
+// Slice 181: claims and releases are lines of claims.md on origin/slice-claims; origin/main is never written.
 const SCRIPT = resolve(__dirname, '../scripts/slice-queue.mjs')
 const FIXTURE = resolve(__dirname, 'fixtures/slices/basic')
 
@@ -33,13 +35,18 @@ function clone(name: string): string {
   return dir
 }
 
-const statusOnOrigin = () => {
+const claimsOnOrigin = () => {
   git(clones.A!, 'fetch', '-q', 'origin')
-  return git(clones.A!, 'show', 'origin/main:docs/slices/STATUS.md')
+  return git(clones.A!, 'show', 'origin/slice-claims:claims.md')
 }
+// The state cell of a part's line in claims.md ('' when the part has no line).
 const cellOf = (id: string): string => {
-  const line = statusOnOrigin().split('\n').find((l) => l.startsWith(`| ${id} `)) ?? ''
+  const line = claimsOnOrigin().split('\n').find((l) => l.startsWith(`| ${id} |`)) ?? ''
   return (line.split('|')[2] ?? '').trim()
+}
+const mainSha = () => {
+  git(clones.A!, 'fetch', '-q', 'origin')
+  return git(clones.A!, 'rev-parse', 'origin/main').trim()
 }
 
 beforeAll(() => {
@@ -63,8 +70,9 @@ beforeAll(() => {
   clone('A')
   clone('B')
   clone('C')
+  expect(run('claims-init', '--repo', clones.A!).code).toBe(0)
 })
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => rmGitTree(root))
 
 const CLAIM_A = 'in progress (since 2026-12-01, a@A, branch feat/a)'
 
@@ -74,14 +82,16 @@ describe('slice-queue claim and release against a scratch origin', () => {
     expect(r.code).toBe(64)
   })
 
-  it('T8: claim pushes one STATUS-only commit to origin/main', () => {
+  it('T8: claim pushes one claims.md-only commit to origin/slice-claims and none to origin/main', () => {
+    const main = mainSha()
     const r = run('claim', '30a', '--branch', 'feat/a', '--who', 'a@A', '--today', '2026-12-01', '--repo', clones.A!)
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(r.out).toBe(`claimed 30a: ${CLAIM_A}\n`)
-    expect(cellOf('30a Alpha one')).toBe(CLAIM_A)
-    expect(git(clones.A!, 'log', '-1', '--format=%s', 'origin/main').trim()).toBe('Claim 30a: a@A')
-    expect(git(clones.A!, 'show', '--name-only', '--format=', 'origin/main').trim()).toBe('docs/slices/STATUS.md')
+    expect(cellOf('30a')).toBe(CLAIM_A)
+    expect(git(clones.A!, 'log', '-1', '--format=%s', 'origin/slice-claims').trim()).toBe('Claim 30a: a@A')
+    expect(git(clones.A!, 'show', '--name-only', '--format=', 'origin/slice-claims').trim()).toBe('claims.md')
+    expect(mainSha()).toBe(main)
   })
 
   it('T9: a second clone finds the part taken', () => {
@@ -93,23 +103,21 @@ describe('slice-queue claim and release against a scratch origin', () => {
   it('T10: after 2 days the claim is stale and the second clone takes it over', () => {
     const r = run('claim', '30a', '--branch', 'feat/b', '--who', 'b@B', '--today', '2026-12-03', '--repo', clones.B!)
     expect(r.code).toBe(0)
-    expect(cellOf('30a Alpha one')).toBe('in progress (since 2026-12-03, b@B, branch feat/b)')
+    expect(cellOf('30a')).toBe('in progress (since 2026-12-03, b@B, branch feat/b)')
   })
 
-  it('T11: the claim bases on the fetched origin/main, not on a local main that is behind', () => {
+  it('T11: the decision reads the fetched origin/main, not a local main that is behind', () => {
     const c = clones.C!
     git(c, 'pull', '-q', '--ff-only', 'origin', 'main')
-    writeFileSync(join(c, 'unrelated.txt'), 'x\n')
+    const file = join(c, 'docs/slices/STATUS.md')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('| 32 Gamma | todo |', '| 32 Gamma | done (x) |'))
     git(c, 'add', '.')
-    git(c, 'commit', '-q', '-m', 'unrelated')
+    git(c, 'commit', '-q', '-m', 'land 32')
     git(c, 'push', '-q', 'origin', 'HEAD:main')
     const r = run('claim', '32', '--branch', 'feat/a', '--who', 'a@A', '--today', '2026-12-01', '--repo', clones.A!)
     expect(r.err).toBe('')
-    expect(r.code).toBe(0)
-    const log = git(clones.A!, 'log', '--format=%s', 'origin/main')
-    expect(log).toContain('unrelated')
-    expect(log).toContain('Claim 32: a@A')
-    expect(git(clones.A!, 'show', 'origin/main:unrelated.txt')).toBe('x\n')
+    expect(r.code).toBe(3)
+    expect(r.out).toBe('taken 32: done (x)\n')
   })
 
   it('T12: release is for the owner, --blocked parks the row, another who gets exit 3', () => {
@@ -120,8 +128,8 @@ describe('slice-queue claim and release against a scratch origin', () => {
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(r.out).toBe('released 30a: blocked (needs waldo)\n')
-    expect(cellOf('30a Alpha one')).toBe('blocked (needs waldo)')
-    expect(git(clones.B!, 'log', '-1', '--format=%s', 'origin/main').trim()).toBe('Release 30a: blocked (needs waldo)')
+    expect(cellOf('30a')).toBe('blocked (needs waldo)')
+    expect(git(clones.B!, 'log', '-1', '--format=%s', 'origin/slice-claims').trim()).toBe('Release 30a: blocked (needs waldo)')
     const again = run('release', '30a', '--who', 'b@B', '--repo', clones.B!)
     expect(again.code).toBe(3)
     expect(again.out).toBe('not claimed 30a: blocked (needs waldo)\n')
@@ -150,7 +158,7 @@ describe('slice-queue claim and release against a scratch origin', () => {
       expect(r.out).toBe(`claimed 31: ${line}\n`)
     }
     git(clones.A!, 'fetch', '-q', 'origin')
-    const log = git(clones.A!, 'log', '--format=%s', 'origin/main').split('\n')
+    const log = git(clones.A!, 'log', '--format=%s', 'origin/slice-claims').split('\n')
     expect(log.filter((l) => l === 'Claim 31: r@R')).toHaveLength(1)
   })
 
@@ -159,10 +167,10 @@ describe('slice-queue claim and release against a scratch origin', () => {
     expect(r.err).toBe('')
     expect(r.code).toBe(0)
     expect(r.out).toBe('claimed 34a: in progress (since 2026-12-01, d@D, branch feat/d)\n')
-    expect(cellOf('34 Delta')).toBe('in progress (since 2026-12-01, d@D, branch feat/d)')
+    expect(cellOf('34')).toBe('in progress (since 2026-12-01, d@D, branch feat/d)')
     const rel = run('release', '34a', '--who', 'd@D', '--repo', clones.A!)
     expect(rel.out).toBe('released 34a: todo\n')
-    expect(cellOf('34 Delta')).toBe('todo')
+    expect(cellOf('34')).toBe('')
   })
 
   it('refuses a who or branch that would break the claim line, before any fetch', () => {
@@ -197,9 +205,9 @@ describe('slice-queue claim and release against a scratch origin', () => {
   })
 
   // A pre-receive hook is a POSIX shell script: skipped on Windows.
-  it.skipIf(process.platform === 'win32')('a push that keeps failing exits 1 with the last git error and leaves no worktree', () => {
+  it.skipIf(process.platform === 'win32')('a push that keeps failing exits 1 with the last git error and makes no worktree', () => {
     const origin2 = join(root, 'origin2.git')
-    git(root, 'clone', '-q', '--bare', origin, origin2)
+    git(root, 'clone', '-q', '--bare', origin, origin2) // carries slice-claims
     const hook = join(origin2, 'hooks/pre-receive')
     writeFileSync(hook, '#!/bin/sh\necho nope-from-hook >&2\nexit 1\n')
     chmodSync(hook, 0o755)
@@ -223,7 +231,7 @@ describe('slice-queue claim and release against a scratch origin', () => {
     const text = readFileSync(file, 'utf8').replace('| 30a Alpha one | todo |', `| 30a Alpha one | ${CLAIM_A} |`)
     writeFileSync(file, text)
     const r = run('next', '--dir', d, '--today', '2026-12-03', '--json')
-    rmSync(d, { recursive: true, force: true })
+    rmGitTree(d)
     expect(JSON.parse(r.out).stale).toEqual([{ id: '30a', who: 'a@A', since: '2026-12-01' }])
   })
 })
