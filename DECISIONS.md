@@ -2641,3 +2641,30 @@ Spec `docs/slices/181-claims-off-main.md`. P<n> is decision 2038 + n.
 | 2050 | `--dir` without `--claims` (slice 181, P12) | read `<dir>/claims.md` when present, else no claims. | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2051 | `claims-init` is run by 181b's coder as the first step of landing, before its PR; `exists` counts as done. (slice 181, P13) |  | waldo's answer in the spec session. | waldo, 2026-12-16 |
 | 2052 | User guide and changelog (slice 181, P14) | neither; the app does not change. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Agent bump: x64 twins (slice 182; waldo, 2026-12-16)
+
+Spec `docs/slices/182-agent-bump-x64.md`. P<n> is decision 2052 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2053 | Scope (slice 182, P1) | Codex and Copilot both get their x64 twin in the bump. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2054 | An x64 twin that is not published for the new version (slice 182, P2) | the bump refuses before any write. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2055 | Pins that differ between the arches (slice 182, P3) | `check` and `bump` refuse, as they already do for the Copilot packages. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2056 | PR #74 (slice 182, P4) | the coder closes it with a comment once this slice lands; the next workflow run opens a correct PR. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2057 | If npm refuses the x64 twin on the arm64 runner (probe P-1) (slice 182, P5) | install it with `--cpu=x64 --os=darwin` in its own call. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2058 | One part (slice 182, P6) | One part. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2059 | User guide and changelog (slice 182, P7) | none (tooling only). | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Claude Agent SDK bump past 0.3.327 (slice 183; waldo, 2026-12-16)
+
+Spec `docs/slices/183-claude-sdk-bump.md`. P<n> is decision 2059 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2060 | Version (slice 183, P1) | the newest stable at the time the slice starts; 183a re-reads everything from 0.3.327 up and stops as blocked on any | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2061 | The `{ mode }` answer of `setPermissionMode` is ignored; the handle keeps `Promise<void>` (slice 183, P2) | The `{ mode }` answer of `setPermissionMode` is ignored; the handle keeps `Promise<void>`. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2062 | `settingsDelivery (slice 183, P3) | 'argv'` explicitly (today's behaviour, no warning). | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2063 | `mcpServersDelivery (slice 183, P4) | 'initialize'` explicitly (the new default), and `argvExposure`, the tripwire and the probe follow it. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2064 | Two parts (slice 183, P5) | 183a read and probe, 183b the bump, with waldo's look in between. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2065 | One changelog line, no user guide page (slice 183, P6) | One changelog line, no user guide page. | waldo's answer in the spec session. | waldo, 2026-12-16 |
