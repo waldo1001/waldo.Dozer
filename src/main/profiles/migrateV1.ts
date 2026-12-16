@@ -28,6 +28,8 @@ export interface StoredProfile {
   chromeEnabled?: boolean
   /** Slice 155 (P1, P6): the built-in browser. `load()` fills it from `browserEnabled` when it is absent. */
   browserMode?: BrowserMode
+  /** Slice 186 (P8): false = no Claunes guide and no link tools; absent = on. */
+  claunesTools?: boolean
   /** Slice 112, legacy: only read (by `load()`), never written. */
   browserEnabled?: boolean
   cleanupOfferedAt?: string | null

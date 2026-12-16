@@ -411,6 +411,14 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    // Slice 186b (smoke): `show endpoint` answers with what this process was given for a local model account: the address and the model, never the token.
+    if (/\bshow endpoint\b/i.test(text)) {
+      const env = options.env ?? {}
+      yield* streamed(`Endpoint ${env['ANTHROPIC_BASE_URL'] ?? 'none'} model ${options.model ?? 'none'} suggestions ${options.promptSuggestions === true ? 'on' : 'off'}.`, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+
     // Slice 152d (D10): the Assistant's tools, one per turn, first match in this order. Before every other word, so `assistant schedule <path>|...|<prompt>` is not read as the link tools' `schedule` or `report`.
     const assistantCalls: Array<{ pattern: RegExp; tool: number; run: (h: NonNullable<ReturnType<typeof assistantHandlersOf>>, m: RegExpExecArray, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
       { pattern: /\bassistant spaces\b/i, tool: 0, input: () => ({}), run: (h) => h.listSpaces() },

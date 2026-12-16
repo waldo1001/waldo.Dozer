@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { McpServerConfig, Options } from '@anthropic-ai/claude-agent-sdk'
-import type { Account, Profile } from '../../shared/contracts'
+import type { Account, LocalEndpoint, Profile } from '../../shared/contracts'
+import { isLocalAccount } from '../../shared/provider'
 import { log } from '../platform/log'
 import { buildSessionEnv, sessionSettingsOverride, SCRUBBED_ENV_NAMES } from '../profiles/env'
 import type { RunFiles } from './runFiles'
@@ -20,7 +21,7 @@ export class SetupSettingsError extends Error {
 
 export interface SetupContentInput {
   profile: Pick<Profile, 'id' | 'sharedItems' | 'telemetryEnabled'> & { mcpServerNames?: string[] }
-  account: Pick<Account, 'id' | 'configDir'>
+  account: Pick<Account, 'id' | 'configDir'> & Partial<Pick<Account, 'provider' | 'local'>>
   /** `~/.claude`, read-only. */
   sourceDir: string
   /** The profile's setup folder (build.ts `ensureSetupDir`). */
@@ -189,6 +190,9 @@ function accountPlugins(input: SetupContentInput, warn: (message: string) => voi
   return { entries, pluginConfigs }
 }
 
+/** Slice 186b (B4.4): the endpoint of a local model account joins the env of every session setup that runs `claude` for it; Claude accounts add nothing. */
+const localOf = (account: Partial<Pick<Account, 'provider' | 'local'>>): { local?: LocalEndpoint } => (isLocalAccount(account) && account.local ? { local: account.local } : {})
+
 /**
  * Decision 80: the options of a session, with everything that could hold a secret kept off the command line. `settings`
  * (the shared settings and the telemetry override) and `mcpServers` (configs with their `env` and `headers`) are written
@@ -221,7 +225,7 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
 
   if (input.purpose === 'title' || input.purpose === 'bare') {
     return {
-      env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath }),
+      env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, ...localOf(account) }),
       settingSources: input.purpose === 'title' ? [] : ['project', 'local'],
       ...(override ? { settings: override as Options['settings'] } : {})
     }
@@ -243,7 +247,7 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
       warn(`MCP servers of the account skipped: ${error instanceof Error ? error.message : String(error)}`)
     }
     return {
-      env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath }),
+      env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, ...localOf(account) }),
       settingSources: [],
       settings: chatSettings as Options['settings'],
       ...(own.entries.length > 0 ? { plugins: own.entries.map((e) => ({ type: 'local' as const, path: e.path })) } : {}),
@@ -290,7 +294,7 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
   const allServers = { ...mcpServers, ...accountServers }
 
   return {
-    env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, memoryFromAdditionalDirectories: memory }),
+    env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, memoryFromAdditionalDirectories: memory, ...localOf(account) }),
     settingSources: ['project', 'local'],
     settings: settings as Options['settings'],
     plugins,

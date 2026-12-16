@@ -25,8 +25,8 @@ export interface IndexTarget {
   accountId?: string
   /** From `attributionFor(profileId, entry.sourceMtime, manifest.createdAt)`; 'mixed' marks a pre-install import. */
   attribution: 'exact' | 'mixed'
-  /** Slice 77a: `codex` marks a Codex rollout (`codexRollout.ts` reads it; its session is found by thread id, B2.3); slice 80a: `copilot` marks the `events.jsonl` of a Copilot session folder (`copilotEvents.ts`; its session is found by Copilot session id). Absent is a Claude transcript. */
-  layout?: 'claude' | 'codex' | 'copilot'
+  /** Slice 77a: `codex` marks a Codex rollout (`codexRollout.ts` reads it; its session is found by thread id, B2.3); slice 80a: `copilot` marks the `events.jsonl` of a Copilot session folder (`copilotEvents.ts`; its session is found by Copilot session id). Absent is a Claude transcript; slice 186b: `local` (a local model account) has the Claude layout and is parsed like it. */
+  layout?: 'claude' | 'codex' | 'copilot' | 'local'
   /** Uncompressed size of the archive copy (manifest `bytesCopied`). Unknown (omitted) means "run the pass". */
   size?: number
   /** ISO time used as the start of a session whose lines carry no timestamp. */
