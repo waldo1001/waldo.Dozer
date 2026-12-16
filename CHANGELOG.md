@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Claude sessions run on Agent SDK 0.3.346 (bundled Claude Code 2.1.346).
+- Claude sessions run on Agent SDK 0.3.349 (bundled Claude Code 2.1.349).
+- Read-only shell commands that contain $, brackets, comments or several lines now ask for permission first (a Claude Code safety change).
 
 ## 0.30.0 (2026-12-15)
 
