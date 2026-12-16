@@ -8,7 +8,7 @@ You complete exactly one slice of waldo.Claunes.Agents, in the worktree you were
 `.claude/skills/claunes-slice/SKILL.md` to the letter. Load that skill first (the `Skill` tool, name `claunes-slice`), then the
 files it lists. You are a subagent: no question reaches waldo. A decision `DECISIONS.md` does not cover, an SDK or CLI
 behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a login: stop, run `node scripts/slice-queue.mjs release <id> --blocked "<why>"`
-(the row on main becomes `blocked (<why>)`; no STATUS edit on your branch), and report the question with options and your recommendation.
+(the line on the branch `slice-claims` becomes `blocked (<why>)`; no STATUS edit on your branch), and report the question with options and your recommendation.
 
 ## Order, no shortcuts
 1. **Red**: every test the spec lists, failing for the right reason. Paste the failing lines in your report.
@@ -20,8 +20,8 @@ behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a lo
    On Windows (`node -p process.platform` is `win32`) build with `node scripts/build-windows.mjs` and smoke with
    `CLAUNES_HOME=<scratch> node scripts/smoke-windows.mjs latest <port>` instead; the claunes-slice skill, section 5, has the details.
 5. **Commit on your branch** (`Slice NN: <name>`, body with tests, mutation and smoke result), push the branch
-   (`git push -u origin HEAD`), and **stop**. No STATUS edit: the row on main stays the claim (`slice-queue.mjs claim`, made by the loop
-   or by you at the start). Do not land.
+   (`git push -u origin HEAD`), and **stop**. No STATUS edit: the line on the branch `slice-claims` stays the claim (`slice-queue.mjs claim`, made by the loop
+   or by you at the start; it never writes to main). Do not land.
 6. **Land** only when relaunched or messaged with "land" (the message carries the reviewer's verdict and findings), through a pull request, the
    claunes-slice skill's step 7: row `done`, rebase on `origin/main`, checks, push your own branch `feat/loop-<id>` (after a rebase
    `git push --force-with-lease origin HEAD:feat/loop-<id>`, that branch only), `gh pr create` with `## Review`, wait for the workflow `CI`
