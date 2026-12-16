@@ -69,10 +69,10 @@ scope: any Claunes-side auto-allow of commands (P2), UI warnings for dontAsk sch
 7. `manager.ts:2497`: where `promptSuggestions: true` is added, the session's `env` also gets
    `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true'` (P4); nothing for scheduled runs (they have no suggestions).
 8. `tests/argvSecrets.test.ts`: the version line becomes `0.3.349`; the tripwire strings re-read against the new `sdk.mjs`.
-9. `docs/user/sessions.md`, section `## Limits`, one new bullet, literally:
-   `- Read-only shell commands that contain $, brackets, comments or several lines ask for permission first (a Claude Code safety rule since Agent SDK 0.3.347). **Allow for this session**, or an allow rule in the project's settings, stops the card for that command.`
-   The second sentence only when 184a's probe C showed that an allow rule skips the card for such a command; otherwise the bullet
-   ends after the first sentence. (**Allow for this session** applies the CLI's session suggestions, `src/main/sessions/permissions.ts:28-29`.)
+9. `docs/user/sessions.md`, section `## Limits`, one new bullet, literally (decision 2080, amends this rule after 184a's probe):
+   `- Read-only shell commands that contain $, unquoted brackets, comments or several lines ask for permission first (a Claude Code safety rule since Agent SDK 0.3.347). An allow rule in the project's .claude/settings.json stops the card for that command, once Claude Code trusts the project folder for that account.`
+   (184a showed: **Allow for this session** is never offered on these cards, and project allow rules apply only in a folder the
+   account trusts; see the 0.3.349 section of `docs/SDK-FACTS.md`.)
 10. `docs/user/schedules.md`, section `## Limits`, one new bullet, literally (P5):
     `- In dontAsk mode Claude Code refuses read-only shell commands that contain $, brackets, comments or several lines; write the prompt so the run uses simple commands, or use default mode.`
 11. `CHANGELOG.md` under `## Unreleased`, two lines, literally (P6):
@@ -127,7 +127,7 @@ without its allow rule must show a card.
 stubbed `probe-argv-secrets.ts` and `probe-sdk-delivery.ts` on 0.3.349 (all PASS), and a test copy (`scripts/build-app-copy.sh
 --adhoc`, `scripts/smoke.sh`, scratch home, fake SDK): a session shows a suggestion after a turn. 
 Manual steps for waldo (after 184b and slice 185 land): one real session on a `Test-*` profile in a test copy runs
-`grep "[a-z]" README.md` and shows a card, and the next GitHub watch run finishes without a stuck card.
+`echo $HOME` and shows a card (a quoted `grep "[a-z]"` shows none, per 184a), and the next GitHub watch run finishes without a stuck card.
 
 ## User guide and changelog
 

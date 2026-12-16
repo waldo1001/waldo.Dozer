@@ -24,15 +24,18 @@ results in `docs/SDK-FACTS.md` ("Re-read for SDK 0.3.349"), which this slice rea
 
 ## Behaviour
 
-13. In the four github-watch skill files, every instruction that lets a session write a command 0.3.347 sends to the permission check
-    is replaced:
-    - `--jq` only with a plain field path (`--jq .state`, `--jq .updatedAt`); anything else: `--json <fields>` alone, and the session
-      reads the JSON. SKILL.md's hard rule reads exactly: `One gh command per Bash call: no pipes, no $, no brackets, no quotes around
-      arguments with spaces, no comments, one line. Use --json with --jq only for a plain field path such as --jq .state; otherwise read
-      the --json output yourself. Name workflows by file (--workflow ci-windows.yml), never by a quoted name.`
-    - searching files: the Read and Grep tools, never shell `grep` or `cat`.
-14. `.claude/settings.json` gains allow rules only if 184a's probe C showed an allow rule lets such a command run without a card AND a
-    watch step cannot avoid the shape; otherwise unchanged. Every added rule is named in the PR with the step that needs it.
+Revised after 184a's probe (decision 2081): the watch's allow rules in `.claude/settings.json` already match quoted arguments,
+`--jq '.[0]'` and pipes (probe runs L1-L5); what makes a `gh` command ask anyway is an untrusted project folder (M1), a `cd <dir> &&`
+in front (N) and a backslash escape (L6).
+
+13. SKILL.md's hard rule about commands reads exactly: `One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity.` The sentence "use `--json` with `--jq` to select" stays. No other command rewrite.
+14. **Fail fast on an untrusted folder:** step 0 of "Turn 1: the run" in SKILL.md, before the scan: run `gh label list --limit 1`. If it
+    raises a permission card, the run does not wait: it ends with `report_run(news=true, "GitHub watch cannot run: the project folder is not trusted for this account, so its allow rules are ignored. Open claude once in this folder with this account and accept the trust question.")`
+    Because a card in an unattended run waits, the run's prompt (SKILL.md "Setting the schedule up") is changed to tell it that step 0
+    is the only command it may run before checking, and the schedule's mode stays `default`. (A run that is already stuck on that card
+    is what waldo sees in Needs me; the message tells him why.)
+15. `.claude/settings.json` is unchanged unless a watch command the skill prescribes is not covered by an existing rule; then one rule is
+    added and named in the PR.
 
 ## Interfaces
 
@@ -40,15 +43,16 @@ None new.
 
 ## Decisions
 
-Slice 184's P3 (decision 2074), P7 (2078) and P8 (2079). No new choice.
+Slice 184's P3 (decision 2074), P7 (2078), P8 (2079), and decisions 2081 (this revision) and 2082 (the folder is trusted by waldo by hand).
 
 ## Tests (Red first)
 
-`tests/githubWatchSkillCommands.test.ts`: in the four skill files, no backticked `gh` or shell command contains `|`, `$`, `[`, `]`,
-`#` after a space, a newline, or a quoted argument with a space; every `--jq` is followed by a plain path matching
-`^\.[A-Za-z_][A-Za-z0-9_.]*$`; SKILL.md contains the rule 13 hard-rule sentence literally.
+`tests/githubWatchSkillCommands.test.ts`: SKILL.md contains the rule 13 sentence and the rule 14 step 0 text literally; in the four
+skill files no backticked command starts with `cd ` or contains `&&` before a `gh`, and none contains a backslash followed by a space;
+every backticked `gh <group> <verb>` command of the skill files matches at least one `Bash(...)` rule of `.claude/settings.json` (prefix
+match as Claude Code does it: the rule's text before ` *`).
 
-**Mutation:** put `--jq '.[0]'` back into posting.md; the commands test fails.
+**Mutation:** put `cd /tmp && gh pr view <n> --comments` into pr-flow.md; the commands test fails.
 
 ## Smoke
 
