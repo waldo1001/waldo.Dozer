@@ -1,6 +1,6 @@
 ---
 name: github-watch
-description: The GitHub watch of waldo.Claunes.Agents - a scheduled run that picks up new and updated issues and pull requests, verifies for each that the problem is real (V1) and that the solution is right (V2) in independent analyst and verifier sessions, drafts the GitHub answer, and posts only what waldo approves. Use for "github watch", a run of the "GitHub watch" schedule, "post 1 and 3", "check the open PRs and issues", or to set the schedule up.
+description: The GitHub watch of waldo.Claunes.Agents - a scheduled run that picks up new and updated issues and pull requests, verifies for each that the problem is real (V1) and that the solution is right (V2) in one session per item with an independent verifier subagent, drafts the GitHub answer, and posts only what waldo approves. Use for "github watch", a run of the "GitHub watch" schedule, "post 1 and 3", "check the open PRs and issues", or to set the schedule up.
 ---
 
 # GitHub watch
@@ -44,9 +44,12 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
       row. Start no other session for the item: the analyst work, the independent verifier and the comparison all happen inside it.
    2. `wait_for_session` until it ends (call again after 10 minutes, at most 6 times). It leaves in `.claunes-watch/items/<name>/`:
       `evidence.md`, `analysis.md` with the drafts, `verification.md`, and `verdict.md` (one line).
-   3. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>`.
-   A session that waits for the user (a card) or is still busy after the 6 waits: the item's verdict is `STUCK`, with what it
-   waits for; do **not** set `--seen` for it (the next run tries again), leave its session open for waldo, and go on.
+   3. Check `verdict.md` against the last lines of `analysis.md` and `verification.md` yourself: `agree` only when both name the
+      same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says.
+   4. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>`.
+   A session that waits for the user (a card), is still busy after the 6 waits, or ended without a `verdict.md`: the item's
+   verdict is `STUCK`, with what happened; do **not** set `--seen` for it (the next run tries again), leave its session open for
+   waldo, and go on.
 3. **Follow-ups** (close the loop, [issue-flow.md](issue-flow.md#close-the-loop)), one after the other.
 4. **Report.** Write `.claunes-watch/report.md` (the numbered drafts, see below), then
    `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=true, "<one line: counts and the most important item>")`.
@@ -68,8 +71,10 @@ Reason: <new|updated>; last verdict: <lastVerdict or none>; bump: <true|false>.
 2. VERIFIER: start exactly one subagent with the Agent tool (subagent_type "general-purpose", model "opus") whose prompt is the
    Verifier block of <flow>, filled in. Do not put your verdicts, analysis.md or the drafts into that prompt: it reads the item and
    evidence.md itself and writes verification.md. Wait for it.
-3. Compare analysis.md with verification.md: same V1, V2 and verdict gives the final verdict; any difference is DISPUTED.
-4. Write .claunes-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2, verdict> | verifier: <V1, V2, verdict>`.
+3. Compare analysis.md with verification.md. The verdict is V1 for an issue (CONFIRMED, TRACED, ...) and LAND, FIX or BLOCK for
+   a pull request. Same V1 and V2 (and, for a PR, the same verdict) gives the final verdict; any difference is DISPUTED.
+4. Write .claunes-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2[, verdict]> | verifier: <V1, V2[, verdict]>`.
+   For an issue the first field is exactly the V1 word (for example CONFIRMED): a later PR review reads it from the ledger.
 5. An issue with a checkout: node scripts/github-watch.mjs wt rm issue-<n>.
 6. Post nothing on GitHub. Your last line is the line of verdict.md.
 ```
