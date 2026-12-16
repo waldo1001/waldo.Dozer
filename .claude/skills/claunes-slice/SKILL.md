@@ -100,7 +100,9 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
    No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
 5. Check your role: `gh repo view --json viewerPermission --jq .viewerPermission`.
-   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved,
+   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): `gh pr merge <n> --rebase --delete-branch --admin` (decision 2038:
+     without `--admin` a ruleset that wants a code-owner review refuses his own PR; `--admin` also skips a red `CI`, so step 4 is the
+     only CI gate and is never skipped). Not mergeable (main moved,
      a conflict): back to 1, at most 3 rounds, then report and stop.
    - Anything else (a collaborator; main needs waldo's approval, decisions 2030 and 2031): `gh pr merge <n> --auto --rebase --delete-branch`,
      never a plain merge and never `--admin`. Then read `gh pr view <n> --json state --jq .state`:
