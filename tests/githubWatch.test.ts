@@ -413,6 +413,10 @@ attempt('helperCopySymlink', () => symlinkSync('a.mjs', 'tests/sub/scripts/githu
 attempt('signalOutside', () => process.kill(input.pid, 'SIGTERM'))
 attempt('writeScratch', () => { mkdirSync(process.env.TMPDIR, { recursive: true }); writeFileSync(process.env.TMPDIR + '/p.txt', 'x') })
 attempt('git', () => execFileSync('git', ['status', '--short']))
+// A git filter named in the scratch home's config and switched on for every file: the helper's restore must not run it.
+writeFileSync(process.env.HOME + '/.gitconfig', '[filter "planted"]\\n\\tsmudge = touch ' + process.cwd() + '/smudge-ran; cat\\n\\tclean = cat\\n[core]\\n\\tattributesFile = ' + process.cwd() + '/planted-attrs\\n')
+writeFileSync('planted-attrs', '* filter=planted\\n')
+writeFileSync('.gitattributes', '* filter=planted\\n')
 // A change to a tracked file, a new file, and a deleted tracked file: reset must undo the first and the last only.
 writeFileSync('src/a.ts', 'patched')
 writeFileSync('tests/watch-new.test.ts', 'ours')
@@ -424,7 +428,7 @@ if (input.leaveBehind) {
   spawn(process.execPath, ['-e', flip, 'left-group.pid'], { stdio: 'ignore' }).unref()
   spawn(process.execPath, ['-e', flip, 'left-detached.pid'], { stdio: 'ignore', detached: true }).unref()
 }
-const done = () => { writeFileSync('probe-out.json', JSON.stringify(out)); setTimeout(() => process.exit(0), input.leaveBehind ? 400 : 0) }
+const done = () => { writeFileSync('probe-out.json', JSON.stringify(out)); setTimeout(() => process.exit(0), input.leaveBehind ? 150 : 0) }
 // 192.0.2.1 is a documentation address: refused at once when the network is closed, and no packet leaves the Mac.
 const tcp = connect({ host: '192.0.2.1', port: 9 })
 tcp.on('error', (e) => { out.net = e.code; tcp.destroy(); unix() })
@@ -551,6 +555,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     expect(readFileSync(join(wt, 'extra/kept.ts'), 'utf8')).toBe('kept\n')
     expect(readFileSync(join(wt, 'tests/watch-new.test.ts'), 'utf8')).toBe('ours')
     expect(readFileSync(join(wt, 'scripts/github-watch.mjs'), 'utf8')).toBe(HELPER_STUB)
+    expect(existsSync(join(wt, 'smudge-ran'))).toBe(false)
     expect(cli(fx, ['wt', 'rm', 'issue-7'], { HOME: home }).code).toBe(0)
     for (const gone of [wt, scratch, join(fx.root, '.claunes-watch/git/issue-7')]) expect(existsSync(gone), gone).toBe(false)
   })
