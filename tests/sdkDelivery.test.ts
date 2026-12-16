@@ -66,6 +66,17 @@ describe('the Options builders pass both delivery options', () => {
     expect(h.runs[1]!.options).toMatchObject(delivery)
   })
 
+  it('the command-list run (a cmdlist-* process started for a session that has none)', async () => {
+    const h = createHarness()
+    const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a' }) // empty: no process yet
+    await h.manager.commands(s.id, true)
+    for (let i = 0; i < 5; i++) await flush()
+    expect(h.runs).toHaveLength(1)
+    expect(h.runs[0]!.options.sessionId).toBeUndefined() // not a session run: the list-only process (persistSession false, no session id)
+    expect(h.runs[0]!.options.persistSession).toBe(false)
+    expect(h.runs[0]!.options).toMatchObject(delivery)
+  })
+
   it('the usage run', async () => {
     const { client, runs } = createFakeSdk()
     const wrapped: SdkClient = {
