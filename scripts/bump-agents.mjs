@@ -20,7 +20,9 @@ const COPILOT_FILE = 'src/main/copilot/runtime.ts'
 const SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk'
 const COPILOT_SDK = '@github/copilot-sdk'
 const COPILOT_PLATFORM = '@github/copilot-sdk-darwin-arm64'
+const COPILOT_X64 = '@github/copilot-sdk-darwin-x64'
 const CODEX_ALIAS = '@openai/codex-darwin-arm64'
+const CODEX_X64 = '@openai/codex-darwin-x64'
 
 class Refusal extends Error {}
 const refuse = (message) => {
@@ -35,10 +37,16 @@ const PROVIDERS = [
     label: 'Codex',
     package: '@openai/codex',
     tag: 'darwin-arm64',
+    // Slice 182 (decision 1404): both arches are read and must sit on one version.
     pinned: (deps) => {
-      const raw = deps[CODEX_ALIAS] ?? ''
-      const m = /^npm:@openai\/codex@(\d+\.\d+\.\d+)-darwin-arm64$/.exec(raw)
-      return [raw, m ? m[1] : '']
+      const arm = deps[CODEX_ALIAS] ?? ''
+      const x64 = deps[CODEX_X64] ?? ''
+      const a = /^npm:@openai\/codex@(\d+\.\d+\.\d+)-darwin-arm64$/.exec(arm)
+      const x = /^npm:@openai\/codex@(\d+\.\d+\.\d+)-darwin-x64$/.exec(x64)
+      if (!a) return [arm, '']
+      if (!x) return [x64, '']
+      if (a[1] !== x[1]) refuse(`codex pins differ: arm64 ${a[1]}, x64 ${x[1]}`)
+      return [arm, a[1]]
     },
     latest: (v) => {
       const m = /^(\d+\.\d+\.\d+)-darwin-arm64$/.exec(v)
@@ -53,7 +61,8 @@ const PROVIDERS = [
     pinned: (deps) => {
       const a = deps[COPILOT_SDK]
       const b = deps[COPILOT_PLATFORM]
-      if (a !== b) refuse(`copilot pins differ: ${COPILOT_SDK} ${a}, ${COPILOT_PLATFORM} ${b}`)
+      const c = deps[COPILOT_X64]
+      if (a !== b || a !== c) refuse(`copilot pins differ: ${COPILOT_SDK} ${a}, ${COPILOT_PLATFORM} ${b}, ${COPILOT_X64} ${c}`)
       return [a, a]
     },
     latest: (v) => v
@@ -173,19 +182,29 @@ function bump(opts) {
     packages = [{ name: SDK_PACKAGE, from: pinned, to: latest }]
     extra = { label: 'bundled CLI', from: oldCli, to: newCli }
   } else if (provider.id === 'codex') {
+    // Slice 182 (P2): the x64 twin of the new version must be published before the first write.
+    if (npmView(root, [`@openai/codex@${latest}-darwin-x64`, 'version']) !== `${latest}-darwin-x64`) refuse(`@openai/codex@${latest}-darwin-x64 is not published`)
     const current = constantOf(root, CODEX_FILE, 'PINNED_CODEX_VERSION')
-    installs = [['--save-optional', `${CODEX_ALIAS}@npm:@openai/codex@${latest}-darwin-arm64`]]
-    packages = [{ name: '@openai/codex', from: pinned, to: latest }]
+    installs = [
+      ['--save-optional', `${CODEX_ALIAS}@npm:@openai/codex@${latest}-darwin-arm64`],
+      ['--save-optional', `${CODEX_X64}@npm:@openai/codex@${latest}-darwin-x64`]
+    ]
+    packages = [
+      { name: CODEX_ALIAS, from: pinned, to: latest },
+      { name: CODEX_X64, from: pinned, to: latest }
+    ]
     rewrite = () => writeFileSync(join(root, CODEX_FILE), setConstant(current.text, 'PINNED_CODEX_VERSION', latest))
   } else {
     if (npmView(root, [`${COPILOT_PLATFORM}@${latest}`, 'version']) !== latest) refuse(`${COPILOT_PLATFORM}@${latest} is not published`)
+    if (npmView(root, [`${COPILOT_X64}@${latest}`, 'version']) !== latest) refuse(`${COPILOT_X64}@${latest} is not published`)
     const runtime = stableField(root, `${COPILOT_SDK}@${latest}`, 'copilotCliVersion')
     const sdkConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_SDK_VERSION')
     const runtimeConst = constantOf(root, COPILOT_FILE, 'PINNED_COPILOT_RUNTIME_VERSION')
-    installs = [[`${COPILOT_SDK}@${latest}`], ['--save-optional', `${COPILOT_PLATFORM}@${latest}`]]
+    installs = [[`${COPILOT_SDK}@${latest}`], ['--save-optional', `${COPILOT_PLATFORM}@${latest}`], ['--save-optional', `${COPILOT_X64}@${latest}`]]
     packages = [
       { name: COPILOT_SDK, from: pinned, to: latest },
-      { name: COPILOT_PLATFORM, from: pinned, to: latest }
+      { name: COPILOT_PLATFORM, from: pinned, to: latest },
+      { name: COPILOT_X64, from: pinned, to: latest }
     ]
     extra = { label: 'runtime', from: runtimeConst.value, to: runtime }
     rewrite = () =>

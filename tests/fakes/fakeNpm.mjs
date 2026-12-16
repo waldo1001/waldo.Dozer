@@ -3,6 +3,8 @@
 //   FAKE_NPM_DATA          JSON file: {"<pkg>":{"dist-tags":{...},"versions":{"<v>":{"version":"<v>","claudeCodeVersion":"..","copilotCliVersion":".."}}}}
 //   FAKE_NPM_LOG           file; every `install` call is appended as one JSON line (the argv)
 //   FAKE_NPM_INSTALL_EXIT  exit code of `install` (default 0); on a non-zero code nothing is written
+//   FAKE_NPM_INSTALL_FAIL_AT  N: only the Nth `install` call of the run (counted in FAKE_NPM_LOG) exits 1, nothing written (slice 182)
+// The published versions of an x64 twin are plain data entries: `@openai/codex` versions["<v>-darwin-x64"], `@github/copilot-sdk-darwin-x64` versions["<v>"].
 // `view <pkg> dist-tags.<tag>` and `view <pkg>@<v> <field>` print the value; an unknown package, tag or version prints nothing and exits 1.
 // `install --save-exact <specs...>` writes each spec into ./package.json `dependencies` (the cwd is the repo root); with `--save-optional` it writes
 // them into `optionalDependencies` and deletes the same names from `dependencies` (slice 113, B6).
@@ -34,6 +36,12 @@ if (args[0] === 'view') {
 if (args[0] === 'install') {
   const code = Number(process.env.FAKE_NPM_INSTALL_EXIT ?? 0)
   if (process.env.FAKE_NPM_LOG) appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args) + '\n')
+  const failAt = Number(process.env.FAKE_NPM_INSTALL_FAIL_AT ?? 0)
+  const calls = process.env.FAKE_NPM_LOG ? readFileSync(process.env.FAKE_NPM_LOG, 'utf8').split('\n').filter(Boolean).length : 0
+  if (code === 0 && failAt > 0 && calls === failAt) {
+    process.stderr.write('fake npm: install failed\n')
+    process.exit(1)
+  }
   if (code !== 0) {
     process.stderr.write('fake npm: install failed\n')
     process.exit(code)
