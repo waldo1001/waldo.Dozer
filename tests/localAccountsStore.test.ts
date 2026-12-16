@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,6 +70,17 @@ describe('the file that holds the token', () => {
     s.createAccount({ label: 'Test-Local', provider: 'local', local })
     expect(statSync(file).mode & 0o777).toBe(0o600)
     s.updateAccount(s.listAccounts()[0]!.id, { lastLocalCheck: 'reachable' }) // a second save keeps it
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+  })
+})
+
+describe('a stale temp file', () => {
+  it.skipIf(process.platform === 'win32')('a 0644 profiles.json.tmp left by an earlier crash does not keep its mode: the saved file is 0600', () => {
+    const temp = `${file}.tmp`
+    writeFileSync(temp, 'stale')
+    chmodSync(temp, 0o644)
+    const s = store()
+    s.createAccount({ label: 'Test-Local', provider: 'local', local })
     expect(statSync(file).mode & 0o777).toBe(0o600)
   })
 })

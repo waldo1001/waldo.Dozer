@@ -1,3 +1,5 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fetchTags, listLocalModels, showModel } from '../src/main/local/ollamaApi'
 import { startFakeOllama, type FakeOllama } from './fakes/fakeOllama'
@@ -109,5 +111,36 @@ describe('fetchTags and showModel', () => {
   it('an unreadable show answer has no capabilities', async () => {
     const odd: typeof fetch = async () => new Response(JSON.stringify({ details: {} }), { status: 200 })
     expect(await showModel('http://127.0.0.1:1', 't', 'a', { fetch: odd })).toEqual({ capabilities: [] })
+  })
+})
+
+describe('a redirect is never followed (the request must not leave the address that was typed)', () => {
+  let redirector: Server | null = null
+  afterEach(async () => {
+    await new Promise<void>((resolve) => (redirector ? (redirector.closeAllConnections(), redirector.close(() => resolve())) : resolve()))
+    redirector = null
+  })
+  async function redirectTo(target: string): Promise<string> {
+    redirector = createServer((_req, res) => {
+      res.writeHead(307, { location: `${target}/api/tags` })
+      res.end()
+    })
+    await new Promise<void>((resolve) => redirector!.listen(0, '127.0.0.1', resolve))
+    return `http://127.0.0.1:${(redirector.address() as AddressInfo).port}`
+  }
+
+  it('fetchTags and listLocalModels answer unreachable and the other server gets no request', async () => {
+    fake = await startFakeOllama({ models })
+    const url = await redirectTo(fake.url)
+    expect(await fetchTags(url, 'secret-tok')).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(await listLocalModels({ baseUrl: url, token: 'secret-tok' })).toMatchObject({ ok: false, reason: 'unreachable' })
+    expect(fake.requests).toEqual([])
+  })
+
+  it('showModel answers null and the other server gets no request', async () => {
+    fake = await startFakeOllama({ models })
+    const url = await redirectTo(fake.url)
+    expect(await showModel(url, 'secret-tok', 'test-tools:1b')).toBeNull()
+    expect(fake.requests).toEqual([])
   })
 })

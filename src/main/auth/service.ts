@@ -223,6 +223,7 @@ export function createAuthService(options: AuthServiceOptions): AuthService {
     markNeedsLogin(id) {
       const account = findLive(resolve(id))
       if (!account) return
+      if (isLocalAccount(account)) return // slice 186a (P10): a local account has no login; a 401 is only a recheck, never needs_login or Needs me
       forced.add(account.id)
       const last = monitor.getLastStatus(account.id)
       monitor.record(account, {

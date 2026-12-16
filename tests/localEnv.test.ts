@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_COMPACT_ENV, LOCAL_ENV_NAMES, localEndpointEnv } from '../src/main/local/env'
+import { LOCAL_COMPACT_ENV, LOCAL_COMPACT_PCT_ENV, LOCAL_ENV_NAMES, compactSettings, localEndpointEnv } from '../src/main/local/env'
 import { assertScrubbed, buildSessionEnv } from '../src/main/profiles/env'
 import type { LocalEndpoint } from '../src/shared/contracts'
 
@@ -24,10 +24,47 @@ describe('localEndpointEnv', () => {
     expect(Object.keys(localEndpointEnv(local)).sort()).toEqual([...LOCAL_ENV_NAMES].sort())
   })
 
-  it('sets the compact name to the context window when probe A1 proved one (P-A1: CLAUDE_CODE_AUTO_COMPACT_WINDOW)', () => {
+  it('sets both compact names from the context window (P-A1 resolution: window at the CLI floor or above, plus a percentage)', () => {
     expect(LOCAL_COMPACT_ENV).toBe('CLAUDE_CODE_AUTO_COMPACT_WINDOW')
-    expect(localEndpointEnv(local)[LOCAL_COMPACT_ENV!]).toBe('131072')
+    expect(LOCAL_COMPACT_PCT_ENV).toBe('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE')
+    const env = localEndpointEnv({ ...local, contextWindow: 65536 })
+    expect(env[LOCAL_COMPACT_ENV!]).toBe('100000')
+    expect(env[LOCAL_COMPACT_PCT_ENV]).toBe('69')
     expect(LOCAL_ENV_NAMES).toContain(LOCAL_COMPACT_ENV)
+    expect(LOCAL_ENV_NAMES).toContain(LOCAL_COMPACT_PCT_ENV)
+    expect(localEndpointEnv(local)[LOCAL_COMPACT_ENV!]).toBe('131072')
+  })
+})
+
+// The CLI (2.1.349, docs/SDK-FACTS.md "Context window on a custom endpoint") compacts once usage reaches
+// min(W - 33000, pct / 100 * (W - 20000)) with W = max(window, 100000) and pct 1 to 100 (0 and above 100 are ignored).
+const cliThreshold = ({ window, pct }: { window: number; pct: number }): number => Math.min(window - 33000, (pct / 100) * (window - 20000))
+
+describe('compactSettings', () => {
+  it.each([
+    [65536, { window: 100000, pct: 69 }],
+    [100000, { window: 100000, pct: 100 }],
+    [200000, { window: 200000, pct: 94 }],
+    [4096, { window: 100000, pct: 4 }],
+    [2000000, { window: 2000000, pct: 85 }]
+  ])('a context window of %i gives %j', (contextWindow, expected) => {
+    expect(compactSettings(contextWindow)).toEqual(expected)
+  })
+
+  it('the default 65536 compacts clearly below 64K (about 55K), where the window variable alone compacts at 67K', () => {
+    expect(Math.round(cliThreshold(compactSettings(65536)))).toBe(55200)
+    expect(cliThreshold({ window: 100000, pct: 100 })).toBe(67000)
+  })
+
+  it('keeps the percentage an integer in the range the CLI accepts, and compaction at or below 85 percent of the window, for the whole range', () => {
+    for (let cw = 4096; cw <= 2000000; cw += cw < 300000 ? 997 : 24989) {
+      const s = compactSettings(cw)
+      expect(Number.isInteger(s.pct), String(cw)).toBe(true)
+      expect(s.pct, String(cw)).toBeGreaterThanOrEqual(1)
+      expect(s.pct, String(cw)).toBeLessThanOrEqual(100)
+      expect(s.window, String(cw)).toBe(Math.max(cw, 100000))
+      expect(cliThreshold(s), String(cw)).toBeLessThanOrEqual(0.85 * cw)
+    }
   })
 })
 
