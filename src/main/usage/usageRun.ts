@@ -10,6 +10,7 @@ import { askCodexUsage } from '../sessions/codex/usage'
 import { askCopilotUsage, COPILOT_USAGE_TIMEOUT_MS } from '../sessions/copilot/usage'
 import { PromptQueue } from '../sessions/input'
 import type { SdkClient, SdkQueryHandle } from '../sessions/sdkClient'
+import { SDK_DELIVERY } from '../setups/argv'
 import { sessionSetupOptions } from '../setups/options'
 import type { RunFiles } from '../setups/runFiles'
 
@@ -94,6 +95,7 @@ export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Pr
         runFiles: deps.runFiles
       }),
       pathToClaudeCodeExecutable: deps.claudePath,
+      ...SDK_DELIVERY,
       permissionMode: 'dontAsk',
       tools: [],
       persistSession: false,

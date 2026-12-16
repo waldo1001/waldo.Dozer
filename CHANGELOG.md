@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Claude sessions run on Agent SDK 0.3.346 (bundled Claude Code 2.1.346).
+
 ## 0.30.0 (2026-12-15)
 
 - A session can now start a fresh linked session in any of your spaces, and scheduled runs can message other sessions.

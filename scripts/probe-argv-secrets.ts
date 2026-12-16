@@ -26,7 +26,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
 import { ensureSetupDir } from '../src/main/setups/build'
-import { argvExposure } from '../src/main/setups/argv'
+import { argvExposure, SDK_DELIVERY } from '../src/main/setups/argv'
 import { sessionSetupContent, sessionSetupOptions } from '../src/main/setups/options'
 import { createRunFiles } from '../src/main/setups/runFiles'
 
@@ -110,10 +110,11 @@ const content = {
   mcpConfigs: (names: string[]) => Object.fromEntries(names.map((n) => [n, (mcpConfigs as Record<string, unknown>)[n]]))
 }
 
-const before: Options = { cwd, pathToClaudeCodeExecutable: bin, ...sessionSetupContent(content) }
+// Slice 183b: BEFORE passes mcpServersDelivery 'argv' (the SDK's old default), so the inline --mcp-config is still on the command line and the probe can see a leak; AFTER passes SDK_DELIVERY as the app does.
+const before: Options = { cwd, pathToClaudeCodeExecutable: bin, mcpServersDelivery: 'argv', ...sessionSetupContent(content) }
 const runFiles = createRunFiles({ root: runRoot })
 const afterSession = 'probe-session'
-const after: Options = { cwd, pathToClaudeCodeExecutable: bin, ...sessionSetupOptions({ ...content, sessionId: afterSession, runFiles }) }
+const after: Options = { cwd, pathToClaudeCodeExecutable: bin, ...SDK_DELIVERY, ...sessionSetupOptions({ ...content, sessionId: afterSession, runFiles }) }
 
 interface Seen {
   pid: number | undefined

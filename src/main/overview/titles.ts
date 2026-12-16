@@ -3,6 +3,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, AccountId, Profile, ProfileId, SessionId, SessionSummary } from '../../shared/contracts'
 import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { log } from '../platform/log'
+import { SDK_DELIVERY } from '../setups/argv'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { PromptQueue, userMessage } from '../sessions/input'
@@ -93,6 +94,7 @@ export async function generateTitle(deps: GenerateTitleDeps, firstMessage: strin
         runFiles
       }),
       pathToClaudeCodeExecutable: deps.claudePath,
+      ...SDK_DELIVERY,
       maxTurns: 1,
       permissionMode: 'dontAsk',
       tools: [],
