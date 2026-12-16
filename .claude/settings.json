@@ -2,7 +2,6 @@
   "permissions": {
     "allow": [
       "Bash(node scripts/github-watch.mjs *)",
-      "Bash(node scripts/slice-queue.mjs validate)",
       "Bash(gh issue view *)",
       "Bash(gh issue list)",
       "Bash(gh issue list *)",

@@ -16,8 +16,11 @@ export const SCAN_LIMIT = 200
 /** `done --at` refuses a time further than this in the future: a watermark ahead of now silences the watch. */
 export const DONE_FUTURE_SLACK_MS = 60_000
 
-/** Ledger verdicts after which an issue is no longer offered as a follow-up. */
-export const FOLLOW_UP_END = ['closed', 'fix-drafted', 'fix-did-not-hold']
+/** Values of the ledger's `loop` key (close the loop) after which an issue is no longer offered as a follow-up. */
+export const FOLLOW_UP_END = ['drafted', 'did-not-hold', 'closed']
+
+/** The watermark stays this far behind the scan's start: GitHub's search index can trail an update by a moment. */
+export const SCAN_OVERLAP_MS = 5 * 60_000
 
 const NAME_RE = /^(pr|issue|stub|base)-([1-9][0-9]{0,6})$/
 
@@ -63,10 +66,11 @@ export function scanSince(state, now) {
 
 /**
  * The time `done` may move the watermark to after this scan. Lists come oldest update first; a full list (limit rows)
- * may hide newer rows, so the watermark then stops at the last row of that list instead of the scan's start.
+ * may hide newer rows, so the watermark then stops at the last row of that list. Otherwise it is the scan's start minus
+ * SCAN_OVERLAP_MS; items seen twice because of that margin are dropped by their ledger `seenUpdatedAt`.
  */
 export function scanDoneAt(startedAt, lists, limit = SCAN_LIMIT) {
-  let doneAt = startedAt
+  let doneAt = new Date(Date.parse(startedAt) - SCAN_OVERLAP_MS).toISOString()
   let truncated = false
   for (const rows of lists) {
     if (rows.length < limit) continue
@@ -83,7 +87,7 @@ export function doneAtAllowed(at, now) {
   return !Number.isNaN(t) && t <= now.getTime() + DONE_FUTURE_SLACK_MS
 }
 
-const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'note']
+const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note']
 
 /** Returns a new state with the patch merged into one item's ledger entry. Unknown keys are refused. */
 export function applyLedger(state, name, patch) {
@@ -143,11 +147,12 @@ export function selectItems({ issues, prs, state, self, trusted }) {
 
 /**
  * Issues waiting for their fix to land (close the loop): a known fix PR, or a slice whose `Slice NN:` PR is still to
- * come. An issue leaves the list once its follow-up was drafted, failed or closed (FOLLOW_UP_END), so it is done once.
+ * come. An issue leaves the list once its follow-up was drafted, failed or closed (the `loop` key, FOLLOW_UP_END), so
+ * it is done once; a later verdict on new activity does not bring it back.
  */
 export function followUps(state) {
   return Object.entries(state.items)
-    .filter(([name, e]) => name.startsWith('issue-') && (e.fixPr || e.slice) && !FOLLOW_UP_END.includes(e.verdict))
+    .filter(([name, e]) => name.startsWith('issue-') && (e.fixPr || e.slice) && !FOLLOW_UP_END.includes(e.loop))
     .map(([name, e]) => ({ name, fixPr: e.fixPr ?? null, slice: e.slice ?? null, verdict: e.verdict ?? null }))
 }
 
@@ -186,7 +191,7 @@ export function baseSourcePlan(nameStatusZ) {
 
 /**
  * The whole environment of a contained run: nothing of the caller's environment is passed on, so no token, no
- * config dir and no session variable reaches PR code. HOME, TMPDIR, CLAUNES_HOME and the gh config are scratch folders.
+ * config dir and no session variable reaches worktree code. HOME, TMPDIR, CLAUNES_HOME and the gh config are scratch folders.
  */
 export function containedEnv({ pathDirs, scratch, cache, lang }) {
   return {
@@ -198,6 +203,7 @@ export function containedEnv({ pathDirs, scratch, cache, lang }) {
     GIT_CONFIG_NOSYSTEM: '1',
     LANG: lang || 'en_US.UTF-8',
     npm_config_cache: `${cache}/npm`,
+    npm_config_logs_dir: `${scratch}/npm-logs`,
     npm_config_devdir: `${cache}/gyp`,
     npm_config_update_notifier: 'false',
     electron_config_cache: `${cache}/electron`,
@@ -205,20 +211,33 @@ export function containedEnv({ pathDirs, scratch, cache, lang }) {
   }
 }
 
-/** The only system services a contained run may look up (user lookup, logging, file watching, DNS and certificates for the install). */
+/** System services every contained run may look up (user lookup, logging, file watching). */
 export const MACH_ALLOWED = [
   'com.apple.system.opendirectoryd.libinfo',
   'com.apple.system.notification_center',
   'com.apple.system.logger',
   'com.apple.logd',
   'com.apple.diagnosticd',
+  'com.apple.FSEvents'
+]
+
+/** Added for an install only: name lookup and certificate checks. Without them a test run cannot even resolve a name. */
+export const MACH_ALLOWED_INSTALL = [
   'com.apple.dnssd.service',
   'com.apple.SystemConfiguration.DNSConfiguration',
   'com.apple.SystemConfiguration.configd',
-  'com.apple.FSEvents',
   'com.apple.trustd',
   'com.apple.trustd.agent'
 ]
+
+/** What the helper keeps out of reach inside a watch checkout: its own copy there must never be what a session runs. */
+export const HELPER_PATH = 'scripts/github-watch.mjs'
+
+/** The text the helper puts at HELPER_PATH in every watch checkout. */
+export const HELPER_STUB =
+  "// Placed by the GitHub watch: a checkout's own copy of the helper never runs (decision 2023).\n" +
+  "process.stderr.write('github-watch: this is a watch checkout; run the helper of the repo itself\\n')\n" +
+  'process.exit(2)\n'
 
 function sb(path) {
   const p = String(path)
@@ -226,42 +245,54 @@ function sb(path) {
   return `"${p}"`
 }
 
+// The repo's tests make short-path scratch folders straight under /tmp (unix sockets), all named claunes-* or cl-*.
+const TESTS_TMP = '(regex #"^/private/tmp/(claunes|cl)-")'
+
 /**
  * The macOS sandbox-exec profile of a contained run (decision 2023). Later rules win.
- * - writes: only the worktree, its scratch folder and the shared download cache; never the worktree's `.git`
- *   (a planted `.git` folder would make the helper's own git commands run its config);
- * - reads: nothing under the real home except the worktree, the repo's git folder and the Node install;
- * - no keychain;
- * - network: everything for an install (`network: true`), else only this Mac (127.0.0.1 and unix sockets).
+ * - writes: only inside the checkout and its scratch folder (and the download cache during an install); never the
+ *   folders themselves (no rename or swap for a link), never the checkout's `.git`, never the helper's path in it;
+ * - reads: nothing under the real home, the user's temp and cache folders, /tmp, other volumes, except the checkout,
+ *   its own git folder (a minimal clone, not the repo's), its scratch, the cache and the Node install;
+ * - no system service beyond a short list: no keychain, no LaunchServices, no Apple events, no clipboard;
+ * - signals only to its own processes;
+ * - unix sockets only its own; network: everything for an install (`network: true`), else 127.0.0.1 only and no name lookup.
  */
-export function sandboxProfile({ worktree, scratch, cache, gitCommon, home, readDirs = [], network }) {
+export function sandboxProfile({ worktree, gitDir, scratch, cache, home, readDirs = [], network }) {
+  const own = `(subpath ${sb(worktree)}) (subpath ${sb(scratch)}) ${TESTS_TMP}`
   const lines = [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
-    `(allow file-write* (subpath ${sb(worktree)}) (subpath ${sb(scratch)}) (subpath ${sb(cache)})`,
+    `(allow file-write* ${own}${network ? ` (subpath ${sb(cache)})` : ''}`,
     '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper")',
-    '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/[0-9]+$")',
-    // The repo's tests make short-path scratch folders straight under /tmp (unix sockets), all named claunes-* or cl-*.
     // zsh keeps here-documents in /tmp/zsh*.
-    '  (regex #"^/private/tmp/(claunes|cl)-") (regex #"^/private/tmp/zsh[A-Za-z0-9]+$"))',
-    `(deny file-write* (literal ${sb(`${worktree}/.git`)}) (subpath ${sb(`${worktree}/.git`)}))`,
-    `(deny file-read* (subpath ${sb(home)}) (regex #"^/private/tmp/claude-"))`,
-    `(allow file-read-metadata (subpath ${sb(home)}))`,
-    `(allow file-read* ${[worktree, scratch, cache, gitCommon, ...readDirs].map((d) => `(subpath ${sb(d)})`).join(' ')})`,
-    // No system service except the few a test run needs: this closes the keychain, LaunchServices (`open`), Apple
-    // events, the pasteboard and preferences, through which sandboxed code could make an unsandboxed process act for it.
+    '  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/[0-9]+$") (regex #"^/private/tmp/zsh[A-Za-z0-9]+$"))',
+    `(deny file-write* (literal ${sb(worktree)}) (literal ${sb(scratch)}) (literal ${sb(cache)})`,
+    `  (literal ${sb(`${worktree}/.git`)}) (subpath ${sb(`${worktree}/.git`)})`,
+    `  (literal ${sb(`${worktree}/scripts`)}) (literal ${sb(`${worktree}/${HELPER_PATH}`)}))`,
+    `(deny file-read* (subpath ${sb(home)}) (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/Volumes") (subpath "/Users/Shared"))`,
+    `(allow file-read-metadata (subpath ${sb(home)}) (subpath "/private/var/folders") (subpath "/private/tmp"))`,
+    `(allow file-read* ${[worktree, gitDir, scratch, cache, ...readDirs].map((d) => `(subpath ${sb(d)})`).join(' ')} ${TESTS_TMP}`,
+    '  (regex #"^/private/tmp/zsh[A-Za-z0-9]+$"))',
     '(deny mach-lookup)',
-    `(allow mach-lookup ${MACH_ALLOWED.map((n) => `(global-name "${n}")`).join(' ')})`,
+    `(allow mach-lookup ${[...MACH_ALLOWED, ...(network ? MACH_ALLOWED_INSTALL : [])].map((n) => `(global-name "${n}")`).join(' ')})`,
     '(deny appleevent-send)',
-    '(deny job-creation)'
+    '(deny job-creation)',
+    '(deny signal)',
+    '(allow signal (target same-sandbox))',
+    '(deny process-info*)',
+    '(allow process-info* (target same-sandbox))'
   ]
-  if (!network) {
+  if (network) {
+    // Everything over IP, but of the unix sockets only its own and the name resolver: not the ssh agent, not another app.
+    lines.push('(deny network* (regex #"^/"))', `(allow network* ${own} (literal "/private/var/run/mDNSResponder"))`)
+  } else {
     lines.push(
       '(deny network*)',
-      '(allow network-bind (local ip "localhost:*") (local unix-socket))',
-      '(allow network-inbound (local ip "localhost:*") (local unix-socket))',
-      '(allow network-outbound (remote ip "localhost:*") (remote unix-socket))'
+      `(allow network-bind (local ip "localhost:*") ${own})`,
+      `(allow network-inbound (local ip "localhost:*") ${own})`,
+      `(allow network-outbound (remote ip "localhost:*") ${own})`
     )
   }
   return lines.join('\n') + '\n'
