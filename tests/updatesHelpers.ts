@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,4 +72,48 @@ case "$1" in
   *) exit 2 ;;
 esac`
   )
+}
+
+/**
+ * Slice 190b: a minimal ad-hoc signed bundle under `dir` with the app name and bundle id of your choice (the default is the
+ * Dozer of the bridge's target: `Dozer.app`, `be.waldo.dozer`). `tests/fakes/fakeAppBundle.ts` stays the Claunes Agents one.
+ */
+export function writeFakeBundle(dir: string, version: string, opts: { app?: string; bundleId?: string } = {}): string {
+  const name = opts.app ?? 'Dozer'
+  const bundle = join(dir, `${name}.app`)
+  mkdirSync(join(bundle, 'Contents/MacOS'), { recursive: true })
+  writeFileSync(
+    join(bundle, 'Contents/Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>${name}</string>
+<key>CFBundleIdentifier</key><string>${opts.bundleId ?? 'be.waldo.dozer'}</string>
+<key>CFBundleName</key><string>${name}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>${version}</string>
+<key>CFBundleVersion</key><string>${version}</string>
+</dict></plist>
+`
+  )
+  const exe = join(bundle, 'Contents/MacOS', name)
+  writeFileSync(exe, '#!/bin/zsh\nsleep 30\n')
+  chmodSync(exe, 0o755)
+  const signed = spawnSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { encoding: 'utf8' })
+  if (signed.status !== 0) throw new Error(`codesign failed: ${signed.stderr}`)
+  return bundle
+}
+
+/** `waldo.Dozer-<version>.zip` (`ditto --keepParent`) with its `.sha256`, as `writeFakeRelease` does for Claunes Agents. */
+export function writeFakeDozerRelease(dir: string, version: string, opts: { bundleId?: string } = {}): { app: string; zip: string; sha: string } {
+  const src = join(dir, 'src')
+  mkdirSync(src, { recursive: true })
+  const app = writeFakeBundle(src, version, opts)
+  const zip = join(dir, `waldo.Dozer-${version}.zip`)
+  const made = spawnSync('ditto', ['-c', '-k', '--keepParent', app, zip], { encoding: 'utf8' })
+  if (made.status !== 0) throw new Error(`ditto failed: ${made.stderr}`)
+  const sum = spawnSync('shasum', ['-a', '256', zip], { encoding: 'utf8' }).stdout.split(/\s+/)[0]
+  const sha = `${zip}.sha256`
+  writeFileSync(sha, `${sum}  waldo.Dozer-${version}.zip\n`)
+  return { app, zip, sha }
 }

@@ -2,9 +2,10 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { namesFor } from './appNames'
 import { releaseZipName } from './asset'
 
-export type VerifyCheck = 'SHA-256' | 'unpack' | 'signature' | 'team' | 'Gatekeeper' | 'version'
+export type VerifyCheck = 'SHA-256' | 'unpack' | 'signature' | 'team' | 'Gatekeeper' | 'version' | 'bundle id'
 
 interface Run {
   code: number
@@ -32,9 +33,17 @@ export function sha256Matches(zip: string): boolean {
   }
 }
 
+/** Slice 190b: `CFBundleIdentifier` of a bundle, or undefined when it has no readable Info.plist (plutil, never a shell). */
+export async function readBundleId(app: string): Promise<string | undefined> {
+  const plist = await run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')])
+  const id = plist.out.trim()
+  return plist.code === 0 && id !== '' ? id : undefined
+}
+
 /**
  * B8, in this order; the first failure names its check. The ported checks of `scripts/deploy.sh`:
- * SHA-256 of the zip, unpack, codesign, team, Gatekeeper, version.
+ * SHA-256 of the zip, unpack, codesign, team, Gatekeeper, version. Slice 190b: from 1.0.0 the bundle is `Dozer.app` and,
+ * after the version, its `CFBundleIdentifier` must be `be.waldo.dozer` (check `bundle id`).
  */
 export async function verifyRelease(
   dir: string,
@@ -46,7 +55,8 @@ export async function verifyRelease(
   const zip = join(dir, name)
   if (!sha256Matches(zip)) return { ok: false, check: 'SHA-256' }
   const unpacked = join(dir, 'x')
-  const app = join(unpacked, 'Claunes Agents.app')
+  const names = namesFor(version)
+  const app = join(unpacked, `${names.app}.app`)
   if ((await run('ditto', ['-x', '-k', zip, unpacked])).code !== 0 || !existsSync(app)) return { ok: false, check: 'unpack' }
   if ((await run('codesign', ['--verify', '--deep', '--strict', app])).code !== 0) return { ok: false, check: 'signature' }
   const signature = await run('codesign', ['-dv', app])
@@ -54,5 +64,6 @@ export async function verifyRelease(
   if (!opts.skipGatekeeper && (await run('spctl', ['-a', '-t', 'exec', app])).code !== 0) return { ok: false, check: 'Gatekeeper' }
   const plist = await run('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')])
   if (plist.code !== 0 || plist.out.trim() !== version) return { ok: false, check: 'version' }
+  if (names.app === 'Dozer' && (await readBundleId(app)) !== names.bundleId) return { ok: false, check: 'bundle id' }
   return { ok: true, app }
 }

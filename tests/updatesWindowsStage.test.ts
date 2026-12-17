@@ -12,6 +12,7 @@ vi.mock('../src/main/updates/helper', async (importOriginal) => ({ ...(await imp
 import { recycleInUpdatesCommand } from '../src/main/updates/helperWindows'
 import { UpdateService, type UpdateDeps } from '../src/main/updates/service'
 import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
+import { namesFor } from '../src/main/updates/appNames'
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
@@ -25,7 +26,7 @@ interface Rig {
 }
 
 /** The service with `platform` as given; the copy and the Trash are fakes, the folders are real temp dirs. */
-function rig(platform: NodeJS.Platform): Rig {
+function rig(platform: NodeJS.Platform, tag = 'v0.7.3'): Rig {
   const home = scratch()
   const trashDir = join(home, '..', `trash-${Math.random().toString(36).slice(2)}`)
   mkdirSync(trashDir, { recursive: true })
@@ -33,7 +34,8 @@ function rig(platform: NodeJS.Platform): Rig {
   const trashed: string[] = []
   const copies: string[][] = []
   let n = 0
-  const leaf = platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'
+  const name = namesFor(tag.slice(1)).app
+  const leaf = platform === 'win32' ? name : `${name}.app`
   const deps: UpdateDeps = {
     home,
     current: '0.7.2',
@@ -45,7 +47,7 @@ function rig(platform: NodeJS.Platform): Rig {
     autoUpdate: () => true,
     loginPath: async () => undefined,
     gh: async (args) => {
-      if (args[0] === 'api') return { kind: 'ok', stdout: 'v0.7.3\n' }
+      if (args[0] === 'api') return { kind: 'ok', stdout: `${tag}\n` }
       const dir = args[args.indexOf('-D') + 1]!
       mkdirSync(join(dir, 'x', leaf), { recursive: true })
       return { kind: 'ok', stdout: '' }
@@ -113,6 +115,38 @@ describe('stage on win32', () => {
     })
     expect(input['appEntries']).toEqual([...WINDOWS_APP_ENTRIES])
     expect(String(input['staged'])).not.toContain('.app')
+  })
+})
+
+describe('Dozer 1.0.0 (slice 190b)', () => {
+  it('win32: the stage is the folder Dozer, the helper gets app Dozer and the target folder keeps its name', async () => {
+    const r = rig('win32', 'v1.0.0')
+    r.service.start()
+    await r.service.check(true)
+    expect(r.service.status()).toEqual({ kind: 'ready', current: '0.7.2', version: '1.0.0' })
+    expect(r.copies[0]![1]).toBe(join(r.home, 'updates', '1.0.0', 'Dozer'))
+    r.service.onWillQuit(4242)
+    expect(spawnWindowsHelper.mock.calls[0]![0]).toMatchObject({
+      staged: join(r.home, 'updates', '1.0.0', 'Dozer'),
+      target: 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents',
+      app: 'Dozer',
+      version: '1.0.0'
+    })
+  })
+
+  it('win32: below 1.0.0 the helper gets app Claunes Agents', async () => {
+    const r = rig('win32')
+    r.service.start()
+    await r.service.check(true)
+    r.service.onWillQuit(4242)
+    expect(spawnWindowsHelper.mock.calls[0]![0]).toMatchObject({ app: 'Claunes Agents' })
+  })
+
+  it('darwin: the stage is Dozer.app', async () => {
+    const r = rig('darwin', 'v1.0.0')
+    r.service.start()
+    await r.service.check(true)
+    expect(r.copies[0]![1]).toBe(join(r.home, 'updates', '1.0.0', 'Dozer.app'))
   })
 })
 

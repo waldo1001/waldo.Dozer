@@ -96,7 +96,7 @@ interface RunOptions {
 }
 
 function run(s: Setup, options: RunOptions = {}) {
-  const script = windowsHelperScript({ pid: s.pid, staged: options.staged ?? s.staged, target: options.target ?? s.target, version: options.version ?? s.version, reopen: false, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
+  const script = windowsHelperScript({ app: 'Claunes Agents', pid: s.pid, staged: options.staged ?? s.staged, target: options.target ?? s.target, version: options.version ?? s.version, reopen: false, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
   const env: Record<string, string> = {
     SystemRoot: SYSTEM_ROOT,
     USERPROFILE: s.root,

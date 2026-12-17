@@ -7,14 +7,16 @@ export const HELPER_WAIT_S = 120
 
 /**
  * B11-B12: runs after the app has exited, as a detached child (docs/SDK-FACTS.md: it outlives the app). Arguments:
- * <app pid> <staged app> <target> <version> <reopen 0|1>. The data folder is the grandparent of the script itself
+ * <app pid> <staged app> <target> <version> <reopen 0|1> [<current>]. Slice 190b: `current` is the bundle that is replaced; for a
+ * Claunes Agents update it is the target (and without the argument it is), for Dozer 1.0.0 the target is `Dozer.app` in the
+ * folder of `current` and the old bundle goes to the Trash only after the new one is installed and verified again. The data folder is the grandparent of the script itself
  * (<home>/updates/install.zsh). Each step appends a line to <home>/logs/update-helper.log and writes
  * <home>/updates/last-result.json. Exit codes: 0 installed, 1 unverified, 2 refused (arguments, test seams), 3 waited,
- * 4 refused (target or stage), 5 failed. Mirrors scripts/deploy.sh: verify_app, trash_install, ditto, lsregister.
+ * 4 refused (target, stage or a foreign Dozer.app: `refused name`), 5 failed. Mirrors scripts/deploy.sh: verify_app, trash_install, ditto, lsregister.
  */
 export const HELPER_SCRIPT = `#!/bin/zsh
 PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin"
-APP_PID=$1 STAGED=$2 TARGET=$3 VERSION=$4 REOPEN=$5
+APP_PID=$1 STAGED=$2 TARGET=$3 VERSION=$4 REOPEN=$5 CURRENT=\${6:-$3}
 WAIT_S=${HELPER_WAIT_S}
 DATA=\${0:A:h:h}
 TEAM=\${CLAUNES_UPDATE_TEAM:-92A2K3Q7NH}
@@ -30,10 +32,13 @@ result() {
 }
 
 say "update helper: pid $APP_PID, version $VERSION"
-[[ "$APP_PID" == <-> && "$VERSION" == <->.<->.<-> && ( "$REOPEN" == 0 || "$REOPEN" == 1 ) && -n "$STAGED" && -n "$TARGET" ]] || { say "refused: bad arguments"; exit 2; }
+[[ "$APP_PID" == <-> && "$VERSION" == <->.<->.<-> && ( "$REOPEN" == 0 || "$REOPEN" == 1 ) && -n "$STAGED" && -n "$TARGET" && -n "$CURRENT" ]] || { say "refused: bad arguments"; exit 2; }
+
+# Slice 190b: the names of this version (appNames.ts): a major version of 1 or higher is Dozer.
+if (( 10#\${VERSION%%.*} >= 1 )); then APP_NAME=Dozer; BUNDLE_ID=be.waldo.dozer; else APP_NAME="Claunes Agents"; BUNDLE_ID=be.waldo.claunes.agents; fi
 
 # No quote and no backslash: the paths go into a Finder script string (steps 3 and 5).
-case "$STAGED$TARGET" in
+case "$STAGED$TARGET$CURRENT" in
   *\\"*|*\\\\*) say "refused: an argument holds a quote or a backslash"; exit 2 ;;
 esac
 
@@ -67,8 +72,8 @@ while kill -0 "$APP_PID" 2>/dev/null; do
 done
 say "the app has exited"
 
-# The stage must be <data>/updates/<version>/Claunes Agents.app, never a symlink.
-if [[ "\${STAGED:t}" != "Claunes Agents.app" || "\${STAGED:h:A}" != "$DATA/updates/$VERSION" || -L "$STAGED" || ! -d "$STAGED" ]]; then result refused stage; exit 4; fi
+# The stage must be <data>/updates/<version>/<app name>.app, never a symlink.
+if [[ "\${STAGED:t}" != "$APP_NAME.app" || "\${STAGED:h:A}" != "$DATA/updates/$VERSION" || -L "$STAGED" || ! -d "$STAGED" ]]; then result refused stage; exit 4; fi
 
 # 2. The bundle checks of deploy.sh verify_app (3-6 of the app's own verification), again on the staged bundle.
 codesign --verify --deep --strict "$STAGED" 2>/dev/null || { result unverified signature; exit 1; }
@@ -81,17 +86,36 @@ else
 fi
 found=$(plutil -extract CFBundleShortVersionString raw -o - "$STAGED/Contents/Info.plist" 2>/dev/null)
 [[ "$found" == "$VERSION" ]] || { result unverified version; exit 1; }
+bundle_id() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+[[ "$APP_NAME" != Dozer || "$(bundle_id "$STAGED")" == "$BUNDLE_ID" ]] || { result unverified "bundle id"; exit 1; }
 
-# 3. Only <place>/Claunes Agents.app, never a symlink, goes to the Trash (through Finder).
-if [[ "\${TARGET:t}" != "Claunes Agents.app" || -L "$TARGET" ]]; then result refused target; exit 4; fi
+# 3. Only <place>/<app name>.app, never a symlink, is a target. CURRENT (the bundle that is replaced) is Claunes Agents.app or
+# Dozer.app and no symlink; for Dozer the target is Dozer.app in the folder of CURRENT (slice 190b).
+if [[ "\${TARGET:t}" != "$APP_NAME.app" || -L "$TARGET" || -L "$CURRENT" ]]; then result refused target; exit 4; fi
+if [[ "\${CURRENT:t}" != "Claunes Agents.app" && "\${CURRENT:t}" != "Dozer.app" ]]; then result refused target; exit 4; fi
+if [[ "$CURRENT" != "$TARGET" && "\${TARGET:h}" != "\${CURRENT:h}" ]]; then result refused target; exit 4; fi
+# P8: another app named Dozer is never touched. A Dozer.app that is not ours stops the install before anything changes.
+if [[ "$APP_NAME" == Dozer && "$CURRENT" != "$TARGET" && -e "$TARGET" && "$(bundle_id "$TARGET")" != "$BUNDLE_ID" ]]; then result refused name; exit 4; fi
+
+# 4. Install; register with LaunchServices for /Applications only (deploy.sh). The target of today (the bundle itself) goes to the
+# Trash first (through Finder), then ditto. Another current bundle (Claunes Agents.app becoming Dozer.app) is trashed only after the
+# new one is installed and checked again, so a failed install leaves it untouched; a Dozer.app of ours in the way goes first.
 if [[ -e "$TARGET" ]]; then
   osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null || { result failed trash; exit 5; }
   say "moved to the Trash: $TARGET"
 fi
-
-# 4. Install; register with LaunchServices for /Applications only (deploy.sh).
 mkdir -p "\${TARGET:h}"
 ditto "$STAGED" "$TARGET" || { result failed install; exit 5; }
+if [[ "$CURRENT" != "$TARGET" ]]; then
+  if ! codesign --verify --deep --strict "$TARGET" 2>/dev/null; then
+    osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null && say "moved to the Trash: $TARGET"
+    result unverified signature
+    exit 1
+  fi
+  if [[ -e "$CURRENT" ]]; then
+    if osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$CURRENT\\"" >/dev/null; then say "moved to the Trash: $CURRENT"; else say "warning: could not trash $CURRENT"; fi
+  fi
+fi
 if real_place; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true
 fi
@@ -111,13 +135,13 @@ exit 0
  * B11: writes HELPER_SCRIPT to <home>/updates/install.zsh (0700) and starts it detached, with its own small environment.
  * Never waits for it and never lets it hold the app open (stdio ignored, unref).
  */
-export function spawnHelper(input: { home: string; pid: number; staged: string; target: string; version: string; reopen: boolean; env: Record<string, string> }): void {
+export function spawnHelper(input: { home: string; pid: number; staged: string; target: string; current: string; version: string; reopen: boolean; env: Record<string, string> }): void {
   const dir = join(input.home, 'updates')
   mkdirSync(dir, { recursive: true })
   const script = join(dir, 'install.zsh')
   writeFileSync(script, HELPER_SCRIPT, { mode: 0o700 })
   chmodSync(script, 0o700)
-  const child = spawn('/bin/zsh', [script, String(input.pid), input.staged, input.target, input.version, input.reopen ? '1' : '0'], {
+  const child = spawn('/bin/zsh', [script, String(input.pid), input.staged, input.target, input.version, input.reopen ? '1' : '0', input.current], {
     detached: true,
     stdio: 'ignore',
     env: input.env

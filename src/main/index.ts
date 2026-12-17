@@ -47,11 +47,14 @@ import { sweepRunFiles } from './setups/runFiles'
 import type { Account } from '../shared/contracts'
 import { isTestCopy } from '../shared/testCopy'
 import { homeRefusal, loginHomes } from './platform/homeGuard'
+import { movedRefusal } from './platform/dozerGuard'
 import { defaultPrivateHomeDeps, ensurePrivateFolders } from './platform/privateHome'
 
 // Slice 40: a test copy or an agent session without a safe CLAUNES_HOME must not run on the real data. This is the first statement
 // of the module body: neither the single-instance lock nor main() runs when it refuses.
 const refusal = homeRefusal(process.env, loginHomes())
+// Slice 190b (P11): once the data lives in ~/.dozer, this bridge must not start on the real data: Dozer owns it now. Nothing is opened first.
+const moved = refusal === null ? (loginHomes().map((home) => movedRefusal(process.env, home, existsSync)).find((text) => text !== null) ?? null) : null
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
@@ -110,7 +113,7 @@ function createWindow(): BrowserWindow {
 // Decision 84: one instance per data dir. The lock is keyed on Electron's userData path, which `--user-data-dir` changes, so
 // a test copy never collides with the real app. A second launch on the same dir must not run ANY of the module body below
 // (it would open the database and sweep the first instance's run files, decision 80): it quits at once.
-const primary = refusal === null && app.requestSingleInstanceLock()
+const primary = refusal === null && moved === null && app.requestSingleInstanceLock()
 
 function focusOrCreateWindow(): void {
   const w = mainWindow()
@@ -295,6 +298,11 @@ function main(): void {
 
 if (refusal !== null) {
   process.stderr.write(`Refused: a test copy or agent session needs a scratch CLAUNES_HOME (${refusal}). Nothing was started.\n`)
+  app.exit(78)
+} else if (moved !== null) {
+  // The text goes to stderr first: the error box is modal, and a script that started this copy reads the reason from stderr.
+  process.stderr.write(`${moved}\n`)
+  dialog.showErrorBox('Claunes Agents did not start', moved)
   app.exit(78)
 } else if (primary) {
   // Slice 114a (decisions 1317-1327): on Windows the two data folders are made private first; no-op elsewhere.

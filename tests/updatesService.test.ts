@@ -13,8 +13,9 @@ import { QuitGuard } from '../src/main/overview/quitGuard'
 import type { GhResult } from '../src/main/updates/gh'
 import { installUpdateOnQuit } from '../src/main/updates/quit'
 import { CHECK_EVERY_MS, FIRST_CHECK_MS, UpdateService, ditto, type UpdateDeps } from '../src/main/updates/service'
-import type { verifyRelease } from '../src/main/updates/verify'
-import { useScratch } from './updatesHelpers'
+import { readBundleId, type verifyRelease } from '../src/main/updates/verify'
+import { useScratch, writeFakeBundle } from './updatesHelpers'
+import { namesFor } from '../src/main/updates/appNames'
 
 const scratch = useScratch()
 // Staging a download copies the bundle with macOS `ditto` (src/main/updates/service.ts); the Windows updater is slice 118.
@@ -42,7 +43,7 @@ interface Rig {
   verify: { result: Awaited<ReturnType<typeof verifyRelease>> | 'ok' }
 }
 
-function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: number; arch?: string } = {}): Rig {
+function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: number; arch?: string; target?: string } = {}): Rig {
   const home = scratch()
   const trashDir = join(home, '..', `trash-${Math.random().toString(36).slice(2)}`)
   mkdirSync(trashDir, { recursive: true })
@@ -62,7 +63,7 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
     allowed: opts.allowed ?? true,
     arch: opts.arch ?? 'arm64',
     platform: 'darwin',
-    target: '/tmp/scratch/Claunes Agents.app',
+    target: opts.target ?? '/tmp/scratch/Claunes Agents.app',
     seams: { skipGatekeeper: false, noOpen: false, ...(opts.firstMs ? { firstMs: opts.firstMs } : {}) },
     autoUpdate: () => auto.on,
     loginPath: async () => '/x/bin',
@@ -71,14 +72,16 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
       if (args[0] === 'api') return api.result
       const dir = args[args.indexOf('-D') + 1]!
       if (download.result !== 'ok') return download.result
-      mkdirSync(join(dir, 'x', 'Claunes Agents.app', 'Contents'), { recursive: true })
-      writeFileSync(join(dir, 'x', 'Claunes Agents.app', 'Contents', 'Info.plist'), 'plist')
+      const bundle = `${namesFor(args[2]!.slice(1)).app}.app`
+      mkdirSync(join(dir, 'x', bundle, 'Contents'), { recursive: true })
+      writeFileSync(join(dir, 'x', bundle, 'Contents', 'Info.plist'), 'plist')
       return { kind: 'ok', stdout: '' }
     },
     verify: async (dir, version) => {
       verifyCalls.push(`${dir}|${version}`)
-      return verify.result === 'ok' ? { ok: true, app: join(dir, 'x', 'Claunes Agents.app') } : verify.result
+      return verify.result === 'ok' ? { ok: true, app: join(dir, 'x', `${namesFor(version).app}.app`) } : verify.result
     },
+    bundleId: readBundleId,
     trash: async (path) => {
       trashed.push(path)
       renameSync(path, join(trashDir, `${n++}-${path.split('/').pop()}`))
@@ -99,7 +102,7 @@ function rig(opts: { allowed?: boolean; auto?: boolean; tag?: string; firstMs?: 
 const live = (r: Rig) => r.timers.filter((t) => !t.cleared)
 const apiCalls = (r: Rig) => r.ghCalls.filter((c) => c[0] === 'api')
 const downloadCalls = (r: Rig) => r.ghCalls.filter((c) => c[0] === 'release')
-const stage = (r: Rig, v: string) => join(r.home, 'updates', v, 'Claunes Agents.app')
+const stage = (r: Rig, v: string) => join(r.home, 'updates', v, `${namesFor(v).app}.app`)
 
 beforeEach(() => {
   spawnHelper.mockReset()
@@ -505,5 +508,71 @@ describe('the log never holds what gh printed (B5)', () => {
     service.start()
     await service.check(true)
     expect(JSON.stringify(logged)).not.toContain('MARKER-c0de')
+  })
+})
+
+// Slice 190b: the bridge installs Dozer 1.0.0 beside Claunes Agents.app and never touches another app named Dozer.
+describe.skipIf(process.platform === 'win32')('Dozer (slice 190b)', () => {
+  const REFUSAL = 'Another app named Dozer is in /Applications. Move or remove it, then press Check now.'
+
+  it('the latest release is 1.0.0 and a foreign Dozer.app exists: no release download call, status failed with the text of rule 5', async () => {
+    const place = scratch()
+    writeFakeBundle(place, '3.2.1', { bundleId: 'com.other.Dozer' })
+    const r = rig({ tag: 'v1.0.0', target: join(place, 'Claunes Agents.app') })
+    r.service.start()
+    await r.service.check(true)
+    expect(downloadCalls(r)).toEqual([])
+    expect(r.service.status()).toEqual({ kind: 'failed', current: '0.7.2', reason: REFUSAL, checkedAt: '2026-11-07T13:32:00.000Z' })
+    // Nothing was downloaded, so nothing was even made for it.
+    expect(existsSync(join(r.home, 'updates'))).toBe(false)
+  })
+
+  it('a Dozer.app of ours, or none, does not stop the download; the zip is waldo.Dozer-1.0.0.zip and the stage is Dozer.app', async () => {
+    for (const ours of [false, true]) {
+      const place = scratch()
+      if (ours) writeFakeBundle(place, '0.5.0')
+      const r = rig({ tag: 'v1.0.0', target: join(place, 'Claunes Agents.app') })
+      r.service.start()
+      await r.service.check(true)
+      const call = downloadCalls(r)[0]!
+      expect(call).toContain('waldo.Dozer-1.0.0.zip')
+      expect(call).toContain('waldo.Dozer-1.0.0.zip.sha256')
+      expect(r.service.status()).toEqual({ kind: 'ready', current: '0.7.2', version: '1.0.0' })
+      expect(existsSync(join(r.home, 'updates', '1.0.0', 'Dozer.app', 'Contents', 'Info.plist'))).toBe(true)
+    }
+  })
+
+  it('a foreign Dozer.app does not matter for a release below 1.0.0', async () => {
+    const place = scratch()
+    writeFakeBundle(place, '3.2.1', { bundleId: 'com.other.Dozer' })
+    const r = rig({ tag: 'v0.7.3', target: join(place, 'Claunes Agents.app') })
+    r.service.start()
+    await r.service.check(true)
+    expect(downloadCalls(r)).toHaveLength(1)
+  })
+
+  it('at a quit the helper gets Dozer.app in the folder of the old target as TARGET and the old target as CURRENT', async () => {
+    const r = rig({ tag: 'v1.0.0', target: '/tmp/scratch/Claunes Agents.app' })
+    r.service.start()
+    await r.service.check(true)
+    r.service.onWillQuit(4242)
+    expect(spawnHelper).toHaveBeenCalledTimes(1)
+    expect(spawnHelper.mock.calls[0]![0]).toMatchObject({ staged: stage(r, '1.0.0'), target: '/tmp/scratch/Dozer.app', current: '/tmp/scratch/Claunes Agents.app', version: '1.0.0' })
+  })
+
+  it('for a release below 1.0.0 TARGET and CURRENT are the same bundle', async () => {
+    const r = rig({ tag: 'v0.7.3' })
+    r.service.start()
+    await r.service.check(true)
+    r.service.onWillQuit(4242)
+    expect(spawnHelper.mock.calls[0]![0]).toMatchObject({ target: '/tmp/scratch/Claunes Agents.app', current: '/tmp/scratch/Claunes Agents.app' })
+  })
+
+  it('a copy that is Dozer already (Dozer.app as the target) replaces itself', async () => {
+    const r = rig({ tag: 'v1.0.1', target: '/tmp/scratch/Dozer.app' })
+    r.service.start()
+    await r.service.check(true)
+    r.service.onWillQuit(4242)
+    expect(spawnHelper.mock.calls[0]![0]).toMatchObject({ target: '/tmp/scratch/Dozer.app', current: '/tmp/scratch/Dozer.app' })
   })
 })
