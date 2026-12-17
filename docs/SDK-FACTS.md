@@ -1224,7 +1224,7 @@ Verified 2026-12-07 by `scripts/probe-browser-dark.mjs` (`npx electron scripts/p
 
 ## Navigation input on macOS (slice 158b, probe M1)
 
-Observed 2026-12-10 by waldo with `scripts/probe-nav-input.mjs` (`npx electron scripts/probe-nav-input.mjs --user-data-dir="$(mktemp -d)"`): MacBook trackpad, macOS 26.6.2, arm64, Electron 45.2.3 (Chrome 156.0.8078.80), a Logitech MX Master 3 with Logi Options+ running. The probe's `setting` lines read the current values correctly in both runs. M2 (Windows, Gunter): **pending**, nothing about Windows is recorded yet.
+Observed 2026-12-10 by waldo with `scripts/probe-nav-input.mjs` (`npx electron scripts/probe-nav-input.mjs --user-data-dir="$(mktemp -d)"`): MacBook trackpad, macOS 26.6.2, arm64, Electron 45.2.3 (Chrome 156.0.8078.80), a Logitech MX Master 3 with Logi Options+ running. The probe's `setting` lines read the current values correctly in both runs. M2 (Windows, Gunter): see the next section.
 
 - **[observed] Mouse side buttons: nothing reaches Electron.** With the MX Master 3 and Logi Options+ running, a press of the back or forward side button gives no renderer `mouseup` or `auxclick` with `button` 3 or 4, no `keydown` and no `app-command`. Left, right and middle arrive as `mouseup` `button` 0, 2, 1 (`auxclick` 2 and 1, `contextmenu` for the right one). Decision (waldo): on the Mac the side buttons get no code; the guide tells users to map them in Logi Options+ to the keystroke `⌘[` / `⌘]`, which slice 158a already handles (a new decision number follows on main).
 - **[observed] "Swipe between pages" = "Scroll Left or Right with Two Fingers" (the macOS default; `AppleEnableSwipeNavigateWithScrolls` reads false, `TrackpadThreeFingerHorizSwipeGesture` = 0 in both domains): 0 `swipe` events.** A two-finger horizontal movement and the MX thumb wheel arrive only as renderer `wheel` with `deltaX` (bursts of 6 to 19 events, `sumDeltaX` about ±900 to ±3500, `deltaMode` 0).
@@ -1334,3 +1334,14 @@ Command (from the repo root; `S` a new scratch folder strictly inside the temp d
 node_modules/.bin/rolldown scripts/probe-auto-unchecked.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/auto-unchecked.mjs
 S=$(mktemp -d /tmp/claunes-auto.XXXXXX); HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]
 ```
+
+## Navigation input on Windows (slice 158b, probe M2)
+
+Observed 2026-12-17 by Gunter with `scripts/probe-nav-input.mjs` (90 s run): Windows 11 (os 10.0.26300), x64, Electron 45.2.3 (Chrome 156.0.8078.80), a mouse with two side buttons.
+
+- **[observed] Mouse side buttons reach the renderer.** Seven presses, alternating, gave renderer `mouseup` and `auxclick` with `button` 3 and 4 (`buttons=0`), each pair at the same instant. No `keydown` and no `app-command` came with them. So Windows uses the renderer route of spec rule 17: a `window` `mouseup` listener, 3 = back, 4 = forward (the probe does not label which physical button is which; the DOM defines 3 as Back and 4 as Forward). Left click arrived as `mouseup` `button` 0.
+- **[observed] `swipe`: 0 events** (no trackpad on this machine; `swipe` is a macOS event). Horizontal mouse-wheel tilt arrived as `wheel` with `deltaX` (steps of 400, `deltaMode` 0).
+- **[observed] `app-command`: one event, `command=unknown`, 35.8 s**, not tied to a side button (it fell between wheel tilts). There is no `browser-backward` / `browser-forward` on Windows with this mouse, so no main-process route is coded (rule 17: exactly one route per platform).
+- **M2, second half: pending.** In a Windows test copy, `Alt+Left` goes back and the menu bar does not stay visible; and a real press of the back side button in the app goes back (the probe cannot say which physical button is 3).
+- **[observed] Smoke, Windows test copy (2026-12-17), CDP `Input.dispatchMouseEvent` with `button: 'back'` / `'forward'`:** arrives as renderer `mouseup` 3 / 4 and steps Agents, Archive, Settings back and forward. A press that starts under the open quick switcher closes it on `mousedown` (click-away), so the handler remembers at `mousedown` (capture) and ignores that release; a lone release under a dialog also does nothing.
+- **[observed] A real press of the mouse's back side button in the Windows test copy goes back (Gunter, 2026-12-17)**, so 3 is back.

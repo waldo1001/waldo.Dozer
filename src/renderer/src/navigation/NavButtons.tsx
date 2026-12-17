@@ -4,6 +4,7 @@ import { UiIcon } from '../icons/UiIcon'
 import { isWindowsRenderer } from '../lib/platformKeys'
 import { ButtonHandlers, HistoryMenuView, createButtonController } from './HistoryMenu'
 import { createNavKeyHandler, type NavDirection } from './navKeys'
+import { createNavPointerHandlers } from './navPointer'
 import type { NavApi } from './useNavHistory'
 import { useNavHistory } from './useNavHistory'
 import './nav.css'
@@ -110,6 +111,18 @@ export function NavButtons(): React.JSX.Element {
     const handler = createNavKeyHandler({ windows, nav: () => nav })
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
+  }, [windows, nav])
+
+  // Slice 158b rule 17: the side buttons are renderer mouse buttons 3 and 4 on Windows only; the Mac sends nothing (SDK-FACTS), so no listener there.
+  useEffect(() => {
+    if (!windows) return
+    const { down, up } = createNavPointerHandlers({ nav: () => nav })
+    window.addEventListener('mousedown', down, true)
+    window.addEventListener('mouseup', up)
+    return () => {
+      window.removeEventListener('mousedown', down, true)
+      window.removeEventListener('mouseup', up)
+    }
   }, [windows, nav])
 
   const open = ui.menu()
