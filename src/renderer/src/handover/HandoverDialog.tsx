@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, AccountId, AccountStatus, HandoverPreview, Profile, ProfileId, SessionSummary } from '../../../shared/contracts'
 import { accountOfProfile, profileRowLabel } from '../accounts/labels'
 import { api } from '../lib/api'
-import { copilotSizeLine, dialogTexts, preselectTarget, sizeLine } from './model'
+import { copilotSizeLine, dialogTexts, preselectTarget, sizeLine, targetWarning } from './model'
 import './handover.css'
 
 export interface HandoverDialogProps {
@@ -48,19 +48,21 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
   }, [summary.id])
 
   // One row per target: a profile of a session, or an account of a chat. `key` is the id the radio and the call use.
-  const rows: { key: string; text: string; name: string }[] = chat
+  const rows: { key: string; text: string; name: string; account: Account | undefined }[] = chat
     ? (preview?.accountTargets ?? []).flatMap((accountId) => {
         const account = accounts.find((a) => a.id === accountId)
-        return account ? [{ key: account.id, text: account.label, name: account.label }] : []
+        return account ? [{ key: account.id, text: account.label, name: account.label, account }] : []
       })
     : (preview?.targets ?? []).flatMap((t) => {
         const profile = profiles.find((p) => p.id === t.profileId)
         const account = profile ? accountOfProfile(profile, accounts) : accounts.find((a) => a.id === t.accountId)
-        return profile ? [{ key: profile.id, text: profileRowLabel(profile, account, authByAccount[t.accountId]), name: profile.name }] : []
+        return profile ? [{ key: profile.id, text: profileRowLabel(profile, account, authByAccount[t.accountId]), name: profile.name, account }] : []
       })
   const chosen = rows.find((r) => r.key === choice)
   const blocked = preview?.blockedReason ?? null
   const texts = dialogTexts(copilot, chat)
+  // Slice 186e (B8.12): the warning follows the chosen target; a Copilot conversation keeps its own text.
+  const warning = copilot ? [texts.warning] : targetWarning(accounts.find((a) => a.id === summary.accountId), chosen?.account, chat, texts.warning)
   const ready = preview !== null && blocked === null && chosen !== undefined && !busy
 
   async function submit(): Promise<void> {
@@ -95,7 +97,13 @@ export function HandoverDialog({ summary, profiles, accounts, authByAccount, spa
           <>
             <p>{copilot ? copilotSizeLine(preview.transcriptBytes, chat) : sizeLine(preview.transcriptBytes, chat)}</p>
             {preview.source === 'archive' && <p>{texts.archiveLine}</p>}
-            <div className="ho-warning">{texts.warning}</div>
+            <div className="ho-warning">
+              {warning.map((paragraph, i) => (
+                <div key={paragraph} style={i > 0 ? { marginTop: 6 } : undefined}>
+                  {paragraph}
+                </div>
+              ))}
+            </div>
             {blocked !== null && <div className="sv-error">{blocked}</div>}
             {rows.length === 0 ? (
               <p>{texts.noTargets}</p>

@@ -135,7 +135,7 @@ export async function loadSessionHistory(args: {
 }
 
 /** B3: what the log shows for a load, in order. Pure. Nothing here is ever emitted as `session:event`. */
-export function historyEvents(load: HistoryLoad, context: { continuation: boolean; at: string }): ChatEvent[] {
+export function historyEvents(load: HistoryLoad, context: { continuation: boolean; at: string; local?: boolean }): ChatEvent[] {
   const notice = (level: 'info' | 'warning', text: string): ChatEvent => ({ type: 'notice', level, text, at: context.at })
   if (load.kind === 'missing') {
     return [notice('warning', 'This session is from an earlier run, and its transcript is neither in its account nor in the archive, so its earlier messages cannot be shown.')]
@@ -156,10 +156,13 @@ export function historyEvents(load: HistoryLoad, context: { continuation: boolea
   out.push(...load.events)
   if (subagents) out.push(...subagents.events)
   if (context.continuation) {
+    // Slice 186e (P30, decision 2181): on a local model account the usage sentence is untrue; the context window is the limit.
     out.push(
       notice(
         'info',
-        "Continued from another account: the conversation above was copied here. Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn."
+        context.local === true
+          ? "Continued from another account: the conversation above was copied here. Your first message re-reads all of it; a long conversation may not fit in this model's context window."
+          : "Continued from another account: the conversation above was copied here. Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn."
       )
     )
   } else if (load.events.length > 0) {

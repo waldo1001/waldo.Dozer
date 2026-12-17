@@ -461,6 +461,30 @@ probe session had none), and a source session that is still running while it is 
   the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
   end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
 
+## Handover between Claude and a local model (slice 186)
+
+`scripts/probe-local-handover.ts` (slice 186d, M1), run by waldo on 2026-12-17 in Terminal: SDK 0.3.349, bundled `claude` 2.1.349. Claude
+side: model `haiku` (`claude-haiku-5-5`) on a scratch login under `/private/tmp`. Local side: `qwen3.8:27b-mlx` on Ollama at
+`http://waldomacmini2:11434`. The result for 186e:
+
+```
+PASS    toLocal  (thinking blocks: 1, signed: 1)
+PASS    toClaude  (thinking blocks: 3, signed: 0)
+PASS    roundTrip  (thinking blocks: 2, signed: 1)
+RESULT toLocal=PASS toClaude=PASS roundTrip=PASS
+```
+
+- **toLocal:** a transcript with a thinking block signed by Anthropic, copied to a local account and resumed there, works. The
+  local server takes the history with the foreign signature.
+- **toClaude:** a transcript of the local model, with its unsigned thinking blocks, resumes on a Claude account. The probe
+  cannot tell whether the CLI first got a 400 and retried without those blocks (P29: such a pass counts).
+- **roundTrip:** a transcript with a Claude turn and a local turn goes back to Claude.
+- **First run, same login, a few minutes earlier:** `toLocal=UNCLEAR toClaude=PASS roundTrip=UNCLEAR`. `claude-haiku-5-5` wrote
+  no thinking block in that source turn (only `tool_use` and `text`), although the probe set
+  `thinking: { type: 'enabled', budgetTokens: 2048 }`. So Haiku 5.5 does not think on every turn with that setting, and a probe
+  that needs a thinking block may have to run twice.
+- For 186e: `HANDOVER_DIRECTIONS` = `{ toLocal: true, toClaude: true }`.
+
 ## Terminal (slice 24a; probed 2026-11-05 with `scripts/probe-terminal.mjs`, macOS arm64, Electron 45.2.3, node-pty 1.1.0)
 
 Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal.mjs` (temp HOME with an empty `.zshrc`, temp cwd; no `claude`, no `~/.claude`).
@@ -1307,3 +1331,27 @@ Command (from the repo root; `S` a new scratch folder strictly inside the temp d
 node_modules/.bin/rolldown scripts/probe-auto-unchecked.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/auto-unchecked.mjs
 S=$(mktemp -d /tmp/claunes-auto.XXXXXX); HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]
 ```
+
+## Dozer move (slice 190a, probe `scripts/probe-dozer-move.ts`)
+
+Observed 2026-12-18 on macOS arm64 with the bundled CLI 2.1.349, in scratch folders only: a stub `security` that exits 44 and logs the service name of each call (the argument after `-s`, nothing else), a mock of the Messages API on 127.0.0.1 and a fake API key in the child's env, plugin commands with the network denied, a hidden Electron on scratch user-data folders. No login, no real keychain. The data folder is stood in for by `old/.claunes` (moved to `old/.dozer`, then a link `old/.claunes` -> `old/.dozer`), the account's config dir by `old/.claunes/accounts/Test-probe/claude`, written in the OLD spelling as `profiles.json` keeps it (P1).
+
+| Q | Result | What was seen |
+|---|---|---|
+| Q1 | PASS (stub); the live check M1 is waldo's | The service name the stub saw is `Claude Code-credentials-<first 8 hex of sha256 of the CLAUDE_CONFIG_DIR string>` and is the same before and after the move and the link: the CLI does not resolve the link. Mutation: the second session on the NEW string gives another name (`--mutate q1` FAILs). Not observed here: the real keychain (`--live-login`, M1). |
+| Q2 | PASS | A session of an ordinary folder, resumed with `resume: <id>` after the move on the old spelling: same session id, the mock's request holds the earlier message, the turn is appended to the same transcript. A session id that does not exist gives `No conversation found with session ID` (`--mutate q2`). |
+| Q3 | PASS (a guard) | **Undocumented, observed:** `claude --resume <id>` (SDK `resume: <id>`) finds a transcript by session id in ANY slug folder of the same config dir, not only in the slug of the cwd. A chat made in the old chat folder and resumed in the new chat folder without any copy ran, had the earlier message in the request, and the CLI appended the new turn (cwd of the new folder) to the file in the OLD slug folder; the original stays. The lookup is per config dir (a session id that exists nowhere in that config dir gives `No conversation found with session ID <id>`; no other config dir was searched). The slug is the real path of the cwd with every non-alphanumeric character replaced by `-` (`.../old/.claunes/chat-cwd` gives `...-old--claunes-chat-cwd`, `.dozer` gives `...-old--dozer-chat-cwd`). A copy of the transcript to the new slug first also works and sends the new turn to the new slug folder, but nothing needs it: decision 2182 drops the copy of P6, so Claunes writes nothing into a config dir. The probe keeps Q3 as a guard, so a CLI that stops looking in the other slug folders shows up as a FAIL (`--mutate q3`). Seen on CLI 2.1.349 only. |
+| Q4 | PASS | A fixture plugin installed with `claude plugin marketplace add <local folder>` and `claude plugin install` (network denied) before the move: `installed_plugins.json` holds `installPath` in the old spelling, read through the link after the move it is unchanged, and a session that gets the plugin by that path (`plugins: [{ type: 'local', path }]`, as the app does) shows its command in the init message before and after. |
+| Q5 | PASS | `fs.watch` on `<old spelling>/.../projects` with `recursive: true` (the archive copy's call) and on one file in it (the files watcher's call) both report an append within milliseconds, through the link, also when the append is made by the real path. The control without a link behaves the same. |
+| Q6 | INFO | Not run. GitHub documents that after a rename the old repository name redirects (web, git and the API). M4 proves it for `gh release download` and `gh api` on this repository. |
+| Q7 | PASS | A key written to `localStorage` of a page loaded with `loadFile` by a scratch Electron app named `ProbeA` is read by a scratch app named `ProbeB` with another `--user-data-dir` after only the folder `Local Storage` was copied (`cp` of the folder, before B started); an app `ProbeC` without the copy reads `null`. Cookies and `Partitions` were not involved. The probe starts Electron with `--use-mock-keychain`, so Chromium creates no "Safe Storage" item in the real keychain. |
+| Q8 | SKIP | The junction on Windows is Gunter's check (M1b): `node out/probe/dozer-move.mjs <scratch>` there runs Q2 and Q5 with a junction. Not run on a Mac, and the Windows branch of the probe has not been run by its author. Its lines are `Q8.2` and `Q8.5` and `RESULT` shows the worst status of each, so a failing junction part cannot show as a pass. |
+
+Run (from the repo root; `S` a new scratch folder strictly inside the temp dir):
+
+```
+node_modules/.bin/rolldown scripts/probe-dozer-move.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/dozer-move.mjs
+S=$(mktemp -d /private/tmp/dozer-move.XXXXXX); node out/probe/dozer-move.mjs "$S" [--mutate q1|q2|q3|q5]
+```
+
+`--live-login` (M1, macOS, Terminal only, refuses inside a session) runs Q1 with the real HOME and keychain on a `Test-*` login made under exactly the old path; its result goes here when waldo has run it.
