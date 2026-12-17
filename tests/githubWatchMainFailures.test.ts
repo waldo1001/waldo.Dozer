@@ -53,7 +53,7 @@ function cli(fx: Fx, args: string[]) {
 const failLine = (file: string, name: string) => `${ESC}[41m${ESC}[1m FAIL ${ESC}[22m${ESC}[49m ${file}${ESC}[2m > ${ESC}[22m${name.split(' > ').join(`${ESC}[2m > ${ESC}[22m`)}`
 
 describe('github-watch main-failures (slice 187a)', () => {
-  it('lists the failing tests of the failure runs once, with every run id, and views logs only for failures', () => {
+  it('lists the failing tests of the finished runs once, with every run id, and views a log for every finished run', () => {
     const fx = fixture()
     // gh lists the newest run first.
     writeFileSync(
@@ -64,6 +64,7 @@ describe('github-watch main-failures (slice 187a)', () => {
         { databaseId: 101, conclusion: 'failure' }
       ])
     )
+    writeFileSync(join(fx.fake, 'log-202.txt'), '')
     writeFileSync(join(fx.fake, 'log-101.txt'), `x\n${failLine('tests/z.test.ts', 'z > last')}\n${failLine('tests/a.test.ts', 'a > b > c')}\n`)
     writeFileSync(join(fx.fake, 'log-303.txt'), `${failLine('tests/a.test.ts', 'a > b > c')}\n${failLine('tests/a.test.ts', 'a > b > d')}\n`)
     const r = cli(fx, ['main-failures', '--workflow', 'ci-x64.yml'])
@@ -78,17 +79,62 @@ describe('github-watch main-failures (slice 187a)', () => {
       ]
     })
     const calls = readFileSync(join(fx.fake, 'calls.log'), 'utf8').trim().split('\n')
-    expect(calls[0]).toBe('run list --workflow ci-x64.yml --branch main --event push --limit 20 --json databaseId,conclusion')
-    expect(calls.slice(1)).toEqual(['run view 101 --log-failed', 'run view 303 --log-failed'])
+    expect(calls[0]).toBe('run list --workflow ci-x64.yml --branch main --event push --status completed --limit 100 --json databaseId,conclusion')
+    expect(calls.slice(1)).toEqual(['run view 101 --log-failed', 'run view 202 --log-failed', 'run view 303 --log-failed'])
   })
 
-  it('passes --limit on and prints an empty list for a green main', () => {
+  it('always asks gh for 100 runs, and prints an empty list for a green main', () => {
     const fx = fixture()
     writeFileSync(join(fx.fake, 'runs.json'), JSON.stringify([{ databaseId: 5, conclusion: 'success' }]))
+    writeFileSync(join(fx.fake, 'log-5.txt'), '')
     const r = cli(fx, ['main-failures', '--workflow', 'ci-windows.yml', '--limit', '50'])
     expect(r.code, r.err).toBe(0)
     expect(JSON.parse(r.out)).toEqual({ workflow: 'ci-windows.yml', runs: 1, failures: [] })
-    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).toContain('--limit 50 ')
+    // --limit is the number of finished runs to read, not the number gh lists: gh is always asked for 100.
+    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).toContain('--limit 100 ')
+    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).toContain('run view 5 --log-failed')
+  })
+
+  it('reads real Windows logs, skips cancelled runs, and counts only finished runs', () => {
+    const fx = fixture()
+    writeFileSync(
+      join(fx.fake, 'runs.json'),
+      JSON.stringify([
+        { databaseId: 303, conclusion: 'success' },
+        { databaseId: 202, conclusion: 'cancelled' },
+        { databaseId: 101, conclusion: 'failure' }
+      ])
+    )
+    const real = readFileSync(resolve(__dirname, 'fixtures/githubWatch/log-windows.txt'), 'utf8')
+    expect(real).toContain('^[[')
+    expect(real).not.toContain(ESC)
+    writeFileSync(join(fx.fake, 'log-303.txt'), real)
+    writeFileSync(join(fx.fake, 'log-101.txt'), '')
+    const r = cli(fx, ['main-failures', '--workflow', 'ci-windows.yml'])
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.runs).toBe(2)
+    expect(out.failures).toHaveLength(7)
+    expect(out.failures.some((f: { file: string; runIds: number[] }) => f.file === 'tests/connectorsCopyLogin.test.ts' && f.runIds.join() === '303')).toBe(true)
+    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).not.toContain('run view 202')
+  })
+
+  it('takes only the first --limit finished runs, newest first', () => {
+    const fx = fixture()
+    writeFileSync(
+      join(fx.fake, 'runs.json'),
+      JSON.stringify([
+        { databaseId: 9, conclusion: 'cancelled' },
+        { databaseId: 8, conclusion: 'success' },
+        { databaseId: 7, conclusion: 'failure' },
+        { databaseId: 6, conclusion: 'success' }
+      ])
+    )
+    for (const id of [6, 7, 8]) writeFileSync(join(fx.fake, `log-${id}.txt`), '')
+    const r = cli(fx, ['main-failures', '--workflow', 'ci-x64.yml', '--limit', '2'])
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out).runs).toBe(2)
+    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8').trim().split('\n').slice(1)).toEqual(['run view 7 --log-failed', 'run view 8 --log-failed'])
   })
 
   it('refuses a bad workflow or limit without calling gh, and exits 1 when gh fails', () => {

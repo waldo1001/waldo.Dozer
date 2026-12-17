@@ -6,13 +6,14 @@
 // An issue checkout is a clone of its own with one commit of main, its git folder kept outside the checkout. Its code
 // (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
 // step of the helper that changes or removes files there afterwards.
-//   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, as JSON
+//   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, plus the ones to look at again (reset, STUCK, waiting for checks), as JSON
 //   node scripts/github-watch.mjs trust-check         diagnosis (decision 2084, not a step of a run): is this folder trusted by the account ($CLAUDE_CONFIG_DIR)? exit 0 `trusted`, else exit 1
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
 //   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
 //   node scripts/github-watch.mjs ledger forget-seen <name>   remove seenUpdatedAt, so the next scan offers the item again
-//   node scripts/github-watch.mjs main-failures --workflow <file.yml> [--limit <n>]   failing tests of main's last push runs (default 20, max 50), as JSON; read-only
+//   node scripts/github-watch.mjs ledger stuck <pr-<n>|issue-<n>> --seen <iso>   verdict STUCK: the next scan returns the item once; stuck again, it waits for GitHub activity or forget-seen
+//   node scripts/github-watch.mjs main-failures --workflow <file.yml> [--limit <n>]   the failing tests of main's last finished push runs (default 20, max 50), as JSON; read-only
 //   node scripts/github-watch.mjs stub open <issue-<n>|pr-<n>|flake-<key>> --run <doneAt> --source <https://github.com/...>   opens the item's stub.md as a slice stub PR
 //   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
@@ -38,19 +39,23 @@ import {
   countStub,
   doneAtAllowed,
   emptyState,
+  finishedRuns,
   flakeKey,
   followUps,
   forgetSeen,
   isFolderTrusted,
   isWorktreeCopy,
+  markStuck,
   parseFailedTests,
   parseItemName,
   parseState,
   parseStub,
+  recheckNames,
   sandboxProfile,
   scanDoneAt,
   scanSince,
   selectItems,
+  selectRechecks,
   stubSlug,
   stubsLeft
 } from './lib/githubWatch.mjs'
@@ -187,6 +192,33 @@ function isoArg(value, name) {
   return new Date(value).toISOString()
 }
 
+const VIEW_FIELDS = {
+  pr: 'number,title,url,author,updatedAt,isDraft,state,statusCheckRollup',
+  issue: 'number,title,url,author,updatedAt,state'
+}
+
+/** Slice 189: adds the items the watermark would lose (a reset or STUCK ledger entry, a bump PR that waited for a check). One unreadable item never ends the scan. */
+function withRechecks({ items, skipped }, state, self) {
+  const names = recheckNames(state, items)
+  const rows = []
+  const lost = []
+  for (const name of names) {
+    const { kind, number } = parseItemName(name)
+    try {
+      rows.push({ ...JSON.parse(ghOrThrow([kind, 'view', String(number), '--json', VIEW_FIELDS[kind]])), kind })
+    } catch (e) {
+      lost.push({ name, why: `could not be read: ${e.message}` })
+    }
+  }
+  const rechecked = selectRechecks({ rows, state, self })
+  const back = new Set(rechecked.items.map((i) => i.name))
+  const known = new Set([...rechecked.skipped, ...lost].map((s) => s.name))
+  return {
+    items: [...items, ...rechecked.items].sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt)),
+    skipped: [...skipped.filter((s) => !known.has(s.name) && !back.has(s.name)), ...rechecked.skipped, ...lost]
+  }
+}
+
 function scan() {
   const startedAt = new Date().toISOString()
   const state = readState()
@@ -195,7 +227,8 @@ function scan() {
   const issues = JSON.parse(gh(['issue', 'list', ...base, '--json', 'number,title,url,author,updatedAt']))
   const prs = JSON.parse(gh(['pr', 'list', ...base, '--json', 'number,title,url,author,updatedAt,isDraft']))
   const self = gh(['api', 'user', '--jq', '.login']).trim()
-  const { items, skipped } = selectItems({ issues, prs, state: { ...state, watermark: since }, self })
+  const selected = selectItems({ issues, prs, state: { ...state, watermark: since }, self })
+  const { items, skipped } = withRechecks(selected, state, self)
   const { doneAt, truncated } = scanDoneAt(startedAt, [issues, prs])
   process.stdout.write(JSON.stringify({ startedAt, since, doneAt, truncated, items, skipped, followUps: followUps(state) }, null, 2) + '\n')
 }
@@ -458,17 +491,18 @@ function wtRm(name) {
 const WORKFLOW_RE = /^[a-z0-9-]+\.yml$/
 const MAIN_FAILURES_MAX = 50
 
-/** The failing tests of the last push runs of main of one workflow (decision 2120), as JSON. Read-only. */
+/** The failing tests of the last finished push runs of main of one workflow (decisions 2120, 2132), as JSON. Read-only. */
 function mainFailures(args) {
   const workflow = option(args, '--workflow') ?? fail('main-failures needs --workflow <file.yml>')
   if (!WORKFLOW_RE.test(workflow)) fail(`--workflow is not a workflow file name: ${workflow}`)
   const limitText = option(args, '--limit') ?? '20'
   const limit = /^[0-9]{1,3}$/.test(limitText) ? Number(limitText) : 0
   if (limit < 1 || limit > MAIN_FAILURES_MAX) fail(`--limit is a number from 1 to ${MAIN_FAILURES_MAX}: ${limitText}`)
-  const runs = JSON.parse(gh(['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'push', '--limit', String(limit), '--json', 'databaseId,conclusion']))
+  // gh lists 100 completed runs; a cancelled one does not count, and a "successful" Windows run can hold failed tests (continue-on-error), so every finished run is read.
+  const listed = JSON.parse(gh(['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'push', '--status', 'completed', '--limit', '100', '--json', 'databaseId,conclusion']))
+  const runs = finishedRuns(listed, limit)
   const byTest = new Map()
-  const failed = runs.filter((r) => r.conclusion === 'failure').sort((a, b) => a.databaseId - b.databaseId)
-  for (const r of failed) {
+  for (const r of [...runs].sort((a, b) => a.databaseId - b.databaseId)) {
     // A failed log can be large: lift the default buffer.
     const log = gh(['run', 'view', String(r.databaseId), '--log-failed'], { maxBuffer: 512 * 1024 * 1024 })
     for (const t of parseFailedTests(log)) {
@@ -636,7 +670,12 @@ switch (command) {
     } else if (sub === 'forget-seen') {
       const next = updateState((st) => forgetSeen(st, name))
       process.stdout.write(JSON.stringify(next.items[name] ?? null) + '\n')
-    } else fail('ledger get|set|forget-seen')
+    } else if (sub === 'stuck') {
+      if (!['pr', 'issue'].includes(itemArg(name).kind)) fail(`${name}: only a pr- or issue- item can be stuck`)
+      const seen = isoArg(option(rest, '--seen'), '--seen') ?? fail('ledger stuck needs --seen <iso>')
+      const next = updateState((st) => markStuck(st, name, seen))
+      process.stdout.write(JSON.stringify(next.items[name]) + '\n')
+    } else fail('ledger get|set|forget-seen|stuck')
     break
   }
   case 'wt': {
@@ -663,6 +702,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen <name> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck <name> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }
