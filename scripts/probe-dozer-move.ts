@@ -16,15 +16,16 @@
  *   - the `claude` child gets `ANTHROPIC_BASE_URL` = a mock on 127.0.0.1 and a FAKE `ANTHROPIC_API_KEY` (only in its env); the proxy
  *     variables point at a closed port, so a request that slipped through fails instead of leaving the machine.
  *   - plugin commands (Q4) run under `sandbox-exec` with the network denied; the marketplace is a local folder.
- *   - Q7 starts a hidden Electron (`show: false`) on scratch user-data folders and a local `file://` page.
+ *   - Q7 starts a hidden Electron (`show: false`, `--use-mock-keychain`, so Chromium never creates a "Safe Storage" item in the real keychain) on scratch
+ *     user-data folders and a local `file://` page.
  * No login, no `claude auth`, no token is ever read or printed.
  *
  *   node_modules/.bin/rolldown scripts/probe-dozer-move.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/dozer-move.mjs
  *   node out/probe/dozer-move.mjs <scratch>                       (run from the repo root; the bundle goes to `out/`, gitignored, so the SDK resolves)
- *   node out/probe/dozer-move.mjs <scratch> --mutate q1|q2|q5    (a check of the probe itself: the named question must FAIL, exit 1)
+ *   node out/probe/dozer-move.mjs <scratch> --mutate q1|q2|q3|q5 (a check of the probe itself: the named question must FAIL, exit 1)
  *   node out/probe/dozer-move.mjs <scratch> --live-login          (waldo's check M1, macOS only, see below)
  *
- * Output: one line `PASS|FAIL|INFO|SKIP Q<n> <why>` per question (Q8 has one line per part), then `RESULT ...`. Exit 0 only without a FAIL;
+ * Output: one line `PASS|FAIL|INFO|SKIP Q<n> <why>` per question (Q3 and Q8 have more than one), then `RESULT ...` with one status per question. Exit 0 only without a FAIL;
  * exit 64 for a refusal (bad argument, scratch path, a session) without a RESULT line; exit 2 for `--live-login` without a login (no FAIL).
  *
  *   Q1  Does the bundled CLI use the `CLAUDE_CONFIG_DIR` string as given for its keychain item? With `old/.claunes` moved to `old/.dozer` and
@@ -33,11 +34,11 @@
  *       `--mutate q2` resumes another session id (no history), `--mutate q5` appends nothing: Q2 and Q5 must FAIL.
  *   Q2  Does `resume` find a project session after the move, through the link? A session of an ordinary folder is resumed against the mock
  *       and the earlier message is in the request.
- *   Q3  Does a chat resume after its transcript is copied to the slug of the new chat folder (`old/.dozer/chat-cwd`)? Two chats are made
- *       before the move; after it, one is resumed as it is and one after its files were copied (new files only). The spec's pass: without
- *       the copy the resume fails and the mock never sees the earlier message; with the copy it works and the mock sees it. The line also
- *       says where the continued turn was written (old or new slug folder). A resume that works WITHOUT the copy is a FAIL of this
- *       question: the design (P6, 190c `ensureChatTranscript`) assumes the copy is needed, and waldo decides what that means.
+ *   Q3  A guard (decision 2182, no copy of a chat's transcript): does a chat made in the old chat folder resume in the new chat folder
+ *       (`old/.dozer/chat-cwd`) without any copy? The CLI looks the session id up in the other slug folder of the same config dir
+ *       (observed, undocumented). PASS when the resume works and the mock sees the earlier message; FAIL when it does not, so a later CLI
+ *       that breaks the lookup shows up here. The line says where the continued turn was written. A second chat is resumed after its files
+ *       were copied to the new slug (new files only), reported as INFO only. `--mutate q3` resumes another session id: FAIL.
  *   Q4  Does a fixture plugin installed by `claude plugin install` before the move still load through the link? Its command is in the init
  *       message of a session that gets it by `installPath` as the app does (src/main/setups/options.ts).
  *   Q5  Does `fs.watch` on a path through the link report an append? A recursive watch of `projects` (the archive copy's call) and a watch
@@ -45,9 +46,10 @@
  *   Q6  INFO only: GitHub's documentation. M4 (the rename of the repository) proves it live.
  *   Q7  Does Electron read `localStorage` from a copied `Local Storage` folder under another app name? A key written by a scratch app A is
  *       read by a scratch app B after the copy, and not by an app C without it.
- *   Q8  Q1, Q2 and Q5 with a junction on Windows: SKIP on a Mac, run by Gunter (M1b). On Windows this probe runs only Q8 (Q2 and Q5 with
- *       a junction; Q1 is the macOS keychain, Windows keeps the login in `<config dir>/.credentials.json`, read through the junction like
- *       any file, and needs a login to be shown).
+ *   Q8  Q1, Q2 and Q5 with a junction on Windows: SKIP on a Mac, run by Gunter (M1b). On Windows this probe runs only Q8: `Q8.2` and `Q8.5`
+ *       (Q2 and Q5 with a junction, each its own line and its own entry in RESULT) and an INFO `Q8` for Q1 (the macOS keychain; Windows keeps
+ *       the login in `<config dir>/.credentials.json`, read through the junction like any file, and needs a login to be shown). RESULT shows
+ *       the worst status of the lines of a question, so a failing part cannot hide behind a passing one.
  *
  * M1 (waldo, in Terminal, not in a Claunes tab, from the repo root; one login in a scratch folder under `/private/tmp`, not `/tmp`: the
  * login and the run must use the same spelling). It needs a `Test-*` login and uses the real keychain. No turn is sent to a model: only the
@@ -55,7 +57,8 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-dozer-move.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/dozer-move.mjs
  *   S=$(mktemp -d /private/tmp/dozer-move.XXXXXX) && mkdir -p "$S/old/.claunes/accounts/Test-probe/claude"
- *   CLAUDE_CONFIG_DIR="$S/old/.claunes/accounts/Test-probe/claude" node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude auth login --claudeai
+ *   CLAUDE_BIN=$(node -p "require('path').join('node_modules/@anthropic-ai', 'claude-agent-sdk-' + process.platform + '-' + process.arch, 'claude')")
+ *   CLAUDE_CONFIG_DIR="$S/old/.claunes/accounts/Test-probe/claude" "$CLAUDE_BIN" auth login --claudeai
  *   node out/probe/dozer-move.mjs "$S" --live-login
  *
  * `--live-login` runs Q1 only, with the real HOME and the real keychain: the account lookup under the old spelling, the move, the link, the
@@ -87,10 +90,10 @@ const refuse = (text: string): never => {
 interface Args {
   scratch: string
   live: boolean
-  mutate?: 'q1' | 'q2' | 'q5'
+  mutate?: 'q1' | 'q2' | 'q3' | 'q5'
 }
 function parseArgs(argv: string[]): Args {
-  const usage = 'usage: dozer-move <scratch> [--live-login | --mutate q1|q2|q5]'
+  const usage = 'usage: dozer-move <scratch> [--live-login | --mutate q1|q2|q3|q5]'
   let scratch: string | undefined
   let live = false
   let mutate: Args['mutate']
@@ -99,7 +102,7 @@ function parseArgs(argv: string[]): Args {
     if (a === '--live-login') live = true
     else if (a === '--mutate') {
       const v = argv[++i]
-      if (v !== 'q1' && v !== 'q2' && v !== 'q5') return refuse(`--mutate takes q1, q2 or q5. ${usage}`)
+      if (v !== 'q1' && v !== 'q2' && v !== 'q3' && v !== 'q5') return refuse(`--mutate takes q1, q2, q3 or q5. ${usage}`)
       mutate = v
     } else if (a.startsWith('--')) return refuse(`unknown argument ${a}. ${usage}`)
     else if (scratch === undefined) scratch = a
@@ -358,7 +361,7 @@ async function q1(ctx: Ctx, mutate: boolean): Promise<void> {
 
 // ---------------------------------------------------------------------------------------------------------------- Q2
 async function q2(ctx: Ctx, label = 'Q2', mutate = false): Promise<void> {
-  const p = place(ctx, label === 'Q2' ? 'q2' : 'q8-2')
+  const p = place(ctx, label.toLowerCase().replace('.', '-'))
   const codeword = word()
   const id = randomUUID()
   const first = await runTurn(ctx, { configDir: p.configDir, cwd: p.project, prompt: `Remember the codeword ${codeword}.`, sessionId: id })
@@ -371,11 +374,12 @@ async function q2(ctx: Ctx, label = 'Q2', mutate = false): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- Q3
-async function q3(ctx: Ctx): Promise<void> {
+/** A guard (decision 2182): a chat made in the old chat folder resumes in the new one WITHOUT a copy of its transcript. */
+async function q3(ctx: Ctx, mutate: boolean): Promise<void> {
   const p = place(ctx, 'q3')
   const oldChat = join(p.oldDir, 'chat-cwd')
   const newChat = join(p.newDir, 'chat-cwd')
-  // Two chats made before the move in the same chat folder: one is resumed as it is, one after its transcript was copied.
+  // Two chats made before the move in the same chat folder: the guard resumes one as it is; the other is resumed after a copy, for INFO.
   const made: { id: string; codeword: string; file: string }[] = []
   for (let i = 0; i < 2; i++) {
     const codeword = word()
@@ -389,29 +393,24 @@ async function q3(ctx: Ctx): Promise<void> {
   const oldSlug = dirname(plain.file).split(sep).at(-1) as string
   if (oldSlug !== slugOf(oldChat)) report('INFO', 'Q3', `the CLI's slug ${oldSlug} is not the slug rule of the app (non-alphanumerics to "-": ${slugOf(oldChat)})`)
   moveAndLink(p.oldDir, p.newDir)
-  // The chat folder is now below `.dozer`: the same chat, a different slug (P6: continue through a copy of the history).
+  // The chat folder is now below `.dozer`: the same chat, a different slug.
   const ask = 'What was the codeword? Do not use tools.'
-  const without = await runTurn(ctx, { configDir: p.configDir, cwd: newChat, prompt: ask, resume: plain.id })
+  const text = (e?: string): string => scrub(e ?? '', ctx.root)
+  const without = await runTurn(ctx, { configDir: p.configDir, cwd: newChat, prompt: ask, resume: mutate ? randomUUID() : plain.id })
   const landedOld = readFileSync(plain.file, 'utf8').includes(ask)
   const landedNew = existsSync(join(p.configDir, 'projects', slugOf(newChat), `${plain.id}.jsonl`))
-  const failedWithout = !!without.error && !holds(without, plain.codeword)
-  // The copy: new files only, inside the account's `projects/`, never an overwrite (decision 90).
+  const where = landedOld ? 'the OLD slug folder' : landedNew ? 'the NEW slug folder' : 'neither slug folder'
+  // INFO: the copy that the first design wanted (new files only, original left). It is not used (decision 2182).
   const fromDir = dirname(copied.file)
   const toDir = join(p.configDir, 'projects', slugOf(newChat))
   mkdirSync(toDir, { recursive: true })
   copyFileSync(copied.file, join(toDir, `${copied.id}.jsonl`), 1) // COPYFILE_EXCL: refuses to overwrite
   if (existsSync(join(fromDir, copied.id))) cpSync(join(fromDir, copied.id), join(toDir, copied.id), { recursive: true, errorOnExist: true, force: false })
   const withCopy = await runTurn(ctx, { configDir: p.configDir, cwd: newChat, prompt: ask, resume: copied.id })
-  const landedCopy = readFileSync(join(toDir, `${copied.id}.jsonl`), 'utf8').includes(ask)
-  const text = (e?: string): string => scrub(e ?? '', ctx.root)
-  const detail =
-    `without the copy: ${without.error ? `failed (${text(without.error)})` : 'ran'}, earlier message ${holds(without, plain.codeword) ? 'in the request' : 'NOT in the request'}` +
-    `${without.error ? '' : `, the new turn was written to ${landedOld ? 'the OLD slug folder' : landedNew ? 'the NEW slug folder' : 'neither slug folder'}`}; ` +
-    `with the copy: ${withCopy.error ? `failed (${text(withCopy.error)})` : 'ran'}, earlier message ${holds(withCopy, copied.codeword) ? 'in the request' : 'NOT in the request'}${withCopy.error ? '' : `, the new turn was written to the ${landedCopy ? 'NEW' : 'other'} slug folder`}; ` +
-    `originals ${existsSync(plain.file) && existsSync(copied.file) ? 'still there' : 'GONE'}`
-  if (withCopy.error || !holds(withCopy, copied.codeword)) return report('FAIL', 'Q3', `the copy did not make the chat resume: ${detail}`)
-  if (!failedWithout) return report('FAIL', 'Q3', `a resume without the copy did NOT fail: the CLI finds a transcript by session id in another project folder of the same config dir, so the copy is not what makes the chat resume; ${detail}`)
-  report('PASS', 'Q3', detail)
+  report('INFO', 'Q3', `for reference, with a copy of the transcript in the new slug folder (not used): ${withCopy.error ? `failed (${text(withCopy.error)})` : 'ran'}, earlier message ${holds(withCopy, copied.codeword) ? 'in the request' : 'NOT in the request'}`)
+  if (without.error) return report('FAIL', 'Q3', `a chat of the old chat folder does NOT resume in the new one without a copy: ${text(without.error)}; a later CLI may have stopped looking in the other slug folders, and 190c would need the copy again`)
+  if (!holds(without, plain.codeword)) return report('FAIL', 'Q3', 'the resumed turn ran, but its request did not hold the earlier message (a new session, not a resume)')
+  report('PASS', 'Q3', `a chat of the old chat folder resumes in the new one without a copy; the earlier message is in the request; the new turn was written to ${where}; original ${existsSync(plain.file) ? 'still there' : 'GONE'}`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------- Q4
@@ -477,14 +476,14 @@ async function firstEvent(target: string, opts: { recursive: boolean }, trigger:
   return at
 }
 async function q5(ctx: Ctx, label = 'Q5', mutate = false): Promise<void> {
-  const p = place(ctx, label === 'Q5' ? 'q5' : 'q8-5')
+  const p = place(ctx, label.toLowerCase().replace('.', '-'))
   const slug = join('projects', '-probe-project')
   const projectsOf = (cfg: string): string => join(cfg, 'projects')
   const fileOf = (cfg: string): string => join(cfg, slug, 'session.jsonl')
   mkdirSync(dirname(fileOf(p.configDir)), { recursive: true })
   writeFileSync(fileOf(p.configDir), '{"n":1}\n')
   // Control: an ordinary folder, no link. Without it a missing event could be the machine's, not the link's.
-  const ordinary = join(ctx.root, label === 'Q5' ? 'q5' : 'q8-5', 'ordinary')
+  const ordinary = join(p.base, '..', 'ordinary')
   mkdirSync(join(ordinary, 'projects', 'x'), { recursive: true })
   writeFileSync(join(ordinary, 'projects', 'x', 'session.jsonl'), '{"n":1}\n')
   const control = await firstEvent(join(ordinary, 'projects'), { recursive: process.platform !== 'linux' }, () => appendFileSync(join(ordinary, 'projects', 'x', 'session.jsonl'), '{"n":2}\n'))
@@ -526,7 +525,7 @@ function electronRun(ctx: Ctx, dir: string, name: string, userData: string, mode
   return new Promise((done) => {
     execFile(
       electron,
-      [`--user-data-dir=${userData}`, join(dir, 'main.cjs')],
+      ['--use-mock-keychain', `--user-data-dir=${userData}`, join(dir, 'main.cjs')],
       { env: { HOME: ctx.home, PATH: '/usr/bin:/bin', TMPDIR: join(ctx.root, 'tmp'), PROBE_NAME: name, PROBE_PAGE: join(dir, 'page.html'), PROBE_MODE: mode, PROBE_VALUE: value }, cwd: dir, timeout: 60_000 },
       (error, stdout) => {
         const m = /PROBE-RESULT (.*)/.exec(String(stdout))
@@ -570,7 +569,7 @@ async function live(scratch: string): Promise<number> {
   const newDir = join(root, 'old', '.dozer')
   const configDir = join(oldDir, 'accounts', 'Test-probe', 'claude')
   if (!existsSync(configDir) || isLink(oldDir) || existsSync(newDir)) return refuse(`needs ${configDir} (a real folder, with a Test-* login made under exactly this path) and no ${newDir}`)
-  const bin = join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude')
+  const bin = join(process.cwd(), 'node_modules/@anthropic-ai', `claude-agent-sdk-${process.platform}-${process.arch}`, 'claude')
   if (!existsSync(bin)) return refuse(`bundled claude not found at ${bin}; run from the repo root`)
   // The real HOME and PATH: the login is in the keychain. No turn is sent; the lookup of the account is local to the logged-in `claude`.
   const who = async (): Promise<string | undefined> => {
@@ -620,21 +619,28 @@ async function main(): Promise<number> {
   const version = execFileSync(bin, ['--version'], { encoding: 'utf8', env: { ...childEnv(ctx, join(root, 'version-probe')) } as NodeJS.ProcessEnv }).trim()
   console.log(`probe-dozer-move; bundled CLI ${version}; scratch ${win ? root : '<scratch>'}${args.mutate ? `  [MUTATION: ${args.mutate}]` : ''}`)
   if (win) {
-    await q2(ctx, 'Q8')
-    await q5(ctx, 'Q8')
+    await q2(ctx, 'Q8.2')
+    await q5(ctx, 'Q8.5')
     report('INFO', 'Q8', 'Q1 is the macOS keychain; on Windows the login sits in <config dir>/.credentials.json and is read through the junction like any file, which needs a login to show')
   } else {
     await q1(ctx, args.mutate === 'q1')
     await q2(ctx, 'Q2', args.mutate === 'q2')
-    await q3(ctx)
+    await q3(ctx, args.mutate === 'q3')
     await q4(ctx)
     await q5(ctx, 'Q5', args.mutate === 'q5')
     q6()
     await q7(ctx)
     report('SKIP', 'Q8', 'Q8 is the junction on Windows: Gunter runs this probe there (M1b)')
   }
-  const status = (q: string): string => (lines.find((l) => new RegExp(`^(PASS|FAIL|INFO|SKIP)\\s+${q}\\s`).test(l)) ?? '').split(/\s+/)[0] || 'NONE'
-  console.log(`RESULT ${['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8'].map((q) => `${q}=${status(q)}`).join(' ')}`)
+  // One status per question: the worst of its lines (FAIL, then PASS, then SKIP, then INFO), so a part that fails cannot hide behind another.
+  const rank: Record<string, number> = { FAIL: 3, PASS: 2, SKIP: 1, INFO: 0 }
+  const worst = new Map<string, string>()
+  for (const l of lines) {
+    const [st, q] = l.split(/\s+/) as [string, string]
+    const prev = worst.get(q)
+    if (prev === undefined || (rank[st] ?? 0) > (rank[prev] ?? 0)) worst.set(q, st)
+  }
+  console.log(`RESULT ${[...worst].map(([q, st]) => `${q}=${st}`).join(' ')}`)
   return failed ? 1 : 0
 }
 
