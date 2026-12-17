@@ -139,7 +139,7 @@ describe('the GitHub watch skill commands', () => {
         expect(header, `${f}: ${two}`).toContain(`node scripts/github-watch.mjs ${two}`)
       }
     }
-    for (const must of ['stub open', 'main-failures', 'ledger forget-seen']) expect(seen.has(must), must).toBe(true)
+    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck']) expect(seen.has(must), must).toBe(true)
     for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
 
@@ -206,5 +206,31 @@ describe('the GitHub watch skill commands', () => {
       .find((l) => l.startsWith('| Slice stub (an approved stub draft)'))
     expect(row).toContain('## Stubs waiting for the next run')
     expect(row).toContain('- <item> <source url>')
+  })
+
+  // Slice 189 (decisions 2132-2136).
+  it('SKILL.md has ledger stuck, the retry and checks-finished reasons, the Windows report line and the new decision range; the flows have the Windows rule', () => {
+    const text = skill('SKILL.md')
+    expect(text).toContain('ledger stuck')
+    expect(text).toMatch(/retry\|checks finished/)
+    expect(text).toContain('Also failing on main (Windows):')
+    expect(text).toContain('2109-2120')
+    expect(text).toContain('2132-2136')
+    expect(text).toMatch(/`main-failures`[^\n]*600000/)
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    expect(turn1).toContain('ledger stuck <name> --seen')
+    expect(turn1).not.toMatch(/do \*\*not\*\* set `--seen` for it/)
+    const pr = skill('pr-flow.md')
+    expect(pr).toContain('windows on main:')
+    expect(pr).toContain('finished push runs')
+    expect(pr).toContain('of the last 20 finished runs')
+    for (const f of FILES) expect(skill(f), f).not.toContain('<new|updated>')
+  })
+
+  it('a flake source url comes from ci-x64.yml only, and only a CI x64 failure gets a flake key', () => {
+    const text = skill('SKILL.md')
+    const step4 = text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**'))
+    expect(step4).not.toContain('<ci-x64.yml or ci-windows.yml')
+    expect(step4).toContain('--workflow ci-x64.yml')
   })
 })

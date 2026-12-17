@@ -1,0 +1,9 @@
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9074190Z ^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m^[[1m^[[41m Failed Tests 7 ^[[49m^[[22m^[[31m⎯⎯⎯⎯⎯⎯⎯^[[39m
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9078762Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/connectorsCopyLogin.test.ts^[[2m > ^[[22mno add-json text in the renderer^[[2m > ^[[22mgit grep add-json -- src/renderer prints nothing
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9233429Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/githubWatch.test.ts^[[2m > ^[[22mgithub-watch CLI^[[2m > ^[[22mnever checks out or runs a pull request
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9450633Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/githubWatch.test.ts^[[2m > ^[[22mgithub-watch CLI^[[2m > ^[[22mchecks main out as a clone of its own that cannot see the repo's git folder, and removes it
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9467793Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/githubWatch.test.ts^[[2m > ^[[22mgithub-watch CLI^[[2m > ^[[22mrefuses a checkout that became a link, and removes only the link
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9478162Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/githubWatch.test.ts^[[2m > ^[[22mgithub-watch CLI^[[2m > ^[[22mruns no checkout code where there is no sandbox
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9486853Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/localAccountsStore.test.ts^[[2m > ^[[22mthe log never holds the token^[[2m > ^[[22mno log call of the store carries it, and no file under CLAUNES_HOME but profiles.json does
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9629545Z ^[[41m^[[1m FAIL ^[[22m^[[49m tests/sliceClaimsBranchCli.test.ts^[[2m > ^[[22mclaim, release, unblock on the claims branch^[[2m > ^[[22mrelease --blocked parks the part, another claim is refused, unblock by anyone frees it, then a claim works
+windows	UNKNOWN STEP	2026-12-17T12:12:30.9933013Z ^[[2m      Tests ^[[22m ^[[1m^[[31m7 failed^[[39m^[[22m^[[2m | ^[[22m^[[1m^[[32m7786 passed^[[39m^[[22m^[[2m | ^[[22m^[[33m260 skipped^[[39m^[[90m (8053)^[[39m

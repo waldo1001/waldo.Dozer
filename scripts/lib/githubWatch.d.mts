@@ -30,7 +30,7 @@ export interface WatchItem {
   url: string
   author: string
   updatedAt: string
-  reason: 'new' | 'updated'
+  reason: 'new' | 'updated' | 'retry' | 'checks finished'
   lastVerdict: string | null
   bump: boolean
 }
@@ -73,3 +73,11 @@ export function parseStub(text: string): { title: string }
 export function forgetSeen(state: WatchState, name: string): WatchState
 export function countStub(state: WatchState, doneAt: string): WatchState
 export function stubsLeft(state: WatchState, doneAt: string): number
+
+export interface GhCheck { __typename?: string; workflowName?: string; status?: string; conclusion?: string; state?: string }
+export interface RecheckRow extends GhRow { kind: 'pr' | 'issue'; state: string; statusCheckRollup?: GhCheck[] }
+export function finishedRuns(rows: { databaseId: number; conclusion: string }[], limit: number): { databaseId: number; conclusion: string }[]
+export function recheckNames(state: WatchState, items: WatchItem[]): string[]
+export function checksReady(verdict: 'WAIT x64' | 'WAIT CI', rollup: GhCheck[]): boolean
+export function selectRechecks(input: { rows: RecheckRow[]; state: WatchState; self: string }): { items: WatchItem[]; skipped: { name: string; why: string }[] }
+export function markStuck(state: WatchState, name: string, seen: string): WatchState

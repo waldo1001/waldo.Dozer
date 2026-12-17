@@ -31,13 +31,15 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
    are advisory (decisions 1501, 2109): a failing test of either counts against the PR **unless** its file is not among the files
    of the diff (`gh pr view <n> --json files`) and main also fails it. Ask main with
    `node scripts/github-watch.mjs main-failures --workflow ci-x64.yml` or `node scripts/github-watch.mjs main-failures --workflow ci-windows.yml`
-   (main's last 20 push runs, decision 2120; `gh run view <id> --log-failed` on the PR's run gives the PR's failing lines). The same file
-   and the same name in its `failures` is a failure of main: it does not change the verdict, and its `key` (`flake-<12 hex>`) goes on one
-   line `flakes: <key>, <key>` of `analysis.md` (the verifier writes the same line into `verification.md`) with the run links. A failure
-   that is not in `failures`, or whose file the diff touches, counts against the PR. For each flake key write
+   (main's last 20 finished push runs, decisions 2120 and 2132; `gh run view <id> --log-failed` on the PR's run gives the PR's failing lines). The same file
+   and the same name in its `failures` is a failure of main: it does not change the verdict on either workflow. Only a failure of `CI x64`
+   gets its `key` (`flake-<12 hex>`) on one line `flakes: <key>, <key>` of `analysis.md` (the verifier writes the same line into
+   `verification.md`) with the run links, and a `stub.md` (decision 2133). A failure of `CI Windows` that main owns goes on one line
+   `windows on main: <file> > <name>; ...` of `analysis.md` and `verification.md`, with no key and no stub; the report shows it as
+   `Also failing on main (Windows): <file> > <name>; ...`. A failure that is not in `failures`, or whose file the diff touches, counts against the PR. For each `CI x64` flake key write
    `.claunes-watch/items/<key>/stub.md` when that folder has none yet (decision 2111): first line `# Slice NN: Flaky test <file> > <name>`
    (at most 80 characters after `NN: `, shortened when needed), no frontmatter, then the run links, the failing lines, and
-   "fails on main in <k> of the last 20 runs". The run opens it (SKILL.md, Turn 1 step 4). Never rerun CI.
+   "fails on main in <k> of the last 20 finished runs". The run opens it (SKILL.md, Turn 1 step 4). Never rerun CI.
 2. The tests cover the change, by reading the diff: a test asserts the fixed or new behaviour and would fail without the change
    to the source. No such test: `PARTIAL`.
 3. Cause, not symptom; scope (a slice PR touches only the files its spec owns, `docs/slices/README.md` rules for shared files);
@@ -88,7 +90,7 @@ The item session does these steps itself (SKILL.md, "The item session", step 1):
 ```
 You are the ANALYST for PR #<n> "<title>" (<url>) by <author> of waldo.Claunes.Agents in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
-Reason: <new|updated>; last verdict: <lastVerdict or none>; bump: <true|false>.
+Reason: <new|updated|retry|checks finished>; last verdict: <lastVerdict or none>; bump: <true|false>.
 The PR's code is never fetched or run: no git fetch, no checkout, no copy of its files into any folder. You read it.
 
 1. One command per Bash call: gh pr view <n> --comments ; gh pr view <n> --json title,body,author,headRefName,files,commits,reviews ;
@@ -100,7 +102,7 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
    the diff hunks that matter, every command with its exit code). No verdicts.
 5. Write .claunes-watch/items/pr-<n>/analysis.md: V1 and V2 verdicts with reasons and the verdict (LAND, FIX, BLOCK or SUPERSEDED;
    for a bump READY, WAIT x64, WAIT CI or BREAKS <fact or error>, with its "Your next step" line), the line `flakes: <keys>` when main
-   owns a failure (V2 point 1), and the drafts per verdict: draft-1.md the review body (format in posting.md), for SUPERSEDED
+   owns a `CI x64` failure and the line `windows on main: ...` when it owns a `CI Windows` failure (V2 point 1), and the drafts per verdict: draft-1.md the review body (format in posting.md), for SUPERSEDED
    draft-1.md the thank-you comment; none for a bump. A stub.md where this file says so (flake, BREAKS, fact follow-up). Do not
    post and do not open the stub. Last line: V1, V2, verdict.
 ```
@@ -123,6 +125,6 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
    yourself. Ask main yourself too (node scripts/github-watch.mjs main-failures --workflow ci-x64.yml, or ci-windows.yml) for every CI
    failure the evidence calls main's; do not take its word.
 3. Write .claunes-watch/items/pr-<n>/verification.md: V1, V2, the verdict (LAND, FIX, BLOCK or SUPERSEDED, or for a bump READY,
-   WAIT x64, WAIT CI or BREAKS <fact or error>), the line `flakes: <keys>` of the failures you found main owns, and every point where the evidence
+   WAIT x64, WAIT CI or BREAKS <fact or error>), the line `flakes: <keys>` of the `CI x64` failures you found main owns, the line `windows on main: ...` of the `CI Windows` ones, and every point where the evidence
    did not hold. Last line: V1, V2, verdict.
 ```

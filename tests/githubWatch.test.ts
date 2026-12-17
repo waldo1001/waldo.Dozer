@@ -12,26 +12,33 @@ import {
   SCAN_OVERLAP_MS,
   STUB_CAP,
   applyLedger,
+  checksReady,
   containedEnv,
   countStub,
   doneAtAllowed,
   emptyState,
+  finishedRuns,
   flakeKey,
   followUps,
   forgetSeen,
   isWorktreeCopy,
   mainOwnsFailure,
+  markStuck,
   parseFailedTests,
   parseItemName,
   parseState,
   parseStub,
+  recheckNames,
   sandboxProfile,
   scanDoneAt,
   scanSince,
   selectItems,
+  selectRechecks,
   stubSlug,
   stubsLeft,
+  type GhCheck,
   type GhRow,
+  type RecheckRow,
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
@@ -795,5 +802,154 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     expect(r.code).toBe(5)
     expect(existsSync(join(wt, 'probe-out.json'))).toBe(false)
     expect(existsSync(join(target, 'home'))).toBe(false)
+  })
+})
+
+// Slice 189: the flake check reads real logs, and the scan loses no item.
+describe('real logs, finished runs, rechecks (slice 189, pure)', () => {
+  const FIX_DIR = resolve(__dirname, 'fixtures/githubWatch')
+  const real = (name: string): string => {
+    const text = readFileSync(join(FIX_DIR, name), 'utf8')
+    // A captured log: gh prints the colour codes as a caret and a bracket, never as an ESC byte.
+    expect(text).toContain('^[[')
+    expect(text).not.toContain('\x1b')
+    return text
+  }
+
+  it('reads the failing test of a real x64 log, whose colour codes are a caret and a bracket', () => {
+    expect(parseFailedTests(real('log-x64.txt'))).toEqual([
+      {
+        file: 'tests/remoteHost.test.ts',
+        name: 'remote host (122c, B2.4-B2.8) > a client whose unsent bytes pass 64 MiB gets bye, slow client, and is closed'
+      }
+    ])
+  })
+
+  it('reads the 7 failing tests of a real Windows log, none with a colour code in its name', () => {
+    const tests = parseFailedTests(real('log-windows.txt'))
+    expect(tests).toHaveLength(7)
+    expect(tests.some((t) => t.file === 'tests/connectorsCopyLogin.test.ts')).toBe(true)
+    for (const t of tests) expect(t.name.includes('^['), t.name).toBe(false)
+  })
+
+  it('finishedRuns keeps success and failure only, newest first, and takes the first limit', () => {
+    const rows = [
+      { databaseId: 5, conclusion: 'cancelled' },
+      { databaseId: 4, conclusion: 'success' },
+      { databaseId: 3, conclusion: 'failure' },
+      { databaseId: 2, conclusion: 'skipped' },
+      { databaseId: 1, conclusion: 'success' }
+    ]
+    expect(finishedRuns(rows, 2)).toEqual([rows[1], rows[2]])
+    expect(finishedRuns(rows, 10).map((r) => r.databaseId)).toEqual([4, 3, 1])
+  })
+
+  const check = (workflowName: string, status: string, conclusion: string): GhCheck => ({ __typename: 'CheckRun', workflowName, status, conclusion })
+
+  it('checksReady WAIT x64: only a finished green CI x64 counts', () => {
+    expect(checksReady('WAIT x64', [check('CI x64', 'COMPLETED', 'SUCCESS'), check('CI Windows', 'COMPLETED', 'FAILURE')])).toBe(true)
+    expect(checksReady('WAIT x64', [check('CI x64', 'COMPLETED', 'FAILURE')])).toBe(false)
+    expect(checksReady('WAIT x64', [check('CI x64', 'IN_PROGRESS', '')])).toBe(false)
+    expect(checksReady('WAIT x64', [check('CI', 'COMPLETED', 'SUCCESS')])).toBe(false)
+    expect(checksReady('WAIT x64', [])).toBe(false)
+  })
+
+  it('checksReady WAIT CI: ready when nothing is pending, whatever the conclusions', () => {
+    expect(checksReady('WAIT CI', [check('CI', 'COMPLETED', 'SUCCESS'), check('CI x64', 'COMPLETED', 'FAILURE')])).toBe(true)
+    expect(checksReady('WAIT CI', [check('CI', 'COMPLETED', 'SUCCESS'), check('CI x64', 'QUEUED', '')])).toBe(false)
+    expect(checksReady('WAIT CI', [{ __typename: 'StatusContext', state: 'PENDING' }])).toBe(false)
+    expect(checksReady('WAIT CI', [{ __typename: 'StatusContext', state: 'EXPECTED' }])).toBe(false)
+    expect(checksReady('WAIT CI', [{ __typename: 'StatusContext', state: 'SUCCESS' }])).toBe(true)
+    expect(checksReady('WAIT CI', [])).toBe(false)
+  })
+
+  it('recheckNames returns entries without seenUpdatedAt and WAIT entries, and leaves the rest out', () => {
+    const s = state({
+      items: {
+        'pr-30': { verdict: 'FIX' },
+        'pr-31': { verdict: 'WAIT CI', seenUpdatedAt: W },
+        'issue-8': { verdict: 'STUCK' },
+        'flake-0123456789ab': { verdict: 'x' },
+        'pr-32': { verdict: 'FIX', loop: 'drafted' },
+        'pr-33': { seenUpdatedAt: W },
+        'pr-34': { verdict: 'LAND', seenUpdatedAt: W },
+        'pr-35': { verdict: 'WAIT x64' },
+        'issue-9': { verdict: 'FIX' }
+      }
+    })
+    const item = (name: string) => ({ name }) as never
+    expect(recheckNames(s, [item('issue-9')])).toEqual(['pr-30', 'pr-31', 'pr-35', 'issue-8'])
+  })
+
+  describe('selectRechecks', () => {
+    const rrow = (number: number, extra: Partial<RecheckRow> = {}): RecheckRow => ({
+      ...row(number, 'PunkyGP', '2026-12-14T00:00:00Z'),
+      kind: 'pr',
+      state: 'OPEN',
+      isDraft: false,
+      statusCheckRollup: [],
+      ...extra
+    })
+    const self = 'waldo1001'
+
+    it('returns each row by the first matching line of the table', () => {
+      const s = state({
+        items: {
+          'pr-1': { verdict: 'FIX' },
+          'pr-2': { verdict: 'WAIT x64', seenUpdatedAt: W },
+          'pr-3': { verdict: 'WAIT x64', seenUpdatedAt: W },
+          'pr-4': { verdict: 'WAIT CI', seenUpdatedAt: W },
+          'pr-5': { verdict: 'WAIT CI', seenUpdatedAt: W },
+          'pr-6': { verdict: 'FIX' },
+          'pr-7': { verdict: 'FIX' },
+          'pr-8': { verdict: 'FIX' },
+          'issue-9': { verdict: 'STUCK' }
+        }
+      })
+      const green = [check('CI x64', 'COMPLETED', 'SUCCESS')]
+      const red = [check('CI x64', 'COMPLETED', 'FAILURE')]
+      const rows: RecheckRow[] = [
+        rrow(1),
+        rrow(2, { statusCheckRollup: green }),
+        rrow(3, { statusCheckRollup: red }),
+        rrow(4, { statusCheckRollup: [check('CI', 'COMPLETED', 'SUCCESS')] }),
+        rrow(5, { statusCheckRollup: [check('CI', 'IN_PROGRESS', '')] }),
+        rrow(6, { state: 'CLOSED' }),
+        rrow(7, { author: { login: self } }),
+        rrow(8, { isDraft: true }),
+        { ...rrow(9), kind: 'issue', statusCheckRollup: undefined }
+      ]
+      const { items, skipped } = selectRechecks({ rows, state: s, self })
+      expect(items.map((i) => [i.name, i.reason])).toEqual([
+        ['pr-1', 'retry'],
+        ['pr-2', 'checks finished'],
+        ['pr-4', 'checks finished'],
+        ['issue-9', 'retry']
+      ])
+      expect(items[0]).toMatchObject({ kind: 'pr', number: 1, title: 't1', url: 'https://x/1', author: 'PunkyGP', updatedAt: '2026-12-14T00:00:00Z', lastVerdict: 'FIX', bump: false })
+      expect(skipped).toEqual([
+        { name: 'pr-3', why: 'still waiting for its checks' },
+        { name: 'pr-5', why: 'still waiting for its checks' },
+        { name: 'pr-6', why: 'closed' },
+        { name: 'pr-7', why: 'own PR (bypasses the ruleset; claunes-reviewer already ran)' },
+        { name: 'pr-8', why: 'draft PR (reviewed when it is marked ready)' }
+      ])
+    })
+
+    it('returns the bump bot draft', () => {
+      const s = state({ items: { 'pr-12': { verdict: 'FIX' } } })
+      const { items } = selectRechecks({ rows: [rrow(12, { author: { login: BUMP_BOT }, isDraft: true })], state: s, self })
+      expect(items.map((i) => [i.name, i.reason, i.bump])).toEqual([['pr-12', 'retry', true]])
+    })
+  })
+
+  it('markStuck drops seenUpdatedAt the first time and sets it the second time', () => {
+    const s = applyLedger(emptyState(), 'pr-30', { verdict: 'LAND', seenUpdatedAt: W, note: 'n' })
+    const first = markStuck(s, 'pr-30', '2026-12-11T00:00:00.000Z')
+    expect(first.items['pr-30']).toEqual({ verdict: 'STUCK', note: 'n' })
+    const second = markStuck(first, 'pr-30', '2026-12-12T00:00:00.000Z')
+    expect(second.items['pr-30']).toEqual({ verdict: 'STUCK', note: 'n', seenUpdatedAt: '2026-12-12T00:00:00.000Z' })
+    expect(markStuck(emptyState(), 'issue-4', W).items['issue-4']).toEqual({ verdict: 'STUCK' })
+    expect(() => markStuck(emptyState(), 'flake-0123456789ab', W)).toThrow(/only a pr- or issue- item can be stuck/)
   })
 })

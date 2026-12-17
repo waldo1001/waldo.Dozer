@@ -134,7 +134,7 @@ function login(author) {
  * Decides which open issues and PRs a run handles.
  * input: { issues, prs, state, self } where issues/prs are `gh ... list --json` rows
  * (number, title, url, author, updatedAt; PRs also isDraft).
- * Returns { items, skipped }: items carry kind, name, reason (new|updated), lastVerdict and bump.
+ * Returns { items, skipped }: items carry kind, name, reason (new|updated; `scan` adds retry and checks finished, slice 189), lastVerdict and bump.
  * Our own posts are not guessed from comment text (anyone can write the marker): posting records the item's
  * `seenUpdatedAt` in the ledger, and only activity after that brings the item back.
  */
@@ -319,11 +319,14 @@ export function flakeKey(file, name) {
 
 const FAIL_LINE = / FAIL\s+(tests\/\S+\.test\.tsx?)\s+>\s+(.+)$/
 
-/** The distinct { file, name } of the vitest FAIL lines of a `gh run view --log-failed` log (ANSI stripped), in log order. */
+// gh prints a colour code as ESC [ ... m in some places and as the characters ^ [ [ ... m (a caret and a bracket) in the real log (slice 189).
+const COLOUR_CODE = /(?:\x1b|\^\[)\[[0-9;]*m/g
+
+/** The distinct { file, name } of the vitest FAIL lines of a `gh run view --log-failed` log (colour codes stripped, both forms), in log order. */
 export function parseFailedTests(log) {
   const seen = new Set()
   const out = []
-  for (const line of String(log).replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+  for (const line of String(log).replace(COLOUR_CODE, '').split('\n')) {
     const m = FAIL_LINE.exec(line.replace(/\r$/, ''))
     if (!m) continue
     const failure = { file: m[1], name: m[2].trim() }
@@ -388,4 +391,90 @@ function stubsCounted(state, doneAt) {
 /** How many more stubs this run may open. */
 export function stubsLeft(state, doneAt) {
   return Math.max(0, STUB_CAP - stubsCounted(state, doneAt))
+}
+
+// --- Slice 189: finished runs, rechecks, STUCK ---
+
+/** The runs that finished with `success` or `failure`, in gh's order (newest first), the first `limit` of them. Cancelled and skipped runs do not count (decision 2132). */
+export function finishedRuns(rows, limit) {
+  return rows.filter((r) => r.conclusion === 'success' || r.conclusion === 'failure').slice(0, limit)
+}
+
+function isPending(check) {
+  if (check.status !== undefined && check.status !== null && check.status !== '') return check.status !== 'COMPLETED'
+  return check.state === 'PENDING' || check.state === 'EXPECTED'
+}
+
+/**
+ * Decision 2134: is a bump PR that waited ready to be looked at again? `WAIT x64`: `CI x64` is there and green.
+ * `WAIT CI`: there is a check and none is pending. `rollup` is `statusCheckRollup` of `gh pr view --json`.
+ */
+export function checksReady(verdict, rollup) {
+  if (verdict === 'WAIT x64') {
+    const x64 = rollup.filter((c) => c.workflowName === 'CI x64')
+    return x64.length > 0 && x64.every((c) => c.status === 'COMPLETED' && c.conclusion === 'SUCCESS')
+  }
+  return rollup.length > 0 && !rollup.some(isPending)
+}
+
+/**
+ * The `pr-` and `issue-` names of the ledger the scan reads one by one (decisions 2134 and 2135): not already in `items`, with a
+ * verdict, not in the close-the-loop flow, and either without `seenUpdatedAt` or waiting (`WAIT ...`). Sorted by kind, then number.
+ */
+export function recheckNames(state, items) {
+  const have = new Set(items.map((i) => i.name))
+  return Object.entries(state.items)
+    .filter(([name, e]) => /^(pr|issue)-[1-9][0-9]{0,6}$/.test(name) && !have.has(name) && e.verdict && !e.loop && (!e.seenUpdatedAt || e.verdict.startsWith('WAIT ')))
+    .map(([name]) => ({ name, kind: name.startsWith('pr-') ? 0 : 1, number: Number(name.split('-')[1]) }))
+    .sort((a, b) => a.kind - b.kind || a.number - b.number)
+    .map((n) => n.name)
+}
+
+/**
+ * Decides which rechecked rows (`gh pr|issue view`, with `kind`, `state` and, for a PR, `statusCheckRollup`) the scan returns. First match wins:
+ * closed, own PR, draft that is not the bump bot's, no `seenUpdatedAt` (retry), `WAIT x64` / `WAIT CI` with finished checks (checks finished), else waiting.
+ */
+export function selectRechecks({ rows, state, self }) {
+  const items = []
+  const skipped = []
+  for (const row of rows) {
+    const name = itemName(row.kind, row.number)
+    const entry = state.items[name]
+    const author = login(row.author)
+    const skip = (why) => skipped.push({ name, why })
+    const item = (reason) =>
+      items.push({
+        kind: row.kind,
+        name,
+        number: row.number,
+        title: row.title,
+        url: row.url,
+        author,
+        updatedAt: row.updatedAt,
+        reason,
+        lastVerdict: entry?.verdict ?? null,
+        bump: row.kind === 'pr' && author === BUMP_BOT
+      })
+    if (row.state !== 'OPEN') skip('closed')
+    else if (row.kind === 'pr' && author === self) skip('own PR (bypasses the ruleset; claunes-reviewer already ran)')
+    else if (row.kind === 'pr' && row.isDraft && author !== BUMP_BOT) skip('draft PR (reviewed when it is marked ready)')
+    else if (!entry?.seenUpdatedAt) item('retry')
+    else if (entry.verdict?.startsWith('WAIT x64') && checksReady('WAIT x64', row.statusCheckRollup ?? [])) item('checks finished')
+    else if (entry.verdict?.startsWith('WAIT CI') && checksReady('WAIT CI', row.statusCheckRollup ?? [])) item('checks finished')
+    else skip('still waiting for its checks')
+  }
+  return { items, skipped }
+}
+
+/**
+ * `ledger stuck` (decision 2135): an item whose session gave no verdict. The first time its `seenUpdatedAt` goes, so the next scan returns it once;
+ * stuck again, `seenUpdatedAt` is `seen`, so it stays quiet until GitHub activity or `forget-seen`.
+ */
+export function markStuck(state, name, seen) {
+  const { kind } = parseItemName(name)
+  if (kind !== 'pr' && kind !== 'issue') throw new Error(`${name}: only a pr- or issue- item can be stuck`)
+  const before = state.items[name] ?? {}
+  const { seenUpdatedAt: _gone, ...rest } = before
+  const entry = before.verdict === 'STUCK' ? { ...rest, verdict: 'STUCK', seenUpdatedAt: seen } : { ...rest, verdict: 'STUCK' }
+  return { ...state, items: { ...state.items, [name]: entry } }
 }

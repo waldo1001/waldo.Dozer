@@ -5,7 +5,7 @@ description: The GitHub watch of waldo.Claunes.Agents - a scheduled run that pic
 
 # GitHub watch
 
-One run of the **GitHub watch** schedule. Decisions 2012-2037 and 2109-2120 in `DECISIONS.md` are the rules; this file is how to follow them.
+One run of the **GitHub watch** schedule. Decisions 2012-2037, 2109-2120 and 2132-2136 in `DECISIONS.md` are the rules; this file is how to follow them.
 The flows per item live next to this file: [issue-flow.md](issue-flow.md) and [pr-flow.md](pr-flow.md). Posting is in [posting.md](posting.md).
 The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the helper refuses to run it anywhere else (exit 4).
 
@@ -36,7 +36,7 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
   `wt reset` keeps new files and puts every tracked file back.
 - **No `gh api`.** Read GitHub with `gh issue view|list`, `gh pr view|list|diff|checks`, `gh run view|list`, `gh release list|view`,
   `gh label list`, `gh search`. One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity. No pipes; use `--json` with `--jq` to select.
-- **Long commands:** give `wt add`, `wt test` and `wt typecheck` a Bash timeout of 600000 ms; the default 2 minutes is too short.
+- **Long commands:** give `wt add`, `wt test`, `wt typecheck` and `main-failures` (it reads 20 logs) a Bash timeout of 600000 ms; the default 2 minutes is too short.
 - Every verdict carries its evidence (test name plus the command and its exit code, or `file:line`). "Looks fine" is not a verdict.
 - A command that would raise a card in the first turn is not run: note what was needed in the dossier and go on without it.
 
@@ -54,8 +54,10 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
       same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says.
    4. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>`.
    A session that waits for the user (a card), is still busy after the 6 waits, or ended without a `verdict.md`: the item's
-   verdict is `STUCK`, with what happened; do **not** set `--seen` for it (the next run tries again), leave its session open for
-   waldo, and go on.
+   verdict is `STUCK`, with what happened. Run `node scripts/github-watch.mjs ledger stuck <name> --seen <the scan row's updatedAt>` instead
+   of `ledger set`, leave its session open for waldo, and go on. The next run retries the item once (reason `retry`); a second `STUCK` waits
+   for activity on GitHub or for waldo's `ledger forget-seen`. This is only for an item whose session gave no verdict: a stub that fails to
+   open in step 4 is reported as `STUCK` there, but its ledger entry is not touched.
 3. **Follow-ups** (close the loop, [issue-flow.md](issue-flow.md#close-the-loop)), one after the other.
 4. **Open the stubs** (decisions 2114-2117, 2120). First the stubs the previous run could not open (cap of 3, decision 2116): read the
    previous `.claunes-watch/report.md` now, before step 5 overwrites it, and open the items listed under `## Stubs waiting for the next run`
@@ -69,7 +71,7 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    that found it. A flake counts when its key is on the `flakes:` line of both `analysis.md` and `verification.md` of an agreed item
    (a key only one of them lists is not opened), and flakes of a `DISPUTED` or `STUCK` item are not opened. A flake whose
    `items/<key>/stub.md` exists is opened once; a flake the helper opened before answers `already`. For a flake's source URL run
-   `node scripts/github-watch.mjs main-failures --workflow <ci-x64.yml or ci-windows.yml, the one the failure came from>` yourself and take
+   `node scripts/github-watch.mjs main-failures --workflow ci-x64.yml` yourself (only a `CI x64` failure is a flake, decision 2133) and take
    the last of `runIds` of that key (oldest first, so the last is the newest main run): `https://github.com/waldo1001/waldo.Claunes.Agents/actions/runs/<id>`.
    Run, in the run's own session, one per Bash call:
    `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>`. `<item>` is `issue-<n>`, `pr-<n>` or `flake-<12 hex>`,
@@ -94,7 +96,7 @@ The prompt for `start_session` (fill in the `<...>`; `<flow>` is `issue-flow.md`
 You handle <issue|PR> #<n> "<title>" (<url>) by <author> for a GitHub watch run of waldo.Claunes.Agents, from start to end, in
 this one session. Start no other session (no start_session).
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/<flow> first; they bind you.
-Reason: <new|updated>; last verdict: <lastVerdict or none>; bump: <true|false>.
+Reason: <new|updated|retry|checks finished>; last verdict: <lastVerdict or none>; bump: <true|false>.
 
 1. ANALYST: do the steps of the Analyst block in <flow> yourself. You leave evidence.md (artefacts only) and analysis.md with your
    V1, V2, verdict and the drafts, in .claunes-watch/items/<name>/.
@@ -119,7 +121,7 @@ One section per item, in this shape, numbered across the run so waldo can say "p
 
 ```
 ### <name>: <title>  (<link>)
-Kind: <bug|feature|question|collaborator PR|bump PR|other PR>  Reason: <new|updated>  Author: <login>
+Kind: <bug|feature|question|collaborator PR|bump PR|other PR>  Reason: <new|updated|retry|checks finished>  Author: <login>
 V1 real problem: <verdict>  evidence: <one line>
 V2 right solution: <verdict>  evidence: <one line>
 Analyst vs verifier: agree | DISPUTED (<what differs>, from verdict.md)
@@ -137,6 +139,7 @@ Per item add these lines:
 ```
 Opened: slice <NN> stub <pr url>              (an item whose stub the run opened)
 Your next step: <the line of the verdict table>   (a bump PR, see pr-flow.md)
+Also failing on main (Windows): <file> > <name>; ...   (an item whose analysis.md has the `windows on main:` line, see pr-flow.md)
 ```
 
 and after the items a section `## Stubs waiting for the next run` (only after exit 6, or carried over) with one line `- <item> <source url>` for each
