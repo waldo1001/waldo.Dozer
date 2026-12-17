@@ -9,9 +9,8 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 154c | blocked (Windows probe W1-W4 by Gunter, then a revised 154c spec with waldo) |
 | 158b | blocked (waiting for probe M1 (waldo, Mac) and M2 (Gunter, Windows)) |
 | 186d | blocked (waits for waldo's manual probe M1 (spec 186 B8.1: M1 recorded in docs/SDK-FACTS.md first)) |
-| 188 | in progress (since 2026-12-17, waldo@waldos-Mac-3, branch feat/loop-188) |
-| 189 | in progress (since 2026-12-17, waldo@waldos-Mac-3, branch feat/loop-189) |
 | 190c | blocked (waits for the bridge release, M2 of the spec) |
 | 190d | blocked (waits for the bridge release, M2 of the spec) |
 | 190e | blocked (waits for the bridge release, M2 of the spec) |
 | 190f | blocked (waits for the bridge release, M2 of the spec) |
+| 191 | in progress (since 2026-12-17, waldo@waldos-Mac-3, branch spec-191-hold) |
