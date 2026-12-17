@@ -66,7 +66,8 @@ export function CopyUrlItem({ url, onDone, write }: { url: string; onDone(): voi
 export function LinkMenuView({ url, x, y, onClose }: { url: string; x: number; y: number; onClose(): void }): React.JSX.Element {
   return (
     <div className="sl-menu" role="menu" style={{ left: `${x}px`, top: `${y}px` }} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
-      <CopyUrlItem url={url} onDone={onClose} />
+      {/* The copy controller keeps the url it was made with, so a url that grows during streaming needs a new one. */}
+      <CopyUrlItem key={url} url={url} onDone={onClose} />
     </div>
   )
 }

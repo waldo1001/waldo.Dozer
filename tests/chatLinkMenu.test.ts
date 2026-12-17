@@ -57,6 +57,21 @@ describe('Copy link item (slice 192)', () => {
   })
 })
 
+describe('LinkMenuView key (slice 192, added after the review)', () => {
+  it('a link that grows while the reply streams in gets a new copy item (the controller keeps the url it was made with)', () => {
+    const keyOf = (url: string): unknown => {
+      const view = LinkMenuView({ url, x: 1, y: 2, onClose: () => undefined }) as { props: { children: { key: unknown; props: { url: string } } } }
+      expect(view.props.children.props.url).toBe(url)
+      return view.props.children.key
+    }
+    const short = keyOf('https://a.test/x')
+    const long = keyOf('https://a.test/x?b=1')
+    expect(short).toBe('https://a.test/x')
+    expect(long).toBe('https://a.test/x?b=1')
+    expect(short).not.toBe(long)
+  })
+})
+
 describe('wiring (slice 192)', () => {
   it('sessionLinkAnchor takes an optional onContextMenu', () => {
     const handler = vi.fn()
