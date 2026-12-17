@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -9,18 +10,27 @@ import {
   HELPER_STUB,
   MARKER,
   SCAN_OVERLAP_MS,
+  STUB_CAP,
   applyLedger,
   containedEnv,
+  countStub,
   doneAtAllowed,
   emptyState,
+  flakeKey,
   followUps,
+  forgetSeen,
   isWorktreeCopy,
+  mainOwnsFailure,
+  parseFailedTests,
   parseItemName,
   parseState,
+  parseStub,
   sandboxProfile,
   scanDoneAt,
   scanSince,
   selectItems,
+  stubSlug,
+  stubsLeft,
   type GhRow,
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
@@ -103,6 +113,91 @@ describe('state and ledger', () => {
       { name: 'issue-1', fixPr: 5, slice: null, verdict: 'CONFIRMED' },
       { name: 'issue-4', fixPr: null, slice: '180', verdict: 'TRACED' }
     ])
+  })
+})
+
+describe('flaky tests and stubs (slice 187a, pure)', () => {
+  const ESC = '\x1b'
+  const FAIL_LINE =
+    `${ESC}[41m${ESC}[1m FAIL ${ESC}[22m${ESC}[49m tests/githubWatch.test.ts${ESC}[2m > ${ESC}[22mgithub-watch contained runs (macOS sandbox)${ESC}[2m > ${ESC}[22m` +
+    'reset puts tracked files back, keeps new ones and the stub, and rm leaves nothing'
+  const FAILED = {
+    file: 'tests/githubWatch.test.ts',
+    name: 'github-watch contained runs (macOS sandbox) > reset puts tracked files back, keeps new ones and the stub, and rm leaves nothing'
+  }
+
+  it('accepts flake-<12 lowercase hex> as a ledger name without a number, and refuses the rest', () => {
+    expect(parseItemName('flake-0123456789ab')).toEqual({ kind: 'flake' })
+    for (const bad of ['flake-0123', 'flake-XYZXYZXYZXYZ', 'flake-0123456789abc', 'flake-0123456789AB', 'flake-', 'flake-0123456789a/']) {
+      expect(() => parseItemName(bad)).toThrow(/not an item name/)
+    }
+  })
+
+  it('keys a flaky test by file and full name, stable across calls', () => {
+    const want = 'flake-' + createHash('sha256').update('tests/a.test.ts > d > t').digest('hex').slice(0, 12)
+    expect(flakeKey('tests/a.test.ts', 'd > t')).toBe(want)
+    expect(flakeKey('tests/a.test.ts', 'd > t')).toBe(want)
+    expect(flakeKey('tests/a.test.ts', 'd > u')).not.toBe(want)
+    expect(parseItemName(want).kind).toBe('flake')
+  })
+
+  it('reads the failing tests from a --log-failed log after stripping ANSI, once each, in log order', () => {
+    expect(parseFailedTests(FAIL_LINE)).toEqual([FAILED])
+    expect(parseFailedTests(`2026-12-16T10:00:00Z ${FAIL_LINE}\n${FAIL_LINE}\n`)).toEqual([FAILED])
+    const two = `${FAIL_LINE}\n FAIL  tests/b.test.tsx > b > second\n`
+    expect(parseFailedTests(two)).toEqual([FAILED, { file: 'tests/b.test.tsx', name: 'b > second' }])
+    expect(parseFailedTests('all green\nTests 12 passed\n')).toEqual([])
+  })
+
+  it('says main owns a failure only for a file outside the diff that also failed on main', () => {
+    const main = { failures: [{ file: 'tests/a.test.ts', name: 'd > t' }] }
+    expect(mainOwnsFailure({ file: 'tests/a.test.ts', name: 'd > t' }, main, ['src/x.ts'])).toBe(true)
+    expect(mainOwnsFailure({ file: 'tests/a.test.ts', name: 'd > t' }, main, ['tests/a.test.ts'])).toBe(false)
+    expect(mainOwnsFailure({ file: 'tests/a.test.ts', name: 'd > other' }, main, ['src/x.ts'])).toBe(false)
+  })
+
+  it('makes the slug of a title: lowercase, dashes, 40 characters, no trailing dash', () => {
+    const slug = stubSlug('Flaky test tests/remoteHost.test.ts > slow client')
+    expect(slug).toBe('flaky-test-tests-remotehost-test-ts-slow')
+    expect(slug).toHaveLength(40)
+    expect(stubSlug('  --A  b!! ')).toBe('a-b')
+    expect(stubSlug('x'.repeat(39) + ' yyy')).toBe('x'.repeat(39))
+  })
+
+  it('refuses a stub with frontmatter or without the slice title line, and returns the title', () => {
+    expect(() => parseStub('---\nslice: 1\n---\n# Slice NN: x\n')).toThrow('stub has frontmatter; the spec session adds it')
+    expect(() => parseStub('# Slice 12: x\n')).toThrow(/# Slice NN: /)
+    expect(() => parseStub('Slice NN: x\n')).toThrow(/# Slice NN: /)
+    expect(() => parseStub('# Slice NN: \n')).toThrow(/# Slice NN: /)
+    expect(() => parseStub(`# Slice NN: ${'x'.repeat(81)}\n`)).toThrow(/# Slice NN: /)
+    expect(parseStub('# Slice NN: Flaky test a > b\n\nbody\n')).toEqual({ title: 'Flaky test a > b' })
+  })
+
+  it('counts stubs per run: three fill the cap, 20 runs are kept, stubRuns survives parseState', () => {
+    expect(STUB_CAP).toBe(3)
+    let s = emptyState()
+    expect(stubsLeft(s, 'r')).toBe(3)
+    for (let i = 0; i < 3; i++) s = countStub(s, 'r')
+    expect(s.stubRuns).toEqual({ r: 3 })
+    expect(stubsLeft(s, 'r')).toBe(0)
+    expect(stubsLeft(countStub(s, 'r'), 'r')).toBe(0)
+    let t = emptyState()
+    for (let i = 0; i < 21; i++) t = countStub(t, `2026-12-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`)
+    expect(Object.keys(t.stubRuns)).toHaveLength(20)
+    expect(t.stubRuns['2026-12-01T00:00:00.000Z']).toBeUndefined()
+    expect(t.stubRuns['2026-12-21T00:00:00.000Z']).toBe(1)
+    expect(parseState(JSON.stringify({ version: 1, watermark: null, items: {}, stubRuns: { r: 2 } })).stubRuns).toEqual({ r: 2 })
+    expect(parseState(JSON.stringify({ version: 1, watermark: null, items: {}, stubRuns: 'x' })).stubRuns).toEqual({})
+    expect(parseState(JSON.stringify({ version: 1, watermark: null, items: {} })).stubRuns).toEqual({})
+  })
+
+  it('still refuses unknown ledger keys, and forget-seen removes only seenUpdatedAt', () => {
+    expect(() => applyLedger(emptyState(), 'pr-30', { stubRuns: 1 } as never)).toThrow(/unknown ledger key/)
+    const s = applyLedger(emptyState(), 'pr-30', { verdict: 'FIX', seenUpdatedAt: W, note: 'n' })
+    const next = forgetSeen(s, 'pr-30')
+    expect(next.items['pr-30']).toEqual({ verdict: 'FIX', note: 'n' })
+    expect(s.items['pr-30']?.seenUpdatedAt).toBe(W)
+    expect(forgetSeen(emptyState(), 'pr-9').items['pr-9']).toBeUndefined()
   })
 })
 

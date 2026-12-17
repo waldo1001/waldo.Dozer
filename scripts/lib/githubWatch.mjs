@@ -1,5 +1,6 @@
-// GitHub watch helpers (tools/github-watch). Pure functions: no process, no network, no file system.
+// GitHub watch helpers (tools/github-watch). Pure functions: no process, no network, no file system (the one import is node:crypto's hash).
 // The CLI in scripts/github-watch.mjs wires them to git, gh, sandbox-exec and the state file.
+import { createHash } from 'node:crypto'
 
 /** Marker at the end of every comment or review the watch posts, so a reader (and a later run) can tell them apart. */
 export const MARKER = '<!-- claunes-watch -->'
@@ -39,6 +40,7 @@ export function isFolderTrusted(claudeJsonText, paths) {
 }
 
 const NAME_RE = /^(pr|issue|stub)-([1-9][0-9]{0,6})$/
+const FLAKE_RE = /^flake-[0-9a-f]{12}$/
 
 /** `pr-12` (a ledger name only: PR code is never checked out), `issue-20`, `stub-20`. Throws on anything else. */
 export function itemName(kind, number) {
@@ -47,10 +49,15 @@ export function itemName(kind, number) {
   return name
 }
 
-/** Validates an item name; returns { kind, number }. The only way a path under .claunes-watch is formed. */
+/**
+ * Validates an item name; returns { kind, number }. The only way a path under .claunes-watch is formed.
+ * `flake-<12 hex>` (slice 187) is a ledger name only: kind `flake`, no number.
+ */
 export function parseItemName(name) {
-  const m = NAME_RE.exec(String(name))
-  if (!m) throw new Error(`not an item name: ${JSON.stringify(name)} (expected pr-<n>, issue-<n> or stub-<n>)`)
+  const text = String(name)
+  if (FLAKE_RE.test(text)) return { kind: 'flake' }
+  const m = NAME_RE.exec(text)
+  if (!m) throw new Error(`not an item name: ${JSON.stringify(name)} (expected pr-<n>, issue-<n>, stub-<n> or flake-<12 hex>)`)
   return { kind: m[1], number: Number(m[2]) }
 }
 
@@ -60,7 +67,13 @@ export function isWorktreeCopy(root) {
 }
 
 export function emptyState() {
-  return { version: 1, watermark: null, items: {} }
+  return { version: 1, watermark: null, items: {}, stubRuns: {} }
+}
+
+/** `stubRuns` is an object of run time (the scan's doneAt) to a count; anything else, and any entry that is not a count, is dropped. */
+function parseStubRuns(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(Object.entries(value).filter(([, n]) => Number.isInteger(n) && n > 0))
 }
 
 /** Parses the state file text; unreadable or foreign content gives an empty state rather than a crash. */
@@ -68,7 +81,7 @@ export function parseState(text) {
   try {
     const s = JSON.parse(text)
     if (!s || typeof s !== 'object' || s.version !== 1 || typeof s.items !== 'object' || s.items === null) return emptyState()
-    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: s.items }
+    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: s.items, stubRuns: parseStubRuns(s.stubRuns) }
   } catch {
     return emptyState()
   }
@@ -289,4 +302,86 @@ export function sandboxProfile({ worktree, gitDir, scratch, cache, home, readDir
     )
   }
   return lines.join('\n') + '\n'
+}
+
+// --- Slice 187a: flaky tests on main and spec stubs ---
+
+/** At most this many stubs are opened per run (decision 2116). */
+export const STUB_CAP = 3
+
+/** How many runs' stub counts the state keeps. */
+const STUB_RUNS_KEPT = 20
+
+/** The ledger name of a flaky test: one per file plus full test name (decision 2111). */
+export function flakeKey(file, name) {
+  return 'flake-' + createHash('sha256').update(`${file} > ${name}`).digest('hex').slice(0, 12)
+}
+
+const FAIL_LINE = / FAIL\s+(tests\/\S+\.test\.tsx?)\s+>\s+(.+)$/
+
+/** The distinct { file, name } of the vitest FAIL lines of a `gh run view --log-failed` log (ANSI stripped), in log order. */
+export function parseFailedTests(log) {
+  const seen = new Set()
+  const out = []
+  for (const line of String(log).replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+    const m = FAIL_LINE.exec(line.replace(/\r$/, ''))
+    if (!m) continue
+    const failure = { file: m[1], name: m[2].trim() }
+    const id = `${failure.file}\n${failure.name}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    out.push(failure)
+  }
+  return out
+}
+
+/**
+ * Decision 2120: main owns a failure when its file is not in the PR's diff and the same file and test name is in
+ * the failures of main's last runs (`mainFailures` is the output of `main-failures`).
+ */
+export function mainOwnsFailure(failure, mainFailures, diffFiles) {
+  if (diffFiles.includes(failure.file)) return false
+  return mainFailures.failures.some((f) => f.file === failure.file && f.name === failure.name)
+}
+
+/** The file name part of a stub's title: lowercase, dashes between runs of other characters, 40 characters at most, no dash at either end. */
+export function stubSlug(title) {
+  return String(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '')
+}
+
+/** Checks the text of an item's `stub.md` and returns { title }. Throws with the literal message when it is not a stub the run may open. */
+export function parseStub(text) {
+  const s = String(text)
+  if (s.startsWith('---')) throw new Error('stub has frontmatter; the spec session adds it')
+  const m = /^# Slice NN: (.{1,80})$/.exec(s.split('\n')[0].replace(/\r$/, ''))
+  if (!m) throw new Error('the first line of the stub is not "# Slice NN: <title>" (title 1 to 80 characters)')
+  return { title: m[1] }
+}
+
+/** Removes `seenUpdatedAt` from an item, so the next scan offers it again (P10). No other key changes. */
+export function forgetSeen(state, name) {
+  parseItemName(name)
+  const entry = state.items[name]
+  if (!entry) return state
+  const { seenUpdatedAt: _gone, ...rest } = entry
+  return { ...state, items: { ...state.items, [name]: rest } }
+}
+
+/** A new state with one more stub counted for the run `doneAt`; the 20 newest runs are kept. */
+export function countStub(state, doneAt) {
+  const { [doneAt]: before = 0, ...others } = state.stubRuns ?? {}
+  const stubRuns = { ...others, [doneAt]: before + 1 }
+  const keys = Object.keys(stubRuns)
+  for (const k of keys.slice(0, Math.max(0, keys.length - STUB_RUNS_KEPT))) delete stubRuns[k]
+  return { ...state, stubRuns }
+}
+
+/** How many more stubs this run may open. */
+export function stubsLeft(state, doneAt) {
+  return Math.max(0, STUB_CAP - ((state.stubRuns ?? {})[doneAt] ?? 0))
 }

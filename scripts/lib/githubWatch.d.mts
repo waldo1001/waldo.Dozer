@@ -9,10 +9,11 @@ export const SCAN_OVERLAP_MS: number
 export const HELPER_PATH: string
 export const HELPER_STUB: string
 export const FOLLOW_UP_END: string[]
+export const STUB_CAP: number
 
-export type ItemKind = 'pr' | 'issue' | 'stub'
+export type ItemKind = 'pr' | 'issue' | 'stub' | 'flake'
 export interface LedgerEntry { verdict?: string; seenUpdatedAt?: string; fixPr?: number; slice?: string; loop?: string; note?: string }
-export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry> }
+export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number> }
 export interface GhRow {
   number: number
   title: string
@@ -35,7 +36,7 @@ export interface WatchItem {
 }
 
 export function itemName(kind: ItemKind, number: number): string
-export function parseItemName(name: string): { kind: ItemKind; number: number }
+export function parseItemName(name: string): { kind: ItemKind; number?: number }
 export function isWorktreeCopy(root: string): boolean
 export function emptyState(): WatchState
 export function parseState(text: string): WatchState
@@ -61,3 +62,14 @@ export function sandboxProfile(input: {
   network: boolean
   gitWrite?: boolean
 }): string
+
+export interface FailedTest { file: string; name: string }
+export interface MainFailure extends FailedTest { key: string; runIds: number[] }
+export function flakeKey(file: string, name: string): string
+export function parseFailedTests(log: string): FailedTest[]
+export function mainOwnsFailure(failure: FailedTest, mainFailures: { failures: FailedTest[] }, diffFiles: string[]): boolean
+export function stubSlug(title: string): string
+export function parseStub(text: string): { title: string }
+export function forgetSeen(state: WatchState, name: string): WatchState
+export function countStub(state: WatchState, doneAt: string): WatchState
+export function stubsLeft(state: WatchState, doneAt: string): number
