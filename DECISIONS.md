@@ -2725,6 +2725,10 @@ Spec `docs/slices/184-claude-sdk-0349.md`. P<n> is decision 2071 + n.
 | 2106 | Context window source (slice 186, P22) | The context window is a field per account, default 65536. | Eric's answer in the spec session. | waldo, 2026-12-16 |
 | 2107 | Local sessions in Agents and Remote (slice 186, P23) | A local session shows as Claude in the Agents view; a summary sent to another Mac carries `provider: 'local'` and is read as a Claude session with the tag Local. | Eric's answer in the spec session. | waldo, 2026-12-16 |
 | 2108 | Token field (slice 186, P24) | The token field is a password field with a Show button; the token appears in no log and not in the Settings overview. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2170 | Parts of the handover (slice 186, P25; amends 2091 and 2101) | 186d is the probe script, tested on mocks; waldo runs it once with a login in a scratch folder (M1); 186e is the handover itself. | The first version asked waldo to test in the app what the app does not offer yet. | waldo, 2026-12-17 |
+| 2171 | Model after a handover from local (slice 186, P26) | From local to Claude the session gets the default model of the chosen profile, else the account's default, like a new session. | The local model does not exist there. | waldo, 2026-12-17 |
+| 2172 | Long conversations on a local model (slice 186, P27) | The dialog always warns that a long conversation may not fit and names the context window; nothing is refused. | An estimate from the file size is too rough to refuse on. | waldo, 2026-12-17 |
+| 2173 | From local to Anthropic (slice 186, P28) | The dialog says that the whole conversation goes to Anthropic. | A local account is there to send nothing to Anthropic. | waldo, 2026-12-17 |
 
 ## GitHub watch handles items (slice 187; waldo, 2026-12-17)
 

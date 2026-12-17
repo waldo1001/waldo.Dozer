@@ -1,7 +1,7 @@
 ---
 slice: 186
 title: Local model accounts
-parts: 186a, 186b, 186c, 186d
+parts: 186a, 186b, 186c, 186d, 186e
 depends: 184
 owns.186a: src/main/local/**, tests/fakes/fakeOllama.ts, scripts/fake-ollama.mjs, scripts/probe-local-compact.ts, tests/localEndpoint.test.ts, tests/localOllamaApi.test.ts, tests/localCheck.test.ts, tests/localEnv.test.ts, tests/localAccountsStore.test.ts, tests/localAccountsApi.test.ts, tests/authServiceLocal.test.ts
 edits.186a: src/shared/provider.ts, src/shared/remoteClasses.ts, CLAUDE.md, src/main/profiles/{env,store,accountsApi}.ts, src/main/auth/service.ts, src/main/ipc/accounts.ts, tests/accountsProvider.test.ts, tests/accountsProviderCopilot.test.ts, docs/SDK-FACTS.md
@@ -9,13 +9,14 @@ owns.186b: tests/sessionsLocal.test.ts, tests/sessionsLocalModels.test.ts, tests
 edits.186b: src/main/profiles/store.ts, src/main/sessions/manager.ts, src/main/setups/options.ts, src/main/overview/titles.ts, src/main/usage/usageRun.ts, src/main/terminal/{shellEnv,shellInit,service}.ts, src/main/sessionLinks/view.ts, src/main/archive/index/indexer.ts, src/main/archive/copy/copier.ts, src/main/sessions/devFakeSdk.ts
 owns.186c: src/renderer/src/accounts/{LocalAddForm.tsx,localAdd.ts,LocalEndpointCard.tsx,TokenField.tsx}, tests/{localAddModel,localAddView,localEndpointCard,accountsProviderLocalView,profilesLocalForm,settingsPillLocal}.test.ts, docs/user/local-models.md
 edits.186c: src/renderer/src/accounts/{provider.ts,AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,ProviderTag.tsx}, src/renderer/src/profiles/{ProfileForm.tsx,validation.ts}, src/renderer/src/shell/{Sidebar.tsx,settingsPill.ts}, src/renderer/src/brain/model.ts, src/renderer/src/remote/inlineModel.ts, tests/accountsProviderView.test.ts, tests/accountsProviderCopilotView.test.ts, docs/user/accounts.md, docs/user/profiles.md, CHANGELOG.md
-owns.186d: scripts/probe-local-handover.ts, tests/handoverLocal.test.ts
-edits.186d: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/renderer/src/handover/model.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
+owns.186d: scripts/probe-local-handover.ts
+owns.186e: tests/handoverLocal.test.ts, tests/handoverLocalView.test.ts
+edits.186e: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/renderer/src/handover/model.ts, src/renderer/src/handover/HandoverDialog.tsx, tests/handoverTargets.test.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
 ---
 
 # Slice 186: Local model accounts
 
-`queued`, released by waldo 2026-12-16. Depends on: 184 (done: SDK 0.3.349 and the model mock of `scripts/probe-model-mock.ts`). 186d also waits for waldo's probe M1.
+`queued`, released by waldo 2026-12-16. Depends on: 184 (done: SDK 0.3.349 and the model mock of `scripts/probe-model-mock.ts`). Revised 2026-12-17 (P25-P28 = decisions 2170-2173): 186d is now the probe, 186e the handover itself; 186e waits for waldo's M1.
 Decisions: 13, 17, 18, 38, 40, 61, 62, 63, 65, 69, 80, 95, 113, 626, 645, 646, 698, 770, 1913; 2085-2108 (P1-P24 below, P<n> = decision 2084+n). Owns: see the frontmatter.
 
 ## Goal
@@ -49,8 +50,11 @@ Codex or Copilot on a local server; moving a local account to another model (P11
 | `AuthState = 'unknown' \| 'checking' \| 'logged_in' \| 'needs_login' \| 'error'`; `AccountStatus` has `state`, `email`, `organization`, `subscriptionType`, `checkedAt`, `accountChanged`, `warnings`, `cancelled?` | `src/shared/contracts.ts:23`, `:180-193` | B5.2 maps the local check onto it plus an add-only `local` field |
 | `attentionCount` counts accounts in `needs_login` or `error` (the amber Settings count); Needs me lists only `needs_login` accounts | `src/renderer/src/shell/settingsPill.ts:5-9`; `src/renderer/src/accounts/labels.ts:32` | B10.5: a local account is left out of `attentionCount`; it never reaches `needs_login`, so never Needs me (P10) |
 | `AuthBadge`: `logged_in` a dot, `needs_login` "needs login", `error` "check failed" | `src/renderer/src/shell/Sidebar.tsx:9-14` | B10.4 gives a local account its own texts |
-| Handover targets keep accounts with `lastAuthState === 'logged_in' && providerOf(a) === provider` | `src/main/handover/targets.ts:12`, `:29` | local to local works once a reachable local account is `logged_in` (B5.2); Claude to local stays out until 186d |
-| Handover refusals: codex (`assertNotCodexTarget`), copilot only to copilot | `src/main/sessions/manager.ts:1380-1409`, `:1422`, `:1452` | 186d |
+| Handover targets keep accounts with `lastAuthState === 'logged_in' && providerOf(a) === provider` | `src/main/handover/targets.ts:12`, `:29` | Corrected 2026-12-17: `handoverPreview` passes `'claude'` for every source that is not Copilot (`manager.ts:1450`, `:1453`), so today a local session is offered the Claude accounts, untested, and never another local account; 186e (B8.9) |
+| Handover refusals: codex (`assertNotCodexTarget`), copilot only to copilot | `src/main/sessions/manager.ts:1380-1409`, `:1422`, `:1452` | 186e |
+| A continuation copies `source.model` (`newContinuation`); `launch` overrides it only for a local account (`localModelOf(account) ?? summary.model`), so a local session continued on Claude would start with the local model's name, and one continued on a local account shows the wrong model | `src/main/sessions/manager.ts`, `newContinuation`; `:2526` | B8.11 |
+| A new session takes `request.model ?? profile.defaultModel ?? null`; a chat `null` | `src/main/sessions/manager.ts:557`, `:661` | P26 does the same |
+| The first version asked waldo to test in the app what the app does not offer (Claude to local), and no probe existed | `targets.ts:12`; `ls scripts/probe-local-handover.ts` | the probe becomes 186d (P25) |
 | `startSession` sets `model = nested ? nested.model : (request.model ?? profile.defaultModel ?? null)`; `startChat` passes `model: null` for a Claude chat; `launch` passes `model: summary.model ?? undefined` | `src/main/sessions/manager.ts:541`, `:645`, `:2500` | B7.1: a local session's model is always the account's |
 | `modelsFor`/`chatModels` give codex and copilot their own lists, else the per-account cache or `fallbackModelList`; `refreshModels` caches `run.supportedModels()` per account | `src/main/sessions/manager.ts:1099-1126`, `:1265-1273`; `src/shared/models.ts:6-38` | B7.2: a local account's list is its one model and is never refreshed from the SDK |
 | Prompt suggestions: `promptSuggestions: true` and `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION` join the options after `buildSessionEnv` when the app setting is on and the session is not scheduled | `src/main/sessions/manager.ts:2496-2498` | B7.4: never for a local account (P15) |
@@ -144,12 +148,36 @@ This is the only network traffic of the app's own that this slice adds (P1), and
 6. Terminal (P16): `buildShellEnv` with a local provider builds `buildSessionEnv({ ..., local })` minus the `LOCAL_ENV_NAMES` (the init would unset them), plus `CLAUNES_LOCAL_<NAME>` for each of them with the same value. `shellInit.ts` enforce functions (zsh and bash), after the unset lines: for every name in `LOCAL_ENV_NAMES`, `[[ -n "$CLAUNES_LOCAL_<NAME>" ]] && export <NAME>="$CLAUNES_LOCAL_<NAME>"`. A Claude terminal has no `CLAUNES_LOCAL_*` and runs none of it. `assertScrubbed` of the shell env runs with `{ local: true }` only for a local account.
 7. Remote and other closed unions (P23): `withProvider` marks a local session `provider: 'local'`; `sessionLinks/view.ts`, the `manager.ts:2843` cast, `indexer.ts` and `copier.ts` `layout` treat `'local'` as `'claude'` (same transcript layout); `providerWord` says `Claude` for a local session.
 
-### B8. Handover between Claude and local (186d, only after waldo's M1)
+### B8. Handover between Claude and local (186d the probe, 186e the code; revised 2026-12-17)
 
-1. 186d starts only when M1 is recorded in `docs/SDK-FACTS.md` with a result. If M1 shows that either direction fails, 186d codes only the directions that passed and the refusal text below for the others, and says so in its report.
-2. `handoverTargets` and `chatHandoverTargets` match on `runsClaudeCode(a) === runsClaudeCode(source)` instead of `providerOf(a) === provider` for Claude and local accounts; Codex and Copilot keep their exact match.
-3. A direction M1 failed is refused with `A session cannot move between a Claude account and a local model account.`
-4. Until 186d lands, local to local is the only handover of a local session (already true by the exact match, `targets.ts:12`, once B5 makes a reachable account `logged_in`).
+**186d, `scripts/probe-local-handover.ts`.** It changes no app code. Built on the pattern of `scripts/probe-account-handover.ts`: a source turn with thinking on (`budgetTokens: 2048`, `settingSources: []`, `allowedTools: ['Read']`, `permissionMode: 'dontAsk'`, `maxTurns: 6`) reads `note.txt` with a random codeword `zebra-<6 hex>`; the transcript `<id>.jsonl` and the folder `<id>/` are copied to the same slug in the other config dir (new files only); `note.txt` is removed; the other side resumes with `resume`, `forkSession: true` and a fixed `sessionId`, without tools, and is asked for the codeword. A turn that takes longer than 10 minutes is aborted and counts as an error.
+
+1. Config dirs: `<scratch>/claude` (a real login, made by waldo) and `<scratch>/local` (no login). The env is `buildSessionEnv({ base, configDir })` for Claude and the same with `local: { baseUrl, model, token, contextWindow }` for the local side. Claude runs model `haiku`, the local side the model of `--model`.
+2. Arguments: `<scratch> --server <url> --model <name> [--token ollama] [--context 65536]`, or `<scratch> --selftest [--mutate | --reject]`. The scratch folder goes through `checkScratchPath`. The live mode calls `refuseInSession()` and refuses when `<scratch>/claude` does not exist: `Log in first: see the header of this script.`
+3. Three legs, each with a source turn of its own, except the third:
+
+   | Leg | Source | Continues on |
+   |---|---|---|
+   | `toLocal` | Claude | local |
+   | `toClaude` | local | Claude |
+   | `roundTrip` | the continuation of `toLocal` (it now holds a Claude and a local turn) | Claude |
+
+4. Result per leg: `PASS` = the continued turn has no error and its answer holds the codeword; `FAIL` = the turn ends in an error (its first 300 characters are printed, scrubbed); `UNCLEAR` = no error but the codeword is missing, or the source turn itself failed, or the source transcript of `toLocal` holds no signed thinking block. `roundTrip` is `UNCLEAR` when `toLocal` did not pass. Per leg it also prints `thinking blocks: <n>, signed: <n>` of the source transcript.
+5. The last line is `RESULT toLocal=<r> toClaude=<r> roundTrip=<r>`. Exit 0 when all three are `PASS`, 1 when one is `FAIL`, 2 when none failed and one is `UNCLEAR`. It never prints a token, an account, an organisation or a full path outside the scratch folder.
+6. `--selftest` needs no login and no network: HOME is `<scratch>/home`, the stub `security` is first on PATH (`makeFixture`), and both sides are local endpoints pointing at two mocks inside the probe on 127.0.0.1 (a random port). A mock answers the first main request with a `Read` call of `note.txt` and a thinking block whose `signature` is the name of that side (`claude` or `local`), and any request whose messages hold `zebra-<6 hex>` with that word. Expected: all three `PASS`, exit 0. `--mutate` skips the copy: no leg may be `PASS`, exit not 0. `--reject` makes the Claude-side mock answer every request that holds a thinking block not signed `claude` with HTTP 400 `invalid_request_error`, `Invalid signature in thinking block`: `toClaude` and `roundTrip` are `FAIL`, exit 1.
+7. The header of the script holds the exact commands of M1.
+
+**186e, the code (only after M1 is recorded).**
+
+8. 186e starts only when the `RESULT` line of M1 is in `docs/SDK-FACTS.md`, section `Handover between Claude and a local model (slice 186)`. `src/main/handover/targets.ts` gets `HANDOVER_DIRECTIONS`: a direction is `true` only when its leg passed. `toClaude=PASS` with `roundTrip=FAIL`, or any `UNCLEAR`: stop and report blocked; waldo decides.
+9. `handoverAllowed(source, target, directions)` in `targets.ts`: `copilot` only to `copilot`; `codex` never, as source or target; `claude` to `claude` and `local` to `local` always; `claude` to `local` when `toLocal`; `local` to `claude` when `toClaude`. `handoverTargets` and `chatHandoverTargets` filter with it and take the provider of the source as their last parameter. `handoverPreview` passes `providerOf` of the source's account (an unknown account counts as `claude`, as today).
+10. `continueFrom` in `manager.ts` refuses, right after `assertNotCodexTarget` and before anything is stopped or copied, a target whose direction is off: `A session cannot move between a Claude account and a local model account.`
+11. The model of the continuation (`handOver`, through the `extra` argument of `newContinuation`): a local target gets `account.local.model`; a local source on a Claude account gets `profile.defaultModel`, and `null` without one or for a chat (P26); every other handover keeps `source.model`, as today.
+12. The dialog (`HandoverDialog.tsx`, text from `targetWarning` in `src/renderer/src/handover/model.ts`) shows in `.ho-warning`, for the chosen target:
+    - a local account: `<account label> runs a local model with a context window of <n> tokens. A long conversation may not fit. This session stays as it is.` (a chat: `This chat stays as it is.`), `<n>` with `toLocaleString('en-US')`. It replaces today's warning about usage, which is not true there (P27).
+    - a Claude account, from a local source: today's warning, and as a second paragraph `The whole conversation goes to Anthropic with your first message there.` (P28)
+    - every other case: today's warning, unchanged.
+13. Until 186e lands, the code does the opposite of the first version of this rule: a local session is offered the Claude accounts and no local one (see the table). 186e corrects that also when a direction failed.
 
 ### B9. Add account (186c, `AccountSheets.tsx`, `LocalAddForm.tsx`, `localAdd.ts`)
 
@@ -239,6 +267,16 @@ export function assertScrubbed(env: Record<string, string>, options?: { local?: 
 export function isLocalAccount(account: Pick<Account, 'provider'> | null | undefined): boolean
 export function runsClaudeCode(account: Pick<Account, 'provider'> | null | undefined): boolean
 export const LOCAL_TAG = 'Local'
+
+// 186e, src/main/handover/targets.ts
+export interface HandoverDirections { toLocal: boolean; toClaude: boolean }
+export const HANDOVER_DIRECTIONS: HandoverDirections // the result of M1
+export function handoverAllowed(source: AccountProvider, target: AccountProvider, directions?: HandoverDirections): boolean // default HANDOVER_DIRECTIONS
+export function handoverTargets(profiles: Profile[], accounts: Account[], sourceAccountId: AccountId | null | undefined, source?: AccountProvider, directions?: HandoverDirections): HandoverTarget[] // source defaults to 'claude'
+export function chatHandoverTargets(accounts: readonly Account[], sourceAccountId: AccountId | null | undefined, source?: AccountProvider, directions?: HandoverDirections): AccountId[]
+
+// 186e, src/renderer/src/handover/model.ts: the paragraphs of .ho-warning for the chosen target (undefined: no target chosen yet, today's text)
+export function targetWarning(source: Account | undefined, target: Account | undefined, chat: boolean, today: string): string[]
 ```
 
 `tests/fakes/fakeOllama.ts`: `startFakeOllama({ models: { name: string; capabilities: string[] }[]; mode?: 'ok' | 'forbidden' | 'hang' | 'garbage' })` on 127.0.0.1, random port, returns `{ url, close(), requests: string[] }` (`METHOD path` and the `Authorization` header value, for the token test).
@@ -252,10 +290,10 @@ Asked of waldo (Eric) in the spec session, 2026-12-16:
 - P1. App network traffic: Claunes may call `GET /api/tags` and `POST /api/show`, only to the account's (or the typed) address: on Get models and as the status check at start and every 15 minutes. A new exception in CLAUDE.md's safety rules; tests and probes use only a fake on 127.0.0.1. (Recommended, accepted.)
 - P2. The type is called `Local model`, tag `Local`, guide page `docs/user/local-models.md`.
 - P3. A profile on a local account starts without MCP servers, shared plugins and built-in Claunes tools, each switchable per profile.
-- P4. Allowed on a local account: nested sessions (also between Claude and local), schedules, Continue on another account between Claude and local (186d, after a probe), the Claunes Assistant.
+- P4. Allowed on a local account: nested sessions (also between Claude and local), schedules, Continue on another account between Claude and local (186e, after the probe of 186d), the Claunes Assistant.
 - P5. The context window is in scope: probe A1 first, then the proven variable; if no variable works, that part is dropped and the rest goes on.
 - P6. Token: a settable field per account, plain text in `profiles.json`, default `ollama`.
-- P7. Handover between Claude and local is the last part (186d) and waits for waldo's manual probe M1.
+- P7. Handover between Claude and local is the last part (186e since P25) and waits for waldo's manual probe M1.
 - P8. One per-profile switch `Claunes tools` (help and links together), default off on a local profile, on elsewhere (no change for existing profiles).
 - P9. A new profile on a local account starts with no shared items.
 - P10. An unreachable server or a missing model gives only a badge: no Needs me entry, no amber count.
@@ -265,7 +303,7 @@ Asked of waldo (Eric) in the spec session, 2026-12-16:
 - P14. No generated titles on a local account; the first-message title stays.
 - P15. Prompt suggestions are always off on a local account.
 - P16. A Terminal tab of a local session gets the local env, so `claude` there talks to the same server.
-- P17. The cut: 186a main (probe, type, store, env, status, network), 186b sessions in main, 186c the window plus guide and changelog, 186d handover after M1.
+- P17. The cut: 186a main (probe, type, store, env, status, network), 186b sessions in main, 186c the window plus guide and changelog, 186d handover after M1 (split by P25).
 - P18. The account screen of a local account shows Plugins and MCP servers and Always allowed tools.
 - P19. A model without `tools` shows in the list, disabled, with `No tool support: Claude Code cannot use it.`
 - P20. Timeout for `/api/tags` and `/api/show`: 5 seconds.
@@ -273,6 +311,13 @@ Asked of waldo (Eric) in the spec session, 2026-12-16:
 - P22. The context window is a field per account, default 65536.
 - P23. A local session shows as Claude in the Agents view; a summary sent to another Mac carries `provider: 'local'` and is read as a Claude session with the tag Local.
 - P24. The token field is a password field with a Show button; the token appears in no log and not in the Settings overview.
+
+Asked of waldo on 2026-12-17, before 186d was built:
+
+- P25 (decision 2170, amends P7 and P17). 186d is the probe script, tested on mocks; waldo runs it once with a scratch login (M1); 186e is the handover.
+- P26 (decision 2171). From local to Claude the session gets the default model of the chosen profile, else the account's default, like a new session.
+- P27 (decision 2172). To a local account the dialog always warns that a long conversation may not fit, and names the context window. Nothing is refused or estimated.
+- P28 (decision 2173). From local to Claude the dialog says that the whole conversation goes to Anthropic.
 
 ## Tests (Red first)
 
@@ -307,8 +352,23 @@ Asked of waldo (Eric) in the spec session, 2026-12-16:
 - `tests/localEndpointCard.test.ts`: `model_missing` shows `The server no longer has this model.`; the token input has `type="password"` until Show.
 - `tests/profilesLocalForm.test.ts`: selecting a local account in a new profile clears shared items and MCP servers, browser `no`, Claunes tools off; `hiddenProfileFields('local')` is the B11.2 list.
 
-186d:
-- `tests/handoverLocal.test.ts`: with M1 passing both ways, `handoverTargets` for a Claude source lists a reachable local account and not a Codex one; a failed direction is refused with the B8.3 text.
+186d: no unit test; its Red is `--selftest --mutate` and `--selftest --reject` (B8.6). **Mutation (186d):** `--mutate` must not exit 0.
+
+186e, `tests/handoverLocal.test.ts` (the `setup()` pattern of `tests/handoverManager.test.ts`; `D` = both directions on):
+- `handoverAllowed` over all 16 pairs of providers with `D`: true only for claude-claude, claude-local, local-claude, local-local and copilot-copilot; with `toLocal: false` claude-local is false, with `toClaude: false` local-claude is false, and the other pairs do not change.
+- `handoverTargets(profiles, accounts, 'S', 'claude', D)` lists a profile on a reachable local account and not one on a Codex, a Copilot or an unreachable local account; `chatHandoverTargets` gives the same accounts.
+- The same with source provider `local`: another local account and a Claude account are both listed.
+- `handoverPreview` of a session on a local account lists a second local account (red today).
+- `continueOnAccount` from local to a profile with `defaultModel: 'opus'` on Claude: the new summary has model `opus`; without a `defaultModel` it is `null`; `continueChatOnAccount` from local to Claude gives `null`.
+- `continueOnAccount` from a Claude session with model `opus` to a local account: the new summary has model `account.local.model`.
+- Claude to Claude keeps the model of the source.
+- A direction that M1 turned off (only written when there is one): `continueOnAccount` rejects with the B8.10 text, and neither `locate` nor `copy` was called.
+
+186e, `tests/handoverLocalView.test.ts`: `targetWarning` gives the literal text for a local target with 65536 tokens (`65,536`), for a session and for a chat; two lines for local to Claude; one line, today's text, for Claude to Claude.
+
+186e also adapts the calls in `tests/handoverTargets.test.ts` when the signature needs it, not their expectations.
+
+**Mutation (186e):** in `handoverPreview`, pass `'claude'` again instead of the provider of the source. The second local account test must fail.
 
 Mutation (186a): in `assertScrubbed`, let the local allow list apply without `{ local: true }`. `tests/localEnv.test.ts` "`assertScrubbed({ ANTHROPIC_BASE_URL: 'x' })` throws" must fail.
 
@@ -333,7 +393,16 @@ CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9333
 
 ## Manual steps for waldo
 
-- M1 (blocks 186d): with his own Claude account and the real server, in a scratch folder: start a short Claude session that uses thinking, Continue on another account to a local account, send one message; then the other way round. Record in `docs/SDK-FACTS.md` whether each direction accepted the transcript (any `400` about thinking signatures counts as fail).
+- M1 (after 186d lands; blocks 186e), in Terminal, not in a Claunes tab, from the repo root:
+
+  ```
+  node_modules/.bin/rolldown scripts/probe-local-handover.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/local-handover.mjs
+  S=$(mktemp -d /tmp/claunes-handover.XXXXXX) && mkdir "$S/claude"
+  CLAUDE_CONFIG_DIR="$S/claude" node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude auth login --claudeai
+  node out/probe/local-handover.mjs "$S" --server http://waldomacmini2:11434 --model qwen3.8:27b-mlx
+  ```
+
+  It logs in once in a scratch folder, uses a few short turns on Haiku and on the Mac mini, and ends with the `RESULT` line. waldo pastes the output; the session records it in `docs/SDK-FACTS.md` and frees 186e. `UNCLEAR`: run the last command once more with a new scratch folder.
 - M2 (after 186c lands): in the real app, add `http://waldomacmini2:11434`, Get models, add `qwen3.8:27b-mlx`, run a session with Read/Edit/Bash in a scratch folder; check the status after the Mac mini sleeps; confirm `[claude-code:unrecognized_model]` on stderr is the only noise.
 
 ## User guide and changelog
@@ -341,17 +410,18 @@ CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9333
 - New page `docs/user/local-models.md` (186c), sections as the other pages (What it is, How to use it, Limits, Tips): what a local model account is; adding one (address, Get models, one account per checked model, the 403 hint); the token; the context window field; that profiles start lean and how to switch Claunes tools, shared items and servers on; Limits: no login, no usage, no generated titles, no prompt suggestions, model fixed per account, the server must be reachable, a 27B model is not Claude; Tips: use the short name or IP, keep few MCP servers.
 - `docs/user/accounts.md` (186c): the type sentence becomes `Claunes supports four kinds of account: **Claude**, **Codex (ChatGPT)**, **GitHub Copilot** and **Local model**. This page is about Claude accounts; the pages on Codex, GitHub Copilot and local models cover the others.`
 - `docs/user/profiles.md` (186c): one bullet for the Claunes tools switch.
-- `docs/user/continue-on-another-account.md` (186d): one line on moving between Claude and local accounts (or that it is refused, per M1).
-- `CHANGELOG.md` `## Unreleased` (186c): `- New account type Local model: run sessions on your own Anthropic-compatible server, such as Ollama on a Mac on your network, one account per model.` (P21). 186d adds, only if M1 passed: `- Continue on another account now also moves a session between a Claude account and a local model account.`
+- `docs/user/continue-on-another-account.md` (186e), under Limits, when both directions passed: `- A session can also move between a Claude account and a local model account. On a local account a long conversation may not fit in its context window. From a local account to a Claude account the whole conversation goes to Anthropic.` With one direction off, the first sentence becomes `A session can move from a Claude account to a local model account, not back.` or `A session can move from a local model account to a Claude account, not the other way.` and the sentence about the other direction goes; with both off: `- A session cannot move between a Claude account and a local model account.`
+- `docs/user/local-models.md` (186e), under Limits: `- **Continue on another account** works between local accounts.` followed by ` It also works to and from a Claude account.` when both directions passed.
+- `CHANGELOG.md` `## Unreleased` (186c): `- New account type Local model: run sessions on your own Anthropic-compatible server, such as Ollama on a Mac on your network, one account per model.` (P21). 186e adds, only if both directions of M1 passed (with one direction: the same line with `from a Claude account to a local model account`, or the reverse): `- Continue on another account now also moves a session between a Claude account and a local model account.`
 - `CLAUDE.md` safety rules (186a): a new exception after the third: `A fourth exception (slice 186): for a Local model account the app calls GET /api/tags and POST /api/show on the address stored on that account (or typed in Add account), with a 5 second timeout, and nothing else; tests, probes and smokes use only a fake server on 127.0.0.1.`
 
 ## Files
 
-Owned and edited per part: see the frontmatter. Shared-file edits, one concern each: `src/shared/contracts.ts` (add-only, B-Interfaces), `src/main/ipc/accounts.ts` (the four methods), `src/shared/remoteClasses.ts` (186a: `accounts:localModels`, `accounts:createLocal`, `accounts:updateLocal`, `accounts:localCompact` in `FORWARDED`: a remote window asks the host, which calls its own stored address; `tests/remoteClassesComplete.test.ts` fails otherwise), `src/shared/ipc.ts` and `src/preload` untouched (generic bridge), `docs/SDK-FACTS.md` (186a A1 result, 186d M1 result), `CLAUDE.md` (186a, the exception), `docs/slices/STATUS.md` rows 186a-186d.
+Owned and edited per part: see the frontmatter. Shared-file edits, one concern each: `src/shared/contracts.ts` (add-only, B-Interfaces), `src/main/ipc/accounts.ts` (the four methods), `src/shared/remoteClasses.ts` (186a: `accounts:localModels`, `accounts:createLocal`, `accounts:updateLocal`, `accounts:localCompact` in `FORWARDED`: a remote window asks the host, which calls its own stored address; `tests/remoteClassesComplete.test.ts` fails otherwise), `src/shared/ipc.ts` and `src/preload` untouched (generic bridge), `docs/SDK-FACTS.md` (186a A1 result, the M1 result before 186e), `CLAUDE.md` (186a, the exception), `docs/slices/STATUS.md` rows 186a-186e.
 
 ## Done when
 
-`npm test`, `npm run typecheck`, `npm run build` pass; the smoke above passed (186c: steps 1-5; 186a and 186b: their unit tests and a fake-SDK launch); STATUS rows updated; `claunes-reviewer` returns LAND; landed per the `claunes-slice` skill. 186d additionally needs M1 recorded.
+`npm test`, `npm run typecheck`, `npm run build` pass; the smoke above passed (186c: steps 1-5; 186a and 186b: their unit tests and a fake-SDK launch); STATUS rows updated; `claunes-reviewer` returns LAND; landed per the `claunes-slice` skill. 186d needs no app smoke: its self-test is the smoke. 186e additionally needs M1 recorded; its smoke: the test copy of steps 1-4 with a second fake model, a session on the first local account, **Continue on another account**: the second local account is listed and the dialog shows the context window line.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
