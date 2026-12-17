@@ -32,6 +32,7 @@ If the server answers `403`, use the short name or the IP address of the Mac, fo
 - The Terminal tab does not talk to the server on Windows yet: PowerShell does not pick up the local settings.
 - A plain chat on a local account has the built-in browser: a chat has no profile to switch it off.
 - A 27B model on your own Mac is not Claude: expect slower turns and more mistakes on large tasks.
+- **Continue on another account** works between local accounts. It also works to and from a Claude account.
 
 ## Tips
 
