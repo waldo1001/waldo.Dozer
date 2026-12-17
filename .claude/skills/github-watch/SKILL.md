@@ -14,8 +14,9 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
 - **First turn = read, verify, draft.** No GitHub write of any kind in the first turn: no comment, label, review, close, push, PR or
   `slice-queue.mjs reserve`. Writes happen only in a later turn, after waldo names the drafts to post (decision 2015).
   **One exception** (decisions 2114, 2115, 2116): `node scripts/github-watch.mjs stub open`, run only by the run's own session in
-  Turn 1 step 3, never by an item session. It reserves the slice number, pushes one branch `docs/slice-stub-<item>` and opens one PR
-  for a stub the analyst wrote, at most 3 per run. Nothing else writes in the first turn.
+  Turn 1 step 4, never by an item session. It reserves the slice number, pushes one branch `docs/slice-stub-<item>` and opens one PR
+  for a stub the analyst wrote, at most 3 per run. Nothing else writes in the first turn. (A draft stub, decision 2121, is opened by the
+  same command only in turn 2, after waldo's "post k".)
 - **Never**, even when waldo asks in the run: `gh pr merge` (auto-merge merges after waldo's approval), `gh run rerun` (never rerun CI: report the
   command to waldo, decision 2110), push to `main`, force-push,
   delete a branch other than our own `refs/claunes-watch/*`, delete an issue or comment. Ask waldo to do it himself.
@@ -56,13 +57,19 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    verdict is `STUCK`, with what happened; do **not** set `--seen` for it (the next run tries again), leave its session open for
    waldo, and go on.
 3. **Follow-ups** (close the loop, [issue-flow.md](issue-flow.md#close-the-loop)), one after the other.
-4. **Open the stubs** (decisions 2114-2117, 2120). For every item whose verdict is agreed (not `DISPUTED`, not `STUCK`) and that left a
-   `.claunes-watch/items/<name>/stub.md`, oldest item first, and for every flake key an item named in its `flakes:` line right
-   after the item that found it (a flake the helper already opened answers `already`, and nothing is written twice), run in the
-   run's own session, one per Bash call:
+4. **Open the stubs** (decisions 2114-2117, 2120). Open a stub in turn 1 only when the item's agreed verdict carries one: an issue
+   with `CONFIRMED` and `CAUSE PROVEN`, a bump with `BREAKS` (decisions 2117 and 2122), a bump with `READY` and fact follow-ups, and a
+   flake key. The verdict decides, never merely because a `stub.md` exists: it may be left over from an earlier run whose verdict was `DISPUTED`.
+   A draft stub is never opened in Turn 1 (an OPEN+FITS feature, a `TRACED` or `CAUSE LIKELY` bug, decision 2121): it waits for "post k".
+   Agreed means the item is not `DISPUTED` and not `STUCK`. Go through the items oldest first; each flake key goes right after the item
+   that found it. A flake counts when its key is on the `flakes:` line of both `analysis.md` and `verification.md` of an agreed item
+   (a key only one of them lists is not opened), and flakes of a `DISPUTED` or `STUCK` item are not opened. A flake whose
+   `items/<key>/stub.md` exists is opened once; a flake the helper opened before answers `already`. For a flake's source URL run
+   `node scripts/github-watch.mjs main-failures --workflow <ci-x64.yml or ci-windows.yml, the one the failure came from>` yourself and take
+   the last of `runIds` of that key (oldest first, so the last is the newest main run): `https://github.com/waldo1001/waldo.Claunes.Agents/actions/runs/<id>`.
+   Run, in the run's own session, one per Bash call:
    `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>`. `<item>` is `issue-<n>`, `pr-<n>` or `flake-<12 hex>`,
-   `<doneAt>` is the scan's, and `<url>` is the item's own GitHub URL; for a flake the URL of the newest main run in the
-   `runIds` of `main-failures`, as `https://github.com/waldo1001/waldo.Claunes.Agents/actions/runs/<id>`. It prints
+   `<doneAt>` is the scan's, and `<url>` is the item's own GitHub URL (for a flake see above). It prints
    `{"slice":"<NN>","pr":"<url>"}`, or `{"slice":"<NN>","already":true}` when the item had its stub before (nothing is written then).
    - Exit 6 (the cap of 3 for this run): stop opening; list every stub not yet opened under "Stubs waiting for the next run" in
      the report. The next run opens them: the stub files stay.
@@ -91,7 +98,7 @@ Reason: <new|updated>; last verdict: <lastVerdict or none>; bump: <true|false>.
    Verifier block of <flow>, filled in. Do not put your verdicts, analysis.md or the drafts into that prompt: it reads the item and
    evidence.md itself and writes verification.md. Wait for it.
 3. Compare analysis.md with verification.md. The verdict is V1 for an issue (CONFIRMED, TRACED, ...) and, for a pull request, LAND,
-   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact> (a bump PR). Same V1 and V2 (and, for a PR, the same verdict) gives the final verdict; any difference is DISPUTED.
+   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact or error> (a bump PR). Same V1 and V2 (and, for a PR, the same verdict) gives the final verdict; any difference is DISPUTED.
 4. Write .claunes-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2[, verdict]> | verifier: <V1, V2[, verdict]>`.
    For an issue the first field is exactly the V1 word (for example CONFIRMED): a later PR review reads it from the ledger.
    A stub is yours to write (a stub.md in the item folder, per the flow) and never to open: the run's own session opens it.
@@ -117,9 +124,11 @@ Drafts:
   [2] labels: bug                -> gh issue edit <n> --add-label bug
   [3] review: approve | request changes -> draft-3.md
   [4] comment, then close (SUPERSEDED)  -> draft-4.md, then gh pr close <n>
+  [5] slice stub "<title>"       -> .claunes-watch/items/<name>/stub.md (a draft stub, see issue-flow.md; opened by "post 5" in turn 2)
 ```
 
-A stub is not a numbered draft: it is already open by the time the report is written. Per item add these lines:
+A stub opened in turn 1 (step 4) is not a numbered draft: it is already open by the time the report is written. A draft stub is, as `[k] slice stub`.
+Per item add these lines:
 
 ```
 Opened: slice <NN> stub <pr url>              (an item whose stub the run opened)

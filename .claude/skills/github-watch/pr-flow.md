@@ -11,7 +11,7 @@ copied into a checkout. The helper refuses `wt ... pr-<n>` (exit 3). A PR is ver
 
 ```
 INTAKE (collaborator | bump | other) -> V1 -> V2 -> VERDICT -> waldo approves the drafts -> auto-merge merges
-   collaborator or other PR: LAND | FIX | BLOCK | SUPERSEDED        bump PR: READY | WAIT x64 | WAIT CI | BREAKS <fact> (no review)
+   collaborator or other PR: LAND | FIX | BLOCK | SUPERSEDED        bump PR: READY | WAIT x64 | WAIT CI | BREAKS <fact or error> (no review)
 ```
 
 ## V1: a real problem
@@ -67,11 +67,15 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
 | `WAIT x64` | a Codex bump whose `CI x64` check did not pass on the last commit (the bundle check was skipped or failed) | `gh run rerun <x64 run id> --failed` |
 | `WAIT CI` | a check is still `pending` | `nothing: the next run looks again` |
 | `BREAKS <fact>` | a recorded fact or decision is broken (as #73 and #74 were) | `grill the stub PR <url> with claunes-spec` |
+| `BREAKS <the failing test or error>` | the bump's own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose `CI x64` failure is not main's (decision 2122) | `grill the stub PR <url> with claunes-spec` |
 
 - **Codex bump x64 rule** (decision 2110): `CI x64` must be `pass` on the last commit (`gh pr checks <n> --json workflow,bucket`). The shared
   composite runs `Bundle check` only after `test` passes, so a red or skipped x64 means the Codex binary was never checked; the flake rule
   of point 1 does not excuse it here. It is `WAIT x64`, and the run id for the report comes from `gh pr checks <n> --json workflow,link`.
   The watch only names the rerun command for waldo; it never runs it.
+- A red `CI` of a bump is never `WAIT CI` and never `READY`: it is `BREAKS` with the failing test or error as the reason (decision 2122), and
+  it gets a turn-1 stub like any `BREAKS`. A failing `CI x64` of a Claude bump follows the flake rule of V2 point 1: main's failure does not
+  change the verdict, any other is `BREAKS`. For a Codex bump a red or skipped `CI x64` is `WAIT x64` (decision 2110), never `BREAKS`.
 - `READY` with fact follow-ups (a line of `docs/SDK-FACTS.md` or `docs/CODEX-FACTS.md` that is now stale) and `BREAKS` both write
   `.claunes-watch/items/pr-<n>/stub.md` (`# Slice NN: <title>`, no frontmatter, the fact, the evidence, what must change); the run opens
   it (decision 2117) and the report's `Opened:` line gives its PR. For `BREAKS` that PR is the next step.
@@ -95,7 +99,7 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
 4. Write .claunes-watch/items/pr-<n>/evidence.md: ONLY artefacts (files and lines read, decisions, CI state with run links,
    the diff hunks that matter, every command with its exit code). No verdicts.
 5. Write .claunes-watch/items/pr-<n>/analysis.md: V1 and V2 verdicts with reasons and the verdict (LAND, FIX, BLOCK or SUPERSEDED;
-   for a bump READY, WAIT x64, WAIT CI or BREAKS <fact>, with its "Your next step" line), the line `flakes: <keys>` when main
+   for a bump READY, WAIT x64, WAIT CI or BREAKS <fact or error>, with its "Your next step" line), the line `flakes: <keys>` when main
    owns a failure (V2 point 1), and the drafts per verdict: draft-1.md the review body (format in posting.md), for SUPERSEDED
    draft-1.md the thank-you comment; none for a bump. A stub.md where this file says so (flake, BREAKS, fact follow-up). Do not
    post and do not open the stub. Last line: V1, V2, verdict.
@@ -119,6 +123,6 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
    yourself. Ask main yourself too (node scripts/github-watch.mjs main-failures --workflow ci-x64.yml, or ci-windows.yml) for every CI
    failure the evidence calls main's; do not take its word.
 3. Write .claunes-watch/items/pr-<n>/verification.md: V1, V2, the verdict (LAND, FIX, BLOCK or SUPERSEDED, or for a bump READY,
-   WAIT x64, WAIT CI or BREAKS <fact>), the line `flakes: <keys>` of the failures you found main owns, and every point where the evidence
+   WAIT x64, WAIT CI or BREAKS <fact or error>), the line `flakes: <keys>` of the failures you found main owns, and every point where the evidence
    did not hold. Last line: V1, V2, verdict.
 ```

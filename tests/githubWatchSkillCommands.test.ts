@@ -142,4 +142,51 @@ describe('the GitHub watch skill commands', () => {
     for (const must of ['stub open', 'main-failures', 'ledger forget-seen']) expect(seen.has(must), must).toBe(true)
     for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
+
+  // Review of 187b (decisions 2121 and 2122).
+  it('SKILL.md names Turn 1 step 4 for stub open (and no other step), and step 4 is the stub step', () => {
+    const text = skill('SKILL.md')
+    expect(text).toContain('Turn 1 step 4')
+    expect(text).not.toMatch(/Turn 1 step (?!4\b)\d/)
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    expect(turn1).toMatch(/^4\. \*\*Open the stubs\*\*/m)
+  })
+
+  it('step 4 opens a stub only for an agreed verdict that carries a turn-1 stub, never because a stub.md exists, and never a draft stub', () => {
+    const turn1 = skill('SKILL.md').slice(skill('SKILL.md').indexOf('## Turn 1: the run'), skill('SKILL.md').indexOf('## Turn 2 and later'))
+    const step4 = turn1.slice(turn1.indexOf('4. **Open the stubs**'), turn1.indexOf('5. **Report.**'))
+    expect(step4).toContain('never merely because a `stub.md` exists')
+    expect(step4).toContain('left over from an earlier')
+    for (const w of ['CAUSE PROVEN', 'BREAKS', 'READY', 'flake']) expect(step4, w).toContain(w)
+    expect(step4).toContain('draft stub is never opened in Turn 1')
+  })
+
+  it('step 4 states whose flakes line counts, that flakes of a DISPUTED or STUCK item are not opened, and where the source url comes from', () => {
+    const text = skill('SKILL.md')
+    const step4 = text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**'))
+    expect(step4).toContain('both `analysis.md` and `verification.md`')
+    expect(step4).toContain('flakes of a `DISPUTED` or `STUCK` item are not opened')
+    expect(step4).toContain('node scripts/github-watch.mjs main-failures --workflow')
+    expect(step4).toContain('the last of `runIds`')
+  })
+
+  it('a draft stub (OPEN+FITS feature, TRACED or CAUSE LIKELY bug) is listed as [k] slice stub and opened by post k in turn 2', () => {
+    const skillMd = skill('SKILL.md')
+    expect(skillMd).toMatch(/\[\d\] slice stub/)
+    const issue = skill('issue-flow.md')
+    expect(issue).not.toContain('writes no stub')
+    for (const w of ['OPEN', 'FITS', 'TRACED', 'CAUSE LIKELY', 'post k', 'draft']) expect(issue, w).toContain(w)
+    expect(issue).toContain('2121')
+    const posting = skill('posting.md')
+    expect(posting).toContain('post k')
+    expect(posting).toMatch(/\| Slice stub \(an approved stub draft\) \| `node scripts\/github-watch\.mjs stub open <item> --run <doneAt> --source <url>`/)
+  })
+
+  it('a bump with a red CI, or a non-Codex x64 failure that is not main\'s, is BREAKS <error> with a turn-1 stub', () => {
+    const text = skill('pr-flow.md')
+    expect(text).toContain('`BREAKS <the failing test or error>`')
+    expect(text).toContain('2122')
+    expect(text).toMatch(/own `CI` is red \(typecheck, a test, the bundle check\)/)
+    expect(text).toMatch(/non-Codex bump whose `CI x64` failure is not main's/)
+  })
 })

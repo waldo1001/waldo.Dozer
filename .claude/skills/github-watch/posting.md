@@ -1,6 +1,6 @@
 # Posting (turn 2 and later)
 
-Only what waldo named in the run ("post 1 and 3", "all but 2", "change 1: ..."). A bump PR has no draft here (decision 2112). Each command below is not on the allowlist, so each
+Only what waldo named in the run ("post 1 and 3", "all but 2", "change 1: ..."). Stubs opened in turn 1 are not posted here (SKILL.md, Turn 1 step 4); a draft stub is, when waldo says "post k" for its `[k] slice stub` (row below). A bump PR has no draft here (decision 2112). Each command below is not on the allowlist, so each
 raises a card: the card is the gate (decisions 2015 and 2035). Never batch several writes into one shell command, so each card
 shows exactly one write. A denied card is final for that draft: note it and go on.
 
@@ -33,13 +33,8 @@ step under "After posting".
 | PR approve (LAND) | `gh pr review <n> --approve --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` |
 | PR request changes (FIX, BLOCK; only for what the PR's own diff causes) | `gh pr review <n> --request-changes --body-file ...` |
 | Close after a held fix | First `gh issue comment <n> --body-file <the fixed draft>`, then `gh issue close <n>` (two cards). |
+| Slice stub (an approved stub draft) | `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>` (decision 2121): `<item>` is `issue-<n>`, `<doneAt>` the run's scan, `<url>` the item's url. The helper reserves the number and opens the PR; no card is needed for it, and the cap of 3 per run holds (exit 6: tell waldo it waits for the next run). |
 | Close a superseded PR | `gh pr comment <n> --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` (the thank-you naming the commit or slice on main), then `gh pr close <n>` (two cards). |
-
-## Stubs are not posted
-
-Nobody posts a slice stub in turn 2: the run opens it in turn 1 with `node scripts/github-watch.mjs stub open` (SKILL.md, Turn 1 step 4;
-decisions 2114, 2115, 2117), with the number from the slice queue and the branch `docs/slice-stub-<item>`. A "post N" never names a stub, and
-posting does not reserve a slice number.
 
 ## After posting
 

@@ -34,12 +34,18 @@ history beyond the one commit of the checkout) cannot be a V1 test: use `TRACED`
 | `FITS` (feature) | The direction does not touch any decision, safety rule or SDK fact negatively; the ones checked are listed. |
 | `NEEDS DECISION` (feature) | It needs waldo to decide something new or to revise decision N: the one-line question goes in the report. |
 
-## Slice stub of a proven bug
+## Slice stubs
 
-A final `CONFIRMED` with `CAUSE PROVEN`, agreed by analyst and verifier (not `DISPUTED`), gets its slice stub opened in turn 1, without "post N"
-(decision 2114). The item session writes `.claunes-watch/items/issue-<n>/stub.md`, and **the run opens it**
-(SKILL.md, Turn 1 step 4: `node scripts/github-watch.mjs stub open issue-<n> --run <doneAt> --source <the issue url>`; the item session never
-runs it). The comment and the labels stay drafts for "post N". Every other issue verdict is unchanged: its drafts wait for waldo.
+Both kinds are the same file, `.claunes-watch/items/issue-<n>/stub.md`, written by the item session, never opened by it. The kind of the
+agreed verdict decides what happens to it:
+
+- **Opened in turn 1** (decision 2114): a final `CONFIRMED` with `CAUSE PROVEN`, agreed by analyst and verifier (not `DISPUTED`). The comment
+  and the labels stay drafts for "post N". **The run opens the stub** (SKILL.md, Turn 1 step 4:
+  `node scripts/github-watch.mjs stub open issue-<n> --run <doneAt> --source <the issue url>`).
+- **A draft** (decision 2121): an OPEN+FITS feature, a `TRACED` bug, a bug with `CAUSE LIKELY`. The report lists the stub as `[k] slice stub`,
+  and nothing is opened in turn 1. Only waldo's "post k" makes the run's session run
+  `node scripts/github-watch.mjs stub open issue-<n> --run <the run's doneAt> --source <the issue url>` in turn 2 (posting.md).
+  A `DISPUTED` item offers no draft.
 
 The stub is plain markdown **without frontmatter** (`stub open` refuses `---` on line 1: the spec session adds the frontmatter, decision 119).
 Its first line is exactly `# Slice NN: <title>` (the title at most 80 characters; leave `NN` as it is, the helper fills the number in), then
@@ -67,9 +73,8 @@ Reason for this run: <new|updated>; last verdict: <lastVerdict or none>.
    and its content, the throwaway patch as a diff in text, every command with its exit code and the relevant output lines,
    file:line references. No verdicts, no opinions.
 6. Write .claunes-watch/items/issue-<n>/analysis.md: your V1 and V2 verdicts with reasons, and the drafts:
-   draft-1.md the comment (format in posting.md), the labels to add, and, only when V1 is CONFIRMED and V2 is CAUSE PROVEN,
-   stub.md: the slice stub (see "Slice stub of a proven bug" below). Every other verdict (TRACED, CAUSE LIKELY, a feature, ...)
-   writes no stub.
+   draft-1.md the comment (format in posting.md), the labels to add, and stub.md, the slice stub (see "Slice stubs" below), for a
+   real bug (CONFIRMED, TRACED) or an OPEN+FITS feature. Any other verdict has no stub.
 7. End with node scripts/github-watch.mjs wt reset issue-<n> (your test file stays, the patch goes). Do not post anything, do not
    remove the worktree. Last line: your V1 and V2 verdicts.
 ```
