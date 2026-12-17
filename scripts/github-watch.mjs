@@ -6,6 +6,7 @@
 // (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
 // step of the helper that changes or removes files there afterwards.
 //   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, as JSON
+//   node scripts/github-watch.mjs trust-check         diagnosis (decision 2084, not a step of a run): is this folder trusted by the account ($CLAUDE_CONFIG_DIR)? exit 0 `trusted`, else exit 1
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
 //   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
@@ -32,6 +33,7 @@ import {
   doneAtAllowed,
   emptyState,
   followUps,
+  isFolderTrusted,
   isWorktreeCopy,
   parseItemName,
   parseState,
@@ -171,6 +173,37 @@ function scan() {
   const { items, skipped } = selectItems({ issues, prs, state: { ...state, watermark: since }, self })
   const { doneAt, truncated } = scanDoneAt(startedAt, [issues, prs])
   process.stdout.write(JSON.stringify({ startedAt, since, doneAt, truncated, items, skipped, followUps: followUps(state) }, null, 2) + '\n')
+}
+
+/**
+ * Decisions 2083 and 2084, a diagnosis (not a step of a run: in an untrusted folder its own allow rule is ignored): reads (never writes) `$CLAUDE_CONFIG_DIR/.claude.json` and looks only at
+ * `projects[<repo root>].hasTrustDialogAccepted`, also under the real path. Prints `trusted` (exit 0) or the not-trusted text (exit 1).
+ * Nothing else of the file is printed: it is parsed in memory and only that one flag leaves the function.
+ */
+function trustCheck() {
+  const config = process.env.CLAUDE_CONFIG_DIR
+  if (!config) {
+    process.stdout.write('not trusted: CLAUDE_CONFIG_DIR is not set\n')
+    process.exit(1)
+  }
+  let text = ''
+  try {
+    text = readFileSync(join(config, '.claude.json'), 'utf8')
+  } catch {
+    text = ''
+  }
+  let real = ROOT
+  try {
+    real = realpathSync(ROOT)
+  } catch {
+    // the root exists (checked at start); keep the given path
+  }
+  if (isFolderTrusted(text, [ROOT, real])) {
+    process.stdout.write('trusted\n')
+    return
+  }
+  process.stdout.write(`not trusted: ${ROOT} for ${config}\n`)
+  process.exit(1)
 }
 
 function itemArg(name) {
@@ -404,6 +437,9 @@ switch (command) {
   case 'scan':
     scan()
     break
+  case 'trust-check':
+    trustCheck()
+    break
   case 'done': {
     const at = isoArg(option(all, '--at'), '--at') ?? fail('done needs --at <iso> (the scan doneAt)')
     if (!doneAtAllowed(at, new Date())) fail(`--at lies in the future: ${at}`)
@@ -460,5 +496,5 @@ switch (command) {
     break
   }
   default:
-    fail('usage: scan | done --at <iso> | ledger get|set <name> | wt add|test|typecheck|reset|rm|list <name>')
+    fail('usage: scan | trust-check | done --at <iso> | ledger get|set <name> | wt add|test|typecheck|reset|rm|list <name>')
 }

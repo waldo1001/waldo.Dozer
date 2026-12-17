@@ -29,7 +29,7 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
   `.ts`/`.tsx` files under `src/` (a throwaway patch) and a **new** test file named `tests/watch-<name>-<what>.test.ts`.
   `wt reset` keeps new files and puts every tracked file back.
 - **No `gh api`.** Read GitHub with `gh issue view|list`, `gh pr view|list|diff|checks`, `gh run view|list`, `gh release list|view`,
-  `gh label list`, `gh search`. One `gh` command per Bash call, no pipes; use `--json` with `--jq` to select.
+  `gh label list`, `gh search`. One gh command per Bash call, starting with gh and its group and verb (gh pr view, gh run list, ...): never a cd or another command in front, never a backslash escape; quote arguments with spaces instead. Name workflows by file (--workflow ci-windows.yml) for clarity. No pipes; use `--json` with `--jq` to select.
 - **Long commands:** give `wt add`, `wt test` and `wt typecheck` a Bash timeout of 600000 ms; the default 2 minutes is too short.
 - Every verdict carries its evidence (test name plus the command and its exit code, or `file:line`). "Looks fine" is not a verdict.
 - A command that would raise a card in the first turn is not run: note what was needed in the dossier and go on without it.
@@ -112,6 +112,8 @@ comment from bringing the item back in the next run (decision 2019).
 Preconditions, checked by waldo: this skill is on main; the account switch **Start and message sessions without asking** is on
 (otherwise every item session start waits for a card). The ruleset of decision 2030 is not a precondition: until it is
 live (decision 2036) collaborators can still merge themselves, and the watch then finds their PR gone from the open list.
+
+The project folder must be trusted for the schedule's account (decision 2082): run claude once in this folder with that account and accept the trust question. Without it Claude Code ignores this project's allow rules and every gh command waits for a card. To check: node scripts/github-watch.mjs trust-check (run it in a session of that account).
 
 Create it with `schedule_prompt`: name `GitHub watch`, cron `0 8-20 * * *`, mode `default`, model `sonnet`, prompt:
 

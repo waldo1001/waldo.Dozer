@@ -1,5 +1,6 @@
 import type { ClaunesEvents, SessionId, SessionSummary } from '../../../shared/contracts'
 import type { RemoteOpenGroup, RemoteStatus } from '../../../shared/remote'
+import { LOCAL_TAG } from '../../../shared/provider'
 import { needsMeList } from '../../../main/overview/needsMe'
 import { shownHostId, type OpenTarget } from './remoteSectionModel'
 
@@ -178,8 +179,13 @@ export function shouldRetakeLog(previous: InlineState | null, next: InlineState,
  * Copilot summary carries, else Claude.
  */
 export function inlineProvider(summary: Pick<SessionSummary, 'provider' | 'codexMode' | 'codexThreadId' | 'copilotMode' | 'copilotSessionId'>): 'claude' | 'codex' | 'copilot' {
-  if (summary.provider !== undefined) return summary.provider
+  if (summary.provider !== undefined) return summary.provider === 'local' ? 'claude' : summary.provider // slice 186 (P23): a local session reads as a Claude one
   if (summary.copilotMode || summary.copilotSessionId) return 'copilot'
   if (summary.codexMode || summary.codexThreadId) return 'codex'
   return 'claude'
+}
+
+/** Slice 186c (B10.8, P23): the muted tag of the row of a session of another Mac whose account there is a local model account; null for every other. */
+export function inlineProviderTag(summary: Pick<SessionSummary, 'provider'>): string | null {
+  return summary.provider === 'local' ? LOCAL_TAG : null
 }

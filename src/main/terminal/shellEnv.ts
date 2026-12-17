@@ -1,8 +1,9 @@
 import { accessSync, constants, existsSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, resolve, sep, win32 } from 'node:path'
-import type { AccountProvider } from '../../shared/contracts'
+import type { AccountProvider, LocalEndpoint } from '../../shared/contracts'
 import { assertCodexScrubbed, buildCodexEnv, CODEX_TERMINAL_CLAUDE_DIR } from '../codex/env'
 import { assertCopilotScrubbed, buildCopilotEnv, COPILOT_TERMINAL_CLAUDE_DIR, ensureCopilotGhStub } from '../copilot/env'
+import { LOCAL_ENV_NAMES } from '../local/env'
 import { assertScrubbed, buildSessionEnv } from '../profiles/env'
 import { paths } from '../platform/paths'
 import { assertNotSourceDir } from '../sessions/manager'
@@ -86,6 +87,8 @@ export interface ShellEnvInput {
   shellName: ShellName
   /** Slice 68 (P9): a Codex account's shell has `CODEX_HOME` and no Claude config dir. Slice 74b (P7): a Copilot account's has `COPILOT_HOME`. Absent = Claude. */
   provider?: AccountProvider
+  /** Slice 186b (B7.6, P16): the endpoint of a local model account; its names travel as CLAUNES_LOCAL_<NAME> and the shell init exports them back. */
+  local?: LocalEndpoint
 }
 
 /**
@@ -93,7 +96,7 @@ export interface ShellEnvInput {
  * for a Codex account the env is the Codex env (`CODEX_HOME` of the account, no OpenAI or Codex credential, no `CLAUDE_CONFIG_DIR`, and no
  * `CLAUNES_CONFIG_DIR` either, so the shell init has no Claude account to put back).
  */
-export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider }: ShellEnvInput): Record<string, string> {
+export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider, local }: ShellEnvInput): Record<string, string> {
   const codex = provider === 'codex'
   const copilot = provider === 'copilot'
   refuseSourceDir(configDir)
@@ -104,11 +107,21 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
     binDir = paths.copilotBin(base)
     ensureCopilotGhStub(binDir)
   }
+  const localEndpoint = provider === 'local' ? local : undefined
   const env = copilot
     ? buildCopilotEnv({ base, copilotHome: configDir, cacheHome: paths.copilotCacheHome(base), loginShellPath, binDir })
     : codex
       ? buildCodexEnv({ base, codexHome: configDir, loginShellPath })
-      : buildSessionEnv({ base, configDir, loginShellPath })
+      : buildSessionEnv({ base, configDir, loginShellPath, ...(localEndpoint ? { local: localEndpoint } : {}) })
+  if (localEndpoint) {
+    // The init unsets every ANTHROPIC_* and CLAUDE_CODE_* name before each prompt, so the endpoint travels under another name and the init puts it back (shellInit.ts).
+    for (const name of LOCAL_ENV_NAMES) {
+      const value = env[name]
+      if (value === undefined) continue
+      delete env[name]
+      env[`CLAUNES_LOCAL_${name}`] = value
+    }
+  }
   env['TERM'] = 'xterm-256color'
   env['COLORTERM'] = 'truecolor'
   env['TERM_PROGRAM'] = 'ClaunesAgents'
@@ -129,5 +142,5 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
   else env['CLAUNES_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
-  return copilot ? assertCopilotScrubbed(env) : codex ? assertCodexScrubbed(env) : assertScrubbed(env)
+  return copilot ? assertCopilotScrubbed(env) : codex ? assertCodexScrubbed(env) : assertScrubbed(env, localEndpoint ? { local: true } : undefined)
 }

@@ -67,6 +67,11 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['browserMode'] !== 'string' || !(BROWSER_MODES as readonly string[]).includes(input['browserMode'])) throw new ProfileError('"browserMode" must be "no", "standard" or "dark".')
     out['browserMode'] = input['browserMode']
   }
+  // Slice 186b (B6.1, P8): the Claunes tools switch (the guide and the session link tools); absent = on.
+  if (input['claunesTools'] !== undefined) {
+    if (typeof input['claunesTools'] !== 'boolean') throw new ProfileError('"claunesTools" must be true or false.')
+    out['claunesTools'] = input['claunesTools']
+  }
   return out as Partial<NewProfile>
 }
 

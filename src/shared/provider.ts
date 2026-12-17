@@ -24,6 +24,20 @@ export const COPILOT_TAG = 'Copilot'
 export const COPILOT_SESSIONS_NOT_YET = 'Copilot sessions are not available yet.'
 export const COPILOT_CHATS_NOT_YET = 'Copilot chats are not available yet.'
 
+/** Slice 186 (B1): a local model account runs Claude Code against the user's own Anthropic-compatible server. */
+export function isLocalAccount(account: Pick<Account, 'provider'> | null | undefined): boolean {
+  return providerOf(account) === 'local'
+}
+
+/** The muted tag after the name of a local model account or a profile on one (decision 645). */
+export const LOCAL_TAG = 'Local'
+
+/** True for the two kinds of account whose sessions run the `claude` runtime: Claude and local model. */
+export function runsClaudeCode(account: Pick<Account, 'provider'> | null | undefined): boolean {
+  const provider = providerOf(account)
+  return provider === 'claude' || provider === 'local'
+}
+
 /**
  * Slice 128b (FIX 2): a summary a host sends to another Mac says which agent runs it, because that Mac has no account for it. Claude stays
  * unmarked (absent means Claude), so nothing changes for a Claude session.

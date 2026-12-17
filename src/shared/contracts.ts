@@ -37,8 +37,22 @@ export interface PendingAccountChange {
 export type AccountId = string
 
 /** Slice 66 (decisions 626, 645): the kind of login an account holds. An account with no `provider` is a Claude account. */
-export const ACCOUNT_PROVIDERS = ['claude', 'codex', 'copilot'] as const
+export const ACCOUNT_PROVIDERS = ['claude', 'codex', 'copilot', 'local'] as const
 export type AccountProvider = (typeof ACCOUNT_PROVIDERS)[number]
+
+/** Slice 186a (B5): what the last status check of a local model account found. */
+export type LocalCheck = 'reachable' | 'unreachable' | 'model_missing'
+
+/** Slice 186a (B2): the Anthropic-compatible server behind a local model account, and its one model. */
+export interface LocalEndpoint {
+  /** Normalized: http(s)://host[:port], no trailing slash. */
+  baseUrl: string
+  model: string
+  /** Plain text in profiles.json (slice 186, P6). Default 'ollama'. Never logged. */
+  token: string
+  /** Tokens; 4096-2000000, default 65536. Used only when LOCAL_COMPACT_ENV is set. */
+  contextWindow: number
+}
 
 export interface Account {
   id: AccountId
@@ -56,11 +70,24 @@ export interface Account {
   nestWithoutAsking?: boolean
   /** Slice 111 (B10): mcp__ tool names allowed without a card on every session and chat of this account. Absent = none. */
   alwaysAllowedTools?: string[]
+  /** Slice 186a: present exactly when `provider === 'local'`. */
+  local?: LocalEndpoint
+  /** Slice 186a: the last result of the status check of a local account. */
+  lastLocalCheck?: LocalCheck | null
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
-export type NewAccount = Pick<Account, 'label'> & { provider?: AccountProvider }
+export type NewAccount = Pick<Account, 'label'> & { provider?: AccountProvider; local?: LocalEndpoint }
+
+/** Slice 186a (B3): one model an Ollama server lists, and whether it can use tools (Claude Code cannot use one that cannot). */
+export interface LocalModel {
+  name: string
+  tools: boolean
+}
+export type LocalModelsResult =
+  | { ok: true; host: string; models: LocalModel[] }
+  | { ok: false; reason: 'bad_address' | 'forbidden_host' | 'unreachable' | 'not_ollama'; message: string }
 
 /** Decision 63: a user-scope MCP server a profile can select, read from `~/.claude.json` or `~/.claude/.claude.json`. Values never leave main. */
 export interface McpServerOption {
@@ -170,12 +197,14 @@ export interface Profile {
   chromeEnabled?: boolean
   /** Slice 155 (P1): the built-in browser of this profile. Hydrated, so always set; a stored file without it is read through browserModeOf (B2.4). */
   browserMode?: BrowserMode
+  /** Slice 186 (P8): false leaves the Claunes guide and the session link tools out of this profile's sessions. Absent = on. Set to false for a profile on a local model account. */
+  claunesTools?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'claunesTools' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -190,6 +219,8 @@ export interface AccountStatus {
   warnings: string[]
   /** `accounts.login` only: true when the login was cancelled (`cancelLogin`, or the app quitting). Then `state` is the last known one, never `error`. */
   cancelled?: boolean
+  /** Slice 186a (B5): the finer result of the check of a local model account; `state` is `logged_in` for reachable, else `error`. */
+  local?: LocalCheck
 }
 
 export type SessionStatus = 'working' | 'waiting' | 'idle' | 'error' | 'interrupted' | 'done'
@@ -263,7 +294,7 @@ export interface SessionSummary {
   /** Slice 98: tasks of this session in state 'running' (every type). In memory only; absent = 0. Claude sessions only. */
   runningTasks?: number
   /** Slice 128b (add-only): the agent that runs the session, set on every summary the session manager lists or emits for a Codex or Copilot account; absent means Claude. Not stored. A window that shows a session of another Mac has no account for it and reads this. */
-  provider?: 'claude' | 'codex' | 'copilot'
+  provider?: 'claude' | 'codex' | 'copilot' | 'local'
   /** Slice 152c (add-only): present and true only for a Claunes Assistant chat (a chat that answers about Claunes). Stored. */
   assistant?: boolean
   /** Slice 152c (add-only): present only for a session a Claunes Assistant chat started (set by slice 152d). Stored. */
@@ -821,6 +852,14 @@ export interface ClaunesApi {
     acknowledgeAccountChange(id: AccountId): Promise<void>
     /** Decision 63: the MCP servers a profile can select. */
     mcpServers(): Promise<McpServerOption[]>
+    /** Slice 186a (B3): asks the server at `baseUrl` (GET /api/tags, POST /api/show per model) which models it has and which can use tools. Never throws for a server problem: the result says why. */
+    localModels(input: { baseUrl: string; token: string }): Promise<LocalModelsResult>
+    /** Slice 186a (B3): one local model account per name (1 to 20), each checked against a fresh server answer; all or none. */
+    createLocal(input: { baseUrl: string; token: string; contextWindow: number; models: string[] }): Promise<Account[]>
+    /** Slice 186a (B3): changes the address, the token or the context window (never the model), checks the server once and returns the account. */
+    updateLocal(id: AccountId, changes: { baseUrl?: string; token?: string; contextWindow?: number }): Promise<Account>
+    /** Slice 186a (B9.2): whether a context window variable of `claude` is proven, so the field is shown. */
+    localCompact(): Promise<boolean>
   }
   /**
    * Slice 19b (decision 113): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Claunes' own file
