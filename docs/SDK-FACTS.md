@@ -461,6 +461,30 @@ probe session had none), and a source session that is still running while it is 
   the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
   end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
 
+## Handover between Claude and a local model (slice 186)
+
+`scripts/probe-local-handover.ts` (slice 186d, M1), run by waldo on 2026-12-17 in Terminal: SDK 0.3.349, bundled `claude` 2.1.349. Claude
+side: model `haiku` (`claude-haiku-5-5`) on a scratch login under `/private/tmp`. Local side: `qwen3.8:27b-mlx` on Ollama at
+`http://waldomacmini2:11434`. The result for 186e:
+
+```
+PASS    toLocal  (thinking blocks: 1, signed: 1)
+PASS    toClaude  (thinking blocks: 3, signed: 0)
+PASS    roundTrip  (thinking blocks: 2, signed: 1)
+RESULT toLocal=PASS toClaude=PASS roundTrip=PASS
+```
+
+- **toLocal:** a transcript with a thinking block signed by Anthropic, copied to a local account and resumed there, works. The
+  local server takes the history with the foreign signature.
+- **toClaude:** a transcript of the local model, with its unsigned thinking blocks, resumes on a Claude account. The probe
+  cannot tell whether the CLI first got a 400 and retried without those blocks (P29: such a pass counts).
+- **roundTrip:** a transcript with a Claude turn and a local turn goes back to Claude.
+- **First run, same login, a few minutes earlier:** `toLocal=UNCLEAR toClaude=PASS roundTrip=UNCLEAR`. `claude-haiku-5-5` wrote
+  no thinking block in that source turn (only `tool_use` and `text`), although the probe set
+  `thinking: { type: 'enabled', budgetTokens: 2048 }`. So Haiku 5.5 does not think on every turn with that setting, and a probe
+  that needs a thinking block may have to run twice.
+- For 186e: `HANDOVER_DIRECTIONS` = `{ toLocal: true, toClaude: true }`.
+
 ## Terminal (slice 24a; probed 2026-11-05 with `scripts/probe-terminal.mjs`, macOS arm64, Electron 45.2.3, node-pty 1.1.0)
 
 Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal.mjs` (temp HOME with an empty `.zshrc`, temp cwd; no `claude`, no `~/.claude`).
