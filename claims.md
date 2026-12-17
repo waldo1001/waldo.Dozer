@@ -13,4 +13,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 190d | blocked (waits for the bridge release, M2 of the spec) |
 | 190e | blocked (waits for the bridge release, M2 of the spec) |
 | 190f | blocked (waits for the bridge release, M2 of the spec) |
-| 191 | in progress (since 2026-12-17, waldo@waldos-Mac-3, branch spec-191-hold) |
+| 191 | blocked (waits for waldo's decision to make the repo public (decision 2126)) |
