@@ -12,7 +12,7 @@ edits.187b:
 
 # Slice 187: GitHub watch handles items
 
-`queued`. Depends on: 185 (done). Decisions: 1501, 2012-2038, 2082, 119, 118; 2109-2120 (this spec's P1-P12). Owns: see the frontmatter.
+`queued`. Depends on: 185 (done). Decisions: 1501, 2012-2038, 2082, 119, 118; 2109-2122 (this spec's P1-P12). Owns: see the frontmatter.
 187a is the helper and its tests, 187b the skill text on top of it. They run in order, never in parallel.
 
 ## Goal
@@ -112,6 +112,7 @@ questions (their flow stays as it is), app code (2012: no app change).
    | `WAIT x64` | Codex bump whose CI x64 bundle check step did not pass (skipped or failed) | `gh run rerun <x64 run id> --failed` |
    | `WAIT CI` | a check still pending | `nothing: the next run looks again` |
    | `BREAKS <fact>` | a recorded fact or decision is broken (as #73, #74) | `grill the stub PR <url> with claunes-spec` |
+   | `BREAKS <error>` | the bump's own `CI` is red (typecheck, a test, bundle check), or a non-Codex bump's x64 failure is not main's (P14) | `grill the stub PR <url> with claunes-spec` |
    Codex bump x64 rule (P2): the `CI x64` check must be `pass` on the last commit (`gh pr checks <n> --json workflow,bucket`). The
    composite runs `Bundle check` only after `test` passes, so a red or skipped x64 means the x64 binary was never checked; P1 does not
    excuse it here. `READY` with fact follow-ups (a stale line in SDK-FACTS or CODEX-FACTS) and `BREAKS` both write `.claunes-watch/items/pr-<n>/stub.md`.
@@ -119,13 +120,14 @@ questions (their flow stays as it is), app code (2012: no app change).
     does what the PR does (file:line on main): drafts a thank-you comment naming the commit or slice on main, plus `gh pr close <n>`;
     two cards. `FIX` and `BLOCK` request changes only for what the PR's own diff causes; a point outside the diff is never asked of the author.
 11. **Bugs (issue-flow.md).** A final `CONFIRMED` with `CAUSE PROVEN` (agreed, not DISPUTED): the item session writes `stub.md` instead
-    of `stub-<n>.md`; the run opens it. The comment and labels stay drafts for "post N". Every other issue verdict: unchanged.
-12. **The run (SKILL.md, Turn 1).** New step after the items, before the report: for every agreed item with a `stub.md` (oldest item
+    of `stub-<n>.md`; the run opens it in turn 1. The comment and labels stay drafts for "post N". An OPEN+FITS feature and a TRACED or CAUSE LIKELY bug also write `stub.md`, but as a draft: the report lists it as `[k] slice stub`, and only "post k" makes the run session run `stub open` in turn 2 (P13). Every other issue verdict writes no stub.
+12. **The run (SKILL.md, Turn 1).** New step after the items, before the report: for every agreed item whose agreed verdict carries a turn-1 stub (CONFIRMED with CAUSE PROVEN, BREAKS, READY with fact follow-ups; never only because a `stub.md` exists, it may be left from an earlier run) and has a `stub.md` (oldest item
     first, flakes after the item that found them) run `stub open <item> --run <doneAt> --source <the item's url, or for a flake the
     newest main run url>`. Exit 6: list the rest under "Stubs waiting for the next run" and stop opening. Exit 7: report `STUCK`
     with the message. The report gets per item a line `Opened: slice <NN> stub <pr url>` and, for a bump, `Your next step: <line>`.
-13. **posting.md.** The section "Slice stub (approved stub drafts)" is removed; posting.md says stubs are opened by the run (SKILL.md
-    step), not posted. New row: `Close a superseded PR | gh pr comment <n> --body-file ... then gh pr close <n> (two cards)`.
+13. **posting.md.** The section "Slice stub (approved stub drafts)" is replaced by one row: an approved stub draft is opened with
+    `node scripts/github-watch.mjs stub open <item> --run <the run's doneAt> --source <the item's url>` (P13); turn-1 stubs are opened by
+    the run (SKILL.md step 4), not posted. New row: `Close a superseded PR | gh pr comment <n> --body-file ... then gh pr close <n> (two cards)`.
 
 ## Interfaces
 
@@ -174,6 +176,8 @@ bug's stub opens in turn 1), 2029 (P1, P2, P4), 2033 (the helper may write to Gi
 - **P10** (decision 2118) pr-19, pr-30 and pr-105 are judged once more under the new rules: waldo runs `ledger forget-seen` for them after landing
   (manual step M1). waldo, 2026-12-17.
 - **P11** (decision 2119) Two parts: 187a helper, then 187b skill. waldo, 2026-12-17.
+- **P13** (decision 2121) OPEN+FITS features and TRACED/CAUSE LIKELY bugs keep a draft stub that "post k" opens with `stub open` in turn 2. waldo, 2026-12-17 (review of 187b).
+- **P14** (decision 2122) A bump whose own `CI` is red, or a non-Codex bump whose x64 failure is not main's, is `BREAKS <error>` with a turn-1 stub. waldo, 2026-12-17 (review of 187b).
 - **P12** (decision 2120) "Also fails on main" means the same file and test name failed in any of main's last 20 push runs of the same workflow, and
   the diff does not touch that test file. waldo, 2026-12-17.
 
