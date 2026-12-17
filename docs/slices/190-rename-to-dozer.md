@@ -27,8 +27,8 @@ An existing install updates itself to Dozer and keeps its accounts, logins, sess
 Out of scope: the local checkout folder `waldo.Claunes.Agents` on waldo's Mac (P12), rewriting finished specs and old decisions (P3), a
 trademark or domain check, and any change of behaviour that the rename does not need.
 
-**Two releases.** 190a and 190b land first and ship as one more `Claunes Agents` release, the bridge (M2). 190c-190f stay `blocked` in
-`STATUS.md` until waldo has seen the bridge on his machines (P13). The release after 190f is `1.0.0`, the first Dozer. **No release between
+**Two releases.** 190a and 190b land first and ship as one more `Claunes Agents` release, the bridge (M2). 190c-190f stay `blocked` on
+the branch `slice-claims` until waldo has seen the bridge on his machines (P13). The release after 190f is `1.0.0`, the first Dozer. **No release between
 190e and 190f.**
 
 ## Verified against the code (2026-12-17, 2c331d7)
@@ -307,7 +307,7 @@ Fake SDK, scratch folders, `Test-*` profiles; stop only the own pid.
 
 - **M1** (after 190a): the probe with `--live-login` and a `Test-*` account. Must say `PASS Q1`. **M1b:** Gunter runs Q8 on Windows.
 - **M2** (after 190b): release the bridge as the next minor number. Check that both Macs and Gunter's PC show that version, and tell the other collaborators.
-  Then set 190c in `STATUS.md` from `blocked` to `todo`, and 190d-190f with it.
+  Then free 190c, 190d, 190e and 190f with `node scripts/slice-queue.mjs unblock <id>`, one command per part.
 - **M3** (before 1.0.0): copy `~/.claunes` on each Mac to a safe place (13 GB on this Mac).
 - **M4** (right before the 1.0.0 tag): rename the GitHub repository to `waldo.Dozer`. Check that `gh api repos/waldo1001/waldo.Claunes.Agents/releases/latest --jq .tag_name`
   still prints the bridge's tag; without that, stop, because the bridge cannot find Dozer. Never create a new repository with the old name: that ends the redirect.
