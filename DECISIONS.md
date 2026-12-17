@@ -2755,3 +2755,13 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2129 | Grants in Auto without the check (slice 188, P3) | A connector tool allowed for the session or always on the account runs without a card in Auto too, also when the check cannot run; both buttons stay on such a card. | Auto is never stricter than Ask. | waldo, 2026-12-17 |
 | 2130 | Where Auto on a local model is explained (slice 188, P4) | A line under Limits in `docs/user/local-models.md` and a changelog line; the mode menu keeps its hints. | The card itself already says why it asks. | waldo, 2026-12-17 |
 | 2131 | Cut of slice 188 (P5) | One part, with the committed probe `scripts/probe-auto-unchecked.ts` as its first step. | Two one-line code changes. | waldo, 2026-12-17 |
+
+## GitHub watch: the flake check reads real logs (slice 189; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2132 | Runs the flake check reads (slice 189, P1; amends 2120) | Main's 20 newest push runs that finished (`success` or `failure`), out of the last 100; cancelled runs do not count. | A newer push cancels Windows runs: 8 of the last 20 had finished. | waldo, 2026-12-17 |
+| 2133 | Stubs for flaky tests (slice 189, P2; amends 2109 and 2111) | Only a flaky `CI x64` test gets a stub. A `CI Windows` failure that main has too still never counts against a PR, but is only listed in the report. | Windows has tests that are broken, not flaky (one fails in 20 of 20 runs); a stub each would flood waldo. | waldo, 2026-12-17 |
+| 2134 | Waiting bump PRs (slice 189, P3) | The scan reads the checks of every open PR whose last verdict is `WAIT`: `WAIT x64` comes back when `CI x64` passes, `WAIT CI` when nothing is pending. A rerun that fails again stays silent. | A finished check does not change a PR's `updatedAt`, so the PR never came back. | waldo, 2026-12-17 |
+| 2135 | Reset and stuck items (slice 189, P4) | The scan also returns open items without `seenUpdatedAt` (reset with `ledger forget-seen`), whatever their date. A `STUCK` item is retried once, by the next run; stuck again, it waits for GitHub activity or `forget-seen`. | The watermark hid both; retrying every hour would pile up hung sessions. | waldo, 2026-12-17 |
+| 2136 | Cut of slice 189 (P5) | One part: helper, tests and skill text land together. | Code and the text that describes it cannot disagree on main. | waldo, 2026-12-17 |
