@@ -2798,3 +2798,12 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2162 | macOS version (slice 191, P7) | `macos-26` and `macos-26-intel`. | GitHub supports its two newest versions; the newer one lasts longer. | waldo, 2026-12-17 |
 | 2163 | Go-live day (slice 191, P8) | Stop our runners, make the repo public, set and check the approval setting, start the runners again. | No moment in which an outside PR can reach our machines. | waldo, 2026-12-17 |
 | 2164 | Windows image (slice 191, P9) | `windows-2025`. | Named in the runner table waldo asked to have implemented. | waldo, 2026-12-17 |
+
+## Copy link on right-click (slice 192; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2165 | Which links get Copy link (slice 192, P1) | http(s) links and Claunes session links. File paths, `mailto:` and `#anchors` get no menu. | Only an address you can paste elsewhere. | waldo, 2026-12-17 |
+| 2166 | The link menu (slice 192, P2) | One item, `Copy link`; no `Open link`. | What waldo asked; a click already opens the link. | waldo, 2026-12-17 |
+| 2167 | Where Copy link works (slice 192, P3) | Everywhere Markdown renders: replies, plan cards, question cards, the Archive and the Files preview. Not the Terminal tab, the built-in browser or the user's own messages. | The same link behaves the same wherever it appears (314). | waldo, 2026-12-17 |
+| 2168 | Guide for Copy link (slice 192, P4) | A section `Copy a link` in `docs/user/sessions.md` and one changelog line. | Easy to find. | waldo, 2026-12-17 |
