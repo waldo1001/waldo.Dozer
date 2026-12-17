@@ -303,5 +303,5 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 186b Local model accounts: sessions | done (see git log: Slice 186b) | `186-local-model-accounts.md`, after 186a: account model, model list, no titles, no suggestions, no usage, terminal env, Claunes tools switch and lean profile defaults in main. |
 | 186c Local model accounts: window and guide | done (see git log: Slice 186c) | `186-local-model-accounts.md`, after 186b: Add account (Get models, one account per model), endpoint card, badges, profile form, guide page, changelog. |
 | 186d Local model accounts: handover with Claude | todo | `186-local-model-accounts.md`, after 186c and waldo's M1 probe: Continue on another account between Claude and local accounts. |
-| 187a GitHub watch handles items: helper | todo | Spec `187-github-watch-handles-items.md`: `main-failures`, `stub open` (cap 3, exit 6/7), `flake-` items, `ledger forget-seen`. |
+| 187a GitHub watch handles items: helper | done (see git log: Slice 187a) | Spec `187-github-watch-handles-items.md`: `main-failures`, `stub open` (cap 3, exit 6/7), `flake-` items, `ledger forget-seen`. |
 | 187b GitHub watch handles items: skill | todo | `187-github-watch-handles-items.md`, after 187a: flaky CI advisory, bump verdicts READY/WAIT x64/WAIT CI/BREAKS without a review, SUPERSEDED close, stubs opened in turn 1. |
