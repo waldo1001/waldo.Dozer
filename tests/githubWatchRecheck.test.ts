@@ -125,6 +125,24 @@ describe('github-watch scan rechecks (slice 189)', () => {
     expect(scan(fx).items).toEqual([])
   })
 
+  for (const reset of [['ledger', 'stuck', 'issue-12', '--seen', SEEN], ['ledger', 'forget-seen', 'issue-12']]) {
+    it(`retries an issue whose follow-up was handled after ${reset[1]} (P6), and keeps its loop key`, () => {
+      const fx = fixture()
+      put(fx, 'issue-12.json', { number: 12, title: 't12', url: 'https://x/12', author: { login: 'Delbast' }, updatedAt: OLD, state: 'OPEN' })
+      expect(cli(fx, ['done', '--at', W]).code).toBe(0)
+      expect(cli(fx, ['ledger', 'set', 'issue-12', '--verdict', 'CONFIRMED', '--fix-pr', '91', '--loop', 'drafted', '--seen', SEEN]).code).toBe(0)
+      expect(scan(fx).items).toEqual([])
+      const r = cli(fx, reset)
+      expect(r.code, r.err).toBe(0)
+      const out = cli(fx, ['scan'])
+      expect(out.code, out.err).toBe(0)
+      const json = JSON.parse(out.out)
+      expect(json.items.map((i: { name: string; reason: string }) => [i.name, i.reason])).toEqual([['issue-12', 'retry']])
+      expect(json.followUps).toEqual([])
+      expect(JSON.parse(cli(fx, ['ledger', 'get', 'issue-12']).out).loop).toBe('drafted')
+    })
+  }
+
   it('reads an issue through gh issue view', () => {
     const fx = fixture()
     put(fx, 'issue-8.json', { number: 8, title: 't8', url: 'https://x/8', author: { login: 'Delbast' }, updatedAt: OLD, state: 'OPEN' })
