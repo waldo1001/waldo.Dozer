@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // GitHub watch CLI (tools/github-watch; skill .claude/skills/github-watch). The one command the watch's sessions run
-// without a card for state and checkouts. It never writes to GitHub, and it never fetches or runs the code of a pull
-// request (decision 2023): a PR is verified from CI and by reading.
+// without a card for state and checkouts. Its only GitHub write is `stub open`: one branch `docs/slice-stub-<item>` and
+// one PR, at most 3 per run (decisions of slice 187). It never fetches or runs the code of a pull request
+// (decision 2023): a PR is verified from CI and by reading.
 // An issue checkout is a clone of its own with one commit of main, its git folder kept outside the checkout. Its code
 // (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
 // step of the helper that changes or removes files there afterwards.
@@ -10,6 +11,9 @@
 //   node scripts/github-watch.mjs done --at <iso>      move the watermark (the scan's doneAt) after a finished run
 //   node scripts/github-watch.mjs ledger get <name>
 //   node scripts/github-watch.mjs ledger set <name> [--verdict <v>] [--fix-pr <n>] [--slice <NN>] [--loop <drafted|did-not-hold|closed>] [--seen <iso>] [--note <text>]
+//   node scripts/github-watch.mjs ledger forget-seen <name>   remove seenUpdatedAt, so the next scan offers the item again
+//   node scripts/github-watch.mjs main-failures --workflow <file.yml> [--limit <n>]   failing tests of main's last push runs (default 20, max 50), as JSON; read-only
+//   node scripts/github-watch.mjs stub open <issue-<n>|pr-<n>|flake-<key>> --run <doneAt> --source <https://github.com/...>   opens the item's stub.md as a slice stub PR
 //   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
@@ -17,10 +21,11 @@
 //   node scripts/github-watch.mjs wt rm <name>
 //   node scripts/github-watch.mjs wt list
 // Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
-// 5 a folder of the watch is not what the helper made (a link, moved, or still being written).
+// 5 a folder of the watch is not what the helper made (a link, moved, or still being written), 6 the stub cap of the run is
+// reached, 7 the stub branch exists on origin.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
@@ -30,17 +35,24 @@ import {
   SCAN_LIMIT,
   applyLedger,
   containedEnv,
+  countStub,
   doneAtAllowed,
   emptyState,
+  flakeKey,
   followUps,
+  forgetSeen,
   isFolderTrusted,
   isWorktreeCopy,
+  parseFailedTests,
   parseItemName,
   parseState,
+  parseStub,
   sandboxProfile,
   scanDoneAt,
   scanSince,
-  selectItems
+  selectItems,
+  stubSlug,
+  stubsLeft
 } from './lib/githubWatch.mjs'
 
 const ROOT = resolve(process.env.CLAUNES_WATCH_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'))
@@ -66,18 +78,31 @@ function fail(message, code = 1) {
 if (isWorktreeCopy(ROOT)) fail(`refusing to run from a watch worktree (${ROOT}); run the repo's own copy`, 2)
 if (!existsSync(join(ROOT, '.git'))) fail(`not a git checkout: ${ROOT}`, 2)
 
-function run(file, args, opts = {}) {
+/** Like `run`, but throws instead of exiting, for steps that must clean up after a failure. */
+function runOrThrow(file, args, opts = {}) {
   try {
     return execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts })
   } catch (e) {
     const detail = String(e.stderr || e.message || '').trim().split('\n').slice(-3).join(' | ')
-    return fail(`${file} ${args.slice(0, 3).join(' ')} failed: ${detail}`)
+    throw new Error(`${file} ${args.slice(0, 3).join(' ')} failed: ${detail}`)
+  }
+}
+
+function run(file, args, opts = {}) {
+  try {
+    return runOrThrow(file, args, opts)
+  } catch (e) {
+    return fail(e.message)
   }
 }
 
 // A fake gh for the tests is a Node script (it must also start on Windows).
-function gh(args) {
-  return GH.endsWith('.mjs') ? run(process.execPath, [GH, ...args]) : run(GH, args)
+function gh(args, opts) {
+  return GH.endsWith('.mjs') ? run(process.execPath, [GH, ...args], opts) : run(GH, args, opts)
+}
+
+function ghOrThrow(args, opts) {
+  return GH.endsWith('.mjs') ? runOrThrow(process.execPath, [GH, ...args], opts) : runOrThrow(GH, args, opts)
 }
 
 /** Git on the repo itself. */
@@ -430,6 +455,137 @@ function wtRm(name) {
   process.stdout.write(`removed ${name}\n`)
 }
 
+const WORKFLOW_RE = /^[a-z0-9-]+\.yml$/
+const MAIN_FAILURES_MAX = 50
+
+/** The failing tests of the last push runs of main of one workflow (decision 2120), as JSON. Read-only. */
+function mainFailures(args) {
+  const workflow = option(args, '--workflow') ?? fail('main-failures needs --workflow <file.yml>')
+  if (!WORKFLOW_RE.test(workflow)) fail(`--workflow is not a workflow file name: ${workflow}`)
+  const limitText = option(args, '--limit') ?? '20'
+  const limit = /^[0-9]{1,3}$/.test(limitText) ? Number(limitText) : 0
+  if (limit < 1 || limit > MAIN_FAILURES_MAX) fail(`--limit is a number from 1 to ${MAIN_FAILURES_MAX}: ${limitText}`)
+  const runs = JSON.parse(gh(['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'push', '--limit', String(limit), '--json', 'databaseId,conclusion']))
+  const byTest = new Map()
+  const failed = runs.filter((r) => r.conclusion === 'failure').sort((a, b) => a.databaseId - b.databaseId)
+  for (const r of failed) {
+    // A failed log can be large: lift the default buffer.
+    const log = gh(['run', 'view', String(r.databaseId), '--log-failed'], { maxBuffer: 512 * 1024 * 1024 })
+    for (const t of parseFailedTests(log)) {
+      const key = `${t.file}\n${t.name}`
+      if (!byTest.has(key)) byTest.set(key, { file: t.file, name: t.name, key: flakeKey(t.file, t.name), runIds: [] })
+      byTest.get(key).runIds.push(r.databaseId)
+    }
+  }
+  const failures = [...byTest.values()].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  process.stdout.write(JSON.stringify({ workflow, runs: runs.length, failures }, null, 2) + '\n')
+}
+
+/** Git in a folder of its own (a worktree the helper made, where only the stub file was written), with the same safe options. */
+function gitIn(dir, args) {
+  return runOrThrow('git', [...SAFE_GIT, ...args], { cwd: dir })
+}
+
+/** The text of `.claunes-watch/items/<item>/stub.md`; refuses a link, and a folder that is not the helper's (exit 5). */
+function readStub(item) {
+  const itemsDir = join(WATCH_DIR, 'items')
+  if (!lstatOrNull(join(itemsDir, item))) fail(`no stub for ${item}: .claunes-watch/items/${item}/stub.md is missing`)
+  const dir = checkedDir(checkedDir(WATCH_DIR, 'items'), item)
+  const file = join(dir, 'stub.md')
+  const st = lstatOrNull(file)
+  if (!st) fail(`no stub for ${item}: .claunes-watch/items/${item}/stub.md is missing`)
+  if (!st.isFile() || st.isSymbolicLink()) fail(`${file} is not a plain file; refusing to read it`, 5)
+  return readFileSync(file, 'utf8')
+}
+
+const GITHUB_URL_START = 'https://github.com/'
+
+/** Opens one slice stub (Behaviour 4 of slice 187): number from `reserve`, branch `docs/slice-stub-<item>`, one PR. */
+function stubOpen(args) {
+  const item = args[0] ?? fail('stub open needs an item name')
+  const { kind } = itemArg(item)
+  if (kind !== 'issue' && kind !== 'pr' && kind !== 'flake') fail(`${item}: a stub is opened for issue-<n>, pr-<n> or flake-<key>`)
+  const doneAt = option(args, '--run') ?? fail('stub open needs --run <doneAt>')
+  const source = option(args, '--source') ?? fail('stub open needs --source <url>')
+  if (!source.startsWith(GITHUB_URL_START)) fail(`--source must start with ${GITHUB_URL_START}: ${source}`)
+  // 1. Already opened.
+  const state = readState()
+  const known = state.items[item]?.slice
+  if (known) {
+    process.stdout.write(JSON.stringify({ slice: known, already: true }) + '\n')
+    return
+  }
+  // 2. The cap of the run.
+  if (stubsLeft(state, doneAt) === 0) fail('cap of 3 stubs for this run reached', 6)
+  // 3. The stub text.
+  const text = readStub(item)
+  let title
+  try {
+    ;({ title } = parseStub(text))
+  } catch (e) {
+    return fail(e.message)
+  }
+  const slug = stubSlug(title) || 'stub'
+  // 4. The branch must not be on origin yet.
+  const branch = `docs/slice-stub-${item}`
+  if (git(['ls-remote', '--heads', 'origin', branch]).trim() !== '') fail(`branch ${branch} exists on origin`, 7)
+  // 5. The number.
+  const number = run(process.execPath, ['scripts/slice-queue.mjs', 'reserve', title]).trim()
+  if (!/^[0-9]{2,3}$/.test(number)) fail(`slice-queue reserve printed ${JSON.stringify(number)}`)
+  // 6. Count it now: a later failure leaves a gap in the numbers, which is allowed.
+  updateState((s) => countStub(s, doneAt))
+  // 7-9. Worktree, commit, push, PR, ledger.
+  git(['worktree', 'prune'])
+  const dir = join(watchDir('wt'), `open-${item}`)
+  if (lstatOrNull(dir)) git(['worktree', 'remove', '--force', dir])
+  const cleanup = () => {
+    try {
+      if (lstatOrNull(dir)) runOrThrow('git', ['worktree', 'remove', '--force', dir])
+      runOrThrow('git', ['worktree', 'prune'])
+    } catch {
+      // best effort: the next run prunes and removes it again
+    }
+    try {
+      runOrThrow('git', ['branch', '-D', branch])
+    } catch {
+      // the branch may not exist yet
+    }
+  }
+  let url
+  let bodyDir
+  try {
+    runOrThrow('git', ['fetch', '--quiet', 'origin', 'main'])
+    runOrThrow('git', ['worktree', 'add', '--quiet', '-B', branch, dir, 'origin/main'])
+    const wt = checkedDir(watchDir('wt'), `open-${item}`)
+    const file = `docs/slices/${number}-${slug}.md`
+    const [first, ...tail] = text.split('\n')
+    writeFileSync(join(wt, file), [first.replace(/NN/g, number), ...tail].join('\n'))
+    const subject = `Slice ${number} spec stub from ${item} (not approved)`
+    gitIn(wt, ['add', '--', file])
+    gitIn(wt, ['commit', '--quiet', '-m', subject])
+    gitIn(wt, ['push', '--quiet', '-u', 'origin', branch])
+    bodyDir = mkdtempSync(join(tmpdir(), 'claunes-stub-'))
+    const body = join(bodyDir, 'body.md')
+    writeFileSync(
+      body,
+      `Spec stub opened by the GitHub watch from ${source}. Not approved.\n\n` +
+        'waldo grills it with `claunes-spec` before it is approved; until then the dev-loop does not take it (the stub has no frontmatter).\n\n' +
+        '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+    )
+    const printed = ghOrThrow(['pr', 'create', '--base', 'main', '--head', branch, '--title', subject, '--body-file', body])
+    url = printed.trim().split('\n').filter(Boolean).pop() ?? ''
+    if (!url.startsWith(GITHUB_URL_START)) throw new Error(`gh pr create printed no PR url: ${JSON.stringify(printed.trim())}`)
+  } catch (e) {
+    cleanup()
+    if (bodyDir) rmSync(bodyDir, { recursive: true, force: true })
+    return fail(e.message)
+  }
+  rmSync(bodyDir, { recursive: true, force: true })
+  updateState((s) => applyLedger(s, item, { slice: number, note: url }))
+  cleanup()
+  process.stdout.write(JSON.stringify({ slice: number, pr: url }) + '\n')
+}
+
 const [command, sub, ...rest] = process.argv.slice(2)
 const all = process.argv.slice(3)
 
@@ -439,6 +595,13 @@ switch (command) {
     break
   case 'trust-check':
     trustCheck()
+    break
+  case 'main-failures':
+    mainFailures(process.argv.slice(3))
+    break
+  case 'stub':
+    if (sub !== 'open') fail('stub open <item> --run <doneAt> --source <url>')
+    stubOpen(rest)
     break
   case 'done': {
     const at = isoArg(option(all, '--at'), '--at') ?? fail('done needs --at <iso> (the scan doneAt)')
@@ -470,7 +633,10 @@ switch (command) {
       if (note !== undefined) patch.note = note
       const next = updateState((s) => applyLedger(s, name, patch))
       process.stdout.write(JSON.stringify(next.items[name]) + '\n')
-    } else fail('ledger get|set')
+    } else if (sub === 'forget-seen') {
+      const next = updateState((st) => forgetSeen(st, name))
+      process.stdout.write(JSON.stringify(next.items[name] ?? null) + '\n')
+    } else fail('ledger get|set|forget-seen')
     break
   }
   case 'wt': {
@@ -480,7 +646,7 @@ switch (command) {
       break
     }
     const name = rest[0] ?? fail(`wt ${sub ?? ''} needs an item name`)
-    itemArg(name)
+    if (itemArg(name).kind === 'flake') fail(`${name}: not a checkout name (a flake- name is a ledger name only)`)
     if (sub === 'add') wtAdd(name, rest.slice(1))
     else if (sub === 'test' || sub === 'typecheck') {
       const co = checkout(name)
@@ -496,5 +662,7 @@ switch (command) {
     break
   }
   default:
-    fail('usage: scan | trust-check | done --at <iso> | ledger get|set <name> | wt add|test|typecheck|reset|rm|list <name>')
+    fail(
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen <name> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+    )
 }
