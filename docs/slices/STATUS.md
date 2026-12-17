@@ -307,3 +307,9 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 187b GitHub watch handles items: skill | done (see git log: Slice 187b) | `187-github-watch-handles-items.md`, after 187a: flaky CI advisory, bump verdicts READY/WAIT x64/WAIT CI/BREAKS without a review, SUPERSEDED close, stubs opened in turn 1. |
 | 188 Auto mode without its safety check asks | todo | Spec `188-auto-mode-asks.md` (P1-P5 = decisions 2127-2131): probe, then `askWhenAutoModeCannotCheck` for every Claude Code session, so an action Auto cannot check (every script on a Local model account) becomes a card instead of a failed turn. |
 | 189 GitHub watch: the flake check reads real logs | todo | Spec `189-github-watch-flake-check.md`: `main-failures` parses real `gh` logs and counts finished runs (Windows too), the scan brings back `WAIT`, reset and `STUCK` items, `ledger stuck`, stubs for x64 flakes only. |
+| 190a Rename to Dozer: probe | todo | Spec `190-rename-to-dozer.md`: proves that logins, sessions, chats and plugins survive the move to `~/.dozer` with a link. |
+| 190b Rename to Dozer: bridge | todo | After 190a and waldo's M1: the updater of Claunes Agents can install Dozer 1.0.0; refuses once `~/.dozer` exists. Ships as its own release (M2). |
+| 190c Rename to Dozer: data move | blocked (waits for the bridge release, M2 of the spec) | After the bridge release (M2): move code, old paths, old chats, old names; not called yet. |
+| 190d Rename to Dozer: logo | blocked (waits for the bridge release, M2 of the spec) | After 190c: the D in `icon.svg` and the seasonal icons. |
+| 190e Rename to Dozer: the rename | blocked (waits for the bridge release, M2 of the spec) | After 190d: everything in code, scripts, tests, CI and skills; the move is switched on. Nothing beside it, no release before 190f. |
+| 190f Rename to Dozer: guide | blocked (waits for the bridge release, M2 of the spec) | After 190e: guide, trademark, changelog. Then 1.0.0. |
