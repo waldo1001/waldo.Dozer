@@ -63,7 +63,7 @@ All code is in `scripts/github-watch.mjs` with the pure logic in `scripts/lib/gi
 6. **`ledger stuck <name> --seen <iso>`** (new). `markStuck(state, name, seen)` sets the verdict to `STUCK`. When the verdict before was not `STUCK` it removes `seenUpdatedAt`, so the next scan returns the item once (reason `retry`). When it was already `STUCK` it sets `seenUpdatedAt` to `--seen`, so the item stays quiet until GitHub activity or `forget-seen`. It prints the entry. Without `--seen`: exit 1, `ledger stuck needs --seen <iso>`. Only `pr-` and `issue-` names; another name: exit 1, `<name>: only a pr- or issue- item can be stuck`.
 7. **Header and usage.** Both name `ledger stuck`. The header line of `main-failures` says `the failing tests of main's last finished push runs`. The comment of `forgetSeen` stays true and needs no change.
 8. **SKILL.md.**
-   - The decision range gains `2132-2136`, next to the literal `2109-2120`.
+   - The decision range gains `2132-2136 and 2155`, next to the literal `2109-2120`.
    - "Long commands" also names `main-failures` (it reads 20 logs; 600000 ms).
    - Turn 1 step 2, the `STUCK` paragraph: run `node scripts/github-watch.mjs ledger stuck <name> --seen <the scan row's updatedAt>` instead of `ledger set`. The next run retries the item once; a second `STUCK` waits for activity on GitHub or for waldo's `ledger forget-seen`. This is only for an item whose session gave no verdict; a stub that fails to open in step 4 is reported as `STUCK` there but its ledger entry is not touched.
    - Every `<new|updated>` becomes `<new|updated|retry|checks finished>`, here, in `issue-flow.md` and in `pr-flow.md`.

@@ -194,7 +194,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | dropped (decision 2011) | [178 Agents redesign: the Planets tab](178-agents-planets.md) | 176; may run beside 179 | `src/renderer/src/brain/lenses/planets/**`; removes the old canvas |
 | dropped (decision 2011) | [179 Agents redesign: the Lines tab](179-agents-lines.md) | 176; may run beside 178 | `src/renderer/src/brain/lenses/lines/**` |
 | dropped (decision 2011) | [180 Lines: more data per train and the whole width](180-lines-more-data.md) | nothing open; released (decisions 2000-2010) after 179 | `src/main/brain/lastStep.ts`, `lines/notes.ts` and their tests; edits `snapshot.ts`, `contracts.ts`, `model.ts`, `useBrainData.ts`, `lenses/lines/**` |
-| queued | [189 GitHub watch: the flake check reads real logs](189-github-watch-flake-check.md) | 187 (done); released (decisions 2132-2136) | one part: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, three github-watch skill files, `tests/githubWatch{,MainFailures,Recheck,SkillCommands}.test.ts`, `tests/fixtures/githubWatch/**`; see the spec's frontmatter |
+| done | [189 GitHub watch: the flake check reads real logs](189-github-watch-flake-check.md) | 187 (done); released (decisions 2132-2136, 2155) | one part: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, three github-watch skill files, `tests/githubWatch{,MainFailures,Recheck,SkillCommands}.test.ts`, `tests/fixtures/githubWatch/**`; see the spec's frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
