@@ -189,4 +189,22 @@ describe('the GitHub watch skill commands', () => {
     expect(text).toMatch(/own `CI` is red \(typecheck, a test, the bundle check\)/)
     expect(text).toMatch(/non-Codex bump whose `CI x64` failure is not main's/)
   })
+
+  it('a stub that hit the cap is carried over: step 4 first reads the previous report.md waiting section, whose line names the item and its source', () => {
+    const text = skill('SKILL.md')
+    const step4 = text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**'))
+    expect(step4).toContain('previous `.claunes-watch/report.md`')
+    expect(step4).toContain('## Stubs waiting for the next run')
+    expect(step4).toContain('- <item> <source url>')
+    expect(step4.indexOf('previous `.claunes-watch/report.md`')).toBeLessThan(step4.indexOf('Go through the items oldest first'))
+    expect(step4).toContain('before step 5 overwrites it')
+    expect(step4).toContain('this run\'s `--run`')
+    // the report section and the turn 2 row use the same line
+    expect(text.slice(text.indexOf('### The report'))).toContain('## Stubs waiting for the next run')
+    const row = skill('posting.md')
+      .split('\n')
+      .find((l) => l.startsWith('| Slice stub (an approved stub draft)'))
+    expect(row).toContain('## Stubs waiting for the next run')
+    expect(row).toContain('- <item> <source url>')
+  })
 })
