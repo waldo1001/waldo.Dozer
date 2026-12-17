@@ -67,7 +67,7 @@
  *
  * `UNCLEAR`: run the last command once more. A `FAIL` turns a direction off only when its text is about the conversation or its thinking
  * blocks; about the login, a limit or the network: solve that and run again. Read a `FAIL` line before you paste it. Afterwards the
- * scratch folder may go to the Trash, and in Keychain Access the item `Claude Code-credentials-<8 characters>` that the last line names;
+ * scratch folder may go to the Trash, and in Keychain Access the item `Claude Code-credentials-<8 characters>` that the `clean-up` line names;
  * never the one without a suffix, that is the real login.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
