@@ -48,6 +48,10 @@ Plan how to add input validation to the signup form. Do not change anything yet.
 
 Every code block in a reply has a **Copy** button. A block labelled `bash`, `sh`, `zsh` or `shell` also has **Run**, which runs it in the **Terminal** tab of the right panel and puts the output into your message box when the command ends. Nothing is sent until you press Enter.
 
+### Copy a link
+
+Right-click a web link or a session link in a reply and choose **Copy link**. The item reads `Copied` and the address is on your clipboard. Links to files have no such menu.
+
 ### Pick up a finished session later
 
 Right-click a session and choose **Copy link to session**. Paste the link in another session so that one can read it (see the page on linking sessions), or find the session again from **Archive**.
