@@ -2782,3 +2782,4 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2151 | Windows folder (slice 190, P15) | The folder keeps the user's name; the program becomes `Dozer.exe`. | The updater never works outside the folder the user chose. | waldo, 2026-12-17 |
 | 2152 | Cut (slice 190, P16) | Six parts in order: probe, bridge, move code, logo, rename, guide. | Each part fits one review. | waldo, 2026-12-17 |
 | 2153 | Old app data (slice 190, P17) | Dozer never touches `waldo-claunes-agents`; the guide says it may go to the Trash once all is well. | A safety net; no data is removed unasked. | waldo, 2026-12-17 |
+| 2154 | Order without 151 (slice 190, amends 2149) | Slice 190 waits for 158b, 186d and 188 only. 151b and 151c never run beside it; what is still open of 151 when 190e lands is re-read and corrected to the new names before it starts, as with 154c. | 151 waits for a live run by Gunter with no date. | waldo, 2026-12-17 |
