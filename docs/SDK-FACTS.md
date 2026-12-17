@@ -461,6 +461,30 @@ probe session had none), and a source session that is still running while it is 
   the process was told to stop, not that it has exited (read from `sdk.mjs`, not probed). A handover (slice 22a) therefore waits for the stream
   end, then copies what the transcript holds, and refuses `send` on the source meanwhile.
 
+## Handover between Claude and a local model (slice 186)
+
+`scripts/probe-local-handover.ts` (slice 186d, M1), run by waldo on 2026-12-17 in Terminal: SDK 0.3.349, bundled `claude` 2.1.349. Claude
+side: model `haiku` (`claude-haiku-5-5`) on a scratch login under `/private/tmp`. Local side: `qwen3.8:27b-mlx` on Ollama at
+`http://waldomacmini2:11434`. The result for 186e:
+
+```
+PASS    toLocal  (thinking blocks: 1, signed: 1)
+PASS    toClaude  (thinking blocks: 3, signed: 0)
+PASS    roundTrip  (thinking blocks: 2, signed: 1)
+RESULT toLocal=PASS toClaude=PASS roundTrip=PASS
+```
+
+- **toLocal:** a transcript with a thinking block signed by Anthropic, copied to a local account and resumed there, works. The
+  local server takes the history with the foreign signature.
+- **toClaude:** a transcript of the local model, with its unsigned thinking blocks, resumes on a Claude account. The probe
+  cannot tell whether the CLI first got a 400 and retried without those blocks (P29: such a pass counts).
+- **roundTrip:** a transcript with a Claude turn and a local turn goes back to Claude.
+- **First run, same login, a few minutes earlier:** `toLocal=UNCLEAR toClaude=PASS roundTrip=UNCLEAR`. `claude-haiku-5-5` wrote
+  no thinking block in that source turn (only `tool_use` and `text`), although the probe set
+  `thinking: { type: 'enabled', budgetTokens: 2048 }`. So Haiku 5.5 does not think on every turn with that setting, and a probe
+  that needs a thinking block may have to run twice.
+- For 186e: `HANDOVER_DIRECTIONS` = `{ toLocal: true, toClaude: true }`.
+
 ## Terminal (slice 24a; probed 2026-11-05 with `scripts/probe-terminal.mjs`, macOS arm64, Electron 45.2.3, node-pty 1.1.0)
 
 Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal.mjs` (temp HOME with an empty `.zshrc`, temp cwd; no `claude`, no `~/.claude`).
@@ -1219,8 +1243,12 @@ Verified 2026-12-07 by `scripts/probe-browser-dark.mjs` (`npx electron scripts/p
 
 ## Observed in slice 157b (Ctrl+R on Windows)
 
-- **[designed, not yet observed on Windows]** `installReloadKey` (`src/main/platform/reloadKey.ts`) listens to `before-input-event` on the main window and calls `webContents.setIgnoreMenuShortcuts(true)` for a plain Ctrl+R key-down on win32 (false for every other key), never `preventDefault`, so the page and a terminal still get the key (`electron.d.ts` 17062-17072, 19539, 23190-23222, Electron 45.2.3). Unit-tested with a fake window; the live effect needs a real key press on a Windows test copy (CDP-dispatched keys bypass the native menu, see above).
-- **M2 result: pending.** To be filled in by waldo or Gunter: a real Ctrl+R on a Windows test copy focuses the Spaces filter and does not reload; Ctrl+R in a Terminal tab reaches the shell; Ctrl+Shift+R reloads.
+- **[observed on Windows 11 Pro 10.0.26300, Electron 45.2.3, test copy of the 0.24.1 build, 2026-12-10, by Gunter with real key presses]** `installReloadKey` (`src/main/platform/reloadKey.ts`) listens to `before-input-event` on the main window and calls `webContents.setIgnoreMenuShortcuts(true)` for a plain Ctrl+R key-down on win32 (false for every other key), never `preventDefault`, so the page and a terminal still get the key (`electron.d.ts` 17062-17072, 19539, 23190-23222, Electron 45.2.3). Unit-tested with a fake window; the live effect needs a real key press on a Windows test copy (CDP-dispatched keys bypass the native menu, see above).
+- **M2 result: passed (2026-12-10, Gunter, Windows 11 Pro 10.0.26300, Electron 45.2.3, scratch `CLAUNES_HOME`, fake SDK, profile Test-M2 with two spaces).** (a) A real Ctrl+R from the message box and from the space list focuses "Filter spaces" and does not reload. (b) Ctrl+R in a Terminal tab (PowerShell) reaches the shell and the window does not reload. (c) Ctrl+Shift+R reloads the window. (d) Extra: with a Russian (non-Latin) layout active, Ctrl+R in the message box still focuses the filter and does not reload; with the built-in browser tab focused and a page loaded, Ctrl+R reloads the page and not the app window.
+
+## Observed in slice 158a (Back and forward on Windows)
+
+- **M2 result (2026-12-10, Gunter, same Windows test copy as 157b, Belgian AZERTY keyboard):** (a) Alt+Left goes back and Alt+Right goes forward over two spaces and Settings, and the menu bar stays hidden after Alt+Left. (b) Ctrl+[ and Ctrl+] did not work on the Belgian AZERTY layout, where `[` needs AltGr, so the key is not a plain Ctrl+key there; the spec's P8 promise of Ctrl+[ / Ctrl+] holds only on layouts with `[` on a plain key (not tested on a US layout). Alt+Left and Alt+Right are the keys that work on every layout. (c) With the Ctrl+K switcher open, Alt+Left did nothing and the switcher stayed (Alt+Right, Ctrl+[ and Ctrl+] were not reported separately).
 
 ## Navigation input on macOS (slice 158b, probe M1)
 
@@ -1245,13 +1273,18 @@ Raw result of run B (setting "Swipe with Two or Three Fingers"):
 renderer events: 4 (mouseup 1, auxclick 0, keydown 0, wheel-burst 3), swipe events: 8, app-command events: 0
 7.24s swipe right, 7.63s left, 8.09s right, 8.80s left, 14.03s left, 14.64s right, 16.44s up, 17.14s down (the finger direction of the first swipe is not known)
 wheel-bursts: count=140 sumDeltaX=53 sumDeltaY=-106; count=157 sumDeltaX=-2816 sumDeltaY=-98 (two-finger, no swipe); count=5 sumDeltaX=-5
+```
 
-- **[observed on Windows 11 Pro 10.0.26300, Electron 45.2.3, test copy of the 0.24.1 build, 2026-12-10, by Gunter with real key presses]** `installReloadKey` (`src/main/platform/reloadKey.ts`) listens to `before-input-event` on the main window and calls `webContents.setIgnoreMenuShortcuts(true)` for a plain Ctrl+R key-down on win32 (false for every other key), never `preventDefault`, so the page and a terminal still get the key (`electron.d.ts` 17062-17072, 19539, 23190-23222, Electron 45.2.3). Unit-tested with a fake window; the live effect needs a real key press on a Windows test copy (CDP-dispatched keys bypass the native menu, see above).
-- **M2 result: passed (2026-12-10, Gunter, Windows 11 Pro 10.0.26300, Electron 45.2.3, scratch `CLAUNES_HOME`, fake SDK, profile Test-M2 with two spaces).** (a) A real Ctrl+R from the message box and from the space list focuses "Filter spaces" and does not reload. (b) Ctrl+R in a Terminal tab (PowerShell) reaches the shell and the window does not reload. (c) Ctrl+Shift+R reloads the window. (d) Extra: with a Russian (non-Latin) layout active, Ctrl+R in the message box still focuses the filter and does not reload; with the built-in browser tab focused and a page loaded, Ctrl+R reloads the page and not the app window.
+## Navigation input on Windows (slice 158b, probe M2)
 
-## Observed in slice 158a (Back and forward on Windows)
+Observed 2026-12-17 by Gunter with `scripts/probe-nav-input.mjs` (90 s run): Windows 11 (os 10.0.26300), x64, Electron 45.2.3 (Chrome 156.0.8078.80), a mouse with two side buttons.
 
-- **M2 result (2026-12-10, Gunter, same Windows test copy as 157b, Belgian AZERTY keyboard):** (a) Alt+Left goes back and Alt+Right goes forward over two spaces and Settings, and the menu bar stays hidden after Alt+Left. (b) Ctrl+[ and Ctrl+] did not work on the Belgian AZERTY layout, where `[` needs AltGr, so the key is not a plain Ctrl+key there; the spec's P8 promise of Ctrl+[ / Ctrl+] holds only on layouts with `[` on a plain key (not tested on a US layout). Alt+Left and Alt+Right are the keys that work on every layout. (c) With the Ctrl+K switcher open, Alt+Left did nothing and the switcher stayed (Alt+Right, Ctrl+[ and Ctrl+] were not reported separately).
+- **[observed] Mouse side buttons reach the renderer.** Seven presses, alternating, gave renderer `mouseup` and `auxclick` with `button` 3 and 4 (`buttons=0`), each pair at the same instant. No `keydown` and no `app-command` came with them. So Windows uses the renderer route of spec rule 17: a `window` `mouseup` listener, 3 = back, 4 = forward (the probe does not label which physical button is which; the DOM defines 3 as Back and 4 as Forward). Left click arrived as `mouseup` `button` 0.
+- **[observed] `swipe`: 0 events** (no trackpad on this machine; `swipe` is a macOS event). Horizontal mouse-wheel tilt arrived as `wheel` with `deltaX` (steps of 400, `deltaMode` 0).
+- **[observed] `app-command`: one event, `command=unknown`, 35.8 s**, not tied to a side button (it fell between wheel tilts). There is no `browser-backward` / `browser-forward` on Windows with this mouse, so no main-process route is coded (rule 17: exactly one route per platform).
+- **[observed] M2, second half (Gunter, 2026-12-17, Windows test copy):** `Alt+Left` goes back and the menu bar stays hidden.
+- **[observed] Smoke, Windows test copy (2026-12-17), CDP `Input.dispatchMouseEvent` with `button: 'back'` / `'forward'`:** arrives as renderer `mouseup` 3 / 4 and steps Agents, Archive, Settings back and forward. A press that starts under the open quick switcher closes it on `mousedown` (click-away), so the handler remembers at `mousedown` (capture) and ignores that release; a lone release under a dialog also does nothing.
+- **[observed] A real press of the mouse's back side button in the Windows test copy goes back (Gunter, 2026-12-17)**, so 3 is back.
 
 ## MCP login with headers on Windows (slice 154c, W1-W4)
 
@@ -1335,13 +1368,26 @@ node_modules/.bin/rolldown scripts/probe-auto-unchecked.ts --platform node --for
 S=$(mktemp -d /tmp/claunes-auto.XXXXXX); HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]
 ```
 
-## Navigation input on Windows (slice 158b, probe M2)
+## Dozer move (slice 190a, probe `scripts/probe-dozer-move.ts`)
 
-Observed 2026-12-17 by Gunter with `scripts/probe-nav-input.mjs` (90 s run): Windows 11 (os 10.0.26300), x64, Electron 45.2.3 (Chrome 156.0.8078.80), a mouse with two side buttons.
+Observed 2026-12-18 on macOS arm64 with the bundled CLI 2.1.349, in scratch folders only: a stub `security` that exits 44 and logs the service name of each call (the argument after `-s`, nothing else), a mock of the Messages API on 127.0.0.1 and a fake API key in the child's env, plugin commands with the network denied, a hidden Electron on scratch user-data folders. No login, no real keychain. The data folder is stood in for by `old/.claunes` (moved to `old/.dozer`, then a link `old/.claunes` -> `old/.dozer`), the account's config dir by `old/.claunes/accounts/Test-probe/claude`, written in the OLD spelling as `profiles.json` keeps it (P1).
 
-- **[observed] Mouse side buttons reach the renderer.** Seven presses, alternating, gave renderer `mouseup` and `auxclick` with `button` 3 and 4 (`buttons=0`), each pair at the same instant. No `keydown` and no `app-command` came with them. So Windows uses the renderer route of spec rule 17: a `window` `mouseup` listener, 3 = back, 4 = forward (the probe does not label which physical button is which; the DOM defines 3 as Back and 4 as Forward). Left click arrived as `mouseup` `button` 0.
-- **[observed] `swipe`: 0 events** (no trackpad on this machine; `swipe` is a macOS event). Horizontal mouse-wheel tilt arrived as `wheel` with `deltaX` (steps of 400, `deltaMode` 0).
-- **[observed] `app-command`: one event, `command=unknown`, 35.8 s**, not tied to a side button (it fell between wheel tilts). There is no `browser-backward` / `browser-forward` on Windows with this mouse, so no main-process route is coded (rule 17: exactly one route per platform).
-- **[observed] M2, second half (Gunter, 2026-12-17, Windows test copy):** `Alt+Left` goes back and the menu bar stays hidden.
-- **[observed] Smoke, Windows test copy (2026-12-17), CDP `Input.dispatchMouseEvent` with `button: 'back'` / `'forward'`:** arrives as renderer `mouseup` 3 / 4 and steps Agents, Archive, Settings back and forward. A press that starts under the open quick switcher closes it on `mousedown` (click-away), so the handler remembers at `mousedown` (capture) and ignores that release; a lone release under a dialog also does nothing.
-- **[observed] A real press of the mouse's back side button in the Windows test copy goes back (Gunter, 2026-12-17)**, so 3 is back.
+| Q | Result | What was seen |
+|---|---|---|
+| Q1 | PASS (stub); the live check M1 is waldo's | The service name the stub saw is `Claude Code-credentials-<first 8 hex of sha256 of the CLAUDE_CONFIG_DIR string>` and is the same before and after the move and the link: the CLI does not resolve the link. Mutation: the second session on the NEW string gives another name (`--mutate q1` FAILs). Not observed here: the real keychain (`--live-login`, M1). |
+| Q2 | PASS | A session of an ordinary folder, resumed with `resume: <id>` after the move on the old spelling: same session id, the mock's request holds the earlier message, the turn is appended to the same transcript. A session id that does not exist gives `No conversation found with session ID` (`--mutate q2`). |
+| Q3 | PASS (a guard) | **Undocumented, observed:** `claude --resume <id>` (SDK `resume: <id>`) finds a transcript by session id in ANY slug folder of the same config dir, not only in the slug of the cwd. A chat made in the old chat folder and resumed in the new chat folder without any copy ran, had the earlier message in the request, and the CLI appended the new turn (cwd of the new folder) to the file in the OLD slug folder; the original stays. The lookup is per config dir (a session id that exists nowhere in that config dir gives `No conversation found with session ID <id>`; no other config dir was searched). The slug is the real path of the cwd with every non-alphanumeric character replaced by `-` (`.../old/.claunes/chat-cwd` gives `...-old--claunes-chat-cwd`, `.dozer` gives `...-old--dozer-chat-cwd`). A copy of the transcript to the new slug first also works and sends the new turn to the new slug folder, but nothing needs it: decision 2182 drops the copy of P6, so Claunes writes nothing into a config dir. The probe keeps Q3 as a guard, so a CLI that stops looking in the other slug folders shows up as a FAIL (`--mutate q3`). Seen on CLI 2.1.349 only. |
+| Q4 | PASS | A fixture plugin installed with `claude plugin marketplace add <local folder>` and `claude plugin install` (network denied) before the move: `installed_plugins.json` holds `installPath` in the old spelling, read through the link after the move it is unchanged, and a session that gets the plugin by that path (`plugins: [{ type: 'local', path }]`, as the app does) shows its command in the init message before and after. |
+| Q5 | PASS | `fs.watch` on `<old spelling>/.../projects` with `recursive: true` (the archive copy's call) and on one file in it (the files watcher's call) both report an append within milliseconds, through the link, also when the append is made by the real path. The control without a link behaves the same. |
+| Q6 | INFO | Not run. GitHub documents that after a rename the old repository name redirects (web, git and the API). M4 proves it for `gh release download` and `gh api` on this repository. |
+| Q7 | PASS | A key written to `localStorage` of a page loaded with `loadFile` by a scratch Electron app named `ProbeA` is read by a scratch app named `ProbeB` with another `--user-data-dir` after only the folder `Local Storage` was copied (`cp` of the folder, before B started); an app `ProbeC` without the copy reads `null`. Cookies and `Partitions` were not involved. The probe starts Electron with `--use-mock-keychain`, so Chromium creates no "Safe Storage" item in the real keychain. |
+| Q8 | SKIP | The junction on Windows is Gunter's check (M1b): `node out/probe/dozer-move.mjs <scratch>` there runs Q2 and Q5 with a junction. Not run on a Mac, and the Windows branch of the probe has not been run by its author. Its lines are `Q8.2` and `Q8.5` and `RESULT` shows the worst status of each, so a failing junction part cannot show as a pass. |
+
+Run (from the repo root; `S` a new scratch folder strictly inside the temp dir):
+
+```
+node_modules/.bin/rolldown scripts/probe-dozer-move.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/dozer-move.mjs
+S=$(mktemp -d /private/tmp/dozer-move.XXXXXX); node out/probe/dozer-move.mjs "$S" [--mutate q1|q2|q3|q5]
+```
+
+`--live-login` (M1, macOS, Terminal only, refuses inside a session) runs Q1 with the real HOME and keychain on a `Test-*` login made under exactly the old path; its result goes here when waldo has run it.

@@ -1,5 +1,5 @@
 import type { Account, HandoverPreview, HandoverTarget, ProfileId, SessionId, SessionSummary, UsageLimit } from '../../../shared/contracts'
-import { isCodexAccount } from '../../../shared/provider'
+import { isCodexAccount, isLocalAccount } from '../../../shared/provider'
 import { formatBytes, formatReset, limitLabel } from '../../../shared/usageLimit'
 
 /** B18 (P2, 45c B24: `chat` words it for a chat): the header button works whenever the session has run and is not working, also before any rejection. */
@@ -77,4 +77,19 @@ export function dialogTexts(copilot: boolean, _chat: boolean): { archiveLine: st
 /** Slice 84b (B6.1): the header button shows for a session started in Claunes, except on a Codex account (Claude and Copilot continue on another account). Slice 152e (E6, P24): never for the Claunes Assistant. */
 export function handoverShown(summary: SessionSummary, account: Pick<Account, 'provider'> | undefined): boolean {
   return summary.origin === 'claunes' && summary.assistant !== true && !isCodexAccount(account)
+}
+
+/**
+ * Slice 186e (B8.12, P27, P28): the paragraphs of the dialog's warning for the chosen target. A local target says what its context window means
+ * (today's text is about usage, which is not true there); a Claude account after a local source adds that the whole conversation goes to Anthropic;
+ * every other case, and no target chosen yet, is today's text (`today`, from `dialogTexts`).
+ */
+export function targetWarning(source: Account | undefined, target: Account | undefined, chat: boolean, today: string): string[] {
+  if (!target) return [today]
+  if (isLocalAccount(target)) {
+    if (!target.local) return [today]
+    return [`${target.label} runs a local model with a context window of ${target.local.contextWindow.toLocaleString('en-US')} tokens. A long conversation may not fit. This ${chat ? 'chat' : 'session'} stays as it is.`]
+  }
+  if (isLocalAccount(source) && !isCodexAccount(target)) return [today, 'The whole conversation goes to Anthropic with your first message there.']
+  return [today]
 }

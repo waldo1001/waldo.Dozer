@@ -11,7 +11,7 @@ owns.186c: src/renderer/src/accounts/{LocalAddForm.tsx,localAdd.ts,LocalEndpoint
 edits.186c: src/renderer/src/accounts/{provider.ts,AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,ProviderTag.tsx}, src/renderer/src/profiles/{ProfileForm.tsx,validation.ts}, src/renderer/src/shell/{Sidebar.tsx,settingsPill.ts}, src/renderer/src/brain/model.ts, src/renderer/src/remote/inlineModel.ts, tests/accountsProviderView.test.ts, tests/accountsProviderCopilotView.test.ts, docs/user/accounts.md, docs/user/profiles.md, CHANGELOG.md
 owns.186d: scripts/probe-local-handover.ts
 owns.186e: tests/handoverLocal.test.ts, tests/handoverLocalView.test.ts
-edits.186e: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/renderer/src/handover/model.ts, src/renderer/src/handover/HandoverDialog.tsx, tests/handoverTargets.test.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
+edits.186e: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/main/sessions/history.ts, src/renderer/src/handover/model.ts, src/renderer/src/handover/HandoverDialog.tsx, tests/handoverTargets.test.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
 ---
 
 # Slice 186: Local model accounts
@@ -153,7 +153,7 @@ This is the only network traffic of the app's own that this slice adds (P1), and
 **186d, `scripts/probe-local-handover.ts`.** It changes no app code. Built on the pattern of `scripts/probe-account-handover.ts`: a source turn with thinking on (`budgetTokens: 2048`, `settingSources: []`, `allowedTools: ['Read']`, `permissionMode: 'dontAsk'`, `maxTurns: 6`) reads `note.txt` with a random codeword `zebra-<6 hex>`; the transcript `<id>.jsonl` and the folder `<id>/` are copied to the same slug in the other config dir (new files only); `note.txt` is removed; the other side resumes with `resume`, `forkSession: true` and a fixed `sessionId`, without tools, and is asked for the codeword. A turn that takes longer than 10 minutes is aborted and counts as an error.
 
 1. Config dirs: `<scratch>/claude` (a real login, made by waldo) and `<scratch>/local` (no login). The env is `buildSessionEnv({ base, configDir })` for Claude and the same with `local: { baseUrl, model, token, contextWindow }` for the local side. Claude runs model `haiku`, the local side the model of `--model`.
-2. Arguments: `<scratch> --server <url> --model <name> [--token ollama] [--context 65536]`, or `<scratch> --selftest [--mutate | --reject]`. The scratch folder goes through `checkScratchPath`. The live mode calls `refuseInSession()` and refuses when `<scratch>/claude` does not exist: `Log in first: see the header of this script.`
+2. Arguments: `<scratch> --server <url> --model <name> [--token ollama] [--context 65536]`, or `<scratch> --selftest [--mutate | --reject]`. The scratch folder goes through `checkScratchPath`. The live mode calls `refuseInSession()` and refuses when the path as given is not its resolved path (`/tmp` is a link to `/private/tmp`; the CLI names its keychain item after the literal config dir, `docs/SDK-FACTS.md:1019`, so a login under the other spelling is not found): `Use the resolved path, also for the login: <path>`, and when `<scratch>/claude` does not exist: `Log in first: see the header of this script.` Every refusal exits 64.
 3. Three legs, each with a source turn of its own, except the third:
 
    | Leg | Source | Continues on |
@@ -162,9 +162,9 @@ This is the only network traffic of the app's own that this slice adds (P1), and
    | `toClaude` | local | Claude |
    | `roundTrip` | the continuation of `toLocal` (it now holds a Claude and a local turn) | Claude |
 
-4. Result per leg: `PASS` = the continued turn has no error and its answer holds the codeword; `FAIL` = the turn ends in an error (its first 300 characters are printed, scrubbed); `UNCLEAR` = no error but the codeword is missing, or the source turn itself failed, or the source transcript of `toLocal` holds no signed thinking block. `roundTrip` is `UNCLEAR` when `toLocal` did not pass. Per leg it also prints `thinking blocks: <n>, signed: <n>` of the source transcript.
-5. The last line is `RESULT toLocal=<r> toClaude=<r> roundTrip=<r>`. Exit 0 when all three are `PASS`, 1 when one is `FAIL`, 2 when none failed and one is `UNCLEAR`. It never prints a token, an account, an organisation or a full path outside the scratch folder.
-6. `--selftest` needs no login and no network: HOME is `<scratch>/home`, the stub `security` is first on PATH (`makeFixture`), and both sides are local endpoints pointing at two mocks inside the probe on 127.0.0.1 (a random port). A mock answers the first main request with a `Read` call of `note.txt` and a thinking block whose `signature` is the name of that side (`claude` or `local`), and any request whose messages hold `zebra-<6 hex>` with that word. Expected: all three `PASS`, exit 0. `--mutate` skips the copy: no leg may be `PASS`, exit not 0. `--reject` makes the Claude-side mock answer every request that holds a thinking block not signed `claude` with HTTP 400 `invalid_request_error`, `Invalid signature in thinking block`: `toClaude` and `roundTrip` are `FAIL`, exit 1.
+4. Result per leg: `PASS` = the continued turn has no error and its answer holds the codeword; `FAIL` = the turn ends in an error (its first 300 characters are printed, scrubbed); `UNCLEAR` = no error but the codeword is missing, or the source turn itself failed, or the source transcript of `toLocal` holds no signed thinking block, or that of `toClaude` holds no thinking block at all (signed or not: without one the leg proves nothing about foreign thinking). A Claude-side turn that ends in a login error is `UNCLEAR`, never `FAIL`, with `log in first` in its line. `roundTrip` is `UNCLEAR` when `toLocal` did not pass. Per leg it also prints `thinking blocks: <n>, signed: <n>` of the source transcript.
+5. The last line is `RESULT toLocal=<r> toClaude=<r> roundTrip=<r>`. Exit 0 when all three are `PASS`, 1 when one is `FAIL`, 2 when none failed and one is `UNCLEAR`. It never prints a token, an account, an organisation or a full path outside the scratch folder: error texts and stderr lose email addresses, UUIDs and `sk-ant-` strings before they are cut to length.
+6. `--selftest` needs no login and no network: HOME is `<scratch>/home`, the stub `security` is first on PATH (`makeFixture`), and both sides are local endpoints pointing at two mocks inside the probe on 127.0.0.1 (a random port). A mock answers the first main request with a `Read` call of `note.txt` and a thinking block whose `signature` is the name of that side (`claude` or `local`), and any request whose messages hold `zebra-<6 hex>` with that word. Expected: all three `PASS`, exit 0. `--mutate` skips the copy: no leg may be `PASS`, exit not 0. `--reject` makes the Claude-side mock answer every request that holds a thinking block not signed `claude` with HTTP 400 `invalid_request_error`, `Invalid signature in thinking block`, and also a history in which an assistant turn lost its thinking block: the CLI answers such a 400 by dropping the thinking blocks and trying again (observed, 2.1.349), so a mock that only refuses the first try would end in `PASS`. A live `PASS` may hold such a retry; that is a pass, because the app runs the same CLI. Three more switches check the probe itself (self-test only, mocks on 127.0.0.1 only): `--nothink` (the local mock sends no thinking block: `toClaude` is `UNCLEAR`, exit 2), `--leak` (the Claude-side mock answers 400 with a UUID, an email address and an `sk-ant-` string, none of which may be printed; `LEAK-CHECK PASS` or `FAIL` comes before `RESULT`, and it exits 3 when it finds a leak) and `--login` (the Claude-side mock answers 401: every leg that touched it is `UNCLEAR` with `log in first`, exit 2). `toClaude` and `roundTrip` are `FAIL`, exit 1.
 7. The header of the script holds the exact commands of M1.
 
 **186e, the code (only after M1 is recorded).**
@@ -178,6 +178,7 @@ This is the only network traffic of the app's own that this slice adds (P1), and
     - a Claude account, from a local source: today's warning, and as a second paragraph `The whole conversation goes to Anthropic with your first message there.` (P28)
     - every other case: today's warning, unchanged.
 13. Until 186e lands, the code does the opposite of the first version of this rule: a local session is offered the Claude accounts and no local one (see the table). 186e corrects that also when a direction failed.
+14. The notice of the continuation (P30, decision 2181). For a local target the usage sentence goes. Live, in `handOver` (`manager.ts`): `Continued from “<title>” on <source account label>. The whole conversation was copied (<size>, from <the account|the archive>). Your first message re-reads all of it; a long conversation may not fit in this model's context window of <n> tokens.`, `<n>` the target's `local.contextWindow` with `toLocaleString('en-US')`; without a `local` object today's text. Rebuilt when the session loads (`historyEvents` in `src/main/sessions/history.ts`, context field `local`, true for a session on a local account): `Continued from another account: the conversation above was copied here. Your first message re-reads all of it; a long conversation may not fit in this model's context window.` A Claude target keeps today's text, also from a local source.
 
 ### B9. Add account (186c, `AccountSheets.tsx`, `LocalAddForm.tsx`, `localAdd.ts`)
 
@@ -318,6 +319,7 @@ Asked of waldo on 2026-12-17, before 186d was built:
 - P26 (decision 2171). From local to Claude the session gets the default model of the chosen profile, else the account's default, like a new session.
 - P27 (decision 2172). To a local account the dialog always warns that a long conversation may not fit, and names the context window. Nothing is refused or estimated.
 - P28 (decision 2173). From local to Claude the dialog says that the whole conversation goes to Anthropic.
+- P30 (decision 2181). The continuation notice has a local variant (B8.14).
 
 ## Tests (Red first)
 
@@ -397,12 +399,12 @@ CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_KEEP=1 scripts/smoke.sh 9333
 
   ```
   node_modules/.bin/rolldown scripts/probe-local-handover.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/local-handover.mjs
-  S=$(mktemp -d /tmp/claunes-handover.XXXXXX) && mkdir "$S/claude"
+  S=$(mktemp -d /private/tmp/claunes-handover.XXXXXX) && mkdir "$S/claude"
   CLAUDE_CONFIG_DIR="$S/claude" node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude auth login --claudeai
   node out/probe/local-handover.mjs "$S" --server http://waldomacmini2:11434 --model qwen3.8:27b-mlx
   ```
 
-  It logs in once in a scratch folder, uses a few short turns on Haiku and on the Mac mini, and ends with the `RESULT` line. waldo pastes the output; the session records it in `docs/SDK-FACTS.md` and frees 186e. `UNCLEAR`: run the last command once more with a new scratch folder.
+  It logs in once in a scratch folder, uses a few short turns on Haiku and on the Mac mini, and ends with the `RESULT` line. waldo pastes the output; the session records it in `docs/SDK-FACTS.md` and frees 186e. `UNCLEAR`: run the last command once more. `FAIL` turns a direction off only when its text is about the conversation or its thinking blocks; about the login, a limit or the network: solve that and run again. Read a `FAIL` line before you paste it: a name in free text is not removed. Afterwards the scratch folder goes to the Trash, and in Keychain Access the item `Claude Code-credentials-<8 characters>` the script names; never the one without a suffix, that is the real login.
 - M2 (after 186c lands): in the real app, add `http://waldomacmini2:11434`, Get models, add `qwen3.8:27b-mlx`, run a session with Read/Edit/Bash in a scratch folder; check the status after the Mac mini sleeps; confirm `[claude-code:unrecognized_model]` on stderr is the only noise.
 
 ## User guide and changelog

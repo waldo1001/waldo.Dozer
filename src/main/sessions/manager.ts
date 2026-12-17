@@ -33,7 +33,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { isCodexAccount, isCopilotAccount, isLocalAccount, withProvider } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
@@ -42,7 +42,7 @@ import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usage
 import type { HandoverCopyResult } from '../handover/copy'
 import { HANDOVER_REPLAY_LIMITS, copilotHandoverText, wrapHandover, type CopilotHandoverMeta, type CopilotHandoverText } from '../handover/copilot'
 import type { HandoverSource } from '../handover/source'
-import { chatHandoverTargets, handoverTargets } from '../handover/targets'
+import { chatHandoverTargets, handoverAllowed, handoverTargets } from '../handover/targets'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
 import { historyEvents, type HistoryLoad, type HistorySubject } from './history'
@@ -379,6 +379,8 @@ const INTERRUPT_TIMEOUT_MS = 3000
 const PROFILE_DELETED_NOTICE = 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.'
 const CODEX_NO_HANDOVER = 'Codex sessions cannot continue on another account.'
 const CODEX_NO_TARGET = 'A Codex account cannot take over a session.'
+/** Slice 186e (B8.10): the refusal when M1 turned the direction of a Claude / local move off. */
+const LOCAL_NO_DIRECTION = 'A session cannot move between a Claude account and a local model account.'
 /** Slice 77b (B4.1, decision 816): a Codex conversation resumes only with the thread it already has. */
 const CODEX_NO_THREAD = 'This Codex conversation has no thread to resume.'
 /** Slice 74a (B1.4, B6.4, B9), slice 80b (B4): the texts of what a Copilot session does not do (yet), and of a resume it cannot do. */
@@ -1415,6 +1417,23 @@ export class SessionManager {
     if (isCopilotAccount(targetAccount)) throw new Error(COPILOT_NO_TARGET) // slice 74a (B9.5): a Copilot account is never a handover target
   }
 
+  /** Slice 186e (B8.10): a move between a Claude account and a local model account whose direction M1 turned off is refused before anything is stopped or copied. An unknown profile fails later with its own message. */
+  private assertDirection(source: SessionSummary, target: HandoverTarget): void {
+    let accountId: AccountId | null | undefined
+    if (target.kind === 'account') accountId = target.id
+    else {
+      try {
+        accountId = this.deps.getProfile(target.id).accountId
+      } catch {
+        return
+      }
+    }
+    const targetAccount = accountId ? this.deps.getAccount(accountId) : undefined
+    if (!targetAccount) return
+    const sourceProvider = providerOf(source.accountId ? this.deps.getAccount(source.accountId) : undefined)
+    if (!handoverAllowed(sourceProvider, providerOf(targetAccount))) throw new Error(LOCAL_NO_DIRECTION)
+  }
+
   /** Slice 84a (B3.1): the target of a Copilot conversation is a Copilot account. An unknown profile fails later with its own message. */
   private assertCopilotTarget(target: HandoverTarget): void {
     let accountId: AccountId | null | undefined
@@ -1446,11 +1465,13 @@ export class SessionManager {
     const copilot = this.isCopilotSummary(summary)
     const { blockedReason, source } = copilot ? await this.copilotHandoverCheck(summary) : await this.handoverCheck(summary, handover)
     const found = { source: source?.kind ?? null, transcriptBytes: source ? source.bytes : null, blockedReason }
+    // Slice 186e (B8.9): the targets follow the provider of the source's account (an unknown account counts as Claude), so a local session is offered local and Claude accounts.
+    const sourceProvider = providerOf(summary.accountId ? this.deps.getAccount(summary.accountId) : undefined)
     // Slice 45c, B21: a chat has no profile, so it lists accounts.
-    if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId, copilot ? 'copilot' : 'claude'), ...found }
+    if (this.isChat(summary)) return { targets: [], accountTargets: chatHandoverTargets(handover.listAccounts(), summary.accountId, sourceProvider), ...found }
     // A session without a profile that is not in the chat folder: the folder is unavailable, so no profile can take it (as `continueOnAccount`).
     if (summary.profileId === '') return { targets: [], ...found, blockedReason: found.blockedReason ?? 'Chats are unavailable: the chat folder could not be made.' }
-    return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId, copilot ? 'copilot' : 'claude'), ...found }
+    return { targets: handoverTargets(handover.listProfiles(), handover.listAccounts(), summary.accountId, sourceProvider), ...found }
   }
 
   /**
@@ -1475,7 +1496,10 @@ export class SessionManager {
     const copilot = this.isCopilotSummary(source)
     // Slice 84a (B3.1): a Copilot source goes to a Copilot account only, checked before anything is stopped or read; the others keep their refusals.
     if (copilot) this.assertCopilotTarget(target)
-    else this.assertNotCodexTarget(target)
+    else {
+      this.assertNotCodexTarget(target)
+      this.assertDirection(source, target)
+    }
     // Before anything is stopped or copied: a chat never continues on a profile, a session never directly on an account.
     // `profileId === ''` also holds when the chat folder is unavailable and `isChat` cannot tell: fail closed.
     if (target.kind === 'profile' && (this.isChat(source) || source.profileId === '')) throw new Error('Pick an account: a chat has no profile.')
@@ -1525,7 +1549,10 @@ export class SessionManager {
 
     const now = this.now()
     const sourceAccountLabel = (source.accountId ? this.deps.getAccount(source.accountId)?.label : undefined) ?? 'another account'
-    const continuation = this.newContinuation(source, account, profile, now, {})
+    // Slice 186e (B8.11, P26): a local target runs the one model of its account; a Claude target after a local source starts from the profile's default (none for a chat); every other handover keeps the model.
+    const sourceAccount = source.accountId ? this.deps.getAccount(source.accountId) : undefined
+    const model = isLocalAccount(account) ? localModelOf(account) : isLocalAccount(sourceAccount) ? (chat ? null : (profile?.defaultModel ?? null)) : source.model
+    const continuation = this.newContinuation(source, account, profile, now, { model: model ?? null })
     return this.finishHandover(
       sourceLive,
       source,
@@ -1533,7 +1560,12 @@ export class SessionManager {
       account,
       chat,
       now,
-      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
+      // Slice 186e (P30, decision 2181): on a local target the usage sentence is untrue; the context window is the limit (no `local` object: today's text).
+      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). ${
+        isLocalAccount(account) && account.local
+          ? `Your first message re-reads all of it; a long conversation may not fit in this model's context window of ${account.local.contextWindow.toLocaleString('en-US')} tokens.`
+          : "Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn."
+      }`
     )
   }
 
@@ -3882,7 +3914,7 @@ export class SessionManager {
       .then((load) => {
         if (load.kind === 'failed') log('warn', 'sessions', 'history load failed', { sessionId: live.summary.id, reason: load.reason })
         if (load.kind === 'loaded' && load.subagents?.failed) log('warn', 'sessions', 'subagent history failed', { sessionId: live.summary.id, reason: load.subagents.reason })
-        const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString() })
+        const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString(), local: isLocalAccount(account) })
         live.fromHistory = new Set(fromHistory)
         live.events = [...fromHistory, ...live.events]
       })

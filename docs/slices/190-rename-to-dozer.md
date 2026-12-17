@@ -7,8 +7,8 @@ notWith: 151, 154, 158
 owns.190a: scripts/probe-dozer-move.ts
 owns.190b: src/main/updates/appNames.ts, src/main/platform/dozerGuard.ts, tests/updatesAppNames.test.ts, tests/dozerGuard.test.ts
 edits.190b: src/main/updates/{asset,version,verify,verifyWindows,helper,helperWindows,service,instance,windowsAppFolder}.ts, src/main/platform/homeGuard.ts, src/main/index.ts, tests/updates*.ts, tests/homeGuard.test.ts, docs/user/updates.md, CHANGELOG.md
-owns.190c: src/main/platform/dataMove.ts, src/main/platform/legacyPath.ts, src/main/sessions/legacyChat.ts, src/shared/oldNames.ts, src/renderer/src/shell/oldKeys.ts, tests/dataMove.test.ts, tests/legacyPath.test.ts, tests/legacyChat.test.ts, tests/oldNames.test.ts, tests/oldKeys.test.ts
-edits.190c: src/main/profiles/delete.ts, src/main/archive/index/indexer.ts, src/main/spaces/instance.ts, src/main/sessions/manager.ts
+owns.190c: src/main/platform/dataMove.ts, src/main/platform/legacyPath.ts, src/shared/oldNames.ts, src/renderer/src/shell/oldKeys.ts, tests/dataMove.test.ts, tests/legacyPath.test.ts, tests/oldNames.test.ts, tests/oldKeys.test.ts
+edits.190c: src/main/profiles/delete.ts, src/main/archive/index/indexer.ts, src/main/spaces/instance.ts
 owns.190d: resources/dozer/**, scripts/build-dozer-icons.sh, tests/dozerIcon.test.ts
 owns.190e: src/**, scripts/**, tests/**, resources/**, .github/**, .claude/**, package.json, package-lock.json, electron-builder.yml, electron.vite.config.ts, vitest.config.mts, .gitignore
 owns.190f: docs/user/**, TRADEMARK.md, CONTRIBUTING.md, CHANGELOG.md, docs/CODEX-FACTS.md, docs/COPILOT-FACTS.md
@@ -16,7 +16,7 @@ owns.190f: docs/user/**, TRADEMARK.md, CONTRIBUTING.md, CHANGELOG.md, docs/CODEX
 
 # Slice 190: Rename to Dozer
 
-`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124 and 2137-2153 (P1-P17 below).
+`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124, 2137-2153 and 2182 (P1-P17 below).
 Owns: see the frontmatter. 190e touches nearly every file, so nothing runs beside it.
 
 ## Goal
@@ -46,7 +46,8 @@ the branch `slice-claims` until waldo has seen the bridge on his machines (P13).
 | Deleting an account refuses a config dir outside the data folder, by string compare. | `src/main/profiles/delete.ts` `deleteAccount` | Needs `currentDataPath` (190c). |
 | `archive_files.archive_path`, `retros.note_path` and `archive/manifest.json` hold absolute paths; `locate` compares them with the archive root. | `001_initial.ts`, `archive/index/service.ts` `locate`, `archive/copy/manifest.ts` | The move rewrites them. `source_path` stays (it follows `configDir`). |
 | The chat folder is the real path of `<home>/chat-cwd`, and a session is a chat when its folder equals it. | `src/main/sessions/chat.ts` `chatFolder`, `src/shared/chat.ts:7` | The move rewrites `project_path` of chats; transcripts sit under the old slug. |
-| A handover already adds new files below `projects/` of a config dir, never overwriting. | `src/main/handover/copy.ts` `copyHandoverFiles` (decision 90) | The chat copy uses this function. |
+| `claude --resume <id>` finds a transcript by session id in any slug folder of the same config dir, and appends to the file where it is (probe Q3, CLI 2.1.349, undocumented). | `docs/SDK-FACTS.md`, "Dozer move" | No copy of a chat's transcript (decision 2182); a guard in the probe shows when a later CLI breaks it. |
+| A resume that ends in a CLI error (`No conversation found with session ID <id>`) is shown as the CLI worded it, with no retry and no new session. | The `result` frame's `errors` strings go unchanged into `turn_result` (`src/main/sessions/translate.ts:101-118`), the chat shows `Turn failed: <errors>` (`src/renderer/src/chat/MessageList.tsx:90`), `onTurnResult` only moves the status (`manager.ts:2747-2790`), and `launch` resumes with the same id once, with no second query (`manager.ts:2589`; no retry or fallback in `pump`, `manager.ts:2653-2681`). Tests: `tests/sessionsTranslate.test.ts:93`, `tests/chatModel.test.ts:198-202`. | 190c changes no code for it, so `manager.ts` is not in `edits.190c`. |
 | `sessions.origin` holds the literal `claunes`. | `001_initial.ts:16`, `repositories.ts:192,200`, `manager.ts:552` and about 25 readers | Needs a database migration, not only a text change. |
 | Window layout is in `localStorage` under `claunes.*`; website cookies are in the same app data folder. | `panelState.ts:4`, `workspace/layout.ts:21`, `browser/jar.ts` | Copy `Local Storage`, not `Partitions`. |
 | The app data folder is `waldo-claunes-agents`, from `name` in `package.json`. | `ls ~/Library/Application Support`; `package.json:2` | `productName: "Dozer"` in `package.json` makes it `Dozer`. |
@@ -71,7 +72,7 @@ the branch `slice-claims` until waldo has seen the bridge on his machines (P13).
 |---|---|---|
 | Q1 | Does the bundled CLI use the `CLAUDE_CONFIG_DIR` string as given for its keychain item? | With `old/.claunes` moved to `old/.dozer` and linked back, the service name the stub sees is the same before and after. |
 | Q2 | Does `--resume` find a project session after the move, through the link? | A fixture session in an ordinary folder resumes against the mock model. |
-| Q3 | Does a chat resume after its transcript is copied to the slug of the new chat folder? | Resume fails without the copy and works with it, with the earlier messages in the request. |
+| Q3 | Does a chat made in the old chat folder resume in the new chat folder, without any copy of its transcript? | The resume works and the earlier messages are in the request (a guard, decision 2182). A copy of the transcript is tried too, as `INFO`. |
 | Q4 | Does an installed fixture plugin still load through the link? | Its command is in the session's init message. |
 | Q5 | Does `fs.watch` on a path through the link report an append? | An event arrives within 5 s. |
 | Q6 | Does `gh` follow a renamed repository? | `INFO` only, by reading GitHub's documentation; M4 proves it live. |
@@ -128,9 +129,9 @@ Every step can run twice without harm. `profiles.json`, `source_path` and everyt
 
 - `legacyPath.ts` `currentDataPath(path)` turns `OLD/x` into `NEW/x` when `OLD` is the link. Used by `deleteAccount`, `deleteProfile`, the archive
   indexer (the folder it reads from a transcript) and the protected folders of `spaces/instance.ts`.
-- `legacyChat.ts` `ensureChatTranscript` (P6): before a chat resumes, when its transcript is not in the slug folder of the current chat folder but is
-  found elsewhere in the same account, its files are copied there with `copyHandoverFiles`. The original stays. A file that is already there is left
-  alone, also when it differs, because it is the continued copy. A failed copy stops the resume: `This chat's history could not be copied: <reason>`.
+- Old chats (P6, decision 2182): nothing is copied. A chat resumes with `projectPath` set to the new chat folder (step 6); the CLI finds the transcript by
+  session id in the old slug folder of the same account (`findTranscript` already searches every slug) and keeps writing there. When it says
+  `No conversation found with session ID <id>`, the app already shows that text as the CLI gives it (see the table: no code change, no new test): no copy, no retry, no new session. Nothing is written into a config dir.
 - `oldNames.ts` holds every old name the app still reads: `claunes://session/`, `<claunes-handover>`, the header `[Claunes] ` and the tool prefixes
   `mcp__claunes-{links,help,assistant,browser}__`. The app writes only new names.
 - `oldKeys.ts` `adoptOldKeys`: at window start each `claunes.*` key is copied to `dozer.*` when the new key is missing. The old key stays.
@@ -210,9 +211,6 @@ export function copyLayout(oldAppData: string, newAppData: string): 'copied' | '
 // src/main/platform/legacyPath.ts (190c)
 export function currentDataPath(path: string, oldHome: string, newHome: string, isLink: (path: string) => boolean): string
 
-// src/main/sessions/legacyChat.ts (190c)
-export function ensureChatTranscript(input: { configDir: string; chatFolder: string; sessionId: SessionId; sourceDir: string }): Promise<'present' | 'copied' | 'none'>
-
 // src/shared/oldNames.ts (190c)
 export const OLD_SESSION_LINK_PREFIX = 'claunes://session/'
 export function currentToolName(name: string): string // mcp__claunes-links__x gives mcp__dozer-links__x; anything else is returned as it is
@@ -226,14 +224,14 @@ export function adoptOldKeys(storage: Pick<Storage, 'length' | 'key' | 'getItem'
 
 ## Decisions
 
-P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13. All answered by waldo on 2026-12-17.
+P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13; 2182 amends P6. All answered by waldo on 2026-12-17.
 
 - **P1 Data folder.** `~/.claunes` moves to `~/.dozer` and a link `~/.claunes` stays, so logins and plugins keep working. Extends decision 8.
 - **P2 Update path.** A bridge release first; the release after it is Dozer and installs itself.
 - **P3 Depth.** Everything in the current code, skills and guide is renamed. Old links, tags and stored tool names keep working. Finished specs and old decisions keep the old name.
 - **P4 Logo.** Version A: teal upright, orange upper curve, blue lower curve.
 - **P5 Names.** The app is `Dozer`, not "Dozer Agents"; the repository is `waldo.Dozer`. Supersedes decision 3.
-- **P6 Old chats.** Continue through a copy of the history inside the same account folder. Extends the exception of decision 90.
+- **P6 Old chats.** No copy (decision 2182, amends 2142): the CLI resumes a chat by session id across the slug folders of the account, so the transcript stays where it is and Claunes writes nothing into a config dir. Probe Q3 guards it.
 - **P7 Website logins.** The app data folder becomes `Dozer`; the layout comes along, website logins do not.
 - **P8 Name clash.** Another `Dozer.app` is never touched: the updater refuses and explains.
 - **P9 First start.** One notice with `Got it`.
@@ -268,8 +266,6 @@ P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13. All answ
 - `dataMove.test.ts`: `SingletonLock` names a live pid: refused, nothing changed. The link cannot be made: the folder is back at `OLD`.
 - `dataMove.test.ts`: `copyLayout` copies `Local Storage` only, never `Partitions` or `Cookies`, and skips when the target has one.
 - `legacyPath.test.ts`: an old path maps only when `OLD` is a link; `~/.claunes-other/x` is unchanged; deleting an account with an old `configDir` trashes `NEW/accounts/<id>`.
-- `legacyChat.test.ts`: first call `copied` with the original intact; after the copy grew, the second call is `present` and changes nothing.
-- `legacyChat.test.ts`: the archive index with both transcripts of one session shows the messages of the longer one and lists the session once.
 - `oldNames.test.ts`: each old tool prefix maps; `mcp__other__x` is unchanged.
 - `oldKeys.test.ts`: `claunes.panel` is copied when `dozer.panel` is missing and not when it exists.
 - **Mutation 190c:** skip the checkpoint of step 2; the `-wal` test must fail.
@@ -327,7 +323,7 @@ Fake SDK, scratch folders, `Test-*` profiles; stop only the own pid.
 
 ## Files
 
-Owned and edited files per part are in the frontmatter. Shared files: `CLAUDE.md` (190e: new names; the move and the chat copy as exceptions to the config dir rule),
+Owned and edited files per part are in the frontmatter. Shared files: `CLAUDE.md` (190e: new names; the move as an exception to the config dir rule),
 `README.md` (190e), `docs/SDK-FACTS.md` (190a, 190f), `src/shared/contracts.ts` and the ipc files (190e), `STATUS.md` (every part its own row).
 
 ## Done when
