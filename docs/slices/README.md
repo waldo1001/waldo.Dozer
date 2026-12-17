@@ -195,6 +195,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | dropped (decision 2011) | [179 Agents redesign: the Lines tab](179-agents-lines.md) | 176; may run beside 178 | `src/renderer/src/brain/lenses/lines/**` |
 | dropped (decision 2011) | [180 Lines: more data per train and the whole width](180-lines-more-data.md) | nothing open; released (decisions 2000-2010) after 179 | `src/main/brain/lastStep.ts`, `lines/notes.ts` and their tests; edits `snapshot.ts`, `contracts.ts`, `model.ts`, `useBrainData.ts`, `lenses/lines/**` |
 | done | [189 GitHub watch: the flake check reads real logs](189-github-watch-flake-check.md) | 187 (done); released (decisions 2132-2136, 2155) | one part: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, three github-watch skill files, `tests/githubWatch{,MainFailures,Recheck,SkillCommands}.test.ts`, `tests/fixtures/githubWatch/**`; see the spec's frontmatter |
+| queued | [191 GitHub-hosted runners when public](191-hosted-runners-public.md) | waldo's decision to go public (2126), blocked on `slice-claims` until then; never beside 190; released (decisions 2156-2164) | one part: `.github/workflows/{ci,ci-x64,ci-windows}.yml`, `tests/ciWorkflow.test.ts`, `docs/ci-runner.md` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

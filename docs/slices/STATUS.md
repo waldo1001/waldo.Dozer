@@ -313,3 +313,4 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 190d Rename to Dozer: logo | todo | After 190c: the D in `icon.svg` and the seasonal icons. |
 | 190e Rename to Dozer: the rename | todo | After 190d: everything in code, scripts, tests, CI and skills; the move is switched on. Nothing beside it, no release before 190f. |
 | 190f Rename to Dozer: guide | todo | After 190e: guide, trademark, changelog. Then 1.0.0. |
+| 191 GitHub-hosted runners when public | todo | Spec `191-hosted-runners-public.md`: PRs on a public repo run on free hosted runners, main stays on our own; a manual start can pick hosted. Waits for waldo's decision to go public (2126). |

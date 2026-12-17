@@ -2784,3 +2784,17 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2152 | Cut (slice 190, P16) | Six parts in order: probe, bridge, move code, logo, rename, guide. | Each part fits one review. | waldo, 2026-12-17 |
 | 2153 | Old app data (slice 190, P17) | Dozer never touches `waldo-claunes-agents`; the guide says it may go to the Trash once all is well. | A safety net; no data is removed unasked. | waldo, 2026-12-17 |
 | 2154 | Order without 151 (slice 190, amends 2149) | Slice 190 waits for 158b, 186d and 188 only. 151b and 151c never run beside it; what is still open of 151 when 190e lands is re-read and corrected to the new names before it starts, as with 154c. | 151 waits for a live run by Gunter with no date. | waldo, 2026-12-17 |
+
+## GitHub-hosted runners when the repo goes public (slice 191; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2156 | What the hosted runners are for (slice 191, P1; amends 444 and 446) | On a public repo every pull request runs `CI`, `CI x64` and `CI Windows` on GitHub-hosted runners; pushes to main stay on our own runners. | Free on a public repo, and no PR depends on Gunter's machines being online. | waldo, 2026-12-17 |
+| 2157 | Outside pull requests (slice 191, P2) | GitHub's setting "Require approval for all external contributors". The self-hosted runners stay attached to the repo. | A PR can edit the workflow file, so no `runs-on` line can protect our machines; the release setup stays as it is. | waldo, 2026-12-17 |
+| 2158 | When slice 191 is built (P3) | The spec is written now; it is built only when waldo decides to go public (2126). | Hosted macOS minutes are billed while the repo is private. | waldo, 2026-12-17 |
+| 2159 | Scope of slice 191 (P4) | The runners only. A check of the git history, issues, CI logs and docs for secrets and private details is a separate slice, also needed before go-live. | Small and clear. | waldo, 2026-12-17 |
+| 2160 | The switch (slice 191, P5) | The workflows check whether the repo is public; pull requests switch by themselves. | No step to forget, and no billed PRs before go-live. | waldo, 2026-12-17 |
+| 2161 | Manual start (slice 191, P6) | `workflow_dispatch` of the three workflows has an input `runner`: `own` (default) or `hosted`. | Proves the hosted runners before go-live and is a backup when a machine is off. | waldo, 2026-12-17 |
+| 2162 | macOS version (slice 191, P7) | `macos-26` and `macos-26-intel`. | GitHub supports its two newest versions; the newer one lasts longer. | waldo, 2026-12-17 |
+| 2163 | Go-live day (slice 191, P8) | Stop our runners, make the repo public, set and check the approval setting, start the runners again. | No moment in which an outside PR can reach our machines. | waldo, 2026-12-17 |
+| 2164 | Windows image (slice 191, P9) | `windows-2025`. | Named in the runner table waldo asked to have implemented. | waldo, 2026-12-17 |
