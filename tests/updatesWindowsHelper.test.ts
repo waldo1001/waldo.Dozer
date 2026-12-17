@@ -8,6 +8,7 @@ import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 import { psQuote, spawnWindowsHelper, windowsHelperScript } from '../src/main/updates/helperWindows'
 
 const input = {
+  app: 'Claunes Agents' as const,
   pid: 4242,
   staged: 'C:\\Users\\a\\.claunes\\updates\\1.2.3\\Claunes Agents',
   target: 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents',
@@ -246,5 +247,37 @@ describe('spawnWindowsHelper', () => {
   it('a bad argument throws before anything starts', () => {
     expect(() => spawnWindowsHelper({ ...rest, pid: 1.5, env })).toThrow()
     expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('windowsHelperScript for Dozer (slice 190b)', () => {
+  const dozer = { ...input, app: 'Dozer' as const, version: '1.0.0', staged: 'C:\\Users\\a\\.claunes\\updates\\1.0.0\\Dozer' }
+
+  it('names Dozer.exe in step 2 and in Reopen, and the staged folder Dozer; the target folder is unchanged', () => {
+    const s = windowsHelperScript(dozer)
+    const step2 = s.slice(at(s, '# step 2'), at(s, '# step 3'))
+    expect(step2).toContain("Join-Path $staged 'Dozer.exe'")
+    expect(step2).not.toContain('Claunes Agents')
+    expect(s).toContain("(Join-Path $target 'Dozer.exe')")
+    expect(s).toContain("$wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Dozer'")
+    expect(s).not.toContain("Join-Path $target 'Claunes Agents.exe'")
+    expect(s).toContain(`$target = '${dozer.target}'`)
+    expect(s).toContain('$leaf = Split-Path $target -Leaf')
+  })
+
+  it('the old app still names Claunes Agents.exe and not Dozer', () => {
+    const s = windowsHelperScript(input)
+    expect(s).toContain("Join-Path $staged 'Claunes Agents.exe'")
+    expect(s).not.toContain('Dozer')
+  })
+
+  it('refuses an app that is neither of the two names', () => {
+    expect(() => windowsHelperScript({ ...input, app: 'Other' as never })).toThrow()
+  })
+
+  it('the entries of the old app stay allowed beside the entries of the stage', () => {
+    const s = windowsHelperScript(dozer)
+    expect(s).toContain('@(' + WINDOWS_APP_ENTRIES.map((e) => psQuote(e)).join(',') + ')')
+    expect(s).toContain('$allowed = @($appEntries) + @(Get-ChildItem -LiteralPath $staged')
   })
 })

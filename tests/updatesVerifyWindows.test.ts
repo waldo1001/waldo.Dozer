@@ -6,7 +6,7 @@ import { judgeVersion, verifyWindowsRelease, versionProbeScript } from '../src/m
 import { useScratch } from './updatesHelpers'
 
 const scratch = useScratch()
-const VERSION = '1.2.3'
+const VERSION = '0.2.3'
 const ZIP = `waldo.Claunes.Agents-${VERSION}-win.zip`
 
 function release(dir: string, sha?: string): void {
@@ -16,7 +16,7 @@ function release(dir: string, sha?: string): void {
 }
 
 type Call = { file: string; args: string[]; timeoutMs?: number }
-function runner(dir: string, o: { extract?: number; exe?: boolean; probe?: string }): { run: (file: string, args: string[], timeoutMs?: number) => Promise<{ code: number; out: string }>; calls: Call[] } {
+function runner(dir: string, o: { extract?: number; exe?: boolean; probe?: string; app?: string }): { run: (file: string, args: string[], timeoutMs?: number) => Promise<{ code: number; out: string }>; calls: Call[] } {
   const calls: Call[] = []
   return {
     calls,
@@ -24,8 +24,9 @@ function runner(dir: string, o: { extract?: number; exe?: boolean; probe?: strin
       calls.push({ file, args, timeoutMs })
       if (args.includes('-xf')) {
         if (o.exe !== false) {
-          mkdirSync(join(dir, 'x', 'Claunes Agents'), { recursive: true })
-          writeFileSync(join(dir, 'x', 'Claunes Agents', 'Claunes Agents.exe'), '')
+          const app = o.app ?? 'Claunes Agents'
+          mkdirSync(join(dir, 'x', app), { recursive: true })
+          writeFileSync(join(dir, 'x', app, `${app}.exe`), '')
         }
         return { code: o.extract ?? 0, out: '' }
       }
@@ -53,7 +54,7 @@ describe('verifyWindowsRelease (slice 118 B9)', () => {
   it('FileVersion alone is enough', async () => {
     const dir = scratch()
     release(dir)
-    expect((await verifyWindowsRelease(dir, VERSION, { run: runner(dir, { probe: `{"ProductVersion":"1.2.3.0","FileVersion":"1.2.3"}` }).run })).ok).toBe(true)
+    expect((await verifyWindowsRelease(dir, VERSION, { run: runner(dir, { probe: `{"ProductVersion":"0.2.3.0","FileVersion":"0.2.3"}` }).run })).ok).toBe(true)
   })
   it('a wrong sha is SHA-256 and runs nothing', async () => {
     const dir = scratch()
@@ -75,7 +76,7 @@ describe('verifyWindowsRelease (slice 118 B9)', () => {
   it('another version is version', async () => {
     const dir = scratch()
     release(dir)
-    expect(await verifyWindowsRelease(dir, VERSION, { run: runner(dir, { probe: '{"ProductVersion":"1.2.4"}' }).run })).toEqual({ ok: false, check: 'version' })
+    expect(await verifyWindowsRelease(dir, VERSION, { run: runner(dir, { probe: '{"ProductVersion":"0.2.4"}' }).run })).toEqual({ ok: false, check: 'version' })
   })
   it('an unparsable probe is version', async () => {
     const dir = scratch()
@@ -103,10 +104,34 @@ describe('versionProbeScript and judgeVersion', () => {
     expect(win32.basename("C:\\a'b\\x.exe")).toBe("x.exe")
   })
   it('judges either field', () => {
-    expect(judgeVersion({ ProductVersion: '1.2.3' }, '1.2.3')).toBe(true)
-    expect(judgeVersion({ FileVersion: '1.2.3' }, '1.2.3')).toBe(true)
-    expect(judgeVersion({ ProductVersion: '1.2.3.0', FileVersion: '1.2.3' }, '1.2.3')).toBe(true)
-    expect(judgeVersion({}, '1.2.3')).toBe(false)
-    expect(judgeVersion({ ProductVersion: '1.2.4' }, '1.2.3')).toBe(false)
+    expect(judgeVersion({ ProductVersion: '0.2.3' }, '0.2.3')).toBe(true)
+    expect(judgeVersion({ FileVersion: '0.2.3' }, '0.2.3')).toBe(true)
+    expect(judgeVersion({ ProductVersion: '0.2.3.0', FileVersion: '0.2.3' }, '0.2.3')).toBe(true)
+    expect(judgeVersion({}, '0.2.3')).toBe(false)
+    expect(judgeVersion({ ProductVersion: '0.2.4' }, '0.2.3')).toBe(false)
+  })
+})
+
+describe('verifyWindowsRelease for Dozer (slice 190b)', () => {
+  const DOZER_ZIP = 'waldo.Dozer-1.0.0-win.zip'
+  function dozerRelease(dir: string): void {
+    const body = Buffer.from('zip-bytes')
+    writeFileSync(join(dir, DOZER_ZIP), body)
+    writeFileSync(join(dir, `${DOZER_ZIP}.sha256`), `${createHash('sha256').update(body).digest('hex')}  ${DOZER_ZIP}\n`)
+  }
+
+  it('1.0.0 reads waldo.Dozer-1.0.0-win.zip and wants the folder Dozer with Dozer.exe', async () => {
+    const dir = scratch()
+    dozerRelease(dir)
+    const r = runner(dir, { app: 'Dozer', probe: '{"ProductVersion":"1.0.0"}' })
+    expect(await verifyWindowsRelease(dir, '1.0.0', { run: r.run })).toEqual({ ok: true, app: join(dir, 'x', 'Dozer') })
+    expect(r.calls[0]!.args.slice(0, 2)).toEqual(['-xf', join(dir, DOZER_ZIP)])
+    expect(r.calls[1]!.args.join(' ')).toContain('Dozer.exe')
+  })
+
+  it('a zip for 1.0.0 that holds Claunes Agents gives unpack', async () => {
+    const dir = scratch()
+    dozerRelease(dir)
+    expect(await verifyWindowsRelease(dir, '1.0.0', { run: runner(dir, { probe: '{"ProductVersion":"1.0.0"}' }).run })).toEqual({ ok: false, check: 'unpack' })
   })
 })

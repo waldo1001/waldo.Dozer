@@ -23,11 +23,13 @@ function powershellPath(systemRoot: string): string {
   return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 }
 
-type HelperInput = { pid: number; staged: string; target: string; version: string; reopen: boolean; home: string; appEntries: string[] }
+/** Slice 190b: `app` is the name of the stage folder and of `<app>.exe` for the version that is installed (appNames.ts); the target folder keeps the user's name (P15). */
+type HelperInput = { app: 'Claunes Agents' | 'Dozer'; pid: number; staged: string; target: string; version: string; reopen: boolean; home: string; appEntries: string[] }
 
 const BAD_ENTRY = /[\\/:*?"<>|\0\r\n]/
 
 function validate(input: HelperInput): void {
+  if (input.app !== 'Claunes Agents' && input.app !== 'Dozer') throw new Error('the update helper needs the app name Claunes Agents or Dozer')
   if (!Number.isSafeInteger(input.pid) || input.pid <= 0) throw new Error('the update helper needs an integer pid')
   if (!VERSION.test(input.version)) throw new Error('the update helper needs a version X.Y.Z')
   for (const [name, value] of [['staged', input.staged], ['target', input.target], ['home', input.home]] as const) {
@@ -53,6 +55,9 @@ function validate(input: HelperInput): void {
  */
 export function windowsHelperScript(input: HelperInput): string {
   validate(input)
+  // `app` is one of two fixed names (validate), so these are safe inside a single-quoted PowerShell literal.
+  const appFolder = input.app
+  const exeName = `${input.app}.exe`
   const lines = [
     "$ErrorActionPreference = 'Stop'",
     `$appPid = ${psQuote(String(input.pid))}`,
@@ -77,7 +82,7 @@ export function windowsHelperScript(input: HelperInput): string {
     // Access denied: the exception or its inner exception is an UnauthorizedAccessException (slice 130 B10).
     'function IsDenied($err) { $e = $err.Exception; return (($e -is [UnauthorizedAccessException]) -or ($e.InnerException -is [UnauthorizedAccessException])) }',
     // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment (and an elevated run opens it un-elevated).
-    "function Reopen { if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"') } }",
+    "function Reopen { if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target '" + exeName + "') + '\"') } }",
     '',
     '# step 0: arguments and guards',
     'Say ("update helper: pid " + $appPid + ", version " + $version)',
@@ -95,7 +100,7 @@ export function windowsHelperScript(input: HelperInput): string {
     "  if (-not (Test-Path -LiteralPath $target -PathType Container) -or (Reparse $target)) { Result 'refused' 'target'; exit 4 }",
     // The siblings: the names are the target's plus a suffix, in the same folder, and not reparse points.
     "  foreach ($side in @($prev, $failed, $new)) { if ((Split-Path $side) -ne (Split-Path $target) -or -not ((Split-Path $side -Leaf).StartsWith($leaf + '.')) -or ((Test-Path -LiteralPath $side) -and (Reparse $side))) { Result 'refused' 'target'; exit 4 } }",
-    "  $wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Claunes Agents'",
+    "  $wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) '" + appFolder + "'",
     "  if ((Full $staged) -ne (Full $wantStaged) -or -not (Test-Path -LiteralPath $staged -PathType Container) -or (Reparse $staged)) { Result 'refused' 'stage'; exit 4 }",
     // The app-files guard (slice 130 B9a): the folder may hold only the app's own top-level entries and the new version's.
     "  $allowed = @($appEntries) + @(Get-ChildItem -LiteralPath $staged -Force | ForEach-Object { $_.Name })",
@@ -108,7 +113,7 @@ export function windowsHelperScript(input: HelperInput): string {
     "Say 'the app has exited'",
     '',
     '# step 2: the staged exe says the version',
-    "$exe = Join-Path $staged 'Claunes Agents.exe'",
+    "$exe = Join-Path $staged '" + exeName + "'",
     '$ok = $false',
     'if (Test-Path -LiteralPath $exe -PathType Leaf) { $info = (Get-Item -LiteralPath $exe).VersionInfo; $ok = ($info.ProductVersion -eq $version -or $info.FileVersion -eq $version) }',
     "if (-not $ok) { Result 'unverified' 'version'; exit 1 }",

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HELPER_SCRIPT, HELPER_WAIT_S } from '../src/main/updates/helper'
 import { writeFakeApp } from './fakes/fakeAppBundle'
-import { useScratch, writeFakeOsascript } from './updatesHelpers'
+import { useScratch, writeFakeBundle, writeFakeOsascript, writeScript } from './updatesHelpers'
 
 const scratch = useScratch()
 const children: ChildProcess[] = []
@@ -23,15 +23,15 @@ interface Setup {
   target: string
 }
 
-/** A scratch home with a staged 9.9.9 and an installed 0.0.1 target; the fake osascript only moves things under root. */
+/** A scratch home with a staged 0.9.9 and an installed 0.0.1 target; the fake osascript only moves things under root. */
 function setup(opts: { stagedVersion?: string; script?: string } = {}): Setup {
   const root = scratch()
   const home = join(root, 'home')
   const bin = join(root, 'bin')
   const trash = join(root, 'trash')
-  mkdirSync(join(home, 'updates', '9.9.9'), { recursive: true })
+  mkdirSync(join(home, 'updates', '0.9.9'), { recursive: true })
   writeFakeOsascript(bin, root, trash)
-  const staged = writeFakeApp(join(home, 'updates', '9.9.9'), opts.stagedVersion ?? '9.9.9')
+  const staged = writeFakeApp(join(home, 'updates', '0.9.9'), opts.stagedVersion ?? '0.9.9')
   mkdirSync(join(root, 'target'))
   const target = writeFakeApp(join(root, 'target'), '0.0.1')
   const script = join(home, 'updates', 'install.zsh')
@@ -44,8 +44,10 @@ function deadPid(): number {
   return Number(r.stdout.trim())
 }
 
-function run(s: Setup, args: { pid?: number; staged?: string; target?: string; version?: string; reopen?: 0 | 1 }, env: Record<string, string> = {}) {
-  return spawnSync('/bin/zsh', [s.script, String(args.pid ?? deadPid()), args.staged ?? s.staged, args.target ?? s.target, args.version ?? '9.9.9', String(args.reopen ?? 0)], {
+function run(s: Setup, args: { pid?: number; staged?: string; target?: string; current?: string; version?: string; reopen?: 0 | 1 }, env: Record<string, string> = {}) {
+  const target = args.target ?? s.target
+  // Slice 190b: the sixth argument is the bundle that is replaced; for a Claunes Agents update it is the target.
+  return spawnSync('/bin/zsh', [s.script, String(args.pid ?? deadPid()), args.staged ?? s.staged, target, args.version ?? '0.9.9', String(args.reopen ?? 0), args.current ?? target], {
     encoding: 'utf8',
     env: {
       PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
@@ -74,12 +76,12 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     const s = setup()
     const r = run(s, { reopen: 1 })
     expect(r.status).toBe(0)
-    expect(plist(s.target)).toBe('9.9.9')
+    expect(plist(s.target)).toBe('0.9.9')
     expect(existsSync(join(s.trash, 'Claunes Agents.app'))).toBe(true)
     expect(plist(join(s.trash, 'Claunes Agents.app'))).toBe('0.0.1')
-    expect(readdirSync(s.trash)).toContain('9.9.9')
-    expect(existsSync(join(s.home, 'updates', '9.9.9'))).toBe(false)
-    expect(result(s)).toMatchObject({ version: '9.9.9', outcome: 'installed' })
+    expect(readdirSync(s.trash)).toContain('0.9.9')
+    expect(existsSync(join(s.home, 'updates', '0.9.9'))).toBe(false)
+    expect(result(s)).toMatchObject({ version: '0.9.9', outcome: 'installed' })
     expect(log(s)).toContain('would open')
 
     const t = setup()
@@ -93,7 +95,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     mkdirSync(join(s.root, 'fresh'))
     const fresh = join(s.root, 'fresh', 'Claunes Agents.app')
     expect(run(s, { target: fresh }).status).toBe(0)
-    expect(plist(fresh)).toBe('9.9.9')
+    expect(plist(fresh)).toBe('0.9.9')
     expect(result(s).outcome).toBe('installed')
   })
 
@@ -107,11 +109,11 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     expect(r.status).toBe(3)
     expect(result(s)).toMatchObject({ outcome: 'waited' })
     expect(plist(s.target)).toBe('0.0.1')
-    expect(existsSync(join(s.home, 'updates', '9.9.9'))).toBe(true)
+    expect(existsSync(join(s.home, 'updates', '0.9.9'))).toBe(true)
   })
 
   it('a staged bundle with the wrong version: unverified at version, target unchanged', () => {
-    const s = setup({ stagedVersion: '9.9.8' })
+    const s = setup({ stagedVersion: '0.9.8' })
     const r = run(s, {})
     expect(r.status).toBe(1)
     expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'version' })
@@ -151,7 +153,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
 
   it('the test seams with the target in /Applications: exit 2 before any step, nothing moved', () => {
     // The staged version is wrong on purpose: even if the guard failed, the verify step would stop before the real /Applications is touched.
-    const s = setup({ stagedVersion: '9.9.8' })
+    const s = setup({ stagedVersion: '0.9.8' })
     const r = run(s, { target: '/Applications/Claunes Agents.app' })
     expect(r.status).toBe(2)
     expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
@@ -167,7 +169,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
 
   it('the test seams with a folder that is /Applications under another name: exit 2 before any step', () => {
     // Wrong stage version again: should the guard fail, verify stops before anything real is touched. Nothing here writes outside the scratch folder.
-    const s = setup({ stagedVersion: '9.9.8' })
+    const s = setup({ stagedVersion: '0.9.8' })
     for (const target of ['/applications/Claunes Agents.app', '/System/Volumes/Data/Applications/Claunes Agents.app']) {
       expect(run(s, { target }).status).toBe(2)
     }
@@ -176,7 +178,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
   })
 
   it('the test seams with a target folder that is missing or spelled with "..": exit 2 (only stats; a wrong stage version guards the rest)', () => {
-    const s = setup({ stagedVersion: '9.9.8' })
+    const s = setup({ stagedVersion: '0.9.8' })
     // <root>/missing/../../..(to the top)/Applications resolves to the real /Applications, but its parent folder does not exist yet.
     const depth = s.root.split('/').filter(Boolean).length
     const sneaky = `${s.root}/missing/${'../'.repeat(depth + 1)}Applications/Claunes Agents.app`
@@ -190,7 +192,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
   })
 
   it('the test seams with the folder a scratch ~/Applications points to: exit 2, through the link and by its own name', () => {
-    const s = setup({ stagedVersion: '9.9.8' })
+    const s = setup({ stagedVersion: '0.9.8' })
     const stand = join(s.root, 'stand-in')
     const fakeHome = join(s.root, 'fake-home')
     mkdirSync(stand)
@@ -209,7 +211,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     mkdirSync(join(s.root, `odd${bad}dir`))
     spawnSync('ditto', [s.target, odd])
     expect(run(s, { target: odd }).status).toBe(2)
-    const stagedOdd = join(s.home, 'updates', '9.9.9', 'Claunes Agents.app')
+    const stagedOdd = join(s.home, 'updates', '0.9.9', 'Claunes Agents.app')
     expect(existsSync(stagedOdd)).toBe(true)
     expect(plist(odd)).toBe('0.0.1')
     expect(existsSync(join(s.home, 'updates', 'last-result.json'))).toBe(false)
@@ -220,5 +222,135 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     const s = setup()
     expect(run(s, { version: 'nine' }).status).toBe(2)
     expect(plist(s.target)).toBe('0.0.1')
+  })
+
+  it('without a sixth argument CURRENT is the target (the order of before the bridge)', () => {
+    const s = setup()
+    const r = spawnSync('/bin/zsh', [s.script, String(deadPid()), s.staged, s.target, '0.9.9', '0'], {
+      encoding: 'utf8',
+      env: { PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env['HOME'] ?? '', CLAUNES_UPDATE_TEAM: 'not set', CLAUNES_UPDATE_SKIP_GATEKEEPER: '1', CLAUNES_UPDATE_NO_OPEN: '1' }
+    })
+    expect(r.status).toBe(0)
+    expect(plist(s.target)).toBe('0.9.9')
+  })
+})
+
+/** Slice 190b: the bridge installs `Dozer.app` next to the `Claunes Agents.app` it replaces. */
+interface DozerSetup extends Setup {
+  current: string
+  dozer: string
+  /** The folder the bundles live in (the target folder). */
+  place: string
+}
+
+function dozerSetup(opts: { stagedBundleId?: string } = {}): DozerSetup {
+  const root = scratch()
+  const home = join(root, 'home')
+  const bin = join(root, 'bin')
+  const trash = join(root, 'trash')
+  const place = join(root, 'target')
+  mkdirSync(join(home, 'updates', '1.0.0'), { recursive: true })
+  mkdirSync(place)
+  writeFakeOsascript(bin, root, trash)
+  const staged = writeFakeBundle(join(home, 'updates', '1.0.0'), '1.0.0', opts.stagedBundleId ? { bundleId: opts.stagedBundleId } : {})
+  const current = writeFakeApp(place, '0.0.1')
+  const script = join(home, 'updates', 'install.zsh')
+  writeFileSync(script, HELPER_SCRIPT, { mode: 0o700 })
+  return { root, home, bin, trash, script, staged, target: current, current, dozer: join(place, 'Dozer.app'), place }
+}
+
+const bundleId = (app: string) => spawnSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(app, 'Contents/Info.plist')], { encoding: 'utf8' }).stdout.trim()
+
+describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT, the Dozer install (slice 190b)', () => {
+  it('Claunes Agents.app as CURRENT and a staged Dozer.app: Dozer.app is there, the old bundle went through the fake osascript', () => {
+    const s = dozerSetup()
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0', reopen: 1 })
+    expect(r.status).toBe(0)
+    expect(plist(s.dozer)).toBe('1.0.0')
+    expect(bundleId(s.dozer)).toBe('be.waldo.dozer')
+    expect(existsSync(s.current)).toBe(false)
+    expect(plist(join(s.trash, 'Claunes Agents.app'))).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toContain('1.0.0')
+    expect(result(s)).toMatchObject({ version: '1.0.0', outcome: 'installed' })
+    expect(log(s)).toContain(`would open ${s.dozer}`)
+  })
+
+  it('with a ditto that fails: Claunes Agents.app is still there, result failed install', () => {
+    const s = dozerSetup()
+    writeScript(join(s.bin, 'ditto'), 'exit 1')
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0' })
+    expect(r.status).toBe(5)
+    expect(result(s)).toMatchObject({ outcome: 'failed', step: 'install' })
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
+    expect(existsSync(s.dozer)).toBe(false)
+  })
+
+  it('an installed bundle that does not verify: unverified signature, CURRENT untouched, the bad copy goes to the Trash', () => {
+    const s = dozerSetup()
+    // Copies the stage and then changes a sealed file, as a damaged disk would.
+    writeScript(join(s.bin, 'ditto'), `/usr/bin/ditto "$@"
+print -r '<!-- changed -->' >> "$2/Contents/Info.plist"`)
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0' })
+    expect(r.status).toBe(1)
+    expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'signature' })
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(existsSync(s.dozer)).toBe(false)
+    expect(readdirSync(s.trash)).toEqual(['Dozer.app'])
+  })
+
+  it('a foreign Dozer.app in the target folder: exit 4, refused name, both apps unchanged', () => {
+    const s = dozerSetup()
+    writeFakeBundle(s.place, '3.2.1', { bundleId: 'com.other.Dozer' })
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0' })
+    expect(r.status).toBe(4)
+    expect(result(s)).toMatchObject({ outcome: 'refused', step: 'name' })
+    expect(plist(s.dozer)).toBe('3.2.1')
+    expect(bundleId(s.dozer)).toBe('com.other.Dozer')
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
+    expect(existsSync(s.staged)).toBe(true)
+  })
+
+  it('a Dozer.app of ours that is already there is replaced, through the Trash', () => {
+    const s = dozerSetup()
+    writeFakeBundle(s.place, '0.5.0')
+    expect(run(s, { target: s.dozer, current: s.current, version: '1.0.0' }).status).toBe(0)
+    expect(plist(s.dozer)).toBe('1.0.0')
+    expect(existsSync(s.current)).toBe(false)
+    expect(plist(join(s.trash, 'Dozer.app'))).toBe('0.5.0')
+  })
+
+  it('a staged Dozer.app with another bundle id: unverified bundle id, nothing changed', () => {
+    const s = dozerSetup({ stagedBundleId: 'com.other.Dozer' })
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0' })
+    expect(r.status).toBe(1)
+    expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'bundle id' })
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(existsSync(s.dozer)).toBe(false)
+  })
+
+  it('a Dozer target outside the folder of CURRENT, or not named Dozer.app: refused target, exit 4', () => {
+    const s = dozerSetup()
+    mkdirSync(join(s.root, 'elsewhere'))
+    expect(run(s, { target: join(s.root, 'elsewhere', 'Dozer.app'), current: s.current, version: '1.0.0' }).status).toBe(4)
+    expect(result(s)).toMatchObject({ outcome: 'refused', step: 'target' })
+    expect(run(s, { target: join(s.place, 'Other.app'), current: s.current, version: '1.0.0' }).status).toBe(4)
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
+  })
+
+  it('a Dozer stage not named Dozer.app is refused, a symbolic link as CURRENT too', () => {
+    const s = dozerSetup()
+    const odd = join(s.home, 'updates', '1.0.0', 'Claunes Agents.app')
+    spawnSync('mv', [s.staged, odd])
+    expect(run(s, { staged: odd, target: s.dozer, current: s.current, version: '1.0.0' }).status).toBe(4)
+    expect(result(s)).toMatchObject({ outcome: 'refused', step: 'stage' })
+    spawnSync('mv', [odd, s.staged])
+    const link = join(s.place, 'Link.app')
+    symlinkSync(s.current, link)
+    expect(run(s, { target: s.dozer, current: link, version: '1.0.0' }).status).toBe(4)
+    expect(plist(s.current)).toBe('0.0.1')
+    expect(existsSync(s.dozer)).toBe(false)
   })
 })

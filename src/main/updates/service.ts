@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { UpdateStatus } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { GH_DOWNLOAD_MS, GH_LOOKUP_MS, type GhResult } from './gh'
+import { namesFor } from './appNames'
 import { releaseZipName } from './asset'
 import { spawnHelper } from './helper'
 import { spawnWindowsHelper } from './helperWindows'
@@ -34,6 +35,8 @@ export interface UpdateDeps {
   trash(path: string): Promise<void>
   /** Slice 118 B11: copies the verified app folder to the stage. Mac: `ditto` (the exported `ditto`); Windows: a recursive `fs.cp`. */
   copyApp(from: string, to: string): Promise<void>
+  /** Slice 190b: `CFBundleIdentifier` of an app bundle, undefined when it cannot be read (Mac only; `readBundleId` of verify.ts). */
+  bundleId?(app: string): Promise<string | undefined>
   emit(status: UpdateStatus): void
   now(): Date
   setTimer(fn: () => void, ms: number): { clear(): void }
@@ -46,6 +49,8 @@ interface State {
 }
 
 const VERSION_DIR = /^\d+\.\d+\.\d+$/
+/** Slice 190b (P8): the text of the status when a Dozer.app that is not ours stands where the bridge would install ours. */
+export const FOREIGN_DOZER = 'Another app named Dozer is in /Applications. Move or remove it, then press Check now.'
 const DOWNLOAD_DIR = /^\.download-[a-z0-9]{6}$/
 
 function message(error: unknown): string {
@@ -130,7 +135,8 @@ export class UpdateService {
     for (const name of names) {
       if (!VERSION_DIR.test(name) || !isNewer(name, this.deps.current)) continue
       if (!existsSync(join(this.updatesDir, name, 'staged.ok'))) continue
-      if (!existsSync(join(this.updatesDir, name, 'Claunes Agents', 'Claunes Agents.exe'))) continue
+      const app = namesFor(name).app
+      if (!existsSync(join(this.updatesDir, name, app, `${app}.exe`))) continue
       if (best === undefined || isNewer(name, best)) best = name
     }
     return best
@@ -233,7 +239,19 @@ export class UpdateService {
       if (isNewer(version, state.skipped)) this.writeState({})
       else if (version === state.skipped) return this.report({ kind: 'idle', current, checkedAt })
     }
+    if (await this.foreignDozerAt(version)) return this.report({ kind: 'failed', current, reason: FOREIGN_DOZER, checkedAt })
     await this.download(version)
+  }
+
+  /**
+   * Slice 190b (P8), Mac only: a Dozer release is installed as `Dozer.app` in the folder of the running copy. When that file is
+   * there and its bundle id is not ours, it belongs to another app: nothing is downloaded. Unreadable counts as foreign.
+   */
+  private async foreignDozerAt(version: string): Promise<boolean> {
+    if (this.deps.platform !== 'darwin' || namesFor(version).app !== 'Dozer' || !this.deps.bundleId) return false
+    const dozer = join(dirname(this.deps.target), 'Dozer.app')
+    if (!existsSync(dozer)) return false
+    return (await this.deps.bundleId(dozer)) !== namesFor(version).bundleId
   }
 
   private async download(version: string): Promise<void> {
@@ -271,14 +289,15 @@ export class UpdateService {
     log('info', 'updates', 'update ready', { version })
   }
 
-  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app` (Windows, slice 118 B11: the folder `Claunes Agents`); any other staged version goes to the Trash. */
+  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app` (Windows, slice 118 B11: the folder `Claunes Agents`; slice 190b: `Dozer.app` and `Dozer` from 1.0.0); any other staged version goes to the Trash. */
   private async stage(version: string, app: string): Promise<void> {
     for (const name of readdirSync(this.updatesDir)) {
       if (VERSION_DIR.test(name)) await this.deps.trash(join(this.updatesDir, name))
     }
     const folder = join(this.updatesDir, version)
     mkdirSync(folder)
-    await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'))
+    const name = namesFor(version).app
+    await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? name : `${name}.app`))
     // Slice 174 B1: the copy is complete; start() trusts only a folder with this marker.
     writeFileSync(join(folder, 'staged.ok'), `${version}\n`)
   }
@@ -330,12 +349,16 @@ export class UpdateService {
     if (seams.team) env['CLAUNES_UPDATE_TEAM'] = seams.team
     if (seams.skipGatekeeper) env['CLAUNES_UPDATE_SKIP_GATEKEEPER'] = '1'
     if (seams.noOpen) env['CLAUNES_UPDATE_NO_OPEN'] = '1'
+    // Slice 190b: Dozer 1.0.0 is installed as `Dozer.app` beside the running bundle (CURRENT), which goes to the Trash afterwards.
+    const names = namesFor(this.current.version)
+    const target = names.app === 'Dozer' ? join(dirname(this.deps.target), 'Dozer.app') : this.deps.target
     try {
       spawnHelper({
         home: this.deps.home,
         pid,
-        staged: join(this.updatesDir, this.current.version, 'Claunes Agents.app'),
-        target: this.deps.target,
+        staged: join(this.updatesDir, this.current.version, `${names.app}.app`),
+        target,
+        current: this.deps.target,
         version: this.current.version,
         reopen: this.reopen,
         env
@@ -351,7 +374,8 @@ export class UpdateService {
       spawnWindowsHelper({
         home: this.deps.home,
         pid,
-        staged: join(this.updatesDir, version, 'Claunes Agents'),
+        app: namesFor(version).app,
+        staged: join(this.updatesDir, version, namesFor(version).app),
         target: this.deps.target,
         version,
         reopen: this.reopen,

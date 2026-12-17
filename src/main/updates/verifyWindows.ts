@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256Matches, type VerifyCheck } from './verify'
+import { namesFor } from './appNames'
 import { releaseZipName } from './asset'
 
 type Run = (file: string, args: string[], timeoutMs?: number) => Promise<{ code: number; out: string }>
@@ -49,8 +50,10 @@ export async function verifyWindowsRelease(
   const zip = join(dir, name)
   if (!sha256Matches(zip)) return { ok: false, check: 'SHA-256' }
   const unpacked = join(dir, 'x')
-  const app = join(unpacked, 'Claunes Agents')
-  const exe = join(app, 'Claunes Agents.exe')
+  // Slice 190b: from 1.0.0 the folder is `Dozer` with `Dozer.exe`.
+  const names = namesFor(version)
+  const app = join(unpacked, names.app)
+  const exe = join(app, `${names.app}.exe`)
   mkdirSync(unpacked, { recursive: true })
   const tar = join(systemRoot(), 'System32', 'tar.exe')
   if ((await run(tar, ['-xf', zip, '-C', unpacked], UNPACK_MS)).code !== 0 || !existsSync(exe)) return { ok: false, check: 'unpack' }

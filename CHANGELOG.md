@@ -9,6 +9,7 @@
 - Claude sessions run on Agent SDK 0.3.349 (bundled Claude Code 2.1.349).
 - Read-only shell commands that contain $, brackets, comments or several lines now ask for permission first (a Claude Code safety change).
 - New: right-click a link in a reply and choose Copy link to put its address on the clipboard.
+- Claunes Agents will be called Dozer from version 1.0.0. This version prepares the switch, so install it before the next one.
 
 ## 0.30.0 (2026-12-15)
 

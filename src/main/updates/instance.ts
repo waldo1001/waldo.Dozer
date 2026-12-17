@@ -12,7 +12,7 @@ import { runGh, updateGhEnv } from './gh'
 import { copyFolder } from './copyFolder'
 import { recycleInUpdatesCommand } from './helperWindows'
 import { UpdateService, ditto } from './service'
-import { verifyRelease } from './verify'
+import { readBundleId, verifyRelease } from './verify'
 import { verifyWindowsRelease } from './verifyWindows'
 import { APP_TARGET, SEAM_VARIABLES, UPDATE_TEAM, updateSeams, updatesAllowed } from './version'
 import { windowsUpdateRefusal } from './windowsAppFolder'
@@ -102,6 +102,7 @@ export function startUpdates(): void {
         : verifyRelease(dir, version, { team: seams.team ?? UPDATE_TEAM, skipGatekeeper: seams.skipGatekeeper, arch: process.arch, platform: process.platform }),
     trash: (path) => (process.platform === 'win32' ? recycleInUpdates(updatesDir, path) : trashInUpdates(updatesDir, path)),
     copyApp: process.platform === 'win32' ? copyFolder : ditto,
+    bundleId: readBundleId,
     emit: (status) => emitEvent(() => BrowserWindow.getAllWindows(), 'updates:status', status),
     now: () => new Date(),
     setTimer: (fn, ms) => {

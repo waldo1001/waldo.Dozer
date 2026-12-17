@@ -17,7 +17,8 @@ export function isFilesystemRoot(lowered: string, flavour: Pick<PlatformPath, 'p
   return lowered === flavour.parse(lowered).root.toLowerCase()
 }
 
-const REAL_FOLDERS = ['.claunes', '.claude', '.clauth'] as const
+// Slice 190b: `.dozer` is the data folder of Dozer (P1); the others are the old data folder, the setup source and the login store.
+const REAL_FOLDERS = ['.claunes', '.dozer', '.claude', '.clauth'] as const
 
 /** os.homedir() (reads HOME) and os.userInfo().homedir (the passwd entry), without empty values and duplicates. */
 export function loginHomes(): string[] {

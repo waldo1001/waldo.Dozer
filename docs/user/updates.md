@@ -27,6 +27,7 @@ The state line can also read:
 - You need `gh` installed and logged in (`gh auth login`) with access to the repository of Claunes.
 - On Windows the app is not signed. Claunes checks the SHA-256 of the downloaded zip and that the version of the app inside is the release's. An update downloads about 417 MB and needs about three times the app size free on the disk while it installs. If the folder may not be written (for example `C:\Program Files`), Windows asks once for administrator permission.
 - Quitting while sessions work asks first, as always.
+- Claunes Agents becomes Dozer in version 1.0.0. This version can install it. If another app named Dozer is in /Applications, Claunes tells you to move it first.
 
 ## Tips
 

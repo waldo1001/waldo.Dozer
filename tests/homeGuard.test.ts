@@ -40,6 +40,9 @@ describe('homeRefusal (slice 40)', () => {
     expect(homeRefusal(tc('/h/.claunes'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.claunes')
     expect(homeRefusal(tc('/h/.claunes/x'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.claunes')
     expect(homeRefusal(tc('/h/.claude/y'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.claude')
+    // Slice 190b: the data folder of Dozer is a real folder too.
+    expect(homeRefusal(tc('/h/.dozer/x'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.dozer')
+    expect(homeRefusal(tc('/h/.dozer'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.dozer')
     expect(homeRefusal(tc('/h/.clauth'), HOME, same)).toBe('CLAUNES_HOME overlaps ~/.clauth')
   })
 

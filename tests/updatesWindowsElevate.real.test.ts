@@ -53,7 +53,7 @@ function runScript(reopen: boolean) {
   const deny = spawnSync(ICACLS, [s.ro, '/deny', `${user}:(OI)(CI)(WD,AD,DC)`], { encoding: 'utf8', windowsHide: true })
   expect(deny.status, deny.stdout + deny.stderr).toBe(0)
   denied.push(s.ro)
-  const script = windowsHelperScript({ pid: 2_000_000_000, staged: s.staged, target: s.target, version: VERSION, reopen, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
+  const script = windowsHelperScript({ app: 'Claunes Agents', pid: 2_000_000_000, staged: s.staged, target: s.target, version: VERSION, reopen, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
   // A pid that does not exist counts as "the app has exited".
   const env: Record<string, string> = {
     SystemRoot: SYSTEM_ROOT,
