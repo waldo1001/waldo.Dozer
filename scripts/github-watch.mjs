@@ -505,7 +505,7 @@ function stubOpen(args) {
   const item = args[0] ?? fail('stub open needs an item name')
   const { kind } = itemArg(item)
   if (kind !== 'issue' && kind !== 'pr' && kind !== 'flake') fail(`${item}: a stub is opened for issue-<n>, pr-<n> or flake-<key>`)
-  const doneAt = option(args, '--run') ?? fail('stub open needs --run <doneAt>')
+  const doneAt = isoArg(option(args, '--run') ?? fail('stub open needs --run <doneAt>'), '--run')
   const source = option(args, '--source') ?? fail('stub open needs --source <url>')
   if (!source.startsWith(GITHUB_URL_START)) fail(`--source must start with ${GITHUB_URL_START}: ${source}`)
   // 1. Already opened.

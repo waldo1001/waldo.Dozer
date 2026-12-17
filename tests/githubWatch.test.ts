@@ -191,6 +191,19 @@ describe('flaky tests and stubs (slice 187a, pure)', () => {
     expect(parseState(JSON.stringify({ version: 1, watermark: null, items: {} })).stubRuns).toEqual({})
   })
 
+  it('counts a run key such as __proto__ like any other key: 3 then 0', () => {
+    for (const key of ['__proto__', 'constructor', 'toString']) {
+      let s = emptyState()
+      expect(stubsLeft(s, key), key).toBe(3)
+      for (let i = 0; i < 3; i++) s = countStub(s, key)
+      expect(Object.hasOwn(s.stubRuns, key), key).toBe(true)
+      expect(s.stubRuns[key], key).toBe(3)
+      expect(stubsLeft(s, key), key).toBe(0)
+      expect(stubsLeft(parseState(JSON.stringify(s)), key), key).toBe(0)
+    }
+    expect(stubsLeft(parseState('{"version":1,"items":{},"stubRuns":{"__proto__":1}}'), 'other')).toBe(3)
+  })
+
   it('still refuses unknown ledger keys, and forget-seen removes only seenUpdatedAt', () => {
     expect(() => applyLedger(emptyState(), 'pr-30', { stubRuns: 1 } as never)).toThrow(/unknown ledger key/)
     const s = applyLedger(emptyState(), 'pr-30', { verdict: 'FIX', seenUpdatedAt: W, note: 'n' })
