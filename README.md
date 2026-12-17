@@ -773,6 +773,13 @@ Part 152f (claude.ai connectors out of the Assistant's tool list, nothing visibl
 
 Part 152e (the window): an icon (a speech bubble with a question mark) left of New chat in the Chats header opens the Claunes Assistant: it selects the open Assistant chat, else starts one on the stored Claude account, else a dialog (`Claunes Assistant`, the same frame as New chat) asks for the account first (Start waits for a login, `Log in` beside it). The row reads `Claunes Assistant` with the icon in front, live or Done; its header reads `<account> · Assistant`, its message box `Ask about Claunes`, it has no `Continue on another account…`, and the Archive labels it `Assistant`. Settings has a `Claunes Assistant` card (`Account`, `Not set` first, a change applies to the next chat). After an update a quiet banner at the top of the main area says `Claunes was updated to <version>.` with `See what is new` (opens the Assistant and asks `What is new since <previous>?`; while the Assistant works, the question goes unsent into its message box) and `Dismiss`; it never shows in a test copy, on a first install, after a downgrade or while the window shows another Mac (whose Assistant chats are read-only here). The Assistant has no keyboard shortcut. The rules are in `src/renderer/src/assistant/model.ts`. Try it on a test copy (fake SDK, scratch `CLAUNES_HOME`, a `Test-*` account): click the icon, pick the account, Start; click the icon again and get the same chat; look at the `Claunes Assistant` card in Settings.
 
+## Licence, trademarks and forks
+
+The source code is licensed under the MIT License (`LICENSE`, copyright Eric Wauters (waldo)). The licence covers the code only: the
+names "Claunes" and "Claunes Agents", the logo and the app icons are not covered, and neither are the iFacto name and logo. A fork
+you distribute uses its own name and icons and must not look like an official Claunes; see `TRADEMARK.md`. How to report bugs
+and when a pull request is welcome: `CONTRIBUTING.md` (bug fixes yes, features through an issue first). Decisions 2123-2126.
+
 ## Docs
 
 - `docs/HANDOFF.md`: where the project stands, how to run and switch builds, what was never verified, what is next.
