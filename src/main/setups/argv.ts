@@ -60,6 +60,7 @@ const NON_ARGV_KEYS = new Set<string>([
   'hooks',
   'forwardSubagentText', // slice 34: sent in the initialize request (`initConfig`), never as an argument
   'promptSuggestions', // slice 150: sent in the initialize request (initConfig), never as an argument
+  'askWhenAutoModeCannotCheck', // slice 188: sent in the initialize request (initConfig), never as an argument
   'spawnClaudeCodeProcess',
   'settingsDelivery', // slice 183b: chooses where inline settings travel; never an argument itself
   'mcpServersDelivery' // slice 183b: chooses where external MCP servers travel; never an argument itself

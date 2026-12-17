@@ -878,10 +878,10 @@ changelog entries 0.3.328 to 0.3.346. The package ships no changelog; it is `CHA
   (`...Delivery:$a="argv"`, `Os="argv"`, ...) but declared nowhere in `sdk.d.ts` of 0.3.327 or 0.3.346; only `mcpServersDelivery`, `pluginDelivery` and `settingsDelivery` are typed. The builder has no new fixed
   argument for Claunes (`--debug-file` is added only without `spawnClaudeCodeProcess`, as in 0.3.327).
 - [read 0.3.346] `Options` gained exactly two typed keys since 0.3.327: `settingsDelivery` and `askWhenAutoModeCannotCheck` (`sdk.d.ts:2022`; auto mode: where its safety check is not available the call goes to `canUseTool`
-  instead of being refused; set it only if a person answers; Claunes sets neither). No `Options` key was removed.
+  instead of being refused; set it only if a person answers; Claunes sets the first since slice 183b and the second since slice 188). No `Options` key was removed.
 - [read 0.3.346] Other breaking or deprecation entries of 0.3.328 to 0.3.346, each judged for Claunes; none needs a code change in 183b:
   1. (0.3.340) `acceptEdits` no longer covers `mv`: it goes to `canUseTool` unless a rule such as `Bash(mv *)` allows it. Taken (decision 2068): a session in Accept edits asks for `mv`.
-  2. (0.3.337) A run with an action that auto mode could not check ends with `is_error: true` and throws (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out; `auto_mode_unchecked` in `permission_denials`). Taken (decision 2068): applies to Auto-mode sessions and schedules only when the safety check is unavailable; observed nowhere yet.
+  2. (0.3.337) A run with an action that auto mode could not check ends with `is_error: true` and throws (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out; `auto_mode_unchecked` in `permission_denials`). Taken (decision 2068): applies to Auto-mode sessions and schedules only when the safety check is unavailable; observed on a Local model account, 2026-12-17; since slice 188 such an action asks on a card instead.
   3. (0.3.334) Auto-compact's per-model default is near 400K on most 1M models (rolling out). Model side; no code change.
   4. (0.3.346, 0.3.345) Prompt streams and `Query.streamInput()` refuse control messages (`TypeError`); passing `assistant` or `compact_boundary` messages to them is deprecated (warns). Claunes streams user messages only.
   5. (0.3.345, 0.3.346) Changes of the `sandbox` option; (0.3.339) removed `ClaudeDesignInput` and `ClaudeDesignOutput` from `sdk-tools.d.ts`. Claunes passes no `sandbox` option and imports neither type (`grep -rn` over `src`: nothing). `SendFeedbackInput` and `SendFeedbackOutput` are still in `sdk-tools.d.ts` of 0.3.346 (removed in 0.3.347).
@@ -1282,3 +1282,28 @@ Observed 2026-12-16 with `scripts/probe-local-compact.ts` on the bundled `claude
   - Precision: plus or minus one step (2000 tokens, about 3 percent of 65536). The usage the mock reports is the CLI's only measure here; a real server's usage includes cache fields, which the mock leaves out.
 - Decision (waldo, P-A1, "probe, then both variables"): `LOCAL_COMPACT_ENV` = `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, set to `max(contextWindow, 100000)`, plus `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the formula above so compaction starts at or below about 85 percent of the context window (about 55K for 65536). `CLAUDE_CODE_MAX_CONTEXT_TOKENS` is not used.
 - Consequence for the user guide (186c): a context window below about 20000 cannot work at all (the CLI's own first request is larger); compaction needs about 20000 tokens of room to write its summary.
+
+## Auto mode without its safety check (slice 188)
+
+Observed 2026-12-17 with `scripts/probe-auto-unchecked.ts` on SDK 0.3.349 and its bundled `claude` 2.1.349, against `scripts/probe-model-mock.ts` on
+127.0.0.1 with the env of a Local model account (`localEndpointEnv`, model `qwen3.8:27b-mlx`, no `ANTHROPIC_API_KEY`), a scratch HOME and config dir and a
+stub `security` first on PATH. The command is `sh proof.sh` (writes `proof.txt`, prints `PROOF`); "ran" = `proof.txt` exists. Option = the SDK option
+`askWhenAutoModeCannotCheck` (`sdk.d.ts:2020-2027`; it travels in the initialize request, `sdk.d.ts:5298-5301`, never as an argument).
+
+| Case | Mode | Option | Answer | Observed |
+|---|---|---|---|---|
+| A | `auto` | absent | allow | no `canUseTool` call; not ran; tool result `Auto mode is unavailable: its safety check does not run for this session, so Bash was not run.`; result `success`, `is_error: true`, `permission_denials[0].auto_mode_unchecked = 'no_check_in_session'` |
+| B | `auto` | `true` | allow | one `Bash` call with `autoModeUnchecked: true`, no suggestions, `decisionReason` `Auto mode can't check actions in this session, so this one needs your approval`; ran; `is_error: false` |
+| C | `auto` | `true` | deny | one call; not ran; `is_error: false`, no `auto_mode_unchecked` |
+| D | `default`, then `setPermissionMode('auto')` before the first message | `true` | allow | as B |
+| E | `default` | `true` | allow | one call without `autoModeUnchecked` (and one suggestion); ran; `is_error: false` |
+| F | `auto`, `echo PROOF` (read only) | `true` | allow | no call; the tool result holds `PROOF`; `is_error: false` |
+
+So the option is safe to set whatever the start mode is, and a deny no longer fails the turn. `--mutate-b` (B without the option) makes the B checks fail and the probe exit 1.
+
+Command (from the repo root; `S` a new scratch folder strictly inside the temp dir):
+
+```
+node_modules/.bin/rolldown scripts/probe-auto-unchecked.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/auto-unchecked.mjs
+S=$(mktemp -d /tmp/claunes-auto.XXXXXX); HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]
+```

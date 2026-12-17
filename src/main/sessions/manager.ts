@@ -2518,6 +2518,7 @@ export class SessionManager {
       ...SDK_DELIVERY,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
+      askWhenAutoModeCannotCheck: true, // slice 188: what Auto cannot check becomes a card; initialize request, not argv
       // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
       // Slice 184b (P4): SDK 0.3.349 sends fewer suggestions after 8 turns with no user action; the env var keeps one after each turn. It joins the env of `setup`, never replaces it.
       ...(this.deps.promptSuggestions?.() === true && !scheduled && !isLocalAccount(account) ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
