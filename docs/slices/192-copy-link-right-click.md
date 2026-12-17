@@ -60,6 +60,7 @@ of nested session notices (`NestedMessage.tsx`) and the user's own messages, whe
    menu closes. Failure: it reads `Could not copy` and the menu stays until Escape or a click elsewhere.
 7. **Where** (P3). In `Markdown.tsx` only: `MdLink` (session link and http(s) branch, and a session link in the inert branch when no
    `OpenSessionLinkContext` is set) and the session link branch of `MdCode`. No per-place switch.
+8. **A growing link** (added after the review, waldo, 2026-12-17). `LinkMenuView` gives `CopyUrlItem` `key={url}`: the copy controller keeps the url it was made with, so a link that grows while the reply streams in needs a new item.
 
 ## Interfaces
 
@@ -130,6 +131,7 @@ All in `tests/chatLinkMenu.test.ts`. `ID` = `0a1b2c3d-0000-4000-8000-00000000000
 10. Source of `chat/LinkMenu.tsx`: contains `createCopyLinkController(`, `link: url`, `createPortal(` and `document.body`.
 11. Source of `chat/Markdown.tsx`: contains `useLinkMenu(linkToCopy(href))`, and `onContextMenu` is absent from the path branch (the text between
     `if (open && ref) {` and the next `className="md-inert"` does not contain `onContextMenu`).
+12. `LinkMenuView({ url, x: 1, y: 2, onClose })` called as a function for `https://a.test/x` and for `https://a.test/x?b=1`: the `key` of its `CopyUrlItem` child is the `url` each time, so the two differ (added after the review, waldo, 2026-12-17).
 
 **Mutation:** in `linkToCopy` return `new URL(href).href` for a web link. Test 1 must fail (`https://example.com` gains a slash). Revert it.
 
