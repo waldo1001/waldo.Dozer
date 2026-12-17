@@ -24,7 +24,8 @@ function matchesRule(command: string): boolean {
 }
 
 // The writes of posting.md raise a card on purpose (that is the gate of decision 2015), and the forbidden forms are named only to forbid them.
-const NOT_READ = new Set(['issue comment', 'issue edit', 'issue close', 'pr review', 'pr create', 'pr merge', 'api'])
+// `run rerun` is named only to forbid it (decision 2110); `pr comment` and `pr close` are the cards of a superseded PR (decision 2113).
+const NOT_READ = new Set(['issue comment', 'issue edit', 'issue close', 'pr review', 'pr create', 'pr merge', 'pr comment', 'pr close', 'run rerun', 'api'])
 
 /** Every `gh <group> <verb>` of the files, with `view|list|diff` alternations spread into one command each. */
 function ghReads(text: string): string[] {
@@ -73,5 +74,72 @@ describe('the GitHub watch skill commands', () => {
     const all = FILES.flatMap((f) => ghReads(skill(f)))
     expect(all.length).toBeGreaterThan(10)
     for (const command of all) expect(matchesRule(command), command).toBe(true)
+  })
+
+  // Slice 187b: the skill text on top of the helper of 187a (decisions 2109-2120).
+  it('SKILL.md has the stub open exception, the rerun ban, the stub step of the run and the decision range', () => {
+    const text = skill('SKILL.md')
+    expect(text).toContain('node scripts/github-watch.mjs stub open')
+    expect(text).toContain('never rerun CI')
+    expect(text).toContain('2109-2120')
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    expect(turn1).toContain('stub open <item> --run <doneAt> --source')
+    expect(turn1).toContain('Stubs waiting for the next run')
+    expect(turn1).toContain('Your next step')
+    expect(turn1).toContain('Opened: slice')
+    // exit 6 (cap) and exit 7 (branch exists on origin) are handled
+    expect(turn1).toMatch(/exit 6/i)
+    expect(turn1).toMatch(/exit 7/i)
+  })
+
+  it('pr-flow.md has the bump verdicts, SUPERSEDED, the flake rule and the main-failures command', () => {
+    const text = skill('pr-flow.md')
+    for (const word of ['READY', 'WAIT x64', 'WAIT CI', 'BREAKS', 'SUPERSEDED', 'main-failures', 'flake-', 'gh run rerun']) expect(text, word).toContain(word)
+    expect(text).toContain('--workflow ci-x64.yml')
+    expect(text).toContain('--workflow ci-windows.yml')
+    expect(text).toContain('flakes:')
+  })
+
+  it('issue-flow.md writes stub.md (not stub-<n>.md) for a confirmed bug with a proven cause', () => {
+    const text = skill('issue-flow.md')
+    expect(text).toContain('CAUSE PROVEN')
+    expect(text).toMatch(/`?stub\.md`?/)
+    expect(text).not.toContain('stub-<n>.md')
+  })
+
+  it('posting.md no longer reserves a slice number or posts a stub, and has the close row for a superseded PR', () => {
+    const text = skill('posting.md')
+    expect(text).not.toContain('slice-queue.mjs reserve')
+    expect(text).not.toContain('## Slice stub')
+    expect(text).toContain('Close a superseded PR')
+    expect(text).toContain('gh pr close')
+  })
+
+  it('gh pr merge appears exactly twice in the four files: the Never list and the READY next step', () => {
+    const count = FILES.map((f) => (skill(f).match(/gh pr merge/g) ?? []).length).reduce((a, b) => a + b, 0)
+    expect(count).toBe(2)
+  })
+
+  it('no skill file holds an em dash or an en dash', () => {
+    for (const f of FILES) expect(/[–—]/.test(skill(f)), f).toBe(false)
+  })
+
+  it('every helper subcommand and option the skill files name is in the usage lines of scripts/github-watch.mjs', () => {
+    const helper = readFileSync(resolve(ROOT, 'scripts/github-watch.mjs'), 'utf8')
+    const header = helper
+      .split('\n')
+      .filter((l) => l.startsWith('//'))
+      .join('\n')
+    const seen = new Set<string>()
+    for (const f of FILES) {
+      for (const m of skill(f).matchAll(/node scripts\/github-watch\.mjs ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/g)) {
+        const sub = m[1] ?? ''
+        const two = ['ledger', 'stub', 'wt'].includes(sub) ? `${sub} ${m[2] ?? ''}` : sub
+        seen.add(two)
+        expect(header, `${f}: ${two}`).toContain(`node scripts/github-watch.mjs ${two}`)
+      }
+    }
+    for (const must of ['stub open', 'main-failures', 'ledger forget-seen']) expect(seen.has(must), must).toBe(true)
+    for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
 })

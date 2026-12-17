@@ -34,6 +34,19 @@ history beyond the one commit of the checkout) cannot be a V1 test: use `TRACED`
 | `FITS` (feature) | The direction does not touch any decision, safety rule or SDK fact negatively; the ones checked are listed. |
 | `NEEDS DECISION` (feature) | It needs waldo to decide something new or to revise decision N: the one-line question goes in the report. |
 
+## Slice stub of a proven bug
+
+A final `CONFIRMED` with `CAUSE PROVEN`, agreed by analyst and verifier (not `DISPUTED`), gets its slice stub opened in turn 1, without "post N"
+(decision 2114). The item session writes `.claunes-watch/items/issue-<n>/stub.md`, and **the run opens it**
+(SKILL.md, Turn 1 step 4: `node scripts/github-watch.mjs stub open issue-<n> --run <doneAt> --source <the issue url>`; the item session never
+runs it). The comment and the labels stay drafts for "post N". Every other issue verdict is unchanged: its drafts wait for waldo.
+
+The stub is plain markdown **without frontmatter** (`stub open` refuses `---` on line 1: the spec session adds the frontmatter, decision 119).
+Its first line is exactly `# Slice NN: <title>` (the title at most 80 characters; leave `NN` as it is, the helper fills the number in), then
+the headings of `docs/slices/TEMPLATE.md` that can be filled from the evidence: Goal (the problem and the issue url), Verified against the code
+(the cause, `file:line`, the throwaway patch as text), Tests (the V1 test as the acceptance test, its path and content). Not approved,
+not numbered by you.
+
 ## Analyst
 
 The item session does these steps itself (SKILL.md, "The item session", step 1):
@@ -54,9 +67,9 @@ Reason for this run: <new|updated>; last verdict: <lastVerdict or none>.
    and its content, the throwaway patch as a diff in text, every command with its exit code and the relevant output lines,
    file:line references. No verdicts, no opinions.
 6. Write .claunes-watch/items/issue-<n>/analysis.md: your V1 and V2 verdicts with reasons, and the drafts:
-   draft-1.md the comment (format in posting.md), the labels to add, and for a real bug or an OPEN+FITS feature
-   stub-<n>.md, a slice stub per docs/slices/TEMPLATE.md with frontmatter status "not approved", the problem, the evidence,
-   the cause, and the V1 test as its acceptance test. Leave the slice number as NN: it is reserved only when waldo approves.
+   draft-1.md the comment (format in posting.md), the labels to add, and, only when V1 is CONFIRMED and V2 is CAUSE PROVEN,
+   stub.md: the slice stub (see "Slice stub of a proven bug" below). Every other verdict (TRACED, CAUSE LIKELY, a feature, ...)
+   writes no stub.
 7. End with node scripts/github-watch.mjs wt reset issue-<n> (your test file stays, the patch goes). Do not post anything, do not
    remove the worktree. Last line: your V1 and V2 verdicts.
 ```
@@ -69,7 +82,7 @@ so it makes the final judgement itself:
 ```
 You are the VERIFIER for issue #<n> "<title>" (<url>) of waldo.Claunes.Agents in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/issue-flow.md first; they bind you.
-You must NOT read .claunes-watch/items/issue-<n>/analysis.md or any draft-*.md or stub-*.md: you judge independently.
+You must NOT read .claunes-watch/items/issue-<n>/analysis.md, any draft-*.md or stub.md: you judge independently.
 
 1. Read the issue and comments yourself: gh issue view <n> --comments.
 2. Read .claunes-watch/items/issue-<n>/evidence.md. Check every artefact instead of trusting it (Bash timeout 600000 for wt test):
@@ -80,6 +93,7 @@ You must NOT read .claunes-watch/items/issue-<n>/analysis.md or any draft-*.md o
      merged work with gh pr list --state merged --search "<keywords>".
    - for the cause: apply the patch from evidence.md under the worktree's src/ yourself; green, then red again after wt reset?
 3. Give your own V1 and V2 verdicts per issue-flow.md, including cause versus symptom and the decisions and safety rules involved.
+   A CONFIRMED with CAUSE PROVEN is agreed only when you reached both yourself.
 4. Write .claunes-watch/items/issue-<n>/verification.md: verdicts, the experiments you ran (commands, exit codes), and every point
    where the evidence did not hold. End with wt reset. Last line: your V1 and V2 verdicts.
 ```
