@@ -7,7 +7,7 @@ owns.189: scripts/github-watch.mjs, scripts/lib/githubWatch.mjs, scripts/lib/git
 
 # Slice 189: GitHub watch: the flake check reads real logs
 
-`queued`, released by waldo 2026-12-17. Depends on: 187 (done). Decisions: 1501, 2012-2038, 2109-2122; 2132-2136 (P1-P5 below, P<n> = decision 2131+n). Owns: see the frontmatter.
+`queued`, released by waldo 2026-12-17. Depends on: 187 (done). Decisions: 1501, 2012-2038, 2109-2122; 2132-2136 (P1-P5 below, P<n> = decision 2131+n) and 2155 (P6). Revised 2026-12-17 after the first review: P6. Owns: see the frontmatter.
 
 ## Goal
 
@@ -32,6 +32,7 @@ Out of scope: fixing any flaky or broken test, rerunning CI (never, decision 211
 | `statusCheckRollup` gives per check `__typename`, `workflowName`, `status`, `conclusion`, and one entry per workflow for #105, which had 3 attempts of x64 | `gh pr view 105 --json statusCheckRollup` | One read per waiting PR is enough |
 | `selectItems` skips every item not updated since the watermark, before it looks at the ledger | `scripts/lib/githubWatch.mjs` `selectItems`; trial with a `FIX` and a `STUCK` entry without `seenUpdatedAt`: both `not updated since the watermark` | `forget-seen` alone has no effect and a `STUCK` item is lost: P4 |
 | The skill says of a `STUCK` item "the next run tries again", and of `WAIT CI` "the next run looks again" | `.claude/skills/github-watch/SKILL.md` Turn 1 step 2; `pr-flow.md:68` | True only after this slice |
+| With the filter `!e.loop` in `recheckNames` (the first version of this spec), an issue with `loop` set that got `STUCK` or `forget-seen` never came back; `selectItems` does not look at `loop`, and `followUps` checks `FOLLOW_UP_END` itself | review of c27bb39: `scripts/lib/githubWatch.mjs:427`, `:141-170`, `:182` | Drop the filter: P6 |
 | `ghOrThrow` throws where `gh` ends the process | `scripts/github-watch.mjs` `ghOrThrow` | One unreadable item must not end the scan |
 | No user guide page mentions the watch | slice 187's table | Nothing visible to the user |
 
@@ -41,7 +42,7 @@ All code is in `scripts/github-watch.mjs` with the pure logic in `scripts/lib/gi
 
 1. **Colour codes.** `parseFailedTests` strips both forms with `/(?:\x1b|\^\[)\[[0-9;]*m/g`, then matches as today.
 2. **`main-failures`.** It runs `gh run list --workflow <file> --branch main --event push --status completed --limit 100 --json databaseId,conclusion`. `finishedRuns(rows, limit)` keeps the rows whose `conclusion` is `success` or `failure`, in gh's order (newest first), and takes the first `limit`. Then `gh run view <id> --log-failed` for each of them, smallest id first. `--limit` still means the number of finished runs: default 20, 1 to 50. The output shape, the sort order, the exit codes and the 512 MB buffer stay; `runs` is the number of finished runs read.
-3. **Rechecks in `scan`.** After `selectItems`, `recheckNames(state, items)` returns, sorted by kind then number, the `pr-` and `issue-` names of the ledger that are not already in `items`, have a `verdict`, have no `loop`, and either have no `seenUpdatedAt` or have a verdict that starts with `WAIT `. For each name `scan` reads, with `ghOrThrow`:
+3. **Rechecks in `scan`.** After `selectItems`, `recheckNames(state, items)` returns, sorted by kind then number, the `pr-` and `issue-` names of the ledger that are not already in `items`, have a `verdict`, and either have no `seenUpdatedAt` or have a verdict that starts with `WAIT `. The `loop` key plays no part here (P6): `followUps` alone reads it, so a follow-up still runs once (decision 2027), and neither `ledger stuck` nor `forget-seen` changes it. For each name `scan` reads, with `ghOrThrow`:
    - a PR: `gh pr view <n> --json number,title,url,author,updatedAt,isDraft,state,statusCheckRollup`
    - an issue: `gh issue view <n> --json number,title,url,author,updatedAt,state`
 
@@ -97,6 +98,7 @@ Followed: 1501, 2016, 2021, 2023, 2110, 2111, 2116. Amended on release: 2109 and
 - **P3** (decision 2134) The scan reads the checks of every open PR whose last verdict is `WAIT`: `WAIT x64` comes back when `CI x64` passes, `WAIT CI` when nothing is pending. A rerun that fails again stays silent. waldo, 2026-12-17.
 - **P4** (decision 2135) The scan also returns open items without `seenUpdatedAt` (reset with `forget-seen`), whatever their date. A `STUCK` item is retried once, by the next run; stuck again, it waits for GitHub activity or `forget-seen`. waldo, 2026-12-17.
 - **P5** (decision 2136) One part: helper, tests and skill text land together. waldo, 2026-12-17.
+- **P6** (decision 2155) An issue whose follow-up was handled (`loop` is `drafted`, `did-not-hold` or `closed`) comes back like any other open item without `seenUpdatedAt`: after its first `STUCK` and after `forget-seen`. The fix is part of this slice, not a slice of its own. waldo, 2026-12-17.
 
 ## Tests (Red first)
 
@@ -109,7 +111,8 @@ Fixtures in `tests/fixtures/githubWatch/`, captured with the real `gh` (read-onl
 - `finishedRuns` on `[cancelled, success, failure, skipped, success]` with limit 2 gives the first success and the failure.
 - `checksReady('WAIT x64')`: x64 `COMPLETED`/`SUCCESS` with Windows `FAILURE` is true; x64 `FAILURE`, x64 `IN_PROGRESS` and no x64 entry are false.
 - `checksReady('WAIT CI')`: all `COMPLETED` (one `FAILURE`) is true; one `QUEUED`, one `{ state: 'PENDING' }` and an empty list are false.
-- `recheckNames`: returns an entry without `seenUpdatedAt` and a `WAIT CI` entry with one; leaves out a `flake-` entry, an entry with `loop`, an entry without a verdict, a `LAND` entry with `seenUpdatedAt`, and a name already in `items`.
+- `recheckNames`: returns an entry without `seenUpdatedAt` and a `WAIT CI` entry with one; leaves out a `flake-` entry, an entry without a verdict, a `LAND` entry with `seenUpdatedAt`, and a name already in `items`.
+- `recheckNames` and `loop` (P6): for each of `drafted`, `did-not-hold` and `closed`, `issue-12` with verdict `STUCK` and that `loop` and no `seenUpdatedAt` is returned; with a `seenUpdatedAt` it is not.
 - `selectRechecks`: one row per line of the Behaviour 4 table, each with its reason or skip text; the bump bot's draft is returned.
 - `markStuck`: on `LAND` with a `seenUpdatedAt` gives `STUCK` without it; on that result it gives `STUCK` with the new date.
 
@@ -121,6 +124,7 @@ Fixtures in `tests/fixtures/githubWatch/`, captured with the real `gh` (read-onl
 - Watermark later than the PR's `updatedAt`, then `ledger set pr-30 --verdict FIX --seen <iso>` and `ledger forget-seen pr-30`: `scan` returns `pr-30` with reason `retry`.
 - `WAIT x64` with a red x64: skipped with `still waiting for its checks`; the same with a green x64: returned with `checks finished`.
 - `ledger stuck pr-30 --seen <iso>`: the next `scan` returns it; after a second `ledger stuck` with the PR's `updatedAt` it does not.
+- P6: watermark later than the `updatedAt` of the open `issue-12`, then `ledger set issue-12 --verdict CONFIRMED --fix-pr 91 --loop drafted --seen <iso>`: `scan` does not return it; after `ledger stuck issue-12 --seen <iso>` it returns it with reason `retry`, `followUps` is empty, and `ledger get issue-12` still has `loop` `drafted`. The same set-up with `ledger forget-seen issue-12` instead of `ledger stuck` gives the same three results.
 - `pr view` fails for one of two names: exit 0, that name in `skipped` with `could not be read: `, the other one returned.
 - `ledger stuck flake-0123456789ab --seen <iso>` and `ledger stuck pr-30` without `--seen` exit 1 with their literal text, and `state.json` is unchanged.
 
