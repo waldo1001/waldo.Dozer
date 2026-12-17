@@ -372,16 +372,20 @@ export function forgetSeen(state, name) {
   return { ...state, items: { ...state.items, [name]: rest } }
 }
 
-/** A new state with one more stub counted for the run `doneAt`; the 20 newest runs are kept. */
+/** A new state with one more stub counted for the run `doneAt`; the 20 newest runs are kept. Keys are looked up as own keys only (`__proto__` is a key like any other). */
 export function countStub(state, doneAt) {
-  const { [doneAt]: before = 0, ...others } = state.stubRuns ?? {}
-  const stubRuns = { ...others, [doneAt]: before + 1 }
-  const keys = Object.keys(stubRuns)
-  for (const k of keys.slice(0, Math.max(0, keys.length - STUB_RUNS_KEPT))) delete stubRuns[k]
-  return { ...state, stubRuns }
+  const before = stubsCounted(state, doneAt)
+  const entries = Object.entries(state.stubRuns ?? {}).filter(([k]) => k !== doneAt)
+  entries.push([doneAt, before + 1])
+  return { ...state, stubRuns: Object.fromEntries(entries.slice(-STUB_RUNS_KEPT)) }
+}
+
+function stubsCounted(state, doneAt) {
+  const runs = state.stubRuns ?? {}
+  return Object.hasOwn(runs, doneAt) && Number.isInteger(runs[doneAt]) ? runs[doneAt] : 0
 }
 
 /** How many more stubs this run may open. */
 export function stubsLeft(state, doneAt) {
-  return Math.max(0, STUB_CAP - ((state.stubRuns ?? {})[doneAt] ?? 0))
+  return Math.max(0, STUB_CAP - stubsCounted(state, doneAt))
 }

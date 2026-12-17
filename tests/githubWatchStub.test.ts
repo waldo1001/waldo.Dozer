@@ -176,6 +176,20 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     expect(branches(fx)).toEqual([])
   })
 
+  it('refuses a --run that is not a date (__proto__ cannot dodge the cap) and writes nothing', () => {
+    const fx = fixture()
+    writeStub(fx, 'issue-7')
+    for (const run of ['__proto__', 'constructor', 'nope']) {
+      const r = open(fx, 'issue-7', run)
+      expect(r.code, run).toBe(1)
+      expect(r.err, run).toContain('--run is not a date')
+    }
+    expect(registry(fx)).toEqual([])
+    expect(calls(fx)).toBe('')
+    expect(branches(fx)).toEqual([])
+    expect(existsSync(join(fx.root, '.claunes-watch/state.json'))).toBe(false)
+  })
+
   it('cleans up when pr create fails: no open- folder, the number stays used, no slice in the ledger', () => {
     const fx = fixture()
     writeStub(fx, 'issue-7')
