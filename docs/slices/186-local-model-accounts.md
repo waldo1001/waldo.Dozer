@@ -11,7 +11,7 @@ owns.186c: src/renderer/src/accounts/{LocalAddForm.tsx,localAdd.ts,LocalEndpoint
 edits.186c: src/renderer/src/accounts/{provider.ts,AccountSheets.tsx,AccountScreen.tsx,AccountCard.tsx,ProviderTag.tsx}, src/renderer/src/profiles/{ProfileForm.tsx,validation.ts}, src/renderer/src/shell/{Sidebar.tsx,settingsPill.ts}, src/renderer/src/brain/model.ts, src/renderer/src/remote/inlineModel.ts, tests/accountsProviderView.test.ts, tests/accountsProviderCopilotView.test.ts, docs/user/accounts.md, docs/user/profiles.md, CHANGELOG.md
 owns.186d: scripts/probe-local-handover.ts
 owns.186e: tests/handoverLocal.test.ts, tests/handoverLocalView.test.ts
-edits.186e: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/renderer/src/handover/model.ts, src/renderer/src/handover/HandoverDialog.tsx, tests/handoverTargets.test.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
+edits.186e: src/main/handover/targets.ts, src/main/sessions/manager.ts, src/main/sessions/history.ts, src/renderer/src/handover/model.ts, src/renderer/src/handover/HandoverDialog.tsx, tests/handoverTargets.test.ts, docs/user/continue-on-another-account.md, docs/user/local-models.md, CHANGELOG.md, docs/SDK-FACTS.md
 ---
 
 # Slice 186: Local model accounts
@@ -178,6 +178,7 @@ This is the only network traffic of the app's own that this slice adds (P1), and
     - a Claude account, from a local source: today's warning, and as a second paragraph `The whole conversation goes to Anthropic with your first message there.` (P28)
     - every other case: today's warning, unchanged.
 13. Until 186e lands, the code does the opposite of the first version of this rule: a local session is offered the Claude accounts and no local one (see the table). 186e corrects that also when a direction failed.
+14. The notice of the continuation (P30, decision 2181). For a local target the usage sentence goes. Live, in `handOver` (`manager.ts`): `Continued from “<title>” on <source account label>. The whole conversation was copied (<size>, from <the account|the archive>). Your first message re-reads all of it; a long conversation may not fit in this model's context window of <n> tokens.`, `<n>` the target's `local.contextWindow` with `toLocaleString('en-US')`; without a `local` object today's text. Rebuilt when the session loads (`historyEvents` in `src/main/sessions/history.ts`, context field `local`, true for a session on a local account): `Continued from another account: the conversation above was copied here. Your first message re-reads all of it; a long conversation may not fit in this model's context window.` A Claude target keeps today's text, also from a local source.
 
 ### B9. Add account (186c, `AccountSheets.tsx`, `LocalAddForm.tsx`, `localAdd.ts`)
 
@@ -318,6 +319,7 @@ Asked of waldo on 2026-12-17, before 186d was built:
 - P26 (decision 2171). From local to Claude the session gets the default model of the chosen profile, else the account's default, like a new session.
 - P27 (decision 2172). To a local account the dialog always warns that a long conversation may not fit, and names the context window. Nothing is refused or estimated.
 - P28 (decision 2173). From local to Claude the dialog says that the whole conversation goes to Anthropic.
+- P30 (decision 2181). The continuation notice has a local variant (B8.14).
 
 ## Tests (Red first)
 

@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { HandoverCopyResult } from '../src/main/handover/copy'
 import type { HandoverSource } from '../src/main/handover/source'
 import { HANDOVER_DIRECTIONS, chatHandoverTargets, handoverAllowed, handoverTargets, type HandoverDirections } from '../src/main/handover/targets'
-import type { HandoverDeps } from '../src/main/sessions/manager'
+import type { HandoverDeps, SessionManagerDeps } from '../src/main/sessions/manager'
 import type { Account, AccountProvider, LocalEndpoint, Profile, SessionSummary } from '../src/shared/contracts'
+import type { HistoryLoad } from '../src/main/sessions/history'
+import { historyEvents } from '../src/main/sessions/history'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
+import { summary } from './overviewHelpers'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 186e, B8.8-B8.11: Continue on another account between Claude and local model accounts, and between two local ones.
@@ -30,12 +33,13 @@ afterEach(() => {
   Object.assign(HANDOVER_DIRECTIONS, saved)
 })
 
-function setup() {
+function setup(extra: Partial<SessionManagerDeps> = {}, withBare = false) {
   const accounts = [
     makeAccount({ id: 'a1', label: 'Alpha' }),
     makeAccount({ id: 'l1', label: 'Local one', provider: 'local', local: LOCAL_1, configDir: join(dir, 'accounts', 'l1', 'claude') }),
     makeAccount({ id: 'l2', label: 'Local two', provider: 'local', local: LOCAL_2, configDir: join(dir, 'accounts', 'l2', 'claude') }),
     makeAccount({ id: 'l3', label: 'Local down', provider: 'local', local: LOCAL_2, lastAuthState: 'error', lastLocalCheck: 'unreachable', configDir: join(dir, 'accounts', 'l3', 'claude') }),
+    ...(withBare ? [makeAccount({ id: 'l4', label: 'Local bare', provider: 'local', configDir: join(dir, 'accounts', 'l4', 'claude') })] : []),
     makeAccount({ id: 'x1', label: 'Codex one', provider: 'codex', configDir: join(dir, 'accounts', 'x1', 'codex') }),
     makeAccount({ id: 'k1', label: 'Copilot one', provider: 'copilot', configDir: join(dir, 'accounts', 'k1', 'copilot') })
   ]
@@ -45,6 +49,7 @@ function setup() {
     makeProfile({ id: 'pl1', name: 'On local one', accountId: 'l1' }),
     makeProfile({ id: 'pl2', name: 'On local two', accountId: 'l2' }),
     makeProfile({ id: 'pl3', name: 'On local down', accountId: 'l3' }),
+    ...(withBare ? [makeProfile({ id: 'pl4', name: 'On local bare', accountId: 'l4' })] : []),
     makeProfile({ id: 'px', name: 'On Codex', accountId: 'x1' }),
     makeProfile({ id: 'pk', name: 'On Copilot', accountId: 'k1' })
   ]
@@ -63,7 +68,7 @@ function setup() {
       return COPIED
     }
   }
-  const h = createHarness(profiles, accounts, { handover, chatFolder: () => chat })
+  const h = createHarness(profiles, accounts, { handover, chatFolder: () => chat, ...extra })
   return { ...h, accounts, profiles, calls }
 }
 
@@ -267,5 +272,79 @@ describe('a direction that is off (B8.10)', () => {
     HANDOVER_DIRECTIONS.toClaude = false
     expect((await h.manager.continueOnAccount(s.id, 'pl2')).accountId).toBe('l2')
     expect(h.calls.copy).toBe(1)
+  })
+})
+
+describe('the notice of the continuation (P30, decision 2181)', () => {
+  const texts = (h: ReturnType<typeof setup>, id: string): string[] => h.events(id).flatMap((e) => (e.type === 'notice' ? [e.text] : []))
+  const TODAY = (from: string): string =>
+    `Continued from “build the thing” on ${from}. The whole conversation was copied (2.0 KB, from the account). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
+  const LOCAL = (from: string, n: string): string =>
+    `Continued from “build the thing” on ${from}. The whole conversation was copied (2.0 KB, from the account). Your first message re-reads all of it; a long conversation may not fit in this model's context window of ${n} tokens.`
+
+  it('a local target loses the usage sentence and names the context window of its account', async () => {
+    const h = setup()
+    const s = await ran(h, 'pa')
+    const created = await h.manager.continueOnAccount(s.id, 'pl1')
+    expect(texts(h, created.id)).toEqual([LOCAL('Alpha', '65,536')])
+  })
+
+  it('local to local says the window of the target, not of the source', async () => {
+    const h = setup()
+    const s = await ran(h, 'pl1')
+    const created = await h.manager.continueOnAccount(s.id, 'pl2')
+    expect(texts(h, created.id)).toEqual([LOCAL('Local one', '32,768')])
+  })
+
+  it('a chat on a local target gets the same text', async () => {
+    const h = setup()
+    const s = await ranChat(h, 'a1')
+    const created = await h.manager.continueChatOnAccount(s.id, 'l2')
+    expect(texts(h, created.id)).toEqual([LOCAL('Alpha', '32,768').replace('“build the thing”', '“What is the capital of Peru?”')])
+  })
+
+  it('a Claude target after a local source keeps today\'s text', async () => {
+    const h = setup()
+    const s = await ran(h, 'pl1')
+    const created = await h.manager.continueOnAccount(s.id, 'pa')
+    expect(texts(h, created.id)).toEqual([TODAY('Local one')])
+  })
+
+  it('a local target without a local object falls back to today\'s text', async () => {
+    const h = setup({}, true)
+    const s = await ran(h, 'pa')
+    const created = await h.manager.continueOnAccount(s.id, 'pl4')
+    expect(texts(h, created.id)).toEqual([TODAY('Alpha')])
+  })
+})
+
+describe('the notice rebuilt when a continuation loads (P30, decision 2181)', () => {
+  const at = '2026-12-17T10:00:00.000Z'
+  const loaded: HistoryLoad = { kind: 'loaded', events: [], from: 'account', dropped: 0 }
+  const LOCAL_TEXT = "Continued from another account: the conversation above was copied here. Your first message re-reads all of it; a long conversation may not fit in this model's context window."
+  const CLAUDE_TEXT = "Continued from another account: the conversation above was copied here. Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn."
+
+  it('historyEvents says the local text for a local session', () => {
+    expect(historyEvents(loaded, { continuation: true, at, local: true })).toEqual([{ type: 'notice', level: 'info', text: LOCAL_TEXT, at }])
+  })
+
+  it('historyEvents keeps the Claude text without the flag or with it off', () => {
+    expect(historyEvents(loaded, { continuation: true, at })).toEqual([{ type: 'notice', level: 'info', text: CLAUDE_TEXT, at }])
+    expect(historyEvents(loaded, { continuation: true, at, local: false })).toEqual([{ type: 'notice', level: 'info', text: CLAUDE_TEXT, at }])
+  })
+
+  it('the local flag changes only the continuation notice', () => {
+    expect(historyEvents(loaded, { continuation: false, at, local: true })).toEqual(historyEvents(loaded, { continuation: false, at }))
+  })
+
+  it('an unstarted continuation on a local account shows the local text; on a Claude account the Claude text', async () => {
+    const loader = async (): Promise<HistoryLoad> => loaded
+    const h = setup({ loadHistory: loader })
+    h.repository.upsert(summary({ id: 'src', accountId: 'a1', projectPath: '/work/p' }))
+    h.repository.upsert(summary({ id: 'to-local', accountId: 'l1', projectPath: '/work/p', started: false, continuedFromId: 'src' }))
+    h.repository.upsert(summary({ id: 'to-claude', accountId: 'a1', projectPath: '/work/p', started: false, continuedFromId: 'src' }))
+    const notice = async (id: string): Promise<string[]> => (await h.manager.loadEvents(id)).flatMap((e) => (e.type === 'notice' ? [e.text] : []))
+    expect(await notice('to-local')).toEqual([LOCAL_TEXT])
+    expect(await notice('to-claude')).toEqual([CLAUDE_TEXT])
   })
 })

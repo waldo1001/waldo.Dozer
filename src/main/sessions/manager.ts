@@ -1560,7 +1560,12 @@ export class SessionManager {
       account,
       chat,
       now,
-      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn.`
+      // Slice 186e (P30, decision 2181): on a local target the usage sentence is untrue; the context window is the limit (no `local` object: today's text).
+      `Continued from “${source.title}” on ${sourceAccountLabel}. The whole conversation was copied (${formatBytes(copied.bytes)}, from ${copied.from === 'archive' ? 'the archive' : 'the account'}). ${
+        isLocalAccount(account) && account.local
+          ? `Your first message re-reads all of it; a long conversation may not fit in this model's context window of ${account.local.contextWindow.toLocaleString('en-US')} tokens.`
+          : "Your first message re-reads it without the prompt cache, which uses more of this account's usage than a normal turn."
+      }`
     )
   }
 
@@ -3909,7 +3914,7 @@ export class SessionManager {
       .then((load) => {
         if (load.kind === 'failed') log('warn', 'sessions', 'history load failed', { sessionId: live.summary.id, reason: load.reason })
         if (load.kind === 'loaded' && load.subagents?.failed) log('warn', 'sessions', 'subagent history failed', { sessionId: live.summary.id, reason: load.subagents.reason })
-        const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString() })
+        const fromHistory = historyEvents(load, { continuation, at: this.now().toISOString(), local: isLocalAccount(account) })
         live.fromHistory = new Set(fromHistory)
         live.events = [...fromHistory, ...live.events]
       })
