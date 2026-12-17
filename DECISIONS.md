@@ -2725,3 +2725,22 @@ Spec `docs/slices/184-claude-sdk-0349.md`. P<n> is decision 2071 + n.
 | 2106 | Context window source (slice 186, P22) | The context window is a field per account, default 65536. | Eric's answer in the spec session. | waldo, 2026-12-16 |
 | 2107 | Local sessions in Agents and Remote (slice 186, P23) | A local session shows as Claude in the Agents view; a summary sent to another Mac carries `provider: 'local'` and is read as a Claude session with the tag Local. | Eric's answer in the spec session. | waldo, 2026-12-16 |
 | 2108 | Token field (slice 186, P24) | The token field is a password field with a Show button; the token appears in no log and not in the Settings overview. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+
+## GitHub watch handles items (slice 187; waldo, 2026-12-17)
+
+waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since 16 Dec the watch moved none of its 5 items forward.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2109 | Flaky CI on a PR (slice 187, P1) | `CI x64` and `CI Windows` are advisory for the watch (as 1501): a failing test whose file the diff does not touch and that failed on main (2120) is main's problem, not the PR's; it gets one slice stub. Amends 2029. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2110 | Codex bump and x64 (slice 187, P2) | A Codex bump needs `CI x64` to pass on its last commit (the bundle check runs only after the tests); otherwise `WAIT x64`, and the report hands waldo `gh run rerun <id> --failed`. The watch never reruns CI. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2111 | Flaky test identity (slice 187, P3) | One stub per test, keyed by file plus full test name: ledger item `flake-<12 hex of sha256>`. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2112 | Bump PRs (slice 187, P4) | No GitHub review on a bump. Verdicts `READY`, `WAIT x64`, `WAIT CI`, `BREAKS <fact>`, each with waldo's exact next step in the report (live probes, `merge --admin`); fact follow-ups become a stub. Amends 2029. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2113 | Collaborator PRs (slice 187, P5) | `LAND` drafts an approve; new verdict `SUPERSEDED` drafts a thank-you comment plus `gh pr close` (two cards); request changes only for what the author's own diff caused. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2114 | Confirmed bugs (slice 187, P6) | A `CONFIRMED` + `CAUSE PROVEN` bug gets its number and stub PR in turn 1, without "post N"; waldo grills it with `claunes-spec` (119 stays). Amends 2015 and 2026. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2115 | Turn-1 writes (slice 187, P7) | Only through `github-watch.mjs stub open`: one branch `docs/slice-stub-<item>` and one PR, never force, never another ref. Amends 2033 and the helper's "never writes to GitHub". | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2116 | Stub cap (slice 187, P8) | At most 3 `stub open` per run (counted per scan `doneAt`); the 4th exits 6 and waits for the next run. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2117 | Broken bumps (slice 187, P9) | A bump with verdict `BREAKS` opens its stub itself, as #73 and #74 would have. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2118 | Re-judge the open items (slice 187, P10) | After landing waldo runs `ledger forget-seen` for pr-19, pr-30 and pr-105 so they are judged once more under the new rules. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2119 | Parts (slice 187, P11) | 187a the helper, then 187b the skill. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2120 | Fails on main (slice 187, P12) | The same file and test name failed in any of main's last 20 push runs of the same workflow (`github-watch.mjs main-failures`), and the diff does not touch that test file. | waldo's answer in the spec session. | waldo, 2026-12-17 |
