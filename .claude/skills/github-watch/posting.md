@@ -1,6 +1,6 @@
 # Posting (turn 2 and later)
 
-Only what waldo named in the run ("post 1 and 3", "all but 2", "change 1: ..."). Each command below is not on the allowlist, so each
+Only what waldo named in the run ("post 1 and 3", "all but 2", "change 1: ..."). A bump PR has no draft here (decision 2112). Each command below is not on the allowlist, so each
 raises a card: the card is the gate (decisions 2015 and 2035). Never batch several writes into one shell command, so each card
 shows exactly one write. A denied card is final for that draft: note it and go on.
 
@@ -31,20 +31,15 @@ step under "After posting".
 | Issue comment | `gh issue comment <n> --body-file .claunes-watch/items/issue-<n>/draft-<k>.md` |
 | Labels | `gh issue edit <n> --add-label <label>` (only labels that exist: `gh label list`) |
 | PR approve (LAND) | `gh pr review <n> --approve --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` |
-| PR request changes (FIX, BLOCK) | `gh pr review <n> --request-changes --body-file ...` |
+| PR request changes (FIX, BLOCK; only for what the PR's own diff causes) | `gh pr review <n> --request-changes --body-file ...` |
 | Close after a held fix | First `gh issue comment <n> --body-file <the fixed draft>`, then `gh issue close <n>` (two cards). |
+| Close a superseded PR | `gh pr comment <n> --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` (the thank-you naming the commit or slice on main), then `gh pr close <n>` (two cards). |
 
-## Slice stub (approved stub drafts)
+## Stubs are not posted
 
-1. `node scripts/github-watch.mjs wt add stub-<n>` (branch `docs/slice-stub-issue-<n>` from origin/main).
-2. `node scripts/slice-queue.mjs reserve "<title>"` (card): the number NN.
-3. Write `.claunes-watch/wt/stub-<n>/docs/slices/NN-<slug>.md` from the stub, NN filled in, status not approved.
-4. Commit and push from the main repo with `git -C .claunes-watch/wt/stub-<n> add docs/slices/NN-<slug>.md`, `git -C ... commit -m
-   "Slice NN spec stub from issue #<n> (not approved)"`, `git -C ... push -u origin docs/slice-stub-issue-<n>` (cards).
-5. `gh pr create --base main --head docs/slice-stub-issue-<n> --title "Slice NN spec stub from issue #<n> (not approved)" --body-file`
-   a body that links the issue and says waldo grills it with `claunes-spec` before it is approved. End the body with
-   `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
-6. `ledger set issue-<n> --slice NN`, then `wt rm stub-<n>`.
+Nobody posts a slice stub in turn 2: the run opens it in turn 1 with `node scripts/github-watch.mjs stub open` (SKILL.md, Turn 1 step 4;
+decisions 2114, 2115, 2117), with the number from the slice queue and the branch `docs/slice-stub-<item>`. A "post N" never names a stub, and
+posting does not reserve a slice number.
 
 ## After posting
 
