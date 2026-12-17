@@ -2,8 +2,8 @@
 slice: 190
 title: Rename to Dozer
 parts: 190a, 190b, 190c, 190d, 190e, 190f
-depends: 158b, 186d, 188
-notWith: 151, 154
+depends: 186d, 188
+notWith: 151, 154, 158
 owns.190a: scripts/probe-dozer-move.ts
 owns.190b: src/main/updates/appNames.ts, src/main/platform/dozerGuard.ts, tests/updatesAppNames.test.ts, tests/dozerGuard.test.ts
 edits.190b: src/main/updates/{asset,version,verify,verifyWindows,helper,helperWindows,service,instance,windowsAppFolder}.ts, src/main/platform/homeGuard.ts, src/main/index.ts, tests/updates*.ts, tests/homeGuard.test.ts, docs/user/updates.md, CHANGELOG.md
@@ -16,7 +16,7 @@ owns.190f: docs/user/**, TRADEMARK.md, CONTRIBUTING.md, CHANGELOG.md, docs/CODEX
 
 # Slice 190: Rename to Dozer
 
-`queued`. Depends on: 158b, 186d, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124 and 2137-2153 (P1-P17 below).
+`queued`. Depends on: 186d, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124 and 2137-2153 (P1-P17 below).
 Owns: see the frontmatter. 190e touches nearly every file, so nothing runs beside it.
 
 ## Goal
@@ -226,7 +226,7 @@ export function adoptOldKeys(storage: Pick<Storage, 'length' | 'key' | 'getItem'
 
 ## Decisions
 
-P1-P17 are decisions 2137-2153, in this order; 2154 amends P13. All answered by waldo on 2026-12-17.
+P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13. All answered by waldo on 2026-12-17.
 
 - **P1 Data folder.** `~/.claunes` moves to `~/.dozer` and a link `~/.claunes` stays, so logins and plugins keep working. Extends decision 8.
 - **P2 Update path.** A bridge release first; the release after it is Dozer and installs itself.
@@ -240,7 +240,7 @@ P1-P17 are decisions 2137-2153, in this order; 2154 amends P13. All answered by 
 - **P10 Version.** The first Dozer is `1.0.0`.
 - **P11 Going back.** The bridge refuses to start once `~/.dozer` exists.
 - **P12 Local folder.** waldo's checkout keeps its folder name; only the git remote changes.
-- **P13 Order.** After 158b, 186d and 188 (151 dropped, decision 2154). 190c-190f wait, blocked, for the bridge release. Open parts of 151 and 154 never run beside this slice and are corrected to the new names before they start.
+- **P13 Order.** After 186d and 188 (151 dropped, decision 2154; 158b dropped, decision 2169). 190c-190f wait, blocked, for the bridge release. Open parts of 151, 154 and 158 never run beside this slice and are corrected to the new names before they start.
 - **P14 Details, accepted as one set.** Bundle id `be.waldo.dozer`, the release file names, `dozer.db`, `dozer://session/<id>`, skills and agents `dozer-*`, the refusal on old variables, the refusal when both folders are real, the test with an allow list.
 - **P15 Windows folder.** The folder keeps the user's name; the program becomes `Dozer.exe`.
 - **P16 Cut.** Six parts in order: probe, bridge, move code, logo, rename, guide.
@@ -305,7 +305,7 @@ Fake SDK, scratch folders, `Test-*` profiles; stop only the own pid.
 
 ## Manual steps for waldo
 
-- **M1** (after 190a): the probe with `--live-login` and a `Test-*` account. Must say `PASS Q1`. **M1b:** Gunter runs Q8 on Windows.
+- **M1** (after 190a): the probe with `--live-login` and a `Test-*` account. Must say `PASS Q1`. **M1b:** Gunter runs Q8 on Windows when he can; 190b does not wait for it (decision 2169).
 - **M2** (after 190b): release the bridge as the next minor number. Check that both Macs and Gunter's PC show that version, and tell the other collaborators.
   Then free 190c, 190d, 190e and 190f with `node scripts/slice-queue.mjs unblock <id>`, one command per part.
 - **M3** (before 1.0.0): copy `~/.claunes` on each Mac to a safe place (13 GB on this Mac).

@@ -2784,6 +2784,7 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2152 | Cut (slice 190, P16) | Six parts in order: probe, bridge, move code, logo, rename, guide. | Each part fits one review. | waldo, 2026-12-17 |
 | 2153 | Old app data (slice 190, P17) | Dozer never touches `waldo-claunes-agents`; the guide says it may go to the Trash once all is well. | A safety net; no data is removed unasked. | waldo, 2026-12-17 |
 | 2154 | Order without 151 (slice 190, amends 2149) | Slice 190 waits for 158b, 186d and 188 only. 151b and 151c never run beside it; what is still open of 151 when 190e lands is re-read and corrected to the new names before it starts, as with 154c. | 151 waits for a live run by Gunter with no date. | waldo, 2026-12-17 |
+| 2169 | Order without 158b (slice 190, amends 2149 and 2154) | Slice 190 waits for 186d and 188 only. 158b never runs beside it; what is still open of 158b when 190e lands is corrected to the new names before it starts, as with 151 and 154c. The Windows check M1b does not hold up 190b. | waldo does not wait for Windows probes: they stay open until Gunter does them. | waldo, 2026-12-17 |
 
 ## GitHub-hosted runners when the repo goes public (slice 191; waldo, 2026-12-17)
 
