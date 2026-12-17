@@ -21,6 +21,7 @@ Continuing copies the transcript (new files only, the old ones stay) into the co
 - The size shown is the size on disk. The note after the copy can show more, because an archived copy may be compressed.
 - The first message of the new session re-reads the conversation without the prompt cache, so its first turn uses more of the new account's usage.
 - A GitHub Copilot conversation goes only to another Copilot account. It goes as text with the first message (up to 120,000 characters), and nothing is written into either Copilot folder.
+- A session can also move between a Claude account and a local model account. On a local account a long conversation may not fit in its context window. From a local account to a Claude account the whole conversation goes to Anthropic.
 
 ## Tips
 
