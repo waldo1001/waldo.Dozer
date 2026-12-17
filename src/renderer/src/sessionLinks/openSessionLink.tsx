@@ -9,13 +9,14 @@ import { sessionLinkOf } from '../../../shared/sessionLinks'
 export const OpenSessionLinkContext = createContext<((id: string) => void) | null>(null)
 
 /** The anchor of a session link: a click opens the session and never navigates. Hook-free, so a test can reach `onClick`. */
-export function sessionLinkAnchor(open: (id: string) => void, id: string, children: React.ReactNode): React.JSX.Element {
+export function sessionLinkAnchor(open: (id: string) => void, id: string, children: React.ReactNode, onContextMenu?: (event: React.MouseEvent) => void): React.JSX.Element {
   return (
     <a
       href={sessionLinkOf(id)}
       className="md-path"
       rel="noreferrer noopener"
       title="Open this session"
+      onContextMenu={onContextMenu}
       onClick={(event) => {
         event.preventDefault()
         open(id)

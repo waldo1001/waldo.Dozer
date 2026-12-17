@@ -6,6 +6,7 @@
 - In Auto mode, an action that cannot be safety-checked, such as running a script on a Local model account, now asks you on a card instead of being refused.
 - Claude sessions run on Agent SDK 0.3.349 (bundled Claude Code 2.1.349).
 - Read-only shell commands that contain $, brackets, comments or several lines now ask for permission first (a Claude Code safety change).
+- New: right-click a link in a reply and choose Copy link to put its address on the clipboard.
 
 ## 0.30.0 (2026-12-15)
 
