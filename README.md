@@ -361,6 +361,11 @@ A space is a git repo, or a folder you started a session in from Claunes. The **
 - Settings, **+ Add account**, type **Local model**: Address, Token (a password field with Show, default `ollama`), Context window (tokens), **Get models** (the server's models in its order; one without tool support is greyed out), then **Add N accounts**, one per checked model, labelled `<model> @ <host>`. The profile form's inline Add account does the same in place. A local account shows the muted tag `Local`, a **Server** card (model fixed; address, token, context window editable; status line and **Check now**), a pill `unreachable` or `model missing` when its check fails (never the amber count, never Needs me), no Login or Usage card, and a model menu with only its one model. A new profile on it starts lean with the **Claunes tools** switch off; the guide page is `docs/user/local-models.md`.
 - Try it: `node scripts/fake-ollama.mjs --port 11500 --model test-tools:1b:tools --model test-plain:1b`, then add `http://127.0.0.1:11500` in a test copy (never the real server).
 
+### Auto mode without its safety check (slice 188)
+
+- Every Claude Code session, chat and scheduled run sets the SDK option `askWhenAutoModeCannotCheck`: in Auto, an action Claude Code cannot safety-check (every script on a Local model account) becomes a normal permission card instead of a refusal that ends the turn with `[auto_mode_unchecked]`. A deny no longer fails the turn. Proof on the real `claude`: `scripts/probe-auto-unchecked.ts` (command in `docs/SDK-FACTS.md`).
+- Try it: on a Local model account, in **Auto**, ask for a command that runs a script; a card appears with "Auto mode can't check actions in this session, so this one needs your approval".
+
 ### Tabs and panes (slice 21b, decisions 99, 107)
 
 - Click a space's **name** in the sidebar (the caret still folds its Done list): the detail area shows that folder's live sessions
