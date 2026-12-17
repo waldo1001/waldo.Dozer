@@ -31,6 +31,7 @@ Back and forward:
 |---|---|
 | `⌘[`, `⌘]` | Back and forward to the previous space or screen |
 | `⌘←`, `⌘→` | The same, when you are not typing in a text field |
+| Mouse back and forward side buttons (Windows) | Back and forward, the same as the keys |
 
 Tabs and panes (in a space):
 
