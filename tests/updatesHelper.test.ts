@@ -286,6 +286,19 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT, the Dozer install 
     expect(existsSync(s.dozer)).toBe(false)
   })
 
+  it('a ditto that copies part of the bundle and then fails: the partial Dozer.app goes to the Trash, Claunes Agents.app is intact, result failed install', () => {
+    const s = dozerSetup()
+    // Copies Contents/MacOS but not Info.plist, then fails: the bundle id of the leftover cannot be read.
+    writeScript(join(s.bin, 'ditto'), 'mkdir -p "$2/Contents"\n/bin/cp -R "$1/Contents/MacOS" "$2/Contents/MacOS"\nexit 1')
+    const r = run(s, { target: s.dozer, current: s.current, version: '1.0.0' })
+    expect(r.status).toBe(5)
+    expect(result(s)).toMatchObject({ outcome: 'failed', step: 'install' })
+    expect(existsSync(s.dozer)).toBe(false)
+    expect(readdirSync(s.trash)).toEqual(['Dozer.app'])
+    expect(existsSync(join(s.trash, 'Dozer.app', 'Contents', 'Info.plist'))).toBe(false)
+    expect(plist(s.current)).toBe('0.0.1')
+  })
+
   it('an installed bundle that does not verify: unverified signature, CURRENT untouched, the bad copy goes to the Trash', () => {
     const s = dozerSetup()
     // Copies the stage and then changes a sealed file, as a damaged disk would.
