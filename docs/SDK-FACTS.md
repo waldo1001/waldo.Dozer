@@ -1250,6 +1250,42 @@ Verified 2026-12-07 by `scripts/probe-browser-dark.mjs` (`npx electron scripts/p
 
 - **M2 result (2026-12-10, Gunter, same Windows test copy as 157b, Belgian AZERTY keyboard):** (a) Alt+Left goes back and Alt+Right goes forward over two spaces and Settings, and the menu bar stays hidden after Alt+Left. (b) Ctrl+[ and Ctrl+] did not work on the Belgian AZERTY layout, where `[` needs AltGr, so the key is not a plain Ctrl+key there; the spec's P8 promise of Ctrl+[ / Ctrl+] holds only on layouts with `[` on a plain key (not tested on a US layout). Alt+Left and Alt+Right are the keys that work on every layout. (c) With the Ctrl+K switcher open, Alt+Left did nothing and the switcher stayed (Alt+Right, Ctrl+[ and Ctrl+] were not reported separately).
 
+## Navigation input on macOS (slice 158b, probe M1)
+
+Observed 2026-12-10 by waldo with `scripts/probe-nav-input.mjs` (`npx electron scripts/probe-nav-input.mjs --user-data-dir="$(mktemp -d)"`): MacBook trackpad, macOS 26.6.2, arm64, Electron 45.2.3 (Chrome 156.0.8078.80), a Logitech MX Master 3 with Logi Options+ running. The probe's `setting` lines read the current values correctly in both runs. M2 (Windows, Gunter): see the next section.
+
+- **[observed] Mouse side buttons: nothing reaches Electron.** With the MX Master 3 and Logi Options+ running, a press of the back or forward side button gives no renderer `mouseup` or `auxclick` with `button` 3 or 4, no `keydown` and no `app-command`. Left, right and middle arrive as `mouseup` `button` 0, 2, 1 (`auxclick` 2 and 1, `contextmenu` for the right one). Decision (waldo): on the Mac the side buttons get no code; the guide tells users to map them in Logi Options+ to the keystroke `⌘[` / `⌘]`, which slice 158a already handles (a new decision number follows on main).
+- **[observed] "Swipe between pages" = "Scroll Left or Right with Two Fingers" (the macOS default; `AppleEnableSwipeNavigateWithScrolls` reads false, `TrackpadThreeFingerHorizSwipeGesture` = 0 in both domains): 0 `swipe` events.** A two-finger horizontal movement and the MX thumb wheel arrive only as renderer `wheel` with `deltaX` (bursts of 6 to 19 events, `sumDeltaX` about ±900 to ±3500, `deltaMode` 0).
+- **[observed] "Swipe between pages" = "Swipe with Two or Three Fingers" (`AppleEnableSwipeNavigateWithScrolls` true, `TrackpadThreeFingerHorizSwipeGesture` = 1): `swipe` fires, but only for a THREE-finger swipe.** Two fingers stay `wheel` with `deltaX`. Three-finger horizontal swipes gave `left` and `right`, vertical ones gave `up` / `down` (so `up` / `down` → null in rule 18). **Which `direction` value belongs to fingers moving right is NOT yet observed** (waldo does not remember which way his fingers moved on the first swipe): open, one more short run by waldo (swipe with three fingers to the right only, a few times, and read the `direction` values) before the back/forward mapping of rule 18 is coded.
+- **The setting needed for the swipe:** System Settings > Trackpad > More Gestures > "Swipe between pages" = "Swipe with Two or Three Fingers" (or "Swipe with Three Fingers"); with the default "Scroll Left or Right with Two Fingers" Electron's `swipe` never fires (rule 20: the guide says so).
+
+Raw result of run A (setting off, "Scroll Left or Right with Two Fingers"):
+
+```
+renderer events: 11 (mouseup 2, auxclick 0, keydown 0, wheel-burst 9), swipe events: 0, app-command events: 0
+wheel-bursts: count=11 sumDeltaX=2360; count=16 sumDeltaX=-2960; count=11 sumDeltaX=1840; count=6 sumDeltaX=-880; count=7 sumDeltaX=-1080; count=19 sumDeltaX=3520; count=6 sumDeltaX=-1360; count=6 sumDeltaX=-880; count=7 sumDeltaX=-1160 (all sumDeltaY=0, deltaMode=0)
+Earlier runs: the side buttons gave nothing; mouseup button 0, 2, 1 and auxclick 2, 1 arrived.
+```
+
+Raw result of run B (setting "Swipe with Two or Three Fingers"):
+
+```
+renderer events: 4 (mouseup 1, auxclick 0, keydown 0, wheel-burst 3), swipe events: 8, app-command events: 0
+7.24s swipe right, 7.63s left, 8.09s right, 8.80s left, 14.03s left, 14.64s right, 16.44s up, 17.14s down (the finger direction of the first swipe is not known)
+wheel-bursts: count=140 sumDeltaX=53 sumDeltaY=-106; count=157 sumDeltaX=-2816 sumDeltaY=-98 (two-finger, no swipe); count=5 sumDeltaX=-5
+```
+
+## Navigation input on Windows (slice 158b, probe M2)
+
+Observed 2026-12-17 by Gunter with `scripts/probe-nav-input.mjs` (90 s run): Windows 11 (os 10.0.26300), x64, Electron 45.2.3 (Chrome 156.0.8078.80), a mouse with two side buttons.
+
+- **[observed] Mouse side buttons reach the renderer.** Seven presses, alternating, gave renderer `mouseup` and `auxclick` with `button` 3 and 4 (`buttons=0`), each pair at the same instant. No `keydown` and no `app-command` came with them. So Windows uses the renderer route of spec rule 17: a `window` `mouseup` listener, 3 = back, 4 = forward (the probe does not label which physical button is which; the DOM defines 3 as Back and 4 as Forward). Left click arrived as `mouseup` `button` 0.
+- **[observed] `swipe`: 0 events** (no trackpad on this machine; `swipe` is a macOS event). Horizontal mouse-wheel tilt arrived as `wheel` with `deltaX` (steps of 400, `deltaMode` 0).
+- **[observed] `app-command`: one event, `command=unknown`, 35.8 s**, not tied to a side button (it fell between wheel tilts). There is no `browser-backward` / `browser-forward` on Windows with this mouse, so no main-process route is coded (rule 17: exactly one route per platform).
+- **[observed] M2, second half (Gunter, 2026-12-17, Windows test copy):** `Alt+Left` goes back and the menu bar stays hidden.
+- **[observed] Smoke, Windows test copy (2026-12-17), CDP `Input.dispatchMouseEvent` with `button: 'back'` / `'forward'`:** arrives as renderer `mouseup` 3 / 4 and steps Agents, Archive, Settings back and forward. A press that starts under the open quick switcher closes it on `mousedown` (click-away), so the handler remembers at `mousedown` (capture) and ignores that release; a lone release under a dialog also does nothing.
+- **[observed] A real press of the mouse's back side button in the Windows test copy goes back (Gunter, 2026-12-17)**, so 3 is back.
+
 ## MCP login with headers on Windows (slice 154c, W1-W4)
 
 Run 2026-12-10/11 by Gunter's session on Windows 11 Pro 10.0.26300 x64, bundled `claude.exe` 2.1.327 (SDK 0.3.327; first on PATH, the PATH `claude` is 2.1.308), Windows PowerShell 5.1.26100.9818 and pwsh 7.7.1. Scratch config dir per run, scratch USERPROFILE, a fixture OAuth server on 127.0.0.1:9400 (the H-1 fixture, ported to a scratch script), no model call, no real account. Scripts were scratch files outside the repo (`%TEMP%\w-probe`): `w.ps1` does W1 to W3 in the shell under test, `w4.mjs` finishes the login in a node-pty pty (`claude mcp login fx-bc --no-browser`, the redirect delivered to the CLI's own callback port by the script, so the paste step was NOT exercised) and then starts an SDK session with the REFERENCE config (headers built in Node, UTF-8) and reads `mcpServerStatus`. Two hosts: "console" = a console started by the harness (CLAUDE_CODE_* scrubbed), "tab" = the Terminal tab of a Windows test copy (scratch `CLAUNES_HOME` and `--user-data-dir`, fake SDK; `CLAUNES_AGENTS_SESSION=1` was inherited from the launching session, `CLAUDE_CODE_CHILD_SESSION` unset). The header was `Company: Café Århus` (written from code points, so the script file's own encoding does not matter). Each line: W1 / W2 / W4 (W3 held in every run).

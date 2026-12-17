@@ -125,7 +125,7 @@ back and forward inside the built-in browser (its own `go_back` stays its own); 
     waldo runs it on his Mac (M1: press the mouse's back and forward side buttons, swipe left and right on the trackpad with two and three
     fingers), Gunter on Windows (M2: the side buttons). The result goes into `docs/SDK-FACTS.md` (Electron version, macOS/Windows version, which
     events arrived, the swipe `direction` value of the gesture whose fingers move right, and which trackpad setting it needed). Nothing below is
-    coded before those lines exist.
+    coded before those lines exist. Exception (decision 2179): the Windows half needs only M2 and is coded before M1; the Mac half waits for M1.
 17. (Decision 1850, after M1: on the Mac nothing reaches Electron for the side buttons, so there is no Mac route; the guide sentence of decision 1850 goes into `docs/user/shortcuts.md`.) Mouse side buttons (`navPointer.ts`): on a platform where the probe saw renderer `mouseup` with `button` 3 and 4, a `window` `mouseup`
     listener maps 3 → back, 4 → forward, `preventDefault()`, same dialog rule as 15. On a platform where it did not, and `app-command` showed
     `browser-backward` / `browser-forward`, main sends them instead (rule 18). Exactly one route per platform, so a press never goes two steps.
@@ -327,6 +327,9 @@ Slice 157 edits `docs/user/shortcuts.md` and `CHANGELOG.md` (157a, 157b) and `sr
 
 README rules, the `STATUS.md` rows 158a and 158b, the review by `claunes-reviewer` (LAND), then land. 158b also: M1 (and M2 for Windows) results
 in `docs/SDK-FACTS.md` before its code.
+Exception (decision 2179): 158b lands in two halves. The Windows half (side buttons 3 and 4) needs only M2, which is recorded, so it is coded
+before M1. The Mac half (trackpad swipe) waits for M1 and still owes the G1 mutation; until it lands, the Windows half's mutations "swap 3 and 4"
+and "drop `blocked ||`" stand in for the spec's mutation, and the guide row "Mouse back and forward side buttons (Windows)" is allowed.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 

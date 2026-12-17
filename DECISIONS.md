@@ -2365,6 +2365,7 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1843 | In a dialog (slice 158, P13) | While a dialog is open, the keys, mouse buttons and swipe do nothing. | Same rule as decision 1812. | waldo, 2026-12-10 |
 | 1844 | Forward after Back (slice 158, P14) | A new place after going back drops the forward places. | "Very much like a browser" (waldo's request). | waldo, 2026-12-10 |
 | 1850 | Mouse side buttons on the Mac (slice 158b, after probe M1) | No code on the Mac for the side buttons. The user guide (Keyboard shortcuts, the Back and forward table) says: a mouse whose software takes the side buttons (for example Logi Options+ on a Logitech MX Master) can map them to the keystroke ⌘[ and ⌘], which slice 158a already handles. Rule 17 still decides the Windows route from Gunter's M2. | Probe M1 on waldo's Mac (MX Master 3, Logi Options+) saw no mouseup 3/4, no keydown and no app-command for the side buttons; nothing reaches Electron to code against. | waldo, 2026-12-10 |
+| 2179 | 158b lands in two halves (slice 158b) | The Windows half (side buttons 3 and 4, M2 observed) lands first; the Mac half (trackpad swipe) waits for probe M1 and still owes the spec's G1 mutation. In the Windows half the mutations "swap 3 and 4" and "drop blocked ||" replace the spec's mutation; the guide row "Mouse back and forward side buttons (Windows)" stands until the Mac half lands. | The Windows code depends only on M2, which is recorded; M1 is not done. | waldo, 2026-12-17 |
 
 ## Handover follow-ups: 28b dropped (waldo, 2026-12-10)
 
