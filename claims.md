@@ -9,4 +9,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 154c | blocked (Windows probe W1-W4 by Gunter, then a revised 154c spec with waldo) |
 | 158b | blocked (waiting for probe M1 (waldo, Mac) and M2 (Gunter, Windows)) |
 | 186d | blocked (waits for waldo's manual probe M1 (spec 186 B8.1: M1 recorded in docs/SDK-FACTS.md first)) |
-| 187b | in progress (since 2026-12-17, waldo@waldos-Mac-3, branch feat/loop-187b) |
+| 187b | blocked (reviewer BLOCK: two spec gaps for waldo (stubs for features/TRACED bugs; bump with red CI has no verdict)) |
