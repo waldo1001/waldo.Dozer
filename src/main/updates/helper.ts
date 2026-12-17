@@ -105,7 +105,14 @@ if [[ -e "$TARGET" ]]; then
   say "moved to the Trash: $TARGET"
 fi
 mkdir -p "\${TARGET:h}"
-ditto "$STAGED" "$TARGET" || { result failed install; exit 5; }
+if ! ditto "$STAGED" "$TARGET"; then
+  # Another current bundle (the bridge): a partial new bundle must not stay beside the working one, or the next check would call it a foreign app.
+  if [[ "$CURRENT" != "$TARGET" && -e "$TARGET" ]]; then
+    osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null && say "moved to the Trash: $TARGET"
+  fi
+  result failed install
+  exit 5
+fi
 if [[ "$CURRENT" != "$TARGET" ]]; then
   if ! codesign --verify --deep --strict "$TARGET" 2>/dev/null; then
     osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null && say "moved to the Trash: $TARGET"
