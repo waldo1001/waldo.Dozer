@@ -57,7 +57,11 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    verdict is `STUCK`, with what happened; do **not** set `--seen` for it (the next run tries again), leave its session open for
    waldo, and go on.
 3. **Follow-ups** (close the loop, [issue-flow.md](issue-flow.md#close-the-loop)), one after the other.
-4. **Open the stubs** (decisions 2114-2117, 2120). Open a stub in turn 1 only when the item's agreed verdict carries one: an issue
+4. **Open the stubs** (decisions 2114-2117, 2120). First the stubs the previous run could not open (cap of 3, decision 2116): read the
+   previous `.claunes-watch/report.md` now, before step 5 overwrites it, and open the items listed under `## Stubs waiting for the next run`
+   (one line each, `- <item> <source url>`, for example `- issue-12 https://github.com/waldo1001/waldo.Claunes.Agents/issues/12`), with this run's `--run`
+   and the same command below, still under the cap. Their verdict was checked, or waldo approved them, so no verdict check applies again.
+   Anything still capped goes into this run's waiting section with its line unchanged. Then this run's items. Open a stub in turn 1 only when the item's agreed verdict carries one: an issue
    with `CONFIRMED` and `CAUSE PROVEN`, a bump with `BREAKS` (decisions 2117 and 2122), a bump with `READY` and fact follow-ups, and a
    flake key. The verdict decides, never merely because a `stub.md` exists: it may be left over from an earlier run whose verdict was `DISPUTED`.
    A draft stub is never opened in Turn 1 (an OPEN+FITS feature, a `TRACED` or `CAUSE LIKELY` bug, decision 2121): it waits for "post k".
@@ -71,8 +75,8 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>`. `<item>` is `issue-<n>`, `pr-<n>` or `flake-<12 hex>`,
    `<doneAt>` is the scan's, and `<url>` is the item's own GitHub URL (for a flake see above). It prints
    `{"slice":"<NN>","pr":"<url>"}`, or `{"slice":"<NN>","already":true}` when the item had its stub before (nothing is written then).
-   - Exit 6 (the cap of 3 for this run): stop opening; list every stub not yet opened under "Stubs waiting for the next run" in
-     the report. The next run opens them: the stub files stay.
+   - Exit 6 (the cap of 3 for this run): stop opening; write every stub not yet opened as a line `- <item> <source url>` under
+     `## Stubs waiting for the next run` in this run's `report.md` (step 5). The next run opens them first (above): the stub files stay.
    - Exit 7 (the branch `docs/slice-stub-<item>` is already on origin): the item is `STUCK` with the message; go on with the next.
    - Exit 1 (for example `stub has frontmatter; the spec session adds it`, or a first line that is not `# Slice NN: <title>`) or
      exit 5: the item is `STUCK` with the message, in the report; the stub is not retried in this run.
@@ -135,7 +139,8 @@ Opened: slice <NN> stub <pr url>              (an item whose stub the run opened
 Your next step: <the line of the verdict table>   (a bump PR, see pr-flow.md)
 ```
 
-and after the items a section `Stubs waiting for the next run` (only after exit 6) listing the items whose `stub.md` is still unopened.
+and after the items a section `## Stubs waiting for the next run` (only after exit 6, or carried over) with one line `- <item> <source url>` for each
+item whose `stub.md` is still unopened. The next run reads exactly these lines (Turn 1 step 4).
 `node scripts/github-watch.mjs ledger forget-seen <name>` is waldo's to run when an item should be judged again; the watch never runs it.
 
 End with the totals and, for every `DISPUTED`, `STUCK` or `NEEDS DECISION` item, the question for waldo in one line.

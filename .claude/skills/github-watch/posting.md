@@ -33,7 +33,7 @@ step under "After posting".
 | PR approve (LAND) | `gh pr review <n> --approve --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` |
 | PR request changes (FIX, BLOCK; only for what the PR's own diff causes) | `gh pr review <n> --request-changes --body-file ...` |
 | Close after a held fix | First `gh issue comment <n> --body-file <the fixed draft>`, then `gh issue close <n>` (two cards). |
-| Slice stub (an approved stub draft) | `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>` (decision 2121): `<item>` is `issue-<n>`, `<doneAt>` the run's scan, `<url>` the item's url. The helper reserves the number and opens the PR; no card is needed for it, and the cap of 3 per run holds (exit 6: tell waldo it waits for the next run). |
+| Slice stub (an approved stub draft) | `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>` (decision 2121): `<item>` is `issue-<n>`, `<doneAt>` the run's scan, `<url>` the item's url. The helper reserves the number and opens the PR; no card is needed for it, and the cap of 3 per run holds (exit 6: tell waldo, and add the line `- <item> <source url>` under `## Stubs waiting for the next run` in `.claunes-watch/report.md`, creating the section when it is missing: the next run opens it first). |
 | Close a superseded PR | `gh pr comment <n> --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` (the thank-you naming the commit or slice on main), then `gh pr close <n>` (two cards). |
 
 ## After posting
