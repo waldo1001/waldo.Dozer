@@ -870,7 +870,6 @@ describe('real logs, finished runs, rechecks (slice 189, pure)', () => {
         'pr-31': { verdict: 'WAIT CI', seenUpdatedAt: W },
         'issue-8': { verdict: 'STUCK' },
         'flake-0123456789ab': { verdict: 'x' },
-        'pr-32': { verdict: 'FIX', loop: 'drafted' },
         'pr-33': { seenUpdatedAt: W },
         'pr-34': { verdict: 'LAND', seenUpdatedAt: W },
         'pr-35': { verdict: 'WAIT x64' },
@@ -879,6 +878,15 @@ describe('real logs, finished runs, rechecks (slice 189, pure)', () => {
     })
     const item = (name: string) => ({ name }) as never
     expect(recheckNames(s, [item('issue-9')])).toEqual(['pr-30', 'pr-31', 'pr-35', 'issue-8'])
+  })
+
+  it('recheckNames ignores the loop key (P6): a handled follow-up is retried like any item without seenUpdatedAt', () => {
+    for (const loop of ['drafted', 'did-not-hold', 'closed']) {
+      const without = state({ items: { 'issue-12': { verdict: 'STUCK', loop } } })
+      expect(recheckNames(without, []), loop).toEqual(['issue-12'])
+      const withSeen = state({ items: { 'issue-12': { verdict: 'STUCK', loop, seenUpdatedAt: W } } })
+      expect(recheckNames(withSeen, []), loop).toEqual([])
+    }
   })
 
   describe('selectRechecks', () => {

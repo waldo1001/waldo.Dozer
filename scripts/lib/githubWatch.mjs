@@ -418,13 +418,14 @@ export function checksReady(verdict, rollup) {
 }
 
 /**
- * The `pr-` and `issue-` names of the ledger the scan reads one by one (decisions 2134 and 2135): not already in `items`, with a
- * verdict, not in the close-the-loop flow, and either without `seenUpdatedAt` or waiting (`WAIT ...`). Sorted by kind, then number.
+ * The `pr-` and `issue-` names of the ledger the scan reads one by one (decisions 2134, 2135 and 2155): not already in `items`, with a
+ * verdict, and either without `seenUpdatedAt` or waiting (`WAIT ...`). The `loop` key plays no part here: `followUps` alone reads it,
+ * so a handled follow-up never runs twice, while a STUCK or reset issue with `loop` set still comes back. Sorted by kind, then number.
  */
 export function recheckNames(state, items) {
   const have = new Set(items.map((i) => i.name))
   return Object.entries(state.items)
-    .filter(([name, e]) => /^(pr|issue)-[1-9][0-9]{0,6}$/.test(name) && !have.has(name) && e.verdict && !e.loop && (!e.seenUpdatedAt || e.verdict.startsWith('WAIT ')))
+    .filter(([name, e]) => /^(pr|issue)-[1-9][0-9]{0,6}$/.test(name) && !have.has(name) && e.verdict && (!e.seenUpdatedAt || e.verdict.startsWith('WAIT ')))
     .map(([name]) => ({ name, kind: name.startsWith('pr-') ? 0 : 1, number: Number(name.split('-')[1]) }))
     .sort((a, b) => a.kind - b.kind || a.number - b.number)
     .map((n) => n.name)
