@@ -1,6 +1,7 @@
 import { appSettings, setAppSettings } from '../appSettings/instance'
 import { parseSettingsChanges } from '../appSettings/validate'
 import { setKeepAwakeEnabled } from '../keepAwake/instance'
+import { refreshSeasonalDock } from '../seasonal/instance'
 import { setRemoteHostEnabled } from '../remote/hostInstance'
 import { setUpdateAuto } from '../updates/instance'
 import { getUsageMeter } from '../usage/instance'
@@ -36,6 +37,7 @@ export function registerSettings(): void {
       if (next.autoUpdate !== before.autoUpdate) setUpdateAuto(next.autoUpdate)
       if (next.remoteHost !== before.remoteHost) setRemoteHostEnabled(next.remoteHost)
       applyWindowBackgrounds()
+      refreshSeasonalDock() // slice 165c: the Dock icon follows the seasonal switches
       emitEvent(() => BrowserWindow.getAllWindows(), 'settings:changed', next)
       return next
     }

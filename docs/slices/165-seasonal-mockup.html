@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claunes seasonal packs - mockup</title>
+<style>
+  :root {
+    --bg: #1f1e1d; --surface: #262624; --surface-2: #30302e; --line: #3d3c39;
+    --text: #ecebe6; --muted: #a3a19a; --accent: #d97757;
+    --failed: #e5534b; --warn: #e3b341;
+  }
+  html[data-mode='light'] {
+    --bg: #faf9f5; --surface: #f0eee6; --surface-2: #e8e6dc; --line: #dad7cc;
+    --text: #1f1e1d; --muted: #6b6962; --accent: #c96442;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; padding: 20px 24px 40px; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 18px; margin: 0; }
+  header .note { color: var(--muted); }
+  .controls { margin-left: auto; display: flex; gap: 8px; }
+  .controls button { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(580px, 1fr)); gap: 22px; }
+  figure { margin: 0; }
+  figcaption { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  figcaption b { font-size: 14px; }
+  figcaption span { color: var(--muted); }
+
+  /* ---------- fake window ---------- */
+  .win { position: relative; height: 340px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; background: var(--bg); }
+  .side { position: relative; width: 170px; background: var(--surface); border-right: 1px solid var(--line); padding: 30px 10px 10px; flex: none; overflow: hidden; }
+  .traffic { position: absolute; top: 9px; left: 10px; display: flex; gap: 6px; z-index: 3; }
+  .traffic i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+  .mark { position: absolute; top: 4px; right: 12px; width: 22px; height: 22px; z-index: 3; }
+  .mark svg.logo { width: 22px; height: 22px; }
+  .mark .deco { position: absolute; pointer-events: none; }
+  .side .item { position: relative; z-index: 2; padding: 5px 8px; border-radius: 6px; color: var(--muted); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side .item.active { background: var(--surface-2); color: var(--text); }
+  .side .item .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+  .main { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .greet { position: relative; z-index: 2; padding: 14px 18px 4px; font-size: 15px; font-weight: 600; }
+  .greet small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .chat { position: relative; z-index: 2; flex: 1; padding: 8px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .bubble { align-self: flex-end; background: var(--surface-2); padding: 7px 11px; border-radius: 12px; max-width: 75%; }
+  .answer { max-width: 90%; line-height: 1.45; }
+  .working { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .working svg { width: 16px; height: 16px; }
+  .status { display: flex; gap: 10px; font-size: 11px; }
+  .status .err { color: var(--failed); } .status .wrn { color: var(--warn); }
+  .composer { position: relative; z-index: 2; margin: 8px 14px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; color: var(--muted); }
+  .cap { position: absolute; left: 10px; right: 10px; top: -4px; height: 5px; width: calc(100% - 20px); pointer-events: none; }
+
+  /* fairy lights on the sidebar's right edge */
+  .lights { position: absolute; top: 0; right: 0; height: 100%; width: 14px; z-index: 1; pointer-events: none; }
+  /* spider thread */
+  .spider { position: absolute; top: 0; right: -4px; width: 20px; height: 120px; z-index: 1; pointer-events: none; }
+
+  .anim .twinkle { animation: twinkle 2.6s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .anim .spin { animation: spin 2.4s linear infinite; transform-origin: 50% 50%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .anim .wobble { animation: wobble 1.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  @keyframes wobble { 0%,100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+  .anim .bob { animation: bob 4s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
+  .anim .pulse { animation: pulse 1.6s ease-in-out infinite; transform-origin: 50% 50%; }
+  @keyframes pulse { 0%,100% { transform: scale(.8); opacity: .6; } 50% { transform: scale(1.1); opacity: 1; } }
+
+  .docks { display: flex; gap: 18px; align-items: flex-end; margin-top: 26px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); flex-wrap: wrap; }
+  .docks div { text-align: center; color: var(--muted); font-size: 11px; }
+  .docks svg { width: 64px; height: 64px; display: block; margin: 0 auto 4px; }
+  .legend { margin-top: 18px; color: var(--muted); line-height: 1.6; max-width: 1100px; }
+  .legend b { color: var(--text); }
+</style>
+</head>
+<body class="anim">
+<header>
+  <h1>Claunes seasonal packs: mockup</h1>
+  <span class="note">Not the app: a static sketch to judge the look. The decorations stay behind or beside the text; red and yellow are kept for errors and warnings only.</span>
+  <div class="controls">
+    <button id="motion">Animations: on</button>
+    <button id="mode">Light / dark</button>
+  </div>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<div class="docks" id="docks"><div style="align-self:center;margin-right:8px;color:var(--text);font-size:13px">Dock icon per pack</div></div>
+
+<p class="legend">
+  <b>What each window shows:</b> the mark top right in the sidebar (with the pack's hat or object), the sidebar edge (lights, thread),
+  the backdrop under the content (snow, sparkles, blossoms, pepernoten), the Home greeting, the "working" indicator and the top edge
+  of the message box. The red and yellow line under the answer is there to check that errors and warnings still stand out.
+</p>
+
+<script>
+const LOGO = `<svg class="logo" viewBox="100 100 824 824"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2a33"/><stop offset="1" stop-color="#15141a"/></linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#lg)"/><g fill="none" stroke-width="104"><path stroke="#d97757" d="M656.7 333.3 A230 230 0 0 0 367.3 333.3"/><path stroke="#3f8f8b" d="M333.3 367.3 A230 230 0 0 0 333.3 656.7"/><path stroke="#4f7cac" d="M367.3 690.7 A230 230 0 0 0 656.7 690.7"/></g></svg>`;
+
+// ---- decorations on the mark ----
+const HAT = `<svg class="deco" style="left:7px;top:-11px;width:22px;height:20px;transform:rotate(18deg)" viewBox="0 0 40 36"><path d="M4 28 C10 10 22 2 32 6 C28 12 30 20 34 28 Z" fill="#b8323a"/><rect x="1" y="26" width="36" height="8" rx="4" fill="#f4f1ea"/><circle cx="33" cy="6" r="4.5" fill="#f4f1ea"/></svg>`;
+const MITRE = `<svg class="deco" style="left:4px;top:-15px;width:14px;height:20px" viewBox="0 0 24 34"><path d="M2 32 L2 14 C2 6 8 2 12 0 C16 2 22 6 22 14 L22 32 Z" fill="#b8323a"/><path d="M2 26 H22" stroke="#e9c46a" stroke-width="2.5"/><path d="M12 6 V22 M7 12 H17" stroke="#e9c46a" stroke-width="2.5"/></svg>`;
+const PARTYHAT = `<svg class="deco" style="left:9px;top:-15px;width:14px;height:18px;transform:rotate(14deg)" viewBox="0 0 20 26"><path d="M10 2 L18 24 H2 Z" fill="#4f7cac"/><path d="M6 13 L14 13 M4 19 L16 19" stroke="#f4f1ea" stroke-width="2"/><circle cx="10" cy="2.5" r="2.5" fill="#e9c46a"/></svg>`;
+const EGG = `<svg class="deco" style="left:-9px;top:10px;width:12px;height:15px" viewBox="0 0 20 26"><ellipse cx="10" cy="14" rx="9" ry="11.5" fill="#a8d5c2"/><path d="M1.5 12 Q5 9 10 12 T18.5 12" stroke="#f4b6c2" stroke-width="2.4" fill="none"/><path d="M2 17 Q6 15 10 17 T18 17" stroke="#f4f1ea" stroke-width="2" fill="none"/></svg>`;
+const PUMPKIN = `<svg class="deco" style="left:-9px;top:10px;width:15px;height:14px" viewBox="0 0 28 26"><path d="M14 6 V2 Q15 0 17 1" stroke="#5b7a3a" stroke-width="2.5" fill="none"/><ellipse cx="9" cy="16" rx="8" ry="9" fill="#d9772b"/><ellipse cx="19" cy="16" rx="8" ry="9" fill="#d9772b"/><ellipse cx="14" cy="16" rx="7" ry="9.5" fill="#e8873a"/></svg>`;
+
+// ---- working indicators ----
+const SNOWFLAKE = `<svg class="spin" viewBox="-12 -12 24 24"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${[0,60,120].map(a=>`<g transform="rotate(${a})"><path d="M0 -10 V10"/><path d="M-3 -7 L0 -4 L3 -7 M-3 7 L0 4 L3 7"/></g>`).join('')}</g></svg>`;
+const SPARKLE = `<svg class="pulse" viewBox="-12 -12 24 24"><path d="M0 -11 C1 -3 3 -1 11 0 C3 1 1 3 0 11 C-1 3 -3 1 -11 0 C-3 -1 -1 -3 0 -11 Z" fill="currentColor"/></svg>`;
+const EGGSPIN = `<svg class="wobble" viewBox="0 0 20 26"><ellipse cx="10" cy="14" rx="9" ry="11.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 13 Q6 10 10 13 T18 13" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>`;
+const SPIDERSPIN = `<svg class="bob" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"><path d="M12 0 V8"/><path d="M6 9 L3 6 M6 13 L2 13 M6 16 L3 20 M18 9 L21 6 M18 13 L22 13 M18 16 L21 20"/></g><ellipse cx="12" cy="13" rx="5" ry="5.5" fill="currentColor"/></svg>`;
+const STAFF = `<svg class="wobble" viewBox="0 0 20 26"><path d="M10 25 V8 C10 3 15 2 16 5 C17 8 14 9 13 8" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+
+// ---- side edge ----
+function lightsSvg(colors) {
+  let out = `<svg class="lights" viewBox="0 0 14 340" preserveAspectRatio="none"><path d="M7 0 ${Array.from({length:12},(_,i)=>`Q ${i%2?2:12} ${i*28+14} 7 ${i*28+28}`).join(' ')}" stroke="var(--muted)" stroke-opacity=".5" fill="none" stroke-width="1"/>`;
+  for (let i = 0; i < 12; i++) {
+    const y = i * 28 + 14, x = i % 2 ? 4 : 10, c = colors[i % colors.length];
+    out += `<g class="twinkle" style="animation-delay:${(i*0.37)%2.6}s"><circle cx="${x}" cy="${y}" r="4.5" fill="${c}" opacity=".25"/><circle cx="${x}" cy="${y}" r="2.4" fill="${c}"/></g>`;
+  }
+  return out + `</svg>`;
+}
+const THREAD = `<svg class="spider" viewBox="0 0 20 120"><path d="M10 0 V78" stroke="var(--muted)" stroke-width=".8"/><g class="bob"><path d="M10 0 V78" stroke="none"/><g transform="translate(10 84)" fill="var(--muted)" stroke="var(--muted)" stroke-width="1"><ellipse rx="3.4" ry="4"/><path d="M-3 -2 L-7 -5 M-3 0 L-8 0 M-3 2 L-7 6 M3 -2 L7 -5 M3 0 L8 0 M3 2 L7 6" fill="none"/></g></g></svg>`;
+
+// ---- edges of the message box ----
+const SNOWCAP = `<svg class="cap" viewBox="0 0 200 8" preserveAspectRatio="none"><path d="M0 6 Q6 0 14 3 T30 2 T48 4 T66 1 T86 3 T104 2 T124 4 T142 1 T160 3 T180 2 T200 5 V8 H0 Z" fill="#f4f1ea" opacity=".55"/></svg>`;
+
+const PACKS = [
+  { id: 'christmas', name: 'Christmas', when: '1 Dec - 6 Jan', mark: HAT, edge: lightsSvg(['#f3e6c4', '#3f8f8b', '#4f7cac', '#d97757']),
+    fx: 'snow', greet: 'Merry Christmas, waldo', sub: 'Shown on Home 24-26 Dec; other days the normal Home', spinner: SNOWFLAKE, label: 'Working', cap: SNOWCAP },
+  { id: 'sinterklaas', name: 'Sinterklaas', when: '5 - 6 Dec (wins over Christmas)', mark: MITRE, edge: '',
+    fx: 'pepernoten', greet: 'Happy Sinterklaas, waldo', sub: 'Did you put your shoe out?', spinner: STAFF, label: 'Working', cap: '' },
+  { id: 'newyear', name: 'New Year', when: '31 Dec - 1 Jan (wins over Christmas)', mark: PARTYHAT, edge: lightsSvg(['#f3e6c4', '#e9c46a', '#f3e6c4', '#4f7cac']),
+    fx: 'sparkles', greet: 'Happy New Year, waldo', sub: 'Have a great 2027', spinner: SPARKLE, label: 'Working', cap: '' },
+  { id: 'easter', name: 'Easter', when: 'Good Friday - Easter Monday (26 - 29 Mar 2027)', mark: EGG, edge: '',
+    fx: 'blossoms', greet: 'Happy Easter, waldo', sub: '', spinner: EGGSPIN, label: 'Working', cap: '' },
+  { id: 'halloween', name: 'Halloween', when: '31 Oct', mark: PUMPKIN, edge: THREAD,
+    fx: 'none', greet: 'Happy Halloween, waldo', sub: 'Nothing scary in your sessions today', spinner: SPIDERSPIN, label: 'Working', cap: '' },
+];
+
+const grid = document.getElementById('grid');
+for (const p of PACKS) {
+  const fig = document.createElement('figure');
+  fig.innerHTML = `
+    <figcaption><b>${p.name}</b><span>${p.when}</span></figcaption>
+    <div class="win">
+      <div class="side">
+        <div class="traffic"><i></i><i></i><i></i></div>
+        <div class="mark">${LOGO}${p.mark}</div>
+        ${p.edge}
+        <div class="item active"><span class="dot" style="background:#d97757"></span>Seasonal packs spec</div>
+        <div class="item"><span class="dot" style="background:#3f8f8b"></span>Release 0.27.0</div>
+        <div class="item"><span class="dot" style="background:#4f7cac"></span>BC telemetry check</div>
+        <div class="item"><span class="dot" style="background:#3f8f8b"></span>Inbox triage</div>
+      </div>
+      <div class="main">
+        <canvas class="fx" data-fx="${p.fx}"></canvas>
+        <div class="greet">${p.greet}${p.sub ? `<small>${p.sub}</small>` : ''}</div>
+        <div class="chat">
+          <div class="bubble">Add the seasonal layer to the theme engine</div>
+          <div class="answer">The packs live next to the backdrops; the date check takes today as input, so every pack can be tested on any day.</div>
+          <div class="status"><span class="err">● 1 test failed</span><span class="wrn">● 2 warnings</span></div>
+          <div class="working">${p.spinner}<span>${p.label}...</span></div>
+        </div>
+        <div class="composer">${p.cap}Message Claude...</div>
+      </div>
+    </div>`;
+  grid.appendChild(fig);
+}
+
+// ---- Dock icons ----
+const docks = document.getElementById('docks');
+const big = (deco, style) => `<svg viewBox="0 0 1024 1024"><g>${LOGO.replace('class="logo"', 'x="0" y="0" width="1024" height="1024"')}</g>${deco ? `<g transform="${style}">${deco}</g>` : ''}</svg>`;
+const inner = s => s.replace(/<svg class="deco"[^>]*viewBox="([^"]+)">/, (m, vb) => `<svg viewBox="${vb}" width="__W" height="__H">`);
+const DOCKS = [
+  ['Normal', ''],
+  ['Christmas', inner(HAT).replace('__W','520').replace('__H','470'), 'translate(330 -40) rotate(18 260 235)'],
+  ['Sinterklaas', inner(MITRE).replace('__W','300').replace('__H','425'), 'translate(150 -40)'],
+  ['New Year', inner(PARTYHAT).replace('__W','300').replace('__H','390'), 'translate(400 -50) rotate(14 150 195)'],
+  ['Easter', inner(EGG).replace('__W','260').replace('__H','340'), 'translate(40 600)'],
+  ['Halloween', inner(PUMPKIN).replace('__W','330').replace('__H','306'), 'translate(30 650)'],
+];
+for (const [name, deco, t] of DOCKS) {
+  const d = document.createElement('div');
+  d.innerHTML = big(deco, t) + name;
+  docks.appendChild(d);
+}
+
+// ---- backdrop effects (under the content) ----
+let motion = true;
+const canvases = [...document.querySelectorAll('canvas.fx')];
+const state = canvases.map(c => {
+  const kind = c.dataset.fx, n = { snow: 38, sparkles: 18, blossoms: 14, pepernoten: 12, none: 0 }[kind];
+  return { c, kind, parts: Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), r: Math.random(), s: Math.random(), p: Math.random() * 6.28 })) };
+});
+function draw(t) {
+  const dark = document.documentElement.dataset.mode !== 'light';
+  for (const st of state) {
+    const { c, kind, parts } = st;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w * 2) { c.width = w * 2; c.height = h * 2; }
+    const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, w, h);
+    for (const q of parts) {
+      if (motion) {
+        if (kind === 'snow') { q.y += (0.0006 + q.s * 0.0008); q.x += Math.sin(t / 2000 + q.p) * 0.0004; }
+        if (kind === 'blossoms') { q.y += 0.0005 + q.s * 0.0004; q.x += Math.sin(t / 1500 + q.p) * 0.0008; }
+        if (kind === 'pepernoten') { q.y += 0.0008 + q.s * 0.0006; }
+        if (q.y > 1.02) { q.y = -0.02; q.x = Math.random(); }
+      }
+      const x = q.x * w, y = q.y * h;
+      if (kind === 'snow') { g.fillStyle = dark ? `rgba(244,241,234,${0.25 + q.r * 0.35})` : `rgba(120,140,170,${0.25 + q.r * 0.3})`; g.beginPath(); g.arc(x, y, 1 + q.r * 1.8, 0, 6.28); g.fill(); }
+      if (kind === 'sparkles') {
+        const a = motion ? (0.5 + 0.5 * Math.sin(t / 500 + q.p * 3)) : 0.6, s = 2 + q.r * 4;
+        g.fillStyle = `rgba(233,196,106,${a * 0.55})`; g.beginPath();
+        g.moveTo(x, y - s); g.lineTo(x + s * .25, y - s * .25); g.lineTo(x + s, y); g.lineTo(x + s * .25, y + s * .25); g.lineTo(x, y + s); g.lineTo(x - s * .25, y + s * .25); g.lineTo(x - s, y); g.lineTo(x - s * .25, y - s * .25); g.fill();
+      }
+      if (kind === 'blossoms') { g.save(); g.translate(x, y); g.rotate(q.p + (motion ? t / 3000 : 0)); g.fillStyle = `rgba(244,182,194,${0.35 + q.r * 0.3})`; g.beginPath(); g.ellipse(0, 0, 3.5, 2, 0, 0, 6.28); g.fill(); g.restore(); }
+      if (kind === 'pepernoten') { g.fillStyle = `rgba(160,110,70,${0.35 + q.r * 0.25})`; g.beginPath(); g.arc(x, y, 2.2 + q.r, 0, 6.28); g.fill(); }
+    }
+  }
+  if (motion) requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+document.getElementById('motion').onclick = e => {
+  motion = !motion; document.body.classList.toggle('anim', motion);
+  e.target.textContent = 'Animations: ' + (motion ? 'on' : 'off');
+  if (motion) requestAnimationFrame(draw); else draw(0);
+};
+document.getElementById('mode').onclick = () => {
+  const m = document.documentElement.dataset.mode === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.mode = m; if (!motion) draw(0);
+};
+</script>
+</body>
+</html>

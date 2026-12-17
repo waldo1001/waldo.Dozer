@@ -42,6 +42,7 @@ export interface UpdateDeps {
 interface State {
   skipped?: string
   check?: string
+  autoTried?: string
 }
 
 const VERSION_DIR = /^\d+\.\d+\.\d+$/
@@ -105,7 +106,64 @@ export class UpdateService {
     } else if (!this.deps.autoUpdate()) {
       this.current = { kind: 'off', current: this.deps.current }
     }
+    // Slice 174 B2: a complete staged folder from an earlier run is ready again, so it is not downloaded twice.
+    if (this.current.kind === 'idle') {
+      const v = this.stagedOnDisk()
+      if (v) {
+        this.staged = v
+        this.current = { kind: 'ready', current: this.deps.current, version: v }
+      }
+    }
     if (this.deps.autoUpdate()) this.schedule(this.deps.seams.firstMs ?? FIRST_CHECK_MS)
+  }
+
+  /** Slice 174 B2: Windows only. The newest <X> folder that is newer than this copy, has staged.ok and the exe. */
+  private stagedOnDisk(): string | undefined {
+    if (this.deps.platform !== 'win32') return undefined
+    let names: string[]
+    try {
+      names = readdirSync(this.updatesDir)
+    } catch {
+      return undefined
+    }
+    let best: string | undefined
+    for (const name of names) {
+      if (!VERSION_DIR.test(name) || !isNewer(name, this.deps.current)) continue
+      if (!existsSync(join(this.updatesDir, name, 'staged.ok'))) continue
+      if (!existsSync(join(this.updatesDir, name, 'Claunes Agents', 'Claunes Agents.exe'))) continue
+      if (best === undefined || isNewer(name, best)) best = name
+    }
+    return best
+  }
+
+  /** Slice 174 B3 and B4 share this guard: Windows, usable, auto update on, ready, and this version not yet tried at start. */
+  private autoInstallable(logTried = false): string | undefined {
+    if (this.deps.platform !== 'win32' || !this.usable || !this.deps.autoUpdate() || this.current.kind !== 'ready') return undefined
+    const version = this.current.version
+    if (this.readState().autoTried === version) {
+      if (logTried) log('info', 'updates', 'staged update already tried at start', { version })
+      return undefined
+    }
+    return version
+  }
+
+  /** Slice 174 B3: at app start, one automatic try per version; true when the helper was started (the caller then exits). */
+  installAtStart(pid: number): boolean {
+    const version = this.autoInstallable(true)
+    if (version === undefined) return false
+    if (!this.writeState({ ...this.readState(), autoTried: version })) return false
+    this.reopen = true
+    log('info', 'updates', 'installing the staged update at start', { version })
+    const started = this.startWindowsHelper(pid, version)
+    if (!started) this.reopen = false
+    return started
+  }
+
+  /** Slice 174 B4: a relaunch with no window; true means the caller quits and will-quit starts the helper. */
+  installOnRelaunch(): boolean {
+    if (this.autoInstallable() === undefined) return false
+    this.reopen = true
+    return true
   }
 
   private schedule(ms: number): void {
@@ -221,6 +279,8 @@ export class UpdateService {
     const folder = join(this.updatesDir, version)
     mkdirSync(folder)
     await this.deps.copyApp(app, join(folder, this.deps.platform === 'win32' ? 'Claunes Agents' : 'Claunes Agents.app'))
+    // Slice 174 B1: the copy is complete; start() trusts only a folder with this marker.
+    writeFileSync(join(folder, 'staged.ok'), `${version}\n`)
   }
 
   /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decisions 87, 420, 1642). */
@@ -259,7 +319,10 @@ export class UpdateService {
   /** B11: at a real quit with an update ready, the detached helper swaps the bundle once this process has exited. */
   onWillQuit(pid: number): void {
     if (this.current.kind !== 'ready') return
-    if (this.deps.platform === 'win32') return this.startWindowsHelper(pid, this.current.version)
+    if (this.deps.platform === 'win32') {
+      this.startWindowsHelper(pid, this.current.version)
+      return
+    }
     const { seams } = this.deps
     const env: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin:/usr/sbin:/sbin' }
     if (process.env['HOME']) env['HOME'] = process.env['HOME']
@@ -283,7 +346,7 @@ export class UpdateService {
   }
 
   /** Slice 118 B10: the PowerShell helper; it gets its own small environment inside `spawnWindowsHelper`. */
-  private startWindowsHelper(pid: number, version: string): void {
+  private startWindowsHelper(pid: number, version: string): boolean {
     try {
       spawnWindowsHelper({
         home: this.deps.home,
@@ -295,8 +358,10 @@ export class UpdateService {
         appEntries: [...WINDOWS_APP_ENTRIES],
         env: process.env
       })
+      return true
     } catch (error) {
       log('error', 'updates', 'could not start the update helper', { error: message(error) })
+      return false
     }
   }
 
@@ -309,18 +374,24 @@ export class UpdateService {
       const raw: unknown = JSON.parse(readFileSync(this.statePath(), 'utf8'))
       if (typeof raw !== 'object' || raw === null) return {}
       const r = raw as Record<string, unknown>
-      return { ...(typeof r['skipped'] === 'string' ? { skipped: r['skipped'] } : {}), ...(typeof r['check'] === 'string' ? { check: r['check'] } : {}) }
+      return { ...(typeof r['skipped'] === 'string' ? { skipped: r['skipped'] } : {}), ...(typeof r['check'] === 'string' ? { check: r['check'] } : {}), ...(typeof r['autoTried'] === 'string' ? { autoTried: r['autoTried'] } : {}) }
     } catch {
       return {}
     }
   }
 
-  private writeState(state: State): void {
+  /** Keeps the file's autoTried unless state has its own (slice 174 B5). Returns whether the write worked. */
+  private writeState(state: State): boolean {
     try {
       mkdirSync(this.updatesDir, { recursive: true })
-      writeFileSync(this.statePath(), JSON.stringify(state, null, 2) + '\n')
+      const autoTried = 'autoTried' in state ? state.autoTried : this.readState().autoTried
+      const out: State = { ...state }
+      if (autoTried !== undefined) out.autoTried = autoTried
+      writeFileSync(this.statePath(), JSON.stringify(out, null, 2) + '\n')
+      return true
     } catch (error) {
       log('warn', 'updates', 'could not write state.json', { error: message(error) })
+      return false
     }
   }
 

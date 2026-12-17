@@ -5,11 +5,12 @@ import { friendlyError } from '../shell/errors'
 import { Sheet } from '../shell/Sheet'
 import { useShell } from '../shell/ShellProvider'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from './labels'
-import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { CodexLoginSheet } from './CodexLoginSheet'
 import { CopilotLoginSheet } from './CopilotLoginSheet'
 import { LoginSheet } from './LoginSheet'
-import { CODEX_TYPE_HINT, COPILOT_TYPE_HINT, PROVIDER_CHOICES } from './provider'
+import { CODEX_TYPE_HINT, COPILOT_TYPE_HINT, LOCAL_TYPE_HINT, PROVIDER_CHOICES } from './provider'
+import { LocalAddForm } from './LocalAddForm'
 import './provider.css'
 
 /** The label, and the type when it creates an account (decision 645). Creates the account, or renames one. The login is a separate step (decision 17). */
@@ -38,27 +39,48 @@ function LabelForm({ account, submitLabel, onDone, onCancel }: { account?: Accou
     }
   }
 
+  const typeChoices = account ? null : (
+    <fieldset className="field provider-types">
+      <legend className="label">Type</legend>
+      {PROVIDER_CHOICES.map((choice) => (
+        <label key={choice.value} className="check">
+          <input type="radio" name="account-type" value={choice.value} checked={provider === choice.value} onChange={() => setProvider(choice.value)} />
+          {choice.text}
+        </label>
+      ))}
+      {provider === 'codex' ? <span className="hint">{CODEX_TYPE_HINT}</span> : null}
+      {provider === 'copilot' ? <span className="hint">{COPILOT_TYPE_HINT}</span> : null}
+      {provider === 'local' ? <span className="hint">{LOCAL_TYPE_HINT}</span> : null}
+    </fieldset>
+  )
+
+  // Slice 186c (B9.2, B9.4): a local model account has no Label (its label comes from the model and the host) and no login: its own fields create it.
+  if (!account && provider === 'local') {
+    return (
+      <div className="form">
+        {typeChoices}
+        <LocalAddForm
+          onCancel={onCancel}
+          onDone={(created) => {
+            void refresh().then(() => {
+              const first = created[0]
+              if (first) onDone(first)
+            })
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <form className="form" onSubmit={(e) => void submit(e)} noValidate>
+      {typeChoices}
       <label className="field">
         <span className="label">Label</span>
         <input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus placeholder="Work, Personal, Client X" maxLength={ACCOUNT_LABEL_MAX + 20} />
         <span className="hint">What you call this login. It shows next to every profile that uses it.</span>
         {touched && problem ? <span className="field-error">{problem}</span> : null}
       </label>
-      {account ? null : (
-        <fieldset className="field provider-types">
-          <legend className="label">Type</legend>
-          {PROVIDER_CHOICES.map((choice) => (
-            <label key={choice.value} className="check">
-              <input type="radio" name="account-type" value={choice.value} checked={provider === choice.value} onChange={() => setProvider(choice.value)} />
-              {choice.text}
-            </label>
-          ))}
-          {provider === 'codex' ? <span className="hint">{CODEX_TYPE_HINT}</span> : null}
-          {provider === 'copilot' ? <span className="hint">{COPILOT_TYPE_HINT}</span> : null}
-        </fieldset>
-      )}
       {failure ? (
         <p className="form-error" role="alert">
           {failure}
@@ -89,7 +111,7 @@ export function AddAccountSheet(): React.JSX.Element | null {
           const { thenLogin } = addAccount
           closeAddAccount()
           select({ kind: 'account', accountId: saved.id })
-          if (thenLogin) openLogin(saved.id)
+          if (thenLogin && !isLocalAccount(saved)) openLogin(saved.id) // a local model account has no login (slice 186c)
         }}
       />
     </Sheet>
@@ -108,7 +130,7 @@ export function RenameAccountSheet({ account, onClose }: { account: Account; onC
 export function LoginHost(): React.JSX.Element | null {
   const { loginFor, accountById, closeLogin } = useShell()
   const account = accountById(loginFor)
-  if (!account) return null
+  if (!account || isLocalAccount(account)) return null // a local model account has no login sheet (slice 186c, B9.4)
   if (isCopilotAccount(account)) return <CopilotLoginSheet key={account.id} account={account} onClose={closeLogin} />
   return isCodexAccount(account) ? <CodexLoginSheet key={account.id} account={account} onClose={closeLogin} /> : <LoginSheet key={account.id} account={account} onClose={closeLogin} />
 }

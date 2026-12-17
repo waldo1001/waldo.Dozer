@@ -16,7 +16,8 @@ The six items you can share from `~/.claude` are `skills`, `agents`, `commands`,
    - **Account**: pick one. The last entry, **Add account…**, adds an account right there and selects it.
    - **Shared from ~/.claude**: tick the items this profile shares. All six are on for a new profile.
    - **MCP servers**: tick the servers your sessions should have. A **secrets** flag marks a server whose settings hold secrets; the values never reach the window.
-   - **Export telemetry**, **Claude in Chrome**, **Built-in browser**, **Default model** and **Default permission mode**.
+   - **Export telemetry**, **Claude in Chrome**, **Built-in browser**, **Claunes tools**, **Default model** and **Default permission mode**.
+   - **Claunes tools** (Claude and Local model accounts) gives sessions the nested sessions, the messages between sessions and the Claunes guide. It is on for a Claude profile and off for a profile on a Local model account, which also starts with nothing shared and no MCP servers.
 3. Press **Create profile**. To change a profile later, click its row, edit the form and press **Save**.
 4. **Delete profile…** on the profile screen removes the profile. It refuses while sessions of it run.
 
@@ -26,7 +27,7 @@ A profile can be the default of a project folder: in the New session dialog tick
 
 - A profile without an account cannot start sessions.
 - **Built-in browser** is Standard by default; choose Dark Mode for dark pages or No to turn it off. No takes effect when a session starts. **Claude in Chrome** is off by default and only works in the installed app.
-- A profile on a Codex or GitHub Copilot account hides the settings that do not apply to it.
+- A profile on a Codex, GitHub Copilot or Local model account hides the settings that do not apply to it.
 - A session reads its setup when it starts. Change a profile, then start a new session (or resume one) to see the change.
 
 ## Tips

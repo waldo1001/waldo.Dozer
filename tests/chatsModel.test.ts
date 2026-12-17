@@ -101,6 +101,11 @@ describe('dialog and row texts (B13, B19)', () => {
     expect(dialogAccounts(withCopilot, {}).find((o) => o.id === 'k1')).toEqual({ id: 'k1', text: 'Test-Copilot \u00b7 Copilot', needsLogin: false, disabled: false })
     expect(dialogAccounts(withCopilot, {}).every((o) => !o.disabled)).toBe(true)
   })
+  it('a local model account is listed as "<label> \u00b7 Local", never needs login, even with a stale needs_login (slice 186c)', () => {
+    const withLocal = [...accounts, makeAccount({ id: 'l1', label: 'test-tools:1b @ 127.0.0.1', provider: 'local', lastAuthState: 'needs_login' })]
+    expect(dialogAccounts(withLocal, {}).find((o) => o.id === 'l1')).toEqual({ id: 'l1', text: 'test-tools:1b @ 127.0.0.1 \u00b7 Local', needsLogin: false, disabled: false })
+    expect(dialogAccounts(withLocal, { l1: { state: 'needs_login' } as never }).find((o) => o.id === 'l1')?.needsLogin).toBe(false)
+  })
   it('names the account of a chat and the sub line "<account> · Chat"', () => {
     expect(chatAccountLabel(summary('c', { accountId: 'a1' }), accounts)).toBe('Test-B')
     expect(chatAccountLabel(summary('c', { accountId: 'a3' }), accounts)).toBe('Unknown account')

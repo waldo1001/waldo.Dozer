@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
@@ -8,6 +8,7 @@ import type { SessionStatus, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { UiIcon } from '../icons/UiIcon'
 import { openRunCount, scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
+import { SCHEDULED_OPEN_KEY, groupLabelText, groupOfSelection, parseOpenGroups, scheduledGroups, serializeOpenGroups } from './groups'
 import { BUSY_LABEL, canMarkDone, createDoneRunner, failureNote, finishedRunIds, markAllLabel } from './doneChecks'
 import { useSchedules } from './useSchedules'
 import './schedules.css'
@@ -35,14 +36,101 @@ export interface ScheduledSectionViewProps {
   notes?: ReadonlyMap<string, string>
   /** Slice 160 (P1): the schedules whose Done batch runs; their checks are disabled with the tooltip `Marking done…`. */
   busy?: ReadonlySet<string>
+  /** Slice 166: the keys of the expanded space groups; undefined = all expanded (fixtures only; the container always passes a set). */
+  openGroups?: ReadonlySet<string>
+  onToggleGroup?(key: string): void
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** B9.1, B9.2: nothing while no schedule is visible (P29). */
-export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy }: ScheduledSectionViewProps): React.JSX.Element | null {
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup }: ScheduledSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   if (entries.length === 0) return null
+  // Some tests call the view as a plain function (no hooks here): the grouping is cheap.
+  const groups = scheduledGroups(entries)
+  const renderEntry = ({ schedule, label, openRuns, children, doneRuns, doneCount }: ScheduledEntry): React.JSX.Element => {
+    const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
+    // Slice 167 (B7.3): a dimmed closed run is not finished.
+    const finished = finishedRunIds(openRuns)
+    const note = notes?.get(schedule.id)
+    const isBusy = busy?.has(schedule.id) ?? false
+    // One row of a run or of a run's child (slice 167, B7.2, B7.3): the button and, for a session that can still be marked done, its check.
+    const runRow = (s: SessionSummary, isChild: boolean, closed: boolean): React.JSX.Element => {
+      const finishedRun = canMarkDone(s.status)
+      const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
+      const classes = `sp-session sch-run${isChild ? ' child' : ''}${closed ? ' done-parent' : ''}${s.id === activeId ? ' selected' : ''}`
+      return (
+        <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
+          <button className={classes} onClick={() => (closed ? onSelectDone?.(s.id) : onSelectRun(s.id))} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
+            {isChild && (
+              <span className="sp-child-mark" aria-hidden>
+                ↳
+              </span>
+            )}
+            <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
+            <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+          </button>
+          {!closed && (
+            <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
+              <UiIcon name="done" />
+            </button>
+          )}
+        </div>
+      )
+    }
+    return (
+      <div key={schedule.id} className="sch-block">
+        <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
+          <button
+            className="sp-expand"
+            aria-expanded={open}
+            aria-label={open ? `Collapse ${schedule.name}` : `Expand ${schedule.name}`}
+            disabled={doneCount === 0}
+            onClick={() => onToggleDone?.(schedule.id)}
+          >
+            <span className="sp-caret" aria-hidden>
+              {open ? '▾' : '▸'}
+            </span>
+          </button>
+          <button className="sch-name" onClick={() => onOpenSchedule(schedule.id)}>
+            <span className={`sp-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
+          </button>
+          {schedule.paused && <span className="sch-pill">Paused</span>}
+          {schedule.attention !== null && schedule.attention !== '' && (
+            <span className="sch-warn" title={schedule.attention}>
+              !
+            </span>
+          )}
+          {finished.length > 0 && (
+            <button className="sch-done-btn" title={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} aria-label={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} disabled={isBusy} onClick={() => onMarkAllDone?.(schedule.id, finished)}>
+              <UiIcon name="done" />
+            </button>
+          )}
+        </div>
+        {openRuns.map((s) => {
+          const closed = s.status === 'done'
+          return [
+            runRow(s, false, closed),
+            // Slice 167 (B7.2): the run's open children follow it.
+            ...(children.get(s.id) ?? []).map((c) => runRow(c, true, false))
+          ]
+        })}
+        {open &&
+          doneRuns.map((s) => (
+            <button key={s.id} className={`sp-session done sch-done-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone?.(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={s.runSummary ?? s.title}>
+              <span className="sp-session-title">{s.title || 'Untitled'}</span>
+            </button>
+          ))}
+        {open && doneCount > doneRuns.length && <p className="sidebar-note">Older runs are in the Archive.</p>}
+        {note !== undefined && (
+          <p className="sidebar-note sch-done-error" role="alert">
+            {note}
+          </p>
+        )}
+      </div>
+    )
+  }
   return (
     <nav className="sp-section sch-section" aria-label="Scheduled">
       <div className="section-head">
@@ -51,74 +139,42 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
       </div>
       {collapsedSections.has('scheduled') ? null : (
         <div id="section-scheduled">
-          {entries.map(({ schedule, label, openRuns, doneRuns, doneCount }) => {
-            const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
-            const finished = finishedRunIds(openRuns)
-            const note = notes?.get(schedule.id)
-            const isBusy = busy?.has(schedule.id) ?? false
+          {groups.map((group) => {
+            const expanded = openGroups?.has(group.key) ?? true
             return (
-            <div key={schedule.id} className="sch-block">
-              <div className={`sp-head sch-row${schedule.id === activeScheduleId ? ' selected' : ''}`} title={`${schedule.timing} · ${schedule.projectPath}`}>
-                <button
-                  className="sp-expand"
-                  aria-expanded={open}
-                  aria-label={open ? `Collapse ${schedule.name}` : `Expand ${schedule.name}`}
-                  disabled={doneCount === 0}
-                  onClick={() => onToggleDone?.(schedule.id)}
-                >
+              <div key={group.key} className="sch-group">
+                <button className="sp-done-toggle sch-group-head" title={group.key} aria-expanded={expanded} aria-label={groupLabelText(group.label, expanded)} onClick={() => onToggleGroup?.(group.key)}>
                   <span className="sp-caret" aria-hidden>
-                    {open ? '▾' : '▸'}
+                    {expanded ? '▾' : '▸'}
                   </span>
+                  <span className="sch-group-name">{group.label}</span>
+                  {!expanded && group.openRuns > 0 && (
+                    <span className="section-count" title={`${group.openRuns} open`} aria-label={`${group.openRuns} open`}>
+                      {group.openRuns}
+                    </span>
+                  )}
+                  {!expanded && group.warnings.length > 0 && (
+                    <span className="sch-warn" title={group.warnings.join('\n')}>
+                      !
+                    </span>
+                  )}
                 </button>
-                <button className="sch-name" onClick={() => onOpenSchedule(schedule.id)}>
-                  <span className={`sp-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
-                </button>
-                {schedule.paused && <span className="sch-pill">Paused</span>}
-                {schedule.attention !== null && schedule.attention !== '' && (
-                  <span className="sch-warn" title={schedule.attention}>
-                    !
-                  </span>
-                )}
-                {finished.length > 0 && (
-                  <button className="sch-done-btn" title={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} aria-label={isBusy ? BUSY_LABEL : markAllLabel(finished.length)} disabled={isBusy} onClick={() => onMarkAllDone?.(schedule.id, finished)}>
-                    <UiIcon name="done" />
-                  </button>
-                )}
+                {expanded && <div className="sch-group-body">{group.entries.map((entry) => renderEntry(entry))}</div>}
               </div>
-              {openRuns.map((s) => {
-                const finishedRun = canMarkDone(s.status)
-                const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
-                return (
-                  <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
-                    <button className={`sp-session sch-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectRun(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={statusTitle(s)}>
-                      <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
-                      <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
-                    </button>
-                    <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
-                      <UiIcon name="done" />
-                    </button>
-                  </div>
-                )
-              })}
-              {open &&
-                doneRuns.map((s) => (
-                  <button key={s.id} className={`sp-session done sch-done-run${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone?.(s.id)} onContextMenu={(e) => onRunMenu?.(e, s)} title={s.runSummary ?? s.title}>
-                    <span className="sp-session-title">{s.title || 'Untitled'}</span>
-                  </button>
-                ))}
-              {open && doneCount > doneRuns.length && <p className="sidebar-note">Older runs are in the Archive.</p>}
-              {note !== undefined && (
-                <p className="sidebar-note sch-done-error" role="alert">
-                  {note}
-                </p>
-              )}
-            </div>
             )
           })}
         </div>
       )}
     </nav>
   )
+}
+
+function readOpenGroups(): ReadonlySet<string> {
+  try {
+    return parseOpenGroups(localStorage.getItem(SCHEDULED_OPEN_KEY))
+  } catch {
+    return new Set()
+  }
 }
 
 /** Layout slot `tree`, between Chats and Spaces (decision 1028, amends P27): the schedules and their open runs. */
@@ -138,6 +194,37 @@ export function ScheduledSection(): React.JSX.Element | null {
       return next
     })
   }, [])
+  // Slice 166 (P5, P6): the open space groups are remembered in renderer localStorage; a group is folded unless its key is in the set.
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(readOpenGroups)
+  const changeGroups = useCallback((update: (prev: ReadonlySet<string>) => ReadonlySet<string>) => {
+    setOpenGroups((prev) => {
+      const next = update(prev)
+      if (next === prev) return prev
+      try {
+        localStorage.setItem(SCHEDULED_OPEN_KEY, serializeOpenGroups(next))
+      } catch {
+        // storage unavailable: the fold just is not remembered
+      }
+      return next
+    })
+  }, [])
+  const toggleGroup = useCallback(
+    (key: string) =>
+      changeGroups((prev) => {
+        const next = new Set(prev)
+        if (!next.delete(key)) next.add(key)
+        return next
+      }),
+    [changeGroups]
+  )
+  const groups = useMemo(() => scheduledGroups(entries), [entries])
+  const activeScheduleId = route.kind === 'schedule' ? String(route['scheduleId']) : null
+  // B8 (P9): selecting a run or a schedule screen of a folded group unfolds it; it stays open until the user folds it.
+  // Keyed on the selected group, not on `groups`: the summaries are replaced on every session event, which must not re-open a group the user folded.
+  const selKey = useMemo(() => groupOfSelection(groups, activeId, activeScheduleId), [groups, activeId, activeScheduleId])
+  useEffect(() => {
+    if (selKey !== null) changeGroups((prev) => (prev.has(selKey) ? prev : new Set(prev).add(selKey)))
+  }, [selKey, changeGroups])
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // Slice 160 (P2): the latest status of every run, read when a Done batch runs (a run closed elsewhere is skipped).
@@ -173,7 +260,7 @@ export function ScheduledSection(): React.JSX.Element | null {
       <ScheduledSectionView
         entries={entries}
         activeId={activeId}
-        activeScheduleId={route.kind === 'schedule' ? String(route['scheduleId']) : null}
+        activeScheduleId={activeScheduleId}
         onOpenSchedule={(id) => select(scheduleRoute(id))}
         onSelectRun={selectSession}
         onRunMenu={rowMenu.open}
@@ -184,6 +271,8 @@ export function ScheduledSection(): React.JSX.Element | null {
         onMarkAllDone={markDone}
         notes={notes}
         busy={busy}
+        openGroups={openGroups}
+        onToggleGroup={toggleGroup}
       />
       {rowMenu.element}
     </>

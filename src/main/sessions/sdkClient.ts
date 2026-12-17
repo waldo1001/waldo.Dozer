@@ -51,7 +51,10 @@ export const realSdkClient: SdkClient = {
       interrupt: async () => {
         await q.interrupt()
       },
-      setPermissionMode: (mode) => q.setPermissionMode(mode),
+      // SDK 0.3.332+ answers `{ mode }` (the mode now in effect); the handle drops it (decision 2061).
+      setPermissionMode: async (mode) => {
+        await q.setPermissionMode(mode)
+      },
       setModel: (model) => q.setModel(model),
       supportedModels: () => q.supportedModels(),
       close: () => q.close(),

@@ -10,7 +10,7 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 
 ## How to use it
 
-1. Press `⌘N`, pick the **Profile** and the **Project folder**, and press **Start**. Type your message. Enter sends, Shift+Enter starts a new line.
+1. Press `⌘N`, pick the **Profile** and the **Project folder**, and press **Start**. Type your message. Enter sends, Shift+Enter starts a new line. ↑ in an empty box (or on its first line) brings back a message you sent earlier in this chat.
 2. When Claude wants to run a tool that needs your approval, a card appears with **Allow once**, **Deny**, and often **Allow for this session**. A plan appears as a card with **Approve** or **Keep planning**; add a note if you like.
 3. When Claude asks a question, answer it on the card, or type a message in the box instead: the card reads Skipped and your message goes into the same turn.
 4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.
@@ -29,6 +29,7 @@ Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds a session by 
 - A session keeps your prompt pinned at the top while you read its reply; click the pinned copy to jump back to the full message.
 - Your message box keeps what you typed and attached while the app runs, also when you switch to another session. It is gone after you quit.
 - A long-running task started by Claude (a subagent or a background shell) keeps the badge green even when the turn ended.
+- Read-only shell commands that contain $, unquoted brackets, comments or several lines ask for permission first (a Claude Code safety rule since Agent SDK 0.3.347). An allow rule in the project's .claude/settings.json stops the card for that command, once Claude Code trusts the project folder for that account.
 
 ## Tips
 
@@ -46,6 +47,10 @@ Plan how to add input validation to the signup form. Do not change anything yet.
 ### Reuse a code block
 
 Every code block in a reply has a **Copy** button. A block labelled `bash`, `sh`, `zsh` or `shell` also has **Run**, which runs it in the **Terminal** tab of the right panel and puts the output into your message box when the command ends. Nothing is sent until you press Enter.
+
+### Copy a link
+
+Right-click a web link or a session link in a reply and choose **Copy link**. The item reads `Copied` and the address is on your clipboard. Links to files have no such menu.
 
 ### Pick up a finished session later
 

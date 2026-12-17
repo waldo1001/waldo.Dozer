@@ -3,10 +3,9 @@ import { isWindowsRenderer, primaryKey } from '../lib/platformKeys'
 
 export const PANEL_STORAGE_KEY = 'claunes.panel'
 export const PANEL_MIN = 260
-export const PANEL_MAX = 640
 export const PANEL_DEFAULT = 340
-/** The chat keeps at least this much when the panel is shown (the narrow rule). */
-export const PANEL_CHAT_MIN = 420
+/** The chat keeps at least this much when the panel is shown; the panel may take the rest of the session view. */
+export const PANEL_CHAT_MIN = 320
 const PANEL_EDGE = 6
 
 export const PANEL_TABS = ['overview', 'files', 'terminal', 'browser'] as const
@@ -19,8 +18,18 @@ export interface PanelState {
 
 export const DEFAULT_PANEL_STATE: PanelState = { open: false, width: PANEL_DEFAULT, tab: 'overview' }
 
-export function clampPanelWidth(width: number): number {
-  return Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, width)))
+/** The widest the panel may be in a session view this wide; never below the minimum. Without a view width there is no upper bound. */
+export function panelMax(viewWidth: number = Number.POSITIVE_INFINITY): number {
+  return Math.max(PANEL_MIN, viewWidth - PANEL_CHAT_MIN - PANEL_EDGE)
+}
+
+export function clampPanelWidth(width: number, viewWidth?: number): number {
+  return Math.round(Math.min(panelMax(viewWidth), Math.max(PANEL_MIN, width)))
+}
+
+/** The width the panel is drawn at: the chosen width, narrowed to what the view has room for (the stored width is kept). */
+export function panelShownWidth(width: number, viewWidth: number): number {
+  return clampPanelWidth(width, viewWidth)
 }
 
 /** Bad JSON, a non-object or wrong field types give the defaults for those fields; a missing or unknown tab is `overview` (slice 17, P17). */
@@ -45,9 +54,12 @@ export function mergeBroadcast(own: PanelState, other: PanelState): PanelState {
   return { ...own, open: other.open, width: other.width }
 }
 
-/** The panel shows only when open and the session view is wide enough: `W >= 420 + width + 6`. */
+/**
+ * The panel shows when open and the session view has room for the chat plus the panel at its shown width (which narrows to fit,
+ * down to the minimum): `W >= 320 + shownWidth + 6`.
+ */
 export function panelVisible(open: boolean, width: number, viewWidth: number): boolean {
-  return open && viewWidth >= PANEL_CHAT_MIN + width + PANEL_EDGE
+  return open && viewWidth >= PANEL_CHAT_MIN + panelShownWidth(width, viewWidth) + PANEL_EDGE
 }
 
 export interface KeyLike {

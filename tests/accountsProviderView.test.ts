@@ -57,11 +57,12 @@ describe('the options of the dialogs (B12, B9)', () => {
     expect(sessionOption(makeProfile({ name: 'P' }), undefined, undefined)).toEqual({ text: 'P · no account', disabled: false })
   })
 
-  it('the Type choices are Claude, Codex (ChatGPT), GitHub Copilot, and the option text adds Codex only for Codex', () => {
+  it('the Type choices are Claude, Codex (ChatGPT), GitHub Copilot, Local model, and the option text adds Codex only for Codex', () => {
     expect(PROVIDER_CHOICES).toEqual([
       { value: 'claude', text: 'Claude' },
       { value: 'codex', text: 'Codex (ChatGPT)' },
-      { value: 'copilot', text: 'GitHub Copilot' }
+      { value: 'copilot', text: 'GitHub Copilot' },
+      { value: 'local', text: 'Local model' }
     ])
     expect(accountOptionText(codex)).toBe('Test-Codex · Codex')
     expect(accountOptionText(claude)).toBe('Test-Claude')

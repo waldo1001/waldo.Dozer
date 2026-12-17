@@ -37,7 +37,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
   }
   throw new Error(`Timed out waiting for ${what}`)
 }
-const CAP_TEXT = 'This session already has 5 open nested sessions. Ask the user to mark one Done first.'
+const CAP_TEXT = 'This session already has 5 open nested or linked sessions. Ask the user to mark one Done first.'
 
 // ---- Claude parents ----
 

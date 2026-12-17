@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { Account, AccountId, UsageWindow } from '../../shared/contracts'
-import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount } from '../../shared/provider'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
 import { log } from '../platform/log'
@@ -10,6 +10,7 @@ import { askCodexUsage } from '../sessions/codex/usage'
 import { askCopilotUsage, COPILOT_USAGE_TIMEOUT_MS } from '../sessions/copilot/usage'
 import { PromptQueue } from '../sessions/input'
 import type { SdkClient, SdkQueryHandle } from '../sessions/sdkClient'
+import { SDK_DELIVERY } from '../setups/argv'
 import { sessionSetupOptions } from '../setups/options'
 import type { RunFiles } from '../setups/runFiles'
 
@@ -57,7 +58,8 @@ export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Pr
     return outcome
   }
   // Slice 66, B7.3 and slice 70, B7.3: a Copilot account (and a Codex account without a connector) has no `claude` login to ask; nothing is started for it.
-  if (!account || account.deletedAt || isCodexAccount(account) || isCopilotAccount(account)) {
+  // Slice 186b (B7.5): a local model account has no plan and no usage; nothing is started for it either.
+  if (!account || account.deletedAt || isCodexAccount(account) || isCopilotAccount(account) || isLocalAccount(account)) {
     log('debug', 'usage', 'runless usage ask', { accountId, outcome: 'failed', ms: 0 })
     return { kind: 'failed' }
   }
@@ -94,6 +96,7 @@ export async function askUsageOnce(deps: UsageRunDeps, accountId: AccountId): Pr
         runFiles: deps.runFiles
       }),
       pathToClaudeCodeExecutable: deps.claudePath,
+      ...SDK_DELIVERY,
       permissionMode: 'dontAsk',
       tools: [],
       persistSession: false,

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type AccountProvider, type BrowserMode, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
+import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type Account, type AccountProvider, type BrowserMode, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
-import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
+import { LocalAddForm } from '../accounts/LocalAddForm'
+import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, CLAUNES_TOOLS_HINT, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, showsClaunesTools, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
 import { BROWSER_MODE_LABELS } from '../../../shared/browser'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
@@ -45,9 +46,12 @@ function initialCodex(profile: Profile | undefined): CodexDefaults {
   return { defaultEffort: profile?.defaultEffort ?? null, defaultCodexMode: profile?.defaultCodexMode ?? BLANK_CODEX_DEFAULTS.defaultCodexMode }
 }
 
-function initial(profile: Profile | undefined, accountIds: string[], prefill?: ProfileFormValues): ProfileFormValues {
+function initial(profile: Profile | undefined, accounts: readonly Account[], prefill?: ProfileFormValues): ProfileFormValues {
   if (!profile && prefill) return prefill
-  if (!profile) return blankProfileValues(accountIds.length === 1 ? accountIds[0]! : null)
+  if (!profile) {
+    const only = accounts.length === 1 ? accounts[0]! : null
+    return blankProfileValues(only?.id ?? null, providerOf(only)) // slice 186c: the only account may be a local one
+  }
   return {
     name: profile.name,
     color: profile.color,
@@ -59,7 +63,8 @@ function initial(profile: Profile | undefined, accountIds: string[], prefill?: P
     chromeEnabled: profile.chromeEnabled ?? false,
     browserMode: profile.browserMode ?? 'standard',
     defaultModel: profile.defaultModel ?? '',
-    defaultPermissionMode: profile.defaultPermissionMode
+    defaultPermissionMode: profile.defaultPermissionMode,
+    claunesTools: profile.claunesTools ?? true // slice 186c (B11.1): absent = on
   }
 }
 
@@ -120,7 +125,7 @@ export function ProfileForm({
 }): React.JSX.Element {
   const { state, refresh } = useShell()
   const accounts = useMemo(() => sortedAccounts(state.accounts), [state.accounts])
-  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, accounts.map((a) => a.id), prefill))
+  const [values, setValues] = useState<ProfileFormValues>(() => initial(profile, accounts, prefill))
   const [codex, setCodex] = useState<CodexDefaults>(() => initialCodex(profile))
   const [copilot, setCopilot] = useState<CopilotDefaults>(() => initialCopilot(profile))
   const [touched, setTouched] = useState(false)
@@ -147,7 +152,7 @@ export function ProfileForm({
 
   /** Slice 68c (decision 698): choosing an account of the other provider starts the model, effort and modes again. */
   function selectAccount(accountId: string | null, provider: AccountProvider): void {
-    const next = resetForProviderChange(providerOfForm, provider, { ...values, accountId }, codex, copilot)
+    const next = resetForProviderChange(providerOfForm, provider, { ...values, accountId }, codex, copilot, profile === undefined)
     setValues(next.values)
     setCodex(next.codex)
     setCopilot(next.copilot)
@@ -254,7 +259,32 @@ export function ProfileForm({
           <option value={ADD_ACCOUNT}>Add account…</option>
         </select>
         <span className="hint">The login every session of this profile uses. Several profiles can share one account.</span>
-        {newLabel !== null ? (
+        {newLabel !== null && newProvider === 'local' ? (
+          <div className="inline-add local-inline" role="group" aria-label="Add account">
+            <select value={newProvider} onChange={(e) => setNewProvider(e.target.value as AccountProvider)} aria-label="Type of the new account">
+              {PROVIDER_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.text}
+                </option>
+              ))}
+            </select>
+            {/* Slice 186c (B9.5): the same fields as the Add account sheet, in place, so this form keeps what was typed; the first new account is selected. */}
+            <LocalAddForm
+              onCancel={() => {
+                setNewLabel(null)
+                setNewProvider('claude')
+              }}
+              onDone={(created) => {
+                const first = created[0]
+                void refresh().then(() => {
+                  if (first) selectAccount(first.id, 'local')
+                  setNewLabel(null)
+                  setNewProvider('claude')
+                })
+              }}
+            />
+          </div>
+        ) : newLabel !== null ? (
           <div className="inline-add" role="group" aria-label="Add account">
             <input
               value={newLabel}
@@ -286,7 +316,7 @@ export function ProfileForm({
           </div>
         ) : null}
         {newLabelError ? <span className="field-error">{newLabelError}</span> : null}
-        {newLabel !== null && !newLabelError ? <span className="hint">You log in to it from its own screen afterwards.</span> : null}
+        {newLabel !== null && newProvider !== 'local' && !newLabelError ? <span className="hint">You log in to it from its own screen afterwards.</span> : null}
         {moveNote ? <span className="hint">{moveNote}</span> : null}
         {show('accountId') ? <span className="field-error">{show('accountId')}</span> : null}
       </div>
@@ -335,6 +365,16 @@ export function ProfileForm({
             ))}
           </select>
           <span className="hint">{BROWSER_HINT}</span>
+        </label>
+      ) : null}
+
+      {showsClaunesTools(providerOfForm) ? (
+        <label className="field row">
+          <input type="checkbox" role="switch" checked={values.claunesTools ?? true} onChange={(e) => set('claunesTools', e.target.checked)} />
+          <span>
+            <span className="label inline">Claunes tools</span>
+            <span className="hint block">{CLAUNES_TOOLS_HINT}</span>
+          </span>
         </label>
       ) : null}
 

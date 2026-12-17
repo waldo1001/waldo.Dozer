@@ -21,17 +21,17 @@ const VARIANT: readonly string[] = ['sessions:savePicture', 'archive:saveExport'
 const FORWARDED: readonly string[] = [
   'diagnostics:get',
   'profiles:list', 'profiles:create', 'profiles:update', 'profiles:delete',
-  'accounts:list', 'accounts:create', 'accounts:update', 'accounts:setNestWithoutAsking', 'accounts:removeAlwaysAllowedTool', 'accounts:delete', 'accounts:status', 'accounts:acknowledgeAccountChange', 'accounts:mcpServers',
+  'accounts:list', 'accounts:create', 'accounts:update', 'accounts:setNestWithoutAsking', 'accounts:removeAlwaysAllowedTool', 'accounts:delete', 'accounts:status', 'accounts:acknowledgeAccountChange', 'accounts:mcpServers', 'accounts:localModels', 'accounts:createLocal', 'accounts:updateLocal', 'accounts:localCompact',
   'extensions:mcpServers', 'extensions:addMcpServer', 'extensions:removeMcpServer', 'extensions:plugins', 'extensions:marketplaces', 'extensions:addMarketplace', 'extensions:availablePlugins', 'extensions:installPlugin', 'extensions:uninstallPlugin', 'extensions:pluginOptions', 'extensions:configurePlugin',
   'sessions:list', 'sessions:listOpen', 'sessions:start', 'sessions:startChat', 'sessions:chatFolder', 'sessions:chatModels', 'sessions:send', 'sessions:answer', 'sessions:stop', 'sessions:markDone', 'sessions:markRead', 'sessions:rename', 'sessions:setModel', 'sessions:setPermissionMode', 'sessions:setEffort', 'sessions:setCodexMode', 'sessions:picture', 'sessions:setCopilotMode', 'sessions:models', 'sessions:commands', 'sessions:events', 'sessions:recentProjects', 'sessions:spaces', 'sessions:hideSpace', 'sessions:unhideSpace', 'sessions:spaceDeleteStates', 'sessions:spaceGitCheck', 'sessions:removeSpace', 'sessions:trashSpace', 'sessions:trashedAt', 'sessions:setSpaceDefaultProfile', 'sessions:setSpaceFavorite', 'sessions:listFolders', 'sessions:handoverPreview', 'sessions:continueOnAccount', 'sessions:continueChatOnAccount',
   'archive:search', 'archive:replay', 'archive:exportMarkdown', 'archive:status', 'archive:cleanupOffers', 'archive:applyCleanup', 'archive:dismissCleanup',
-  'usage:get', 'usage:status', 'usage:fetch',
+  'usage:get', 'usage:status', 'usage:samples', 'usage:fetch',
   'terminal:attach', 'terminal:run', 'terminal:signIn', 'terminal:input', 'terminal:resize', 'terminal:restart',
   'files:list', 'files:read', 'files:watch',
   'git:changes', 'git:diff',
   'panel:environment', 'panel:context', 'panel:connectors', 'panel:reconnect', 'panel:tasks', 'panel:stopTask',
   'schedules:list', 'schedules:get', 'schedules:update', 'schedules:setPaused', 'schedules:runNow', 'schedules:remove', 'schedules:markSeen', 'schedules:reopenRun',
-  'brain:snapshot'
+  'brain:snapshot', 'brain:history'
 ]
 
 export const CHANNEL_LISTS = { local: LOCAL, off: OFF, variant: VARIANT, forwarded: FORWARDED } as const
@@ -41,7 +41,7 @@ const EVENT_OFF: readonly string[] = ['browser:state', 'browser:activity']
 const EVENT_FORWARDED: readonly string[] = [
   'session:event', 'session:summary', 'account:auth', 'account:auth-output', 'archive:progress', 'usage:changed', 'usage:status',
   'terminal:data', 'terminal:exit', 'terminal:runOutput', 'files:changed', 'session:tasks', 'sessions:commands-changed',
-  'schedules:changed', 'brain:spark', 'brain:changed'
+  'schedules:changed', 'brain:spark', 'brain:changed', 'brain:state'
 ]
 
 export const EVENT_LISTS = { local: EVENT_LOCAL, off: EVENT_OFF, forwarded: EVENT_FORWARDED } as const

@@ -91,6 +91,7 @@ describe('RightPanel usage prop (slice 33 B5)', () => {
     openTerminal: () => {},
     toggle: () => {},
     setWidth: () => {},
+    shownWidth: 340,
     visible: true,
     visibleIfOpened: () => true
   } as unknown as PanelController

@@ -21,7 +21,7 @@ const tool = (tools: ReturnType<typeof copilotLinkTools>, name: string) => tools
 describe('copilotLinkTools', () => {
   it('gives read_session, wait_for_session and start_session with skipPermission and an object schema; nest false gives two', () => {
     const three = copilotLinkTools(links(true).links, () => new AbortController().signal)
-    expect(three.map((t) => t.name)).toEqual(['read_session', 'wait_for_session', 'start_session'])
+    expect(three.map((t) => t.name)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles']) // slice 175b: the space tools join the start
     for (const t of three) {
       expect(t.skipPermission).toBe(true)
       expect(t.parameters).toMatchObject({ type: 'object' })

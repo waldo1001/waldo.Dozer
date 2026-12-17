@@ -42,16 +42,17 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
     const { service } = fakeService()
     const instance = (opts?: { nest: boolean }) => (linkServer(service, 'p', opts) as unknown as { instance: { _registeredTools: Record<string, { description?: string }> } }).instance
     const withNest = instance({ nest: true })._registeredTools
-    expect(Object.keys(withNest).sort()).toEqual(['read_session', 'start_session', 'wait_for_session'])
+    expect(Object.keys(withNest).sort()).toEqual(['list_profiles', 'list_spaces', 'read_session', 'start_session', 'wait_for_session'])
     expect(withNest['start_session']!.description).toBe(
-      'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user may have to approve it first. Returns its link at once; you get a message when that task ends.'
+      'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
     )
     expect(Object.keys(instance({ nest: false })._registeredTools).sort()).toEqual(['read_session', 'wait_for_session'])
   })
 
   it('the instruction is the same exact text for every launch', () => {
     const { service } = fakeService()
-    const text = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session."
+    const text =
+      "A link like claunes://session/<id> in the user's message names another Claunes session; use these claunes-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
     for (const opts of [{ nest: true }, { nest: false }, undefined]) {
       const server = (linkServer(service, 'p', opts) as unknown as { instance: { server: { _instructions?: string } } }).instance.server
       expect(server._instructions).toBe(text)

@@ -8,7 +8,7 @@ Tell a Claude project session "run this every day at 8" and it proposes a schedu
 
 A run ends in one of two ways. The run calls `report_run`: with no news it closes by itself (no banner, not in **Needs me**). With news it finishes like any turn, with its one-line summary as the banner text and as `Scheduled · <summary>` in **Needs me**.
 
-The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
+The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. Schedules are grouped under the space (folder) they run in; a Claude worktree counts as its repo. A group starts folded and Claunes remembers the fold. Folded, it shows the number of open runs and a ! when one of its schedules has a warning. Selecting one of its runs elsewhere unfolds it. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
 
 Hover a run to see a check mark at its right: click it to mark that run **Done**. Hover the schedule's name to mark all its finished runs **Done** at once with the check mark there. A run that is still working cannot be marked done. A Done run goes to the closed runs under the caret; **Reopen** brings it back.
 
@@ -31,7 +31,8 @@ Timing is a 5-field cron line in your local time. For example `0 8 * * *` is eve
 - Schedules run only while Claunes runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
 - A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
 - A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.
-- A scheduled run does not get the tools to message other sessions.
+- A scheduled run can start nested sessions, at most 5 working at once, start linked sessions in other spaces, and message other sessions. Turn on **Start and message sessions without asking** on the account, or each start and message waits for your card.
+- In dontAsk mode Claude Code refuses read-only shell commands that contain $, brackets, comments or several lines; write the prompt so the run uses simple commands, or use default mode.
 
 ## Tips
 
@@ -54,3 +55,13 @@ Create a schedule called "Dependency drift" every Monday at 9:00. Each run: read
 ```
 
 When you want to change a schedule later, ask the same session, or open the schedule and press **Save** after editing its **Prompt** or **Timing**. **Pause** keeps it but stops the runs until you press **Resume**.
+
+### A daily sweep with one nested session per item
+
+Ask a session in the project to create this schedule:
+
+```
+Create a schedule called "PR sweep" every day at 7:00. Each run: list the open pull requests with gh pr list. Start one nested session per pull request with the task to check whether it is valid and take the actions it can. Wait for each with wait_for_session, then report news with a one-line summary, or no news when there are no open pull requests.
+```
+
+The nested sessions show under the run in the Scheduled section. One that finishes stays quiet; the run's report sums them up. Marking the run Done also closes its finished nested sessions.

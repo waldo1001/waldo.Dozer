@@ -33,7 +33,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { isCodexAccount, isCopilotAccount, withProvider } from '../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
@@ -50,6 +50,7 @@ import { createBrainChangeNotifier, type BrainChangeNotifier } from '../brain/ch
 import { TokenCounter } from '../brain/tokens'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
+import { SDK_DELIVERY } from '../setups/argv'
 import { sessionSetupOptions } from '../setups/options'
 import { defaultRunFiles, type RunFiles } from '../setups/runFiles'
 import { buildUserMessage, inspectPath, type BuiltMessage } from './attachments'
@@ -89,16 +90,16 @@ import { registeredBrowserTools, type BrowserPort } from '../browser/server'
 import type { HelpPort } from '../help/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, ASSISTANT_TITLE } from '../../shared/assistant'
-import { resolveTarget, type TargetDeps } from '../assistant/targets'
+import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from '../assistant/targets'
 import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL } from '../sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
 import type { ScheduleRecord } from '../schedules/store'
 import { scheduleToolNames, type ScheduleFlags } from '../schedules/tools'
-import { outcomeOf, renderNotSent, renderNotice, splitNotice } from '../nested/notice'
+import { outcomeOf, renderNotSent, renderNotice, renderRunNotSent, splitNotice } from '../nested/notice'
 import { waitingOn, type LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
 import { codexModeWords, type CodexLinks } from './codex/linkTools'
@@ -107,7 +108,7 @@ import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo
 import { TaskTracker } from './tasks'
 import type { SessionRepository } from './repository'
 import type { SdkClient, SdkQueryHandle } from './sdkClient'
-import { isAuthErrorCode, isAuthFailureText } from './authError'
+import { isAuthFailureMessage, isAuthFailureText } from './authError'
 import { createTranslateContext, permissionModeOf, translate, type TranslateContext } from './translate'
 
 /** Handed to `onTurnFinished` after a session's first successful turn (slice 08 generates the title from it). */
@@ -167,7 +168,7 @@ export interface SessionLinksPort {
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -226,6 +227,8 @@ export interface SessionManagerDeps {
   schedules?: { repointSource(fromId: string, toId: string): void }
   /** Slice 97 (B3.2): a pending request, a resolved one or a new assistant text changed what the brain shows; the caller coalesces. */
   brainChanged?: () => void
+  /** Slice 169a (A1.4): every published summary of a session goes here; the history keeps the state changes. Without it nothing is recorded. */
+  stateHistory?: { observe(summary: SessionSummary): void }
   /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
   browser?: BrowserPort
   /** Slice 152b (B9): the `claunes-help` server for project sessions. Without it a launch is unchanged. */
@@ -250,6 +253,12 @@ const READ_SESSION_TOOL = 'mcp__claunes-links__read_session'
 export interface AssistantStart {
   title: string
   startedByAssistantId: SessionId
+}
+
+/** Slice 175 (B3.8): how a linked session is made (`startLinked` only): the title the starter gave and who started it. */
+export interface LinkedStart {
+  title: string
+  linkedFromSessionId: SessionId
 }
 
 interface LiveSession {
@@ -382,7 +391,32 @@ const COPILOT_NO_HANDOVER_SESSION = 'This Copilot conversation has no Copilot se
 const COPILOT_USE_MODE = 'Use the Copilot mode for this session.'
 const COPILOT_CHAT_READ_ONLY = 'A Copilot chat always runs read-only.'
 
+/** Slice 186b (B7.1): the one model of a local model account; undefined for every other account. */
+const localModelOf = (account: Account | undefined): string | undefined => (account && isLocalAccount(account) ? account.local?.model : undefined)
+
+/** Slice 186b (B7.2): what the model picker of a local model account offers: its one model. Source `sdk`, so the picker shows no fallback note. */
+const localModelList = (account: Account): ModelList => {
+  const model = account.local?.model
+  return { models: model ? [{ value: model, displayName: model, description: 'Local model' }] : [], source: 'sdk', note: null }
+}
+
+/**
+ * Slice 186b (B6.3, P8): true when a session has no Claunes guide and no session link tools: a profile with `claunesTools: false`, a chat on a
+ * local account, a resume whose profile is gone on a local account. The Assistant keeps both. `launch` and `recordLinks` ask the same rule.
+ */
+const claunesToolsOff = ({ chat, assistant, profile, account }: { chat: boolean; assistant: boolean; profile: Profile | undefined; account: Account | undefined }): boolean =>
+  !assistant && (chat ? isLocalAccount(account) : profile ? profile.claunesTools === false : isLocalAccount(account))
+
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
+
+/** The text blocks of an assistant message's content joined by a newline (decision 2069: the text an `invalid_request` is judged by). */
+function assistantTextOf(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((block) => (block as { type?: unknown; text?: unknown })?.type === 'text' && typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : '')
+    .filter((text) => text.length > 0)
+    .join('\n')
+}
 
 /**
  * Slice 98 (B2.3): a frame that starts the SDK's own follow-up turn: top-level assistant output. A `system`, `user`, `result` frame or any
@@ -474,7 +508,7 @@ export class SessionManager {
   }
 
   /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
-  private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart, assistantStart?: AssistantStart): Promise<SessionSummary> {
+  private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart, started?: AssistantStart | LinkedStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
     let requested = request.projectPath
     try {
@@ -504,20 +538,23 @@ export class SessionManager {
     if (empty && request.resumeSessionId !== undefined) throw new Error('Resuming a session needs a message to send')
     const id = request.resumeSessionId ?? randomUUID()
     if (this.sessions.has(id)) throw new Error(`Session ${id} is already open`)
+    // Slice 152d (D3) and slice 175 (B3.8): a session the Assistant started or a linked session: named by its starter, marked by its first message.
+    const linkedStart = started !== undefined && 'linkedFromSessionId' in started ? started : undefined
+    const assistantStart = started !== undefined && 'startedByAssistantId' in started ? started : undefined
 
     const live = this.newLive({
       id,
       profileId: profile.id,
       accountId: account.id,
       projectPath: request.projectPath,
-      title: nested ? nested.title : scheduled ? scheduled.title : assistantStart ? assistantStart.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
-      titleSource: nested || scheduled || assistantStart ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
+      title: nested ? nested.title : scheduled ? scheduled.title : started ? started.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
+      titleSource: nested || scheduled || started ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
       origin: 'claunes',
       status: 'idle',
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: nested ? nested.model : (request.model ?? profile.defaultModel ?? null),
+      model: localModelOf(account) ?? (nested ? nested.model : (request.model ?? profile.defaultModel ?? null)), // slice 186b (B7.1): a local account runs its one model
       permissionMode,
       startedAt: this.now().toISOString(),
       endedAt: null,
@@ -526,6 +563,7 @@ export class SessionManager {
       ...(nested ? { parentSessionId: nested.parentSessionId } : {}),
       ...(scheduled ? { scheduleId: scheduled.scheduleId, runNews: null, runSummary: null } : {}),
       ...(assistantStart ? { startedByAssistantId: assistantStart.startedByAssistantId } : {}),
+      ...(linkedStart ? { linkedFromSessionId: linkedStart.linkedFromSessionId } : {}),
       ...(codex ? { codexMode: request.codexMode ?? profile.defaultCodexMode ?? 'workspace', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(copilot ? { copilotMode: request.copilotMode ?? profile.defaultCopilotMode ?? 'ask', effort: request.effort ?? profile.defaultEffort ?? null } : {}),
       ...(resumeThread ? { codexThreadId: resumeThread } : {}),
@@ -533,7 +571,14 @@ export class SessionManager {
     })
     if (scheduled) live.reportOpen = true // B6.1: report_run counts in this first turn
     // Slice 152d (D3.8): the first message of a session the Assistant started is a marked message (a peer's), so the link it carries gives the new session no read of the Assistant.
-    const from: NestedFrom | undefined = nested?.from ?? (assistantStart ? { direction: 'peer', sessionId: assistantStart.startedByAssistantId, title: ASSISTANT_TITLE } : undefined)
+    const linkedFrom = linkedStart ? (this.sessions.get(linkedStart.linkedFromSessionId)?.summary ?? this.deps.repository.get(linkedStart.linkedFromSessionId)) : undefined
+    const from: NestedFrom | undefined =
+      nested?.from ??
+      (assistantStart
+        ? { direction: 'peer', sessionId: assistantStart.startedByAssistantId, title: ASSISTANT_TITLE }
+        : linkedStart
+          ? { direction: 'peer', sessionId: linkedStart.linkedFromSessionId, title: linkedFrom?.title ?? '' }
+          : undefined)
     return this.openLive(live, request, false, from)
   }
 
@@ -613,7 +658,7 @@ export class SessionManager {
       waitingKind: null,
       unread: false,
       needsMeSince: null,
-      model: isCodexAccount(account) || isCopilotAccount(account) ? (request.model ?? null) : null, // P13: no model passed, so the account's default; the picker can change it
+      model: localModelOf(account) ?? (isCodexAccount(account) || isCopilotAccount(account) ? (request.model ?? null) : null), // slice 186b (B7.1); P13: no model passed, so the account's default; the picker can change it
       permissionMode: 'default',
       startedAt: this.now().toISOString(),
       endedAt: null,
@@ -858,6 +903,7 @@ export class SessionManager {
     live.summary.needsMeSince = null
     this.publish(live)
     this.settleNotices(live)
+    if (live.summary.scheduleId) this.closeRunChildren(id) // slice 167a (B5.2)
   }
 
   async markRead(id: SessionId): Promise<void> {
@@ -887,6 +933,9 @@ export class SessionManager {
 
   async setModel(id: SessionId, model: string | null): Promise<void> {
     const live = this.require(id)
+    // Slice 186b (B7.1, P11): a local model account runs one model; the picker offers no other, and a call that names another one is refused.
+    const fixed = localModelOf(live.summary.accountId ? this.deps.getAccount(live.summary.accountId) : undefined)
+    if (fixed !== undefined && model !== fixed) throw new Error(`A local model account runs only ${fixed}.`)
     await live.run?.setModel(model ?? undefined)
     live.summary.model = model
     if (this.isCodexLive(live) || this.isCopilotLive(live)) live.summary.effort = null // slice 68 (B6.4), slice 74a (B6.4): the new model's default effort; the next turn carries both
@@ -1070,6 +1119,7 @@ export class SessionManager {
     const account = accountId ? this.deps.getAccount(accountId) : undefined
     if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2): a short `model/list` start, cached per account
     if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1): a short `listModels` start, cached per account
+    if (account && isLocalAccount(account)) return localModelList(account) // slice 186b (B7.2): the account's one model, no SDK list
     return this.modelCache.get(accountId) ?? fallbackModelList()
   }
 
@@ -1088,6 +1138,7 @@ export class SessionManager {
       const account = accountId ? this.deps.getAccount(accountId) : undefined
       if (account && isCodexAccount(account)) return this.codexModelList(account) // slice 68b (B7.2)
       if (account && isCopilotAccount(account)) return this.copilotModelList(account) // slice 74b (B10.1)
+      if (account && isLocalAccount(account)) return localModelList(account) // slice 186b (B7.2)
       const own = accountId ? this.modelCache.get(accountId) : undefined
       if (own) return own
     }
@@ -1191,6 +1242,7 @@ export class SessionManager {
           cwd: summary.projectPath,
           ...this.setupOptions(id, profile, account, loginShellPath, accountServers),
           pathToClaudeCodeExecutable: this.deps.claudePath,
+          ...SDK_DELIVERY,
           permissionMode: 'default',
           persistSession: false,
           abortController: abort,
@@ -1233,6 +1285,7 @@ export class SessionManager {
 
   private async refreshModels(accountId: AccountId, run: SdkQueryHandle | null): Promise<void> {
     if (!run) return
+    if (isLocalAccount(this.deps.getAccount(accountId))) return // slice 186b (B7.2): a local account offers its one model; the SDK's list is never cached for it
     try {
       const list = modelListFromSdk(await run.supportedModels())
       if (list.source === 'sdk') this.modelCache.set(accountId, list)
@@ -1663,21 +1716,63 @@ export class SessionManager {
     return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
   }
 
+  /** Slice 175 (B4.1): the linked sessions `starterId` started that are not Done, in memory first and then in the repository. */
+  private openLinked(starterId: SessionId): SessionSummary[] {
+    const byId = new Map<SessionId, SessionSummary>()
+    for (const s of this.deps.repository.list()) if (s.linkedFromSessionId === starterId) byId.set(s.id, s)
+    for (const live of this.sessions.values()) if (live.summary.linkedFromSessionId === starterId) byId.set(live.summary.id, live.summary)
+    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+  }
+
+  /** Slice 167a (B2): the nested sessions of `parentId` that are working or waiting; a run's cap counts these only. */
+  private busyChildren(parentId: SessionId): SessionSummary[] {
+    return this.openChildren(parentId).filter((s) => isBusy(s.status))
+  }
+
+  /** Slice 167a: the scheduled run that `summary` is a nested session of, if any. */
+  private runParentOf(summary: SessionSummary): SessionSummary | undefined {
+    const parentId = summary.parentSessionId
+    if (!parentId) return undefined
+    const parent = this.sessions.get(parentId)?.summary ?? this.deps.repository.get(parentId)
+    return parent?.scheduleId ? parent : undefined
+  }
+
+  private isRunChild(summary: SessionSummary): boolean {
+    return this.runParentOf(summary) !== undefined
+  }
+
+  /** Slice 167a (B5.2, P3, P11): a run that closes takes its idle, failed and stopped nested sessions with it; a busy one stays open. */
+  private closeRunChildren(runId: SessionId): void {
+    for (const child of this.openChildren(runId)) {
+      if (child.status !== 'idle' && child.status !== 'error' && child.status !== 'interrupted') continue
+      void this.markDone(child.id).catch((error: unknown) => {
+        log('warn', 'sessions', 'closing a nested session of a run failed', { sessionId: child.id, error: String(error) })
+      })
+    }
+  }
+
   /**
    * B6-B10: the `start_session` tool of `parentId`. Every refusal is a result Claude can read, never a throw. The card (B7) is raised here,
    * in every permission mode (P5); `signal` is the tool call's, so Stop on the parent and the 660 s timeout cancel it.
    */
   async startNested(parentId: SessionId, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
-    const capText = `This session already has ${NESTED_MAX_OPEN} open nested sessions. Ask the user to mark one Done first.`
     const parent = this.sessions.get(parentId) ?? this.rehydrate(parentId)
     if (!parent) return refuse(`Could not start the nested session: Unknown session ${parentId}`)
-    if (this.isChat(parent.summary) || parent.summary.parentSessionId) return refuse('Nested sessions cannot start nested sessions.')
+    // Slice 167a (B2, P2): a run counts the children working or waiting; every other parent the open ones.
+    const isRun = Boolean(parent.summary.scheduleId)
+    const capText = isRun
+      ? `This run already has ${NESTED_MAX_OPEN} nested sessions working. Wait for one with wait_for_session, then start the next.`
+      : `This session already has ${NESTED_MAX_OPEN} open nested or linked sessions. Ask the user to mark one Done first.`
+    // Slice 175 (B4.2, P15): an interactive session counts its open nested and its open linked sessions together; a run counts the working nested ones only.
+    const capReached = (): boolean => (isRun ? this.busyChildren(parentId).length : this.openChildren(parentId).length + this.openLinked(parentId).length) >= NESTED_MAX_OPEN
+    if (this.isChat(parent.summary)) return refuse('Nested sessions cannot start nested sessions.')
+    if (parent.summary.parentSessionId) return refuse('Nested sessions cannot start nested sessions. Give a space from list_spaces to start a linked session.') // slice 175 (B2.3)
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
-    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+    if (capReached()) return refuse(capText)
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
     const codexParent = this.isCodexLive(parent)
@@ -1727,7 +1822,7 @@ export class SessionManager {
       }
       if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     }
-    if (this.openChildren(parentId).length >= NESTED_MAX_OPEN) return refuse(capText)
+    if (capReached()) return refuse(capText)
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
@@ -1752,12 +1847,122 @@ export class SessionManager {
         log('warn', 'sessions', 'granting the parent access to its nested session failed', { sessionId: parentId, error: String(error) })
       }
       return {
-        text: `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+        text: isRun
+          ? `Started nested session "${title}": claunes://session/${child.id}. Wait for it with wait_for_session before report_run.`
+          : `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
         isError: false
       }
     } catch (error) {
       return refuse(`Could not start the nested session: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+
+  /**
+   * Slice 175 (B3, decisions 1968-1985): the `start_session` tool with a `space`: a fresh top-level session in one of the user's spaces, started by
+   * `starterId`. Fire and forget: the starter gets the link and read access, no notice when it ends (P13). Every refusal is a result, never a throw.
+   * The card is raised here in every permission mode; `signal` is the tool call's.
+   */
+  async startLinked(starterId: SessionId, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const starter = this.sessions.get(starterId) ?? this.rehydrate(starterId)
+    if (!starter || this.isChat(starter.summary)) return refuse('Only a session in a folder can start a linked session.')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+    if (prompt === '') return refuse('Give the task as a non-empty prompt.')
+    if (prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const targets = this.deps.assistant?.targets()
+    if (!targets) return refuse('Linked sessions are not available.')
+    const target = resolveTarget(targets, { space: typeof input.space === 'string' ? input.space : '', ...(typeof input.profile === 'string' && input.profile !== '' ? { profile: input.profile } : {}) })
+    if (!target.ok) return refuse(target.error)
+    // B4: an interactive starter shares one cap with its nested sessions; a run's linked sessions count nowhere (P14).
+    const isRun = Boolean(starter.summary.scheduleId)
+    const capText = `This session already has ${NESTED_MAX_OPEN} open nested or linked sessions. Ask the user to mark one Done first.`
+    const capReached = (): boolean => !isRun && this.openChildren(starterId).length + this.openLinked(starterId).length >= NESTED_MAX_OPEN
+    if (capReached()) return refuse(capText)
+
+    const crossAccount = target.account.id !== (starter.summary.accountId ?? '')
+    const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
+    const decisionReason = `Starts the linked session "${title}" on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in default mode. It runs on that subscription, and this session may read it afterwards.`
+    // Slice 100 (B3): inside one account the session grant wins over the account switch and either skips the card, leaving a resolved line; another account always asks.
+    const by: 'session' | 'account' | null = crossAccount
+      ? null
+      : this.nestGrants.has(starterId)
+        ? 'session'
+        : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true
+          ? 'account'
+          : null
+    if (by !== null) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: starterId,
+        toolName: NEST_TOOL,
+        input: cardInput,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: by
+      }
+      this.append(starter, { type: 'permission_request', request })
+      this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(starter)
+    } else {
+      const asking = this.broker.ask(starterId, NEST_TOOL, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount })
+      const requestId = this.broker.pending(starterId).at(-1)?.id
+      let answer: Awaited<typeof asking>
+      try {
+        answer = await asking
+      } finally {
+        if (requestId) {
+          const raw = this.codexAnswers.get(requestId)
+          this.codexAnswers.delete(requestId)
+          if (raw?.kind === 'allow_session' && !crossAccount) this.nestGrants.add(starterId)
+        }
+      }
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this linked session.')
+    }
+    if (capReached()) return refuse(capText) // the card may have waited
+    // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
+    const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
+    if (!again.ok) return refuse(again.error)
+    if (again.profile.id !== target.profile.id || again.account.id !== target.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
+
+    try {
+      const child = await this.startSession(
+        {
+          profileId: again.profile.id,
+          projectPath: again.space.path,
+          permissionMode: 'default',
+          firstMessage: `${nestedHeader({ direction: 'peer', sessionId: starterId, title: starter.summary.title })}\n${prompt}`
+        },
+        undefined,
+        undefined,
+        { title, linkedFromSessionId: starterId }
+      )
+      try {
+        this.deps.sessionLinks?.grantRead(starterId, child.id) // B3.9: the starter reads what it started
+      } catch (error) {
+        log('warn', 'sessions', 'granting the starter access to its linked session failed', { sessionId: starterId, error: String(error) })
+      }
+      return {
+        text: `Started linked session "${title}": ${sessionLinkOf(child.id)}, in ${target.space.name}. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.`,
+        isError: false
+      }
+    } catch (error) {
+      return refuse(`Could not start the linked session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Slice 175 (B5.3, B5.4): the `list_spaces` and `list_profiles` tools: the Assistant's lists, for any session that may start a linked one. */
+  listSpaces(): { text: string; isError: boolean } {
+    const targets = this.deps.assistant?.targets()
+    return targets ? { text: listSpacesText(targets), isError: false } : { text: 'Linked sessions are not available.', isError: true }
+  }
+
+  listProfiles(): { text: string; isError: boolean } {
+    const targets = this.deps.assistant?.targets()
+    return targets ? { text: listProfilesText(targets), isError: false } : { text: 'Linked sessions are not available.', isError: true }
   }
 
   /** Slice 121 (B6.5): `beginTurn` for a marked message that must not arm the task notice (`from.direction === 'parent'` sets it). Returns the flag as it was. */
@@ -2067,6 +2272,11 @@ export class SessionManager {
         return
       }
       const outcome = outcomeOf({ ...child.summary, status: this.statusForNesting(child) }, child.events, this.continuationOf(child.summary.id))
+      // Slice 167a (B3.2, P6): a run never takes a child's notice as a turn, whatever its status; it gets the info line.
+      if (parent.summary.scheduleId) {
+        this.notice(parent, 'info', renderRunNotSent(child.summary.title, outcome))
+        return
+      }
       const text = renderNotice(child.summary, outcome, child.events)
       const status = this.statusForNesting(parent)
       const { started } = parent.summary
@@ -2261,14 +2471,18 @@ export class SessionManager {
     if (profileGone) this.notice(live, 'info', PROFILE_DELETED_NOTICE)
     const queue = new PromptQueue()
     const abort = new AbortController()
-    const links = this.deps.sessionLinks
+    // Slice 186b (B6.3, P8): a profile with `claunesTools: false`, and a chat on a local account, gets neither the Claunes guide nor the session link tools.
+    // The Assistant keeps both (it needs them). A resume whose profile is gone on a local account counts as off.
+    const claunesOff = claunesToolsOff({ chat, assistant, profile, account })
+    const links = claunesOff ? undefined : this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
-    // Slice 88b (B4.2): a run (a session with a schedule) gets no start_session (P22); create is for project sessions, nested children included (P18).
+    // Slice 88b (B4.2): create is for project sessions, nested children included (P18). Slice 167a (B1.1, decision 1913): a run gets start_session too (decision 1014 is replaced).
     const scheduled = Boolean(summary.scheduleId)
-    const nest = links !== undefined && !chat && !summary.parentSessionId && !scheduled
-    // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats, not scheduled runs.
-    // Slice 152d (D1): and the Assistant chat, which sends only behind a card of its own.
-    const message = links !== undefined && (!chat || assistant) && !scheduled
+    // Slice 175 (B1.1, decision 1969): start_session, list_spaces and list_profiles for every project session: nested ones and runs too (a nested one starts only linked sessions).
+    const nest = links !== undefined && !chat
+    // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats.
+    // Slice 152d (D1): and the Assistant chat, which sends only behind a card of its own. Slice 175 (B6.1, decision 1971): and scheduled runs.
+    const message = links !== undefined && (!chat || assistant)
     const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
     const scheduleNames = scheduleFlags ? scheduleToolNames(scheduleFlags) : []
     // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
@@ -2285,7 +2499,7 @@ export class SessionManager {
     }
     // Slice 152b (B9): the guide tools for every Claude project session, nested ones included; not plain chats, not scheduled runs. No server when the guide has nothing.
     const help = this.deps.help
-    const helpOn = help !== undefined && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
+    const helpOn = help !== undefined && !claunesOff && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
     const helpServer = helpOn ? help.serverFor({ assistant }) : undefined
     // Slice 152d (D1): the Assistant's own server with its six tools; each action raises its own card. Without the port the Assistant has the guide and the links only.
     const assistantServer = assistant ? this.deps.assistant?.serverFor(summary.id) : undefined
@@ -2295,18 +2509,21 @@ export class SessionManager {
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : [])]
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
       ...(chrome === 'on' ? { extraArgs: withChrome(setup.extraArgs) } : {}),
       pathToClaudeCodeExecutable: this.deps.claudePath,
+      ...SDK_DELIVERY,
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
+      askWhenAutoModeCannotCheck: true, // slice 188: what Auto cannot check becomes a card; initialize request, not argv
       // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
-      ...(this.deps.promptSuggestions?.() === true && !scheduled ? { promptSuggestions: true } : {}),
+      // Slice 184b (P4): SDK 0.3.349 sends fewer suggestions after 8 turns with no user action; the env var keeps one after each turn. It joins the env of `setup`, never replaces it.
+      ...(this.deps.promptSuggestions?.() === true && !scheduled && !isLocalAccount(account) ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
-      model: summary.model ?? undefined,
+      model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
       ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
@@ -2316,7 +2533,7 @@ export class SessionManager {
       canUseTool: (toolName, input, canUseOptions) => {
         // Slice 152b (B9): the guide tools are read-only and ask nothing, before every other rule.
         if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
-        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && toolName === NEST_TOOL) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
@@ -2437,7 +2654,8 @@ export class SessionManager {
       live.summary.permissionMode = mode
       this.publish(live)
     }
-    if ((message as unknown as { type?: unknown; error?: unknown }).type === 'assistant' && isAuthErrorCode((message as unknown as { error?: unknown }).error)) {
+    const assistantMsg = message as unknown as { type?: unknown; error?: unknown; message?: { content?: unknown } }
+    if (assistantMsg.type === 'assistant' && isAuthFailureMessage(assistantMsg.error, assistantTextOf(assistantMsg.message?.content))) {
       this.reportAuthFailure(live)
     }
     const raw = message as unknown as { type?: unknown; rate_limit_info?: Record<string, unknown> }
@@ -2519,7 +2737,8 @@ export class SessionManager {
     if (!canTransition(live.summary.status, kind)) return
     this.apply(live, kind)
     live.summary.turns += 1
-    const quiet = event.success && reportWasOpen && live.summary.scheduleId && live.summary.runNews === false
+    // Slice 167a (B5.1, P4): a run with a working nested session never closes quietly.
+    const quiet = event.success && reportWasOpen && live.summary.scheduleId && live.summary.runNews === false && this.busyChildren(live.summary.id).length === 0
     if (quiet) {
       // No unread, no Needs me, no banner: idle and Done in one publish (the status goes working to done).
       live.summary.unread = false
@@ -2528,13 +2747,21 @@ export class SessionManager {
       this.closeRun(live)
       live.summary.endedAt = this.now().toISOString()
     } else if (event.success) {
-      live.summary.unread = true
-      live.summary.needsMeSince = this.now().toISOString()
+      // Slice 167a (B4, P7, P8): the turn a run started in its nested session ends quietly while the run is open; the run's report sums it up.
+      const runParent = live.notifyParent ? this.runParentOf(live.summary) : undefined
+      if (runParent !== undefined && runParent.status !== 'done') {
+        live.summary.unread = false
+        live.summary.needsMeSince = null
+      } else {
+        live.summary.unread = true
+        live.summary.needsMeSince = this.now().toISOString()
+      }
     } else {
       live.summary.needsMeSince = null
     }
     this.publish(live)
     this.settleNotices(live)
+    if (quiet) this.closeRunChildren(live.summary.id)
     if (event.success && live.summary.turns === 1 && live.summary.titleSource === 'first_message') this.notifyFirstTurn(live)
   }
 
@@ -2609,6 +2836,19 @@ export class SessionManager {
     this.publish(live)
   }
 
+  private hasNoClaunesTools(summary: SessionSummary): boolean {
+    const chat = this.isChat(summary)
+    let profile: Profile | undefined
+    if (!chat) {
+      try {
+        profile = this.deps.getProfile(summary.profileId)
+      } catch {
+        profile = undefined // a deleted profile: the account alone decides
+      }
+    }
+    return claunesToolsOff({ chat, assistant: chat && summary.assistant === true, profile, account: summary.accountId ? this.deps.getAccount(summary.accountId) : undefined })
+  }
+
   /**
    * Slice 48 (B2-B4): the links in the text the user typed give this session access to those sessions. Only typed text reaches here
    * (never a tool result, a file or anything of the model). A failure never breaks the turn.
@@ -2616,6 +2856,8 @@ export class SessionManager {
   private recordLinks(live: LiveSession, text: string): void {
     const links = this.deps.sessionLinks
     if (!links) return
+    // Slice 186b (B6.3): a session with no link server has no read tool either: no grant, no "can now read" notice.
+    if (this.hasNoClaunesTools(live.summary)) return
     try {
       for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
         if (!isNew || target.accountId === live.summary.accountId) continue
@@ -2651,7 +2893,7 @@ export class SessionManager {
     }
   }
 
-  /** Slice 83a (B1.3): the word for the agent of a session in notices and reads: Copilot first, then Codex, else Claude. */
+  /** Slice 83a (B1.3): the word for the agent of a session in notices and reads: Copilot first, then Codex, else Claude. Slice 186b (B7.7): a local model session runs Claude Code and is `Claude` here. */
   private providerWord(summary: SessionSummary): 'Claude' | 'Codex' | 'Copilot' {
     return this.isCopilotSummary(summary) ? 'Copilot' : this.isCodexSummary(summary) ? 'Codex' : 'Claude'
   }
@@ -3173,8 +3415,8 @@ export class SessionManager {
     const service = this.deps.sessionLinks?.service
     if (!service) return undefined
     const readerId = live.summary.id
-    const nest = !this.isChat(live.summary) && !live.summary.parentSessionId && !live.summary.scheduleId // slice 88b P22: a run starts no sessions (121b review: the Codex and Copilot route followed Claude's rule only for messages)
-    const message = !this.isChat(live.summary) && !live.summary.scheduleId // slice 121b (B2): as the Claude launch decides it
+    const nest = !this.isChat(live.summary) // slice 175b (B8, P1): every session in a folder, a nested one and a run included, as the Claude launch decides it
+    const message = !this.isChat(live.summary) // slice 175b (B8, P4): a run too (slice 121b B2 had excluded it)
     return {
       nest,
       message,
@@ -3186,7 +3428,12 @@ export class SessionManager {
           case 'wait_for_session':
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':
-            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']) }, signal)
+            // Slice 175b (B8): a `space` (and `profile`) makes it a linked session; the service routes it (slice 175a).
+            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']), ...(typeof a['space'] === 'string' ? { space: a['space'] } : {}), ...(typeof a['profile'] === 'string' ? { profile: a['profile'] } : {}) }, signal)
+          case 'list_spaces':
+            return service.listSpaces(readerId)
+          case 'list_profiles':
+            return service.listProfiles(readerId)
           case 'send_to_session':
             return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
           case 'list_sessions':
@@ -3516,6 +3763,7 @@ export class SessionManager {
     }
     const summary = { ...live.summary }
     this.deps.repository.upsert(summary)
+    this.deps.stateHistory?.observe(summary)
     this.safeEmit('session:summary', this.tagged(summary))
     // Slice 62 (B12): the turn the parent started is over, however it ended (turn end, failure, Stop, Done, handover).
     if (live.notifyParent && !isBusy(live.summary.status)) {

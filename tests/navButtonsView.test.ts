@@ -295,7 +295,7 @@ describe('wiring (source)', () => {
   it('Layout renders the nav prop inside the detail column strip; App passes NavButtons', () => {
     const layout = strip(readFileSync(join(ROOT, 'shell/Layout.tsx'), 'utf8'))
     expect(layout).toContain('nav?: React.ReactNode')
-    expect(layout).toMatch(/<section className="detail">\s*<div className="drag-strip">\{nav\}<\/div>/)
+    expect(layout).toMatch(/<section className="detail">\s*<div className="drag-strip detail-strip">[\s\S]*?className="nav-btn sidebar-toggle"[\s\S]*?<\/button>\s*\{nav\}\s*<\/div>/)
     const app = strip(readFileSync(join(ROOT, 'App.tsx'), 'utf8'))
     expect(app).toContain('nav={<NavButtons />}')
     expect(app).toContain("from './navigation/NavButtons'")

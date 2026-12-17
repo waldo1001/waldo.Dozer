@@ -5,6 +5,7 @@
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
  *   contains "read link <link>", "read id <uuid>", "wait link <link>" -> calls the link tool of this run and shows its result; "say link <link>" -> a reply with the link (slice 48)
  *   contains "nest <title>|<prompt>" -> calls the start_session tool of this run (the card, then the child) and shows its result (slice 62)
+ *   a line starting with "link <space>|<title>|<prompt>" -> calls start_session with that space (a linked session, slice 175); "list spaces" -> calls list_spaces
  *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
  *   contains "fail"        -> an error result
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
@@ -51,7 +52,7 @@ import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { browserHandlersOf } from '../browser/server'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, linkHandlersOf } from '../sessionLinks/server'
+import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../sessionLinks/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { helpHandlersOf } from '../help/server'
 import { assistantHandlersOf } from '../assistant/server'
@@ -410,6 +411,14 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           } as Parameters<NonNullable<Options['canUseTool']>>[2])
         : null
 
+    // Slice 186b (smoke): `show endpoint` answers with what this process was given for a local model account: the address and the model, never the token.
+    if (/\bshow endpoint\b/i.test(text)) {
+      const env = options.env ?? {}
+      yield* streamed(`Endpoint ${env['ANTHROPIC_BASE_URL'] ?? 'none'} model ${options.model ?? 'none'} suggestions ${options.promptSuggestions === true ? 'on' : 'off'}.`, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+
     // Slice 152d (D10): the Assistant's tools, one per turn, first match in this order. Before every other word, so `assistant schedule <path>|...|<prompt>` is not read as the link tools' `schedule` or `report`.
     const assistantCalls: Array<{ pattern: RegExp; tool: number; run: (h: NonNullable<ReturnType<typeof assistantHandlersOf>>, m: RegExpExecArray, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
       { pattern: /\bassistant spaces\b/i, tool: 0, input: () => ({}), run: (h) => h.listSpaces() },
@@ -499,6 +508,27 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed('Done with the link (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 175 (B7b): `link <space>|<title>|<prompt>` calls the start tool with that space (a linked session), `list spaces` the list_spaces tool.
+    const spaceStart = /(?:^|\n)[ \t]*link ([^|\n]+)\|([^|\n]{1,80})\|([^\n]+)/i.exec(text)
+    const spacesCall = spaceStart ? null : /\blist spaces\b/i.exec(text)
+    if (spaceStart || spacesCall) {
+      const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
+      const handler = spaceStart ? handlers?.start : handlers?.listSpaces
+      if (!handler) {
+        yield* streamed('This run cannot start linked sessions (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = spaceStart ? { title: (spaceStart[2] as string).trim(), prompt: (spaceStart[3] as string).trim(), space: (spaceStart[1] as string).trim() } : {}
+      yield assistantToolUse(sessionId, toolUseId, spaceStart ? NEST_TOOL : (SPACE_TOOLS[0] as string), input, model)
+      const out = await (spaceStart ? handlers!.start!(input, signal) : handlers!.listSpaces!())
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(spaceStart ? 'Done with the linked session (fake).' : 'Done with the spaces (fake).', signal)
       yield resultSuccess(sessionId)
       return
     }

@@ -155,3 +155,23 @@
   opacity: 0.35;
   cursor: default;
 }
+
+/* Slice 167b: the children of a run sit under it, indented like a nested session in a space (nested.css); a closed run that still has an open child is dimmed. */
+.sp-session.sch-run.child {
+  padding-left: 30px;
+}
+.sp-session.sch-run.done-parent {
+  opacity: 0.6;
+}
+
+/* Slice 166: the schedules grouped under their space. */
+.sch-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sch-group-body {
+  padding-left: 14px;
+}

@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+- New account type Local model: run sessions on your own Anthropic-compatible server, such as Ollama on a Mac on your network, one account per model.
+- In Auto mode, an action that cannot be safety-checked, such as running a script on a Local model account, now asks you on a card instead of being refused.
+- Claude sessions run on Agent SDK 0.3.349 (bundled Claude Code 2.1.349).
+- Read-only shell commands that contain $, brackets, comments or several lines now ask for permission first (a Claude Code safety change).
+- New: right-click a link in a reply and choose Copy link to put its address on the clipboard.
+
+## 0.30.0 (2026-12-15)
+
+- A session can now start a fresh linked session in any of your spaces, and scheduled runs can message other sessions.
+- Fixed: on Windows a downloaded update is now installed the next time Claunes starts, and when you open Claunes again after closing its window, instead of waiting for a quit that never came.
+
+## 0.29.0 (2026-12-14)
+
+- New: the Agents screen has six tabs: Accounts, Spaces, Timeline, Needs me, Quota and Map.
+- New: a scheduled run can start nested sessions, for example one per open pull request. They show under the run in the Scheduled section.
+- Fixed: the app now starts on a Windows PC joined to Microsoft Entra ID.
+- Schedules in the sidebar are grouped by space. Each space starts folded and remembers its fold; folded, it shows how many runs are open and a ! when a schedule could not run.
+
+## 0.28.0 (2026-12-13)
+
+- New: hide the sidebar with the button left of Back and Forward, and click it again to bring it back.
+- The sidebar and the right panel can now be dragged much wider, up to the full window minus room for the chat. In a smaller window the right panel narrows instead of disappearing.
+
+## 0.27.0 (2026-12-11)
+
+- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.
+
+## 0.26.0 (2026-12-10)
+
+- New: in the Spaces section, hover a session and click its check mark to mark it Done, as in the Scheduled section.
+
+## 0.25.0 (2026-12-10)
+
+- New: press ↑ in the message box to bring back a message you sent earlier in this chat, ↓ to go forward again. What you were typing comes back after the newest.
 - New: Back and Forward buttons take you to the space or screen you were on before: ⌘[ and ⌘], or ⌘← and ⌘→ outside a text field (Alt+Left and Alt+Right on Windows). Hold or right-click for a list.
 - New: press Ctrl+R (on Mac and Windows) to find a space by a few letters of its name, pick it with the arrow keys and press Enter to start a session there.
 - Enter in the Spaces filter without picking filters the Spaces list.

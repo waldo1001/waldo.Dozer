@@ -117,6 +117,6 @@ describe('iFacto theme (slice 55)', () => {
   it('9. runtime imports the css and the sidebar drag strip holds the logo', () => {
     expect(readFileSync(join(SRC, 'theme', 'runtime.ts'), 'utf8')).toContain("import './ifacto/ifacto.css'")
     const layout = readFileSync(join(SRC, 'shell', 'Layout.tsx'), 'utf8')
-    expect(layout).toMatch(/<aside className="sidebar">[\s\S]*?<div className="drag-strip">\s*<IfactoLogo className="sidebar-logo" alt="" \/>\s*<\/div>[\s\S]*?<\/aside>/)
+    expect(layout).toMatch(/<aside className="sidebar">[\s\S]*?<div className="drag-strip">\s*<IfactoLogo className="sidebar-logo" alt="" \/>\s*(?:<SeasonMark \/>\s*)?<\/div>[\s\S]*?<\/aside>/)
   })
 })

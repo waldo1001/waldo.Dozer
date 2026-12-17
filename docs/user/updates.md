@@ -4,13 +4,13 @@ Claunes finds new versions by itself, downloads them, and installs them when you
 
 ## What it is
 
-The installed copy of Claunes checks the GitHub releases of the project with your own `gh` (the GitHub command line tool). The first check runs 60 seconds after the app starts, then every 6 hours. A new version is downloaded, verified and staged. When it is ready, the footer of the sidebar says `Update 0.7.3 ready` (with the real version number) and a **Restart now** button. If you do nothing, it installs at your next quit, without reopening the app.
+The installed copy of Claunes checks the GitHub releases of the project with your own `gh` (the GitHub command line tool). The first check runs 60 seconds after the app starts, then every 6 hours. A new version is downloaded, verified and staged. When it is ready, the footer of the sidebar says `Update 0.7.3 ready` (with the real version number) and a **Restart now** button. If you do nothing, it installs at your next quit, without reopening the app. On Windows it also installs the next time Claunes starts, and when you open Claunes again after closing its window while the update is ready; it then reopens by itself.
 
 ## How to use it
 
 1. Open **Settings** and find the **Updates** card. It shows the version, the switch **Check for updates automatically**, a **Check now** button and a line with the state.
 2. Press **Check now** to look right away. While it works the button reads `Checking…`.
-3. When the state line says `<version> is ready. It installs when you restart or quit.`, press **Restart now** in the sidebar footer, or just keep working: the update installs at your next quit.
+3. When the state line says `<version> is ready. It installs when you restart or quit.`, press **Restart now** in the sidebar footer, or just keep working: the update installs at your next quit. On Windows, closing the window does not quit Claunes: open it again and the update installs, or choose Quit.
 4. If you do not want automatic checks, untick the switch. The state line then says `Automatic checks are off.`
 
 The state line can also read:

@@ -23,8 +23,8 @@ export interface LinkSubject {
   pending: PermissionRequest[]
   runningSubagents: number
   continuedAs: string | null
-  /** Slice 78a (B1.2, decision 818), slice 83a (B1.2): who wrote the agent text. Absent reads as Claude (the other tests and callers). */
-  provider?: 'claude' | 'codex' | 'copilot'
+  /** Slice 78a (B1.2, decision 818), slice 83a (B1.2): who wrote the agent text. Absent reads as Claude (the other tests and callers). Slice 186b (P23): `local` is a local model session, read like a Claude one (`agentOf` says Claude). */
+  provider?: 'claude' | 'codex' | 'copilot' | 'local'
 }
 
 /** Slice 78a (B1.2): the name the read gives the agent of a session. */

@@ -761,3 +761,15 @@ Probe G1 of slice 122a (`scripts/probe-copilot-cloud.ts`, no login, no runtime s
 - `SessionMetadata.isRemote: boolean`.
 - The typings say what a cloud session does not take: a skill provider ("Providers aren't supported for cloud sessions"), `permissionMode` ("Not supported for cloud sessions"), and `name` ("Local sessions only: cloud creation rejects it"); `interactiveUser` is "ignored for cloud sessions". Read them before the cloud spec.
 - The `--live` mode (M4: one session with `cloud` set, event type names, `isRemote`) is not run; its results are added here.
+
+## Observed in slice 182
+
+Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.1, npm 11.19.1, 2026-12-16):
+`npm install --save-exact --save-optional '@github/copilot-sdk-darwin-x64@1.0.34'`.
+
+- Exit code 0, with no extra flag.
+- `package.json` got `optionalDependencies["@github/copilot-sdk-darwin-x64"] = "1.0.34"`.
+- `package-lock.json` got `node_modules/@github/copilot-sdk-darwin-x64` with `version: "1.0.34"`, `resolved`
+  `https://registry.npmjs.org/@github/copilot-sdk-darwin-x64/-/copilot-sdk-darwin-x64-1.0.34.tgz`, an `integrity` (sha512), `cpu: ["x64"]`, `os: ["darwin"]`,
+  `optional: true` and a `deprecated` text ("Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk").
+- No `node_modules` folder appeared (the cpu does not match the runner); the lock entry is complete. The bump installs the x64 twin with the same flags as the arm64 one.

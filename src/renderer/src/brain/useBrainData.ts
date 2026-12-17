@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Account, AccountId, AccountUsage, BrainSnapshot } from '../../../shared/contracts'
+import type { Account, AccountId, AccountUsage, BrainLens, BrainSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
 
 const EMPTY: BrainSnapshot = { links: [], pending: {}, lastOutput: {} }
@@ -9,6 +9,9 @@ export interface BrainData {
   usage: Record<AccountId, AccountUsage | null>
   /** Null until settings answered. */
   brain3d: boolean | null
+  /** Slice 169: the remembered tab and the Timeline span; null until settings answered. */
+  brainLens: BrainLens | null
+  timelineSpan: 2 | 8 | 24 | null
 }
 
 /**
@@ -19,6 +22,8 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
   const [snapshot, setSnapshot] = useState<BrainSnapshot>(EMPTY)
   const [usage, setUsage] = useState<Record<AccountId, AccountUsage | null>>({})
   const [brain3d, setBrain3d] = useState<boolean | null>(null)
+  const [brainLens, setBrainLens] = useState<BrainLens | null>(null)
+  const [timelineSpan, setTimelineSpan] = useState<2 | 8 | 24 | null>(null)
 
   useEffect(() => {
     let live = true
@@ -42,11 +47,18 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
     let live = true
     void api.settings.get().then(
       (s) => {
-        if (live) setBrain3d(s.brain3d === true)
+        if (!live) return
+        setBrain3d(s.brain3d === true)
+        setBrainLens(s.brainLens)
+        setTimelineSpan(s.timelineSpan)
       },
       () => undefined
     )
-    const off = api.on('settings:changed', (s) => setBrain3d(s.brain3d === true))
+    const off = api.on('settings:changed', (s) => {
+      setBrain3d(s.brain3d === true)
+      setBrainLens(s.brainLens)
+      setTimelineSpan(s.timelineSpan)
+    })
     return () => {
       live = false
       off()
@@ -76,5 +88,5 @@ export function useBrainData(accounts: readonly Account[]): BrainData {
     }
   }, [ids])
 
-  return { snapshot, usage, brain3d }
+  return { snapshot, usage, brain3d, brainLens, timelineSpan }
 }

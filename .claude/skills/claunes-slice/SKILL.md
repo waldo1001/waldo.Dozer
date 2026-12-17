@@ -22,11 +22,12 @@ the first runnable row in slice order whose dependencies are `done`; it reads th
 
 **Claim it before Red** (decisions 1532-1538), unless the prompt says the part was claimed for you (the `/dev-loop` does that):
 `node scripts/slice-queue.mjs claim <id> --branch <branch>`. It fetches `origin`, writes one line
-`in progress (since <YYYY-MM-DD>, <who>, branch <branch>)` as the part's whole state cell on `origin/main` and pushes it; the push is the lock.
+`in progress (since <YYYY-MM-DD>, <who>, branch <branch>)` for the part to `claims.md` on the branch `slice-claims` (slice 181) and pushes it there; the push is the lock.
+Nothing is written to main: its ruleset takes only pull requests.
 `<who>` is `git config user.name` + `@` + the short host name. Exit codes: `0` claimed (stdout `claimed <id>: <line>`); `3` taken (stdout
 `taken <id>: <state cell>`, someone else holds it and it is not 2 days old): stop, take another part, never code it; `1` an error on stderr
-(`unknown part <id>`, `git user.name is not set`, `push rejected 3 times`, fetch failed): stop and report; `64` bad usage. A claim older than
-2 days is free again. After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`, which now holds the claim. The command pushes to the `origin` of the repo it runs in.
+(`unknown part <id>`, `git user.name is not set`, `push rejected 3 times`, `claims: origin/slice-claims not found`, fetch failed): stop and report; `64` bad usage. A claim older than
+2 days is free again. After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`. The command pushes to the `origin` of the repo it runs in.
 
 ## 2. Red
 
@@ -72,14 +73,14 @@ Stop and report, with the question, the options and your recommendation, when:
 - an SDK or CLI behaviour differs from `docs/SDK-FACTS.md` (record what you found there first, marked "observed");
 - a file outside your ownership needs more than the one-line changes the README allows;
 - the smoke step needs a login.
-A stopped slice is marked `blocked (<reason>)` on main with `node scripts/slice-queue.mjs release <id> --blocked "<why>"` (exit `0`
-released; `3` stdout `claimed by <who>` (the claim is someone else's, only the owner releases, `--force` overrides) or `not claimed <id>: <cell>` (the row holds no claim); `1` an error on stderr), never as a commit of
-`STATUS.md` on your branch. A blocked row never expires.
+A stopped slice is marked `blocked (<reason>)` on the branch `slice-claims` with `node scripts/slice-queue.mjs release <id> --blocked "<why>"` (exit `0`
+released; `3` stdout `claimed by <who>` (the claim is someone else's, only the owner releases, `--force` overrides) or `not claimed <id>: <cell>` (`claims.md` holds no claim line for it); `1` an error on stderr), never as a commit of
+`STATUS.md` on your branch. A blocked line never expires; `node scripts/slice-queue.mjs unblock <id>` (anyone may) frees it.
 
 ## 7. Review, then land through a pull request (decisions 43, 86, 1535-1539)
 
 A slice reaches `main` only after `claunes-reviewer` (Opus) returned `LAND` on the branch, and only through a pull request. As
-`claunes-coder` you stop after step 6 with the branch pushed and **no `STATUS.md` edit** (the row on main stays the claim), and do the
+`claunes-coder` you stop after step 6 with the branch pushed and **no `STATUS.md` edit** (the line on `slice-claims` stays the claim), and do the
 landing below only when relaunched or messaged with "land"; that message carries the reviewer's verdict and findings. `FIX` findings come
 back to you as a relaunch; fix, commit, push the branch, stop again.
 
@@ -99,10 +100,20 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
 4. Wait for the check of the workflow named `CI` (the Mac mini; `CI x64` and `CI Windows` are not waited for, and never select by the job name
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
    No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
-5. `gh pr merge <n> --rebase --delete-branch`. Not mergeable (main moved, a conflict): back to 1, at most 3 rounds, then report and stop.
+5. Check your role: `gh repo view --json viewerPermission --jq .viewerPermission`.
+   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): `gh pr merge <n> --rebase --delete-branch --admin` (decision 2038:
+     without `--admin` a ruleset that wants a code-owner review refuses his own PR; `--admin` also skips a red `CI`, so step 4 is the
+     only CI gate and is never skipped). Not mergeable (main moved,
+     a conflict): back to 1, at most 3 rounds, then report and stop.
+   - Anything else (a collaborator; main needs waldo's approval, decisions 2030 and 2031): `gh pr merge <n> --auto --rebase --delete-branch`,
+     never a plain merge and never `--admin`. Then read `gh pr view <n> --json state --jq .state`:
+     `MERGED` (nothing was required yet, so GitHub merged at once) goes on to 6 as `landed`; `OPEN` reports `awaiting approval` with
+     the PR URL and stops: GitHub merges it once waldo approves and `CI` passes. When the `--auto` call itself fails (auto-merge is
+     not enabled on the repo), report `landing failed: gh pr merge --auto was refused on PR <url>` with its message and stop.
+     When GitHub later reports a conflict on the PR, a new "land" message sends you back to 1.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
    After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands; the worktree stays for waldo.
-6. Report `landed`, the PR URL and the merged sha.
+6. Report `landed`, the PR URL and the merged sha (or `awaiting approval` and the PR URL, see 5).
 
 ## 8. Final message
 

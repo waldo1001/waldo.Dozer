@@ -1,0 +1,48 @@
+# Local model accounts
+
+Claunes can run Claude Code against your own server, next to your Claude sessions, in the same window.
+
+## What it is
+
+A **Local model** account points Claude Code at an Anthropic-compatible server of your own, today for example Ollama on a Mac on your network. One account is one address plus one model; several models are several accounts. Sessions, chats, schedules, nested sessions and the Claunes Assistant run on such an account like on a Claude account, without a login and without any traffic to Anthropic. A muted `Local` tag marks the account and its profiles.
+
+The only traffic Claunes makes by itself for such an account goes to the address you typed: it asks the server which models it has when you press **Get models**, and it checks that the server and the model are still there when Claunes starts and every 15 minutes.
+
+## How to use it
+
+1. Open **Settings**, press **+ Add account** and choose the type **Local model**. The sheet asks for an **Address** (for example `http://waldomacmini2:11434`), a **Token** (prefilled `ollama`, which Ollama accepts) and a **Context window (tokens)** (prefilled `65536`).
+2. Press **Get models**. The server's models appear, in the server's order. A model without tool support is greyed out with `No tool support: Claude Code cannot use it.`
+3. Tick one or more models and press **Add 1 account** or **Add N accounts**. Each account is called `<model> @ <host>`, with ` 2`, ` 3` when that name is taken. You can rename it later.
+4. Make a profile on the account with **New profile on this account**, and start sessions as usual. A new profile on a local account starts lean: nothing shared from `~/.claude`, no MCP servers, no built-in browser and **Claunes tools** off. Tick what you want back; every tool description is sent with every turn, and a small model has little room for them.
+5. The account screen shows a **Server** card with the model (fixed), the address, the token (hidden until **Show**), the context window, the last check and **Check now**. Change the address, token or context window and press **Save**; sessions that are already running keep their old values until they restart.
+6. A profile on a local account has the switch **Claunes tools**: nested sessions, messages between sessions and the Claunes guide. It is off for a local profile and on elsewhere.
+7. The Terminal tab of a local session on macOS (zsh and bash) talks to the same server: `claude` there uses the address and model of the account.
+
+If the server answers `403`, use the short name or the IP address of the Mac, for example `http://waldomacmini2:11434`, instead of the full network name. A server that sends you to another address shows as unreachable.
+
+## Limits
+
+- A local account has no login and no usage figures: its screen has no Login or Usage card.
+- The model of an account cannot change; add another account for another model.
+- There are no generated titles for local sessions (the first message is the title) and no prompt suggestions.
+- **Auto** has no safety check on a local server. What Claude Code cannot allow by itself, such as running a script, asks you on a card. A scheduled run in Auto waits for that card in **Needs me**.
+- The model menu of a local session has only that one model.
+- An unreachable server or a missing model shows as a pill on the account, `unreachable` or `model missing`. It never adds to the amber count on Settings and never shows in Needs me.
+- Claude Code starts summarizing the conversation at about 85 percent of the context window you set, and it cannot summarize at all below about 20000 tokens. Keep it well above that.
+- The Terminal tab does not talk to the server on Windows yet: PowerShell does not pick up the local settings.
+- A plain chat on a local account has the built-in browser: a chat has no profile to switch it off.
+- A 27B model on your own Mac is not Claude: expect slower turns and more mistakes on large tasks.
+
+## Tips
+
+### Use the short name or the IP address
+
+Ollama refuses requests that use a host name it does not know with `HTTP 403`. Typing `http://waldomacmini2:11434` or the IP address of the Mac avoids it.
+
+### Keep few MCP servers and tools
+
+Every MCP server and every Claunes tool adds descriptions to each turn. Start from the lean profile and add one thing at a time; if answers get slow or go wrong, take the last one away.
+
+### Add several models at once
+
+Press **Get models** once, tick every model you want to compare and add them in one go. Start the same prompt in a session on each account, side by side with **Split**.

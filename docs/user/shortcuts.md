@@ -4,7 +4,7 @@ Every shortcut of Claunes in one place, for macOS, with the Windows form.
 
 ## What it is
 
-On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window. Back and forward are Alt+Left and Alt+Right on Windows (and Ctrl+[ and Ctrl+]).
+On macOS the main key is `⌘` (Command). On Windows it is `Ctrl`, and Shift and Alt keep their names: `⌘⇧N` becomes `Ctrl+Shift+N` on Windows. `⌘K` is `Ctrl+K`, `⌘⌥←` is `Ctrl+Alt+Left`, and so on. Most shortcuts work from anywhere in the window. Back and forward are Alt+Left and Alt+Right on Windows (and Ctrl+[ and Ctrl+]). In a Terminal tab, Alt+Left and Alt+Right go to the shell.
 
 ## How to use it
 
@@ -19,6 +19,7 @@ Sessions and navigation:
 | `⌘1` to `⌘9` | Open the nth entry of **Needs me** |
 | `⌘.` | Stop the open session |
 | `⌘⇧B` | Open **Agents**; press it again to go back |
+| `1` to `6` | Switch tab on the Agents screen (not while typing) |
 
 In the **New session** dialog, Enter starts the session.
 
@@ -48,6 +49,7 @@ In the message box:
 |---|---|
 | `Enter` | Send |
 | `Shift+Enter` | New line |
+| `↑` / `↓` on the first or last line | Step through the messages you sent in this chat; `↓` past the newest brings back what you were typing |
 | `/` at the start | Commands, skills and MCP prompts of this session; arrows move, `Enter` or `Tab` inserts, `Esc` closes |
 | `Tab` | Put the grey suggestion for your next message in the box |
 | `Esc` | Drop the suggestion |

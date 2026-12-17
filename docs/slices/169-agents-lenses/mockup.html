@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claunes - activity view mockups</title>
+<style>
+  :root{
+    --bg:#07080b; --panel:#0e1015; --line:#1c2029; --grid:#161a22;
+    --ink:#e6e8ee; --ink2:#a3a9b6; --ink3:#6b7280;
+    --working:#35A37B; --waiting:#C28418; --error:#D4457A; --idle:#3a404d; --done:#6b7280;
+    --claude:#EE8862; --codex:#34C9A6; --copilot:#AC8EFF;
+    --acc-dynex:#6E8EF0; --acc-cons:#76A033; --acc-dev:#D9609A;
+    font-family: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:13px}
+  header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line)}
+  header h1{font-size:15px;margin:0;font-weight:600}
+  header .mock{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:10px;padding:2px 8px}
+  .lens{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px;margin-left:auto}
+  .lens button{background:none;border:0;color:var(--ink2);font:inherit;padding:5px 12px;border-radius:6px;cursor:pointer}
+  .lens button[aria-pressed=true]{background:#1d2230;color:var(--ink)}
+  main{padding:18px 22px}
+  .view{display:none}.view.on{display:block}
+  .q{font-size:12px;color:var(--ink3);margin:0 0 4px;text-transform:uppercase;letter-spacing:.06em}
+  .headline{font-size:18px;margin:0 0 14px;font-weight:500}
+  .headline b{font-weight:600}
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;color:var(--ink2);font-size:12px;align-items:center}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+  .note{color:var(--ink3);font-size:12px;margin-top:10px;max-width:900px;line-height:1.5}
+  svg text{fill:var(--ink2);font-size:11px}
+  svg .t1{fill:var(--ink);font-size:12px;font-weight:600}
+  svg .t3{fill:var(--ink3);font-size:10.5px}
+  #tip{position:fixed;pointer-events:none;background:#141821;border:1px solid #262c3a;border-radius:8px;padding:8px 10px;
+       font-size:12px;line-height:1.45;max-width:300px;opacity:0;transition:opacity .08s;z-index:10;box-shadow:0 6px 24px #0008}
+  #tip b{font-weight:600}
+  #tip .m{color:var(--ink2)}
+  .hit{cursor:pointer}
+  @keyframes throb{0%,100%{opacity:1}50%{opacity:.45}}
+  .throb{animation:throb 1.6s ease-in-out infinite}
+  @keyframes ring{0%{r:10;opacity:.7}100%{r:26;opacity:0}}
+  .ring{animation:ring 2s ease-out infinite}
+  /* radar list */
+  .radarwrap{display:flex;gap:24px;align-items:flex-start}
+  .queue{flex:1;display:flex;flex-direction:column;gap:8px;max-width:420px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .card .top{display:flex;align-items:center;gap:8px}
+  .card .ttl{font-weight:600}
+  .card .age{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .card .meta{color:var(--ink3);font-size:12px;margin:2px 0 6px}
+  .card .txt{color:var(--ink2);font-size:12px;margin-bottom:8px}
+  .card .acts{display:flex;gap:6px}
+  .btn{background:#1d2230;border:1px solid #2a3142;color:var(--ink);border-radius:6px;padding:4px 10px;font:inherit;font-size:12px}
+  .btn.pri{background:#24351f;border-color:#35512c}
+  .kind{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;padding:1px 6px;border-radius:4px;border:1px solid}
+  /* quota */
+  .qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .qcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .qcard h3{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .qcard .big{font-size:26px;font-weight:600;margin:6px 0 0;font-variant-numeric:tabular-nums}
+  .qcard .sub{color:var(--ink2);font-size:12px}
+  .qcard .warn{color:#e0a43a}
+  .bars{margin-top:8px}
+  .brow{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+  .brow .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+  .brow .v{text-align:right;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .brow .track{height:8px;position:relative}
+  .brow .fill{height:8px;border-radius:0 4px 4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Brain · lenses</h1>
+  <span class="mock">mockup · invented data</span>
+  <div class="lens" role="radiogroup" aria-label="Lens">
+    <button data-v="space" aria-pressed="true">By space</button>
+    <button data-v="timeline" aria-pressed="false">Timeline</button>
+    <button data-v="radar" aria-pressed="false">Needs me</button>
+    <button data-v="quota" aria-pressed="false">Quota</button>
+    <button data-v="map" aria-pressed="false">Map</button>
+  </div>
+</header>
+<main>
+  <section class="view on" id="v-space">
+    <p class="q">Where is the work happening?</p>
+    <p class="headline">Lobes are <b>spaces</b> (repos); the ring around a neuron is its <b>account</b>.</p>
+    <svg id="svg-space" width="1236" height="600"></svg>
+    <div class="legend" id="lg-space"></div>
+    <p class="note">The same brain drawing, with a different grouping. Lobe labels count sessions and how many are working or need you, so a quiet space reads as quiet without hunting for dots. A toggle between "Group by account / space" is the whole feature.</p>
+  </section>
+
+  <section class="view" id="v-timeline">
+    <p class="q">What happened while I was away?</p>
+    <p class="headline" id="tl-head"></p>
+    <svg id="svg-tl" width="1236" height="620"></svg>
+    <div class="legend" id="lg-tl"></div>
+    <p class="note">One row per session, grouped by space. Amber is time an agent sat waiting on you. Needs a status history (state transitions with a timestamp), which Claunes does not keep today.</p>
+  </section>
+
+  <section class="view" id="v-radar">
+    <p class="q">What do I handle first?</p>
+    <p class="headline" id="rd-head"></p>
+    <div class="radarwrap">
+      <svg id="svg-rd" width="620" height="560"></svg>
+      <div class="queue" id="queue"></div>
+    </div>
+    <div class="legend" id="lg-rd"></div>
+    <p class="note">Only sessions that need you. Distance from the centre = how long it has been waiting (from needsMeSince), so older items drift outward and grab attention. The sector is the account. Allow / Deny right in the queue.</p>
+  </section>
+
+  <section class="view" id="v-quota">
+    <p class="q">Will I hit the limit, and who is eating it?</p>
+    <p class="headline" id="qt-head"></p>
+    <div class="qgrid" id="qgrid"></div>
+    <p class="note">Plan % comes from the usage figures Claunes already has; the line is samples of them over time, kept in memory. Sessions are ranked by tokens. Tokens and plan % are different units: the ranking shows who is heavy, not their exact share of the plan.</p>
+  </section>
+
+  <section class="view" id="v-map">
+    <p class="q">Everything at once, at any scale</p>
+    <p class="headline">Account &gt; space &gt; session. <b>Area</b> = tokens, <b>colour</b> = state.</p>
+    <svg id="svg-map" width="1236" height="560"></svg>
+    <div class="legend" id="lg-map"></div>
+    <p class="note">No wasted space, still readable at 40+ sessions where the brain's lobes clutter. Weak on relationships (parent and links), strong on "where is the weight".</p>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const C = n => getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
+const ACC = {
+  dynex:{label:'Dynex · Max', color:C('acc-dynex'), h5:64, d7:22, reset:'15:30'},
+  cons: {label:'iFacto.Cons · Team', color:C('acc-cons'), h5:11, d7:3, reset:'17:10'},
+  dev:  {label:'iFacto.Dev · Team', color:C('acc-dev'), h5:38, d7:9, reset:'16:20'},
+};
+const RT = {claude:C('claude'), codex:C('codex'), copilot:C('copilot')};
+const ST = {working:C('working'), waiting:C('waiting'), error:C('error'), idle:C('idle'), done:C('done'), limit:C('waiting'), interrupted:'#8A93A6'};
+const STW = {working:'working', waiting:'waiting for you', error:'error', idle:'idle', done:'done', limit:'out of usage', interrupted:'interrupted'};
+// minutes since 08:00; now = 360 (14:00)
+const S = [
+ {id:'s1',t:'Slice 171 timeline lens',a:'dynex',sp:'waldo.Claunes.Agents',rt:'claude',st:'working',tok:412},
+ {id:'s6',t:'Nested: run test suite',a:'dynex',sp:'waldo.Claunes.Agents',rt:'claude',st:'working',tok:41,parent:'s1'},
+ {id:'s2',t:'Review slice 168',a:'dynex',sp:'waldo.Claunes.Agents',rt:'claude',st:'waiting',wk:'permission',tok:188,need:12,txt:'Bash: npm test -- tests/brainLayout.test.ts'},
+ {id:'s4',t:'Release 0.42',a:'dynex',sp:'waldo.Claunes.Agents',rt:'claude',st:'idle',unread:true,tok:64},
+ {id:'s5',t:'Diff viewer perf',a:'dynex',sp:'waldo.Claunes.Agents',rt:'codex',st:'idle',tok:120},
+ {id:'s3',t:'Watchdog flake',a:'dynex',sp:'waldo.Jarvis',rt:'claude',st:'working',tok:96},
+ {id:'s7',t:'Mail triage',a:'dynex',sp:'waldo.Jarvis',rt:'copilot',st:'done',tok:22},
+ {id:'c1',t:'Proposal review Acme',a:'cons',sp:'iFactoCockpit',rt:'claude',st:'idle',tok:150},
+ {id:'c3',t:'Estimate EDI',a:'cons',sp:'iFactoCockpit',rt:'claude',st:'idle',tok:90},
+ {id:'c2',t:'Customer mail BC27 upgrade',a:'cons',sp:'ALOpsSupport',rt:'claude',st:'waiting',wk:'question',tok:70,need:41,txt:'Send the mail in Dutch or English?'},
+ {id:'c4',t:'Telemetry RT0005',a:'cons',sp:'ALOpsSupport',rt:'claude',st:'error',tok:55,need:7,txt:'MCP server bc-telemetry-buddy: connection closed'},
+ {id:'d1',t:'PR 1911 code review',a:'dev',sp:'BCCompanyGuidelines',rt:'claude',st:'idle',tok:80},
+ {id:'d4',t:'Skill description tune',a:'dev',sp:'BCCompanyGuidelines',rt:'claude',st:'idle',tok:30},
+ {id:'d2',t:'SDD: credit limit check',a:'dev',sp:'Customer.BC',rt:'claude',st:'working',tok:230},
+ {id:'d3',t:'Pipeline fails on build',a:'dev',sp:'Customer.BC',rt:'copilot',st:'limit',tok:60,need:25,txt:'Premium requests used up, resets 16:20'},
+ {id:'d5',t:'Codex refactor',a:'dev',sp:'Customer.BC',rt:'codex',st:'interrupted',tok:20},
+];
+const byId = Object.fromEntries(S.map(s=>[s.id,s]));
+const needs = s => ['waiting','error','limit'].includes(s.st);
+const fmtTok = k => k+'k tokens';
+const fmtMin = m => m<60? m+'m' : Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m';
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs={}, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); parent&&parent.appendChild(e); return e; }
+function txt(parent,x,y,s,cls,anchor='start'){ const t=el('text',{x,y,'text-anchor':anchor,class:cls||''},parent); t.textContent=s; return t; }
+const tip=document.getElementById('tip');
+function hover(node, html){
+  node.classList.add('hit');
+  node.addEventListener('mousemove',e=>{tip.innerHTML=html();tip.style.opacity=1;
+    const x=Math.min(e.clientX+14, innerWidth-320); tip.style.left=x+'px'; tip.style.top=(e.clientY+14)+'px';});
+  node.addEventListener('mouseleave',()=>tip.style.opacity=0);
+}
+const sessTip = s => () => `<b>${s.t}</b><br><span class="m">${s.rt} · ${ACC[s.a].label} · ${STW[s.st]}${s.unread?' · unread result':''}</span><br><span class="m">${s.sp} · ${fmtTok(s.tok)}</span>${s.txt?'<br>'+s.txt:''}`;
+function legend(id, items){ document.getElementById(id).innerHTML = items.map(([c,l,shape])=>`<span><span class="${shape||'sw'}" style="background:${c}"></span>${l}</span>`).join(''); }
+
+/* ---------- 1. By space ---------- */
+(function(){
+  const svg=document.getElementById('svg-space');
+  const defs=el('defs',{},svg);
+  const spaces=[...new Set(S.map(s=>s.sp))];
+  const cents=[[200,170],[620,140],[1040,170],[200,440],[620,450],[1040,440]];
+  spaces.forEach((sp,i)=>{
+    const [cx,cy]=cents[i]; const ss=S.filter(s=>s.sp===sp);
+    const g=el('radialGradient',{id:'lg'+i},defs);
+    el('stop',{offset:'0%','stop-color':'#ffffff','stop-opacity':.05},g);
+    el('stop',{offset:'100%','stop-color':'#ffffff','stop-opacity':0},g);
+    el('circle',{cx,cy:cy+20,r:150,fill:`url(#lg${i})`},svg);
+    txt(svg,cx,cy-95,sp,'t1','middle');
+    const w=ss.filter(s=>s.st==='working').length, n=ss.filter(needs).length;
+    txt(svg,cx,cy-80,`${ss.length} sessions · ${w} working${n?' · '+n+' need you':''}`,'t3','middle');
+    const pos={};
+    const rr = ss.length<=1?0: ss.length<=3?48:72;
+    ss.forEach((s,j)=>{
+      const ang=-Math.PI/2 + 0.6 + j/ss.length*Math.PI*2;
+      pos[s.id]=[cx+Math.cos(ang)*rr*1.35, cy+40+Math.sin(ang)*rr*.8];
+      s._down = Math.sin(ang)>=-0.2;
+    });
+    ss.forEach(s=>{ if(s.parent&&pos[s.parent]){ const [x1,y1]=pos[s.parent],[x2,y2]=pos[s.id];
+      el('line',{x1,y1,x2,y2,stroke:'#ffffff30','stroke-width':2.5},svg);} });
+    ss.forEach(s=>{
+      const [x,y]=pos[s.id]; const r=7+Math.sqrt(s.tok/412)*18;
+      const g=el('g',{},svg);
+      const dim = (s.st==='idle'||s.st==='interrupted'), hollow=s.st==='done';
+      if(s.st==='working'){ el('circle',{cx:x,cy:y,r:r+10,fill:RT[s.rt],opacity:.12},g); }
+      if(needs(s)){ el('circle',{cx:x,cy:y,r:10,fill:'none',stroke:s.st==='error'?ST.error:ST.waiting,'stroke-width':1.5,class:'ring'},g); }
+      el('circle',{cx:x,cy:y,r:r+3.5,fill:'none',stroke:ACC[s.a].color,'stroke-width':2,opacity:hollow?.35:.9},g);
+      el('circle',{cx:x,cy:y,r,fill:hollow?'none':RT[s.rt],stroke:hollow?RT[s.rt]:'none',
+        opacity:dim?.42:1, class: needs(s)?'throb':''},g);
+      if(s.st==='error') el('circle',{cx:x,cy:y,r:r+7,fill:'none',stroke:ST.error,'stroke-width':1.5},g);
+      if(s.unread) el('circle',{cx:x+r*.75,cy:y-r*.75,r:3.5,fill:'#8fb4ff'},g);
+      if(needs(s)) txt(g,x,s._down? y+r+18 : y-r-10,s.t+' · needs you','t1','middle');
+      hover(g, sessTip(s));
+    });
+  });
+  legend('lg-space',[[RT.claude,'Claude','dot'],[RT.codex,'Codex','dot'],[RT.copilot,'Copilot','dot'],
+    [ACC.dynex.color,'ring: Dynex','dot'],[ACC.cons.color,'ring: iFacto.Cons','dot'],[ACC.dev.color,'ring: iFacto.Dev','dot'],
+    [ST.waiting,'needs you (throb)','dot'],[ST.error,'error','dot']]);
+})();
+
+/* ---------- 2. Timeline ---------- */
+let rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(42);
+function segs(s){
+  const start = 20+Math.floor(rnd()*150) - (s.parent?-90:0);
+  const out=[]; let t=start;
+  const endState = s.st==='limit'?'waiting':s.st==='interrupted'?'idle':s.st;
+  const tail = s.st==='done'? 0 : (s.need || 10+rnd()*25);
+  const endAt = (s.st==='done'? 300 : 360) - tail;
+  let prev='';
+  while(t<endAt-2){
+    const r=rnd(); let st = r<.5?'working':r<.62?'waiting':'idle';
+    if(st===prev) st = prev==='working'?'idle':'working';
+    const len = st==='working'?10+rnd()*40 : st==='waiting'?2+rnd()*12 : 15+rnd()*50;
+    out.push([t,Math.min(endAt,t+len),st]); t+=len; prev=st;
+  }
+  if(tail) out.push([endAt,360,endState]);
+  return out;
+}
+(function(){
+  const svg=document.getElementById('svg-tl');
+  const L=230, R=1200, top=30, rowH=26; const x=m=>L+(m/360)*(R-L);
+  const spaces=[...new Set(S.map(s=>s.sp))];
+  for(let h=0;h<=6;h++){ el('line',{x1:x(h*60),x2:x(h*60),y1:top-6,y2:600,stroke:C('grid')},svg); txt(svg,x(h*60),top-12,`${8+h}:00`,'t3','middle'); }
+  let y=top+6, waitTotal=0, longest={m:0};
+  spaces.forEach(sp=>{
+    txt(svg,8,y+12,sp,'t1'); y+=20;
+    S.filter(s=>s.sp===sp).forEach(s=>{
+      el('circle',{cx:20,cy:y+rowH/2-1,r:4,fill:ACC[s.a].color},svg);
+      txt(svg,30,y+rowH/2+3,(s.parent?'↳ ':'')+s.t,'');
+      segs(s).forEach(([a,b,st])=>{
+        if(st==='waiting'){ waitTotal+=b-a; if(b-a>longest.m) longest={m:Math.round(b-a),s}; }
+        const r=el('rect',{x:x(a)+1,y:y+5,width:Math.max(2,x(b)-x(a)-2),height:rowH-12,rx:3,
+          fill:ST[st], opacity: st==='idle'?.9:1},svg);
+        if(st==='error') r.setAttribute('fill','url(#hatch)');
+        hover(r,()=>`<b>${s.t}</b><br><span class="m">${STW[st]} · ${fmtMin(Math.round(b-a))}</span><br><span class="m">${hm(a)} - ${hm(b)} · ${ACC[s.a].label}</span>`);
+      });
+      if(s.st==='done') el('path',{d:`M${x(300)+4} ${y+6} l0 ${rowH-12}`,stroke:'#ccc','stroke-width':2},svg);
+      y+=rowH;
+    });
+    y+=6;
+  });
+  const defs=el('defs',{},svg); const p=el('pattern',{id:'hatch',width:6,height:6,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},defs);
+  el('rect',{width:6,height:6,fill:ST.error},p); el('line',{x1:0,y1:0,x2:0,y2:6,stroke:'#0008','stroke-width':2.5},p);
+  el('line',{x1:x(360),x2:x(360),y1:top-6,y2:y,stroke:'#fff','stroke-width':1.5,'stroke-dasharray':'3 3'},svg);
+  txt(svg,x(360),y+14,'now','t1','middle');
+  svg.setAttribute('height',y+24);
+  document.getElementById('tl-head').innerHTML=`Since 08:00 agents waited on you <b>${fmtMin(Math.round(waitTotal))}</b> in total; longest single wait <b>${fmtMin(longest.m)}</b> (${longest.s.t}).`;
+  legend('lg-tl',[[ST.working,'working'],[ST.waiting,'waiting for you'],[ST.idle,'idle'],[ST.error,'error (hatched)'],['#ccc','done marker'],
+    [ACC.dynex.color,'Dynex','dot'],[ACC.cons.color,'iFacto.Cons','dot'],[ACC.dev.color,'iFacto.Dev','dot']]);
+})();
+function hm(m){ m=Math.round(m); return `${8+Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`; }
+
+/* ---------- 3. Radar ---------- */
+(function(){
+  const svg=document.getElementById('svg-rd'); const cx=300, cy=280, Rmax=230;
+  const rOf=m=>Math.sqrt(Math.min(m,60)/60)*Rmax*0.92+18;
+  const accs=Object.keys(ACC);
+  accs.forEach((a,i)=>{
+    const a0=-Math.PI/2+i*2*Math.PI/3, a1=a0+2*Math.PI/3;
+    const p=(r,t)=>[cx+Math.cos(t)*r, cy+Math.sin(t)*r];
+    const [x0,y0]=p(Rmax,a0),[x1,y1]=p(Rmax,a1);
+    el('path',{d:`M${cx} ${cy} L${x0} ${y0} A${Rmax} ${Rmax} 0 0 1 ${x1} ${y1} Z`,fill:ACC[a].color,opacity:.06},svg);
+    el('line',{x1:cx,y1:cy,x2:x0,y2:y0,stroke:C('grid')},svg);
+    const [lx,ly]=p(Rmax+22,(a0+a1)/2); txt(svg,lx,ly,ACC[a].label,'t1','middle');
+  });
+  [5,15,30,60].forEach(m=>{ el('circle',{cx,cy,r:rOf(m),fill:'none',stroke:'#2a3040','stroke-dasharray':'2 4'},svg);
+    txt(svg,cx+4,cy-rOf(m)-3,m+'m','t3'); });
+  el('circle',{cx,cy,r:14,fill:'#1d2230',stroke:'#3a4256'},svg); txt(svg,cx,cy+4,'you','t1','middle');
+  const items=S.filter(needs).sort((p,q)=>q.need-p.need);
+  items.forEach((s)=>{
+    const i=accs.indexOf(s.a); const peers=items.filter(o=>o.a===s.a); const k=peers.indexOf(s);
+    const t=-Math.PI/2+i*2*Math.PI/3 + (k+1)/(peers.length+1)*2*Math.PI/3;
+    const r=rOf(s.need), x=cx+Math.cos(t)*r, y=cy+Math.sin(t)*r;
+    const col=s.st==='error'?ST.error:ST.waiting;
+    const g=el('g',{},svg);
+    el('circle',{cx:x,cy:y,r:10,fill:'none',stroke:col,'stroke-width':1.5,class:'ring'},g);
+    el('circle',{cx:x,cy:y,r:8,fill:col,stroke:C('bg'),'stroke-width':2},g);
+    txt(g,x,y-14,`${s.t} · ${s.need}m`,'t3','middle');
+    hover(g,sessTip(s));
+  });
+  const kindL={permission:'Permission',question:'Question'};
+  document.getElementById('queue').innerHTML = items.map(s=>{
+    const k = s.st==='error'?'Error': s.st==='limit'?'Out of usage': kindL[s.wk];
+    const col = s.st==='error'?ST.error:ST.waiting;
+    const acts = s.wk==='permission'? `<button class="btn pri">Allow</button><button class="btn">Deny</button><button class="btn">Open</button>`
+               : s.wk==='question'? `<button class="btn pri">Answer…</button><button class="btn">Open</button>`
+               : s.st==='limit'? `<button class="btn">Continue on other account…</button><button class="btn">Open</button>`
+               : `<button class="btn">Retry</button><button class="btn">Open</button>`;
+    return `<div class="card"><div class="top"><span class="kind" style="color:${col};border-color:${col}">${k}</span>
+      <span class="ttl">${s.t}</span><span class="age">${s.need}m</span></div>
+      <div class="meta"><span class="dot" style="background:${ACC[s.a].color}"></span>${ACC[s.a].label} · ${s.sp}</div>
+      <div class="txt">${s.txt}</div><div class="acts">${acts}</div></div>`; }).join('');
+  document.getElementById('rd-head').innerHTML=`<b>${items.length}</b> sessions need you. Oldest: <b>${items[0].t}</b>, waiting ${items[0].need}m.`;
+  legend('lg-rd',[[ST.waiting,'waiting / out of usage','dot'],[ST.error,'error','dot'],['#2a3040','rings: minutes waiting (√ scale)']]);
+})();
+
+/* ---------- 4. Quota ---------- */
+(function(){
+  const grid=document.getElementById('qgrid'); let heads=[];
+  Object.entries(ACC).forEach(([k,a])=>{
+    // samples every 10 min over the 5h window so far; window started reset-5h
+    const [rh,rm]=a.reset.split(':').map(Number); const resetMin=(rh-8)*60+rm, startMin=resetMin-300;
+    const span=360-startMin, ex = k==='cons'?1:1.6; const pts=[];
+    for(let m=0;m<span;m+=10) pts.push([startMin+m, a.h5*Math.pow(m/span,ex)]);
+    pts.push([360,a.h5]);
+    const last=pts.slice(-7); const rate=(last[last.length-1][1]-last[0][1])/(last[last.length-1][0]-last[0][0]); // %/min
+    const hitAt = rate>0? 360+(100-a.h5)/rate : Infinity;
+    const atReset = Math.min(100, a.h5 + rate*(resetMin-360));
+    const willHit = hitAt<resetMin;
+    if(willHit) heads.push(`<b>${a.label}</b> hits 100% around <b>${hm(hitAt)}</b>, ${fmtMin(Math.round(resetMin-hitAt))} before its reset`);
+    const W=360,H=150,pl=38,pr=10,pt=10,pb=22;
+    const X=m=>pl+(m-startMin)/300*(W-pl-pr), Y=p=>pt+(1-p/100)*(H-pt-pb);
+    let s=`<svg width="${W}" height="${H}">`;
+    [0,50,100].forEach(p=>{ s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(p)}" y2="${Y(p)}" stroke="${C('grid')}"/><text class="t3" x="${pl-6}" y="${Y(p)+3}" text-anchor="end">${p}%</text>`; });
+    s+=`<path d="M${pts.map(p=>X(p[0])+' '+Y(p[1])).join(' L')}" fill="none" stroke="${a.color}" stroke-width="2"/>`;
+    const endX=willHit?hitAt:resetMin, endY=willHit?100:atReset;
+    s+=`<path d="M${X(360)} ${Y(a.h5)} L${X(endX)} ${Y(endY)}" fill="none" stroke="${a.color}" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>`;
+    s+=`<circle cx="${X(360)}" cy="${Y(a.h5)}" r="4" fill="${a.color}" stroke="${C('panel')}" stroke-width="2"/>`;
+    if(willHit) s+=`<circle cx="${X(hitAt)}" cy="${Y(100)}" r="4" fill="none" stroke="#e0a43a" stroke-width="2"/>`;
+    s+=`<line x1="${X(resetMin)}" x2="${X(resetMin)}" y1="${pt}" y2="${H-pb}" stroke="#555" stroke-dasharray="2 3"/>`;
+    s+=`<text class="t3" x="${X(startMin)}" y="${H-6}">${hm(startMin)}</text><text class="t3" x="${X(360)}" y="${H-6}" text-anchor="middle">now</text><text class="t3" x="${X(resetMin)}" y="${H-6}" text-anchor="end">reset ${a.reset}</text></svg>`;
+    const ss=S.filter(x=>x.a===k).sort((p,q)=>q.tok-p.tok); const mx=ss[0].tok;
+    const bars=ss.map(x=>`<div class="brow"><span class="n" title="${x.t}">${x.t}</span><div class="track"><div class="fill" style="width:${x.tok/mx*100}%;background:${a.color};opacity:${x.st==='working'?1:.55}"></div></div><span class="v">${x.tok}k</span></div>`).join('');
+    grid.insertAdjacentHTML('beforeend',`<div class="qcard"><h3><span class="dot" style="background:${a.color}"></span>${a.label}</h3>
+      <div class="big">${a.h5}% <span class="sub">of 5h · 7d ${a.d7}%</span></div>
+      <div class="sub ${willHit?'warn':''}">${willHit?`⚠ at this rate: 100% at ${hm(hitAt)}`:`at this rate: ~${Math.round(atReset)}% at reset`}</div>
+      ${s}<div class="sub" style="margin-top:6px">Sessions by tokens (bright = working)</div><div class="bars">${bars}</div></div>`);
+  });
+  document.getElementById('qt-head').innerHTML = heads.length? heads.join('<br>') : 'No account is on track to hit its limit before reset.';
+})();
+
+/* ---------- 5. Treemap ---------- */
+function squarify(items, x, y, w, h){
+  const total=items.reduce((a,b)=>a+b.v,0); const out=[]; let rest=items.slice().sort((a,b)=>b.v-a.v);
+  const scale=w*h/total; rest=rest.map(i=>({...i,a:i.v*scale}));
+  while(rest.length){
+    const short=Math.min(w,h); let row=[rest[0]], i=1;
+    const worst=r=>{const s=r.reduce((a,b)=>a+b.a,0); return Math.max(...r.map(o=>Math.max(short*short*o.a/(s*s), s*s/(short*short*o.a))));};
+    while(i<rest.length && worst([...row,rest[i]])<=worst(row)){ row.push(rest[i]); i++; }
+    const s=row.reduce((a,b)=>a+b.a,0), thick=s/short; let off=0;
+    row.forEach(o=>{ const len=o.a/thick;
+      if(w>=h) out.push({...o,x,y:y+off,w:thick,h:len}); else out.push({...o,x:x+off,y,w:len,h:thick}); off+=len; });
+    if(w>=h){ x+=thick; w-=thick; } else { y+=thick; h-=thick; }
+    rest=rest.slice(i);
+  }
+  return out;
+}
+(function(){
+  const svg=document.getElementById('svg-map'); const G=2;
+  const accs=Object.keys(ACC).map(k=>({k,v:S.filter(s=>s.a===k).reduce((a,b)=>a+b.tok,0)}));
+  squarify(accs,0,0,1236,560).forEach(A=>{
+    el('rect',{x:A.x+G,y:A.y+G,width:A.w-2*G,height:A.h-2*G,fill:'none',stroke:ACC[A.k].color,'stroke-width':1.5,rx:6},svg);
+    txt(svg,A.x+10,A.y+18,ACC[A.k].label,'t1');
+    const sps=[...new Set(S.filter(s=>s.a===A.k).map(s=>s.sp))].map(sp=>({sp,v:S.filter(s=>s.a===A.k&&s.sp===sp).reduce((a,b)=>a+b.tok,0)}));
+    squarify(sps,A.x+6,A.y+26,A.w-12,A.h-32).forEach(P=>{
+      txt(svg,P.x+4,P.y+12,P.sp,'t3');
+      const ss=S.filter(s=>s.a===A.k&&s.sp===P.sp).map(s=>({s,v:s.tok}));
+      squarify(ss,P.x+2,P.y+16,P.w-4,P.h-18).forEach(B=>{
+        const s=B.s; const g=el('g',{},svg);
+        const fill = s.st==='limit'?ST.waiting: ST[s.st];
+        el('rect',{x:B.x+G/2,y:B.y+G/2,width:Math.max(1,B.w-G),height:Math.max(1,B.h-G),rx:4,fill,
+          opacity: (s.st==='idle'||s.st==='done'||s.st==='interrupted')?1:.92, class:needs(s)?'throb':''},g);
+        const cid='cl-'+s.id, cp=el('clipPath',{id:cid},svg); el('rect',{x:B.x,y:B.y,width:B.w-6,height:B.h},cp);
+        const lab=el('g',{'clip-path':`url(#${cid})`},g);
+        if(B.w>70&&B.h>34){ txt(lab,B.x+8,B.y+18,s.t,'t1'); const u=txt(lab,B.x+8,B.y+33,`${s.tok}k · ${STW[s.st]}`,''); u.style.fill='#ffffffc0'; }
+        else if(B.w>40&&B.h>18){ const u=txt(lab,B.x+5,B.y+14,s.tok+'k',''); u.style.fill='#ffffffc0'; }
+        hover(g,sessTip(s));
+      });
+    });
+  });
+  legend('lg-map',[[ST.working,'working'],[ST.waiting,'needs you (throbs)'],[ST.error,'error'],[ST.idle,'idle / interrupted'],[ST.done,'done'],
+    [ACC.dynex.color,'Dynex frame'],[ACC.cons.color,'iFacto.Cons frame'],[ACC.dev.color,'iFacto.Dev frame']]);
+})();
+
+/* ---------- lens switch ---------- */
+document.querySelectorAll('.lens button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.lens button').forEach(o=>o.setAttribute('aria-pressed',o===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));
+});
+if(location.hash) document.querySelector(`.lens button[data-v="${location.hash.slice(1)}"]`)?.click();
+</script>
+</body>
+</html>

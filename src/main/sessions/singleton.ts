@@ -29,6 +29,7 @@ import { makeLinkGrants } from '../sessionLinks/grants'
 import { createSessionLinks } from '../sessionLinks/instance'
 import { scheduleRuntime } from '../schedules/instance'
 import { SessionManager } from './manager'
+import { createStateHistory, type StateHistory } from '../brain/stateHistory'
 import { getProfile as getStoredProfile } from './profileLookup'
 import { realSdkClient, type SdkClient } from './sdkClient'
 import { getUsageMeter } from '../usage/instance'
@@ -42,6 +43,7 @@ const getProfile = getStoredProfile
 const getAccount = (id: AccountId): Account | undefined => getProfileStore().getAccount(id)
 
 let manager: SessionManager | undefined
+let stateHistory: StateHistory | undefined
 let sdkOverride: SdkClient | undefined
 let codexConnector: ((account: Account) => CodexConnection) | undefined
 let copilotOpener: ((account: Account) => CopilotAccountClient) | undefined
@@ -79,6 +81,12 @@ export function onSessionTasks(listener: (payload: ClaunesEvents['session:tasks'
   return () => taskListeners.delete(listener)
 }
 
+/** Slice 169a: the one state history of the app (built with the session manager). */
+export function getStateHistory(): StateHistory {
+  sessionManager()
+  return stateHistory!
+}
+
 /** The one session manager of the app, created on first use so importing this module has no side effects. */
 export function sessionManager(): SessionManager {
   if (!manager) {
@@ -98,7 +106,16 @@ export function sessionManager(): SessionManager {
     // Slice 97 (B2, B3.2): one coalescer for every source of `brain:changed`, and the sparks of `read_session` and `wait_for_session`.
     const brainChanged = createBrainChangeNotifier(() => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:changed', {}))
     const brainActivity = createBrainActivity((spark) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:spark', spark), () => new Date())
+    // Slice 169a (A1.3): the 24-hour state history, one per app run; pruned once, here at app start.
+    const history = createStateHistory({ db: getDb().db, now: () => new Date(), emit: (change) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:state', change) })
+    stateHistory = history
+    try {
+      history.prune()
+    } catch (error) {
+      log('warn', 'brain', 'stateHistory prune failed', { error: error instanceof Error ? error.message : String(error) })
+    }
     manager = new SessionManager({
+      stateHistory: history,
       brainChanged: () => brainChanged.notify(),
       promptSuggestions: () => appSettings().promptSuggestions, // slice 150
       sdk: { start: (params) => currentSdk().start(params) },

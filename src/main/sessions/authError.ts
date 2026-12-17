@@ -20,3 +20,12 @@ export function isAuthFailureText(text: string): boolean {
 export function isAuthErrorCode(code: unknown): boolean {
   return code === 'authentication_failed'
 }
+
+/**
+ * Decision 2069: since SDK 0.3.329 a refreshed login that the macOS keychain cannot save arrives as `error: 'invalid_request'`
+ * (with `api_error_status: null`), not `authentication_failed`. An `invalid_request` counts only together with an auth-failure
+ * text: an ordinary bad request never flags the account.
+ */
+export function isAuthFailureMessage(error: unknown, text: string): boolean {
+  return error === 'authentication_failed' || (error === 'invalid_request' && isAuthFailureText(text))
+}

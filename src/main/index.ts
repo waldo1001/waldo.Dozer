@@ -35,6 +35,7 @@ import { emitEvent } from './ipc/registry'
 import { paths } from './platform/paths'
 import { browserPages, sweepBrowserStaging } from './browser/instance'
 import { startKeepAwake, stopKeepAwake } from './keepAwake/instance'
+import { startSeasonalDockIcon } from './seasonal/instance'
 import { startRemoteHost, stopRemoteHost } from './remote/hostInstance'
 import { startRemoteWatch, stopRemoteWatch } from './remote/watchInstance'
 import { currentWindowTitle, startRemoteClient, stopRemoteClient, windowShowsHost } from './remote/clientInstance'
@@ -95,7 +96,9 @@ function createWindow(): BrowserWindow {
   installReloadKey(window)
   setMainWindow(window)
   // The preload stays frozen: the page learns the test copy and the theme from its URL.
-  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...themeQuery(settings) }
+  // Slice 165 (P24): a test copy may fix the date the holiday decorations use, so a smoke can show any pack.
+  const seasonDate = testCopy ? (process.env['CLAUNES_SEASON_DATE'] ?? '') : ''
+  const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(seasonDate) ? { seasonDate } : {}), ...themeQuery(settings) }
   if (process.env['ELECTRON_RENDERER_URL']) {
     void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + '?' + new URLSearchParams(query).toString())
   } else {
@@ -126,6 +129,11 @@ function main(): void {
   recordHelpRun()
   // Slice 50: look for a newer release with the user's gh (only the packaged copy in /Applications, B1).
   startUpdates()
+  // Slice 174: an update is staged: the helper swaps it after this process ends and reopens the app.
+  if (updateService()?.installAtStart(process.pid)) {
+    app.exit(0)
+    return
+  }
   // Open and migrate the database at startup (slice 01); the rest of the main process reaches it through getDb().
   getDb()
   // Decision 80: files that carried secrets of earlier sessions (settings, MCP configs) are removed at start and at quit.
@@ -233,6 +241,8 @@ function main(): void {
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
     // Slice 46: the hold is wired before the first window, so no session can run before it.
     startKeepAwake()
+    // Slice 165c (B12): the seasonal Dock icon, Mac only; a test copy may fix the date with CLAUNES_SEASON_DATE.
+    startSeasonalDockIcon()
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
     const sessionEnd = createSessionEndCopier({
@@ -280,7 +290,7 @@ function main(): void {
 
   // Decision 22: closing the window keeps the app running. Quit goes through the app menu; the quit guard (slice 08, overview/quitGuard.ts) asks first while sessions work.
   app.on('window-all-closed', () => undefined)
-  app.on('second-instance', focusOrCreateWindow)
+  app.on('second-instance', () => { if (mainWindow() === undefined && updateService()?.installOnRelaunch()) { app.quit(); return } focusOrCreateWindow() })
 }
 
 if (refusal !== null) {

@@ -12,6 +12,7 @@ import { OpenSessionLinkContext, sessionLinkAnchor } from '../sessionLinks/openS
 import { CodeCopyButton, CodeCopyContext } from './CodeCopyButton'
 import { copyTextOf } from './copyBlock'
 import { DocLinkContext, pathRefOfHref } from './docLink'
+import { linkToCopy, useLinkMenu } from './LinkMenu'
 import { OpenPathContext } from './openPath'
 import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
 
@@ -26,6 +27,7 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
  * - a Copy button (slice 36) appears on every non-empty code block and writes to the clipboard only on a click, never on render (not in the Files tab preview, which turns `CodeCopyContext` off);
  * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
  *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed);
+ * - a right-click on an http(s) or session link offers Copy link (slice 192); it writes to the clipboard only on a click, never on render;
  * - a session link `claunes://session/<id>` (slice 48b) survives `urlTransform` and is clickable only where `OpenSessionLinkContext` is set; it only selects a session.
  */
 /** A fenced block: a Copy button on every non-empty block, plus a Run button on shell blocks of a live session. */
@@ -72,23 +74,28 @@ function MdCode({ className, children, ...rest }: React.ComponentProps<'code'> &
   const { node: _node, ...props } = rest
   const text = typeof children === 'string' ? children : null
   const sessionId = openSession && !className && text !== null ? parseSessionLink(text) : null
+  const { onContextMenu, menu } = useLinkMenu(sessionId !== null && text !== null ? text : null)
   if (openSession && sessionId !== null) {
     const open = (): void => openSession(sessionId)
     return (
-      <code
-        className="md-path"
-        role="button"
-        tabIndex={0}
-        title="Open this session"
-        onClick={open}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          open()
-        }}
-      >
-        {children}
-      </code>
+      <>
+        <code
+          className="md-path"
+          role="button"
+          tabIndex={0}
+          title="Open this session"
+          onClick={open}
+          onContextMenu={onContextMenu}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            open()
+          }}
+        >
+          {children}
+        </code>
+        {menu}
+      </>
     )
   }
   const ref = openPath && !className && text !== null && !text.includes('\n') ? parsePathRef(text) : null
@@ -117,12 +124,23 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
   const openSession = useContext(OpenSessionLinkContext)
   const docLink = useContext(DocLinkContext)
   const sessionId = openSession && href ? parseSessionLink(href) : null
-  if (openSession && sessionId !== null) return sessionLinkAnchor(openSession, sessionId, children)
+  const { onContextMenu, menu } = useLinkMenu(linkToCopy(href))
+  if (openSession && sessionId !== null) {
+    return (
+      <>
+        {sessionLinkAnchor(openSession, sessionId, children, onContextMenu)}
+        {menu}
+      </>
+    )
+  }
   if (isExternalHref(href)) {
     return (
-      <a href={href} target="_blank" rel="noreferrer noopener" title={href}>
-        {children}
-      </a>
+      <>
+        <a href={href} target="_blank" rel="noreferrer noopener" title={href} onContextMenu={onContextMenu}>
+          {children}
+        </a>
+        {menu}
+      </>
     )
   }
   const docRef = docLink && href ? resolveDocLink(href, docLink.fileDir) : null
@@ -145,9 +163,12 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
     )
   }
   return (
-    <a href={href} className="md-inert" rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()}>
-      {children}
-    </a>
+    <>
+      <a href={href} className="md-inert" rel="noreferrer noopener" title={href} onClick={(event) => event.preventDefault()} onContextMenu={onContextMenu}>
+        {children}
+      </a>
+      {menu}
+    </>
   )
 }
 

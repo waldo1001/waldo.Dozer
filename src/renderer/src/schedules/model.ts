@@ -7,8 +7,10 @@ export interface ScheduledEntry {
   schedule: ScheduleView
   /** The name, with ` (deleted)` for a deleted schedule that still has an open run. */
   label: string
-  /** Runs whose session is not done, newest `startedAt` first (P11). */
+  /** Runs whose session is not done, newest `startedAt` first (P11), plus closed runs that still have a non-Done child (slice 167, B7.1). */
   openRuns: SessionSummary[]
+  /** Slice 167 (B7.1): run id to its non-Done children (sessions whose parent is that run), `startedAt` ascending, then id. */
+  children: ReadonlyMap<string, SessionSummary[]>
   /** Decisions 1029, 1031: closed runs, newest end first, at most SCHEDULE_DONE_LIMIT; shown under the schedule when its caret is expanded. */
   doneRuns: SessionSummary[]
   /** All closed runs of this schedule, also those past the limit. */
@@ -20,16 +22,25 @@ export const SCHEDULE_DONE_LIMIT = 50
 
 const endOf = (s: SessionSummary): string => s.endedAt ?? s.startedAt
 
+const byStart = (a: SessionSummary, b: SessionSummary): number => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
 const byName = (a: ScheduledEntry, b: ScheduledEntry): number => a.schedule.name.localeCompare(b.schedule.name, undefined, { sensitivity: 'base' })
 
 /** The schedules the section shows (B9.1): not deleted, or deleted while a run is open. Sorted by name. */
 export function scheduledOf(schedules: readonly ScheduleView[], summaries: readonly SessionSummary[]): ScheduledEntry[] {
   const entries: ScheduledEntry[] = []
   for (const schedule of schedules) {
-    const openRuns = summaries.filter((s) => s.scheduleId === schedule.id && s.status !== 'done').sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    const runs = summaries.filter((s) => s.scheduleId === schedule.id)
+    const children = new Map<string, SessionSummary[]>()
+    for (const run of runs) {
+      const kids = summaries.filter((s) => s.parentSessionId === run.id && s.status !== 'done').sort(byStart)
+      if (kids.length > 0) children.set(run.id, kids)
+    }
+    // A closed run stays among the open runs, dimmed, while one of its children is not Done (slice 167, P11).
+    const openRuns = runs.filter((s) => s.status !== 'done' || children.has(s.id)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     if (schedule.deleted && openRuns.length === 0) continue
-    const closed = summaries.filter((s) => s.scheduleId === schedule.id && s.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)))
-    entries.push({ schedule, label: schedule.deleted ? `${schedule.name} (deleted)` : schedule.name, openRuns, doneRuns: closed.slice(0, SCHEDULE_DONE_LIMIT), doneCount: closed.length })
+    const closed = runs.filter((s) => s.status === 'done' && !children.has(s.id)).sort((a, b) => endOf(b).localeCompare(endOf(a)))
+    entries.push({ schedule, label: schedule.deleted ? `${schedule.name} (deleted)` : schedule.name, openRuns, children, doneRuns: closed.slice(0, SCHEDULE_DONE_LIMIT), doneCount: closed.length })
   }
   return entries.sort(byName)
 }

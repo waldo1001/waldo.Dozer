@@ -1,0 +1,131 @@
+/* Slice 170: the Timeline lens. Colours of text and grid come from the app's variables. */
+.brain-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+  font-size: 12px;
+}
+.brain-timeline-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.brain-timeline-headline {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.brain-timeline-span {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.brain-timeline-span button {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.brain-timeline-span button.on {
+  background: var(--selected);
+  font-weight: 600;
+}
+.brain-timeline-span button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.brain-timeline-empty {
+  margin: 24px 0;
+  color: var(--muted);
+}
+.brain-timeline-chart {
+  min-width: 0;
+  overflow: hidden;
+}
+.brain-timeline svg {
+  display: block;
+  font-size: 12px;
+}
+.brain-timeline-group {
+  fill: var(--text);
+  font-weight: 600;
+}
+.brain-timeline-title {
+  fill: var(--text);
+}
+.brain-timeline-tick {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.brain-timeline-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.brain-timeline-now {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.brain-timeline-done {
+  stroke: var(--text);
+}
+.brain-timeline-row {
+  cursor: pointer;
+  outline: none;
+}
+.brain-timeline-hit {
+  fill: transparent;
+}
+.brain-timeline-row:hover .brain-timeline-hit,
+.brain-timeline-row:focus-visible .brain-timeline-hit {
+  fill: var(--hover);
+}
+.brain-timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--muted);
+}
+.brain-timeline-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.brain-timeline-keyhead {
+  font-weight: 600;
+  margin-left: 8px;
+}
+.brain-timeline-key .sw {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+}
+.brain-timeline-key .sw.hatch {
+  background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.35) 0 3px, transparent 3px 6px);
+}
+.brain-timeline-key .sw.done {
+  width: 2px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--text);
+}
+.brain-timeline-key .sw.dashed {
+  height: 0;
+  border-radius: 0;
+  border-top: 1px dashed;
+  background: transparent;
+}
+.brain-timeline-key .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}

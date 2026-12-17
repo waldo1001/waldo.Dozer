@@ -50,10 +50,11 @@ interface SessionRow {
   tokens: number | null
   assistant: number | null
   started_by_assistant_id: string | null
+  linked_from_session_id: string | null
 }
 
 const SESSION_COLUMNS =
-  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode, schedule_id, run_news, run_summary, trashed_at, tokens, assistant, started_by_assistant_id'
+  'id, profile_id, account_id, project_path, title, title_source, origin, status, waiting_kind, unread, needs_me_since, model, permission_mode, started_at, ended_at, turns, started, continued_from_id, usage_limit, parent_session_id, codex_thread_id, codex_mode, effort, copilot_session_id, copilot_mode, schedule_id, run_news, run_summary, trashed_at, tokens, assistant, started_by_assistant_id, linked_from_session_id'
 
 /** Slice 90: `trashed_at` is read only; the INSERT and the ON CONFLICT update of `upsert` never name it, so no upsert can clear it. */
 const UPSERT_COLUMNS = SESSION_COLUMNS.replace(', trashed_at', '')
@@ -120,7 +121,8 @@ function toSummary(r: SessionRow): SessionSummary {
     ...(r.tokens === null ? {} : { tokens: r.tokens }),
     // Slice 152c: only an Assistant chat carries `assistant`; only a session an Assistant started carries the id (NULL or 0 is absent).
     ...(r.assistant === 1 ? { assistant: true } : {}),
-    ...(r.started_by_assistant_id === null ? {} : { startedByAssistantId: r.started_by_assistant_id })
+    ...(r.started_by_assistant_id === null ? {} : { startedByAssistantId: r.started_by_assistant_id }),
+    ...(r.linked_from_session_id === null ? {} : { linkedFromSessionId: r.linked_from_session_id }) // slice 175
   }
 }
 
@@ -131,7 +133,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       db.prepare(
         `INSERT INTO sessions (${UPSERT_COLUMNS})
          VALUES (@id, @profile_id, @account_id, @project_path, @title, @title_source, @origin, @status, @waiting_kind, @unread,
-                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode, @schedule_id, @run_news, @run_summary, @tokens, @assistant, @started_by_assistant_id)
+                 @needs_me_since, @model, @permission_mode, @started_at, @ended_at, @turns, @started, @continued_from_id, @usage_limit, @parent_session_id, @codex_thread_id, @codex_mode, @effort, @copilot_session_id, @copilot_mode, @schedule_id, @run_news, @run_summary, @tokens, @assistant, @started_by_assistant_id, @linked_from_session_id)
          ON CONFLICT(id) DO UPDATE SET
            profile_id = excluded.profile_id, account_id = excluded.account_id, project_path = excluded.project_path, title = excluded.title,
            title_source = excluded.title_source, origin = excluded.origin, status = excluded.status,
@@ -142,7 +144,7 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
            parent_session_id = excluded.parent_session_id, codex_thread_id = excluded.codex_thread_id, codex_mode = excluded.codex_mode,
            effort = excluded.effort, copilot_session_id = excluded.copilot_session_id, copilot_mode = excluded.copilot_mode,
            schedule_id = excluded.schedule_id, run_news = excluded.run_news, run_summary = excluded.run_summary, tokens = excluded.tokens,
-           assistant = excluded.assistant, started_by_assistant_id = excluded.started_by_assistant_id`
+           assistant = excluded.assistant, started_by_assistant_id = excluded.started_by_assistant_id, linked_from_session_id = excluded.linked_from_session_id`
       ).run({
         id: s.id,
         profile_id: s.profileId === '' ? null : s.profileId,
@@ -174,7 +176,8 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
         run_summary: s.runSummary ?? null,
         tokens: s.tokens ?? null,
         assistant: s.assistant === true ? 1 : null,
-        started_by_assistant_id: s.startedByAssistantId ?? null
+        started_by_assistant_id: s.startedByAssistantId ?? null,
+        linked_from_session_id: s.linkedFromSessionId ?? null
       })
     },
 

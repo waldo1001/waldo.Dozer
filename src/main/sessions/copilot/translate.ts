@@ -57,7 +57,13 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
         // Slice 83a (B2.7, P8): a call of Claunes' own link tools; a start shows its title, never the prompt (the start card shows that).
         name = LINK_TOOL_USE
         // Slice 121b (B11.4): a send shows its link, never the message (the send card shows that); a list has no argument.
-        input = toolName === 'start_session' ? { tool: toolName, title: str(args['title']).slice(0, 300) } : toolName === 'list_sessions' ? { tool: toolName } : { tool: toolName, link: str(args['link']).slice(0, 300) }
+        // Slice 175b (B8): a start with a space also shows the space (a path, never the prompt); the space and profile lists have no argument either.
+        input =
+          toolName === 'start_session'
+            ? { tool: toolName, title: str(args['title']).slice(0, 300), ...(str(args['space']) !== '' ? { space: str(args['space']).slice(0, 300) } : {}) }
+            : toolName === 'list_sessions' || toolName === 'list_spaces' || toolName === 'list_profiles'
+              ? { tool: toolName }
+              : { tool: toolName, link: str(args['link']).slice(0, 300) }
       } else {
         name = toolName
         input = args

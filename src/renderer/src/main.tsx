@@ -5,12 +5,16 @@ import { BrowserWindowApp } from './browser/BrowserWindowApp'
 import { DiffApp } from './diff/DiffApp'
 import './styles.css'
 import './theme/theme.css'
+import './seasonal/seasonal.css'
 import { startThemeRuntime } from './theme/runtime'
+import { startSeasonRuntime } from './seasonal/runtime'
 import { installCleanCopy } from './copy/installCleanCopy'
 
 installCleanCopy(document)
 // Slice 37: before the first render, so the first paint already has the theme's variables (`window.claunes` is set by lib/api via App).
 startThemeRuntime()
+// Slice 165: the holiday layer reads the palette, so it starts right after the theme runtime.
+startSeasonRuntime()
 
 // Slice 57b: a Changes window loads this same page with `?view=diff&space=<path>` and shows only the diff of that space.
 const params = new URLSearchParams(location.search)

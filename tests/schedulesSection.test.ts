@@ -153,3 +153,40 @@ describe('ScheduledSectionView (slice 88c, B9.1 and B9.2)', () => {
     })
   })
 })
+
+describe('ScheduledSectionView groups by space (slice 166)', () => {
+  const two = [schedule({ id: 'a', name: 'A one', projectPath: '/w/alpha', attention: 'Folder not found' }), schedule({ id: 'b', name: 'A two', projectPath: '/w/alpha' }), schedule({ id: 'c', name: 'B one', projectPath: '/w/beta' })]
+  const runs = [summary({ id: 'r1', scheduleId: 'a' }), summary({ id: 'r2', scheduleId: 'b' })]
+  const grouped = (openGroups?: ReadonlySet<string>): string =>
+    renderToStaticMarkup(createElement(ScheduledSectionView, { entries: scheduledOf(two, runs), activeId: null, activeScheduleId: null, onOpenSchedule: () => undefined, onSelectRun: () => undefined, openGroups, onToggleGroup: () => undefined }))
+
+  it('openGroups undefined: every group expanded, with its folder path as title', () => {
+    const out = grouped()
+    expect(out.match(/class="sp-done-toggle sch-group-head"/g)).toHaveLength(2)
+    expect(out.match(/aria-expanded="true"/g)!.length).toBeGreaterThanOrEqual(2)
+    expect(out).toContain('title="/w/alpha"')
+    expect(out).toContain('title="/w/beta"')
+    expect(out).toContain('A one')
+    expect(out).toContain('B one')
+  })
+
+  it('a folded group shows caret, open count and warning, and no schedule blocks', () => {
+    const out = grouped(new Set())
+    const head = /<button[^>]*sch-group-head[\s\S]*?<\/button>/.exec(out)?.[0] ?? ''
+    expect(head).toContain('aria-label="Expand alpha"')
+    expect(head).toContain('▸')
+    expect(head).toContain('class="section-count" title="2 open" aria-label="2 open"')
+    expect(head).toMatch(/class="sch-warn" title="A one: Folder not found"/)
+    expect(out).not.toContain('sch-block')
+  })
+
+  it('an expanded group has no count or warning on its header and its blocks sit in sch-group-body', () => {
+    const out = grouped(new Set(['/w/alpha']))
+    const head = /<button[^>]*sch-group-head[\s\S]*?<\/button>/.exec(out)?.[0] ?? ''
+    expect(head).toContain('aria-label="Collapse alpha"')
+    expect(head).toContain('▾')
+    expect(head).not.toContain('section-count')
+    expect(head).not.toContain('sch-warn')
+    expect(out).toMatch(/class="sch-group-body"[\s\S]*class="sch-block"/)
+  })
+})

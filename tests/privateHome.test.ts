@@ -14,6 +14,7 @@ type Result = ReturnType<Run>
 const res = (o: Partial<Result> = {}): Result => ({ status: 0, stdout: '', stderr: '', timedOut: false, ...o })
 const SID = 'S-1-5-21-1-2-3-1001'
 const WHOAMI = `"pc\\me","${SID}"\r\n`
+const ENTRA_SID = 'S-1-12-1-1-2-3-4'
 
 interface Call {
   file: string
@@ -69,6 +70,13 @@ describe('privateHome (slice 114a)', () => {
     expect(parseUserSid('garbage')).toBeNull()
   })
 
+  it('parseUserSid takes the SID of an Entra ID user (S-1-12-1) and refuses service accounts', () => {
+    expect(parseUserSid(`"azuread\\me","${ENTRA_SID}"\r\n`)).toBe(ENTRA_SID)
+    expect(parseUserSid('"azuread\\me","S-1-12-1"')).toBeNull()
+    expect(parseUserSid('"nt authority\\network service","S-1-5-20"')).toBeNull()
+    expect(parseUserSid('"pc\\me","S-1-12-2-1-2-3-4"')).toBeNull()
+  })
+
   it('sets exactly the private ACL', () => {
     const { deps, calls, made } = fake({})
     expect(ensurePrivateFolder('C:\\h', deps)).toBeNull()
@@ -83,6 +91,20 @@ describe('privateHome (slice 114a)', () => {
       '/inheritance:r',
       '/grant:r',
       `*${SID}:(OI)(CI)F`,
+      '*S-1-5-18:(OI)(CI)F',
+      '*S-1-5-32-544:(OI)(CI)F',
+      '/Q'
+    ])
+  })
+
+  it('sets the private ACL for an Entra ID user', () => {
+    const { deps, calls } = fake({ whoami: { stdout: `"azuread\\me","${ENTRA_SID}"\r\n` } })
+    expect(ensurePrivateFolder('C:\\h', deps)).toBeNull()
+    expect(icaclsCalls(calls)[0]?.args).toEqual([
+      'C:\\h',
+      '/inheritance:r',
+      '/grant:r',
+      `*${ENTRA_SID}:(OI)(CI)F`,
       '*S-1-5-18:(OI)(CI)F',
       '*S-1-5-32-544:(OI)(CI)F',
       '/Q'

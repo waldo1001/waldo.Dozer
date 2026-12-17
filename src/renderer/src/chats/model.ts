@@ -1,7 +1,7 @@
 import { ASSISTANT_TITLE } from '../../../shared/assistant'
 import { isChatPath } from '../../../shared/chat'
 import type { Account, AccountId, AccountStatus, SessionSummary } from '../../../shared/contracts'
-import { CODEX_TAG, COPILOT_TAG, isCodexAccount, isCopilotAccount } from '../../../shared/provider'
+import { CODEX_TAG, COPILOT_TAG, LOCAL_TAG, isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { authStateOf } from '../shell/store'
 
 /** Slice 45b (B13, B14, B19): pure rules of the Chats section and the New chat dialog; the components only wire them. */
@@ -61,6 +61,7 @@ export interface DialogAccount {
 export function dialogAccounts(accounts: readonly Account[], authByAccount: Record<AccountId, AccountStatus>): DialogAccount[] {
   return liveAccounts(accounts).map((a) => {
     if (isCopilotAccount(a)) return { id: a.id, text: `${a.label} · ${COPILOT_TAG}`, needsLogin: false, disabled: false }
+    if (isLocalAccount(a)) return { id: a.id, text: `${a.label} · ${LOCAL_TAG}`, needsLogin: false, disabled: false } // slice 186c: no login at all
     if (isCodexAccount(a)) return { id: a.id, text: `${a.label} · ${CODEX_TAG}`, needsLogin: false, disabled: false }
     const needsLogin = authStateOf(a, authByAccount) === 'needs_login'
     return { id: a.id, text: needsLogin ? `${a.label} (needs login)` : a.label, needsLogin, disabled: false }

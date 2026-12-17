@@ -21,7 +21,7 @@ describe('host switch layer (125)', () => {
   })
 
   it('the sidebar children rule it outranks is still z-index 1', () => {
-    const children = zIndexOf(src('theme/motion.css'), '.sidebar > :not(.theme-backdrop)')
+    const children = zIndexOf(src('theme/motion.css'), '.sidebar > :not(.theme-backdrop):not(.season-edge)')
     const sw = zIndexOf(src('remote/remote.css'), '.sidebar > .host-switch:not(.theme-backdrop)')
     expect(children).toBe(1)
     expect(sw).not.toBeNull()

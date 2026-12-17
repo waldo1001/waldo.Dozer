@@ -10,7 +10,7 @@ import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL } from '../src/main/sessionLinks/server'
+import { LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS } from '../src/main/sessionLinks/server'
 import type { ChatEvent, PermissionRequest, SessionSummary } from '../src/shared/contracts'
 import { nestedHeader, parseNestedHeader } from '../src/shared/nestedSessions'
 import { sessionLinkOf } from '../src/shared/sessionLinks'
@@ -31,7 +31,7 @@ afterEach(() => {
 
 const CARD_REASON = (mode: string): string => `Starts a nested session on this profile, in this folder, in ${mode} mode. It runs on this subscription.`
 const DENY_TEXT = 'The user did not allow this nested session.'
-const CAP_TEXT = 'This session already has 5 open nested sessions. Ask the user to mark one Done first.'
+const CAP_TEXT = 'This session already has 5 open nested or linked sessions. Ask the user to mark one Done first.'
 
 function setup() {
   const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
@@ -101,7 +101,7 @@ describe('the launch (B2, B5)', () => {
     const parent = await workingParent(h)
     const options = runOf(h, parent.id).options
     expect(NEST_TOOL).toBe('mcp__claunes-links__start_session')
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...MESSAGE_TOOLS])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
     const decision = await runOf(h, parent.id).requestPermission(NEST_TOOL, { title: 't', prompt: 'p' })
     expect(decision).toMatchObject({ behavior: 'allow' })
     expect(h.requests(parent.id)).toHaveLength(0)
@@ -112,8 +112,8 @@ describe('the launch (B2, B5)', () => {
 
     const child = await startChild(h, parent.id)
     const childOptions = runOf(h, child.id).options
-    expect(childOptions.allowedTools).toEqual([...LINK_TOOLS, ...MESSAGE_TOOLS]) // slice 121: nested sessions get the message tools too
-    expect(JSON.stringify(childOptions.allowedTools)).not.toContain('start_session')
+    expect(childOptions.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS]) // slice 121: nested sessions get the message tools too; slice 175 (B1.1): and start_session, which for them takes a space
+    expect(childOptions.allowedTools).toContain(NEST_TOOL)
   })
 })
 
@@ -219,7 +219,7 @@ describe('startNested: the card and the child (B6-B10)', () => {
     const chat = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
     expect(await h.manager.startNested(chat.id, { title: 'T', prompt: 'P' })).toEqual({ text: 'Nested sessions cannot start nested sessions.', isError: true })
     const child = await startChild(h, parent.id)
-    expect(await h.manager.startNested(child.id, { title: 'T', prompt: 'P' })).toEqual({ text: 'Nested sessions cannot start nested sessions.', isError: true })
+    expect(await h.manager.startNested(child.id, { title: 'T', prompt: 'P' })).toEqual({ text: 'Nested sessions cannot start nested sessions. Give a space from list_spaces to start a linked session.', isError: true })
 
     const cardsBefore = h.requests(parent.id).length
     for (const title of ['', '   ', 'x'.repeat(81)]) {

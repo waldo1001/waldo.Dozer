@@ -16,6 +16,15 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 ## 1. Preconditions (stop and report if one fails)
 - `git status` clean, on `main`, `git fetch` and up to date with `origin/main`.
 - `npm test && npm run typecheck && npm run build` green locally.
+- No landed slice still waits for waldo's own check (decision 1999). Run this in the repo root; it must print nothing:
+
+  ```
+  grep -l "^## Before release: waldo's check" docs/slices/*.md | while read -r f; do n=$(basename "$f" | cut -d- -f1)
+    grep -E "^\| ${n}[a-z]? " docs/slices/STATUS.md | grep -E "^\|[^|]*\| *done" | grep -vE "Checked by waldo 20[0-9]{2}-[0-9]{2}-[0-9]{2}" | cut -d'|' -f2; done
+  ```
+
+  Each line it prints is a slice to check. Stop before `bump-version.sh`, name the slices, link the section "Before release: waldo's check" of their specs, and give waldo the
+  `scripts/build-app-copy.sh` step. Write `Checked by waldo <YYYY-MM-DD>` in the row only after waldo says in chat that the slice is approved; never on your own judgement.
 - Latest CI on `main` green: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`.
 - Secrets present: `gh secret list -R waldo1001/waldo.Claunes.Agents` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
   NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo to run `scripts/setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8>`

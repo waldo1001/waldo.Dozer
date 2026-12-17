@@ -19,10 +19,12 @@ export function windowsTool(env: NodeJS.ProcessEnv, name: 'whoami' | 'icacls'): 
   return `${env['SystemRoot'] ?? 'C:\\Windows'}\\System32\\${name}.exe`
 }
 
+// A person's own account only: S-1-5-21-... is a local or Active Directory user, S-1-12-1-... a Microsoft Entra ID
+// (Azure AD) user on an Entra-joined PC. Service accounts (S-1-5-18, S-1-5-20) stay refused.
 export function parseUserSid(csv: string): string | null {
   const fields = csv.trim().split(',')
   const sid = fields[1]?.trim().replace(/^"|"$/g, '')
-  return sid !== undefined && /^S-1-5-21(-\d+)+$/.test(sid) ? sid : null
+  return sid !== undefined && /^S-1-(5-21|12-1)(-\d+)+$/.test(sid) ? sid : null
 }
 
 let cachedSid: string | null = null

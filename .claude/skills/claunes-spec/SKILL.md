@@ -88,7 +88,8 @@ Always, as the last step. A new session's `/dev-loop` knows only `origin/main`, 
 ```
 git fetch origin
 t=$(mktemp -d) && git archive origin/main docs/slices scripts | tar -x -C "$t"
-(cd "$t" && node scripts/slice-queue.mjs validate && node scripts/slice-queue.mjs next --parallel 4 --json)
+git show origin/slice-claims:claims.md > "$t/claims.md" &&   # claims and blocked notes live on the branch slice-claims (slice 181)
+(cd "$t" && node scripts/slice-queue.mjs validate --claims "$t/claims.md" && node scripts/slice-queue.mjs next --parallel 4 --json --claims "$t/claims.md")
 git branch -a --no-merged origin/main    # dev-loop parks a part when a name here holds its id or slice-NN
 git worktree list --porcelain            # same check, for the worktrees of those branches
 ```

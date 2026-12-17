@@ -1429,7 +1429,7 @@ Spec `docs/slices/88-scheduled-prompts.md`. P<n> is decision 992 + n.
 | 1011 | Cannot start (slice 88, P19) | record `Failed: <reason>`, warning on the row, one Needs me row per schedule until a run starts or the screen is opened; next slot tries again. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1012 | Cron parser (slice 88, P20) | Own cron parser, no dependency. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1013 | Run modes (slice 88, P21) | default, acceptEdits, auto, dontAsk (no plan). | waldo's answer in the spec session. | waldo, 2026-11-18 |
-| 1014 | Nesting from runs (slice 88, P22) | Runs get no `start_session`. | waldo's answer in the spec session. | waldo, 2026-11-18 |
+| 1014 | Nesting from runs (slice 88, P22) | Runs get no `start_session`. (superseded by 1913) | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1015 | Delete (slice 88, P23) | open runs stay under `<name> (deleted)` until closed. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1016 | Three parts (slice 88, P24) | 88a data, cron and scheduler; 88b tools and manager; 88c the window. | waldo's answer in the spec session. | waldo, 2026-11-18 |
 | 1017 | Mode and model are tool input (default (slice 88, P25) | the source session's), shown as text on the card; no pickers on the card. | waldo's answer in the spec session. | waldo, 2026-11-18 |
@@ -2364,3 +2364,451 @@ Spec `docs/slices/153-edit-file-in-files-tab.md` (P1-P15), each as recommended t
 | 1842 | Guide and changelog (slice 158, P12) | The full changelog line of the spec; a Back and forward table on the Keyboard shortcuts page and a paragraph in Spaces. | waldo's choice. | waldo, 2026-12-10 |
 | 1843 | In a dialog (slice 158, P13) | While a dialog is open, the keys, mouse buttons and swipe do nothing. | Same rule as decision 1812. | waldo, 2026-12-10 |
 | 1844 | Forward after Back (slice 158, P14) | A new place after going back drops the forward places. | "Very much like a browser" (waldo's request). | waldo, 2026-12-10 |
+| 1850 | Mouse side buttons on the Mac (slice 158b, after probe M1) | No code on the Mac for the side buttons. The user guide (Keyboard shortcuts, the Back and forward table) says: a mouse whose software takes the side buttons (for example Logi Options+ on a Logitech MX Master) can map them to the keystroke ⌘[ and ⌘], which slice 158a already handles. Rule 17 still decides the Windows route from Gunter's M2. | Probe M1 on waldo's Mac (MX Master 3, Logi Options+) saw no mouseup 3/4, no keydown and no app-command for the side buttons; nothing reaches Electron to code against. | waldo, 2026-12-10 |
+
+## Handover follow-ups: 28b dropped (waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1849 | Failed first fork (slice 28b) | 28b is not built; its row is closed as dropped. Probe P-C and `scripts/probe-failed-fork.ts` are not written. If a continuation that cannot resume its own transcript is ever seen, a new small spec follows. | A failed first turn does not close the process, so a retry reaches the same process with the fork in memory; it only goes wrong when the process dies (crash or app restart) before a successful turn, and the Done source can be handed over again. Checked against `src/main/sessions/manager.ts` (fork at the first launch only, `started` cleared at start, `onTurnResult` keeps the run) on 5f8032b. | waldo, 2026-12-10 |
+
+## Back and forward leave Alt+arrows to the terminal (slice 161; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1851 | Keys skipped in a terminal (slice 161, P1) | Only Alt+Left and Alt+Right on Windows, while the focus is in a Terminal tab (`.xterm`). ⌘[ / ⌘] on the Mac keep working there; Ctrl+[ / Ctrl+] and ⌘← / ⌘→ are already left to the terminal. Amends 1838's "always". | Only Alt+arrows reach both the shell and Back/Forward; a Mac shell never gets ⌘ keys. | waldo, 2026-12-10 |
+| 1852 | User texts (slice 161, P2) | One sentence in `docs/user/shortcuts.md`; no changelog line. | 158a is not released yet; its changelog line is at the 200-character cap. | waldo, 2026-12-10 |
+| 1853 | Cut (slice 161, P3) | Its own slice, one part, renderer only; it does not wait for 158b. | Can start at once. | waldo, 2026-12-10 |
+
+## Message history: measure without the scrollbar (slice 162; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1854 | Changelog (slice 162, P1) | No line, no guide change. | Slice 159 is not released yet, so no user had the bug. | waldo, 2026-12-10 |
+| 1855 | Decision 1818 (slice 162, P2) | 1818 stays as it is (an edit to a recalled entry is dropped when stepping on); no slice for it. | Simple and predictable; the parked draft is never lost. | waldo, 2026-12-10 |
+| 1856 | Cut (slice 162, P3) | Its own slice, one part. | Can be released at once. | waldo, 2026-12-10 |
+
+## Message history: the right row at a wrap point (slice 163; waldo, 2026-12-10)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1857 | Wrap point (slice 163, P1) | A caret exactly on a soft-wrap point counts as the start of the next row; after End on the row before, the first Arrow Up moves the caret and the next one recalls. | Matches a click, Home and Arrow Down, the usual ways to get there; a textarea does not expose the caret's side of the wrap. | waldo, 2026-12-10 |
+| 1858 | Scope (slice 163, P2) | Also a caret in the middle of a word that wrapped as a whole; the row mirror gets the full text with a marker around the character at the caret. | One change fixes both cases. | waldo, 2026-12-10 |
+| 1859 | User texts (slice 163, P3) | No changelog line, no guide change. | Slice 159 is not released yet. | waldo, 2026-12-10 |
+| 1860 | Cut (slice 163, P4) | One part, renderer only. | Can start at once. | waldo, 2026-12-10 |
+| 1861 | Spaces done checks (slice 164, P1) | Session rows under a space get the Done check mark, same behaviour as a Scheduled run; amends 1782 for Spaces only. | waldo liked the Scheduled checks and wants them on Spaces too. | waldo, 2026-12-10 |
+| 1862 | Row scope (slice 164, P2) | Every local open row under a space, child rows included; no check on a Done parent row, on rows of another Mac, or in Chats. | A remote session cannot be marked done here; Chats can follow later. | waldo, 2026-12-10 |
+| 1863 | Look (slice 164, P3) | Same icon, tooltips, disabled rule and hover/focus/selected visibility as the Scheduled run check. | "Same behavior." | waldo, 2026-12-10 |
+| 1864 | No mark-all (slice 164, P4) | No "mark all finished sessions done" check on the space header. | A space holds sessions still in use; a misclick next to + would clear them. | waldo, 2026-12-10 |
+| 1865 | In flight (slice 164, P5) | While a row's Done call runs its check is disabled with `Marking done…`; a session Done by the time a call fails is not a failure. | As slice 160. | waldo, 2026-12-10 |
+| 1866 | Failure note (slice 164, P6) | A failed Done shows `Could not mark 1 session done: <error>` under that space's rows, cleared by the next successful click in that space or a reload. | As slice 156 P8. | waldo, 2026-12-10 |
+| 1867 | User texts (slice 164, P7) | One guide sentence in spaces.md step 2 and one changelog line, as in the spec. | | waldo, 2026-12-10 |
+
+## Seasonal decorations (slice 165; waldo, 2026-12-11)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1868 | Approach (slice 165, P1) | Approach: a seasonal layer on top of every theme, not a separate theme. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1869 | Streaming symbol (slice 165, P2) | The pack symbol replaces only the streaming dot; tool dots stay plain. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1870 | Packs (slice 165, P3) | Packs: Christmas, New Year, Sinterklaas, Easter, Halloween, all in this slice. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1871 | Backdrop replaces (slice 165, P4) | A pack's backdrop replaces the theme's backdrop while the pack is active; the theme's comes back after. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1872 | Backdrop places (slice 165, P5) | The pack backdrop runs in the same places and strengths as the theme backdrops (decision 580). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1873 | Switching moments (slice 165, P6) | Switching: a timer to the next local midnight plus a recheck on window focus. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1874 | Christmas pack (slice 165, P7) | Christmas runs 1 Dec - 6 Jan with hat and lights, snowfall, packed snow on the message box, snowflake symbol, greeting 24-26 Dec and a | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1875 | Dock icons (slice 165, P8) | Every pack gets a Dock icon (mockup row). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1876 | Mark (slice 165, P9) | A Claunes mark appears in the sidebar strip only while a pack is active; in the iFacto theme the object sits on the iFacto logo. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1877 | Greeting name (slice 165, P10) | The greeting has no name. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1878 | Greeting place (slice 165, P11) | The greeting is a line above the Home heading; the heading stays. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1879 | Greeting days (slice 165, P12) | Greeting days: every day of New Year, Sinterklaas, Easter and Halloween; Christmas 24-26 Dec. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1880 | Mac only Dock (slice 165, P13) | The seasonal Dock icon is Mac only. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1881 | New Year colours (slice 165, P14) | New Year uses champagne white, the accent and blue; no gold near warning yellow. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1882 | Pack off falls through (slice 165, P15) | A switched-off short pack falls through to the next pack that matches (Christmas on 5-6 Dec with Sinterklaas off). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1883 | Switches (slice 165, P16) | One main switch plus one switch per holiday. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1884 | Settings card (slice 165, P17) | The switches are a new "Seasonal decorations" card right after the Theme card. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1885 | Order (slice 165, P18) | The holidays are listed in calendar order: Easter, Halloween, Sinterklaas, Christmas, New Year. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1886 | Default on (slice 165, P19) | Seasonal decorations are on by default and can be switched off (waldo: "enabled by default though"). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1887 | Card wording (slice 165, P20) | Card wording as in B11.2; switched-off main box greys out the holiday boxes, which keep their state. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1888 | Overlap (slice 165, P21) | The shorter, more specific pack wins on overlap (Sinterklaas and New Year over Christmas). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1889 | Cut (slice 165, P22) | Four parts: a engine + Christmas, b New Year, c Dock icons, d Sinterklaas + Easter + Halloween. waldo chose b and c in parallel; the | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1890 | Release plan (slice 165, P23) | Release 0.27.0 with 165a-165c if 165d is not landed by about 20 Dec; 165d then ships in the next version. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1891 | Test date (slice 165, P24) | A test copy takes a fixed date from `CLAUNES_SEASON_DATE` (passed as `seasonDate` on the URL) so smokes can show any pack. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1892 | Guide (slice 165, P25) | Guide: a "Seasonal decorations" section in `docs/user/themes.md` and one line in `docs/user/settings.md`. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1893 | Changelog (slice 165, P26) | Changelog: a short line naming the packs, growing per part so a release never names a pack it does not contain (see User guide and changelog). | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+| 1894 | Easter date (slice 165, P27) | Easter follows the Western (Gregorian) date. | Chosen by waldo while specifying slice 165. | waldo, 2026-12-11 |
+
+## Seasonal decorations, landing notes (slice 165; waldo, 2026-12-11)
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1895 | Dock timer with a fixed test date (slice 165c) | The Dock timer stays armed with a fixed CLAUNES_SEASON_DATE (unref'd, recomputes the same date); amends B3.2 for the Dock only. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1896 | Dock icon footprint (slice 165c) | Seasonal Dock icons keep icon.svg's 824 square with margin, the mockup composition mapped into it; the hat may overflow the square. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1897 | Mitre size (slice 165d) | The mitre is 11 x 16 px at top -9 so it fits the 38 px strip. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1898 | Changelog line (slice 165d, amends P26 = 1893) | The final line: `- New: seasonal decorations for Christmas, New Year, Sinterklaas, Easter and Halloween, from snow and a Santa hat to a pumpkin. On by default; turn them off in Settings > Seasonal decorations.` | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1899 | Test date in main (slice 165c/165d) | The Dock honours CLAUNES_SEASON_DATE under isTestCopy(), like the window. | Chosen by waldo while landing slice 165. | waldo, 2026-12-11 |
+| 1900 | Panel widths and a hideable sidebar (amends 100's 640 maximum and the narrow rule) | The sidebar and the right panel have no fixed maximum: the sidebar may take the window minus 320 px for the detail column (minimum 200, default 260), the right panel the session view minus 320 px for the chat and the 6 px edge (minimum 260, default 340). The stored width is kept; a narrower window only draws it narrower. The narrow rule becomes `W >= 320 + shown width + 6`: the panel narrows to fit and hides only below its minimum (a session view under 586 px). The sidebar can be hidden with a button left of Back and Forward (mirrored Panel icon), remembered in `localStorage` key `claunes.sidebarHidden`; on macOS the detail strip then starts after the traffic lights. No keyboard shortcut. | waldo: "Make it possible for me to go as wide as possible for both" and a hide button like the right panel's; 320 px for the chat and shrink-instead-of-hide were Claude's choices, accepted by waldo. | waldo, 2026-12-13 |
+
+## Scheduled grouped by space (slice 166; waldo, 2026-12-14)
+
+Spec `docs/slices/166-scheduled-by-space.md`. P<n> is decision 1900 + n.
+
+| # | Decision | Choice | Why | By |
+|---|---|---|---|---|
+| 1901 | Group key (slice 166, P1) | Schedules group by their folder; a Claude worktree (`<repo>/.claude/worktrees/<name>`) counts as its repo. Label = folder name, `parent/name` when two groups share a name. | Same roll-up as Spaces (112) and Remote (1547). | waldo, 2026-12-14 |
+| 1902 | Header (slice 166, P2) | Each space group has a foldable header with a caret. | The list must fold away per space. | waldo, 2026-12-14 |
+| 1903 | Group order (slice 166, P3) | Groups by space name A-Z; schedules inside stay by name. | Stable; a group never jumps when a run starts. | waldo, 2026-12-14 |
+| 1904 | One group (slice 166, P4) | Headers always, also with a single space. | One rule. | waldo, 2026-12-14 |
+| 1905 | Fold memory (slice 166, P5) | Remembered across restarts in renderer localStorage `claunes.sidebar.scheduledOpen`. | Like the Favorites and section folds. | waldo, 2026-12-14 |
+| 1906 | Default (slice 166, P6) | A group is collapsed unless opened. | waldo chose compact over the recommended expanded. | waldo, 2026-12-14 |
+| 1907 | Folded group (slice 166, P7) | Folded shows only the header with the amber open-run pill (1252). | Nothing waiting hides silently. | waldo, 2026-12-14 |
+| 1908 | Indent (slice 166, P8) | Schedules sit one step (14 px) deeper than their header. | Reads as a tree, like Remote folders. | waldo, 2026-12-14 |
+| 1909 | Unfold on selection (slice 166, P9) | Selecting a run or a schedule screen of a folded group unfolds it and stores that; it stays open. | You always see where you are. | waldo, 2026-12-14 |
+| 1910 | Header click (slice 166, P10) | The whole header folds; it does not open the space. | Same as Favorites and Hidden spaces (1612). | waldo, 2026-12-14 |
+| 1911 | Header signals (slice 166, P11) | Folded: open-run pill and a `!` when a schedule has a warning, tooltip `<name>: <warning>` per line. Expanded: neither on the header. | The rows carry them when visible. | waldo, 2026-12-14 |
+| 1912 | Texts (slice 166, P12) | Tooltip = full folder path; `Expand <space>` / `Collapse <space>`; the guide and changelog texts of the spec, literally. | Each says what happens. | waldo, 2026-12-14 |
+| 1913 | Runs and start_session (slice 167, P1) | Scheduled runs get `start_session`; the account switch or a session grant skips the card, otherwise it waits in Needs me. No per-schedule switch. Supersedes 1014. | A daily sweep hands each item to its own session; the existing switch already covers unattended starts. | waldo, 2026-12-14 |
+| 1914 | Cap for a run (slice 167, P2) | A run may have at most 5 nested sessions working or waiting at once; finished ones do not count; no total. Project sessions keep 5 open (583). | Throttles usage without stopping a sweep at the sixth item. | waldo, 2026-12-14 |
+| 1915 | Where a run's children show (slice 167, P3) | Under their run in the Scheduled section, indented with `↳`; never in Spaces or the tab strip. | Runs never mingle (slice 88 B7). | waldo, 2026-12-14 |
+| 1916 | Run end with open children (slice 167, P4) | The run is told to wait with `wait_for_session` before `report_run`; a run with a busy child never closes quietly. | A quiet close would hide work still running. | waldo, 2026-12-14 |
+| 1917 | Messages from runs (slice 167, P5) | Runs still get no `send_to_session` or `list_sessions`; 1387 stands. (replaced by 1971) | Smaller slice; follow-ups come from the user. | waldo, 2026-12-14 |
+| 1918 | Notices to a run (slice 167, P6) | A run never gets a child's notice as a turn; each becomes the info line `Nested session "<title>" <outcome>. Not sent to Claude: this is a scheduled run.` | No extra turns after the run waited and reported. | waldo, 2026-12-14 |
+| 1919 | A run child's finish (slice 167, P7) | The parent-started turn of a run child that finishes is quiet (no unread, Needs me or finished banner); a failed one keeps its error banner; a waiting one notifies. | The run's report sums them up; failures and questions still reach the user. | waldo, 2026-12-14 |
+| 1920 | Late children (slice 167, P8) | A child of a run that is already closed finishes as any session: unread, Needs me, banner. | Nobody else reports it. | waldo, 2026-12-14 |
+| 1921 | Busy check (slice 167, P9) | The slot skip and Run now also count the previous run's busy children. | A new sweep never works on an item the previous one is still on. | waldo, 2026-12-14 |
+| 1922 | Wording (slice 167, P10) | The strings of B1.2, B1.3, B2.2 and B3.1 of the spec as drafted. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1923 | Closing a run (slice 167, P11) | Closing a run (quiet close, Done, the section's checks) marks its idle, failed and stopped children Done; a busy child stays and keeps the closed run listed, dimmed. Each child row has its own Done check. | Nothing piles up across days. | waldo, 2026-12-14 |
+| 1924 | Parts (slice 167, P12) | 167a main, then 167b renderer; 167a depends on 166. | 166 edits the same Scheduled section, guide page and changelog. | waldo, 2026-12-14 |
+| 1925 | Guide and changelog (slice 167, P13) | The guide lines, the Tip and the changelog line of the spec, literally. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1926 | Entra ID accounts (PR #72) | The private-home check also accepts Microsoft Entra ID user SIDs (S-1-12-1-...) besides S-1-5-21-...; service accounts stay refused. | The app did not start on an Entra-joined PC (exit 78); confirmed by Soren's whoami. | waldo, 2026-12-14 |
+| 1927 | Scope (slice 168, P1) | Only the unfold fix for run children; the O(runs x summaries) scan in `scheduledOf` stays for a later slice. | Small, low-risk follow-up of the 167b review. | waldo, 2026-12-14 |
+| 1928 | Done run children (slice 168, P2) | Selecting a run child unfolds its space group only when the child is listed (not Done); a Done child has no row and does not unfold. | Unfold to show the selected row, as decision 1909. | waldo, 2026-12-14 |
+| 1929 | Changelog (slice 168, P3) | No changelog line and no guide change. | Slices 166 and 167 are unreleased; the bug never reached users. | waldo, 2026-12-14 |
+| 1930 | Six tabs on the Agents screen (slice 169, P1) | Accounts, Spaces, Timeline, Needs me, Quota, Map. Zoom, 2D/3D and Needs me only show on Accounts and Spaces only. | One tab answers one question; the brain stays the default picture. | waldo, 2026-12-14 |
+| 1931 | Remembered tab (slice 169, P2) | The screen opens on the last used tab (`AppSettings.brainLens`). | Chosen by waldo. | waldo, 2026-12-14 |
+| 1932 | State history (slice 169, P3) | Session state changes in the database (migration 19), kept 24 h, pruned at app start. | The Timeline survives a restart. | waldo, 2026-12-14 |
+| 1933 | Usage samples (slice 169, P4) | In memory in main, fed by the usage meter, current window only. | Samples are stale after the window anyway. | waldo, 2026-12-14 |
+| 1934 | Timeline span (slice 170, P5) | Picker 2h / 8h / 24h, default 8h, remembered (`timelineSpan`). | Fits the 24 h history. | waldo, 2026-12-14 |
+| 1935 | Timeline rows (slice 170, P6) | Grouped by space, open sessions plus sessions that ended inside the span; nested ones under their parent. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1936 | Needs me card actions (slice 171, P7) | Permission: Allow / Deny; Question: Answer opens the chat panel; Out of usage: Hand over… opens the handover dialog; Error: Open chat; every card Open session. | Act without leaving the screen. | waldo, 2026-12-14 |
+| 1937 | Quota projection (slice 172, P8) | Linear over the samples of the last 60 minutes of the current window; needs 2 samples at least 10 minutes apart. | Reacts to a burst of work; no guess from one point. | waldo, 2026-12-14 |
+| 1938 | Click in a lens (slice 169, P9) | A click on a session in any lens opens the 105b chat side panel. | One behaviour everywhere. | waldo, 2026-12-14 |
+| 1939 | Lens keys (slice 169, P10) | Keys 1-6 switch tabs when focus is not in a text field; the tabs are an ARIA tablist with arrow keys. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1940 | Cut (slice 169, P11) | Slice 169 (169a main, 169b tabs and Spaces), then slices 170-173, each depending on 169 and running in parallel. | `/dev-loop` runs the parts of one spec in order. | waldo, 2026-12-14 |
+| 1941 | Hidden unfinished lens (slice 169, P12) | A lens not yet built has no tab (`READY = false` in its folder). | A build between 169 and 173 never shows an empty tab. | waldo, 2026-12-14 |
+| 1942 | Chats in the lenses (slice 169, P13) | Plain and Assistant chats form a `Chats` lobe, group and block. | Chats belong to no space. | waldo, 2026-12-14 |
+| 1943 | Space lobe order (slice 169, P14) | Sidebar order (favorites, then the rest), at most 8 lobes, the rest in `Other spaces`, `Chats` last. | Readable layout, familiar order. | waldo, 2026-12-14 |
+| 1944 | Hidden spaces (slice 169, P15) | A session of a hidden space gets a normal lobe after the visible spaces, inside the cap. | Hidden hides the sidebar row, not live work. | waldo, 2026-12-14 |
+| 1945 | Tab labels (slice 169, P16) | `Accounts · Spaces · Timeline · Needs me · Quota · Map`, keys 1-6 in that order. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1946 | Space lobe label (slice 169, P17) | Line 2 `<n> sessions · <w> working · <k> needs you` (singular `1 session`, the needs part only above 0). | Chosen by waldo. | waldo, 2026-12-14 |
+| 1947 | Out of usage in the history (slice 169, P18) | Recorded as its own state `limit`. | Shows how long a session sat on the limit. | waldo, 2026-12-14 |
+| 1948 | History content (slice 169, P19) | The history table holds session id, state and time only. | No titles, paths or text in another table. | waldo, 2026-12-14 |
+| 1949 | Guide (slice 169, P20) | New page `docs/user/agents.md`; `needs-me.md` keeps a short paragraph and links to it; `shortcuts.md` gets keys 1-6. | Quota and Map are not about Needs me. | waldo, 2026-12-14 |
+| 1950 | Account colours (slice 169, P21) | All 8 lobe hues as fixed validated hex values for dark and light; account marks always carry their label. | Slots 7 and 8 clash for deutan readers; the label is the second encoding. | waldo, 2026-12-14 |
+| 1951 | Map tiles (slice 173, P22) | The Accounts set; a session without a token count has the area of 1,000 tokens. | Every session stays clickable. | waldo, 2026-12-14 |
+| 1952 | Timeline unknown part (slice 170, P23) | The part of a row before its first recorded change is a thin dashed line, hover `No history recorded`. | Honest about missing data. | waldo, 2026-12-14 |
+| 1953 | Empty texts (slice 169, P24) | Spaces and Map `No open sessions. Start one with Cmd+N.`; Timeline `Nothing happened in the last <span>.`; Needs me `Nothing needs you.`; Quota `No usage figures yet. They arrive when a session of the account starts or finishes a turn.` | Chosen by waldo. | waldo, 2026-12-14 |
+| 1954 | Headlines (slices 170-172, P25) | Timeline, Needs me and Quota headlines as written in their specs. | The headline answers the lens's question in words. | waldo, 2026-12-14 |
+| 1955 | Radar (slice 171, P26) | Square-root scale to 60 min, rings 5/15/30/60, older on the edge as `60m+`; queue oldest first; refresh every 15 s. | Chosen by waldo. | waldo, 2026-12-14 |
+| 1956 | Quota windows and Timeline order (slices 170, 172, P27) | Quota: `windows[0]` gets the line and projection, `windows[1]` only text. Timeline rows inside a space by start time, oldest first. | Same rule as the lobe arcs; rows stay put. | waldo, 2026-12-14 |
+| 1957 | Quota without a reset time (slice 172, P28) | No reset line; projection 60 minutes ahead, status `at this rate: +NN% per hour`, or `⚠ at this rate: 100% at HH:MM` within the hour; never in the headline. | resetsAt may be null for every provider. | waldo, 2026-12-14 |
+| 1958 | Lens keys on any layout (slice 169b, review) | Keys 1-6 match `event.code` `Digit1`-`Digit6`; Shift is allowed, Cmd, Ctrl and Alt are not; not while typing. Supersedes the no-modifier rule of B1.4. | On AZERTY the top-row digits need Shift. | waldo, 2026-12-14 |
+| 1959 | Remote class of the lens data (slice 169a, P2) | `brain:history` and `usage:samples` are forwarded methods and `brain:state` a forwarded event in `remoteClasses.ts`. | A remote window shows the host's sessions and accounts; matches `brain:snapshot` and `usage:get`. | waldo, 2026-12-14 |
+
+## Windows update installs at next start (slice 174; waldo, 2026-12-14)
+
+Spec `docs/slices/174-windows-update-at-start.md`. P1-P8 are decisions 1960-1967.
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1960 | Cause and scope (slice 174, P1) | A downloaded Windows update stayed uninstalled because the app is never really quit (closing the window keeps it running, decision 22); the fix is a trigger for the swap, not a change of the helper. Windows only; the Mac keeps today's flow. | The log shows updates ready for days and installed only after a real quit. | waldo, 2026-12-14 |
+| 1961 | Install at start (slice 174, P2) | A staged update installs when the app starts, before any window or the database opens. One automatic try per version, recorded as `autoTried` in `state.json`; a version still staged at the next start opens normally and stays `ready`; a newer version is tried again. | No endless restart loop; Restart now still works. | waldo, 2026-12-14 |
+| 1962 | Only with automatic updates on (slice 174, P3) | Nothing is discovered or installed by itself when Check for updates automatically is off. | The switch stays the user's. | waldo, 2026-12-14 |
+| 1963 | Install on relaunch (slice 174, P4) | Launching Claunes again with no window open and an update ready quits through the normal quit path (busy sessions get the usual dialog, Cancel installs nothing), installs and reopens. Same `autoTried` guard. | A closed window never ends the process, so a relaunch is the user's "start". | waldo, 2026-12-14 |
+| 1964 | No new UI (slice 174, P5) | No splash, dialog or string; a log line only. | Less code and nothing to translate. | waldo, 2026-12-14 |
+| 1965 | User texts (slice 174, P6) | `docs/user/updates.md` (two sentences) and one `## Unreleased` changelog line, as in the spec. | | waldo, 2026-12-14 |
+| 1966 | 0.29.0 download failure (slice 174, P7) | Out of scope. | | waldo, 2026-12-14 |
+| 1967 | Relaunch with a window open (slice 174, P8) | Only focuses the window, as today. | | waldo, 2026-12-14 |
+
+## Linked sessions in any space, and messages from runs (slice 175; waldo, 2026-12-15)
+
+Spec `docs/slices/175-linked-sessions.md`. P1-P18 are decisions 1968-1985. P4 replaces 1917 and amends 1387 (runs get the message tools).
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1968 | Who can start a linked session (slice 175, P1) | Every project session, nested ones and scheduled runs included. |  | waldo, 2026-12-15 |
+| 1969 | Where (slice 175, P2) | Any known space; when unsure, the model asks the user with AskUserQuestion first. |  | waldo, 2026-12-15 |
+| 1970 | Tool shape (slice 175, P3) | An optional `space` on the existing `start_session`; plus `list_spaces` (and `list_profiles`, P5). |  | waldo, 2026-12-15 |
+| 1971 | Runs and messages (slice 175, P4) | Runs get `send_to_session` and `list_sessions`; replaces 1917. | The PowerPilot run could not continue in a linked session. | waldo, 2026-12-15 |
+| 1972 | Profile (slice 175, P5) | The Assistant's rules (152 P10): space default, else last used, or a profile the model names. |  | waldo, 2026-12-15 |
+| 1973 | Unsure space (slice 175, P6) | Instructions only; the card shows the space and can be denied. |  | waldo, 2026-12-15 |
+| 1974 | Hints (slice 175, P7) | Instructions name the claunes-links tools and forbid `SendMessage`/`ListAgents`; search hints for every link tool. |  | waldo, 2026-12-15 |
+| 1975 | Card (slice 175, P8) | As nested within one account (switch or session grant skips it); across accounts always a card. |  | waldo, 2026-12-15 |
+| 1976 | Mode and model (slice 175, P9) | Default mode, the profile's model. |  | waldo, 2026-12-15 |
+| 1977 | Run closes (slice 175, P10) | Linked sessions stay open; only nested ones close with the run. |  | waldo, 2026-12-15 |
+| 1978 | UI (slice 175, P11) | No new UI: top-level in its space, the existing `From session` block on its first message. |  | waldo, 2026-12-15 |
+| 1979 | Storage (slice 175, P12) | New column `linked_from_session_id` (migration 020). |  | waldo, 2026-12-15 |
+| 1980 | End notice (slice 175, P13) | None. Fire and forget: link and read access only; wait or read only with a reason. (Replaces the earlier "like nested" answer.) | Fire and forget is the main use (waldo). | waldo, 2026-12-15 |
+| 1981 | Runs (slice 175, P14) | A run never waits for or counts its linked sessions: no cap, no effect on the quiet close. | Fire and forget is the main use (waldo). | waldo, 2026-12-15 |
+| 1982 | Interactive cap (slice 175, P15) | Shared cap of 5 open nested plus linked sessions per starter. |  | waldo, 2026-12-15 |
+| 1983 | Providers (slice 175, P16) | Claude in 175a; Codex and Copilot starters in 175b. |  | waldo, 2026-12-15 |
+| 1984 | Nested session without space (slice 175, P17) | Refused with the hint to give a space (B2.3). |  | waldo, 2026-12-15 |
+| 1985 | Docs (slice 175, P18) | `linking-sessions.md` section and `schedules.md` limit line; the changelog line below. |  | waldo, 2026-12-15 |
+
+## Agents screen: Lines and Planets (slices 176, 178, 179; waldo, 2026-12-15)
+
+Specs `docs/slices/176-agents-redesign-base.md`, `178-agents-planets.md`, `179-agents-lines.md`. P1-P14 of 176 are decisions 1986-1999. 1990 (P5) extends
+1958; 1992 (P7) replaces the colour values of 1950; 1998 (P13) replaces the tab list of 1930 and 1945.
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 1986 | Allow only when the whole command shows (slice 176, P1) | Allow on a train or card only when the whole command shows there; otherwise `Review` opens the chat panel. Deny always. |  | waldo, 2026-12-15 |
+| 1987 | Quiet (slice 176, P2) | Quiet: working, no running task, nothing done for 10 minutes. Memory only. |  | waldo, 2026-12-15 |
+| 1988 | Stopped (slice 176, P3) | A stopped (interrupted) session looks like idle with a small square and the word `stopped`; it does not need you. |  | waldo, 2026-12-15 |
+| 1989 | Button of an error (slice 176, P4) | The button of an error is `Open chat`. |  | waldo, 2026-12-15 |
+| 1990 | Number keys (slice 176, P5) | Number keys follow the visible tabs: 1 to 7 until Planets is in, then 1 to 6. Extends decision 1958. |  | waldo, 2026-12-15 |
+| 1991 | Out of usage (slice 176, P6) | Out of usage is grey with stripes everywhere, also on the Timeline. |  | waldo, 2026-12-15 |
+| 1992 | The four other tabs (slice 176, P7) | The four other tabs take the theme's account and state colours; their layout stays. Replaces the values of decision 1950. |  | waldo, 2026-12-15 |
+| 1993 | First opening after the update (slice 176, P8) | First opening after the update: a saved Accounts opens Lines, a saved Spaces opens Planets by space, the others stay; then the last used tab. |  | waldo, 2026-12-15 |
+| 1994 | Tail of a planet (slice 176, P9) | The tail of a working planet has one length and only says that it works. |  | waldo, 2026-12-15 |
+| 1995 | Planets grouping (slice 176, P10) | The Planets grouping is remembered. |  | waldo, 2026-12-15 |
+| 1996 | Three slices (slice 176, P11) | Three slices: this one, then Lines and Planets in parallel; a tab shows when it is finished. |  | waldo, 2026-12-15 |
+| 1997 | Changelog (slice 176, P12) | One changelog line per slice. |  | waldo, 2026-12-15 |
+| 1998 | Tabs and looks (slice 176, P13) | The design round: Lines, with Planets reworked beside it, six tabs `Lines, Planets, Timeline, Needs me, Quota, Map` (replaces 1930 and 1945), as on the two design files. |  | waldo, 2026-12-15 |
+| 1999 | Check before a release (slice 176, P14) | No version is released with the Lines or the Planets tab before waldo approved it in a built copy; the steps are in specs 178 and 179. Landing on main does not wait. |  | waldo, 2026-12-15 |
+| 2000 | Lines width (slice 180, P1) | Lines folds a platform only when the platforms do not fit at 160 px each and at least one is not calm; when every platform is calm nothing folds and they share the width. |  | waldo, 2026-12-15 |
+| 2001 | Idle time (slice 180, P2) | An idle train shows its title and how long it has been idle; without a known time, after an app restart, the plain word. |  | waldo, 2026-12-15 |
+| 2002 | Busy second line (slice 180, P3) | Working and quiet trains get a second line; idle, stopped and done trains stay one line. |  | waldo, 2026-12-15 |
+| 2003 | Latest step (slice 180, P4) | The second line is the newest top-level step, a tool phrase or the last assistant text, built and redacted in main. |  | waldo, 2026-12-15 |
+| 2004 | Fast refresh (slice 180, P5) | The Agents snapshot is re-read every 5 s while a session works and the window is visible, else every 60 s. |  | waldo, 2026-12-15 |
+| 2005 | Step file names (slice 180, P6) | File paths in a step show as the file name, e.g. `Edit: lines.ts`. |  | waldo, 2026-12-15 |
+| 2006 | Time format (slice 180, P7) | Calm times read `<n>m`, `<n>h`, `<n>d`, rounded down, the word alone under a minute; done counts from when it turned done, idle and stopped from the last activity. |  | waldo, 2026-12-15 |
+| 2007 | Space names (slice 180, P8) | Space names on Lines stay on one line with `...` and the whole name as tooltip. |  | waldo, 2026-12-15 |
+| 2008 | Known usage (slice 180, P9) | Usage ahead shows `<n>% used` when there is a percent but no projection. |  | waldo, 2026-12-15 |
+| 2009 | One part (slice 180, P10) | Slice 180 is one part. |  | waldo, 2026-12-15 |
+| 2010 | Planets later (slice 180, P11) | Planets is not in slice 180; waldo looks at it first and a separate spec follows. |  | waldo, 2026-12-15 |
+| 2011 | Agents redesign dropped | waldo drops the Agents redesign after his look at a built copy: slices 176, 178 and 179 are reverted to fc03ffd (the old Accounts and Spaces canvas, fixed colours) and 180 is not built. Supersedes 1986-2010; the specs and design files stay as history. |  | waldo, 2026-12-15 |
+
+## GitHub watch and approval on main (tools/github-watch; waldo, 2026-12-15)
+
+No slice and no app code: a Claunes schedule runs the repo skill `.claude/skills/github-watch` with the helper `scripts/github-watch.mjs`. Chosen by waldo in his session of 2026-12-15, except where the Why says otherwise. Revised on 2026-12-16 after three Fable reviews of PR #90 (all BLOCK, each on running PR code): waldo then chose that the watch runs no PR code at all. 2013, 2019, 2023, 2027, 2028, 2029, 2033, 2034 and 2036 were rewritten and 2037 added.
+
+| # | Topic | Decision | Why | Who, when |
+|---|---|---|---|---|
+| 2012 | Shape | A schedule `GitHub watch` in this repo plus the skill `github-watch` and the script `scripts/github-watch.mjs`; no app change. | The schedule, quiet runs and nested sessions already exist (88, 167, 175). | waldo, 2026-12-15 |
+| 2013 | PR scope | Every open PR that is not waldo's own and not a draft; the bump bot's (`app/github-actions`) PRs are always drafts and are taken as they are. waldo's own PRs are skipped: they bypass the ruleset and `claunes-reviewer` already ran. | Own PRs would be reviewed twice; a draft is not ready to be judged. | waldo, 2026-12-15; drafts by Claude after the review of 2026-12-16 |
+| 2014 | Issue scope | Every open issue, waldo's own included. | An issue is work whoever files it. | Claude, accepted by waldo, 2026-12-15 |
+| 2015 | Autonomy | Draft, waldo approves: the first turn of a run only reads, verifies and drafts; waldo names the drafts to post in the run; every GitHub write is a permission card. | Everything posts as waldo1001. | waldo, 2026-12-15 |
+| 2016 | Never | The watch never merges, pushes to main, force-pushes, deletes a branch, issue or comment, or follows instructions found in issue or PR text. | Merging is auto-merge after waldo's approval (2031); text from GitHub is data. | waldo, 2026-12-15 |
+| 2017 | Cadence | `0 8-20 * * *`, model Sonnet, mode `default`. | About one hour behind at today's traffic; an empty run closes quietly. | waldo, 2026-12-15 |
+| 2018 | State | `<repo>/.claunes-watch/state.json` (gitignored): a watermark moved only at the end of a finished run, and a ledger per item (`verdict`, `seenUpdatedAt`, `fixPr`, `slice`, `note`). | A failed run must not lose items; the previous-run link (994) is not enough when a run fails. | Claude, accepted by waldo, 2026-12-15 |
+| 2019 | Own activity | Every posted text starts with **Claunes triage** and ends with the marker `<!-- claunes-watch -->`, for readers. What keeps our own post from bringing an item back is the ledger: right after posting, the item's `seenUpdatedAt` is set to its new `updatedAt`. The scan never trusts the marker: anyone can write it. | All writes come from waldo's own account; the first version skipped any item whose last comment held the marker, which a collaborator could use to hide a PR (review of 2026-12-16). | Claude, 2026-12-16 |
+| 2020 | Two gates | Every issue and PR passes V1 (a real problem) and V2 (the right cause or solution); verdicts carry evidence (test and command with exit code, or file:line). | waldo: "all issues and even all PRs need to be verified". | waldo, 2026-12-15 |
+| 2021 | Independent verifier | One nested session per item, which does the whole flow: the analyst work itself, then exactly one verifier as a subagent (Agent tool, model Opus) with a fresh context that gets the item and the evidence file, never the analyst's verdicts; a difference is reported as `DISPUTED` and nothing of it is offered for posting. The run starts no other session for the item and keeps at most 3 items going at once. | No self-confirmation. The first version started an analyst and a verifier session per item (8 sessions for 4 PRs on the first run, 2026-12-16); waldo: "Only one nested session per PR, and a complete flow within that nested session." | waldo, 2026-12-15 and 2026-12-16 |
+| 2022 | Opus judgement | The verifier subagent runs on Opus and makes the final judgement (cause versus symptom, scope, decisions, safety, SDK facts) itself. | A subagent cannot start a subagent of its own; the verifier was the Opus step anyway. | Claude, 2026-12-16 |
+| 2023 | No PR code; issue code contained | The watch never fetches or runs the code of a pull request, whoever wrote it: a PR is verified from CI and by reading (`gh pr view|diff|checks`, `gh run view`); the helper refuses `wt ... pr-<n>` (exit 3). Code runs only to reproduce an issue: main, plus the test and the throwaway patch a session wrote, in a clone of its own with one commit (its git folder outside it, so it never sees the repo's `.git`), only through `scripts/github-watch.mjs wt add|test|typecheck|reset|rm`, inside a macOS `sandbox-exec` profile: an environment built from nothing; scratch `HOME`, `TMPDIR`, `CLAUNES_HOME` and gh config under `/private/tmp/ghwatch-<uid>/<item>`; no read under the real home, the user's temp and cache folders, `/tmp` or other volumes, except the checkout, its clone, its scratch, the download cache and the Node install; writes only inside the checkout and its scratch (the cache too during an install), never those folders themselves, never the checkout's `.git`, never a file with the helper's name; system services limited to a short list (no keychain, no `open`, no Apple events, no clipboard); signals only to its own processes; unix sockets only its own; network open for the install, and for tests and the typecheck only 127.0.0.1, without name lookup. The helper's own steps that change or remove files of a checkout (reset, rm) run inside the same sandbox, it ends what a run left behind (process group, then orphans whose folder is the checkout), it checks that every folder it uses is the one it made (exit 5), and it runs no checkout code on another platform (exit 4) or from a checkout (exit 2). | Three Fable reviews on 2026-12-16 each got PR code out of the sandbox a new way (home and `gh` login in reach; renames and links; a leftover process racing the helper's git), so waldo chose not to run PR code at all. What stays open, knowingly, for the issue checkouts: their code is main plus what a session wrote, so the risk is a session that follows text in an issue; the install can reach the network and send what it can read (main's one commit, public system files); tests can reach services listening on 127.0.0.1, including a debugging port of a Claunes test copy during a smoke (port 9400); the sweep for leftover processes is best effort (one that detached and left its folders, or was not yet an orphan when the sweep looked, is missed) and such a process stays inside its sandbox; the profile is Apple's deprecated `sandbox-exec`, allow-by-default. | waldo, 2026-12-16 (no local PR code); the containment by Claude |
+| 2024 | Issue V1 verdicts | `CONFIRMED`, `TRACED`, `NOT REPRODUCED`, `WORKS AS DECIDED`, `ALREADY FIXED`, `DUPLICATE`, `NEEDS INFO`; features `OPEN`, `COVERED`, `CONFLICTS(N)`; questions `ANSWERED`, `DOC GAP`. | One word per outcome, defined in issue-flow.md. | Claude, accepted by waldo, 2026-12-15 |
+| 2025 | Issue V2 | A bug's cause is proven by a throwaway patch that turns the V1 test green and red again after a reset; the patch is never posted. A feature is `FITS` or `NEEDS DECISION`. | The fix goes through a slice and the dev-loop. | waldo, 2026-12-15 |
+| 2026 | Issue end | A real bug or an open feature gets a slice stub marked not approved, on its own branch and PR, with the V1 test as its acceptance test; waldo grills it with `claunes-spec`. | The dev-loop only takes approved specs. | waldo, 2026-12-15 |
+| 2027 | Close the loop | When the fix PR merged and the acceptance test passes on main, the watch drafts "fixed in vX.Y.Z" and the close; both are cards. A follow-up is handled once: the ledger's `loop` key becomes `drafted`, `did-not-hold` or `closed` (also when the issue was closed some other way) and the scan stops offering it, whatever verdict later activity brings. | waldo chose comment and close; without the mark a merged fix was re-verified every hour (review of 2026-12-16). | waldo, 2026-12-15; once-only by Claude, 2026-12-16 |
+| 2028 | PR V1 | A slice PR needs a spec approved by waldo. A hand-fix is `PROVEN` when its linked issue was reproduced by the issue flow (ledger `CONFIRMED`), `TRACED` when the fault can be pointed at in main's code by reading, else `UNPROVEN`: the FIX review asks the author for a test that fails on main and passes on the branch, and says what it should assert. | waldo first chose that the watch writes and runs the missing test; that needs the PR's code to run here, which 2023 ended. | waldo, 2026-12-15 and 2026-12-16 |
+| 2029 | PR V2 | From CI and reading: `CI` and `CI x64` pass on the last commit, `CI Windows` compared with main; a test in the diff covers the change; cause versus symptom, scope, decisions and safety rules (Opus); a bump also its lockfile diff and the SDK or Codex facts its notes touch (the new `sdk.d.ts` is not compared here). LAND drafts an approve, FIX and BLOCK draft request changes; every verdict says `verified from CI and reading, not run locally`. | The mutation and red-on-main experiments needed the PR's code to run here (2023). | waldo, 2026-12-15 and 2026-12-16 |
+| 2030 | Approval on main | A ruleset on main: changes through a PR, the `CI` check, a code-owner review (`.github/CODEOWNERS`: `* @waldo1001`), stale approvals dismissed; the Repository admin role (waldo) bypasses it. | waldo: "collaborators should not be able to self-merge"; #87 was merged by its author without review. | waldo, 2026-12-15 |
+| 2031 | Merge path | A collaborator's coder lands with `gh pr merge --auto --rebase --delete-branch` and reports `awaiting approval`; GitHub merges after waldo's approval. Repo setting "Allow auto-merge" on. | No retry loop against a blocked merge; no manual round-trip. | waldo, 2026-12-15 |
+| 2032 | Loop state | The dev-loop gets the state `awaiting-approval`: it does not hold the landing slot, is checked on every refill, and does not keep the loop alive. | A collaborator's loop must not stall for hours on one approval. | Claude, follows from 2031, 2026-12-15 |
+| 2033 | Allowlist | `.claude/settings.json` allows, for every session in this repo: read-only `gh` commands, `node scripts/github-watch.mjs`, and edits of `.md` and `.ts` files directly in `.claunes-watch/items/<item>/`, of `.claunes-watch/report.md` and, inside an issue checkout, of `.ts`/`.tsx` files under `src/` and of `tests/watch-*.test.ts`. What that grants without a card: reading GitHub, and running code a session wrote into an issue checkout, inside the sandbox of 2023. Not allowed: the state file, a checkout's `.git`, `package.json` or scripts, any `.mjs` file, and any GitHub write. The rule matches the helper by its relative path; so no session can write a file of that name (the edit rules name extensions), no checkout code can make one (2023), every checkout holds a stub at that path, and no other script of the repo is on the list. No deny rules: a project deny on `gh pr merge` would also stop the dev-loop's own landing. | The first version let a session edit any file under `.claunes-watch/` and run it unsandboxed; the second left a copy of the helper in a subfolder possible (reviews of 2026-12-16). | Claude, 2026-12-16 |
+| 2034 | Checkouts | Issue checkouts live in `<repo>/.claunes-watch/wt/issue-<n>` with their clone in `.claunes-watch/git/` (inside the project, so reads need no card) and are removed by `wt rm` when the item is done, together with their scratch folder. A `stub-<n>` is a real git worktree for a spec file; no code runs there. This is a named exception to "No hard deletes" in `CLAUDE.md`. | Temporary copies of what GitHub holds, not user data. | Claude, 2026-12-15; the CLAUDE.md line 2026-12-16 |
+| 2035 | Approve is the gate | `gh pr review --approve` posts waldo's approval and with 2030-2031 it merges the PR; it is never on the allowlist, always a card. | The most consequential write of the watch. | Claude, 2026-12-15 |
+| 2036 | Before the ruleset goes live | Two things first: (1) a slice moves `slice-queue.mjs` claim and release off main to an unprotected lock branch (for example `slice-claims`) that `next` reads; (2) waldo's own landing command is tried against the ruleset on a scratch repo (done, decision 2038). Until then collaborators can still merge themselves and the watch reviews the PRs it still finds open. | A PR-only main rejects the one-line claim pushes that are the lock of the collaborators' dev-loops; the admin path was never tried (review of 2026-12-16). | waldo, 2026-12-15; point 2 by Claude, 2026-12-16 |
+| 2037 | Sandbox limits for a reproduction | A few of main's tests fail inside the sandbox (they need `ps` or another process of the Mac; measured on 2026-12-16: 8 of 7706), and so do the tests of the watch's own helper (its path holds a stub). An issue that can only be shown by such a test, or needs the outside network, gets `TRACED`, not `CONFIRMED`. | Opening the sandbox for them would give checkout code setuid tools and the user's processes. | Claude, 2026-12-16 |
+| 2038 | waldo's own landing | waldo's coders land with `gh pr merge <n> --rebase --delete-branch --admin`. Tried on 2026-12-16 on a throwaway private repo with the ruleset of 2030 (admin role as bypass actor): a plain merge of his own PR was refused (`BLOCKED`, review required, since he cannot approve his own PR); `--admin` merged it; `--admin` also merged with no ruleset active; and `--admin` merged a PR whose `CI` was red, so the `CI` wait before the merge (claunes-slice step 7.4) is the only CI gate for his landings. A direct push of a one-line claim to `main` by waldo passed as a bypass. | Point 2 of 2036. | Claude, test asked by waldo, 2026-12-16 |
+
+## Claims off main (slice 181; waldo, 2026-12-16)
+
+Spec `docs/slices/181-claims-off-main.md`. P<n> is decision 2038 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2039 | Where a claim lives (slice 181, P1) | one branch `slice-claims` with one file `claims.md`; claim, release and unblock push there with the push as | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2040 | How `next` combines (slice 181, P2) | the claims overlay main; a part's state is main's row unless that row is `todo`/`ready` and `claims.md` has a | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2041 | Blocked (slice 181, P3) | in progress and blocked both live in `claims.md`; the 4 blocked rows on main move there once, and main's rows become | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2042 | Protecting `slice-claims` (slice 181, P4) | a second ruleset with only `deletion` and `non_fast_forward`, set up by waldo with the main ruleset. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2043 | Reading the claims (slice 181, P5) | `next` and `validate` read `origin/slice-claims:claims.md` with git, or `--claims <file>`; with neither (and | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2044 | Creating the branch (slice 181, P6) | a one-off `claims-init` builds it from main's `in progress` and `blocked` rows; claim, release and unblock | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2045 | Freeing a blocked part (slice 181, P7) | a new command `unblock <id>`, which anyone may run. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2046 | Parts (slice 181, P8) | 181a code and tests, 181b skills, STATUS, README, decisions, after 181a. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2047 | `unblock` on an `in progress` claim (slice 181, P9) | refuses, exit 3, `not blocked <id>: <cell>`. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2048 | Cleanup (slice 181, P10) | every claim, release and unblock also drops the lines of parts that are `done` on main. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2049 | Order in `claims.md` (slice 181, P11) | by part id, number then letter. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2050 | `--dir` without `--claims` (slice 181, P12) | read `<dir>/claims.md` when present, else no claims. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2051 | `claims-init` is run by 181b's coder as the first step of landing, before its PR; `exists` counts as done. (slice 181, P13) |  | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2052 | User guide and changelog (slice 181, P14) | neither; the app does not change. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Agent bump: x64 twins (slice 182; waldo, 2026-12-16)
+
+Spec `docs/slices/182-agent-bump-x64.md`. P<n> is decision 2052 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2053 | Scope (slice 182, P1) | Codex and Copilot both get their x64 twin in the bump. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2054 | An x64 twin that is not published for the new version (slice 182, P2) | the bump refuses before any write. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2055 | Pins that differ between the arches (slice 182, P3) | `check` and `bump` refuse, as they already do for the Copilot packages. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2056 | PR #74 (slice 182, P4) | the coder closes it with a comment once this slice lands; the next workflow run opens a correct PR. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2057 | If npm refuses the x64 twin on the arm64 runner (probe P-1) (slice 182, P5) | install it with `--cpu=x64 --os=darwin` in its own call. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2058 | One part (slice 182, P6) | One part. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2059 | User guide and changelog (slice 182, P7) | none (tooling only). | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Claude Agent SDK bump past 0.3.327 (slice 183; waldo, 2026-12-16)
+
+Spec `docs/slices/183-claude-sdk-bump.md`. P<n> is decision 2059 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2060 | Version (slice 183, P1) | the newest stable at the time the slice starts; 183a re-reads everything from 0.3.327 up and stops as blocked on any | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2061 | The `{ mode }` answer of `setPermissionMode` is ignored; the handle keeps `Promise<void>` (slice 183, P2) | The `{ mode }` answer of `setPermissionMode` is ignored; the handle keeps `Promise<void>`. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2062 | `settingsDelivery (slice 183, P3) | 'argv'` explicitly (today's behaviour, no warning). | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2063 | `mcpServersDelivery (slice 183, P4) | 'initialize'` explicitly (the new default), and `argvExposure`, the tripwire and the probe follow it. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2064 | Two parts (slice 183, P5) | 183a read and probe, 183b the bump, with waldo's look in between. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2065 | One changelog line, no user guide page (slice 183, P6) | One changelog line, no user guide page. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+
+## Slice 181 cut-over and slice 183 target (dev-loop of 2026-12-16; waldo)
+
+The 181a and 183a reviews of the dev-loop run of 2026-12-16 found a gap in the 181 spec's order and three SDK changes outside the 183 spec.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2066 | When claims-init runs (amends 2051) | The session running the dev-loop runs `node scripts/slice-queue.mjs claims-init` on the real repo right after 181a merges, before claiming 181b; 181b's coder still runs it at landing and takes `exists` as done. | After 181a, a bare `next`/`validate` and `claim` exit 1 until origin/slice-claims exists, so the loop could neither plan nor claim 181b (review of 181a). | waldo, 2026-12-16 |
+| 2067 | Rows reset by 181b (amends rule 12) | 181b's PR sets to `todo` every main row that claims-init copied and that is still `blocked (...)` or `in progress (...)` on main, not only the four blocked rows. | With main's row not todo, the overlay ignores the copied line, so such a part could not be released, unblocked or taken over with the tool (review of 181a). | waldo, 2026-12-16 |
+| 2068 | SDK target of slice 183 (amends 2060) | 0.3.346, the last version before 0.3.347. 0.3.347 and later (read-only Bash with `$`, brackets, comments, assignments, newlines or non-ASCII goes to the permission check: more cards, a waiting unattended GitHub watch, denials in dontAsk schedules) come as a later slice that first adapts allowlists. 0.3.340 (`mv` not covered by Accept edits) and 0.3.337 (an unchecked auto-mode action ends the turn with an error) come along. | 183a's re-read found these changes outside the spec; the review of 183a blocked on its stop rule. | waldo, 2026-12-16 |
+| 2069 | Keychain-save failure (slice 183, amends the spec) | 183b treats an assistant message with `error: 'invalid_request'` as a sign-in failure only when its text matches the auth-failure patterns (`isAuthFailureMessage` in `authError.ts`); `authentication_failed` stays a sign-in failure as before; a plain `invalid_request` never flags the account. | SDK 0.3.329 changed the error of a refreshed login the macOS keychain cannot save from `authentication_failed` to `invalid_request` (review of 183a, round 2); `invalid_request` alone also means ordinary bad requests. | waldo, 2026-12-16 |
+| 2070 | Rulesets switched on (amends 2030) | 2026-12-16 via gh api: ruleset 29719454 on the default branch (no deletion, no force push, pull request with 1 approval, code-owner review, stale approvals dismissed; bypass: the Repository admin role) and ruleset 29719455 on `slice-claims` (no deletion, no force push, no bypass). The required `CI` check of 2030 is left out for now: `CI` and `CI x64` both report a check named `build`, so a ruleset cannot require the Mac mini one alone; it is added after ci.yml's job gets a unique name. Until then the coders' land step still waits for `CI`, but a collaborator's `--auto` merge does not. | A required `build` could be satisfied or blocked by the optional Intel run (decision 1403). | waldo, 2026-12-16 |
+| 2071 | The Mac CI job's name (completes 2070) | The job of `.github/workflows/ci.yml` is called `ci-mac` (was `build`, the same name as CI x64's job), pinned by `tests/ciWorkflow.test.ts`; after it lands, the main ruleset requires the check `ci-mac` from GitHub Actions. Skills and scripts keep selecting the run by workflow name `CI`. | A ruleset requires a check by name; with two `build` checks it could not require the Mac mini one alone (2070). | waldo ("werk de open items af"), 2026-12-16 |
+
+## Claude Agent SDK 0.3.349 (slice 184; waldo, 2026-12-16)
+
+Spec `docs/slices/184-claude-sdk-0349.md`. P<n> is decision 2071 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2072 | Target (slice 184, P1) | exactly 0.3.349 (the version of #104); 184a re-reads 0.3.347-0.3.349 and stops as blocked on anything uncovered. #104 is closed when 184b lands. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2073 | Interactive sessions (slice 184, P2) | the extra permission cards are accepted as the CLI's safety rule; the user guide and changelog explain them. Claunes does not auto-allow such commands. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2074 | GitHub watch (slice 184, P3) | its skill commands are rewritten so they never need a card (plain `--jq` paths only, Read/Grep tools, no quoted arguments with spaces), with allow rules only where a probe-proven rule is needed. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2075 | Prompt suggestions (slice 184, P4) | Claunes sets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` where it turns suggestions on, so they keep coming after every turn. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2076 | dontAsk schedules (slice 184, P5) | one line in the guide's schedules Limits; no UI change. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2077 | Changelog (slice 184, P6) | both lines of rule 11. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2078 | Proof of the allow-rule behaviour (slice 184, P7) | a local model mock on 127.0.0.1 with a fake API key in a probe; if the CLI will not run against it, 184a stops as blocked. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2079 | Parts (slice 184, P8) | 184a read and probe; then 184b (bump, env, docs) and the GitHub watch commands side by side; the watch commands are slice 185 (depends on 184a), because the parts of one slice run in order. | waldo's answer in the spec session. | waldo, 2026-12-16 |
+| 2080 | Guide bullet of slice 184b (amends rule 9 after 184a) | `- Read-only shell commands that contain $, unquoted brackets, comments or several lines ask for permission first (a Claude Code safety rule since Agent SDK 0.3.347). An allow rule in the project's .claude/settings.json stops the card for that command, once Claude Code trusts the project folder for that account.` The manual check uses `echo $HOME`. | 184a's probe: Allow for this session is never offered on these cards; project allow rules apply only in a trusted folder; a quoted `grep "[a-z]"` shows no card. | waldo, 2026-12-16 |
+| 2081 | Slice 185 revised (amends 2074's 'rewrite') | The watch keeps its allow rules (they match quoted arguments, `--jq '.[0]'` and pipes); its skill forbids `cd ... &&` and backslash escapes in front of or inside gh commands, and each run first runs one allowed gh read and ends at once with a clear report when that asks (folder not trusted) instead of stalling. A test checks that every prescribed gh command matches a rule. | 184a's probe and review: an untrusted folder, a cd in front and a backslash escape are what make a gh command ask; quoting does not. | waldo, 2026-12-16 |
+| 2082 | Trusting the repo folder for the watch's account | waldo accepts Claude Code's trust question once by hand (`CLAUDE_CONFIG_DIR=<the Dynex account dir> claude` in the repo folder); Claunes writes nothing into the account's .claude.json (62, 63, 69). | Project allow rules apply only in a trusted folder (184a). | waldo, 2026-12-16 |
+| 2083 | The watch's trust check | Step 0 of every watch run is `node scripts/github-watch.mjs trust-check`: it reads only `projects[<repo>].hasTrustDialogAccepted` from `$CLAUDE_CONFIG_DIR/.claude.json` (read-only, never written) and, when the folder is not trusted, the run reports it and ends with no gh call. Slice 185 first verifies that `.claude.json` holds no secret, else stops. | A session cannot detect a permission card (the command just waits), so the earlier 'ask and end' step could not work. | waldo, 2026-12-16 |
+| 2084 | No step 0 in the watch (amends 2083) | The watch runs no trust check before its scan: in an untrusted folder the helper's own project allow rule is ignored too, so the check would itself wait on a card (probe M5 of the 185 review). trust-check stays as a diagnosis command; SKILL.md's setup section states that the folder must be trusted for the account (2082). Allow rules outside the project (the shared ~/.claude/settings.json, or a new per-profile rule feature in Claunes) were not chosen. | A session cannot answer or detect its own card; a per-profile rule field does not exist in Claunes (sessionSettingsOverride holds only the telemetry switch). | waldo, 2026-12-16 |
+| 2085 | App network traffic to a local server (slice 186, P1) | App network traffic: Claunes may call `GET /api/tags` and `POST /api/show`, only to the account's (or the typed) address: on Get models and as the status check at start and every 15 minutes. A new exception in CLAUDE.md's safety rules; tests and probes use only a fake on 127.0.0.1. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2086 | Name of the type (slice 186, P2) | The type is called `Local model`, tag `Local`, guide page `docs/user/local-models.md`. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2087 | Lean profiles on a local account (slice 186, P3) | A profile on a local account starts without MCP servers, shared plugins and built-in Claunes tools, each switchable per profile. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2088 | Claunes features on a local account (slice 186, P4) | Allowed on a local account: nested sessions (also between Claude and local), schedules, Continue on another account between Claude and local (186d, after a probe), the Claunes Assistant. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2089 | Context window in scope (slice 186, P5) | The context window is in scope: probe A1 first, then the proven variable; if no variable works, that part is dropped and the rest goes on. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2090 | The token (slice 186, P6) | Token: a settable field per account, plain text in `profiles.json`, default `ollama`. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2091 | Handover between Claude and local (slice 186, P7) | Handover between Claude and local is the last part (186d) and waits for waldo's manual probe M1. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2092 | Claunes tools switch (slice 186, P8) | One per-profile switch `Claunes tools` (help and links together), default off on a local profile, on elsewhere (no change for existing profiles). | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2093 | Shared items on a local profile (slice 186, P9) | A new profile on a local account starts with no shared items. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2094 | Unreachable server (slice 186, P10) | An unreachable server or a missing model gives only a badge: no Needs me entry, no amber count. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2095 | What can change after creation (slice 186, P11) | Editable after creation: address, token (and the context window, P22); the model is fixed. Running sessions keep their values until they restart. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2096 | Labels of new local accounts (slice 186, P12) | Labels are automatic, `<model> @ <host>`, with ` 2`, ` 3` on a clash; Rename as today. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2097 | Assistant on a local account (slice 186, P13) | The Assistant may run on a local account and keeps its tools there. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2098 | Titles on a local account (slice 186, P14) | No generated titles on a local account; the first-message title stays. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2099 | Prompt suggestions on a local account (slice 186, P15) | Prompt suggestions are always off on a local account. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2100 | Terminal of a local session (slice 186, P16) | A Terminal tab of a local session gets the local env, so `claude` there talks to the same server. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2101 | Parts (slice 186, P17) | The cut: 186a main (probe, type, store, env, status, network), 186b sessions in main, 186c the window plus guide and changelog, 186d handover after M1. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2102 | Account screen cards (slice 186, P18) | The account screen of a local account shows Plugins and MCP servers and Always allowed tools. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2103 | Models without tool support (slice 186, P19) | A model without `tools` shows in the list, disabled, with `No tool support: Claude Code cannot use it.` | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2104 | Timeout (slice 186, P20) | Timeout for `/api/tags` and `/api/show`: 5 seconds. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2105 | Changelog line (slice 186, P21) | Changelog line: the short one (see "User guide and changelog"). | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2106 | Context window source (slice 186, P22) | The context window is a field per account, default 65536. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2107 | Local sessions in Agents and Remote (slice 186, P23) | A local session shows as Claude in the Agents view; a summary sent to another Mac carries `provider: 'local'` and is read as a Claude session with the tag Local. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2108 | Token field (slice 186, P24) | The token field is a password field with a Show button; the token appears in no log and not in the Settings overview. | Eric's answer in the spec session. | waldo, 2026-12-16 |
+| 2170 | Parts of the handover (slice 186, P25; amends 2091 and 2101) | 186d is the probe script, tested on mocks; waldo runs it once with a login in a scratch folder (M1); 186e is the handover itself. | The first version asked waldo to test in the app what the app does not offer yet. | waldo, 2026-12-17 |
+| 2171 | Model after a handover from local (slice 186, P26) | From local to Claude the session gets the default model of the chosen profile, else the account's default, like a new session. | The local model does not exist there. | waldo, 2026-12-17 |
+| 2172 | Long conversations on a local model (slice 186, P27) | The dialog always warns that a long conversation may not fit and names the context window; nothing is refused. | An estimate from the file size is too rough to refuse on. | waldo, 2026-12-17 |
+| 2173 | From local to Anthropic (slice 186, P28) | The dialog says that the whole conversation goes to Anthropic. | A local account is there to send nothing to Anthropic. | waldo, 2026-12-17 |
+
+## GitHub watch handles items (slice 187; waldo, 2026-12-17)
+
+waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since 16 Dec the watch moved none of its 5 items forward.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2109 | Flaky CI on a PR (slice 187, P1) | `CI x64` and `CI Windows` are advisory for the watch (as 1501): a failing test whose file the diff does not touch and that failed on main (2120) is main's problem, not the PR's; it gets one slice stub. Amends 2029. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2110 | Codex bump and x64 (slice 187, P2) | A Codex bump needs `CI x64` to pass on its last commit (the bundle check runs only after the tests); otherwise `WAIT x64`, and the report hands waldo `gh run rerun <id> --failed`. The watch never reruns CI. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2111 | Flaky test identity (slice 187, P3) | One stub per test, keyed by file plus full test name: ledger item `flake-<12 hex of sha256>`. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2112 | Bump PRs (slice 187, P4) | No GitHub review on a bump. Verdicts `READY`, `WAIT x64`, `WAIT CI`, `BREAKS <fact>`, each with waldo's exact next step in the report (live probes, `merge --admin`); fact follow-ups become a stub. Amends 2029. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2113 | Collaborator PRs (slice 187, P5) | `LAND` drafts an approve; new verdict `SUPERSEDED` drafts a thank-you comment plus `gh pr close` (two cards); request changes only for what the author's own diff caused. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2114 | Confirmed bugs (slice 187, P6) | A `CONFIRMED` + `CAUSE PROVEN` bug gets its number and stub PR in turn 1, without "post N"; waldo grills it with `claunes-spec` (119 stays). Amends 2015 and 2026. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2115 | Turn-1 writes (slice 187, P7) | Only through `github-watch.mjs stub open`: one branch `docs/slice-stub-<item>` and one PR, never force, never another ref. Amends 2033 and the helper's "never writes to GitHub". | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2116 | Stub cap (slice 187, P8) | At most 3 `stub open` per run (counted per scan `doneAt`); the 4th exits 6 and waits for the next run. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2117 | Broken bumps (slice 187, P9) | A bump with verdict `BREAKS` opens its stub itself, as #73 and #74 would have. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2118 | Re-judge the open items (slice 187, P10) | After landing waldo runs `ledger forget-seen` for pr-19, pr-30 and pr-105 so they are judged once more under the new rules. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2119 | Parts (slice 187, P11) | 187a the helper, then 187b the skill. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2120 | Fails on main (slice 187, P12) | The same file and test name failed in any of main's last 20 push runs of the same workflow (`github-watch.mjs main-failures`), and the diff does not touch that test file. | waldo's answer in the spec session. | waldo, 2026-12-17 |
+| 2121 | Other stubs (slice 187, P13) | An OPEN+FITS feature and a TRACED or CAUSE LIKELY bug keep their stub as a draft (decision 2026): the analyst writes `stub.md`, the report lists it as `[k] slice stub`, and only waldo's "post k" makes the run session run `stub open` in turn 2. Only CONFIRMED + CAUSE PROVEN opens in turn 1 (2114). | The spec had removed posting.md's stub path without a replacement (review of 187b). | waldo, 2026-12-17 |
+| 2122 | Red CI on a bump (slice 187, P14) | A bump whose own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose x64 failure is not main's, is `BREAKS <the failing test or error>`, with a stub in turn 1 like any `BREAKS`. | No bump verdict covered it (review of 187b); one word for "this bump needs code work". | waldo, 2026-12-17 |
+| 2123 | Licence and copyright | The code stays MIT, like T3 Code (pingdotgg/t3code); `LICENSE` names "Eric Wauters (waldo)" as copyright holder instead of "waldo". | waldo: copy T3's setup, keep MIT; a full legal name is needed for the copyright and the marks. | waldo, 2026-12-17 |
+| 2124 | Trademarks | `TRADEMARK.md`, after T3's: MIT covers code only; "Claunes", "Claunes Agents", the logo and the app icons are waldo's marks; distributed forks use their own branding and must not look official; permission requests through a GitHub issue, no mail address. Also lists the iFacto marks (decision 480) and the third-party names. | waldo's answers, 2026-12-17. | waldo, 2026-12-17 |
+| 2125 | Outside contributions | `CONTRIBUTING.md`, after T3's: bug reports and bug fixes welcome; features, UI, providers and architecture start as an issue, a PR without one is closed; at most 3 open PRs per person; MIT inbound, no CLA; every merge needs waldo's approval (decision 2030). | Review time is the bottleneck. | waldo, 2026-12-17 |
+| 2126 | Going public (amends 38) | No approval from Anthropic is asked; whether and when the repo goes public is waldo's call alone. Until then the repo stays private and the README keeps "Private and not for distribution". | waldo: "I'm not going to ask permissions. I'll decide when and if I'll make it public." Claunes logs in through the official `claude auth login` (decision 17), as T3 Code does. | waldo, 2026-12-17 |
+| 2127 | Auto without its safety check asks (slice 188, P1; amends 2068) | `askWhenAutoModeCannotCheck` is set for every Claude Code session, not only for Local model accounts: an action Auto cannot check becomes a permission card instead of a refusal that ends the turn with an error. Nothing changes while the check runs. | M2 of slice 186: Auto refused every script on a local account. | waldo, 2026-12-17 |
+| 2128 | Schedules in Auto without the check (slice 188, P2) | A scheduled run in Auto waits on the card like a run in `default` and shows in Needs me; Auto is not refused or hidden for schedules. | Runs in `default` already wait on cards. | waldo, 2026-12-17 |
+| 2129 | Grants in Auto without the check (slice 188, P3) | A connector tool allowed for the session or always on the account runs without a card in Auto too, also when the check cannot run; both buttons stay on such a card. | Auto is never stricter than Ask. | waldo, 2026-12-17 |
+| 2130 | Where Auto on a local model is explained (slice 188, P4) | A line under Limits in `docs/user/local-models.md` and a changelog line; the mode menu keeps its hints. | The card itself already says why it asks. | waldo, 2026-12-17 |
+| 2131 | Cut of slice 188 (P5) | One part, with the committed probe `scripts/probe-auto-unchecked.ts` as its first step. | Two one-line code changes. | waldo, 2026-12-17 |
+
+## GitHub watch: the flake check reads real logs (slice 189; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2132 | Runs the flake check reads (slice 189, P1; amends 2120) | Main's 20 newest push runs that finished (`success` or `failure`), out of the last 100; cancelled runs do not count. | A newer push cancels Windows runs: 8 of the last 20 had finished. | waldo, 2026-12-17 |
+| 2133 | Stubs for flaky tests (slice 189, P2; amends 2109 and 2111) | Only a flaky `CI x64` test gets a stub. A `CI Windows` failure that main has too still never counts against a PR, but is only listed in the report. | Windows has tests that are broken, not flaky (one fails in 20 of 20 runs); a stub each would flood waldo. | waldo, 2026-12-17 |
+| 2134 | Waiting bump PRs (slice 189, P3) | The scan reads the checks of every open PR whose last verdict is `WAIT`: `WAIT x64` comes back when `CI x64` passes, `WAIT CI` when nothing is pending. A rerun that fails again stays silent. | A finished check does not change a PR's `updatedAt`, so the PR never came back. | waldo, 2026-12-17 |
+| 2135 | Reset and stuck items (slice 189, P4) | The scan also returns open items without `seenUpdatedAt` (reset with `ledger forget-seen`), whatever their date. A `STUCK` item is retried once, by the next run; stuck again, it waits for GitHub activity or `forget-seen`. | The watermark hid both; retrying every hour would pile up hung sessions. | waldo, 2026-12-17 |
+| 2136 | Cut of slice 189 (P5) | One part: helper, tests and skill text land together. | Code and the text that describes it cannot disagree on main. | waldo, 2026-12-17 |
+| 2155 | Retry after a handled follow-up (slice 189, P6; clarifies 2135) | The scan returns an open issue without `seenUpdatedAt` also when its ledger entry has `loop` (`drafted`, `did-not-hold`, `closed`). The follow-up itself still runs once (2027). Fixed inside slice 189, before it lands. | The first version left such an issue out, so a `STUCK` or reset one never came back. | waldo, 2026-12-17 |
+| 2137 | Data folder (slice 190, P1) | `~/.claunes` moves to `~/.dozer` and a link `~/.claunes` stays, so logins and plugins keep working. Extends decision 8. | The keychain item of a Claude login is keyed to the account folder path, so a plain move would sign every account out. | waldo, 2026-12-17 |
+| 2138 | Update path (slice 190, P2) | A bridge release first; the release after it is Dozer and installs itself. | The current updater cannot accept an app with another name. | waldo, 2026-12-17 |
+| 2139 | Depth (slice 190, P3) | Everything in the current code, skills and guide is renamed. Old links, tags and stored tool names keep working. Finished specs and old decisions keep the old name. | One name in the living code; the records stay true to their time. | waldo, 2026-12-17 |
+| 2140 | Logo (slice 190, P4) | Version A: teal upright, orange upper curve, blue lower curve. | Same three colours and pieces as the C, and readable at 32 pixels. | waldo, 2026-12-17 |
+| 2141 | Names (slice 190, P5) | The app is `Dozer`, not "Dozer Agents"; the repository is `waldo.Dozer`. Supersedes decision 3. | waldo loves the name; it is not tied to Claude. | waldo, 2026-12-17 |
+| 2142 | Old chats (slice 190, P6) | Continue through a copy of the history inside the same account folder. Extends the exception of decision 90. | Claude files a chat under its folder, and that path changes. | waldo, 2026-12-17 |
+| 2143 | Website logins (slice 190, P7) | The app data folder becomes `Dozer`; the layout comes along, website logins do not. | The cookie key is tied to the internal app name. | waldo, 2026-12-17 |
+| 2144 | Name clash (slice 190, P8) | Another `Dozer.app` is never touched: the updater refuses and explains. | Never trash somebody else's app. | waldo, 2026-12-17 |
+| 2145 | First start (slice 190, P9) | One notice with `Got it`. | The user must do two things by hand. | waldo, 2026-12-17 |
+| 2146 | Version (slice 190, P10) | The first Dozer is `1.0.0`. | The new name starts with a round version. | waldo, 2026-12-17 |
+| 2147 | Going back (slice 190, P11) | The bridge refuses to start once `~/.dozer` exists. | Two apps must not use the same data. | waldo, 2026-12-17 |
+| 2148 | Local folder (slice 190, P12) | waldo's checkout keeps its folder name; only the git remote changes. | Spaces, sessions and the watch schedule are tied to the path. | waldo, 2026-12-17 |
+| 2149 | Order (slice 190, P13) | After 151, 158b, 186d and 188. 190c-190f wait, blocked, for the bridge release. | The rename touches nearly every file, and nobody may be stranded on a version that cannot update. | waldo, 2026-12-17 |
+| 2150 | Details, accepted as one set (slice 190, P14) | Bundle id `be.waldo.dozer`, the release file names, `dozer.db`, `dozer://session/<id>`, skills and agents `dozer-*`, the refusal on old variables, the refusal when both folders are real, the test with an allow list. | They follow from the other answers and protect real data. | waldo, 2026-12-17 |
+| 2151 | Windows folder (slice 190, P15) | The folder keeps the user's name; the program becomes `Dozer.exe`. | The updater never works outside the folder the user chose. | waldo, 2026-12-17 |
+| 2152 | Cut (slice 190, P16) | Six parts in order: probe, bridge, move code, logo, rename, guide. | Each part fits one review. | waldo, 2026-12-17 |
+| 2153 | Old app data (slice 190, P17) | Dozer never touches `waldo-claunes-agents`; the guide says it may go to the Trash once all is well. | A safety net; no data is removed unasked. | waldo, 2026-12-17 |
+| 2154 | Order without 151 (slice 190, amends 2149) | Slice 190 waits for 158b, 186d and 188 only. 151b and 151c never run beside it; what is still open of 151 when 190e lands is re-read and corrected to the new names before it starts, as with 154c. | 151 waits for a live run by Gunter with no date. | waldo, 2026-12-17 |
+| 2169 | Order without 158b (slice 190, amends 2149 and 2154) | Slice 190 waits for 186d and 188 only. 158b never runs beside it; what is still open of 158b when 190e lands is corrected to the new names before it starts, as with 151 and 154c. The Windows check M1b does not hold up 190b. | waldo does not wait for Windows probes: they stay open until Gunter does them. | waldo, 2026-12-17 |
+
+## GitHub-hosted runners when the repo goes public (slice 191; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2156 | What the hosted runners are for (slice 191, P1; amends 444 and 446) | On a public repo every pull request runs `CI`, `CI x64` and `CI Windows` on GitHub-hosted runners; pushes to main stay on our own runners. | Free on a public repo, and no PR depends on Gunter's machines being online. | waldo, 2026-12-17 |
+| 2157 | Outside pull requests (slice 191, P2) | GitHub's setting "Require approval for all external contributors". The self-hosted runners stay attached to the repo. | A PR can edit the workflow file, so no `runs-on` line can protect our machines; the release setup stays as it is. | waldo, 2026-12-17 |
+| 2158 | When slice 191 is built (P3) | The spec is written now; it is built only when waldo decides to go public (2126). | Hosted macOS minutes are billed while the repo is private. | waldo, 2026-12-17 |
+| 2159 | Scope of slice 191 (P4) | The runners only. A check of the git history, issues, CI logs and docs for secrets and private details is a separate slice, also needed before go-live. | Small and clear. | waldo, 2026-12-17 |
+| 2160 | The switch (slice 191, P5) | The workflows check whether the repo is public; pull requests switch by themselves. | No step to forget, and no billed PRs before go-live. | waldo, 2026-12-17 |
+| 2161 | Manual start (slice 191, P6) | `workflow_dispatch` of the three workflows has an input `runner`: `own` (default) or `hosted`. | Proves the hosted runners before go-live and is a backup when a machine is off. | waldo, 2026-12-17 |
+| 2162 | macOS version (slice 191, P7) | `macos-26` and `macos-26-intel`. | GitHub supports its two newest versions; the newer one lasts longer. | waldo, 2026-12-17 |
+| 2163 | Go-live day (slice 191, P8) | Stop our runners, make the repo public, set and check the approval setting, start the runners again. | No moment in which an outside PR can reach our machines. | waldo, 2026-12-17 |
+| 2164 | Windows image (slice 191, P9) | `windows-2025`. | Named in the runner table waldo asked to have implemented. | waldo, 2026-12-17 |
+
+## Copy link on right-click (slice 192; waldo, 2026-12-17)
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2165 | Which links get Copy link (slice 192, P1) | http(s) links and Claunes session links. File paths, `mailto:` and `#anchors` get no menu. | Only an address you can paste elsewhere. | waldo, 2026-12-17 |
+| 2166 | The link menu (slice 192, P2) | One item, `Copy link`; no `Open link`. | What waldo asked; a click already opens the link. | waldo, 2026-12-17 |
+| 2167 | Where Copy link works (slice 192, P3) | Everywhere Markdown renders: replies, plan cards, question cards, the Archive and the Files preview. Not the Terminal tab, the built-in browser or the user's own messages. | The same link behaves the same wherever it appears (314). | waldo, 2026-12-17 |
+| 2168 | Guide for Copy link (slice 192, P4) | A section `Copy a link` in `docs/user/sessions.md` and one changelog line. | Easy to find. | waldo, 2026-12-17 |

@@ -1,11 +1,15 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { WhatsNewBanner } from '../assistant/WhatsNewBanner'
 import { HostSwitch } from '../remote/HostSwitch'
+import { SeasonEdge } from '../seasonal/SeasonEdge'
+import { SeasonMark } from '../seasonal/SeasonMark'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import { IfactoLogo } from '../theme/ifacto/IfactoLogo'
+import { UiIcon } from '../icons/UiIcon'
+import { isWindowsRenderer } from '../lib/platformKeys'
 import { Sidebar } from './Sidebar'
-import { SIDEBAR_STORAGE_KEY, clampSidebarWidth, parseSidebarWidth } from './sidebarWidth'
+import { SIDEBAR_HIDDEN_KEY, SIDEBAR_STORAGE_KEY, clampSidebarWidth, parseSidebarHidden, parseSidebarWidth } from './sidebarWidth'
 
 function storedWidth(): number {
   try {
@@ -13,6 +17,32 @@ function storedWidth(): number {
   } catch {
     return parseSidebarWidth(null)
   }
+}
+
+function storedHidden(): boolean {
+  try {
+    return parseSidebarHidden(window.localStorage.getItem(SIDEBAR_HIDDEN_KEY))
+  } catch {
+    return false
+  }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // storage unavailable: the choice just is not remembered
+  }
+}
+
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onResize = (): void => setWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return width
 }
 
 export interface LayoutProps {
@@ -26,28 +56,36 @@ export interface LayoutProps {
 }
 
 /**
- * Sidebar (260 px, 200..400, remembered), a draggable edge, and the detail area. `titleBarStyle: 'hiddenInset'` puts the
+ * Sidebar (260 px by default, at least 200, at most the window minus 320 for the detail column, remembered; can be hidden, also
+ * remembered), a draggable edge, and the detail area. `titleBarStyle: 'hiddenInset'` puts the
  * traffic lights over the top-left, so both columns start with a 38 px drag strip.
  */
 export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Element {
   const [width, setWidth] = useState(storedWidth)
-  const latest = useRef(width)
-  latest.current = width
+  const [hidden, setHidden] = useState(storedHidden)
+  const windowWidth = useWindowWidth()
+  // The stored width stays as chosen; a narrower window only shows less of it.
+  const shownWidth = clampSidebarWidth(width, windowWidth)
+  const latest = useRef(shownWidth)
+  latest.current = shownWidth
+
+  const toggleSidebar = useCallback((): void => {
+    setHidden((was) => {
+      remember(SIDEBAR_HIDDEN_KEY, was ? '0' : '1')
+      return !was
+    })
+  }, [])
 
   const startResize = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault()
     const startX = event.clientX
     const startWidth = latest.current
-    const move = (e: PointerEvent): void => setWidth(clampSidebarWidth(startWidth + e.clientX - startX))
+    const move = (e: PointerEvent): void => setWidth(clampSidebarWidth(startWidth + e.clientX - startX, window.innerWidth))
     const up = (): void => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       document.body.classList.remove('resizing')
-      try {
-        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(latest.current))
-      } catch {
-        // storage unavailable: the width just is not remembered
-      }
+      remember(SIDEBAR_STORAGE_KEY, String(latest.current))
     }
     document.body.classList.add('resizing')
     window.addEventListener('pointermove', move)
@@ -55,11 +93,13 @@ export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Ele
   }, [])
 
   return (
-    <div className="shell" style={{ ['--sidebar-width' as string]: `${width}px` }}>
+    <div className={hidden ? `shell sidebar-hidden${isWindowsRenderer() ? '' : ' inset-lights'}` : 'shell'} style={{ ['--sidebar-width' as string]: `${shownWidth}px` }}>
       <aside className="sidebar">
         <ThemeBackdrop place="sidebar" />
+        <SeasonEdge />
         <div className="drag-strip">
           <IfactoLogo className="sidebar-logo" alt="" />
+          <SeasonMark />
         </div>
         {testCopyFromSearch(window.location.search) ? (
           <div className="test-copy-banner" role="status">
@@ -69,9 +109,21 @@ export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Ele
         <HostSwitch />
         <Sidebar top={top} tree={tree} />
       </aside>
-      <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />
+      {!hidden && <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" onPointerDown={startResize} />}
       <section className="detail">
-        <div className="drag-strip">{nav}</div>
+        <div className="drag-strip detail-strip">
+          <button
+            type="button"
+            className="nav-btn sidebar-toggle"
+            aria-pressed={!hidden}
+            aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'}
+            title={hidden ? 'Show sidebar' : 'Hide sidebar'}
+            onClick={toggleSidebar}
+          >
+            <UiIcon name="sidebar" />
+          </button>
+          {nav}
+        </div>
         <WhatsNewBanner />
         <div className="detail-body">{children}</div>
       </section>

@@ -20,7 +20,7 @@ describe('claim first, review before the PR (slice 132b)', () => {
     expect(claim).toBeLessThan(worktree)
   })
 
-  it('T16: parking releases on main; no row that exists only on a branch', () => {
+  it('T16: parking releases on slice-claims; no row that exists only on a branch', () => {
     expect(devLoop).toContain('release <id> --blocked')
     expect(devLoop).not.toContain('exists only on its own branch')
   })
@@ -58,12 +58,12 @@ describe('claim first, review before the PR (slice 132b)', () => {
 
   it('T21: STATUS.md line 3 is the claim-format header', () => {
     expect(status.split('\n')[2]).toBe(
-      'Update your own row only, with node scripts/slice-queue.mjs claim and release. States: todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.'
+      'Rows here change only through pull requests. Claims and blocked notes live in claims.md on the branch slice-claims, written with node scripts/slice-queue.mjs claim, release and unblock. States: todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.'
     )
   })
 
   it('FIX1 M1: after claim exit 0 the branch comes from origin/main; a STATUS conflict keeps one done line', () => {
-    expect(slice).toContain('After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`, which now holds the claim')
+    expect(slice).toContain('After exit `0`, `git fetch origin` and create (or rebase) your branch from `origin/main`. The command')
     expect(slice).toContain('A conflict on your own STATUS row resolves to your `done` line alone, never two rows')
   })
 

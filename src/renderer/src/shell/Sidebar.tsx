@@ -6,7 +6,9 @@ import type { SidebarSectionId } from './sidebarSections'
 import { attentionCount, attentionLabel, settingsSelected } from './settingsPill'
 import { UpdateLine } from '../updates/UpdateLine'
 
-export function AuthBadge({ state }: { state: AuthState }): React.JSX.Element {
+/** Slice 186c (B10.4): `local` is the pill of a local model account whose check failed (`localBadge`): it says `unreachable` or `model missing` instead of `check failed`. */
+export function AuthBadge({ state, local = null }: { state: AuthState; local?: string | null }): React.JSX.Element {
+  if (local !== null && state === 'error') return <span className="badge-pill bad">{local}</span>
   if (state === 'logged_in') return <span className="badge-dot ok" title="Logged in" aria-label="Logged in" />
   if (state === 'needs_login') return <span className="badge-pill warn">needs login</span>
   if (state === 'error') return <span className="badge-pill bad">check failed</span>

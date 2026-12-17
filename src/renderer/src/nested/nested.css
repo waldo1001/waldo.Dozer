@@ -26,3 +26,40 @@
 .nested-from {
   font-weight: 600;
 }
+
+/* Slice 164 (P3): the Done check mark of a session row in a space shows on hover, on focus inside the row and on the selected row, as in the Scheduled section. */
+.sp-session-row {
+  display: flex;
+  align-items: center;
+}
+.sp-session-row > .sp-session {
+  flex: 1;
+  min-width: 0;
+}
+.sp-done-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+.sp-session-row:hover .sp-done-btn,
+.sp-session-row:focus-within .sp-done-btn,
+.sp-session-row.selected .sp-done-btn {
+  visibility: visible;
+}
+.sp-done-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+.sp-done-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

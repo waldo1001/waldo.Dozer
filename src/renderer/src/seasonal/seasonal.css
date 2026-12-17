@@ -1,0 +1,169 @@
+/*
+ * Slice 165a: the seasonal layer on top of every theme (decisions 1868-1894). No colour literal in this file (tests/themeCss.test.ts):
+ * the art's colours live in TSX attributes and canvas code, the snow colour and the symbol come in as variables from runtime.ts.
+ * Every animation sits under html[data-motion='on'], which the motion gate sets (decision 214).
+ */
+
+/* The mark (B5): the pack's mark in the sidebar strip, which lays out like the iFacto strip while a season is active. */
+html:not([data-season='none']) .sidebar > .drag-strip {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 12px;
+}
+.season-mark {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: 22px;
+  height: 22px;
+  margin-top: 10px;
+  pointer-events: none;
+}
+.season-mark-logo {
+  display: block;
+}
+.season-deco {
+  position: absolute;
+  pointer-events: none;
+}
+/* In the iFacto theme there is one logo: the object sits on the right end of the iFacto wordmark instead of on a Claunes mark. */
+html[data-theme='ifacto'] .season-mark {
+  margin-left: -18px;
+}
+html[data-theme='ifacto'] .season-mark-logo {
+  visibility: hidden;
+}
+
+/* The edge (B6): fairy lights or a spider thread on the sidebar's right edge, under the rows (motion.css leaves it out of the z-index rule). */
+.season-edge {
+  position: absolute;
+  top: 38px;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  z-index: 0;
+  pointer-events: none;
+}
+.season-edge svg {
+  display: block;
+  overflow: visible;
+}
+html[data-motion='on'] .season-bulb {
+  animation: season-twinkle 2.6s ease-in-out infinite;
+}
+html[data-motion='on'] .season-spider {
+  animation: season-bob 4s ease-in-out infinite;
+}
+
+/* The snow cap (B8): packed snow on the top edge of the message box, a wave cut out of --season-snow. */
+html[data-season='christmas'] .chat .composer::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: -4px;
+  height: 6px;
+  background: var(--season-snow);
+  opacity: 0.55;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20200%208%27%20preserveAspectRatio%3D%27none%27%3E%3Cpath%20d%3D%27M0%206%20Q6%200%2014%203%20T30%202%20T48%204%20T66%201%20T86%203%20T104%202%20T124%204%20T142%201%20T160%203%20T180%202%20T200%205%20V8%20H0%20Z%27%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The streaming symbol (B9): the pack's symbol instead of the pulsing dot at the end of a streaming answer. The tool dots do not change. */
+html:not([data-season='none']) .chat .assistant.streaming > :last-child::after {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--c-accent);
+  -webkit-mask: var(--season-symbol) center / contain no-repeat;
+  animation: none;
+}
+/* The three suppressions of chat.css stay: no symbol after a code block, an inline code line or the thinking disclosure. */
+html:not([data-season='none']) .chat .assistant.streaming > pre:last-child::after,
+html:not([data-season='none']) .chat .assistant.streaming > .md-code:last-child::after,
+html:not([data-season='none']) .chat .assistant.streaming > .thinking:last-child::after {
+  content: none;
+}
+html[data-motion='on'][data-season-motion='season-spin'] .chat .assistant.streaming > :last-child::after {
+  animation: season-spin 2.4s linear infinite;
+}
+html[data-motion='on'][data-season-motion='season-pulse'] .chat .assistant.streaming > :last-child::after {
+  animation: season-pulse 1.6s ease-in-out infinite;
+}
+html[data-motion='on'][data-season-motion='season-wobble'] .chat .assistant.streaming > :last-child::after {
+  animation: season-wobble 1.2s ease-in-out infinite;
+}
+html[data-motion='on'][data-season-motion='season-bob'] .chat .assistant.streaming > :last-child::after {
+  animation: season-bob-symbol 4s ease-in-out infinite;
+}
+
+/* The greeting (B10): a line above the Home heading on a greeting day. */
+.season-greeting {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* The Settings card (B11). */
+.season-packs {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@keyframes season-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes season-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes season-pulse {
+  0%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+@keyframes season-wobble {
+  0%,
+  100% {
+    transform: rotate(-12deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes season-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(10px);
+  }
+}
+@keyframes season-bob-symbol {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}

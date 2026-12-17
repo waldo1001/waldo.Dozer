@@ -1,7 +1,7 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 
 /**
- * Decision 80: a model of what the Agent SDK (pinned to 0.3.327; re-read 2026-11-18, mapping unchanged since 0.3.318) puts on the command line of the `claude` child, so a test
+ * Decision 80: a model of what the Agent SDK (pinned to 0.3.346; re-read in slice 183a, 2026-12-16, mapping unchanged since 0.3.318 but for the default of mcpServersDelivery) puts on the command line of the `claude` child, so a test
  * can prove that no secret of a session's options becomes argv. Mirrors `ProcessTransport.initialize()` in
  * `node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs` (docs/SDK-FACTS.md, "Command line versus control channel").
  * A new SDK version must be re-read against this model; `tests/argvSecrets.test.ts` fails on a version change.
@@ -14,6 +14,13 @@ function flagWithValue(flag: string, value: string): string[] {
 
 /** `tt(flag, value)` (`qe` in 0.3.318): always glued. */
 const glued = (flag: string, value: string | number): string => `${flag}=${value}`
+
+/**
+ * Slice 183b (decisions 2062, 2063): the delivery options every Options builder passes explicitly. `settingsDelivery: 'argv'` is today's
+ * behaviour without the SDK's deprecation warning; `mcpServersDelivery: 'initialize'` is the SDK's default since 0.3.333 (external MCP
+ * servers travel in the initialize request, not on the command line).
+ */
+export const SDK_DELIVERY = { settingsDelivery: 'argv', mcpServersDelivery: 'initialize' } as const
 
 /** Options that reach the child as arguments (some only in part). */
 const ARGV_KEYS = new Set<string>([
@@ -53,7 +60,10 @@ const NON_ARGV_KEYS = new Set<string>([
   'hooks',
   'forwardSubagentText', // slice 34: sent in the initialize request (`initConfig`), never as an argument
   'promptSuggestions', // slice 150: sent in the initialize request (initConfig), never as an argument
-  'spawnClaudeCodeProcess'
+  'askWhenAutoModeCannotCheck', // slice 188: sent in the initialize request (initConfig), never as an argument
+  'spawnClaudeCodeProcess',
+  'settingsDelivery', // slice 183b: chooses where inline settings travel; never an argument itself
+  'mcpServersDelivery' // slice 183b: chooses where external MCP servers travel; never an argument itself
 ])
 
 /**
@@ -74,9 +84,10 @@ export function argvExposure(options: Partial<Options>): string[] {
   if (options.allowedTools && options.allowedTools.length > 0) out.push(glued('--allowedTools', options.allowedTools.join(',')))
   if (options.disallowedTools && options.disallowedTools.length > 0) out.push(glued('--disallowedTools', options.disallowedTools.join(',')))
   if (options.tools !== undefined) out.push(Array.isArray(options.tools) ? glued('--tools', options.tools.join(',')) : '--tools=default')
-  // Servers of type "sdk" are served in process; every other one is serialized into --mcp-config.
+  // Servers of type "sdk" are served in process; every other one is serialized into --mcp-config, but only with mcpServersDelivery 'argv'
+  // (the SDK's default since 0.3.333 is 'initialize': they go in the initialize request, `mcpServersViaInitialize`).
   const external = Object.fromEntries(Object.entries(options.mcpServers ?? {}).filter(([, config]) => (config as { type?: string }).type !== 'sdk'))
-  if (Object.keys(external).length > 0) out.push(...flagWithValue('--mcp-config', JSON.stringify({ mcpServers: external })))
+  if (options.mcpServersDelivery === 'argv' && Object.keys(external).length > 0) out.push(...flagWithValue('--mcp-config', JSON.stringify({ mcpServers: external })))
   if (options.settingSources !== undefined) out.push(glued('--setting-sources', options.settingSources.join(',')))
   if (options.strictMcpConfig) out.push('--strict-mcp-config')
   if (options.permissionMode) out.push(glued('--permission-mode', options.permissionMode))

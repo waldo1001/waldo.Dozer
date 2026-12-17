@@ -22,6 +22,10 @@ export interface LinkServiceDeps {
   sleep(ms: number): Promise<void>
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 175 (B2.5): `manager.startLinked`, `manager.listSpaces` and `manager.listProfiles`. Absent where linked sessions are not wired. */
+  startLinked?(starterId: string, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult>
+  listSpaces?(): Promise<LinkResult>
+  listProfiles?(): Promise<LinkResult>
   /** Slice 121 (B3.6): `manager.sendToSession` and `manager.listSessions`. Absent where messages are not wired. */
   sendMessage?(senderId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult>
   listSessions?(readerId: string): Promise<LinkResult>
@@ -48,6 +52,7 @@ const NO_ACCESS = "This session has no access to that session. Only links the us
 const GONE = 'That session no longer exists in Claunes.'
 const READ_DENIED = 'The user did not allow reading that session.'
 const MESSAGES_OFF = 'Messages between sessions are not available.'
+const LINKED_OFF = 'Linked sessions are not available.'
 
 export class LinkService {
   constructor(private readonly deps: LinkServiceDeps) {}
@@ -104,9 +109,28 @@ export class LinkService {
   }
 
   /** Slice 62 (B6): the parent is the reader of the server this tool was built on; the manager does the checks, the card and the start. */
-  async start(readerId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult> {
+  async start(readerId: string, input: { title: string; prompt: string; space?: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult> {
+    // Slice 175 (B2): a space makes it a linked session; a profile alone is refused; neither is the nested path as ever.
+    const space = typeof input.space === 'string' ? input.space.trim() : ''
+    const profile = typeof input.profile === 'string' ? input.profile.trim() : ''
+    if (space !== '') {
+      if (!this.deps.startLinked) return refuse(LINKED_OFF)
+      return this.deps.startLinked(readerId, { title: input.title, prompt: input.prompt, space: input.space as string, ...(profile !== '' ? { profile: input.profile as string } : {}) }, signal)
+    }
+    if (profile !== '') return refuse('Give a space with the profile, or leave both out for a nested session.')
     if (!this.deps.startNested) return refuse('Nested sessions are not available.')
-    return this.deps.startNested(readerId, input, signal)
+    return this.deps.startNested(readerId, { title: input.title, prompt: input.prompt }, signal)
+  }
+
+  /** Slice 175 (B5.3, B5.4): the spaces and profiles a linked session can use; the reader needs no check, the lists are the user's own setup. */
+  async listSpaces(_readerId: string): Promise<LinkResult> {
+    if (!this.deps.listSpaces) return refuse(LINKED_OFF)
+    return this.deps.listSpaces()
+  }
+
+  async listProfiles(_readerId: string): Promise<LinkResult> {
+    if (!this.deps.listProfiles) return refuse(LINKED_OFF)
+    return this.deps.listProfiles()
   }
 
   /** Slice 121 (B3.6): the sender is the reader of the server this tool was built on; the manager does the checks, the card and the delivery. */

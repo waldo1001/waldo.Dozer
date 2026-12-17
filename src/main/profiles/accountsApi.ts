@@ -1,6 +1,9 @@
 import { ACCOUNT_PROVIDERS, type AccountId, type AccountProvider, type ClaunesApi, type McpServerOption } from '../../shared/contracts'
 import type { AuthService } from '../auth/service'
 import { validateLoginCode } from '../auth/login'
+import { labelFor, normalizeBaseUrl, validateLocalEndpoint } from '../local/endpoint'
+import { LOCAL_COMPACT_ENV } from '../local/env'
+import { listLocalModels, type OllamaDeps } from '../local/ollamaApi'
 import { deleteAccount } from './delete'
 import { ProfileError, type ProfileStore } from './store'
 
@@ -13,6 +16,8 @@ export interface AccountsApiDeps {
   trash: (path: string) => Promise<void>
   mcpServers: () => McpServerOption[]
   env?: NodeJS.ProcessEnv
+  /** Slice 186a: the calls to the Ollama server; tests give a short timeout. Defaults to the real `fetch` with 5 seconds. */
+  ollama?: OllamaDeps
 }
 
 const parseId = (value: unknown): string => {
@@ -42,6 +47,22 @@ function parseProvider(input: unknown): AccountProvider | undefined {
   return provider as AccountProvider
 }
 
+function objectOf(input: unknown): Record<string, unknown> {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new ProfileError('Invalid account data.')
+  return input as Record<string, unknown>
+}
+
+function textOf(value: unknown, name: string): string {
+  if (typeof value !== 'string') throw new ProfileError(`The "${name}" must be text.`)
+  return value
+}
+
+/** Slice 186a (B3): the address and token of a request to a local model server. The renderer is untrusted. */
+function parseServer(input: unknown): { baseUrl: string; token: string } {
+  const o = objectOf(input)
+  return { baseUrl: textOf(o['baseUrl'], 'address'), token: textOf(o['token'], 'token') }
+}
+
 /** The handlers of `api.accounts` (decision 62), free of Electron so tests can drive them. */
 export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts'] {
   const { store } = deps
@@ -66,6 +87,50 @@ export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts']
     submitLoginCode: async (id, code) => deps.auth().submitLoginCode(parseId(id), validateLoginCode(code)),
     logout: async (id) => deps.auth().logout(parseId(id)),
     acknowledgeAccountChange: async (id) => deps.auth().acknowledgeAccountChange(parseId(id)),
-    mcpServers: async () => deps.mcpServers()
+    mcpServers: async () => deps.mcpServers(),
+    localModels: async (input) => listLocalModels(parseServer(input), deps.ollama),
+    createLocal: async (input) => {
+      const o = objectOf(input)
+      const { baseUrl: typed, token } = parseServer(input)
+      const baseUrl = normalizeBaseUrl(typed)
+      const contextWindow = o['contextWindow']
+      if (typeof contextWindow !== 'number') throw new ProfileError('The context window must be a number.')
+      const names = o['models']
+      if (!Array.isArray(names) || names.length < 1 || names.length > 20 || names.some((n) => typeof n !== 'string')) throw new ProfileError('Pick 1 to 20 models.')
+      const wanted = [...new Set(names as string[])]
+      validateLocalEndpoint({ baseUrl, model: wanted[0]!, token, contextWindow }) // before any request: a bad token or window never reaches the server
+      const listed = await listLocalModels({ baseUrl, token }, deps.ollama)
+      if (!listed.ok) throw new ProfileError(listed.message)
+      for (const name of wanted) {
+        if (!listed.models.some((m) => m.name === name && m.tools)) throw new ProfileError(`This server has no model called ${name} with tool support.`)
+      }
+      const taken = store.listAccounts().map((a) => a.label)
+      const inputs = wanted.map((model) => {
+        const label = labelFor(model, listed.host, taken)
+        taken.push(label)
+        return { label, provider: 'local' as const, local: { baseUrl, model, token, contextWindow } }
+      })
+      return store.createAccounts(inputs)
+    },
+    updateLocal: async (id, changes) => {
+      const accountId = parseId(id)
+      const o = objectOf(changes)
+      if ('model' in o) throw new ProfileError('The model of a local account cannot change; add a new account.')
+      const local: { baseUrl?: string; token?: string; contextWindow?: number } = {}
+      if (o['baseUrl'] !== undefined) local.baseUrl = textOf(o['baseUrl'], 'address')
+      if (o['token'] !== undefined) local.token = textOf(o['token'], 'token')
+      if (o['contextWindow'] !== undefined) {
+        if (typeof o['contextWindow'] !== 'number') throw new ProfileError('The context window must be a number.')
+        local.contextWindow = o['contextWindow']
+      }
+      store.updateAccount(accountId, { local })
+      try {
+        await deps.auth().status(accountId) // B5: one check with the new values; it records the result on the account
+      } catch {
+        // the check's own failure is not the save's: the account keeps its previous state
+      }
+      return store.getAccount(accountId)!
+    },
+    localCompact: async () => LOCAL_COMPACT_ENV !== null
   }
 }

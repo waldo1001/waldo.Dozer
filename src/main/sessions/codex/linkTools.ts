@@ -6,7 +6,8 @@ import type { CodexMode } from '../../../shared/contracts'
  * `{ threadId, turnId, callId, namespace, tool, arguments }` and is answered `{ contentItems: [{ type: 'inputText', text }], success }`).
  * [Not verified live: probe D-10 saw `thread/start` accept `dynamicTools`, a call back was never seen.] Pure: the service behind it is injected.
  */
-export const LINK_TOOL_NAMES = ['read_session', 'wait_for_session', 'start_session', 'send_to_session', 'list_sessions'] as const
+// Slice 175b (B8): `list_spaces` and `list_profiles` join `start_session` (a start with a `space` is a linked session, slice 175a).
+export const LINK_TOOL_NAMES = ['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'] as const
 export type LinkToolName = (typeof LINK_TOOL_NAMES)[number]
 
 export interface DynamicToolSpec {
@@ -21,7 +22,12 @@ export type LinkToolResult = { text: string; isError: boolean }
 export interface LinkToolDeps {
   read(link: string, opts: { before?: number; after?: number; entry?: number }): Promise<LinkToolResult>
   wait(link: string): Promise<LinkToolResult>
-  start(title: string, prompt: string): Promise<LinkToolResult>
+  /** Slice 175b (B8): with `space` (and maybe `profile`) a linked session; without, a nested one. */
+  start(title: string, prompt: string, space?: string, profile?: string): Promise<LinkToolResult>
+  /** Slice 175b (B8): `list_spaces`. */
+  listSpaces?(): Promise<LinkToolResult>
+  /** Slice 175b (B8): `list_profiles`. */
+  listProfiles?(): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `send_to_session`. */
   send(link: string, message: string): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `list_sessions`. */
@@ -30,9 +36,9 @@ export interface LinkToolDeps {
 
 /** What a Codex runner gets to answer the link tools of its session (`CodexRunnerDeps.links`). `signal` ends with Stop and with the process. */
 export interface CodexLinks {
-  /** Whether this session may start nested sessions (a folder session that is not itself nested; decisions 583, 587). */
+  /** Whether this session may start sessions and list spaces and profiles (slice 175b, B8: every session in a folder, a nested one and a run included; nested ones without a space are refused by the service). */
   nest: boolean
-  /** Slice 121b (B2, B11.2): whether this session may send messages and list sessions (a folder session, not a chat, not a scheduled run). */
+  /** Slice 121b (B2, B11.2): whether this session may send messages and list sessions (a folder session, not a chat; slice 175b, B8: a scheduled run too). */
   message: boolean
   call(tool: string, args: unknown, signal?: AbortSignal): Promise<LinkToolResult>
 }
@@ -47,10 +53,14 @@ const READ_DESCRIPTION =
   "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
 const WAIT_DESCRIPTION =
   'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
+// Slice 175b (B8): the wording of `sessionLinks/server.ts` (B5.2, B5.3, B5.4), without the Claude Code notes (a Codex or Copilot session has neither SendMessage nor AskUserQuestion).
 const START_DESCRIPTION =
-  'Start a nested Claunes session for a task: a real session on this profile, in this folder, shown under this one. The user approves it first. Returns its link at once; you get a message when that task ends.'
+  'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once.'
+const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
+const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
 const INSTRUCTION = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only."
-const NEST_INSTRUCTION = ' Use start_session when the user asks to do something in a nested session.'
+const NEST_INSTRUCTION =
+  ' Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user first.'
 // Slice 121b (B11.1): the descriptions of B3 and the sentence of B3.4.
 const SEND_DESCRIPTION =
   'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
@@ -65,7 +75,9 @@ export function linkToolSpecs(opts: { nest: boolean; message?: boolean }): Dynam
     { type: 'function', name: 'wait_for_session', description: WAIT_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } }
   ]
   if (opts.nest) {
-    specs.push({ type: 'function', name: 'start_session', description: START_DESCRIPTION, inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' } }, required: ['title', 'prompt'], additionalProperties: false } })
+    specs.push({ type: 'function', name: 'start_session', description: START_DESCRIPTION, inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, space: { type: 'string' }, profile: { type: 'string' } }, required: ['title', 'prompt'], additionalProperties: false } })
+    specs.push({ type: 'function', name: 'list_spaces', description: SPACES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
+    specs.push({ type: 'function', name: 'list_profiles', description: PROFILES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
   }
   if (opts.message) {
     specs.push({ type: 'function', name: 'send_to_session', description: SEND_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' }, message: { type: 'string' } }, required: ['link', 'message'], additionalProperties: false } })
@@ -116,7 +128,12 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
         return fromResult(await deps.wait(args['link']))
       case 'start_session':
         if (typeof args['title'] !== 'string' || typeof args['prompt'] !== 'string') return answer('start_session needs a title and a prompt as text.', false)
-        return fromResult(await deps.start(args['title'], args['prompt']))
+        if ((args['space'] !== undefined && typeof args['space'] !== 'string') || (args['profile'] !== undefined && typeof args['profile'] !== 'string')) return answer('space and profile are text.', false)
+        return fromResult(await deps.start(args['title'], args['prompt'], args['space'] as string | undefined, args['profile'] as string | undefined))
+      case 'list_spaces':
+        return deps.listSpaces ? fromResult(await deps.listSpaces()) : answer('Claunes has no tool list_spaces.', false)
+      case 'list_profiles':
+        return deps.listProfiles ? fromResult(await deps.listProfiles()) : answer('Claunes has no tool list_profiles.', false)
       case 'send_to_session':
         if (typeof args['link'] !== 'string' || typeof args['message'] !== 'string') return answer('send_to_session needs a link and a message as text.', false)
         return fromResult(await deps.send(args['link'], args['message']))
@@ -133,13 +150,15 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
 /** B2.2: the answer of the runner to `item/tool/call`; a session without the tools (the route failed, or none wired) knows none. */
 export function answerLinkCall(params: unknown, links: CodexLinks | undefined, signal?: AbortSignal): Promise<DynamicToolAnswer> {
   const call = (tool: string, args: unknown): Promise<LinkToolResult> => {
-    if (!links || (tool === 'start_session' && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
+    if (!links || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
     return links.call(tool, args, signal)
   }
   return answerToolCall(params, {
     read: (link, opts) => call('read_session', { link, ...opts }),
     wait: (link) => call('wait_for_session', { link }),
-    start: (title, prompt) => call('start_session', { title, prompt }),
+    start: (title, prompt, space, profile) => call('start_session', { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}) }),
+    listSpaces: () => call('list_spaces', {}),
+    listProfiles: () => call('list_profiles', {}),
     send: (link, message) => call('send_to_session', { link, message }),
     list: () => call('list_sessions', {})
   })

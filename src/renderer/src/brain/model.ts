@@ -49,6 +49,9 @@ export interface BrainNeuron {
   requestId: string | null
   stateWords: string
   aria: string
+  /** Slice 169b (Spaces lens): the account's colour as a ring round the neuron; `accountId` is then the group id and `ringAccountId` the account. */
+  ring?: { dark: string; light: string }
+  ringAccountId?: AccountId
 }
 
 export interface BrainAccount {
@@ -56,7 +59,8 @@ export interface BrainAccount {
   label: string
   line1: string
   line2: string
-  hue: number
+  /** Null (Spaces lens): a neutral lobe without usage arcs. */
+  hue: number | null
   /** 0..1 */
   intensity: number
   /** 0, 1 or 2 fractions (0..1): thick arc, thin arc. */

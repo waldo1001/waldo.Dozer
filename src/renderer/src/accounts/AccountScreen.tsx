@@ -10,6 +10,7 @@ import { ProfileIcon } from '../shell/Sidebar'
 import { authStateOf, sortedProfiles } from '../shell/store'
 import { blankProfileValues } from '../profiles/validation'
 import { AccountCard } from './AccountCard'
+import { LocalEndpointCard } from './LocalEndpointCard'
 import { RenameAccountSheet } from './AccountSheets'
 import { ExtensionsCard } from './ExtensionsCard'
 import { AlwaysAllowedCard } from './AlwaysAllowedCard'
@@ -18,7 +19,7 @@ import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
 import { accountCards, accountSubtitle, folderCard } from './provider'
 import { ProviderTag } from './ProviderTag'
-import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount, providerOf } from '../../../shared/provider'
 
 const tilde = (path: string): string => path.replace(/^\/Users\/[^/]+/, '~')
 
@@ -31,7 +32,7 @@ function AttachedProfiles({ account }: { account: Account }): React.JSX.Element 
         <h3>Profiles</h3>
         <button
           className="button"
-          onClick={() => openCreate(blankProfileValues(account.id))}
+          onClick={() => openCreate(blankProfileValues(account.id, providerOf(account)))}
         >
           New profile on this account
         </button>
@@ -238,6 +239,8 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
 
       {accountCards(account).map((kind) => {
         switch (kind) {
+          case 'endpoint':
+            return <LocalEndpointCard key={kind} account={account} status={status} checking={checking} error={error} onCheck={() => void check()} />
           case 'login':
             return (
               <AccountCard

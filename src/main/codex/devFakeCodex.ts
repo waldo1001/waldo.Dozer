@@ -28,7 +28,7 @@ import type { CodexConnection } from './connection'
  * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
  *
  * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
- * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`) and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. The
+ * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. The
  * names of the `dynamicTools` a thread started with are recorded in `setup-<account id>.json` for the smoke.
  *
  * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
@@ -314,12 +314,23 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       const callRead = /call-read (\S+)/.exec(text)
       // Slice 121b (B11.5): `call-send <link> <text to the end of the line>` asks `send_to_session`, `call-list` asks `list_sessions`.
       const callSend = /call-send (\S+) ?([^\n]*)/.exec(text)
-      const callList = text.includes('call-list')
-      const called = callRead !== null || callSend !== null || callList || text.includes('call-start')
+      const callList = /call-list(?!-)/.test(text)
+      // Slice 175b (B8): `call-start-linked <space>` asks `start_session` with that space, `call-list-spaces` asks `list_spaces`.
+      const callLinked = /call-start-linked (\S+)/.exec(text)
+      const callSpaces = text.includes('call-list-spaces')
+      const called = callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || text.includes('call-start')
       if (called) {
         // Slice 78a (B2): a dynamic tool call of Claunes' link tools; the answer comes back as the text of the reply.
-        const tool = callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : 'start_session'
-        const args = callRead ? { link: callRead[1] } : callSend ? { link: callSend[1], message: callSend[2] } : callList ? {} : { title: 'Fake nested', prompt: 'Fake nested task' }
+        const tool = callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : 'start_session'
+        const args = callRead
+          ? { link: callRead[1] }
+          : callSend
+            ? { link: callSend[1], message: callSend[2] }
+            : callList || callSpaces
+              ? {}
+              : callLinked
+                ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1] }
+                : { title: 'Fake nested', prompt: 'Fake nested task' }
         const item = { type: 'dynamicToolCall', id: `${turn.id}-dyn`, namespace: null, tool, arguments: args, status: 'inProgress', contentItems: null, success: null, durationMs: null }
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
         const result = (await askClient(turn, 'item/tool/call', { callId: `${turn.id}-call`, namespace: null, tool, arguments: args })) as { contentItems?: Array<{ text?: string }>; success?: boolean } | null

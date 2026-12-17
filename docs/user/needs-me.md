@@ -18,14 +18,11 @@ The badges on sessions everywhere: green is working (also an idle session whose 
 2. Press `⌘1` to `⌘9` (`Ctrl+1` to `Ctrl+9` on Windows) to open the nth entry without the mouse. The numbers follow the order of the list.
 3. Press `⌘K` (`Ctrl+K`) for the quick switcher: it finds any session by title, folder or profile.
 4. Answer the card in the session (permission, question or plan) and the entry leaves the list.
-5. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B`), for a picture of every open session as a neuron, grouped per account. An amber pill on the **Agents** row counts the sessions that need you. Press `⌘⇧B` again to go back.
-
-On the **Agents** screen a working session pulses, a waiting one throbs amber with `<title> · needs you`, an error flickers red and a session you marked Done stays hollow and fades. A thick line joins a session to its nested session, and a thin line joins a session to one it may read. Hover for a card, click for a panel on the right with that session's chat, where you can answer its cards right there. **Needs me only** dims the rest, and **2D | 3D** switches the view. Scroll or pinch to zoom from 100 % to 600 %.
+5. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B`), for a picture of every open session, with an amber pill on its row that counts the sessions that need you. Its tabs are described on the [Agents](agents.md) page.
 
 ## Limits
 
 - Notifications: a waiting session shows a banner with sound; a finished one or an error shows a silent banner. There is none for the session you are looking at while the window is focused. The Dock badge counts waiting sessions only.
-- **Needs me only** on the Agents screen always starts off.
 - Quitting with sessions working asks first. An idle session with a running task is listed in that dialog.
 - Sessions of other Macs show with a small label of that Mac's name (see the page on remote hosts).
 
@@ -42,8 +39,6 @@ Go on with the plan. If you need to choose between two options, take the simpler
 
 3. Press `⌘1` again for the next one. The oldest always sits first.
 
-### Know who needs you without looking
-
-Keep the **Agents** screen on a second monitor, or watch the amber count on its sidebar row. Turn on **Needs me only** when many sessions work at once: everything that does not wait for you dims.
+### Choose which banners you get
 
 If you do not want a banner for a kind of event, edit the notification switches in `notifications.json` in the Claunes folder: `{"enabled":true,"waiting":true,"finished":true,"error":true}`. Set one of them to `false`.

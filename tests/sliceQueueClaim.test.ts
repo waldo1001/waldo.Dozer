@@ -3,13 +3,16 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  claimStatus,
+  claimInClaims,
   isStaleClaim,
   loadRepo,
   nextParts,
   parseClaim,
+  parseClaims,
   parseStatus,
-  releaseStatus
+  releaseInClaims,
+  renderClaims,
+  type SliceSpec
 } from '../scripts/lib/sliceQueue.mjs'
 
 const FIXTURE = resolve(__dirname, 'fixtures/slices/basic')
@@ -73,62 +76,66 @@ describe('nextParts with claims', () => {
   })
 })
 
-describe('claimStatus', () => {
-  const opts = { who: 'a@A', branch: 'feat/a', today: '2026-12-01' }
+// Slice 181: claim and release write claims.md, never STATUS.md. The same cases as slice 132, against the claims file.
+const NO_SPECS: SliceSpec[] = []
+const EMPTY = renderClaims([])
+const lineOf = (md: string, id: string) => parseClaims(md).find((x) => x.id === id)?.raw
 
-  it('T4: a todo row gets the claim line as its state cell, nothing else changes', () => {
-    const r = claimStatus(STATUS, '30a', opts)
+describe('claimInClaims', () => {
+  const opts = { who: 'a@A', branch: 'feat/a', today: '2026-12-01' }
+  const held = renderClaims([{ id: '33', raw: CLAIM }])
+
+  it('T4: a todo row gets the claim line in claims.md, STATUS.md is not touched', () => {
+    const r = claimInClaims(EMPTY, STATUS, NO_SPECS, '30a', opts)
     expect(r.ok).toBe(true)
     if (!r.ok) return
     const line = 'in progress (since 2026-12-01, a@A, branch feat/a)'
     expect(r.line).toBe(line)
-    const before = STATUS.split('\n')
-    const after = r.markdown.split('\n')
-    expect(after).toHaveLength(before.length)
-    const changed = after.map((l, i) => (l === before[i] ? -1 : i)).filter((i) => i >= 0)
-    expect(changed).toEqual([5])
-    expect(after[5]).toBe(`| 30a Alpha one | ${line} | first part |`)
-    expect(parseStatus(r.markdown).find((x) => x.id === '30a')?.raw).toBe(line)
+    expect(r.markdown).toBe(renderClaims([{ id: '30a', raw: line }]))
+    expect(lineOf(r.markdown, '30a')).toBe(line)
   })
 
   it('T5: a done row and a fresh claim of someone else are taken, the same who and branch re-claims', () => {
-    const done = claimStatus(STATUS, '32', opts)
+    const done = claimInClaims(EMPTY, STATUS, NO_SPECS, '32', opts)
     expect(done).toMatchObject({ ok: false, reason: 'taken', cell: 'done (x)' })
-    const other = claimStatus(STATUS, '33', { ...opts, who: 'jan@PC', today: '2026-12-02' })
+    const base = renderClaims([{ id: '31', raw: CLAIM }])
+    const other = claimInClaims(base, STATUS, NO_SPECS, '31', { ...opts, who: 'jan@PC', today: '2026-12-02' })
     expect(other).toMatchObject({ ok: false, reason: 'taken', cell: CLAIM })
-    const sameBranch = claimStatus(STATUS, '33', { who: 'waldo@MacMini1', branch: 'feat/loop-131', today: '2026-12-02' })
+    const sameBranch = claimInClaims(base, STATUS, NO_SPECS, '31', { who: 'waldo@MacMini1', branch: 'feat/loop-131', today: '2026-12-02' })
     expect(sameBranch.ok).toBe(true)
     if (sameBranch.ok) expect(sameBranch.line).toBe('in progress (since 2026-12-02, waldo@MacMini1, branch feat/loop-131)')
-    const otherBranch = claimStatus(STATUS, '33', { who: 'waldo@MacMini1', branch: 'feat/other', today: '2026-12-02' })
+    const otherBranch = claimInClaims(base, STATUS, NO_SPECS, '31', { who: 'waldo@MacMini1', branch: 'feat/other', today: '2026-12-02' })
     expect(otherBranch.ok).toBe(false)
-    const stale = claimStatus(STATUS, '33', { ...opts, who: 'jan@PC', today: '2026-12-03' })
+    const stale = claimInClaims(base, STATUS, NO_SPECS, '31', { ...opts, who: 'jan@PC', today: '2026-12-03' })
     expect(stale.ok).toBe(true)
+    // a main row that already holds a claim line (legacy) is not free either
+    expect(claimInClaims(held, STATUS, NO_SPECS, '33', opts)).toMatchObject({ ok: false, reason: 'taken', cell: CLAIM })
   })
 
   it('T6: an unknown id is reported as unknown', () => {
-    expect(claimStatus(STATUS, '77', opts)).toMatchObject({ ok: false, reason: 'unknown' })
+    expect(claimInClaims(EMPTY, STATUS, NO_SPECS, '77', opts)).toMatchObject({ ok: false, reason: 'unknown' })
   })
 })
 
-describe('releaseStatus', () => {
-  const claimed = STATUS.replace('| 30a Alpha one | todo |', `| 30a Alpha one | ${CLAIM} |`)
+describe('releaseInClaims', () => {
+  const claimed = renderClaims([{ id: '30a', raw: CLAIM }])
 
   it('T7: the owner releases to todo or blocked, others need force, an unclaimed row is not claimed', () => {
-    const plain = releaseStatus(claimed, '30a', { who: 'waldo@MacMini1' })
+    const plain = releaseInClaims(claimed, STATUS, NO_SPECS, '30a', { who: 'waldo@MacMini1' })
     expect(plain.ok).toBe(true)
     if (plain.ok) {
       expect(plain.cell).toBe('todo')
-      expect(plain.markdown).toBe(STATUS)
+      expect(plain.markdown).toBe(EMPTY)
     }
-    const blocked = releaseStatus(claimed, '30a', { who: 'waldo@MacMini1', blocked: 'needs waldo' })
+    const blocked = releaseInClaims(claimed, STATUS, NO_SPECS, '30a', { who: 'waldo@MacMini1', blocked: 'needs waldo' })
     expect(blocked.ok).toBe(true)
     if (blocked.ok) {
       expect(blocked.cell).toBe('blocked (needs waldo)')
-      expect(blocked.markdown).toContain('| 30a Alpha one | blocked (needs waldo) | first part |')
+      expect(lineOf(blocked.markdown, '30a')).toBe('blocked (needs waldo)')
     }
-    expect(releaseStatus(claimed, '30a', { who: 'jan@PC' })).toMatchObject({ ok: false, reason: 'not-owner', who: 'waldo@MacMini1' })
-    expect(releaseStatus(claimed, '30a', { who: 'jan@PC', force: true }).ok).toBe(true)
-    expect(releaseStatus(STATUS, '30a', { who: 'waldo@MacMini1' })).toMatchObject({ ok: false, reason: 'not-claimed', cell: 'todo' })
-    expect(releaseStatus(STATUS, '77', { who: 'x' })).toMatchObject({ ok: false, reason: 'unknown' })
+    expect(releaseInClaims(claimed, STATUS, NO_SPECS, '30a', { who: 'jan@PC' })).toMatchObject({ ok: false, reason: 'not-owner', who: 'waldo@MacMini1' })
+    expect(releaseInClaims(claimed, STATUS, NO_SPECS, '30a', { who: 'jan@PC', force: true }).ok).toBe(true)
+    expect(releaseInClaims(EMPTY, STATUS, NO_SPECS, '30a', { who: 'waldo@MacMini1' })).toMatchObject({ ok: false, reason: 'not-claimed', cell: 'todo' })
+    expect(releaseInClaims(EMPTY, STATUS, NO_SPECS, '77', { who: 'x' })).toMatchObject({ ok: false, reason: 'unknown' })
   })
 })

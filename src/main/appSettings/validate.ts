@@ -1,6 +1,8 @@
 import type { AppSettings } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
+import { isSeasonalPackId } from '../../shared/seasonal'
 import { THEMES, isThemeId } from '../../shared/themes'
+import { isBrainLens } from './store'
 
 /** B12: at most 20 valid entries with unique ids and names; a name may not be a built-in theme's. */
 function parseCustomThemes(value: unknown): CustomTheme[] {
@@ -46,12 +48,24 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'brain3d') {
       if (typeof value !== 'boolean') throw new Error('brain3d must be true or false')
       changes.brain3d = value
+    } else if (key === 'brainLens') {
+      if (!isBrainLens(value)) throw new Error('brainLens must be one of accounts, spaces, timeline, needs, quota, map')
+      changes.brainLens = value
+    } else if (key === 'timelineSpan') {
+      if (value !== 2 && value !== 8 && value !== 24) throw new Error('timelineSpan must be 2, 8 or 24')
+      changes.timelineSpan = value
     } else if (key === 'remoteHost') {
       if (typeof value !== 'boolean') throw new Error('remoteHost must be true or false')
       changes.remoteHost = value
     } else if (key === 'promptSuggestions') {
       if (typeof value !== 'boolean') throw new Error('promptSuggestions must be true or false')
       changes.promptSuggestions = value
+    } else if (key === 'seasonalDecorations') {
+      if (typeof value !== 'boolean') throw new Error('seasonalDecorations must be true or false')
+      changes.seasonalDecorations = value
+    } else if (key === 'seasonalPacksOff') {
+      if (!Array.isArray(value) || !value.every((id, i) => isSeasonalPackId(id) && value.indexOf(id) === i)) throw new Error('seasonalPacksOff must be a list of seasonal pack ids')
+      changes.seasonalPacksOff = [...value]
     } else if (key === 'customThemes') {
       changes.customThemes = parseCustomThemes(value)
     } else if (key === 'customTheme') {

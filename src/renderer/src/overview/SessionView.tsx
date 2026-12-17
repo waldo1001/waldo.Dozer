@@ -7,7 +7,7 @@ import { reduceEvents } from '../chat/model'
 import { findToolPath, type ToolJump } from '../chat/toolJump'
 import { useAccountUsage } from '../chat/useAccountUsage'
 import { useSessionEvents } from '../chat/useSessionEvents'
-import { inlineProvider } from '../remote/inlineModel'
+import { inlineProvider, inlineProviderTag } from '../remote/inlineModel'
 import { codexModeMenu } from '../chat/codex/codexModes'
 import { EffortPicker } from '../chat/codex/EffortPicker'
 import { copilotModeMenu } from '../chat/copilot/copilotModes'
@@ -28,7 +28,7 @@ import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { RUN_READY_NOTICE } from '../terminal/runOutputDraft'
 import { TerminalView } from '../terminal/TerminalView'
 import { accountOfSummary } from '../accounts/labels'
-import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
+import { isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { UsagePanelButton } from '../usage/UsagePanelButton'
 import { UsageSection } from '../usage/UsageSection'
 import { figures } from '../usage/usageModel'
@@ -85,6 +85,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   // Slice 74c (B12): a Copilot session or chat: its own model menu with cost words, Effort, and (sessions only) its four modes; no Tasks; its handover button is back in slice 84b; the `/` menu is on for a session (slice 82c).
   const copilot = inline ? inlineProvider(summary) === 'copilot' : isCopilotAccount(account)
   const providerName = copilot ? 'Copilot' : codex ? 'Codex' : 'Claude'
+  // Slice 186c: a local model account runs only its one model: no Default entry in the menu, and the row of another Mac's session carries the tag Local.
+  const localModel = inline ? summary.provider === 'local' : isLocalAccount(account)
+  const inlineTag = inline ? inlineProviderTag(summary) : null
   // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
   const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
   const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
@@ -207,7 +210,10 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
           </div>
           <div className="sv-sub">
             {inline ? (
-              <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+              <>
+                <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+                {inlineTag ? <span className="muted small provider-tag">{inlineTag}</span> : null}
+              </>
             ) : isChat ? (
               <span title="Account">{assistant ? assistantSub(account?.label ?? 'Unknown account') : `${account?.label ?? 'Unknown account'} · Chat`}</span>
             ) : (
@@ -241,13 +247,14 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             {!isChat && (copilot ? (summary.copilotMode ?? 'ask') === 'plan' : codex ? (summary.codexMode ?? 'workspace') === 'plan' : summary.permissionMode === 'plan') && <span className="plan-chip">Plan</span>}
             {inline ? (
               <span title={`Models are listed on ${inline.name}; the model shown is the one the session uses.`}>
-                <ModelPicker list={models} value={summary.model} defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined} disabled onChange={() => undefined} />
+                <ModelPicker list={models} value={summary.model} defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined} hideDefault={localModel} disabled onChange={() => undefined} />
               </span>
             ) : (
               <ModelPicker
                 list={models}
                 value={summary.model}
                 defaultHint={copilot ? "Copilot's own default model" : codex ? "Codex's own default model" : undefined}
+                hideDefault={localModel}
                 disabled={offline !== null}
                 onChange={(model) => void api.sessions.setModel(id, model).catch(report)}
               />
