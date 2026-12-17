@@ -5,7 +5,7 @@ description: The GitHub watch of waldo.Claunes.Agents - a scheduled run that pic
 
 # GitHub watch
 
-One run of the **GitHub watch** schedule. Decisions 2012-2037, 2109-2120 and 2132-2136 in `DECISIONS.md` are the rules; this file is how to follow them.
+One run of the **GitHub watch** schedule. Decisions 2012-2037, 2109-2120 and 2132-2136 and 2155 in `DECISIONS.md` are the rules; this file is how to follow them.
 The flows per item live next to this file: [issue-flow.md](issue-flow.md) and [pr-flow.md](pr-flow.md). Posting is in [posting.md](posting.md).
 The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the helper refuses to run it anywhere else (exit 4).
 
