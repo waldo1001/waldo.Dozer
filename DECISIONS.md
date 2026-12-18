@@ -2815,6 +2815,7 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2189 | A failed update is shown (slice 193, P6) | Outcome `failed` in `last-result.json` becomes the status `install-failed` at the next start; the Updates card says `The update to <version> failed. Your current version still works; Check now tries again.` The next check replaces it. | The user learns why the new version is not there; no skip, the next check retries. | waldo, 2026-12-18 |
 | 2190 | Failed update in the footer (slice 193, P7) | The sidebar footer says `Update <version> failed` and opens Settings, like `unverified`. | Most users would not see the card line before the next check replaces it. | waldo, 2026-12-18 |
 | 2191 | Reopen after a refusal (slice 193, P8) | `refused` also reopens the old app (on Windows after the app has exited, never in test mode); `waited` and refused arguments (exit 2) do not. | After a refusal the old app is intact and closed; after `waited` it is still running. | waldo, 2026-12-18 |
+| 2192 | Update helper review fixes (slice 194, P1) | Both low findings of the 193 review are fixed before 190c: the Mac roll back runs only when the target is gone (else `failed rollback`, nothing moved), and the Windows `Reopen` logs `nothing to reopen: <exe>` instead of starting Explorer on an exe that is not there. | Cheap now, and both are then in Dozer 1.0.0. | waldo, 2026-12-18 |
 
 ## Copy link on right-click (slice 192; waldo, 2026-12-17)
 

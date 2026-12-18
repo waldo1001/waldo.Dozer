@@ -198,6 +198,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [191 GitHub-hosted runners when public](191-hosted-runners-public.md) | waldo's decision to go public (2126), blocked on `slice-claims` until then; never beside 190; released (decisions 2156-2164) | one part: `.github/workflows/{ci,ci-x64,ci-windows}.yml`, `tests/ciWorkflow.test.ts`, `docs/ci-runner.md` |
 | done | [192 Copy link on right-click](192-copy-link-right-click.md) | 48, 54 (done); released (decisions 2165-2168) | one part: `src/renderer/src/chat/LinkMenu.tsx`, `tests/chatLinkMenu.test.ts`; small edits in `Markdown.tsx`, `openSessionLink.tsx`, `docs/user/sessions.md`, `CHANGELOG.md` |
 | queued | [193 Safe self-update](193-safe-self-update.md) | 190b (done); before 190c, never beside 190; released (decisions 2184-2191) | one part: `tests/updatesHelper{Swap,}.test.ts`, `tests/updatesInstallFailed.test.ts`; edits `updates/{helper,helperWindows,service}.ts`, `updates/{updateText.ts,UpdateLine.tsx}`, `contracts.ts` (one member), `docs/user/updates.md`, `CHANGELOG.md` |
+| queued | [194 Update helper review fixes](194-update-helper-review-fixes.md) | 193 (done); before 190c, never beside 190; released (decision 2192) | one part: `tests/updatesHelperFixes.test.ts`; edits `updates/{helper,helperWindows}.ts`, `tests/updatesHelpers.ts`, `tests/updatesWindowsHelper{,.real}.test.ts` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
