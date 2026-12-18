@@ -41,4 +41,4 @@ Go on with the plan. If you need to choose between two options, take the simpler
 
 ### Choose which banners you get
 
-If you do not want a banner for a kind of event, edit the notification switches in `notifications.json` in the Claunes folder: `{"enabled":true,"waiting":true,"finished":true,"error":true}`. Set one of them to `false`.
+If you do not want a banner for a kind of event, edit the notification switches in `notifications.json` in the Dozer folder: `{"enabled":true,"waiting":true,"finished":true,"error":true}`. Set one of them to `false`.

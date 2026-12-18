@@ -1,10 +1,10 @@
-# Claunes Assistant
+# Dozer Assistant
 
-The Claunes Assistant is a chat that knows this guide. Ask it how Claunes works, what is new, and let it start sessions and schedules for you.
+The Dozer Assistant is a chat that knows this guide. Ask it how Dozer works, what is new, and let it start sessions and schedules for you.
 
 ## What it is
 
-The Assistant is a chat on a Claude account of your choice. It answers questions about Claunes from the user guide that ships with the app, in the language you write in, and it uses the labels of the window exactly as this guide writes them. If the guide does not cover something, it says so instead of guessing.
+The Assistant is a chat on a Claude account of your choice. It answers questions about Dozer from the user guide that ships with the app, in the language you write in, and it uses the labels of the window exactly as this guide writes them. If the guide does not cover something, it says so instead of guessing.
 
 After you allow each action on a card, it can also:
 
@@ -12,17 +12,17 @@ After you allow each action on a card, it can also:
 - create a schedule in one of your spaces, and list and change schedules (name, prompt, timing, paused),
 - list your open sessions, read one and send one a message.
 
-Every project session also has three read-only help tools on the same guide, so a question about Claunes is answered right where you ask it. The Assistant is for what only it can do: starting, scheduling and talking to other sessions.
+Every project session also has three read-only help tools on the same guide, so a question about Dozer is answered right where you ask it. The Assistant is for what only it can do: starting, scheduling and talking to other sessions.
 
 ## How to use it
 
 1. Click the Assistant icon (the speech bubble with a question mark) in the **Chats** header.
-2. The first time, a dialog asks you to **Pick the Claude account the Assistant runs on**. Choose an **Account** and press **Start** (an account that needs a login says so and has a **Log in** button; **Start** waits for it). It uses that account's subscription. If no Claude account exists yet, the dialog says so: add one first. You can change the account later in **Settings**, in the **Claunes Assistant** card (it reads **Not set** until you chose one); a change applies to the next Assistant chat.
-3. The chat opens as **Claunes Assistant** in the **Chats** section, with the header `<account> · Assistant`. Type your question in the box that says **Ask about Claunes**.
+2. The first time, a dialog asks you to **Pick the Claude account the Assistant runs on**. Choose an **Account** and press **Start** (an account that needs a login says so and has a **Log in** button; **Start** waits for it). It uses that account's subscription. If no Claude account exists yet, the dialog says so: add one first. You can change the account later in **Settings**, in the **Dozer Assistant** card (it reads **Not set** until you chose one); a change applies to the next Assistant chat.
+3. The chat opens as **Dozer Assistant** in the **Chats** section, with the header `<account> · Assistant`. Type your question in the box that says **Ask about Dozer**.
 4. To let it act, ask in plain words. Before it changes anything, a card shows what it is about to do: the profile, the account and the folder for a session, or the timing and the next run for a schedule. Press **Allow** or **Deny**.
 5. Click the icon again later: you return to the same open Assistant chat. When you are done, press **Done** (the check mark in the header); **Resume** it from the **Archive** if you need it again.
 
-After an update, a quiet banner at the top of the window reads "Claunes was updated to <version>." with **See what is new** and **Dismiss**. **See what is new** opens the Assistant and asks what changed since your last version.
+After an update, a quiet banner at the top of the window reads "Dozer was updated to <version>." with **See what is new** and **Dismiss**. **See what is new** opens the Assistant and asks what changed since your last version.
 
 ## Limits
 
@@ -54,7 +54,7 @@ The Assistant searches the guide and answers with numbered steps and a prompt yo
 Start a session in my space "billing-api" that runs the tests and tells me what fails. Then wait for it and summarize the result.
 ```
 
-Allow the start card. The new session appears in that space, its first message starts with a line that says it came from the Claunes Assistant, and the Assistant may read it afterwards. To check on it later, ask:
+Allow the start card. The new session appears in that space, its first message starts with a line that says it came from the Dozer Assistant, and the Assistant may read it afterwards. To check on it later, ask:
 
 ```
 What is the session "Run the tests" doing right now?

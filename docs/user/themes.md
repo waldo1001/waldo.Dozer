@@ -4,7 +4,7 @@ Themes change how the whole window looks, at once and without a restart.
 
 ## What it is
 
-The **Theme** card in **Settings** comes right after the cards for profiles and accounts. It changes colors, code highlighting, the terminal (also in an open Terminal tab) and the right panel. Claunes has fourteen themes:
+The **Theme** card in **Settings** comes right after the cards for profiles and accounts. It changes colors, code highlighting, the terminal (also in an open Terminal tab) and the right panel. Dozer has fourteen themes:
 
 - **System** (the default: neutral light or dark, follows your computer), **Light**, **Dark** and **Claude** (a warm look with a serif for Claude's replies; follows your computer).
 - **iFacto**: the look of ifacto.be, with the Poppins font and the iFacto logo (dark only). The iFacto name and logo are trademarks of iFacto.
@@ -23,9 +23,9 @@ The **Theme** card in **Settings** comes right after the cards for profiles and 
 
 ### Seasonal decorations
 
-Around the holidays Claunes decorates itself, on top of any theme. You do not have to do anything:
+Around the holidays Dozer decorates itself, on top of any theme. You do not have to do anything:
 
-- A small Claunes mark with a hat appears top right in the sidebar (a Santa hat at Christmas, a party hat at New Year, a bishop's mitre for Sinterklaas, a painted egg at Easter, a pumpkin at Halloween). In the iFacto theme the hat sits on the iFacto logo.
+- A small Dozer mark with a hat appears top right in the sidebar (a Santa hat at Christmas, a party hat at New Year, a bishop's mitre for Sinterklaas, a painted egg at Easter, a pumpkin at Halloween). In the iFacto theme the hat sits on the iFacto logo.
 - Fairy lights run along the right edge of the sidebar, under the rows. At Halloween a spider hangs from a thread there instead.
 - Snow falls behind the content (sparkles at New Year, pepernoten for Sinterklaas, blossoms at Easter), in the same places as a theme's background effect. While a holiday is on, it replaces the theme's own effect (Halloween has none, so your theme's stays).
 - At Christmas the message box gets a rim of packed snow.

@@ -4,9 +4,9 @@ The usage meter shows how much of your plan an account has used, so a limit neve
 
 ## What it is
 
-Every Claude subscription has limits: a 5-hour window, a weekly window and sometimes one per model. Claunes shows them for the account of the session in view, in the **Usage** block at the bottom of the right panel. Each limit is a small ring: the short label inside (`5h`, `7d` or the model name), the percentage and the time to reset below it (for example `4h 48m`). The ring takes the accent color of your theme, turns amber from 70 % and red from 90 %. Hover a ring for `Almost out`, `Limit reached` and the reset date.
+Every Claude subscription has limits: a 5-hour window, a weekly window and sometimes one per model. Dozer shows them for the account of the session in view, in the **Usage** block at the bottom of the right panel. Each limit is a small ring: the short label inside (`5h`, `7d` or the model name), the percentage and the time to reset below it (for example `4h 48m`). The ring takes the accent color of your theme, turns amber from 70 % and red from 90 %. Hover a ring for `Almost out`, `Limit reached` and the reset date.
 
-The account and profile screens have a **Usage** card with the same rows. It also works when no session runs: Claunes asks when you open the screen.
+The account and profile screens have a **Usage** card with the same rows. It also works when no session runs: Dozer asks when you open the screen.
 
 A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilot account shows one row **Premium requests**, with the percentage used (and a reset date when GitHub gives a real one).
 
@@ -20,7 +20,7 @@ A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilo
 
 ## Limits
 
-- Claunes asks for usage at most once per account per minute.
+- Dozer asks for usage at most once per account per minute.
 - There is no meter for an account that logs in with an API key, and the right panel shows none when no process of the account is running.
 - A signed-out account or an account with the meter off has no **Usage** card.
 - The **Usage meter** setting is for the whole app, not per account.

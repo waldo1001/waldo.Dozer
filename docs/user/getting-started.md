@@ -1,10 +1,10 @@
 # Getting started
 
-Claunes Agents is one window for all your Claude accounts. You add an account, make a profile on it, and start sessions in your project folders.
+Dozer is one window for all your Claude accounts. You add an account, make a profile on it, and start sessions in your project folders.
 
 ## What it is
 
-Claunes Agents runs Claude Code sessions for you in one window, on as many Claude accounts as you have (for example Work and Personal). The sidebar groups what is going on:
+Dozer runs Claude Code sessions for you in one window, on as many Claude accounts as you have (for example Work and Personal). The sidebar groups what is going on:
 
 - **Needs me** lists the sessions that wait for you.
 - **Chats** holds plain conversations with no project folder.
@@ -28,7 +28,7 @@ If you have no account yet, the Home screen offers **Add your first account**. W
 
 - A profile belongs to exactly one account. To use another login, make another profile.
 - A session runs on one account. If that account runs out of usage, you can continue the conversation on another one (see the page on continuing on another account).
-- Claunes never writes into the folder where Claude keeps your login. Claude Code itself does that.
+- Dozer never writes into the folder where Claude keeps your login. Claude Code itself does that.
 
 ## Tips
 
@@ -48,3 +48,24 @@ Look at this folder and tell me in five lines what it is for and how it is organ
 Add a second account with **+ Add account**, make a profile on it, and start a session on each profile in the same folder. Both sessions show under the same space in **Spaces**, and **Needs me** lists whichever one waits first.
 
 Open **Agents** at the bottom of the sidebar (`⌘⇧B`, `Ctrl+Shift+B` on Windows) to see every open session as one picture.
+
+### Coming from Claunes Agents
+
+Claunes Agents is now Dozer, with a new logo. The first time you open Dozer it moves your data by itself, and a notice above the chat area says so. Press **Got it** and it does not come back.
+
+What came along:
+
+- Your accounts and their logins, your profiles, sessions, chats, schedules and the archive, all in the folder `~/.dozer` (on Windows `%USERPROFILE%\.dozer`).
+- The layout of the window, such as the width of the sidebar.
+- Old session links such as `claunes://session/<id>` in earlier messages still open.
+
+What did not:
+
+- Your logins to websites in the built-in browser. Sign in to those sites again.
+- Your Dock icon or Start menu entry. Add Dozer to your Dock (on a Mac, drag it from `/Applications`). On Windows the folder of the app keeps its name but the program inside is now `Dozer.exe`, so a Start menu entry, taskbar pin or desktop shortcut for the old program stops working after version 1.0.0: make a new shortcut to `Dozer.exe`.
+
+Keep the link `~/.claunes`. After the move it is a link that points to `~/.dozer` (on Windows a junction), and your Claude logins, plugins and older sessions still use the old name through it. Do not remove it, rename it or put something else there.
+
+Open Dozer once the old app is closed. If Dozer says the old app is still running, quit it and open Dozer again. If it says both `~/.claunes` and `~/.dozer` exist, move one of them away first: Dozer never merges two data folders.
+
+The old app keeps a small folder of its own, `waldo-claunes-agents` (on a Mac in `~/Library/Application Support`, on Windows in `%APPDATA%`). Dozer never touches it. When everything works in Dozer, you may move that folder, and the old app, to the Trash. Keep `~/.claunes`.

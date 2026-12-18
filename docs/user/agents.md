@@ -4,7 +4,7 @@ The Agents screen is a picture of every open session, with six tabs that look at
 
 ## What it is
 
-With many sessions open you want one place to see who works, who waits for you and who ran out of usage. The **Agents** screen draws every open Claunes session as a neuron. It shows the same sessions on every tab, so you can switch tabs without losing track. A session you marked Done stays on screen for ten minutes, hollow and fading.
+With many sessions open you want one place to see who works, who waits for you and who ran out of usage. The **Agents** screen draws every open Dozer session as a neuron. It shows the same sessions on every tab, so you can switch tabs without losing track. A session you marked Done stays on screen for ten minutes, hollow and fading.
 
 ## How to use it
 
@@ -46,7 +46,7 @@ One tile per session: the area is its tokens, the colour is its state.
 
 - The history behind the Timeline is kept for 24 hours.
 - Usage figures are collected from the moment the app starts. The screen never asks for usage itself; figures arrive only while sessions start, work and finish, so a quiet account can show old figures.
-- Only Claunes sessions are shown, not sessions imported from the archive.
+- Only Dozer sessions are shown, not sessions imported from the archive.
 
 ## Tips
 

@@ -1,10 +1,10 @@
 # GitHub Copilot accounts
 
-Claunes can run GitHub Copilot sessions on a GitHub login, next to your Claude sessions, in the same window.
+Dozer can run GitHub Copilot sessions on a GitHub login, next to your Claude sessions, in the same window.
 
 ## What it is
 
-GitHub Copilot's runtime ships inside Claunes. A **GitHub Copilot** account is a GitHub login with its own folder: your own Copilot command line tool, your `gh` login and your keychain are never used, read or changed. A muted `Copilot` tag marks the account and its profiles.
+GitHub Copilot's runtime ships inside Dozer. A **GitHub Copilot** account is a GitHub login with its own folder: your own Copilot command line tool, your `gh` login and your keychain are never used, read or changed. A muted `Copilot` tag marks the account and its profiles.
 
 A Copilot session gets your MCP servers (the profile's ticked ones and the account's), the shared CLAUDE.md as extra instructions and your skills. It streams answers, shows file changes and commands with live output, and asks permission with cards. A Copilot chat is read-only in its folder.
 
@@ -21,8 +21,8 @@ A Copilot session gets your MCP servers (the profile's ticked ones and the accou
 
 ## Limits
 
-- A server that needs an OAuth login gets a hint: `MCP server <name> needs a login, which Claunes cannot do for Copilot yet; its tools will fail until then.`
-- Claunes never loads a project's own `.mcp.json` or hooks into a Copilot session.
+- A server that needs an OAuth login gets a hint: `MCP server <name> needs a login, which Dozer cannot do for Copilot yet; its tools will fail until then.`
+- Dozer never loads a project's own `.mcp.json` or hooks into a Copilot session.
 - A Copilot session has no menu of built-in `/` commands and no **Tasks** block. **Continue on another account** (the two arrows) goes only to another Copilot account.
 - **Autopilot** and **Accept edits** only work inside the project folder; Copilot asks for anything outside it.
 - The shared CLAUDE.md is cut at 64 KiB, at a line end, with a notice.
@@ -51,5 +51,5 @@ Plan how to split this module into two packages. List the steps and the files ea
 Copy the link of that session with **Copy link to session**, start a Claude session and paste:
 
 ```
-Read claunes://session/<id of the Copilot session> and carry out its plan. Ask me before you delete anything.
+Read dozer://session/<id of the Copilot session> and carry out its plan. Ask me before you delete anything.
 ```

@@ -1,12 +1,12 @@
 # Accounts
 
-An account is one login. Claunes keeps every account apart, so two logins never mix.
+An account is one login. Dozer keeps every account apart, so two logins never mix.
 
 ## What it is
 
-Claunes supports four kinds of account: **Claude**, **Codex (ChatGPT)**, **GitHub Copilot** and **Local model**. This page is about Claude accounts; the pages on Codex, GitHub Copilot and local models cover the others. Each account has its own folder for the login and for Claude's own files, so your transcripts and login stay separate per account.
+Dozer supports four kinds of account: **Claude**, **Codex (ChatGPT)**, **GitHub Copilot** and **Local model**. This page is about Claude accounts; the pages on Codex, GitHub Copilot and local models cover the others. Each account has its own folder for the login and for Claude's own files, so your transcripts and login stay separate per account.
 
-Your own `~/.claude` folder is only a read-only source of skills, agents, commands, settings and your CLAUDE.md. Claunes never logs in on it and never changes it.
+Your own `~/.claude` folder is only a read-only source of skills, agents, commands, settings and your CLAUDE.md. Dozer never logs in on it and never changes it.
 
 ## How to use it
 
@@ -21,7 +21,7 @@ The account screen also has cards for usage, plugins and MCP servers, nested ses
 ## Limits
 
 - One login runs at a time per account. Closing the login sheet, or pressing **Cancel**, stops it and the account keeps the state it had.
-- Claunes checks every account when it starts and every 15 minutes. A login that died shows **needs login** on the account, as an amber count on the **Settings** row, and as an entry in **Needs me** with a **Log in** button. Other sessions keep running.
+- Dozer checks every account when it starts and every 15 minutes. A login that died shows **needs login** on the account, as an amber count on the **Settings** row, and as an entry in **Needs me** with a **Log in** button. Other sessions keep running.
 
 ## Tips
 

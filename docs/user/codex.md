@@ -1,10 +1,10 @@
 # Codex (ChatGPT) accounts
 
-Claunes can run OpenAI Codex sessions on a ChatGPT login, next to your Claude sessions, in the same window.
+Dozer can run OpenAI Codex sessions on a ChatGPT login, next to your Claude sessions, in the same window.
 
 ## What it is
 
-Codex is a coding agent from OpenAI. Claunes ships with a pinned version of it. A **Codex (ChatGPT)** account is a ChatGPT login with its own folder: your ChatGPT app is not touched, and Claunes never reads the folder of that app. Sessions and chats on a Codex account work like Claude's: they stream replies, show tool cards and cards that ask permission, and live in **Spaces** and **Chats**. A muted `Codex` tag marks the account and its profiles in the sidebar and on the account screen.
+Codex is a coding agent from OpenAI. Dozer ships with a pinned version of it. A **Codex (ChatGPT)** account is a ChatGPT login with its own folder: your ChatGPT app is not touched, and Dozer never reads the folder of that app. Sessions and chats on a Codex account work like Claude's: they stream replies, show tool cards and cards that ask permission, and live in **Spaces** and **Chats**. A muted `Codex` tag marks the account and its profiles in the sidebar and on the account screen.
 
 A Codex session gets your MCP servers (the ticked ones of the profile and the ones of the account), the shared CLAUDE.md as instructions and your skills. In the `/` menu you find the skills Codex reports under **Your skills**, **Project skills** and **Codex skills**; a pick inserts `$name`.
 
@@ -21,7 +21,7 @@ A Codex session gets your MCP servers (the ticked ones of the profile and the on
 ## Limits
 
 - The account screen of a Codex account has only the **Login**, **Folder**, **Profiles** and **Delete** cards and always checks the login when you open it.
-- The **Reconnect** button does not exist for Codex connectors, and a connector that needs a login says that Claunes cannot log in to it yet.
+- The **Reconnect** button does not exist for Codex connectors, and a connector that needs a login says that Dozer cannot log in to it yet.
 - A Codex session can read and wait for another session through its link, and start a nested Codex session. Its start card reads `Codex wants to start a nested session "<title>"` with only **Allow once** and **Deny**.
 - Shell commands run without network in the default modes, as the hints of the mode menu say.
 
@@ -43,7 +43,7 @@ Find the slowest function in this project, explain why it is slow and propose th
 Copy the link of the Codex session with **Copy link to session** and paste it to a Claude session:
 
 ```
-Read claunes://session/<id of the Codex session> and tell me if you agree with its plan. List the disagreements first.
+Read dozer://session/<id of the Codex session> and tell me if you agree with its plan. List the disagreements first.
 ```
 
 Links work between Claude, Codex and GitHub Copilot sessions.

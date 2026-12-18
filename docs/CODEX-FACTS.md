@@ -16,7 +16,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 ## Package and binary
 
 - [npm] `@openai/codex` latest stable `0.169.0` (published 2026-11-13), licence Apache-2.0. `@openai/codex-sdk` has the same version and
-  wraps `codex exec`; Claunes does not use it.
+  wraps `codex exec`; Dozer does not use it.
 - [npm] The launcher package holds only `bin/codex.js`. The binaries are npm aliases of the same package at platform versions:
   `"@openai/codex-darwin-arm64": "npm:@openai/codex@0.169.0-darwin-arm64"` (also darwin-x64, linux, win32).
 - [npm] `0.169.0-darwin-arm64` unpacks to 376,541,102 bytes, 43 files, under `vendor/aarch64-apple-darwin/`: `bin/codex` (280,704,736),
@@ -25,8 +25,8 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [npm] `0.169.0-darwin-x64` (2026-11-17, `npm pack`) has the same layout under `vendor/x86_64-apple-darwin/` (`bin`, `codex-path`, `codex-resources`,
   `codex-package.json`). The root `package.json` pins both aliases as `optionalDependencies` (decision 1404); `codexBinaryPackage` picks one by `process.arch`.
 - [npm] The launcher runs the binary with `CODEX_MANAGED_PACKAGE_ROOT` and one `CODEX_MANAGED_BY_<manager>=1`; it does not change `PATH`.
-  Claunes starts the binary directly and sets neither.
-- [observed 0.167] ChatGPT.app carries its own copy at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`. Claunes never
+  Dozer starts the binary directly and sets neither.
+- [observed 0.167] ChatGPT.app carries its own copy at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`. Dozer never
   runs it for sessions (P1).
 - [observed 0.167] `codex --version` prints `codex-cli <version>` and creates `tmp/` in `CODEX_HOME`.
 
@@ -51,7 +51,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `thread/fork`, `thread/read`, `thread/list`, `thread/turns/list`, `thread/items/list`, `thread/name/set`, `thread/archive`,
   `turn/start`, `turn/steer`, `turn/interrupt`, `model/list`, `skills/list`, `skills/extraRoots/set`, `mcpServerStatus/list`,
   `config/mcpServer/reload`, `mcpServer/oauth/login`, `config/read`, `account/read`, `account/login/start`, `account/login/cancel`,
-  `account/logout`, `account/rateLimits/read`, `account/usage/read`. `thread/delete` deletes for good: Claunes never calls it.
+  `account/logout`, `account/rateLimits/read`, `account/usage/read`. `thread/delete` deletes for good: Dozer never calls it.
 - [source] Server requests (the client must answer): `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`,
   `item/permissions/requestApproval`, `item/tool/requestUserInput`, `item/tool/call` (dynamic tools), `mcpServer/elicitation/request`,
   `account/chatgptAuthTokens/refresh`, `attestation/generate`.
@@ -71,7 +71,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `dynamicToolCall`, `collabAgentToolCall`, `subAgentActivity`, `webSearch`, `imageView`, `imageGeneration`, `contextCompaction`,
   `enteredReviewMode`, `exitedReviewMode`, `functionCallOutput`, `hookPrompt`, `sleep`.
 - [generated types] `Turn`: `id`, `items`, `status` (`completed`, `interrupted`, `failed`, `inProgress`), `error`, `durationMs`.
-- [source][inferred] One app-server process is bound to the `CODEX_HOME` it started with and can serve many threads; Claunes still runs
+- [source][inferred] One app-server process is bound to the `CODEX_HOME` it started with and can serve many threads; Dozer still runs
   one per session (P9). On stdio it is single-client: closing stdin ends it. [observed 0.167] exit code 0.
 
 ## Home folder, auth and precedence
@@ -84,7 +84,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   (`file | keyring | auto | ephemeral`). Keyring entries would be service `Codex Auth`, key `cli|<16 hex of sha256(home path)>`.
 - [source] `login/src/auth/manager.rs`, order: `CODEX_API_KEY` (exec and SDK), an in-memory external token, `CODEX_ACCESS_TOKEN`
   (CLI and app-server), then the stored login. `forced_login_method` and `forced_chatgpt_workspace_id` can log a user out.
-- [inferred] `OPENAI_API_KEY` is read only by onboarding and a few side features, and no `OPENAI_BASE_URL` env was found. Claunes refuses
+- [inferred] `OPENAI_API_KEY` is read only by onboarding and a few side features, and no `OPENAI_BASE_URL` env was found. Dozer refuses
   every `OPENAI_*` and every `CODEX_*` except `CODEX_HOME` anyway (slice 65, B2).
 - [source] `login/src/server.rs`: a ChatGPT login listens on 127.0.0.1:1455, fallback 1457; when the port is taken it sends `GET /cancel`
   to whatever holds it and retries. Two logins on one Mac cancel each other, the ChatGPT app's included.
@@ -93,7 +93,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [source] App-server login: `account/login/start { type: 'chatgpt' }` returns `{ loginId, authUrl }` and does NOT open the browser
   (`open_browser: false`); the client opens `authUrl`; then `account/login/completed { loginId, success, error }` and `account/updated`.
   `{ type: 'chatgptDeviceCode' }` returns `{ verificationUrl, userCode }` and needs "device code login" enabled in the ChatGPT security
-  settings. `{ type: 'chatgptAuthTokens' }` is marked "FOR OPENAI INTERNAL USE ONLY - DO NOT USE": Claunes never uses it.
+  settings. `{ type: 'chatgptAuthTokens' }` is marked "FOR OPENAI INTERNAL USE ONLY - DO NOT USE": Dozer never uses it.
 - [source] `account/read { refreshToken }` returns `{ account, requiresOpenaiAuth }`; `account` is `null` or
   `{ type: 'chatgpt', email, planType, workspaceName }`. Plan values include `free`, `go`, `plus`, `pro`, `team`, `business`,
   `enterprise`, `edu`, `unknown`.
@@ -108,7 +108,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [observed 0.169.0, live probe 2026-11-13] The app-server works on a Go login outside the ChatGPT app: login, turns and pictures all
   succeed (see `## Probe results, live mode`). Before the probe this was not verified; the Help Centre pages refused to load.
 - [docs] `app-server.md`: "If you've built a local or open-source application using Codex app-server authentication, you can continue
-  using it ... App-server authentication has never been permitted for commercial or hosted services." Claunes is a personal tool
+  using it ... App-server authentication has never been permitted for commercial or hosted services." Dozer is a personal tool
   (decision 38); distributing it needs the "Sign in with ChatGPT" route first.
 
 ## Config
@@ -118,7 +118,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [source][observed 0.167] `thread/start.config` and `thread/resume.config` are merged like `-c` overrides
   (`app-server/src/config_manager.rs`): sent over stdin, written nowhere. On 0.167 a `mcp_servers` map there raised no error and no
   `config.toml` appeared. **Whether such a server really starts is check D-6 of the probe.**
-- [source] `config/value/write` and `config/batchWrite` write `CODEX_HOME/config.toml`: Claunes never calls them (decisions 62, 63).
+- [source] `config/value/write` and `config/batchWrite` write `CODEX_HOME/config.toml`: Dozer never calls them (decisions 62, 63).
 - [observed 0.167] `-c key=value` after `app-server` is accepted; `config/read { includeLayers: false }` answers under `config`.
 - [docs] Telemetry: the app-server's analytics are off unless opted in; `[analytics] enabled = false` and `feedback.enabled = false` make
   it explicit; `check_for_update_on_startup` defaults to `true`. OTel export is off unless `[otel]` is set.
@@ -130,10 +130,10 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
 - [source] `config/src/mcp_types.rs`, `[mcp_servers.<name>]`: stdio `command`, `args`, `env`, `env_vars` (names forwarded from the
   process env), `cwd`; HTTP `url`, `bearer_token_env_var`, `http_headers`, `env_http_headers`; shared `enabled`, `startup_timeout_sec`
   (default 10), `tool_timeout_sec` (default 60), `enabled_tools`, `disabled_tools`. An inline `bearer_token` is rejected.
-- [docs] `codex mcp add` stores into `config.toml`: Claunes never runs it.
+- [docs] `codex mcp add` stores into `config.toml`: Dozer never runs it.
 - [source] `rmcp-client/src/oauth.rs`: MCP OAuth tokens default to the keychain (`mcp_oauth_credentials_store = "auto"`), service
   `Codex MCP Credentials`, keyed by server name and URL: "The OS keyring is shared across homes". With `"file"` they go to
-  `CODEX_HOME/.credentials.json`. Claunes always starts Codex with `"file"` (slice 65, B5).
+  `CODEX_HOME/.credentials.json`. Dozer always starts Codex with `"file"` (slice 65, B5).
 - [observed 0.167] `mcpServerStatus/list {}` returns `{ data: [], nextCursor }`; entries carry `name`, `tools`, `authStatus`,
   `runtimeStatus`.
 
@@ -184,7 +184,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `thread_history_1.sqlite`. `history.jsonl` is the prompt history (`[history] persistence`).
 - [observed 0.167] `thread/start` without a turn wrote no `sessions/` folder.
 - [not verified] No automatic cleanup of old sessions was found.
-- [source] A thread id is made by Codex (a UUID). Claunes cannot choose it, unlike a Claude session id.
+- [source] A thread id is made by Codex (a UUID). Dozer cannot choose it, unlike a Claude session id.
 
 ## Probe results
 
@@ -236,7 +236,7 @@ binary: 15 checks, every one PASS, exit 0, the scratch `home/` unchanged. All of
   user-input server requests, `item/*` and `turn/*` notifications, `serverRequest/resolved`, `mcpServer/startupStatus/updated`, `error`)
   are present as `"method": "<name>"` in `ClientRequest.ts`, `ServerRequest.ts` or `ServerNotification.ts`, with and without `--experimental`.
 - Probe mechanics: the probe bundles with `--format cjs` (`out/probe/codex.cjs`), not esm: `src/main/codex/binary.ts` uses `__filename`,
-  which an ES module does not have. The probe sets `CLAUNES_HOME` to a scratch folder before anything logs, so `rpc.ts` never writes to `~/.claunes`.
+  which an ES module does not have. The probe sets `DOZER_HOME` to a scratch folder before anything logs, so `rpc.ts` never writes to `~/.dozer`.
 
 ## Probe results, live mode (Go, 2026-11-13)
 
@@ -353,7 +353,7 @@ Slice 68 fix, history of a reopened session: `thread/resume`'s `initialTurnsPage
 (`sortDirection` defaults to descending) and `itemsView` is `TurnItemsView` `"notLoaded" | "summary" | "full"`, **defaulting to `summary`** [generated types
 0.169.0, `v2/ThreadResumeInitialTurnsPageParams.ts`, `v2/TurnItemsView.ts`, `codex app-server generate-ts --experimental` on a scratch home]. Without `itemsView`
 the resume answered only the user messages plus the last agent message of each turn: after a quit and reopen a session showed no plan, no earlier agent
-text and no Bash card [observed 0.8.0, Go, waldo's M1]. Claunes now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
+text and no Bash card [observed 0.8.0, Go, waldo's M1]. Dozer now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
 64 MiB (`MAX_LINE_BYTES`) closes the transport, the history then fails with its notice (B8.3) and the next send resumes without a page [by the code, not observed].
 
 Slice 68 follow-up (decision 703), Stop and running commands: `turn/interrupt` ends the turn, not the shell command it started: on a real Go account a
@@ -361,8 +361,8 @@ Slice 68 follow-up (decision 703), Stop and running commands: `turn/interrupt` e
 reopened history showed the command completed with all 30 lines [observed 0.8.1, Go, waldo]. The protocol has `thread/backgroundTerminals/list { threadId,
 cursor?, limit? }` answering `{ data: [{ itemId, processId, command, cwd, osPid, cpuPercent, rssKb }], nextCursor }`, `thread/backgroundTerminals/terminate
 { threadId, processId }` answering `{ terminated: boolean }` and `thread/backgroundTerminals/clean { threadId }` answering `{}` (its effect is undocumented),
-and a `commandExecution` item has `processId: string | null` [generated types 0.169.0]. After the interrupt Claunes lists the terminals and terminates those whose `itemId` belongs to the stopped
-turn (a terminal of an earlier turn keeps running), within 10 s; Done lists and terminates every terminal of the thread, then cleans, and Claunes ends the
+and a `commandExecution` item has `processId: string | null` [generated types 0.169.0]. After the interrupt Dozer lists the terminals and terminates those whose `itemId` belongs to the stopped
+turn (a terminal of an earlier turn keeps running), within 10 s; Done lists and terminates every terminal of the thread, then cleans, and Dozer ends the
 app-server's whole process group when it stops it. Whether a foreground command of a running turn appears in the list, and whether
 `terminate` ends it, is [not verified live]: waldo's `count.txt` test on the next release confirms.
 
@@ -383,7 +383,7 @@ Slice 66a. All [observed 0.169.0] from `codex app-server generate-ts` of the pin
 - `account/logout` answers `{}`; afterwards `account/read` gives `account: null` and `auth.json` is gone from the Codex home (`v2/LogoutAccountResponse.ts`,
   live probe L-10).
 - A ChatGPT login listens on `127.0.0.1:1455` (fallback `1457`) and cancels whatever holds the port, the ChatGPT app's login included [source]
-  (`login/src/server.rs`). Claunes therefore runs one Codex login at a time (decisions 632, 658).
+  (`login/src/server.rs`). Dozer therefore runs one Codex login at a time (decisions 632, 658).
 - What `account/read { refreshToken: true }` answers for a revoked login: [not verified]. Slice 66 never sends it (decision 659).
 
 ## Manual check, Codex accounts in the app (slice 66 M1, Go, 2026-11-14)
@@ -438,16 +438,16 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
 - `skills/list` answers `{ data: Array<{ cwd, skills: Array<SkillMetadata>, errors }> }`; `SkillMetadata` is `{ name, description, shortDescription?, interface?,
   dependencies?, path, scope: 'user' | 'repo' | 'system' | 'admin', enabled, pluginId }`. Params: `{ cwds?, forceReload? }`. `skills/extraRoots/set { extraRoots }`.
 - `mcpServer/startupStatus/updated` params are `{ threadId: string | null, name, status: 'starting' | 'ready' | 'failed' | 'cancelled', error: string | null,
-  failureReason: 'reauthenticationRequired' | null }`. Claunes shows its login notice when `failureReason` is `reauthenticationRequired`, or when a completed
+  failureReason: 'reauthenticationRequired' | null }`. Dozer shows its login notice when `failureReason` is `reauthenticationRequired`, or when a completed
   `mcpToolCall` item's `error.message` names a login, for a server it configured itself (not `codex_apps`). [Not observed live: no OAuth server was tried.]
 - `UserInput` has the variants `text`, `image`, `localImage`, `audio`, `localAudio`, `skill { name, path }` and `mention { name, path }`.
-- The elicitation of an MCP call is answered by `{ action: 'accept' | 'decline' | 'cancel', content, _meta }` (X-1); Claunes never offers a remembered approval (X-2).
+- The elicitation of an MCP call is answered by `{ action: 'accept' | 'decline' | 'cancel', content, _meta }` (X-1); Dozer never offers a remembered approval (X-2).
 
 ## Slice 76a notes (2026-11-16)
 
 - [inferred] The context size of a Codex session is `thread/tokenUsage/updated` `tokenUsage.last.totalTokens` (the last turn's total: with the history it sent, so it
   grows with the conversation; L-5 saw `total` = `last` on the first turn only) against `modelContextWindow` (258,400 in L-5). Not verified that `last` and not `total`
-  is the figure that matches what the model holds; Codex's own compaction figure is not read. Claunes shows one bar and no "until compaction" number.
+  is the figure that matches what the model holds; Codex's own compaction figure is not read. Dozer shows one bar and no "until compaction" number.
 - [inferred] `mcpServerStatus/list` `tools` is read as a map keyed by tool name (an array of names or `{ name }` rows works too); `authStatus` that says not logged
   in (`notLoggedIn`) shows as `needs-auth`. Only `unsupported` was observed (X-9).
 - [inferred] `account/rateLimits/read` answers `{ rateLimits, rateLimitsByLimitId }`; the update carries `rateLimits`. A login with `credits.unlimited` true has no plan limits.
@@ -457,7 +457,7 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
 
 ## Slice 77a notes (2026-11-16): the archive and the rollout text shape
 
-- [source] Claunes copies only `sessions/**` and `archived_sessions/**` files named `rollout-*.jsonl` or `rollout-*.jsonl.zst`, and `generated_images/**` files named
+- [source] Dozer copies only `sessions/**` and `archived_sessions/**` files named `rollout-*.jsonl` or `rollout-*.jsonl.zst`, and `generated_images/**` files named
   `*.png`, `*.jpg`, `*.jpeg`, `*.webp`, byte-exact, to `<archive>/<account id>/codex/<path below the Codex home>`. Never `auth.json`, SQLite files, locks,
   `history.jsonl`, `installation_id` or caches. A `.zst` file is copied as it is, not gzipped again and not indexed.
 - [inferred] Search text of a rollout, read best effort from the lines `{ timestamp, type, payload }`: `session_meta` `payload.cwd`; `event_msg` with
@@ -473,12 +473,12 @@ From `codex app-server generate-ts --experimental` run on a scratch `CODEX_HOME`
   Probe D-10 saw `thread/start` accept `dynamicTools`; a call back was never seen. Everything below the acceptance is therefore [not verified live].
 - [inferred] A `dynamicToolCall` item is read as `{ type: 'dynamicToolCall', id, namespace, tool, arguments, status, contentItems, success, durationMs }`; `success === false` or
   `status === 'failed'` is an error result, the text is the `text` of the `contentItems`. Not seen live.
-- [inferred] Whether the tools stay available after `thread/resume` (a restart of Claunes, a new process) is unknown; Claunes sends them on `thread/start` only and retries nothing. A
+- [inferred] Whether the tools stay available after `thread/resume` (a restart of Dozer, a new process) is unknown; Dozer sends them on `thread/start` only and retries nothing. A
   resumed thread whose tools are gone simply never calls them.
-- [inferred] Codex may time out a dynamic tool call of its own (a `wait_for_session` of up to 10 minutes); Claunes answers the call when the other session stops. On Stop the call's signal
+- [inferred] Codex may time out a dynamic tool call of its own (a `wait_for_session` of up to 10 minutes); Dozer answers the call when the other session stops. On Stop the call's signal
   aborts: a wait answers `Wait cancelled.` and a waiting start card is answered as denied, and the turn is interrupted.
 - [inferred] A `thread/start` that answers an RPC error while it carried `dynamicTools` is repeated once without them (an error of the transport or a timeout is not repeated).
-- [Claunes] A link read of a Codex session that is not open uses the read-only route of slice 77b (a short `thread/read` process on its account, stopped after; the archive copy when that fails), never `thread/resume`: no lasting process starts for the one who reads.
+- [Dozer] A link read of a Codex session that is not open uses the read-only route of slice 77b (a short `thread/read` process on its account, stopped after; the archive copy when that fails), never `thread/resume`: no lasting process starts for the one who reads.
 
 ## Remote hosts (slice 122)
 
