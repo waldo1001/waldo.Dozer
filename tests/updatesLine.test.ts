@@ -45,6 +45,15 @@ describe('UpdateLine (slice 50 B16)', () => {
     expect(out).toMatch(/<button[^>]*>Update 9.9.9 could not be verified<\/button>/)
     expect(out).not.toContain('Restart now')
   })
+  it('install-failed: one button with the unverified class that opens Settings (slice 193 B6)', () => {
+    const select = vi.fn()
+    const out = renderToStaticMarkup(createElement(UpdateLineView, { status: { kind: 'install-failed', current: '0.9.8', version: '0.9.9', step: 'rename' }, error: null, onRestart: noop, onSettings: noop }))
+    expect(out).toMatch(/<button class="footer-row update-unverified"[^>]*>Update 0.9.9 failed<\/button>/)
+    expect(out).not.toContain('Restart now')
+    const props = updateLineProps({ kind: 'install-failed', current: '0.9.8', version: '0.9.9', step: 'rename' }, null, noop, select)
+    findButton(UpdateLineView(props) as ReactElement<{ children: ReactNode }>, 'Update 0.9.9 failed').props.onClick()
+    expect(select).toHaveBeenCalledTimes(1)
+  })
   it('any other status renders nothing', () => {
     expect(renderToStaticMarkup(createElement(UpdateLineView, { status: { kind: 'downloading', current: cur, version: '9.9.9' }, error: null, onRestart: noop, onSettings: noop }))).toBe('')
     expect(renderToStaticMarkup(createElement(UpdateLineView, { status: null, error: null, onRestart: noop, onSettings: noop }))).toBe('')

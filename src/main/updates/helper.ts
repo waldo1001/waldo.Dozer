@@ -9,9 +9,12 @@ export const HELPER_WAIT_S = 120
  * B11-B12: runs after the app has exited, as a detached child (docs/SDK-FACTS.md: it outlives the app). Arguments:
  * <app pid> <staged app> <target> <version> <reopen 0|1> [<current>]. Slice 190b: `current` is the bundle that is replaced; for a
  * Claunes Agents update it is the target (and without the argument it is), for Dozer 1.0.0 the target is `Dozer.app` in the
- * folder of `current` and the old bundle goes to the Trash only after the new one is installed and verified again. The data folder is the grandparent of the script itself
+ * folder of `current`. Slice 193: one install path for both cases. The new bundle is copied beside the target (`<target>.new`), verified
+ * there, the old bundle (or a Dozer.app of ours) is renamed to `<target>.previous`, `.new` is renamed into place, and only then the old
+ * one goes to the Trash; a failed swap is rolled back, and after any failure the old app opens again when the user pressed Restart now.
+ * The data folder is the grandparent of the script itself
  * (<home>/updates/install.zsh). Each step appends a line to <home>/logs/update-helper.log and writes
- * <home>/updates/last-result.json. Exit codes: 0 installed, 1 unverified, 2 refused (arguments, test seams), 3 waited,
+ * <home>/updates/last-result.json (steps: recycle, install, signature, rename, rollback, ...). Exit codes: 0 installed, 1 unverified, 2 refused (arguments, test seams), 3 waited,
  * 4 refused (target, stage or a foreign Dozer.app: `refused name`), 5 failed. Mirrors scripts/deploy.sh: verify_app, trash_install, ditto, lsregister.
  */
 export const HELPER_SCRIPT = `#!/bin/zsh
@@ -29,6 +32,17 @@ say() { print -r -- "$(stamp) $*"; }
 result() {
   say "$1 ($2)"
   printf '{ "version": "%s", "outcome": "%s", "step": "%s", "at": "%s" }\\n' "$VERSION" "$1" "$2" "$(stamp)" > "$DATA/updates/last-result.json"
+}
+
+# Slice 193 B3: after a failure that leaves the old app in place, open it again (only after Restart now, never for the arguments or when the app did not exit).
+reopen_old() {
+  [[ "$REOPEN" == 1 ]] || return 0
+  if [[ -L "$CURRENT" || ! -d "$CURRENT" ]]; then say "nothing to reopen: $CURRENT"; return 0; fi
+  if [[ "\${CLAUNES_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $CURRENT"; else say "opening $CURRENT"; open "$CURRENT"; fi
+}
+# The Trash through Finder, never a delete.
+trash_path() {
+  osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$1\\"" >/dev/null && say "moved to the Trash: $1"
 }
 
 say "update helper: pid $APP_PID, version $VERSION"
@@ -73,55 +87,91 @@ done
 say "the app has exited"
 
 # The stage must be <data>/updates/<version>/<app name>.app, never a symlink.
-if [[ "\${STAGED:t}" != "$APP_NAME.app" || "\${STAGED:h:A}" != "$DATA/updates/$VERSION" || -L "$STAGED" || ! -d "$STAGED" ]]; then result refused stage; exit 4; fi
+if [[ "\${STAGED:t}" != "$APP_NAME.app" || "\${STAGED:h:A}" != "$DATA/updates/$VERSION" || -L "$STAGED" || ! -d "$STAGED" ]]; then result refused stage; reopen_old; exit 4; fi
 
 # 2. The bundle checks of deploy.sh verify_app (3-6 of the app's own verification), again on the staged bundle.
-codesign --verify --deep --strict "$STAGED" 2>/dev/null || { result unverified signature; exit 1; }
+codesign --verify --deep --strict "$STAGED" 2>/dev/null || { result unverified signature; reopen_old; exit 1; }
 sig=$(codesign -dv "$STAGED" 2>&1)
-grep -qx "TeamIdentifier=$TEAM" <<<"$sig" || { result unverified team; exit 1; }
+grep -qx "TeamIdentifier=$TEAM" <<<"$sig" || { result unverified team; reopen_old; exit 1; }
 if [[ "\${CLAUNES_UPDATE_SKIP_GATEKEEPER:-}" == 1 ]]; then
   say "warning: Gatekeeper not checked (tests only)"
 else
-  spctl -a -t exec "$STAGED" 2>/dev/null || { result unverified Gatekeeper; exit 1; }
+  spctl -a -t exec "$STAGED" 2>/dev/null || { result unverified Gatekeeper; reopen_old; exit 1; }
 fi
 found=$(plutil -extract CFBundleShortVersionString raw -o - "$STAGED/Contents/Info.plist" 2>/dev/null)
-[[ "$found" == "$VERSION" ]] || { result unverified version; exit 1; }
+[[ "$found" == "$VERSION" ]] || { result unverified version; reopen_old; exit 1; }
 bundle_id() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
-[[ "$APP_NAME" != Dozer || "$(bundle_id "$STAGED")" == "$BUNDLE_ID" ]] || { result unverified "bundle id"; exit 1; }
+[[ "$APP_NAME" != Dozer || "$(bundle_id "$STAGED")" == "$BUNDLE_ID" ]] || { result unverified "bundle id"; reopen_old; exit 1; }
 
 # 3. Only <place>/<app name>.app, never a symlink, is a target. CURRENT (the bundle that is replaced) is Claunes Agents.app or
 # Dozer.app and no symlink; for Dozer the target is Dozer.app in the folder of CURRENT (slice 190b).
-if [[ "\${TARGET:t}" != "$APP_NAME.app" || -L "$TARGET" || -L "$CURRENT" ]]; then result refused target; exit 4; fi
-if [[ "\${CURRENT:t}" != "Claunes Agents.app" && "\${CURRENT:t}" != "Dozer.app" ]]; then result refused target; exit 4; fi
-if [[ "$CURRENT" != "$TARGET" && "\${TARGET:h}" != "\${CURRENT:h}" ]]; then result refused target; exit 4; fi
+if [[ "\${TARGET:t}" != "$APP_NAME.app" || -L "$TARGET" || -L "$CURRENT" ]]; then result refused target; reopen_old; exit 4; fi
+if [[ "\${CURRENT:t}" != "Claunes Agents.app" && "\${CURRENT:t}" != "Dozer.app" ]]; then result refused target; reopen_old; exit 4; fi
+if [[ "$CURRENT" != "$TARGET" && "\${TARGET:h}" != "\${CURRENT:h}" ]]; then result refused target; reopen_old; exit 4; fi
 # P8: another app named Dozer is never touched. A Dozer.app that is not ours stops the install before anything changes.
-if [[ "$APP_NAME" == Dozer && "$CURRENT" != "$TARGET" && -e "$TARGET" && "$(bundle_id "$TARGET")" != "$BUNDLE_ID" ]]; then result refused name; exit 4; fi
+if [[ "$APP_NAME" == Dozer && "$CURRENT" != "$TARGET" && -e "$TARGET" && "$(bundle_id "$TARGET")" != "$BUNDLE_ID" ]]; then result refused name; reopen_old; exit 4; fi
 
-# 4. Install; register with LaunchServices for /Applications only (deploy.sh). The target of today (the bundle itself) goes to the
-# Trash first (through Finder), then ditto. Another current bundle (Claunes Agents.app becoming Dozer.app) is trashed only after the
-# new one is installed and checked again, so a failed install leaves it untouched; a Dozer.app of ours in the way goes first.
-if [[ -e "$TARGET" ]]; then
-  osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null || { result failed trash; exit 5; }
-  say "moved to the Trash: $TARGET"
-fi
+# 4. Install (slice 193): copy beside the target, verify the copy, set the old bundle aside, rename the copy into place. The old bundle
+# (or a Dozer.app of ours in the bridge case) goes to the Trash only after the new one is in place, and comes back when the swap fails.
+NEW="$TARGET.new"
+PREV="$TARGET.previous"
+# Leftovers of an earlier run go to the Trash first; a symbolic link is refused.
+for p in "$NEW" "$PREV"; do
+  if [[ -L "$p" ]]; then result refused target; reopen_old; exit 4; fi
+  if [[ -e "$p" ]]; then trash_path "$p" || { result failed recycle; reopen_old; exit 5; }; fi
+done
 mkdir -p "\${TARGET:h}"
-if ! ditto "$STAGED" "$TARGET"; then
-  # Another current bundle (the bridge): a partial new bundle must not stay beside the working one, or the next check would call it a foreign app.
-  if [[ "$CURRENT" != "$TARGET" && -e "$TARGET" ]]; then
-    osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null && say "moved to the Trash: $TARGET"
-  fi
+if ! ditto "$STAGED" "$NEW"; then
+  if [[ -e "$NEW" ]]; then trash_path "$NEW"; fi
   result failed install
+  reopen_old
   exit 5
 fi
-if [[ "$CURRENT" != "$TARGET" ]]; then
-  if ! codesign --verify --deep --strict "$TARGET" 2>/dev/null; then
-    osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$TARGET\\"" >/dev/null && say "moved to the Trash: $TARGET"
-    result unverified signature
-    exit 1
+if ! codesign --verify --deep --strict "$NEW" 2>/dev/null; then
+  trash_path "$NEW"
+  result unverified signature
+  reopen_old
+  exit 1
+fi
+if [[ -e "$TARGET" ]]; then
+  mv -- "$TARGET" "$PREV"
+  mv_status=$?
+  if (( mv_status != 0 )) || [[ -e "$TARGET" || ! -e "$PREV" ]]; then
+    say "rename failed: $TARGET"
+    trash_path "$NEW"
+    result failed rename
+    reopen_old
+    exit 5
   fi
-  if [[ -e "$CURRENT" ]]; then
-    if osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$CURRENT\\"" >/dev/null; then say "moved to the Trash: $CURRENT"; else say "warning: could not trash $CURRENT"; fi
+  say "set aside: $TARGET"
+fi
+# Never mv onto an existing folder: mv would move the copy into it.
+put_status=1
+if [[ ! -e "$TARGET" ]]; then
+  mv -- "$NEW" "$TARGET"
+  put_status=$?
+fi
+if (( put_status != 0 )) || [[ ! -e "$TARGET" || -e "$NEW" ]]; then
+  say "put in place failed: $TARGET"
+  if [[ -e "$PREV" ]]; then
+    mv -- "$PREV" "$TARGET"
+    back_status=$?
+    if (( back_status != 0 )) || [[ ! -e "$TARGET" ]]; then
+      say "rollback failed: the old version is in $PREV, rename it back to $TARGET"
+      result failed rollback
+      exit 5
+    fi
+    say "rolled back: $TARGET"
   fi
+  if [[ -e "$NEW" ]]; then trash_path "$NEW"; fi
+  result failed rename
+  reopen_old
+  exit 5
+fi
+say "in place: $TARGET"
+if [[ -e "$PREV" ]]; then trash_path "$PREV" || say "warning: could not trash $PREV"; fi
+if [[ "$CURRENT" != "$TARGET" && -e "$CURRENT" ]]; then
+  trash_path "$CURRENT" || say "warning: could not trash $CURRENT"
 fi
 if real_place; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true

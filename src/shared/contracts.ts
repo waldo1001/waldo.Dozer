@@ -768,6 +768,8 @@ export type UpdateStatus =
   | { kind: 'unverified'; current: string; version: string; check: string }
   | { kind: 'failed'; current: string; reason: string; checkedAt: IsoDate }
   | { kind: 'no-gh'; current: string }
+  /** Slice 193 (P6): the helper's last install failed; the old version still runs. Shown at the next start. */
+  | { kind: 'install-failed'; current: string; version: string; step: string }
 
 /** Slice 169 (P18): a session state as the history records it; `limit` = out of usage (usageLimit set, not Done). */
 export type SessionStateKind = SessionStatus | 'limit'
