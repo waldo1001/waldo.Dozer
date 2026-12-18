@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every shortcut of Claunes in one place, for macOS, with the Windows form.
+Every shortcut of Dozer in one place, for macOS, with the Windows form.
 
 ## What it is
 

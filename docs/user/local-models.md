@@ -1,21 +1,21 @@
 # Local model accounts
 
-Claunes can run Claude Code against your own server, next to your Claude sessions, in the same window.
+Dozer can run Claude Code against your own server, next to your Claude sessions, in the same window.
 
 ## What it is
 
-A **Local model** account points Claude Code at an Anthropic-compatible server of your own, today for example Ollama on a Mac on your network. One account is one address plus one model; several models are several accounts. Sessions, chats, schedules, nested sessions and the Claunes Assistant run on such an account like on a Claude account, without a login and without any traffic to Anthropic. A muted `Local` tag marks the account and its profiles.
+A **Local model** account points Claude Code at an Anthropic-compatible server of your own, today for example Ollama on a Mac on your network. One account is one address plus one model; several models are several accounts. Sessions, chats, schedules, nested sessions and the Dozer Assistant run on such an account like on a Claude account, without a login and without any traffic to Anthropic. A muted `Local` tag marks the account and its profiles.
 
-The only traffic Claunes makes by itself for such an account goes to the address you typed: it asks the server which models it has when you press **Get models**, and it checks that the server and the model are still there when Claunes starts and every 15 minutes.
+The only traffic Dozer makes by itself for such an account goes to the address you typed: it asks the server which models it has when you press **Get models**, and it checks that the server and the model are still there when Dozer starts and every 15 minutes.
 
 ## How to use it
 
 1. Open **Settings**, press **+ Add account** and choose the type **Local model**. The sheet asks for an **Address** (for example `http://waldomacmini2:11434`), a **Token** (prefilled `ollama`, which Ollama accepts) and a **Context window (tokens)** (prefilled `65536`).
 2. Press **Get models**. The server's models appear, in the server's order. A model without tool support is greyed out with `No tool support: Claude Code cannot use it.`
 3. Tick one or more models and press **Add 1 account** or **Add N accounts**. Each account is called `<model> @ <host>`, with ` 2`, ` 3` when that name is taken. You can rename it later.
-4. Make a profile on the account with **New profile on this account**, and start sessions as usual. A new profile on a local account starts lean: nothing shared from `~/.claude`, no MCP servers, no built-in browser and **Claunes tools** off. Tick what you want back; every tool description is sent with every turn, and a small model has little room for them.
+4. Make a profile on the account with **New profile on this account**, and start sessions as usual. A new profile on a local account starts lean: nothing shared from `~/.claude`, no MCP servers, no built-in browser and **Dozer tools** off. Tick what you want back; every tool description is sent with every turn, and a small model has little room for them.
 5. The account screen shows a **Server** card with the model (fixed), the address, the token (hidden until **Show**), the context window, the last check and **Check now**. Change the address, token or context window and press **Save**; sessions that are already running keep their old values until they restart.
-6. A profile on a local account has the switch **Claunes tools**: nested sessions, messages between sessions and the Claunes guide. It is off for a local profile and on elsewhere.
+6. A profile on a local account has the switch **Dozer tools**: nested sessions, messages between sessions and the Dozer guide. It is off for a local profile and on elsewhere.
 7. The Terminal tab of a local session on macOS (zsh and bash) talks to the same server: `claude` there uses the address and model of the account.
 
 If the server answers `403`, use the short name or the IP address of the Mac, for example `http://waldomacmini2:11434`, instead of the full network name. A server that sends you to another address shows as unreachable.
@@ -42,7 +42,7 @@ Ollama refuses requests that use a host name it does not know with `HTTP 403`. T
 
 ### Keep few MCP servers and tools
 
-Every MCP server and every Claunes tool adds descriptions to each turn. Start from the lean profile and add one thing at a time; if answers get slow or go wrong, take the last one away.
+Every MCP server and every Dozer tool adds descriptions to each turn. Start from the lean profile and add one thing at a time; if answers get slow or go wrong, take the last one away.
 
 ### Add several models at once
 

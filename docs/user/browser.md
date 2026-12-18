@@ -1,6 +1,6 @@
 # Built-in browser
 
-Claude can open web pages in a browser of its own inside Claunes, and you see it and can use it too.
+Claude can open web pages in a browser of its own inside Dozer, and you see it and can use it too.
 
 ## What it is
 
@@ -18,19 +18,19 @@ The page is always 1280 pixels wide, scaled to fit the tab. When Claude clicks, 
 4. Press **Open in window** to move the page into a window of its own (`Browser - <session title>`). **Back to panel** in that window puts it back. While it is out, the tab says `The browser of this session is open in its own window.` with a **Bring back** button.
 5. Reading actions (reading a page, a screenshot, the console) never ask. Actions that change a page, such as click, type, press key, scroll, navigate and JavaScript, ask like a connector: **Allow once**, **Allow for this session** or **Deny**.
 6. A download waits for your answer in a bar with **Save** and **Refuse**. **Save** puts the file in a `downloads` folder inside the session's project folder.
-7. A page can ask to stay when you leave it (Business Central does while a card is open). Claunes shows a `Leave this page?` dialog with **Leave** or **Stay** (**Stay** is the default).
+7. A page can ask to stay when you leave it (Business Central does while a card is open). Dozer shows a `Leave this page?` dialog with **Leave** or **Stay** (**Stay** is the default).
 
-In the profile form, **Built-in browser** is a choice of three. **Standard** gives the sessions of that profile the browser. **Dark Mode** gives the same browser and shows pages dark; sites with a dark theme use it and Claunes darkens the others, so Claude's screenshots are dark too. **No** turns the browser off. A profile you had switched on is on Standard, one you had switched off is on No. No and the others take effect when a session starts; between Standard and Dark Mode the change reaches a page that is already open at once, without reloading it. Plain chats always use Standard.
+In the profile form, **Built-in browser** is a choice of three. **Standard** gives the sessions of that profile the browser. **Dark Mode** gives the same browser and shows pages dark; sites with a dark theme use it and Dozer darkens the others, so Claude's screenshots are dark too. **No** turns the browser off. A profile you had switched on is on Standard, one you had switched off is on No. No and the others take effect when a session starts; between Standard and Dark Mode the change reaches a page that is already open at once, without reloading it. Plain chats always use Standard.
 
 ## Limits
 
 - Only `http` and `https` addresses open. Permissions of a site (camera, location and so on) are denied.
-- Passkeys do not work. When a Microsoft sign-in waits for one, a bar says `This sign-in asks for a passkey. Claunes cannot use passkeys for this site. Choose "Sign in another way".`
+- Passkeys do not work. When a Microsoft sign-in waits for one, a bar says `This sign-in asks for a passkey. Dozer cannot use passkeys for this site. Choose "Sign in another way".`
 - A download is limited to 500 MB and is refused in a chat.
 - One action at a time per profile: if another session on the same profile is using the browser, an action gives up after 20 seconds with `The browser is busy with another session on this profile. Try again.`
 - Under 320 pixels of width the tab says the panel is too narrow.
 - When the window shows another Mac, the Browser tab says the browser of the session runs on that Mac.
-- The browser exists while the session does: it closes when you mark the session Done or quit Claunes.
+- The browser exists while the session does: it closes when you mark the session Done or quit Dozer.
 
 ## Tips
 

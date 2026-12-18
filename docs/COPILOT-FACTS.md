@@ -98,7 +98,7 @@ Tarball paths below are relative to the package root (`package/`).
   for your application or service, including distribution under an open source license."
 - [npm] Section 3: no modification, no derivative works, no removing notices, no use of GitHub trademarks "except as necessary to identify the Software".
 - [npm] Section 8: use "may require access to GitHub services and is subject to the applicable GitHub Terms of Service and GitHub Copilot terms".
-- Conclusion: bundling the unmodified binary inside Claunes (an app with material extra functionality, its own licence) is allowed, if
+- Conclusion: bundling the unmodified binary inside Dozer (an app with material extra functionality, its own licence) is allowed, if
   `LICENSE.md` ships with it. [inferred] The SDK's platform package declares MIT but carries the same runtime; treat the runtime as covered by
   the CLI licence above (ship its `LICENSE.md`) to be safe. **Open question** for waldo.
 
@@ -234,12 +234,12 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
   per user login under the shared service `copilot-cli` [docs], so two COPILOT_HOMEs share one keychain store; which account a home uses is
   picked by its own `config.json`. [not verified] whether a keychain entry written from home A is visible/used by home B, and whether a
   logout in one home deletes the shared keychain item. [inferred] Clean per-account isolation options: (a) `storeTokenPlaintext: true` in the
-  account's own `settings.json` so the token lands in that home's `config.json` (but Claunes may not write settings, decision 62: `copilot`
-  would have to write it, or the user sets it); (b) Claunes holds no token and passes `gitHubToken` per account (would mean Claunes stores a
+  account's own `settings.json` so the token lands in that home's `config.json` (but Dozer may not write settings, decision 62: `copilot`
+  would have to write it, or the user sets it); (b) Dozer holds no token and passes `gitHubToken` per account (would mean Dozer stores a
   secret, against the current rules); (c) `COPILOT_DISABLE_KEYTAR=1` (set by the SDK in empty mode) [strings]: exact semantics not verified,
   presumably forces the plaintext path.
 - [help environment] XDG_CONFIG_HOME/XDG_STATE_HOME do not move files; COPILOT_HOME does. "when COPILOT_HOME is unset, the CLI moves their
-  `.copilot` data into `~/.copilot` at startup" (migration only when COPILOT_HOME is unset; Claunes must always set it).
+  `.copilot` data into `~/.copilot` at startup" (migration only when COPILOT_HOME is unset; Dozer must always set it).
 - [help] `GH_HOST` / `COPILOT_GH_HOST` pick the host; `COPILOT_OFFLINE=true` disables GitHub auth entirely (local provider only).
 
 ## 5. Files on disk, telemetry, updates
@@ -328,13 +328,13 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
     `dist/types.d.ts:2566-2570`); `ImageGenerationConfig { enabled?, watermark?, saveToDisk? }` (`:766-796`). `enabled`: false disables it, omission defaults
     to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
     line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
-    Claunes sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
-  - Slice 85fix2 (2026-11-17): Claunes now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Claunes' own copy. `watermark` stays unset.
+    Dozer sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
+  - Slice 85fix2 (2026-11-17): Dozer now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Dozer's own copy. `watermark` stays unset.
   - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
     (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
     may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
-  - [inferred] from `strings` of `runtime.node`: the tool is named `image_generation` (decision 922). Claunes shows a picture only from an asset or result
-    during a call of that name (decision 920), writes the bytes itself under `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/` (decision 921) and
+  - [inferred] from `strings` of `runtime.node`: the tool is named `image_generation` (decision 922). Dozer shows a picture only from an asset or result
+    during a call of that name (decision 920), writes the bytes itself under `<DOZER_HOME>/pictures/<account id>/<Copilot session id>/` (decision 921) and
     logs one `picture asset` line per asset (type, mime type, byte length, tool name, shown), never the data.
   - [not verified] whether the live event stream carries `session.binary_asset` for a generated picture or only the result's inline bytes (both are handled);
     whether Copilot also writes `session-state/<id>/images/`; which plans or models may generate. M1 of slice 85 (whether image generation asks a permission: answered below, a `custom-tool` request).
@@ -404,7 +404,7 @@ PASS  D-9  (stopped in 336 ms; runtime children left: 0)
 ### Second run, after decision 724 (`XDG_STATE_HOME=<copilot-home>/.state`, 2026-11-15)
 
 The same probe after `buildCopilotEnv` sets `XDG_STATE_HOME`: all fatal checks pass, the scratch `home/` is unchanged, and the runtime's gh
-state lands in `copilot-home/.state/gh` (the folder is created by the runtime or `gh`, not by Claunes).
+state lands in `copilot-home/.state/gh` (the folder is created by the runtime or `gh`, not by Dozer).
 
 ```
 PASS  D-1  (version 1.0.112 protocol 3)
@@ -428,7 +428,7 @@ M1 of slice 69, run by waldo from Terminal.app. Two runs:
   because no user was stored (expected).
 - **Fix** (spec session, in `scripts/probe-copilot.ts`): the consent input is `allow`, the literal that sits next to
   `needs-plaintext-consent` in the strings of `runtime.node`; any other input is `declined` and ends the flow, so only one input is
-  tried (override with `CLAUNES_PROBE_CONSENT`). RPC error texts are printed up to 200 characters. The logout signs out every user the
+  tried (override with `DOZER_PROBE_CONSENT`). RPC error texts are printed up to 200 characters. The logout signs out every user the
   home holds by `selectionId` from `account.getAllUsers()`, and says so when there is none.
 - **Run 2** below: every check passed.
 
@@ -539,11 +539,11 @@ M1 of slice 72, run by waldo from Terminal.app, all sixteen checks, default mode
   not in `assistant.turn_start`. Each model call reported `assistant.usage.cost` 1 with `aiCreditsStatus` `complete`. So decision 714
   has a source (decision 759): per-model prices and a price category, not a multiplier.
 - **Autopilot (S-9):** with `agentMode: 'autopilot'` the permission handler WAS asked (one `write`); rejecting it left both files
-  uncreated in one turn. No `session_limits_exhausted` or `auto_mode_switch` request. Autopilot does not bypass Claunes' handler.
+  uncreated in one turn. No `session_limits_exhausted` or `auto_mode_switch` request. Autopilot does not bypass Dozer's handler.
 - **Questions (S-10):** `onUserInputRequest` gets `question`, `choices` (`Red`, `Blue`), `allowFreeform: true`; the answer reaches the model.
 - **MCP (S-11):** a `mcp` permission request carries `args`, `readOnly`, `serverName`, `toolName`, `toolTitle`, `toolCallId`; the
   server's secret reached no file and no command line.
-- **gh and credentials (S-12, S-13):** in a session's shell the first PATH entry and `gh` are Claunes' stand-in (exit 127);
+- **gh and credentials (S-12, S-13):** in a session's shell the first PATH entry and `gh` are Dozer's stand-in (exit 127);
   `GH_TOKEN`/`GITHUB_TOKEN` empty; git's credential helper is the user's own `osxkeychain` (the normal git setup, decision 760); sandbox
   enforcement not required, not blocked; no credential-proxy process.
 - **Live shell output (S-14):** `tool.shell_output` (`sequence`, `stream`, `text`, `toolCallId`) and `tool.execution_partial_result`
@@ -640,18 +640,18 @@ Read in `node_modules/@github/copilot-sdk/dist` (the paths below are under it); 
 `scripts/probe-copilot-setup.ts` are waldo's M1a).
 
 - `mcpServers: Record<string, MCPServerConfig>`; stdio `{ type?: 'local' | 'stdio', command, args?, env?, workingDirectory?, tools?, timeout? }`,
-  remote `{ type: 'http' | 'sse', url, headers?, tools?, timeout? }` (`types.d.ts:1860-1910`, `:2859`). Claunes sends `type`, `command`, `args`, `env`,
+  remote `{ type: 'http' | 'sse', url, headers?, tools?, timeout? }` (`types.d.ts:1860-1910`, `:2859`). Dozer sends `type`, `command`, `args`, `env`,
   `url`, `headers` only.
 - `createSession` and `resumeSession` both send `mcpServers`, `systemMessage`, `skillDirectories`, `mcpOAuthTokenStorage`, `enableConfigDiscovery` in the
   JSON-RPC body (`client.js:1780-1842` create, `:2140-2234` resume); MCP `env` values go with `envValueMode: 'direct'`. Nothing on argv, nothing in a file.
 - `mcpOAuthTokenStorage?: 'persistent' | 'in-memory'`: persistent is the OS keychain; the SDK sends the field only as given (`types.d.ts:2843-2849`,
-  `client.js:1824`). Claunes always sends `'in-memory'`.
+  `client.js:1824`). Dozer always sends `'in-memory'`.
 - `onMcpAuthRequest(request { requestId, serverName, serverUrl, reason }, { sessionId })` may return `{ kind: 'cancelled' }`, a token or null
-  (`types.d.ts:2129-2175`, `:2727`). Claunes always answers `cancelled`.
+  (`types.d.ts:2129-2175`, `:2727`). Dozer always answers `cancelled`.
 - `systemMessage: { mode?: 'append', content? }` is "Additional instructions appended after SDK-managed sections" (`types.d.ts:1110-1155`, `:2557`).
 - `enableConfigDiscovery` "Enables runtime discovery of supported configuration", default false; `skillDirectories` are "Available without
   `enableConfigDiscovery`" (`types.d.ts:2487-2493`, `:2877-2884`). `trustWorkingDirectory?: 'session' | 'user'` "Grants trust to the canonical working
-  directory during session creation ... Not available on resume" (`types.d.ts:3138-3148`, `:2105`). Claunes (P18) sends `enableConfigDiscovery: false`
+  directory during session creation ... Not available on resume" (`types.d.ts:3138-3148`, `:2105`). Dozer (P18) sends `enableConfigDiscovery: false`
   explicitly on create and resume and never `trustWorkingDirectory`.
 - `session.rpc.skills.list(): { skills: Skill[] }`, `Skill { name, commandName?, description, source, userInvocable, enabled, path?, ... }`, `source` one of
   `project`, `inherited`, `personal-copilot`, `personal-agents`, `plugin`, `custom`, `builtin`, `sdk`, `mcp` (`generated/rpc.d.ts:45836-45871`, `:35863-35910`).
@@ -670,25 +670,25 @@ Read in `node_modules/@github/copilot-sdk/dist` (the paths below are under it); 
 waldo's M1 of slice 83 is the first live call.
 
 - `SessionConfigBase.tools?: Tool[]`: "Tools without a handler are declaration-only"; `ResumeSessionConfig extends SessionConfigBase`, so `resumeSession`
-  takes `tools` too (`types.d.ts:2494-2498`, `:3167`). Claunes sends the same tools on create and on resume.
+  takes `tools` too (`types.d.ts:2494-2498`, `:3167`). Dozer sends the same tools on create and on resume.
 - `Tool { name, title?, description?, parameters?: ZodSchema | Record<string, unknown> (raw JSON schema), handler?, overridesBuiltInTool?, skipPermission?,
-  defer?: 'auto' | 'never' }` (`types.d.ts:677-760`). Claunes builds plain objects with a JSON schema, `skipPermission: true`, no `defer`.
+  defer?: 'auto' | 'never' }` (`types.d.ts:677-760`). Dozer builds plain objects with a JSON schema, `skipPermission: true`, no `defer`.
 - `ToolHandler(args, invocation)`; `ToolInvocation { sessionId, toolCallId, toolName, arguments, signal?: AbortSignal }`; the signal is "Aborted when the
-  runtime completes this request or the session disconnects" (`types.d.ts:613-651`). Claunes ends a call on this signal and on its own (Stop, close, end of runtime).
+  runtime completes this request or the session disconnects" (`types.d.ts:613-651`). Dozer ends a call on this signal and on its own (Stop, close, end of runtime).
 - The handler's result is a `string` or `ToolResultObject { textResultForLlm, resultType: 'success' | 'failure' | 'rejected' | 'denied' | 'timeout', error? }`;
-  a thrown handler is answered as an error (`types.d.ts:544-564`; `session.js:1192-1285`). Claunes answers `success` or `failure` and never throws.
+  a thrown handler is answered as an error (`types.d.ts:544-564`; `session.js:1192-1285`). Dozer answers `success` or `failure` and never throws.
 - The SDK registers the handlers per session (`registerTools`: create `client.js:1688`, resume `:2063`) and runs the matching one on the broadcast event
   `external_tool.requested { requestId, toolCallId, toolName, arguments }`, answering with `session.rpc.tools.handlePendingToolCall` (`session.js:1065-1086`,
-  `:1432-1456`). Claunes never handles that event itself.
+  `:1432-1456`). Dozer never handles that event itself.
 - A runtime permission request `{ kind: 'custom-tool', toolName, toolDescription, args?, skipPermission?, toolCallId? }` exists; `skipPermission` "When
-  true, the tool can execute without a permission prompt" (`generated/session-events.d.ts:12101-12126`, `types.d.ts:689-692`). Claunes also allows a
+  true, the tool can execute without a permission prompt" (`generated/session-events.d.ts:12101-12126`, `types.d.ts:689-692`). Dozer also allows a
   `custom-tool` request of its three link tools in every mode, and still refuses every other custom tool.
 - A name that clashes with a built-in tool makes the runtime return an error unless `overridesBuiltInTool` (`types.d.ts:684-688`); `read_session`,
   `wait_for_session` and `start_session` appear nowhere in the runtime package.
-- `systemMessage: { mode?: 'append', content? }` appends after the SDK's own sections (`types.d.ts:1110-1116`, `:1155`). Claunes appends its link sentence after the
+- `systemMessage: { mode?: 'append', content? }` appends after the SDK's own sections (`types.d.ts:1110-1116`, `:1155`). Dozer appends its link sentence after the
   shared `CLAUDE.md` text of the setup (slice 82b), never instead of it.
 - A JSON-RPC error answer (`ResponseError`, numeric `code`) is imported from vscode-jsonrpc and not exported by the SDK (`session.js:2-6`): [inferred] a
-  rejection with a numeric `code` is such an answer. Claunes then repeats the create or resume once without `tools`.
+  rejection with a numeric `code` is such an answer. Dozer then repeats the create or resume once without `tools`.
 - Not verified live: whether a custom tool call shows as `tool.execution_start`/`tool.execution_complete` with the bare `toolName`; whether the runtime caps the
   time of a custom tool (a wait is up to 10 minutes); whether a `defer: 'auto'` tool is found by the model; whether `skipPermission` keeps every `custom-tool`
   request away.
@@ -750,7 +750,7 @@ Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and c
   Save as, Use in next message, reopen, archive and export all work. The model `gpt-image-2.5-flare`; one picture cost about
   11.5 AI credits in a chat. The runtime also saves the picture under the account's
   `copilot/session-state/<id>/images/image-<hash>.png` (P7 left `saveToDisk` unset) and its tool result tells the model that
-  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Claunes' own copy.
+  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Dozer's own copy.
 
 ## Remote hosts (slice 122)
 

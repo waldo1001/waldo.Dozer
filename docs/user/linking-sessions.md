@@ -6,9 +6,9 @@ Sessions can read each other, start nested sessions and send each other messages
 
 Every project session has a few extra tools next to Claude's own. Three ideas make sessions work together:
 
-- **A link.** Every session has a link like `claunes://session/<id>`. A session that gets a link can read the other session's status and conversation, or wait until it finishes. This is read-only, and works across accounts.
+- **A link.** Every session has a link like `dozer://session/<id>`. A session that gets a link can read the other session's status and conversation, or wait until it finishes. This is read-only, and works across accounts.
 - **A nested session.** A session can start a child session for a task. The child opens under its parent in the sidebar, indented with a `↳`. When the child ends, the parent gets a notice.
-- **A message.** A session can list the open sessions and send one a message. It arrives like a message you typed, under the header `From session "<title>" claunes://session/<id>`.
+- **A message.** A session can list the open sessions and send one a message. It arrives like a message you typed, under the header `From session "<title>" dozer://session/<id>`.
 
 A plain chat does not get these tools. A scheduled run can read, wait for and start nested sessions, start linked sessions and message other sessions.
 
@@ -16,7 +16,7 @@ A plain chat does not get these tools. A scheduled run can read, wait for and st
 
 1. **Copy a link.** Right-click a session row in the sidebar (or open a tab's **...** menu) and choose **Copy link to session**. The item reads `Copied`.
 2. **Paste it** into another session and ask it to read or wait. A link in Claude's reply is clickable: it selects that session, or opens it in the history when it is Done.
-3. **Start a nested session.** Ask a session to do something in a nested session. A card asks you to allow the start. **Allow for this session** lets later starts of that parent go through without a card until Claunes quits.
+3. **Start a nested session.** Ask a session to do something in a nested session. A card asks you to allow the start. **Allow for this session** lets later starts of that parent go through without a card until Dozer quits.
 4. **Start a linked session in another space.** Ask a session to start a fresh session in one of your spaces with a prompt. It shows up as its own session in that space, in default mode, with a block saying which session started it. The card shows the space, profile and account. The starting session gets no message when it ends; it can read it or wait for it when you ask.
 5. **Skip the cards for an account.** On the account screen the **Nested sessions** card has the checkbox **Start and message sessions without asking**. It covers nested starts and messages between sessions of that account. The card then says `Allowed by the account setting`.
 6. **Send a message.** Ask a session to list your open sessions and send one a message. A card reads `Claude wants to send a message to "<title>"` with the message in it, and offers **Allow once**, **Allow for this session** and **Deny**. After an allowed send, the sender may read the receiver.
@@ -41,7 +41,7 @@ A plain chat does not get these tools. A scheduled run can read, wait for and st
 2. Start a second session, the reviewer, and paste:
 
 ```
-Read this session: claunes://session/<paste the id here>
+Read this session: dozer://session/<paste the id here>
 
 Review what it has changed so far. List bugs first, then missing tests. Do not edit anything.
 ```
@@ -49,7 +49,7 @@ Review what it has changed so far. List bugs first, then missing tests. Do not e
 3. Ask the reviewer to wait for the coder when the coder is still working:
 
 ```
-Wait for claunes://session/<id> to finish, then give me your review.
+Wait for dozer://session/<id> to finish, then give me your review.
 ```
 
 ### A session that starts a nested session and waits for it
@@ -68,4 +68,4 @@ Ask the first session to list the open ones, then:
 List my open sessions, find the one called "API review", and send it this message with send_to_session: "The schema changed in the last commit. Please re-run your checks and tell me what breaks."
 ```
 
-Allow the card. The receiver sees the message under `From session "<title>" claunes://session/<id>`, and you get a notice in the sender when the receiver's turn is done.
+Allow the card. The receiver sees the message under `From session "<title>" dozer://session/<id>`, and you get a notice in the sender when the receiver's turn is done.

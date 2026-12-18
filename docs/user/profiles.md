@@ -6,7 +6,7 @@ A profile is a named setup on one account: what a session on it can use and how 
 
 A profile has a name, a color, an icon, one **Account**, and the setup that every session on it gets: the items shared from your own `~/.claude` folder, the MCP servers you tick, a default model and a default permission mode. Several profiles can sit on one account, for example one with all your skills and one with none.
 
-The six items you can share from `~/.claude` are `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and `settings.json`. In a session they show up with the prefix `shared:`, for example `/shared:my-skill`. Nothing is linked into the account folder: Claunes hands the setup to each session when it starts.
+The six items you can share from `~/.claude` are `skills`, `agents`, `commands`, `CLAUDE.md`, `plugins` and `settings.json`. In a session they show up with the prefix `shared:`, for example `/shared:my-skill`. Nothing is linked into the account folder: Dozer hands the setup to each session when it starts.
 
 ## How to use it
 
@@ -16,8 +16,8 @@ The six items you can share from `~/.claude` are `skills`, `agents`, `commands`,
    - **Account**: pick one. The last entry, **Add account…**, adds an account right there and selects it.
    - **Shared from ~/.claude**: tick the items this profile shares. All six are on for a new profile.
    - **MCP servers**: tick the servers your sessions should have. A **secrets** flag marks a server whose settings hold secrets; the values never reach the window.
-   - **Export telemetry**, **Claude in Chrome**, **Built-in browser**, **Claunes tools**, **Default model** and **Default permission mode**.
-   - **Claunes tools** (Claude and Local model accounts) gives sessions the nested sessions, the messages between sessions and the Claunes guide. It is on for a Claude profile and off for a profile on a Local model account, which also starts with nothing shared and no MCP servers.
+   - **Export telemetry**, **Claude in Chrome**, **Built-in browser**, **Dozer tools**, **Default model** and **Default permission mode**.
+   - **Dozer tools** (Claude and Local model accounts) gives sessions the nested sessions, the messages between sessions and the Dozer guide. It is on for a Claude profile and off for a profile on a Local model account, which also starts with nothing shared and no MCP servers.
 3. Press **Create profile**. To change a profile later, click its row, edit the form and press **Save**.
 4. **Delete profile…** on the profile screen removes the profile. It refuses while sessions of it run.
 
@@ -38,6 +38,6 @@ Make a lean profile (nothing shared, no MCP servers) for quick questions and a f
 
 ### Pin a profile to a folder
 
-If you alternate between accounts in one folder, press **…** next to the space in the sidebar, open **Default profile** and pick one. Later **+** on that space and `⌘N` (`Ctrl+N` on Windows) start with that profile already chosen. Pick **Last used (automatic)** to let Claunes remember the last one instead.
+If you alternate between accounts in one folder, press **…** next to the space in the sidebar, open **Default profile** and pick one. Later **+** on that space and `⌘N` (`Ctrl+N` on Windows) start with that profile already chosen. Pick **Last used (automatic)** to let Dozer remember the last one instead.
 
 In the New session dialog the checkbox **Make this the default for this folder** does the same: starting with it ticked pins the profile, starting with it unticked clears a pin that was on the profile you chose.

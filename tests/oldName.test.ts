@@ -7,17 +7,26 @@ import { describe, expect, it } from 'vitest'
 // Slice 190e (P3, decision 2139): after the rename, the old name `claunes` (any case) appears only where the app reads or guards an old
 // thing on purpose. Every tracked file is searched (a file git does not track yet, like an untracked note in a checkout, is not), contents and names. A hit in a file that is
 // not on this list fails the test. One entry is one path, or a folder when it ends in `/`, and says why. An entry that matches no hit fails too,
-// so the list never keeps a reason that is gone. 190f takes `docs/user/` and the papers off it.
+// so the list never keeps a reason that is gone. Slice 190f took `docs/user/` (except the one section that names the old app), CONTRIBUTING.md and
+// the facts papers' wording of the app off it: what stays there is history or a former name on purpose.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const ALLOWED: ReadonlyArray<readonly [string, string]> = [
-  // Papers: old decisions, finished specs and the user guide keep the old name until 190f.
+  // Papers: history keeps the old name (P3); the guide and the other papers speak Dozer (190f).
   ['DECISIONS.md', 'old decisions keep the old name (P3)'],
-  ['docs/', 'finished specs, old decisions and the guide keep the old name until 190f (P3)'],
-  ['CHANGELOG.md', 'the changelog of the releases before Dozer; slice 190f rewrites it (not owned by 190e)'],
-  ['CONTRIBUTING.md', 'slice 190f rewrites it (not owned by 190e)'],
-  ['TRADEMARK.md', 'slice 190f rewrites it (not owned by 190e)'],
+  ['docs/slices/', 'finished specs, STATUS and the slice template keep the old name (P3)'],
+  ['docs/SDK-FACTS.md', 'verified facts and probe evidence of the time keep the old name; the Dozer move section names the old folder'],
+  ['docs/HANDOFF.md', 'a hand-off note of an earlier session keeps the old name (P3)'],
+  ['docs/CODEX-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
+  ['docs/COPILOT-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
+  ['docs/COPILOT-TEST-SCRIPT.md', 'a manual test script of an earlier time keeps the old name (P3)'],
+  ['docs/WINDOWS-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
+  ['docs/ci-runner.md', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['docs/CODEX-FACTS.md', 'probe evidence keeps what the app was called and which folder it used when it was observed (190f)'],
+  ['docs/user/getting-started.md', 'the section Coming from Claunes Agents names the former app and its folder on purpose (190f)'],
+  ['CHANGELOG.md', 'the entries of the releases before 1.0.0 keep the old name (190f)'],
+  ['TRADEMARK.md', 'names Claunes and Claunes Agents as former names of the marks (190f)'],
   ['README.md', 'names the other app waldo.Claunes (same certificate) and the old things the rename reads on purpose'],
   ['CLAUDE.md', 'names the old folder, link and variables the rename guards on purpose'],
   // The data move and everything that reads or guards an old thing.
@@ -84,7 +93,6 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['tests/githubWatch.test.ts', 'tests the old marker and watch folder (190e)'],
   ['tests/githubWatchStub.test.ts', 'the registry folder claunes-slice-numbers keeps its name'],
   ['tests/smokeRestart.test.ts', 'tests the guard on the old data folder'],
-  ['tests/changelog.test.ts', 'the changelog title changes with slice 190f'],
   ['tests/agentsBumpWorkflow.test.ts', 'the runner label stays (see .github/workflows/)'],
   ['tests/ciWorkflow.test.ts', 'the runner labels stay (see .github/workflows/)'],
   ['tests/releaseIntelSign.test.ts', 'the runner label stays (see .github/workflows/)'],
@@ -145,5 +153,39 @@ describe('the old name (slice 190e)', () => {
   it('no path is on the list twice', () => {
     const paths = ALLOWED.map(([entry]) => entry)
     expect(new Set(paths).size).toBe(paths.length)
+  })
+})
+
+// Slice 190f (P15, P17, P9): the guide tells a user of the old app what came along and what to do by hand.
+describe('the guide for people coming from the old app (slice 190f)', () => {
+  const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8')
+
+  it('getting-started.md has the section with the link, the website logins, the Dock, the Windows shortcut and the old app data folder', () => {
+    const text = read('docs/user/getting-started.md')
+    const start = text.indexOf('### Coming from Claunes Agents')
+    expect(start).toBeGreaterThan(-1)
+    const section = text.slice(start)
+    expect(section).toContain('~/.dozer')
+    expect(section).toContain('~/.claunes') // the link that must stay
+    expect(section).toMatch(/Sign in to those sites again/)
+    expect(section).toMatch(/Dock/)
+    expect(section).toContain('Dozer.exe') // the Windows shortcut of the old program breaks (P15)
+    expect(section).toContain('waldo-claunes-agents') // the old app data folder (P17)
+    expect(section).toMatch(/Trash/)
+  })
+
+  it('updates.md names the Windows program Dozer.exe and no old name', () => {
+    const text = read('docs/user/updates.md')
+    expect(text).toContain('Dozer.exe')
+    expect(text).not.toMatch(NAME)
+  })
+
+  it('the changelog says Dozer, keeps the old name only in earlier entries, and has the three lines of the rename under Unreleased', () => {
+    const text = read('CHANGELOG.md')
+    expect(text.split('\n')[0]).toBe('# What is new in Dozer')
+    const unreleased = text.slice(text.indexOf('## Unreleased'), text.indexOf('## 0.'))
+    expect(unreleased).toContain('Claunes Agents is now Dozer, with a new logo.')
+    expect(unreleased).toContain('A link named ~/.claunes stays; do not remove it')
+    expect(unreleased).toContain('add Dozer to your Dock')
   })
 })
