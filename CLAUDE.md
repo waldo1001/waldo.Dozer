@@ -45,6 +45,7 @@ waldo runs a Claude Code session inside this app, on this repo, to keep building
 
 - If `DOZER_SESSION=1` is set, you are running inside the app you are changing. Every session Dozer starts
   (real and fake SDK) gets it, plus `DOZER_APP`, the absolute path of the running `.app` bundle.
+- Until waldo has switched to Dozer (M5, decision 2197) his sessions still run in Claunes Agents 0.31.0: `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP` count as `DOZER_SESSION` and `DOZER_APP` (`scripts/deploy.sh` sets `IN_SESSION=1` on either). Remove this line after M5.
 - Never quit, restart or kill the app at `DOZER_APP`, or any process of it. Quitting ends every session in it,
   including yours.
 - Never write into `dist-next/` or into the folder of `DOZER_APP`: rebuilding into the folder of a running copy

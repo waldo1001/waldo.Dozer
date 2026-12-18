@@ -985,14 +985,37 @@ describe('the old marker and the old watch folder (slice 190e)', () => {
     expect(readFileSync(join(fx.root, '.dozer-watch/items/issue-5/evidence.md'), 'utf8')).toBe('kept\n')
   })
 
-  it('with a checkout under wt/ it exits with 6 and moves nothing', () => {
+  // Decision 2199 (P24): the refusal exits 8 (6 stays "stub cap reached"); `wt list` and `wt rm` skip it, so old checkouts can still be removed.
+  it('with a checkout under wt/ any other command exits with 8 and moves nothing', () => {
     const fx = fixture()
     mkdirSync(join(fx.root, '.claunes-watch/wt/issue-5'), { recursive: true }) // old name
-    const r = cli(fx, ['wt', 'list'])
-    expect(r.code).toBe(6)
+    const r = cli(fx, ['ledger', 'get', 'issue-5'])
+    expect(r.code).toBe(8)
     expect(r.err).toContain('remove the watch checkouts first')
     expect(existsSync(join(fx.root, '.claunes-watch/wt/issue-5'))).toBe(true) // old name
     expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(false)
+  })
+
+  it('wt list shows the old checkouts and moves nothing', () => {
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/wt/issue-5'), { recursive: true }) // old name
+    const r = cli(fx, ['wt', 'list'])
+    expect(r.code, r.err).toBe(0)
+    expect(r.out).toBe('issue-5\n')
+    expect(existsSync(join(fx.root, '.claunes-watch/wt/issue-5'))).toBe(true) // old name
+    expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(false)
+  })
+
+  it('wt rm removes an old checkout, and the next command then renames the old folder', () => {
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/wt/issue-5'), { recursive: true }) // old name
+    const rm = cli(fx, ['wt', 'rm', 'issue-5'])
+    expect(rm.code, rm.err).toBe(0)
+    expect(existsSync(join(fx.root, '.claunes-watch/wt/issue-5'))).toBe(false) // old name
+    expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(false)
+    expect(cli(fx, ['wt', 'list']).code).toBe(0)
+    expect(existsSync(join(fx.root, '.claunes-watch'))).toBe(false) // old name
+    expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(true)
   })
 
   it('an empty wt/ folder is no checkout', () => {

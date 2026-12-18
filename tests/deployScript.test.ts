@@ -156,6 +156,17 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(existsSync(target)).toBe(false)
   })
 
+  // Decision 2197 (P22): until waldo has switched to Dozer (M5) the sessions still run in Claunes Agents 0.31.0, which sets the old variable.
+  it('5b: the old session variable counts as a session too: --quit is refused with exit 3', async () => {
+    const s = setup()
+    const target = join(s.dest, 'Dozer.app')
+    await sleeperFrom(join(target, 'Contents/MacOS/Dozer'))
+    const inside = run([...common(s), '--zip', s.zip, '--quit', '--no-launch'], { CLAUNES_AGENTS_SESSION: '1' }) // old name
+    expect(inside.status).toBe(3)
+    expect(out(inside)).not.toContain('would quit')
+    expect(out(inside)).toContain('Quit it')
+  })
+
   it('6: --dry-run with a previous install plans the trash and the install and touches nothing', () => {
     const s = setup('1.2.3')
     const target = join(s.dest, 'Dozer.app')

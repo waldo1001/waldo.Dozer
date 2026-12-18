@@ -10,7 +10,7 @@ GitHub Release with zip + .sha256 (decision 81). Nothing is signed locally for a
 go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is private (decision 4):
 use `gh`, never anonymous `curl`.
 
-**Hard rule: inside a Dozer session (`DOZER_SESSION=1`) the release is cut and verified, and the deploy ends with the
+**Hard rule: inside a Dozer session (`DOZER_SESSION=1`, until M5 also `CLAUNES_AGENTS_SESSION=1`) the release is cut and verified, and the deploy ends with the
 quit-and-open instruction. This skill never quits, restarts or kills the app.**
 
 ## 1. Preconditions (stop and report if one fails)

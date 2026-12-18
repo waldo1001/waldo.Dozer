@@ -23,8 +23,8 @@
 //   node scripts/github-watch.mjs wt list
 // Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
 // 5 a folder of the watch is not what the helper made (a link, moved, or still being written), 6 the stub cap of the run is
-// reached, 7 the stub branch exists on origin. Also 6: a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
-// under wt/, so it is not renamed to .dozer-watch; remove them first (slice 190e, rule 8).
+// reached, 7 the stub branch exists on origin. 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
+// under wt/, so it is not renamed to .dozer-watch; `wt list` and `wt rm` still work on it (slice 190e, rule 8, decision 2199).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
@@ -63,12 +63,12 @@ import {
 
 const ROOT = resolve(process.env.DOZER_WATCH_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'))
 const GH = process.env.DOZER_WATCH_GH || 'gh'
-const WATCH_DIR = join(ROOT, '.dozer-watch')
-const STATE_FILE = join(WATCH_DIR, 'state.json')
-const LOCK_DIR = join(WATCH_DIR, 'state.lock')
-const WT_DIR = join(WATCH_DIR, 'wt')
-const GIT_DIRS = join(WATCH_DIR, 'git')
-const CACHE_DIR = join(WATCH_DIR, 'cache')
+let WATCH_DIR = join(ROOT, '.dozer-watch')
+let STATE_FILE = join(WATCH_DIR, 'state.json')
+let LOCK_DIR = join(WATCH_DIR, 'state.lock')
+let WT_DIR = join(WATCH_DIR, 'wt')
+let GIT_DIRS = join(WATCH_DIR, 'git')
+let CACHE_DIR = join(WATCH_DIR, 'cache')
 // Short on purpose: unix socket paths under TMPDIR must stay below 104 characters.
 const SCRATCH_BASE = process.env.DOZER_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
 // Git commands on a checkout never take hooks or a file-system monitor from anywhere.
@@ -85,7 +85,8 @@ if (isWorktreeCopy(ROOT)) fail(`refusing to run from a watch worktree (${ROOT});
 if (!existsSync(join(ROOT, '.git'))) fail(`not a git checkout: ${ROOT}`, 2)
 
 // Slice 190e (rule 8): the folder of the watch was `.claunes-watch`. It moves to `.dozer-watch` unless a checkout under wt/ would be carried along
-// (a clone's git folder and scratch folders name the old path), and never when `.dozer-watch` exists already.
+// (a clone's git folder and scratch folders name the old path), and never when `.dozer-watch` exists already. Decision 2199 (P24): with a checkout in
+// it the refusal exits 8, and `wt list` and `wt rm` skip it and work on the old folder, so the old checkouts can still be removed.
 {
   const OLD_WATCH_DIR = join(ROOT, '.claunes-watch') // old name
   if (existsSync(OLD_WATCH_DIR) && !existsSync(WATCH_DIR)) {
@@ -95,8 +96,15 @@ if (!existsSync(join(ROOT, '.git'))) fail(`not a git checkout: ${ROOT}`, 2)
     } catch {
       checkouts = []
     }
-    if (checkouts.length > 0) fail('the watch folder .claunes-watch still holds checkouts (wt/); remove the watch checkouts first, then run the watch again', 6) // old name
-    renameSync(OLD_WATCH_DIR, WATCH_DIR)
+    if (checkouts.length === 0) renameSync(OLD_WATCH_DIR, WATCH_DIR)
+    else if (process.argv[2] === 'wt' && (process.argv[3] === 'list' || process.argv[3] === 'rm')) {
+      WATCH_DIR = OLD_WATCH_DIR
+      STATE_FILE = join(WATCH_DIR, 'state.json')
+      LOCK_DIR = join(WATCH_DIR, 'state.lock')
+      WT_DIR = join(WATCH_DIR, 'wt')
+      GIT_DIRS = join(WATCH_DIR, 'git')
+      CACHE_DIR = join(WATCH_DIR, 'cache')
+    } else fail('the watch folder .claunes-watch still holds checkouts (wt/); remove the watch checkouts first (wt rm <item>), then run the watch again', 8) // old name
   }
 }
 

@@ -26,7 +26,7 @@ On an Intel Mac (`uname -m` = `x86_64`) `deploy.sh` downloads the `-intel` zip a
 The release path refuses to install unless the SHA-256 matches, the signature is from team 92A2K3Q7NH, Gatekeeper accepts it as
 notarized and (when `--version` was given) the bundle's version matches. Never bypass a failed check; report it.
 
-## Inside a Dozer session (`DOZER_SESSION=1`)
+## Inside a Dozer session (`DOZER_SESSION=1`, until waldo has switched to Dozer (M5) also `CLAUNES_AGENTS_SESSION=1`)
 **Never pass `--quit`**: quitting the app ends this very session. Run the script without it. When a copy runs from the target, the
 script stages the verified bundle and exits 3 with the quit-and-rerun line, not an open line:
 `Dozer is running from <target>. Quit it (Cmd+Q; ...), then run: scripts/deploy.sh --version X.Y.Z`. Relay that to waldo.
