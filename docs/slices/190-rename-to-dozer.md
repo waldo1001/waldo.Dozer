@@ -16,7 +16,7 @@ owns.190f: docs/user/**, TRADEMARK.md, CONTRIBUTING.md, CHANGELOG.md, docs/CODEX
 
 # Slice 190: Rename to Dozer
 
-`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124, 2137-2153 and 2182 (P1-P17 below).
+`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124, 2137-2153, 2182 and 2193-2196 (P1-P21 below).
 Owns: see the frontmatter. 190e touches nearly every file, so nothing runs beside it.
 
 ## Goal
@@ -111,6 +111,8 @@ the branch `slice-claims` until waldo has seen the bridge on his machines (P13).
 | missing | real folder | When `profiles.json` in `NEW` names a path below `OLD`: make the link, then steps 5-8 if the marker is missing. Else `done`. |
 | real folder | anything that exists | `refused`: `Both ~/.claunes and ~/.dozer exist. Nothing was changed. Move one of them away, then open Dozer again.` |
 | link to another place | any | `refused`: `~/.claunes is a link to another folder. Nothing was changed.` |
+| link to `NEW` | missing or not a folder | `refused` (P18): `The data folder could not be moved: ~/.claunes links to ~/.dozer, which is missing. Put ~/.dozer back from the Trash, then open Dozer again.` On Windows `%USERPROFILE%\.claunes`, `%USERPROFILE%\.dozer` and `the Recycle Bin`. |
+| missing | not a folder | `refused` (P19): `The data folder could not be moved: ~/.dozer is not a folder. Nothing was changed.` |
 
 Steps, in this order:
 
@@ -119,9 +121,12 @@ Steps, in this order:
 2. Open `OLD/claunes.db`, run `PRAGMA wal_checkpoint(TRUNCATE)`, close it. A busy result gives the text of step 1. No data sits in a `-wal` file after this.
 3. Rename `OLD` to `NEW`. One rename on the same volume, never a copy. `EXDEV` refuses: `~/.claunes is on another disk. Nothing was changed.`
 4. Make the link `OLD` to `NEW` (on Windows a junction). If that fails, rename `NEW` back to `OLD` and refuse: `The data folder could not be moved: <reason>. Nothing was changed.`
+   In the recovery row (`OLD` missing, `NEW` a real folder, the data already moved) a failed link renames nothing back and refuses (P20):
+   `The data folder could not be linked: your data is in ~/.dozer, but ~/.claunes could not be made to point to it. Nothing was lost; Dozer tries again at the next start.`
 5. Rename `NEW/claunes.db` to `NEW/dozer.db` when `dozer.db` does not exist.
 6. In one transaction, replace the prefix `OLD/` by `NEW/` in `archive_files.archive_path` and `retros.note_path`, and set `sessions.project_path` and
-   `projects.path` from `OLD/chat-cwd` to `NEW/chat-cwd`. When `projects` already has the new path, the old row goes.
+   `projects.path` from `OLD/chat-cwd` to `NEW/chat-cwd`. When `projects` already has the new path, the old row goes. Also (P21) `schedules.project_path`
+   from `OLD/chat-cwd` to `NEW/chat-cwd`, and the prefix `OLD/` by `NEW/` in `space_remote_folders.space_path`.
 7. Replace the same prefix in every `archivePath` of `NEW/archive/manifest.json`, written to a temp file and renamed.
 8. Write the marker `NEW/moved.json`: `{ "from": "<OLD>", "at": "<ISO time>", "noticeDismissed": false }`.
 
@@ -243,6 +248,11 @@ P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13; 2182 ame
 - **P15 Windows folder.** The folder keeps the user's name; the program becomes `Dozer.exe`.
 - **P16 Cut.** Six parts in order: probe, bridge, move code, logo, rename, guide.
 - **P17 Old app data.** Dozer never touches `waldo-claunes-agents`; the guide says it may go to the Trash once all is well.
+- **P18** = decision 2193. A dangling link (`~/.claunes` to a missing `~/.dozer`) refuses with its own text (review of 190c, waldo 2026-12-18).
+- **P19** = decision 2194. `~/.dozer` a plain file with `~/.claunes` missing refuses, not `done`.
+- **P20** = decision 2195. A failed link in the recovery row says the data is in `~/.dozer` and nothing was lost.
+- **P21** = decision 2196. Step 6 also rewrites `schedules.project_path` and `space_remote_folders.space_path`, so scheduled chat runs stay chats.
+- `copyLayout` never hard-deletes its temp folder (CLAUDE.md "no hard deletes"): a failed copy leaves `<name>.copying-<pid>` and the next start retries.
 
 ## Tests (Red first)
 
