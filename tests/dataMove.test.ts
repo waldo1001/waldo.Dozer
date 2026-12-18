@@ -66,6 +66,12 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
         join(home, 'archive', 'a1', `${SESSION}.jsonl`)
       )
       db.prepare("INSERT INTO retros (id, profile_id, note_path, created_at) VALUES ('r1', 'p1', ?, 'c')").run(join(home, 'retros', 'r1.md'))
+      const schedule = db.prepare("INSERT INTO schedules (id, name, prompt, cron, permission_mode, profile_id, project_path, created_at, updated_at) VALUES (?, 'n', 'p', '0 9 * * *', 'default', 'p1', ?, 'c', 'c')")
+      schedule.run('s-chat', join(home, 'chat-cwd'))
+      schedule.run('s-proj', '/work/proj')
+      const remote = db.prepare("INSERT INTO space_remote_folders (space_path, host_id, remote_path, updated_at) VALUES (?, 'h1', '/srv/x', 'c')")
+      remote.run(join(home, 'chat-cwd'))
+      remote.run('/work/proj')
     } finally {
       cdb.close()
     }
@@ -228,6 +234,38 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
     })
   })
 
+  describe('the rows of the second review (P18, P19)', () => {
+    const MAC = 'The data folder could not be moved: ~/.claunes links to ~/.dozer, which is missing. Put ~/.dozer back from the Trash, then open Dozer again.'
+    const WIN =
+      'The data folder could not be moved: %USERPROFILE%\\.claunes links to %USERPROFILE%\\.dozer, which is missing. Put %USERPROFILE%\\.dozer back from the Recycle Bin, then open Dozer again.'
+
+    it('P18: a link to NEW where NEW is missing refuses with its own text, and changes nothing', () => {
+      symlinkSync(NEW, OLD, 'dir')
+      expect(moveDataFolder(deps())).toEqual({ kind: 'refused', text: MAC })
+      expect(readlinkSync(OLD)).toBe(NEW)
+      expect(existsSync(NEW)).toBe(false)
+    })
+
+    it('P18: the same where NEW is a plain file', () => {
+      writeFileSync(NEW, 'x')
+      symlinkSync(NEW, OLD)
+      expect(moveDataFolder(deps())).toEqual({ kind: 'refused', text: MAC })
+      expect(readFileSync(NEW, 'utf8')).toBe('x')
+    })
+
+    it('P18: on Windows the text names %USERPROFILE% and the Recycle Bin', () => {
+      symlinkSync(NEW, OLD, 'dir')
+      expect(moveDataFolder(deps({ platform: 'win32' }))).toEqual({ kind: 'refused', text: WIN })
+    })
+
+    it('P19: OLD missing and NEW a plain file refuses, not done', () => {
+      writeFileSync(NEW, 'x')
+      expect(moveDataFolder(deps())).toEqual({ kind: 'refused', text: 'The data folder could not be moved: ~/.dozer is not a folder. Nothing was changed.' })
+      expect(readFileSync(NEW, 'utf8')).toBe('x')
+      expect(existsSync(OLD)).toBe(false)
+    })
+  })
+
   describe('step 2: the checkpoint', () => {
     it('rows that sit only in the -wal file are in dozer.db after the move', () => {
       makeOldWithWal()
@@ -280,6 +318,34 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
       expect(moveDataFolder(deps())).toEqual({ kind: 'moved' })
       const paths = rows(join(NEW, 'dozer.db'), 'SELECT path FROM projects ORDER BY path').map((r) => r['path'])
       expect(paths).toEqual([join(NEW, 'chat-cwd'), '/work/proj'].sort())
+    })
+
+    it('P21: schedules.project_path of a chat follows, space_remote_folders.space_path follows by prefix, others stay', () => {
+      makeOld()
+      const db = new Database(join(OLD, 'claunes.db'))
+      db.prepare("INSERT INTO space_remote_folders (space_path, host_id, remote_path, updated_at) VALUES (?, 'h1', '/srv/y', 'c')").run(join(OLD, 'spaces', 'sub'))
+      db.prepare("INSERT INTO space_remote_folders (space_path, host_id, remote_path, updated_at) VALUES (?, 'h1', '/srv/z', 'c')").run(`${OLD}-other${sep}q`)
+      db.close()
+      moveDataFolder(deps())
+      const file = join(NEW, 'dozer.db')
+      expect(rows(file, 'SELECT id, project_path FROM schedules ORDER BY id')).toEqual([
+        { id: 's-chat', project_path: join(NEW, 'chat-cwd') },
+        { id: 's-proj', project_path: '/work/proj' }
+      ])
+      expect(rows(file, 'SELECT space_path FROM space_remote_folders ORDER BY space_path').map((r) => r['space_path'])).toEqual(
+        [join(NEW, 'chat-cwd'), join(NEW, 'spaces', 'sub'), `${OLD}-other${sep}q`, '/work/proj'].sort()
+      )
+    })
+
+    it('P21: run twice, step 6 changes nothing the second time', () => {
+      makeOld()
+      moveDataFolder(deps())
+      const file = join(NEW, 'dozer.db')
+      const q = "SELECT project_path AS v FROM schedules UNION ALL SELECT space_path FROM space_remote_folders UNION ALL SELECT project_path FROM sessions ORDER BY 1"
+      const first = rows(file, q)
+      rmSync(join(NEW, 'moved.json'))
+      expect(moveDataFolder(deps())).toEqual({ kind: 'moved' })
+      expect(rows(file, q)).toEqual(first)
     })
 
     it('an unreadable manifest is left alone', () => {
@@ -380,6 +446,26 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
       expect(listing(OLD)).toEqual(before)
     })
 
+    it('P20: a failed link in the recovery row renames nothing back and says the data is safe', () => {
+      makeOld()
+      expect(() => moveDataFolder(deps({ inject: { afterStep: (n) => { if (n === 3) throw new Error('stop') } } }))).toThrow('stop')
+      const before = listing(NEW)
+      const inject: MoveInject = {
+        symlink: () => {
+          throw new Error('EPERM: nope')
+        }
+      }
+      expect(moveDataFolder(deps({ inject }))).toEqual({
+        kind: 'refused',
+        text: 'The data folder could not be linked: your data is in ~/.dozer, but ~/.claunes could not be made to point to it. Nothing was lost; Dozer tries again at the next start.'
+      })
+      expect(listing(NEW)).toEqual(before)
+      expect(existsSync(OLD)).toBe(false)
+      // the next start finishes the job
+      expect(moveDataFolder(deps())).toEqual({ kind: 'moved' })
+      expect(isLink(OLD)).toBe(true)
+    })
+
     it('the rename fails with EXDEV: refused, nothing changed', () => {
       makeOld()
       const inject: MoveInject = {
@@ -442,6 +528,24 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
       writeFileSync(join(b, 'Local Storage', 'g'), 'new')
       expect(copyLayout(a, b)).toBe('skipped')
       expect(listing(b)).toEqual([join('Local Storage', 'g')])
+    })
+
+    it('a failing copy leaves its .copying folder in place (no delete), no Local Storage, and the next try finishes', () => {
+      mkdirSync(join(a, 'Local Storage'), { recursive: true })
+      writeFileSync(join(a, 'Local Storage', 'f'), 'old')
+      const cp = (_from: string, to: string): void => {
+        mkdirSync(to, { recursive: true })
+        writeFileSync(join(to, 'half'), 'x')
+        throw new Error('disk full')
+      }
+      expect(copyLayout(a, b, { cp })).toBe('skipped')
+      const left = readdirSync(b)
+      expect(left).toEqual([`Local Storage.copying-${process.pid}`])
+      expect(existsSync(join(b, 'Local Storage'))).toBe(false)
+      expect(readFileSync(join(b, left[0]!, 'half'), 'utf8')).toBe('x')
+      // the next start tries again
+      expect(copyLayout(a, b)).toBe('copied')
+      expect(readFileSync(join(b, 'Local Storage', 'f'), 'utf8')).toBe('old')
     })
 
     it('skips when the old app data has no Local Storage, and creates nothing', () => {
