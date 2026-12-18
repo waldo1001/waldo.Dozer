@@ -16,7 +16,7 @@ owns.190f: docs/user/**, TRADEMARK.md, CONTRIBUTING.md, CHANGELOG.md, docs/CODEX
 
 # Slice 190: Rename to Dozer
 
-`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124, 2137-2153, 2182 and 2193-2196 (P1-P21 below).
+`queued`. Depends on: 186e, 188. Decisions: 8, 22, 62, 63, 69, 80, 84, 90, 337, 406-421, 480, 1292, 2124, 2137-2153, 2182 and 2193-2199 (P1-P24 below).
 Owns: see the frontmatter. 190e touches nearly every file, so nothing runs beside it.
 
 ## Goal
@@ -252,6 +252,9 @@ P1-P17 are decisions 2137-2153, in this order; 2154 and 2169 amend P13; 2182 ame
 - **P19** = decision 2194. `~/.dozer` a plain file with `~/.claunes` missing refuses, not `done`.
 - **P20** = decision 2195. A failed link in the recovery row says the data is in `~/.dozer` and nothing was lost.
 - **P21** = decision 2196. Step 6 also rewrites `schedules.project_path` and `space_remote_folders.space_path`, so scheduled chat runs stay chats.
+- **P22** = decision 2197. Until waldo has switched to Dozer (M5), `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP` count as `DOZER_SESSION` and `DOZER_APP`: one line in CLAUDE.md, and `scripts/deploy.sh` sets `IN_SESSION=1` on either. Removed after M5 (review of 190e).
+- **P23** = decision 2198. An unexpected error in steps 5-8 of the move stops the start with exit 78, the error box `Dozer did not start` and `The data folder could not be moved: <reason>. Dozer tries again at the next start.`
+- **P24** = decision 2199. The GitHub watch's refusal of an old `.claunes-watch` folder that still holds a checkout exits 8, not 6 (6 stays 'stub cap reached'); `wt list` and `wt rm` skip that refusal so old checkouts can still be removed through `wt rm`.
 - `copyLayout` never hard-deletes its temp folder (CLAUDE.md "no hard deletes"): a failed copy leaves `<name>.copying-<pid>` and the next start retries.
 
 ## Tests (Red first)
