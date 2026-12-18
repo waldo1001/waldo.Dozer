@@ -55,11 +55,12 @@ esac`
 
 /**
  * Slice 193: a fake `mv` that fails when the source path (the first argument after an optional `--`) ends in one of
- * `failWhenSourceEndsWith`, and runs `/bin/mv` otherwise. `mode` 'fail' exits 1; 'noop' exits 0 and moves nothing (a rename that lies).
+ * `failWhenSourceEndsWith`, and runs `/bin/mv` otherwise. `mode` 'fail' exits 1; 'noop' exits 0 and moves nothing (a rename that lies); 'partial' (slice 194) creates the destination folder (the argument after the source) and exits 1, a rename that failed halfway.
  */
-export function writeFakeMv(bin: string, failWhenSourceEndsWith: string | string[], mode: 'fail' | 'noop' = 'fail'): string {
+export function writeFakeMv(bin: string, failWhenSourceEndsWith: string | string[], mode: 'fail' | 'noop' | 'partial' = 'fail'): string {
   const suffixes = Array.isArray(failWhenSourceEndsWith) ? failWhenSourceEndsWith : [failWhenSourceEndsWith]
-  const arms = suffixes.map((x) => `  *'${x}') ${mode === 'fail' ? 'echo "fake mv: failing for $1" >&2; exit 1' : 'exit 0'} ;;`).join('\n')
+  const action = mode === 'fail' ? 'echo "fake mv: failing for $1" >&2; exit 1' : mode === 'partial' ? '/bin/mkdir -p "$2"; exit 1' : 'exit 0'
+  const arms = suffixes.map((x) => `  *'${x}') ${action} ;;`).join('\n')
   return writeScript(
     join(bin, 'mv'),
     `[[ "$1" == -- ]] && shift

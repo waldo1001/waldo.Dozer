@@ -82,7 +82,8 @@ export function windowsHelperScript(input: HelperInput): string {
     // Access denied: the exception or its inner exception is an UnauthorizedAccessException (slice 130 B10).
     'function IsDenied($err) { $e = $err.Exception; return (($e -is [UnauthorizedAccessException]) -or ($e.InnerException -is [UnauthorizedAccessException])) }',
     // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment (and an elevated run opens it un-elevated).
-    "function Reopen { if ($reopenArg -eq '1') { Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target '" + exeName + "') + '\"') } }",
+    // Slice 194 B2: only an exe that is there; the words mirror the Mac reopen_old.
+    "function Reopen { if ($reopenArg -eq '1') { $exePath = Join-Path $target '" + exeName + "'; if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { Say ('nothing to reopen: ' + $exePath); return }; Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + $exePath + '\"') } }",
     // Slice 193 B4.2: a refusal leaves the old app intact; wait for it to exit first (its single-instance lock), then reopen it. Test mode never reopens.
     `function Refuse($step) { Result 'refused' $step; if (-not $testMode) { Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue; if (-not (Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue)) { Reopen } }; exit 4 }`,
     '',
