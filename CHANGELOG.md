@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.31.0 (2026-12-18)
+
 - New on Windows: your mouse's back and forward side buttons go back and forward between spaces and screens.
 - New account type Local model: run sessions on your own Anthropic-compatible server, such as Ollama on a Mac on your network, one account per model.
 - Continue on another account now also moves a session between a Claude account and a local model account.
