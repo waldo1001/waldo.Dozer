@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import type { AccountId, ProfileId } from '../../shared/contracts'
+import { mapLegacy, type LegacyOption } from '../platform/legacyPath'
 import { paths } from '../platform/paths'
 import { ProfileError, type ProfileStore } from './store'
 
@@ -10,6 +11,11 @@ export interface DeleteDeps<Id extends string> {
   /** Moves a path to the Trash. Injected so tests never use the real one. */
   trash: (path: string) => Promise<void>
   env?: NodeJS.ProcessEnv
+  /**
+   * Slice 190c (P1): after the move to `~/.dozer`, an account made before it still stores a `configDir` under `~/.claunes`. With this option
+   * that path is read where the data really is (`~/.dozer/...`) while `~/.claunes` is the link. Absent: no mapping. Wired by slice 190e.
+   */
+  legacy?: LegacyOption
 }
 
 const inside = (parent: string, child: string): boolean => {
@@ -23,7 +29,7 @@ const inside = (parent: string, child: string): boolean => {
  * account migrated from a v1 profile (decision 66), only its `claude` config dir, because `profiles/<id>` may also hold a profile's
  * setup, plus `accounts/<id>` when that folder exists.
  */
-export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }: DeleteDeps<AccountId>): Promise<void> {
+export async function deleteAccount(id: AccountId, { store, isBusy, trash, env, legacy }: DeleteDeps<AccountId>): Promise<void> {
   const account = store.getAccount(id)
   if (!account) throw new ProfileError('This account no longer exists.')
   const attached = store.list().filter((p) => p.accountId === id)
@@ -34,13 +40,14 @@ export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }
   if (isBusy(id)) throw new ProfileError(`"${account.label}" still has running sessions. Stop them first.`)
 
   const home = paths.home(env)
-  if (!inside(home, account.configDir)) {
+  const configDir = mapLegacy(account.configDir, legacy)
+  if (!inside(home, configDir)) {
     throw new ProfileError(`The config folder of "${account.label}" is outside the Claunes folder; it will not be moved.`)
   }
   const ownFolder = join(home, 'accounts', id)
   // Slice 66, B8 and slice 70, B8: a Codex or Copilot account's folder holds its login and history; the whole `accounts/<id>` moves in one go.
-  const own = ['claude', 'codex', 'copilot'].some((name) => account.configDir === join(ownFolder, name))
-  const target = own ? ownFolder : account.configDir
+  const own = ['claude', 'codex', 'copilot'].some((name) => configDir === join(ownFolder, name))
+  const target = own ? ownFolder : configDir
   if (existsSync(target)) await trash(target)
   // Slice 19b: the MCP servers file lives in `accounts/<id>`, outside the config dir. A migrated account's target above was only its config dir.
   if (target !== ownFolder && existsSync(ownFolder)) await trash(ownFolder)
@@ -52,14 +59,14 @@ export async function deleteAccount(id: AccountId, { store, isBusy, trash, env }
  * builds the injected setup) to the Trash, mark the profile deleted. The account and its login are never touched. A
  * migrated profile's folder may still hold the account's config dir: then only the other entries move.
  */
-export async function deleteProfile(id: ProfileId, { store, isBusy, trash, env }: DeleteDeps<ProfileId>): Promise<void> {
+export async function deleteProfile(id: ProfileId, { store, isBusy, trash, env, legacy }: DeleteDeps<ProfileId>): Promise<void> {
   const profile = store.get(id)
   if (!profile) throw new ProfileError('This profile no longer exists.')
   if (isBusy(id)) throw new ProfileError(`"${profile.name}" still has running sessions. Stop them first.`)
 
   const folder = paths.profileDir(id, env)
   if (existsSync(folder)) {
-    const accountDirs = store.listAccounts().map((a) => a.configDir).filter((dir) => dir === folder || inside(folder, dir))
+    const accountDirs = store.listAccounts().map((a) => mapLegacy(a.configDir, legacy)).filter((dir) => dir === folder || inside(folder, dir))
     if (accountDirs.length === 0) {
       await trash(folder)
     } else if (!accountDirs.includes(folder)) {

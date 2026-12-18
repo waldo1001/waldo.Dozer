@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { getDb, projectsRepo, sessionsRepo } from '../db'
 import { isChatPath } from '../../shared/chat'
+import { currentDataPath, isLinkSync, legacyHomes } from '../platform/legacyPath'
 import { claunesHome, paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
 import { moveToTrash } from '../profiles/trash'
@@ -63,7 +64,8 @@ export function deleteSpace(): DeleteSpace {
       refusal: (path) =>
         trashRefusal(path, {
           home: homedir(),
-          protectedDirs: [claunesHome(), join(homedir(), '.claude'), join(homedir(), '.codex'), join(homedir(), '.copilot'), join(homedir(), '.clauth'), chatFolder()],
+          // Slice 190c (P1): both data folders, and the data folder where it really is while `~/.claunes` is a link to `~/.dozer`.
+          protectedDirs: [claunesHome(), currentDataPath(claunesHome(), legacyHomes().oldHome, legacyHomes().newHome, isLinkSync), legacyHomes().oldHome, legacyHomes().newHome, join(homedir(), '.claude'), join(homedir(), '.codex'), join(homedir(), '.copilot'), join(homedir(), '.clauth'), chatFolder()],
           appPaths: [process.env['CLAUNES_AGENTS_APP'], process.execPath].filter((p): p is string => typeof p === 'string' && p !== '')
         }),
       moveToTrash: trashFunction()
