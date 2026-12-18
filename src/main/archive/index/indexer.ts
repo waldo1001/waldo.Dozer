@@ -5,6 +5,7 @@ import { createGunzip } from 'node:zlib'
 import type { SessionOrigin, SessionSummary, TitleSource } from '../../../shared/contracts'
 import type { ClaunesDb } from '../../db/database'
 import { makeSessionsRepo } from '../../db/repositories'
+import { mapLegacy, type LegacyOption } from '../../platform/legacyPath'
 import { SESSION_DIR } from '../copy/copilotLayout'
 import { CodexRolloutParser, rolloutThreadId } from './codexRollout'
 import { CopilotEventsParser } from './copilotEvents'
@@ -45,6 +46,8 @@ export interface IndexOptions {
   onSlice?: (ms: number) => void
   /** Checked after every committed slice; the pass ends there (progress is saved) when it says true. */
   shouldStop?: () => boolean
+  /** Slice 190c (P1): a folder the transcript names under `~/.claunes` is stored as `~/.dozer/...` while `~/.claunes` is the link. Absent: as written. Wired by slice 190e. */
+  legacy?: LegacyOption
 }
 
 export interface IndexResult {
@@ -200,7 +203,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
       if (liveRow) {
         title = liveRow.title // the live manager owns this row: only its derived index data is written
       } else {
-        const next = composeSession(sessionId, target, base, delta, threadId, copilotId)
+        const next = composeSession(sessionId, target, base, delta, threadId, copilotId, options.legacy)
         sessions.upsert(next)
         setAttribution.run(target.attribution, sessionId)
         title = next.title
@@ -336,7 +339,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
   return result
 }
 
-function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession, threadId: string | null = null, copilotId: string | null = null): SessionSummary {
+function composeSession(sessionId: string, target: IndexTarget, base: SessionSummary | undefined, d: ParsedSession, threadId: string | null = null, copilotId: string | null = null, legacy?: LegacyOption): SessionSummary {
   let title = base?.title ?? ''
   let titleSource: TitleSource = base?.titleSource ?? 'first_message'
   if (d.customTitle) {
@@ -358,7 +361,7 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
     // A session Claunes started keeps its profile; a transcript from outside has only the root it was found in.
     profileId: base?.profileId || target.profileId,
     accountId: base?.accountId ?? target.accountId ?? target.profileId,
-    projectPath: base?.projectPath || d.cwd || '',
+    projectPath: base?.projectPath || mapLegacy(d.cwd, legacy) || '',
     title,
     titleSource,
     origin,
