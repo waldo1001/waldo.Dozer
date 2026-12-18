@@ -154,8 +154,12 @@ fi
 if (( put_status != 0 )) || [[ ! -e "$TARGET" || -e "$NEW" ]]; then
   say "put in place failed: $TARGET"
   if [[ -e "$PREV" ]]; then
-    mv -- "$PREV" "$TARGET"
-    back_status=$?
+    # Only onto an empty place: mv onto an existing folder would move the old bundle into it (slice 194).
+    back_status=1
+    if [[ ! -e "$TARGET" ]]; then
+      mv -- "$PREV" "$TARGET"
+      back_status=$?
+    fi
     if (( back_status != 0 )) || [[ ! -e "$TARGET" ]]; then
       say "rollback failed: the old version is in $PREV, rename it back to $TARGET"
       result failed rollback

@@ -93,10 +93,12 @@ interface RunOptions {
   /** false: a real run, no CLAUNES_TEST_COPY (the real Recycle Bin; the test switches are set but must be ignored). */
   testMode?: boolean
   env?: Record<string, string>
+  /** true: the script is built with reopen 1 (the default is 0). */
+  reopen?: boolean
 }
 
 function run(s: Setup, options: RunOptions = {}) {
-  const script = windowsHelperScript({ app: 'Claunes Agents', pid: s.pid, staged: options.staged ?? s.staged, target: options.target ?? s.target, version: options.version ?? s.version, reopen: false, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
+  const script = windowsHelperScript({ app: 'Claunes Agents', pid: s.pid, staged: options.staged ?? s.staged, target: options.target ?? s.target, version: options.version ?? s.version, reopen: options.reopen ?? false, home: s.home, appEntries: [...WINDOWS_APP_ENTRIES] })
   const env: Record<string, string> = {
     SystemRoot: SYSTEM_ROOT,
     USERPROFILE: s.root,
@@ -217,6 +219,20 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
     expect(r.result).toMatchObject({ outcome: 'unverified', step: 'version' })
     expect(oldExeIntact(s)).toBe(true)
     expect(programs(s)).toEqual(['Any Name'])
+  }, 120_000)
+
+  it('slice 194 B2: a reopen finds no exe in the target: nothing to reopen is logged and Explorer is not started', async () => {
+    const s = await setup()
+    // Only an allowed entry is left in the target: no Claunes Agents.exe.
+    rmSync(join(s.target, 'Claunes Agents.exe'))
+    const wrong = join(s.home, 'updates', '99.99.99', 'Claunes Agents')
+    mkdirSync(wrong, { recursive: true })
+    copyFileSync(join(s.staged, 'Claunes Agents.exe'), join(wrong, 'Claunes Agents.exe'))
+    const r = run(s, { version: '99.99.99', staged: wrong, reopen: true })
+    expect(r.status, r.stderr + r.log).toBe(1)
+    expect(r.result).toMatchObject({ outcome: 'unverified', step: 'version' })
+    expect(r.log).toContain('nothing to reopen:')
+    expect(r.log).not.toContain('opening ')
   }, 120_000)
 
   it('refuses a staged folder that is not <home>\\updates\\<version>\\Claunes Agents (exit 4)', async () => {

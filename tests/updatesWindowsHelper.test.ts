@@ -101,7 +101,8 @@ describe('windowsHelperScript', () => {
 
   it('reopens through Explorer, so the app gets the user\'s real environment', () => {
     const s = windowsHelperScript(input)
-    expect(s).toContain("Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + (Join-Path $target 'Claunes Agents.exe') + '\"')")
+    expect(s).toContain("$exePath = Join-Path $target 'Claunes Agents.exe'")
+    expect(s).toContain("Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + $exePath + '\"')")
     expect(s).not.toMatch(/Start-Process -FilePath \(Join-Path \$target/)
   })
 
@@ -167,10 +168,19 @@ describe('windowsHelperScript', () => {
     expect(s).toContain("'-EncodedCommand'")
   })
 
+  it('slice 194 B2: Reopen checks the exe exists before it starts Explorer on it', () => {
+    const s = windowsHelperScript(input)
+    const start = at(s, 'function Reopen {')
+    const body = s.slice(start, s.indexOf('\n', start))
+    expect(at(body, "Test-Path -LiteralPath $exePath -PathType Leaf")).toBeLessThan(at(body, 'Start-Process'))
+    expect(at(body, "'nothing to reopen: '")).toBeLessThan(at(body, 'Start-Process'))
+    expect(body.slice(at(body, '-ArgumentList'))).toContain('$exePath')
+  })
+
   it('a failed elevation reopens the old app through Explorer before exit 5', () => {
     const s = windowsHelperScript(input)
     expect(s).toContain('function Reopen {')
-    expect(s.slice(at(s, 'function Reopen {'), at(s, 'function Reopen {') + 260)).toContain("'explorer.exe'")
+    expect(s.slice(at(s, 'function Reopen {'), at(s, 'function Reopen {') + 520)).toContain("'explorer.exe'")
     const block = s.slice(at(s, 'access denied: asking for administrator permission'), at(s, '# step 5'))
     expect(block).toContain("elevation refused: ")
     expect(block.match(/Result 'failed' 'elevate'; Reopen; exit 5/g)!.length).toBeGreaterThanOrEqual(3)
@@ -290,7 +300,7 @@ describe('windowsHelperScript for Dozer (slice 190b)', () => {
     const step2 = s.slice(at(s, '# step 2'), at(s, '# step 3'))
     expect(step2).toContain("Join-Path $staged 'Dozer.exe'")
     expect(step2).not.toContain('Claunes Agents')
-    expect(s).toContain("(Join-Path $target 'Dozer.exe')")
+    expect(s).toContain("$exePath = Join-Path $target 'Dozer.exe'")
     expect(s).toContain("$wantStaged = Join-Path (Join-Path (Join-Path $dataHome 'updates') $version) 'Dozer'")
     expect(s).not.toContain("Join-Path $target 'Claunes Agents.exe'")
     expect(s).toContain(`$target = '${dozer.target}'`)
