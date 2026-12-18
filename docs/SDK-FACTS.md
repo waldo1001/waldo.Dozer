@@ -7,8 +7,8 @@ When the SDK version changes, re-verify the line references before trusting them
 ## Starting a session
 
 - `query({ prompt, options })` returns a `Query` (sdk.d.ts:3371). `prompt` is a string for one turn or an
-  `AsyncIterable<SDKUserMessage>` for a live session that stays open across turns. Claunes always uses the
-  iterable: one `query()` per Claunes session, pushing each user message into the iterable.
+  `AsyncIterable<SDKUserMessage>` for a live session that stays open across turns. Dozer always uses the
+  iterable: one `query()` per Dozer session, pushing each user message into the iterable.
 - `SDKUserMessage` (sdk.d.ts:6655): `{ type: 'user', message: { role: 'user', content: string | ContentBlockParam[] }, parent_tool_use_id: null, session_id: string }`.
   Attachments go in as content blocks (image or document) next to the text block. Checked against `@anthropic-ai/sdk` 1.5.0
   `messages.d.ts` (decision 79): image `{ type: 'image', source: { type: 'base64', media_type: 'image/png'|'image/jpeg'|'image/gif'|'image/webp', data } }`;
@@ -38,7 +38,7 @@ Keychain: on macOS the login lives in the Keychain, keyed to the config dir. Ite
 for the plain default, "Claude Code-credentials-<hash>" for each `CLAUDE_CONFIG_DIR`. `~/.claude` is logged
 in only with `CLAUDE_CONFIG_DIR=$HOME/.claude` set (decision 41).
 
-## CLI commands Claunes runs (bundled binary, with the profile env)
+## CLI commands Dozer runs (bundled binary, with the profile env)
 
 | Purpose | Command | Output |
 |---|---|---|
@@ -46,7 +46,7 @@ in only with `CLAUDE_CONFIG_DIR=$HOME/.claude` set (decision 41).
 | Login | `claude auth login --claudeai` (also `--email <email>` to prefill) | Opens the browser; exits when done |
 | Logout | `claude auth logout` | |
 | Servers | `claude mcp list` (human text), `claude mcp get <name>` | Text; parse names from `list` lines "name: ..." or read the config file (below) |
-| Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json`. Claunes does not run it (decision 113): it is the terminal hint for a server that needs a login |
+| Add server | `claude mcp add-json <name> '<json>' --scope user` | Writes to the config dir's `.claude.json`. Dozer does not run it (decision 113): it is the terminal hint for a server that needs a login |
 | Version | `claude --version` | `2.1.318 (Claude Code)` |
 
 ### Login output and stdin (verified 2026-11-05, CLI 2.1.318)
@@ -66,20 +66,20 @@ binary (`strings -a .../claude-agent-sdk-darwin-arm64/claude`, search `Paste cod
 - stdin: the handler opens `readline` on `process.stdin` before the flow starts, whatever the stdin kind. Each line is split at `#`
   (`code#state`); a line without both parts prints `Invalid code. Please make sure the full code was copied.` to stderr and the
   login keeps waiting; a valid line is handed to the OAuth flow (`handleManualAuthCodeInput`) and finishes the login without the
-  browser callback. So the code the browser shows has the form `code#state` and is accepted as ONE line on stdin. Claunes writes
+  browser callback. So the code the browser shows has the form `code#state` and is accepted as ONE line on stdin. Dozer writes
   `code\n` and nothing else.
 - stdin closing (EOF) does not end the login unless stdin is a TTY whose local callback listener could not start (then it fails with
   "Input ended before a code was pasted", exit 130). With `stdio: 'ignore'` the CLI therefore still ran, but no code could ever reach it.
 - A login that nobody ends keeps running (a callback listener and the flow wait for the browser): it is NOT tied to the parent. Two
   `claude auth login --claudeai` processes were found orphaned (parent pid 1) after app restarts, each started by a separate run of the
-  app (log lines "login started" 70 s apart, each right after an app start); they are why Claunes kills its login process on cancel,
+  app (log lines "login started" 70 s apart, each right after an app start); they are why Dozer kills its login process on cancel,
   on closing the sheet and on quit.
 - Not verified (needs a real login): that the browser really shows `code#state` for an account that cannot be redirected back, and what
-  the CLI prints on a successful manual code. The fake used by the smoke test (`CLAUNES_FAKE_LOGIN=1`) follows the strings above.
+  the CLI prints on a successful manual code. The fake used by the smoke test (`DOZER_FAKE_LOGIN=1`) follows the strings above.
 
 ## Config files per config dir
 
-| Path | Content | Claunes |
+| Path | Content | Dozer |
 |---|---|---|
 | `<dir>/.credentials.json` or Keychain | login | never read, never linked |
 | `<dir>/.claude.json` (when CLAUDE_CONFIG_DIR is set), `~/.claude.json` (when unset) | user-scope MCP servers under `mcpServers`, per-project trust under `projects`, account state | read for MCP names only; never written except through `claude mcp` |
@@ -128,7 +128,7 @@ collapsed.
   Verify the exact `answers` shape in slice 06 with one real call and record it here.
 - Deny with a note: `{ behavior: 'deny', message: note }`; the model sees the message.
 - Permission modes (sdk.d.ts:2593): `default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`.
-  Claunes never offers `bypassPermissions`.
+  Dozer never offers `bypassPermissions`.
 
 ## Session files and the SDK session API
 
@@ -215,7 +215,7 @@ mode. Everything below is observed unless it says "read".
 **P-3: `claude mcp login <name> [--no-browser]` against a fixture OAuth `http` server (401 with `WWW-Authenticate: Bearer resource_metadata=...`, discovery, dynamic client registration, token endpoint)**
 - A server that is only in a `.mcp.json` of the cwd **cannot be logged in to**: "`<name>` is from .mcp.json and awaiting approval. Run `claude` in this directory to review it first." A
   `.claude/settings.json` or `settings.local.json` with `enabledMcpjsonServers` or `enableAllProjectMcpServers` in that cwd does not approve it. `mcp login` has no `--mcp-config` option, so a server
-  that only arrives through `--mcp-config` (every Claunes server) is unknown to it.
+  that only arrives through `--mcp-config` (every Dozer server) is unknown to it.
 - A server registered with `claude mcp add-json <name> '{"type":"http","url":...}' --scope user` (no env, no headers, so no secret in argv) **can** be logged in to.
 - **It needs a TTY, also with `--no-browser`**: over pipes it exits 1 with "stdin isn't a terminal, so authentication can't be completed here". In a pty it prints the authorization URL
   (`client_id, code_challenge, code_challenge_method, redirect_uri (http://localhost:<port>/callback), resource, response_type, state`), waits, and accepts the redirect URL pasted
@@ -233,7 +233,7 @@ mode. Everything below is observed unless it says "read".
   Under `--real-home`, P-3 steps (b) and (c) (the status before the login, `add-json`) still run with the stub `security`, so a registered OAuth client sits in the plaintext `<cfg>/.credentials.json` and the
   real-keychain login starts without it: an "Existing OAuth client information is required" failure in M1 may come from the probe, not from the keychain.
 - A client registration happens once per login target: a login after the client is stored reuses it, so a check for `POST /register` must look at all of P-3, not at one login.
-- An OAuth server registered this way and then removed from Claunes' file keeps its tokens in that storage.
+- An OAuth server registered this way and then removed from Dozer's file keeps its tokens in that storage.
 - Sessions (not the install commands) write their MCP logs to `<HOME>/Library/Caches/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, outside the config dir; with the real HOME that is
   `~/Library/Caches/claude-cli-nodejs`.
 - **Interactive sign-in to a project .mcp.json OAuth server (observed, waldo, 2026-11-24, real keychain).** CLAUDE_CONFIG_DIR=<account dir> claude in the session folder, /mcp, the server, Authenticate, browser callback on the server's callbackPort: signed in. The running Claunes session on that account and folder showed the server connected at its next tool search, without a restart (claunes://session/72ef4278-5ec2-4df7-bc42-620c049fcf37). Slice 96 builds its Sign in button on this route.
@@ -262,9 +262,9 @@ mode. Everything below is observed unless it says "read".
 10. `17-right-panel.md`: the default hint "Authenticate this server in a terminal with `claude mcp` for this account" does not work for a server that only arrives through `--mcp-config` (`mcp login` does not know it); the hint now says so.
 
 **How slice 19b took these** (decisions 113 and 114, chosen by the session on waldo's delegation, 2026-11-06): items 2, 3, 4, 5 and 6 fall away for 19b. There is no `mcpLogin` and no Authenticate
-button; Claunes neither runs `add-json` nor `mcp login`, so it writes no `.claude.json` and Remove has no `claude mcp remove` to run. A server that needs a login gets the terminal hint with the two
-commands (`needsAuthHint` in `src/renderer/src/accounts/extensions.ts`, reused by 17c). Item 9: Claunes puts no URL on any command line; input refuses userinfo in a server URL, and a query string is
-allowed but counts as holding secrets and stays out of the hint. Observed in the 19b smoke: `claude auth status` (the account monitor) writes a `.claude.json` (no `mcpServers`) into a logged-out account dir; that is the CLI, not Claunes.
+button; Dozer neither runs `add-json` nor `mcp login`, so it writes no `.claude.json` and Remove has no `claude mcp remove` to run. A server that needs a login gets the terminal hint with the two
+commands (`needsAuthHint` in `src/renderer/src/accounts/extensions.ts`, reused by 17c). Item 9: Dozer puts no URL on any command line; input refuses userinfo in a server URL, and a query string is
+allowed but counts as holding secrets and stays out of the hint. Observed in the 19b smoke: `claude auth status` (the account monitor) writes a `.claude.json` (no `mcpServers`) into a logged-out account dir; that is the CLI, not Dozer.
 A session whose profile is gone gets no account servers (no secrets are loaded for a session without a profile); `17-right-panel.md:169` ("profile gone → the account's servers only") must be corrected when slice 17 is released.
 
 **How slice 19c took these** (decisions 115, 116 and 117, 2026-11-06; observed in the 19c smoke on a built test copy with the bundled CLI 2.1.318, a fake `SHELL` that printed a PATH with a stub `security` (exit 44) first, a scratch HOME and a local fixture marketplace): items 1, 7 and 8 are
@@ -279,8 +279,8 @@ Also observed: `plugin install` of a marketplace-declared command plugin with `-
 the settings key); the scratch HOME stayed empty (nothing written outside the account dir) and the hashes of `~/.claude/settings.json`, `~/.claude.json` and `~/.claude/plugins/installed_plugins.json` did not change.
 Round 1 and 2 of 19c: the options schema is read from the installed plugin's own `<installPath>/.claude-plugin/plugin.json` `userConfig` (real path inside the account dir), not from `plugin configure <id> --json`,
 because that command also prints the SAVED values (a sensitive one from the keychain). Observed by the reviewer with CLI 2.1.318: a marketplace entry with `strict: false` declares its `userConfig` in `marketplace.json` and
-installs **no** `.claude-plugin/plugin.json`; Claunes then shows "This plugin declares no options of its own" with the terminal command (`configure --json` would show the schema). `plugin list --available --json` run by the app
-omits plugins that are already installed from `available` (they are in `installed`). Plugin commands run in `<CLAUNES_HOME>/plugin-cwd` (empty, 0700), not the cwd of the app.
+installs **no** `.claude-plugin/plugin.json`; Dozer then shows "This plugin declares no options of its own" with the terminal command (`configure --json` would show the schema). `plugin list --available --json` run by the app
+omits plugins that are already installed from `available` (they are in `installed`). Plugin commands run in `<DOZER_HOME>/plugin-cwd` (empty, 0700), not the cwd of the app.
 Not observed: a remote (git) marketplace, a plugin with a sensitive option set in a terminal, the real keychain (waldo's manual check).
 
 ## Observed in slice 03 (CLI 2.1.318, 2026-11-05)
@@ -290,7 +290,7 @@ Not observed: a remote (git) marketplace, a plugin with a sensitive option set i
 - For the real `~/.claude` run with `CLAUDE_CONFIG_DIR=$HOME/.claude`: `loggedIn: true`, `subscriptionType` set, but
   `email`, `orgName` and `orgId` are all `null`. So the account email may be missing even when logged in, and the
   account-changed check (decision 40) cannot fire for such a profile. Whether a fresh `claude auth login` into a
-  Claunes profile fills them is a manual check (slice 03 final report).
+  Dozer profile fills them is a manual check (slice 03 final report).
 
 ## Observed in slice 06 (2026-11-05)
 
@@ -336,9 +336,9 @@ labels joined with ", ". The permission input accepts the same `answers` map (sd
   user", `filePath` is "where the plan was saved", `planWasEdited` is true when the user edited it in the CCR web UI or Ctrl+G. That
   is the tool *result*, not what `canUseTool` gets.
 - The answer to the permission request is the ordinary `PermissionResult` (sdk.d.ts:2616). **Approve** = `{ behavior: 'allow',
-  updatedInput: <copy of the input> }` (Claunes sends it as `{ kind: 'answer' }`, no `updatedPermissions`). **Keep planning** =
+  updatedInput: <copy of the input> }` (Dozer sends it as `{ kind: 'answer' }`, no `updatedPermissions`). **Keep planning** =
   `{ behavior: 'deny', message }`; the model sees the message and stays in plan mode. `PermissionUpdate` also has
-  `{ type: 'setMode', mode, destination }` (sdk.d.ts:2651), which Claunes does not use: which mode the CLI returns to after an
+  `{ type: 'setMode', mode, destination }` (sdk.d.ts:2651), which Dozer does not use: which mode the CLI returns to after an
   approved plan is not documented in the types. The summary follows the `system/status` message's `permissionMode`
   (`permissionModeOf`), so the header updates whatever the CLI picks.
 - `ModelInfo` (sdk.d.ts:1458): `value`, `displayName`, `description` are required; `resolvedModel`, `supportsEffort`,
@@ -382,7 +382,7 @@ source dir, fixture account dir, fixture HOME; no login, no prompt, no model cal
 - Two profiles on one account: the same `CLAUDE_CONFIG_DIR` with different setup folders gave different sets (the profile that
   shares nothing sees no `shared:` item, no plugin, no memory file, no server).
 
-Claunes choices on top of that, all conservative and reversible (`src/main/setups/options.ts`):
+Dozer choices on top of that, all conservative and reversible (`src/main/setups/options.ts`):
 
 - The injected copy of the shared `settings.json` drops `apiKeyHelper`, credential variables in `env` (the list in `env.ts`),
   `enabledPlugins` and `extraKnownMarketplaces`. A helper would outrank the login (decision 16); plugins are passed by
@@ -400,7 +400,7 @@ Claunes choices on top of that, all conservative and reversible (`src/main/setup
 
 - `claude auth status --json` run with `CLAUDE_CONFIG_DIR` set to a fresh EMPTY directory exits 1 with `loggedIn: false`, so the account is
   `needs_login`, and it creates `.claude.json`, `.claude.json.lock/` and `backups/` inside that directory. So an account folder
-  is empty only until the first status check; those files are `claude`'s own writes, not Claunes'.
+  is empty only until the first status check; those files are `claude`'s own writes, not Dozer's.
 
 ## Command line versus control channel (decision 80; SDK 0.3.318, read in `sdk.mjs`, `ProcessTransport.initialize()`; probe 2026-11-05)
 
@@ -413,7 +413,7 @@ Any local process can read the command line of `claude`; a secret there is expos
 | `mcpServers` (not type `sdk`) | `--mcp-config <JSON.stringify({ mcpServers })>` argument. No initialize or env delivery exists. `sdk`-type servers run in the SDK process: only their names go in the initialize request (`sdkMcpServers`) | no |
 | `settings` as object | `--settings <JSON>` argument (the `Uy` helper: a value starting with `-` is glued with `=`) | no |
 | `settings` as string | `--settings <string>` as it is; `V3e` treats `{...}` as inline JSON, anything else is a PATH. The CLI reads the file | yes (path only) |
-| `managedSettings` | `--managed-settings <JSON>` argument | no (unused by Claunes) |
+| `managedSettings` | `--managed-settings <JSON>` argument | no (unused by Dozer) |
 | `extraArgs` | `--<name> <value>` (`null` = bare flag), after everything else; `settings` is merged in here. `extraArgs: { 'mcp-config': '<path>' }` gives `--mcp-config <path>`; the CLI reads a file | yes (path only) |
 | `plugins` | `--plugin-dir=<path>` per plugin (`pluginDelivery: 'argv'`, the default) | paths only, no secret |
 | `plugins` + `pluginDelivery: 'initialize'` | `--await-initialize` only; the list is sent in the initialize request on stdin; `initializationResult().plugins_applied` says whether all loaded (true in the probe) | yes |
@@ -444,7 +444,7 @@ folder when present, into B's `projects/<same slug>/`, and resumed on B with `re
 - The fork gets a new id; its transcript is written only in B. A's transcript stays byte-identical; the copy in B too.
 - `accountInfo()` on the query shows the process really runs on B's login (different organization).
 - The forked transcript's `session-owner` lines are copied from A and B adds none, so after a handover `session-owner`
-  names the wrong account: attribution must come from the config dir (or Claunes' own record), never from that line.
+  names the wrong account: attribution must come from the config dir (or Dozer's own record), never from that line.
 - Without a store, the SDK `sessionStore` resume is no alternative: it runs `claude` in a temporary config dir
   (`/tmp/claude-resume-*`) and copies `.credentials.json` there; a macOS Keychain login is keyed to the config dir and stays
   behind (`sdk.mjs`, `iJ`).
@@ -508,7 +508,7 @@ Probe: `ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/probe-terminal
 Read from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` and `sdk.mjs` on 2026-11-05; the live values are not probed yet (probe PU-1, `scripts/probe-usage.ts`, M1 by waldo).
 
 - `Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(opts?: { skipBehaviors?: boolean }): Promise<SDKControlGetUsageResponse>`; documented
-  "EXPERIMENTAL ... may change or be removed in any release" (`sdk.d.ts:3153-3172`). Claunes calls it in one place (`realSdkClient`) and parses the answer defensively in `src/main/usage/adapter.ts`.
+  "EXPERIMENTAL ... may change or be removed in any release" (`sdk.d.ts:3153-3172`). Dozer calls it in one place (`realSdkClient`) and parses the answer defensively in `src/main/usage/adapter.ts`.
 - `skipBehaviors: true` sends `skip_behaviors: true` in a `get_usage` control request; the doc says it skips the scan of every transcript touched in 7 days, "for ... a usage meter" (`sdk.d.ts:4424-4431`). Always passed.
 - The answer: `rate_limits_available: boolean` ("False when plan rate limits do not apply (API key, Bedrock, Vertex, or missing profile scope) - rate_limits will be null"), and
   `rate_limits: { five_hour?, seven_day?, seven_day_oauth_apps?, seven_day_opus?, seven_day_sonnet?: { utilization: number | null /* 0-100 */; resets_at: string | null /* ISO 8601 */ } | null; model_scoped?: { display_name; utilization; resets_at }[]; extra_usage? } | null` (`sdk.d.ts:4435-4527`).
@@ -555,7 +555,7 @@ No stop condition fired. 34b is unblocked.
   14 of 14 had a `toolUseId`, each found in the main transcript. No `spawnDepth` above 1 was seen (depth 2: probe answer (g) above).
 - The main transcript's tool result line carries `toolUseResult.agentId` beside the `tool_result` block's `tool_use_id`: 14 of 14 agent ids were found there (the fallback link of P4; the depth-2 miss is probe answer (h) above).
 - Sizes: the largest subagent file was 237 lines and 1.4 MB; the largest session 2.8 MB with 4 subagents, including request data that is not shown. P7's limits are far above that.
-- Claunes reads these files read-only (`src/main/sessions/subagentHistory.ts`), only `toolUseId` of the meta file, and never writes in a config dir (decisions 62, 63, 69).
+- Dozer reads these files read-only (`src/main/sessions/subagentHistory.ts`), only `toolUseId` of the meta file, and never writes in a config dir (decisions 62, 63, 69).
 
 ## Observed in slice 17a (SDK 0.3.318, `claude` 2.1.318, macOS arm64, 2026-11-06)
 
@@ -603,7 +603,7 @@ Build and run as the header of each script says (`node_modules/.bin/rolldown <sc
   **Decision (waldo, 2026-11-06): keep the P24 hint and Reconnect only; no Authenticate follow-up while the API is undeclared.**
 - **P-5 (task events, the transcript map, the join to the tool card): the run is recorded in the next bullet; the text of this bullet is the state before it, kept for the history of the unstubbed runs.** It needs a logged-in `Test-*` account. `scripts/probe-panel-tasks.ts` is ready. It was started three times in the first round against an empty account dir, on the session's real HOME and PATH (unstubbed), to see it start:
   the first two runs used intermediate, uncommitted versions of the script that did not stop on an error (the first did not print `is_error`; both ran all four turns, each ending "Not logged in", the second with `is_error: true`), the third used the version committed at f1459f7, which stops after the first error turn (git history: f1459f7 lines 120-125).
-  It now **refuses to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set**: a Claunes session and its Bash tool, a terminal tab of the app (`buildShellEnv` calls `buildSessionEnv`, which sets the first), and a Claude Code session in a terminal (Claude Code sets `CLAUDECODE` for the commands its Bash tool runs) all carry one of them; a Terminal window in which waldo types the command carries neither.
+  It now **refuses to start when `DOZER_SESSION=1` or `CLAUDECODE` is set**: a Dozer session and its Bash tool, a terminal tab of the app (`buildShellEnv` calls `buildSessionEnv`, which sets the first), and a Claude Code session in a terminal (Claude Code sets `CLAUDECODE` for the commands its Bash tool runs) all carry one of them; a Terminal window in which waldo types the command carries neither.
   This is a guard, not a sandbox: a caller can unset the variables. Waldo runs it from a normal Terminal window, four small `haiku` turns, and the output goes into this file, one line per answer (a) to (c) and usage, before 17c starts its Red tests (P15, decision 146). The same refusal applies to `probe-panel-context.ts --live`.
 - **P-5, run by waldo on 2026-11-06 from a normal Terminal, scratch config dir, model `haiku` (raw output: `handover/probe-17.txt`, 62 lines; `#nnn` are its frame numbers).** No stop condition of the P-5 table fired.
   - **(a) Nesting.** A nested `Agent` `tool_use` with `parent_tool_use_id` set appears (`#022`, parent `#018`'s id). `spawn_depth` is 1 on the outer subagents (`#012`, `#021`, `#031`) and 2 on the inner one (`#024`); it is not set on `local_bash` tasks (`#004`, `#041`).
@@ -785,7 +785,7 @@ in the bullets below and in the last one.
   `com.anthropic.claude_code_browser_extension.json` (`path` = that wrapper, origin `chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/`)
   into the NativeMessagingHosts folder of every Chromium browser it knows (Chrome, Brave, Arc, Chromium, Edge), only when the content
   differs. `<cmd>` (function `nye`): `~/.local/bin/claude` when the running binary lives in the native installer's versions folder, else
-  the running binary itself (`process.execPath`). So a Claunes session points the ONE global manifest at its account's wrapper and at the
+  the running binary itself (`process.execPath`). So a Dozer session points the ONE global manifest at its account's wrapper and at the
   bundled binary of the app it runs in; the last session to start wins. A first-time install may open `https://clau.de/chrome/reconnect`
   in the browser. **Live (P-C, 2026-11-12):** after the runs, the wrapper of each account was `exec <worktree>/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude --chrome-native-host`
   (before, `~/.local/bin/claude`): the bundled binary of the app that ran the session. The manifest of Chrome, Brave, Arc, Chromium and Edge kept
@@ -851,9 +851,9 @@ mapping of the 0.3.318 section above holds for every option Claunes passes; only
   `'argv' | 'initialize'`; `pluginDelivery` already existed). All default to argv (`pluginDelivery:Vs="argv",managedSettingsDelivery:Ol="argv",settingsDelivery:ad="argv",disallowedToolsDelivery:ld="argv",mcpServersDelivery:me`, `me` undefined acts as argv).
   With `'initialize'` the value goes in the initialize request instead of `--mcp-config` / `--settings` / `--managed-settings` /
   `--disallowedTools`, and the CLI gets `--await-initialize` plus `--initialize-fields <list>`. This supersedes, for 0.3.327, the line
-  above that no initialize delivery exists for `mcpServers`. Claunes passes none of these options; `argvExposure()` throws on them.
+  above that no initialize delivery exists for `mcpServers`. Dozer passes none of these options; `argvExposure()` throws on them.
 - [read 0.3.327] `--await-initialize` is now also added when the CLI reads initialize at boot (`readsInitializeAtBoot`: a resume or
-  continue without `pathToClaudeCodeExecutable`, or a plugin with `requiredByOrganization`). Claunes always sets
+  continue without `pathToClaudeCodeExecutable`, or a plugin with `requiredByOrganization`). Dozer always sets
   `pathToClaudeCodeExecutable`; the flag carries no value either way.
 - [read 0.3.327] An `sdk`-type MCP server runs in process only when it has an `instance`
   (`if(yn.type==="sdk"&&yn.instance)NI.set(ct,yn);else qm[ct]=yn`); one without goes to `--mcp-config`. Servers from
@@ -890,7 +890,7 @@ changelog entries 0.3.328 to 0.3.346. The package ships no changelog; it is `CHA
   users of the machine can read them. This default is deprecated. A future Claude Agent SDK release will send them over stdin ... Either setting stops this warning." Minified condition:
   `if(Ba===void 0&&LC!==void 0&&!kd&&(p.pathToClaudeCodeExecutable||p.spawnClaudeCodeProcess))Are()`, where `LC` is the parsed INLINE settings (undefined for a file path). So a settings FILE path never warns.
   A future release defaults to `'initialize'`.
-- [read 0.3.346] Claunes today: every builder of `Options` (the session start and resume and the chat in `manager.ts`, `usageRun.ts:83`, `titles.ts:82`; `manager.ts:2539-2555` for the chat) goes through `sessionSetupOptions`
+- [read 0.3.346] Dozer today: every builder of `Options` (the session start and resume and the chat in `manager.ts`, `usageRun.ts:83`, `titles.ts:82`; `manager.ts:2539-2555` for the chat) goes through `sessionSetupOptions`
   (`options.ts:199-210`), which writes the settings and the external MCP servers to run files and returns `settings: <path>` and `extraArgs['mcp-config']: <path>`; `options.mcpServers` only ever holds in-process `sdk`-type servers
   (`manager.ts:2470-2492`). So no builder passes inline settings or an external server in `options.mcpServers`, and `settingsDelivery: 'argv'` and `mcpServersDelivery: 'initialize'` change nothing on the command line
   today: they only guard code that might pass an inline settings object or an external server later (and silence the warning of an unset `settingsDelivery` for it).
@@ -900,36 +900,36 @@ changelog entries 0.3.328 to 0.3.346. The package ships no changelog; it is `CHA
   `disallowedToolsDelivery`), `tools`, `model`, `fallbackModel`, `permissionMode`, `resume`, `forkSession`, `sessionId`, `persistSession`, `maxTurns`, `includePartialMessages`, `canUseTool`
   (`--permission-prompt-tool=stdio`). Only `mcpServers` changed (its default delivery, above). `managedSettingsDelivery`, `disallowedToolsDelivery` and `additionalDirectoriesDelivery` are read by `sdk.mjs`
   (`...Delivery:$a="argv"`, `Os="argv"`, ...) but declared nowhere in `sdk.d.ts` of 0.3.327 or 0.3.346; only `mcpServersDelivery`, `pluginDelivery` and `settingsDelivery` are typed. The builder has no new fixed
-  argument for Claunes (`--debug-file` is added only without `spawnClaudeCodeProcess`, as in 0.3.327).
+  argument for Dozer (`--debug-file` is added only without `spawnClaudeCodeProcess`, as in 0.3.327).
 - [read 0.3.346] `Options` gained exactly two typed keys since 0.3.327: `settingsDelivery` and `askWhenAutoModeCannotCheck` (`sdk.d.ts:2022`; auto mode: where its safety check is not available the call goes to `canUseTool`
-  instead of being refused; set it only if a person answers; Claunes sets the first since slice 183b and the second since slice 188). No `Options` key was removed.
-- [read 0.3.346] Other breaking or deprecation entries of 0.3.328 to 0.3.346, each judged for Claunes; none needs a code change in 183b:
+  instead of being refused; set it only if a person answers; Dozer sets the first since slice 183b and the second since slice 188). No `Options` key was removed.
+- [read 0.3.346] Other breaking or deprecation entries of 0.3.328 to 0.3.346, each judged for Dozer; none needs a code change in 183b:
   1. (0.3.340) `acceptEdits` no longer covers `mv`: it goes to `canUseTool` unless a rule such as `Bash(mv *)` allows it. Taken (decision 2068): a session in Accept edits asks for `mv`.
   2. (0.3.337) A run with an action that auto mode could not check ends with `is_error: true` and throws (`CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` opts out; `auto_mode_unchecked` in `permission_denials`). Taken (decision 2068): applies to Auto-mode sessions and schedules only when the safety check is unavailable; observed on a Local model account, 2026-12-17; since slice 188 such an action asks on a card instead.
   3. (0.3.334) Auto-compact's per-model default is near 400K on most 1M models (rolling out). Model side; no code change.
-  4. (0.3.346, 0.3.345) Prompt streams and `Query.streamInput()` refuse control messages (`TypeError`); passing `assistant` or `compact_boundary` messages to them is deprecated (warns). Claunes streams user messages only.
-  5. (0.3.345, 0.3.346) Changes of the `sandbox` option; (0.3.339) removed `ClaudeDesignInput` and `ClaudeDesignOutput` from `sdk-tools.d.ts`. Claunes passes no `sandbox` option and imports neither type (`grep -rn` over `src`: nothing). `SendFeedbackInput` and `SendFeedbackOutput` are still in `sdk-tools.d.ts` of 0.3.346 (removed in 0.3.347).
-  6. (0.3.340) The peer dependency `@modelcontextprotocol/sdk` (MCP SDK v1) and `createSdkMcpServer().instance` are deprecated; a later 0.3.x release, 7 days or more after 0.3.340, replaces the peer with `@modelcontextprotocol/server ^2.3.0`. 0.3.346 still has the v1 peer. Claunes imports `createSdkMcpServer`, `tool` and `zod` (three servers: assistant, session links, browser) and does not import `@modelcontextprotocol/sdk` itself: the release with the v2 peer is the one to re-read (watch item, not 183).
-  7. (0.3.330) `query()` throws when `settings` is a JSON string that does not parse: Claunes passes paths. (0.3.341) `plugin_errors` of the init message also lists managed plugins that are missing; (0.3.341) a stderr line when a managed marketplace or plugin cannot be installed; (0.3.339) a partly streamed reply cut off by a broken connection is kept as an assistant message marked `aborted: true`. Claunes reads none of `plugin_errors`; no code change.
-  8. (0.3.329, "Changed", needs code) When the macOS Keychain cannot save a refreshed login, the assistant message's `error` is now `invalid_request` (and `api_error_status` `null`), not `authentication_failed` (401). Claunes flags a sign-in failure on `authentication_failed` only (`authError.ts:20-22` `isAuthErrorCode`, used at `manager.ts:2618`); the text-pattern fallback at `manager.ts:2689` covers the result message, not this assistant message, and is unverified for this case. Decision 2069: 183b adds `isAuthFailureMessage` (rule 7b of the spec), which counts `invalid_request` only together with an auth-text match; a plain `invalid_request` never flags the account. This is the one "Changed" entry that touches Claunes code.
-  9. The remaining "Changed" entries of 0.3.328 to 0.3.346 (every `- Changed` line of the changelog was read; `grep` over `src` for each name found no use unless noted), none touching Claunes code:
+  4. (0.3.346, 0.3.345) Prompt streams and `Query.streamInput()` refuse control messages (`TypeError`); passing `assistant` or `compact_boundary` messages to them is deprecated (warns). Dozer streams user messages only.
+  5. (0.3.345, 0.3.346) Changes of the `sandbox` option; (0.3.339) removed `ClaudeDesignInput` and `ClaudeDesignOutput` from `sdk-tools.d.ts`. Dozer passes no `sandbox` option and imports neither type (`grep -rn` over `src`: nothing). `SendFeedbackInput` and `SendFeedbackOutput` are still in `sdk-tools.d.ts` of 0.3.346 (removed in 0.3.347).
+  6. (0.3.340) The peer dependency `@modelcontextprotocol/sdk` (MCP SDK v1) and `createSdkMcpServer().instance` are deprecated; a later 0.3.x release, 7 days or more after 0.3.340, replaces the peer with `@modelcontextprotocol/server ^2.3.0`. 0.3.346 still has the v1 peer. Dozer imports `createSdkMcpServer`, `tool` and `zod` (three servers: assistant, session links, browser) and does not import `@modelcontextprotocol/sdk` itself: the release with the v2 peer is the one to re-read (watch item, not 183).
+  7. (0.3.330) `query()` throws when `settings` is a JSON string that does not parse: Dozer passes paths. (0.3.341) `plugin_errors` of the init message also lists managed plugins that are missing; (0.3.341) a stderr line when a managed marketplace or plugin cannot be installed; (0.3.339) a partly streamed reply cut off by a broken connection is kept as an assistant message marked `aborted: true`. Dozer reads none of `plugin_errors`; no code change.
+  8. (0.3.329, "Changed", needs code) When the macOS Keychain cannot save a refreshed login, the assistant message's `error` is now `invalid_request` (and `api_error_status` `null`), not `authentication_failed` (401). Dozer flags a sign-in failure on `authentication_failed` only (`authError.ts:20-22` `isAuthErrorCode`, used at `manager.ts:2618`); the text-pattern fallback at `manager.ts:2689` covers the result message, not this assistant message, and is unverified for this case. Decision 2069: 183b adds `isAuthFailureMessage` (rule 7b of the spec), which counts `invalid_request` only together with an auth-text match; a plain `invalid_request` never flags the account. This is the one "Changed" entry that touches Dozer code.
+  9. The remaining "Changed" entries of 0.3.328 to 0.3.346 (every `- Changed` line of the changelog was read; `grep` over `src` for each name found no use unless noted), none touching Dozer code:
      - (0.3.346) The order of `supportedCommands()` and of `slash_commands` in the init message changed (the most used of Claude Code's own commands, such as `/compact`, first). `toCommandRows` and `commandList.ts:38,49` keep the SDK's order, but the only consumer, the composer's menu, sorts through `matchCommands` (`slashCommands.ts:79-95`: A-Z in two groups, or by rank then A-Z), so the visible menu order does not change.
      - (0.3.334) `SlashCommand` rows whose display name runs another command, or that cannot be sent as a slash command, are listed under their own name. `toCommandRows` takes the rows as they come (hidden built-ins dropped by name); no code change.
-     - (0.3.345) Tool calls written after `AskUserQuestion` in the same reply get a skipped result once it is answered, and only read-only tools start before it. SDK and CLI behaviour; Claunes' question card answers through `canUseTool` as before.
-     - (0.3.337) Auto mode reads a message sent with `origin: { kind: 'human' }` together with the question it answers. Claunes sends no `origin` on messages.
-     - (0.3.335) The Agent tool's `tool_use_result.content` no longer opens with the list of tools a subagent called; Read's PDF page results are read from `tool_result`, not from `file.outputDir`. Claunes reads neither `tool_use_result` nor `outputDir`.
-     - (0.3.337, 0.3.331) The error of a failed `rewindFiles()` holds the reason alone; `rewindFiles()` refuses under a managed `fileCheckpointingEnabled: false`. Claunes never calls `rewindFiles()`.
-     - (0.3.331) `task_notification.output_file` names a foreground subagent's output file too. Claunes' `tasks.ts` does not read `output_file`.
-     - (0.3.328) Subagents wait for their own subagents by default when `CLAUDE_CODE_FORK_SUBAGENT=0` is set; Claunes does not set that variable. (0.3.328) A shell command rewritten by a `PermissionRequest` hook has its own permission check decide the sandbox; `canUseTool` is unchanged, and Claunes passes no `sandbox` and no such hook.
-     - (0.3.328) `resolveSettings()` on Windows re-reads registry policy every 6 hours (was 30 minutes); Claunes does not call `resolveSettings()`.
+     - (0.3.345) Tool calls written after `AskUserQuestion` in the same reply get a skipped result once it is answered, and only read-only tools start before it. SDK and CLI behaviour; Dozer's question card answers through `canUseTool` as before.
+     - (0.3.337) Auto mode reads a message sent with `origin: { kind: 'human' }` together with the question it answers. Dozer sends no `origin` on messages.
+     - (0.3.335) The Agent tool's `tool_use_result.content` no longer opens with the list of tools a subagent called; Read's PDF page results are read from `tool_result`, not from `file.outputDir`. Dozer reads neither `tool_use_result` nor `outputDir`.
+     - (0.3.337, 0.3.331) The error of a failed `rewindFiles()` holds the reason alone; `rewindFiles()` refuses under a managed `fileCheckpointingEnabled: false`. Dozer never calls `rewindFiles()`.
+     - (0.3.331) `task_notification.output_file` names a foreground subagent's output file too. Dozer's `tasks.ts` does not read `output_file`.
+     - (0.3.328) Subagents wait for their own subagents by default when `CLAUDE_CODE_FORK_SUBAGENT=0` is set; Dozer does not set that variable. (0.3.328) A shell command rewritten by a `PermissionRequest` hook has its own permission check decide the sandbox; `canUseTool` is unchanged, and Dozer passes no `sandbox` and no such hook.
+     - (0.3.328) `resolveSettings()` on Windows re-reads registry policy every 6 hours (was 30 minutes); Dozer does not call `resolveSettings()`.
      - The other "Changed" entries (0.3.346 control-message `TypeError`, 0.3.346 and 0.3.345 `sandbox`, 0.3.341 `plugin_errors`, 0.3.340 `acceptEdits` and `mv`, 0.3.337 unchecked auto-mode action, 0.3.334 auto-compact, 0.3.330 `settings` JSON string, 0.3.333 `mcpServersDelivery`, 0.3.332 `setPermissionMode`) are items 1 to 7 above and the two bullets on `mcpServersDelivery` and `setPermissionMode`.
   Everything else in the range is additive (new hook events, result fields, `Settings` keys) or a fix.
 - [observed 0.3.346] `scripts/probe-sdk-delivery.ts` (fixtures only, scratch HOME, CLAUDE_CONFIG_DIR and cwd, stub `security` first on PATH, no login, no model call, 2026-12-16; the stub was called 12 times, always `find-generic-password`).
-  All 15 checks PASS on 0.3.346 (bundled CLI 2.1.346); the 16th line is the stub check. Runs A to C put an external stdio server in `options.mcpServers` on purpose, to exercise the options (Claunes does not):
+  All 15 checks PASS on 0.3.346 (bundled CLI 2.1.346); the 16th line is the stub check. Runs A to C put an external stdio server in `options.mcpServers` on purpose, to exercise the options (Dozer does not):
   - B (`settingsDelivery: 'argv'`, `mcpServersDelivery: 'initialize'`, stdio server with a FAKE secret in `env`, settings FILE path): no FAKE secret on the command line, no `--mcp-config`, `--settings <path>`, `--await-initialize`, `mcp_servers_applied: true`, the stdio server connected and its `env` reached it, the settings file applied (output style). B's "no deprecation" check is only meaningful for inline settings; E and D cover that.
   - A (no delivery options): same as B on the command line (the new default is initialize); no warning for a settings file path.
   - C (control, `mcpServersDelivery: 'argv'`): the FAKE secret and an inline `--mcp-config {...}` are on the command line, so the probe can see a leak.
-  - F (the shape of a Claunes session: `sdk` server in `mcpServers`, external servers as a file through `extraArgs['mcp-config']`, settings file path, B's options): no secret, `--mcp-config <path>`, `--settings <path>`, no `--await-initialize`, no warning, the file's stdio server connected with its `env`, the in-process server connected.
+  - F (the shape of a Dozer session: `sdk` server in `mcpServers`, external servers as a file through `extraArgs['mcp-config']`, settings file path, B's options): no secret, `--mcp-config <path>`, `--settings <path>`, no `--await-initialize`, no warning, the file's stdio server connected with its `env`, the in-process server connected.
   - E (inline settings object, `settingsDelivery: 'argv'`): no warning; the FAKE settings secret is on the command line (inline settings are argv). D (inline settings, `settingsDelivery` unset): `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` emitted once.
   - The same probe against the repo's SDK 0.3.327 fails exactly two checks, A (the default is argv there: secret and inline `--mcp-config`, and the MCP deprecation warning `CLAUDE_SDK_MCP_SERVERS_ARGV_DEPRECATED`) and D (no `settingsDelivery` there): B, F, C and E pass, so `mcpServersDelivery: 'initialize'` and `settingsDelivery: 'argv'` already work on 0.3.327.
   - Run it as its header says (`rolldown ... --file out/probe/sdk-delivery.mjs`, then `HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node out/probe/sdk-delivery.mjs <scratch>`); to read an SDK that is not installed in the repo, bundle it into the scratch install's folder.
@@ -939,7 +939,7 @@ changelog entries 0.3.328 to 0.3.346. The package ships no changelog; it is `CHA
   - Stubbed re-run (scratch HOME and `CLAUDE_CONFIG_DIR`, no login): all 14 checks PASS, including "the stub security was called at least once"; the stub was called 6 times, always `find-generic-password`. Secret on the command line BEFORE: yes, AFTER: no.
 - Not taken (decision 2068), found in 0.3.347 and 0.3.348, for the later slice that adapts allowlists first:
   - (0.3.347, breaking) Read-only or `acceptEdits` Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters go to `canUseTool`; with `dontAsk` or no callback they are denied. Exposure: Ask and Accept edits sessions (more permission cards), default-mode schedules such as the GitHub watch (a card nobody answers while unattended), `dontAsk` schedules (denials). The usage and title runs use `dontAsk` with `tools: []` and cannot run Bash, so they are not affected.
-  - (0.3.347) The SDK ignores a last CLI output line without a newline (only a custom `spawnClaudeCodeProcess`; Claunes sets none); `SendFeedbackInput`/`SendFeedbackOutput` types removed; `/code-review` wording; `credential_expires_at` also covers an Enterprise Admin Console sign-in; `rewindFiles()` leaves a file whose backup failed; a claimed `prewarm()` session delivers messages after its first turn begins.
+  - (0.3.347) The SDK ignores a last CLI output line without a newline (only a custom `spawnClaudeCodeProcess`; Dozer sets none); `SendFeedbackInput`/`SendFeedbackOutput` types removed; `/code-review` wording; `credential_expires_at` also covers an Enterprise Admin Console sign-in; `rewindFiles()` leaves a file whose backup failed; a claimed `prewarm()` session delivers messages after its first turn begins.
   - (0.3.348) Additive: `attachments` in `UserPromptSubmitHookInput`, `usage_limit` in `SDKAPIRetryMessage`; auto mode checks an MCP tool that `toolAliases` puts in place of `Bash` like `Bash`; AskUserQuestion answers marked `replied_in_chat` wait up to 10 seconds.
 
 ## Re-read for SDK 0.3.349 (bundled CLI 2.1.349; slice 184a, 2026-12-16)
@@ -947,29 +947,29 @@ changelog entries 0.3.328 to 0.3.346. The package ships no changelog; it is `CHA
 Target chosen by waldo (slice 184, P1): exactly 0.3.349. Read in a scratch install (`npm install --save-exact @anthropic-ai/claude-agent-sdk@0.3.349`, never in the repo) against
 the repo's 0.3.346: `diff` of `sdk.d.ts` (210 changed lines, mostly doc comments), the argument builder of `sdk.mjs` (below), and the changelog entries 0.3.347 to 0.3.349 (`CHANGELOG.md`
 of `github.com/anthropics/claude-agent-sdk-typescript`). A 0.3.350 exists (changelog: "parity with Claude Code v2.1.350", no other line); it is after the target and was not read (P1).
-Each line, with what it means for Claunes (grep of `src/main` and `src/shared` unless stated):
+Each line, with what it means for Dozer (grep of `src/main` and `src/shared` unless stated):
 
-- [read 0.3.349] No line needs a change in Claunes code beyond what slice 184 already plans: the permission change (observed below; user guide and changelog lines in 184b, P2), prompt suggestions (184b, P4), the options copy (checked, no finding) and the cross-session refusal (checked, not affected). The stop rule of the spec (rule 5) did not fire on any changelog line.
+- [read 0.3.349] No line needs a change in Dozer code beyond what slice 184 already plans: the permission change (observed below; user guide and changelog lines in 184b, P2), prompt suggestions (184b, P4), the options copy (checked, no finding) and the cross-session refusal (checked, not affected). The stop rule of the spec (rule 5) did not fire on any changelog line.
 - **0.3.347 (breaking, observed below):** read-only or `acceptEdits` Bash commands with `$`, brackets, comments, assignments, newlines or non-ASCII letters go to `canUseTool`; `dontAsk` or no callback denies them.
-- 0.3.347: the SDK ignores a last CLI output line without a newline (`SpawnedProcess.stdout` doc in `sdk.d.ts`: "Every message must end with a newline"). Claunes sets no `spawnClaudeCodeProcess` (only the argv classification names it, `src/main/setups/argv.ts:63`); the probes that set one (`probe-argv-secrets.ts`, `probe-sdk-delivery.ts`, `probe-session-links.ts`, `probe-nested-sessions.ts`) pass the child's `stdout` through a plain `child_process.spawn`, which does not alter lines: nothing to change. `probe-bash-permissions.ts` sets none.
+- 0.3.347: the SDK ignores a last CLI output line without a newline (`SpawnedProcess.stdout` doc in `sdk.d.ts`: "Every message must end with a newline"). Dozer sets no `spawnClaudeCodeProcess` (only the argv classification names it, `src/main/setups/argv.ts:63`); the probes that set one (`probe-argv-secrets.ts`, `probe-sdk-delivery.ts`, `probe-session-links.ts`, `probe-nested-sessions.ts`) pass the child's `stdout` through a plain `child_process.spawn`, which does not alter lines: nothing to change. `probe-bash-permissions.ts` sets none.
 - 0.3.347: `rewindFiles()` result `skippedForFailedBackup` and the leave-alone behaviour; `task_id` on the `get_task_output` response; MCP tasks for subagents (`CLAUDE_AUTO_BACKGROUND_TASKS=1`); `getSessionMessages()`, `renameSession()` and `tagSession()` fixes; `/model` after `setModel()`; auto mode and a note in front of a user message; the `/code-review` wording; the `classifierContext` description; `credential_expires_at` for an Enterprise Admin Console sign-in; removal of `SendFeedbackInput` and `SendFeedbackOutput`: none of these names occurs in `src/main` (0 hits), so no effect.
 - 0.3.347: a firewall's or proxy's 403 no longer starts with "Failed to authenticate" (`error` stays `authentication_failed`). `src/main/sessions/authError.ts` flags an account by the `authentication_failed` code first (`isAuthFailureMessage`, decision 2069) and by text second, so a login problem is still caught and a proxy 403 stops matching the text. No change.
-- 0.3.347: slash commands a mod hides with `command.describe` no longer appear in the init message or `supportedCommands()`; Claunes lists commands from `supportedCommands()` (`manager.ts:1159`), so they vanish from its palette too: the intended effect.
-- 0.3.347: plugins of the user's `enabledPlugins` missing from pre-started sessions, and a claimed `prewarm()` session delivering messages after its first turn begins: Claunes calls neither `prewarm()` nor `startup()` (0 hits).
+- 0.3.347: slash commands a mod hides with `command.describe` no longer appear in the init message or `supportedCommands()`; Dozer lists commands from `supportedCommands()` (`manager.ts:1159`), so they vanish from its palette too: the intended effect.
+- 0.3.347: plugins of the user's `enabledPlugins` missing from pre-started sessions, and a claimed `prewarm()` session delivering messages after its first turn begins: Dozer calls neither `prewarm()` nor `startup()` (0 hits).
 - 0.3.348: `attachments` in `UserPromptSubmitHookInput`, `usage_limit` in `SDKAPIRetryMessage`, auto mode for an MCP tool that `toolAliases` puts in place of `Bash`, the `anthropic-user-profile-id` header on Bedrock: no hook, no `toolAliases`, no Bedrock and no `api_retry` handling in `src/main` (0 hits).
-- 0.3.348: `includePartialMessages` sends an interrupted reply's `message_stop` before the interrupt notice. Claunes sets `includePartialMessages: true` (`manager.ts:2494`) but never reads `message_stop` (0 hits): no effect.
-- 0.3.347 and 0.3.348: AskUserQuestion answers marked `replied_in_chat` wait up to 10 seconds for the user's message; 0.3.349: Claude is told to wait and auto mode ignores the picks until it arrives. Claunes never sets `replied_in_chat` (0 hits): no effect.
+- 0.3.348: `includePartialMessages` sends an interrupted reply's `message_stop` before the interrupt notice. Dozer sets `includePartialMessages: true` (`manager.ts:2494`) but never reads `message_stop` (0 hits): no effect.
+- 0.3.347 and 0.3.348: AskUserQuestion answers marked `replied_in_chat` wait up to 10 seconds for the user's message; 0.3.349: Claude is told to wait and auto mode ignores the picks until it arrives. Dozer never sets `replied_in_chat` (0 hits): no effect.
 - 0.3.349: `setMcpServers()` fixes, `readMcpResource()` `_meta.ui`, the sandboxed Monitor tool: no `setMcpServers`, `readMcpResource` or `sandbox` option in `src/main` (the `sandbox` hits are Electron `webPreferences`).
-- 0.3.349: `forkSession()` copies and a session resumed with `forkSession` no longer taking over the original's `/goal`. Claunes uses `forkSession: true` once, for the first launch of a continuation (decision 90, `manager.ts:2530`); both are fixes of that path, no change. A skill with `context: fork` returning its last text: a fix.
-- 0.3.349: an `interrupt()` made just before `close()` at session start is no longer dropped (`close()` doc in `sdk.d.ts`). Claunes calls `interrupt()` on Stop and on quit (`manager.ts:865`, `:1285`): a fix, no change.
-- 0.3.349: a `PreToolUse` hook's deferral is refused when a non-streamed response holds other calls; Claunes registers no `hooks` option (0 hits in `src/main/sessions` and `src/main/setups`).
-- 0.3.349: commands that start with a long `sleep` run and move to the background at their timeout instead of being blocked: a CLI behaviour, nothing in Claunes.
+- 0.3.349: `forkSession()` copies and a session resumed with `forkSession` no longer taking over the original's `/goal`. Dozer uses `forkSession: true` once, for the first launch of a continuation (decision 90, `manager.ts:2530`); both are fixes of that path, no change. A skill with `context: fork` returning its last text: a fix.
+- 0.3.349: an `interrupt()` made just before `close()` at session start is no longer dropped (`close()` doc in `sdk.d.ts`). Dozer calls `interrupt()` on Stop and on quit (`manager.ts:865`, `:1285`): a fix, no change.
+- 0.3.349: a `PreToolUse` hook's deferral is refused when a non-streamed response holds other calls; Dozer registers no `hooks` option (0 hits in `src/main/sessions` and `src/main/setups`).
+- 0.3.349: commands that start with a long `sleep` run and move to the background at their timeout instead of being blocked: a CLI behaviour, nothing in Dozer.
 - 0.3.349: `query()` starts no process when `options.abortController` is already aborted; the query fails with `AbortError`. The session and the command-list run create a fresh `AbortController` per launch (`manager.ts:1201`, `:2451`) and abort it only on Stop or quit, after `sdk.start`; both wrap `start` in a try that releases the run files (`manager.ts:1229-1236`, `:2531-2537`); the usage run returns before `start` when it already finished (`usageRun.ts:80`); the title run passes no `abortController`. No change.
-- 0.3.349: a session the SDK refuses (a Claude Code too old, say) stops its process at once and aborts `SpawnOptions.signal`: only for a custom `spawnClaudeCodeProcess`, which Claunes does not set.
+- 0.3.349: a session the SDK refuses (a Claude Code too old, say) stops its process at once and aborts `SpawnOptions.signal`: only for a custom `spawnClaudeCodeProcess`, which Dozer does not set.
 - 0.3.349: `query()`, `startup()` and `prewarm()` copy the options at start (`mcpServers` entries other than in-process servers, `agents`, settings, tool lists): later changes are not sent. **Checked, no finding:** every builder builds one `Options` object and hands it to `sdk.start` once: the session (`manager.ts:2477-2534`, in-process servers made before the object, `sdkServers`), the command list (`manager.ts:1220-1230`), the usage run (`usageRun.ts:83-105`) and the title run (`titles.ts:82-106`). No assignment to a key of `options`, nor to `options.mcpServers`, follows (`grep` for `options.<key> =`, `options[...] =`, `Object.assign(options`, `delete options`, `sdkServers[` in `src/main/sessions`, `src/main/usage`, `src/main/setups`, `src/main/overview` finds only the Copilot setup, which is not the Claude SDK).
-- 0.3.349: **`promptSuggestions`** sends fewer suggestions after 8 turns in a row with no action by the user (`sdk.d.ts`: "While turns run with no action by the user, such as those for finished background tasks, at most the first 8, the 16th, the 32nd and so on get one. An answer from `canUseTool` counts as an action. `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` lifts this limit"). Claunes turns suggestions on at `manager.ts:2497`; 184b sets the env var there (P4).
-- 0.3.349 `sdk.d.ts` without a changelog line: `managedSettingsOverride` (alpha, a `resolveSettings` option and a result field), `inferenceIdpOidc`, `liveReply`, `SpawnedProcess` `closeNow?`, a doc warning on `settingSources` ("`'project'` and `'local'` load by default, and let files in or above `cwd` run commands, such as hooks, without asking"), and the `registryPolicyFingerprint` option of `resolveSettings` REMOVED (alpha, Windows registry policy). None occurs in `src/main`, `src/shared` or `scripts` (0 hits). The `settingSources` warning describes what Claunes already does on purpose (`['project','local']`, decision 63: the folder's own settings apply, a card asks before a command).
-- 0.3.349: the SDK refuses messages from another config directory's sessions when `CLAUDE_CONFIG_DIR` is set and `settingSources` lacks `'user'`, unless `settings.crossSessionInbound: 'accept'` (`sdk.d.ts:10808`, with `'hold'` and `'refuse'`: "Inbound cross-session peer messages (SendMessage from your other sessions)"). **P-2, read and observed: not affected.** Claunes sets both conditions (`src/main/setups/options.ts:294` for `settingSources`, `buildSessionEnv` for `CLAUDE_CONFIG_DIR`) and uses `crossSessionInbound` nowhere. `send_to_session` (`sessionLinks/service.ts:137` to `manager.ts:1975`) never uses a Claude Code channel: it pushes the text as an ordinary user message into the target's own prompt queue (`deliverMessage`, `manager.ts:2110-2116`: `buildUserMessage`, `ensureRun`, `beginTurnKeeping`), i.e. the same stream input as a typed prompt. `scripts/probe-bash-permissions.ts` shows that path alive on 0.3.349 with `CLAUDE_CONFIG_DIR` set and `settingSources: ['project','local']`: a user message through the prompt stream reached the model in every run (check "P-2"). The refused kind is the CLI's own peer `SendMessage` between Claude Code sessions, which Claunes does not use.
+- 0.3.349: **`promptSuggestions`** sends fewer suggestions after 8 turns in a row with no action by the user (`sdk.d.ts`: "While turns run with no action by the user, such as those for finished background tasks, at most the first 8, the 16th, the 32nd and so on get one. An answer from `canUseTool` counts as an action. `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=true` lifts this limit"). Dozer turns suggestions on at `manager.ts:2497`; 184b sets the env var there (P4).
+- 0.3.349 `sdk.d.ts` without a changelog line: `managedSettingsOverride` (alpha, a `resolveSettings` option and a result field), `inferenceIdpOidc`, `liveReply`, `SpawnedProcess` `closeNow?`, a doc warning on `settingSources` ("`'project'` and `'local'` load by default, and let files in or above `cwd` run commands, such as hooks, without asking"), and the `registryPolicyFingerprint` option of `resolveSettings` REMOVED (alpha, Windows registry policy). None occurs in `src/main`, `src/shared` or `scripts` (0 hits). The `settingSources` warning describes what Dozer already does on purpose (`['project','local']`, decision 63: the folder's own settings apply, a card asks before a command).
+- 0.3.349: the SDK refuses messages from another config directory's sessions when `CLAUDE_CONFIG_DIR` is set and `settingSources` lacks `'user'`, unless `settings.crossSessionInbound: 'accept'` (`sdk.d.ts:10808`, with `'hold'` and `'refuse'`: "Inbound cross-session peer messages (SendMessage from your other sessions)"). **P-2, read and observed: not affected.** Dozer sets both conditions (`src/main/setups/options.ts:294` for `settingSources`, `buildSessionEnv` for `CLAUDE_CONFIG_DIR`) and uses `crossSessionInbound` nowhere. `send_to_session` (`sessionLinks/service.ts:137` to `manager.ts:1975`) never uses a Claude Code channel: it pushes the text as an ordinary user message into the target's own prompt queue (`deliverMessage`, `manager.ts:2110-2116`: `buildUserMessage`, `ensureRun`, `beginTurnKeeping`), i.e. the same stream input as a typed prompt. `scripts/probe-bash-permissions.ts` shows that path alive on 0.3.349 with `CLAUDE_CONFIG_DIR` set and `settingSources: ['project','local']`: a user message through the prompt stream reached the model in every run (check "P-2"). The refused kind is the CLI's own peer `SendMessage` between Claude Code sessions, which Dozer does not use.
 - [read 0.3.349] The command-line mapping of every option in `ARGV_KEYS` of `src/main/setups/argv.ts` is unchanged; only the minified names moved again (`mC` to `HC`, `se` to `ie`, `cne` to `Soe`, `Ei` to `_u`). `mcpServersViaInitialize` still removes `--mcp-config` for `mcpServers`, `--await-initialize` still follows any `*ViaInitialize`, `managedSettings` is still `--managed-settings`. The seven strings `tests/argvSecrets.test.ts` pins read on 0.3.349 (each checked present with `String.includes` in the 0.3.349 `sdk.mjs`; the 0.3.346 strings are all absent, so the tripwire needs 184b's update):
   - `!this.options.mcpServersViaInitialize)z.push(...HC("--mcp-config",ie({mcpServers:A})))`
   - `TU=_u==="initialize"&&Object.keys(lh).length>0&&!Bd,zd=typeof l==="object"?ie(l):l`
@@ -1005,7 +1005,7 @@ Each line, with what it means for Claunes (grep of `src/main` and `src/shared` u
   - What slice 185 needs, then: the watch's folder trusted by its account, and every `gh` command written so that it still matches a rule (no `cd ... &&` in front, no backslash escapes, a command that starts with `gh <group> <verb>`), not a rewrite to "plain" arguments. Where a command does not match a rule it is a card nobody answers in an unattended run.
 - [observed, differs from the spec's text] **Allow for this session is not offered for these cards.** Claunes shows that button only when a suggestion has `destination: 'session'` (`permissions.ts:75`); the CLI's suggestions for Bash have `destination: 'localSettings'` (A, B, J3) or none at all (D, I1, J1, J2, J4, J5), so no Bash card in these runs had the button (`allow-for-session-button=false` in every line), except N, where the session suggestion is a Read rule for the folder (`//private/tmp/**`), not the command. The user guide can therefore say that an allow rule in the project's settings (`permissions.allow`, as in G), in a folder that account trusts (M1, M2), stops the card, not that **Allow for this session** does.
 - [observed 0.3.349, P-2] A user message through the prompt stream reaches the model on a session with `CLAUDE_CONFIG_DIR` set and no `'user'` setting source (all 24 runs).
-- Not probed: the `$` and the other triggers with a command that is NOT read-only to begin with (those ask anyway); `auto` mode; a missing `canUseTool` (the changelog says denied; Claunes always passes one).
+- Not probed: the `$` and the other triggers with a command that is NOT read-only to begin with (those ask anyway); `auto` mode; a missing `canUseTool` (the changelog says denied; Dozer always passes one).
 - [slice 184b, 2026-12-16] The bump is in: `package.json` and the lock hold exactly 0.3.349 (the lock diff is the SDK and its eight platform packages only). `manager.ts` (the `promptSuggestions` line) now adds `env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' }` for a non-scheduled session with suggestions on, so a suggestion still follows every turn (P4); `tests/sessionsSdk0349.test.ts` pins it. `tests/argvSecrets.test.ts` pins version `0.3.349` and the seven strings listed above, each present in the installed `sdk.mjs` (the suite is green on it).
 
 ## Observed in slice 95 (Electron 45.2.3, macOS, 2026-11-20)
