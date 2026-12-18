@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0 (2026-12-18)
+
 - Claunes Agents is now Dozer, with a new logo. Your accounts, sessions, schedules and archive come along by themselves.
 - Your data is now in ~/.dozer. A link named ~/.claunes stays; do not remove it, your Claude logins need it.
 - Sign in again to websites in the built-in browser, and add Dozer to your Dock.
